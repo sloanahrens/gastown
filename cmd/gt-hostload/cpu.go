@@ -12,7 +12,7 @@ import (
 // values from top, then the scanner's and each VM's CPU seconds from ps and
 // lsof. A failed read costs only its own values: the error is recorded and what
 // it could not fill stays nil or absent, so the line prints '-' rather than a
-// made-up 0 (gt-n52367, gt-5bg7m4, gt-6touna).
+// made-up 0.
 func collectCPU(read func(timeout time.Duration, name string, args ...string) (string, error)) (hostload.CPURecord, []error) {
 	var rec hostload.CPURecord
 	var errs []error

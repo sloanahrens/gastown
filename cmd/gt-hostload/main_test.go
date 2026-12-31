@@ -14,7 +14,7 @@ import (
 
 func TestMain(m *testing.M) { os.Exit(unittier.Main(m)) }
 
-// noDial answers every dial at once, so these tests never reach the network (gt-wecada).
+// noDial answers every dial at once, so these tests never reach the network.
 func noDial(time.Duration, string) (time.Duration, error) { return 0, nil }
 
 // at is the fixed reading time; UTC keeps the day file's name and the line's
@@ -52,7 +52,7 @@ func (s *sampler) read(_ time.Duration, name string, args ...string) (string, er
 }
 
 // netstatSample is `netstat -an -p tcp`: SYN_SENT rows to 10.0.0.2.443 (two)
-// and 203.0.113.9.80 (one), and an ESTABLISHED row the count skips (gt-ztq31s).
+// and 203.0.113.9.80 (one), and an ESTABLISHED row the count skips.
 const netstatSample = `Proto Recv-Q Send-Q  Local Address          Foreign Address        (state)
 tcp4       0      0  192.168.1.5.52001      10.0.0.2.443           SYN_SENT
 tcp4       0      0  192.168.1.5.52002      10.0.0.2.443           SYN_SENT
@@ -60,7 +60,7 @@ tcp6       0      0  2001:db8::5.52003      203.0.113.9.80         SYN_SENT
 tcp4       0      0  192.168.1.5.52004      10.0.0.2.443           ESTABLISHED
 `
 
-// full answers every read a run makes with the samples; fail names the one step whose read fails instead (gt-phge44).
+// full answers every read a run makes with the samples; fail names the one step whose read fails instead.
 func full(fail string) *sampler {
 	return &sampler{
 		load: "{ 21.53 22.70 21.14 }\n",
@@ -73,7 +73,7 @@ func full(fail string) *sampler {
 }
 
 // TestSysctlRefusesACommandThatCannotStart covers the exec error return: a
-// path that cannot exist fails before any process starts (gt-emjwp9).
+// path that cannot exist fails before any process starts.
 func TestSysctlRefusesACommandThatCannotStart(t *testing.T) {
 	t.Parallel()
 	if out, err := sysctl(5*time.Second, "/nonexistent-gt-hostload-sysctl", "-n", "vm.loadavg"); err == nil || out != "" {
@@ -81,7 +81,7 @@ func TestSysctlRefusesACommandThatCannotStart(t *testing.T) {
 	}
 }
 
-// TestHostLoadRunWritesBothLines: a full run writes the load line and the CPU line, and prints nothing (gt-fjznor).
+// TestHostLoadRunWritesBothLines: a full run writes the load line and the CPU line, and prints nothing.
 func TestHostLoadRunWritesBothLines(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -99,7 +99,7 @@ func TestHostLoadRunWritesBothLines(t *testing.T) {
 	}
 }
 
-// checkLoudFailure pins a failed read: 1, the step in one stderr line, no file (gt-phge44).
+// checkLoudFailure pins a failed read: 1, the step in one stderr line, no file.
 func checkLoudFailure(t *testing.T, step string) {
 	t.Helper()
 	dir := t.TempDir()
@@ -115,20 +115,20 @@ func checkLoudFailure(t *testing.T, step string) {
 	}
 }
 
-// TestHostLoadRunFailsLoudOnLoad: a failing vm.loadavg read returns 1, names the step, writes no file (gt-phge44).
+// TestHostLoadRunFailsLoudOnLoad: a failing vm.loadavg read returns 1, names the step, writes no file.
 func TestHostLoadRunFailsLoudOnLoad(t *testing.T) {
 	t.Parallel()
 	checkLoudFailure(t, "vm.loadavg")
 }
 
-// TestHostLoadRunFailsLoudOnNcpu: a failing hw.ncpu read after a good load read returns 1, names the step, writes no file (gt-phge44).
+// TestHostLoadRunFailsLoudOnNcpu: a failing hw.ncpu read after a good load read returns 1, names the step, writes no file.
 func TestHostLoadRunFailsLoudOnNcpu(t *testing.T) {
 	t.Parallel()
 	checkLoudFailure(t, "hw.ncpu")
 }
 
 // TestHostLoadRunCPUErrorStillWritesBothLines: a failing top read still writes
-// both lines, returns 1, and names the step once (gt-fjznor).
+// both lines, returns 1, and names the step once.
 func TestHostLoadRunCPUErrorStillWritesBothLines(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -150,7 +150,7 @@ func TestHostLoadRunCPUErrorStillWritesBothLines(t *testing.T) {
 	}
 }
 
-// TestHostLoadRunRefusesCPUAppend: a cpu path that cannot become a directory names the step and returns 1 (gt-fjznor).
+// TestHostLoadRunRefusesCPUAppend: a cpu path that cannot become a directory names the step and returns 1.
 func TestHostLoadRunRefusesCPUAppend(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -167,7 +167,7 @@ func TestHostLoadRunRefusesCPUAppend(t *testing.T) {
 }
 
 // TestHostLoadRunRefuses: each failing step names itself in one stderr line,
-// returns 1, and leaves no day file behind (gt-emjwp9).
+// returns 1, and leaves no day file behind.
 func TestHostLoadRunRefuses(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -206,7 +206,7 @@ func TestHostLoadRunRefuses(t *testing.T) {
 
 // TestHostLoadHalfOpen: a full run appends the half-open line to halfopen/.
 // Each refusal returns 1 with one line naming its step and keeps the load and
-// CPU lines (gt-ztq31s).
+// CPU lines.
 func TestHostLoadHalfOpen(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -256,7 +256,7 @@ func TestHostLoadHalfOpen(t *testing.T) {
 	}
 }
 
-// TestHostLoadRunWritesEgressLine: a full run dials the three outside hosts and appends their line (gt-wecada).
+// TestHostLoadRunWritesEgressLine: a full run dials the three outside hosts and appends their line.
 func TestHostLoadRunWritesEgressLine(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -271,7 +271,7 @@ func TestHostLoadRunWritesEgressLine(t *testing.T) {
 	}
 }
 
-// TestHostLoadRunNamesEgressAppend: a failed egress append returns 1 naming the step (gt-wecada).
+// TestHostLoadRunNamesEgressAppend: a failed egress append returns 1 naming the step.
 func TestHostLoadRunNamesEgressAppend(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -292,7 +292,7 @@ func TestHostLoadRunNamesEgressAppend(t *testing.T) {
 	}
 }
 
-// TestDialTCPRefusesAnAddressWithoutAPort drives the dial error return with a portless address (gt-wecada).
+// TestDialTCPRefusesAnAddressWithoutAPort drives the dial error return with a portless address.
 func TestDialTCPRefusesAnAddressWithoutAPort(t *testing.T) {
 	t.Parallel()
 	if _, err := dialTCP(time.Second, "127.0.0.1"); err == nil {

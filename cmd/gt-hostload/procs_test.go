@@ -13,7 +13,7 @@ import (
 // scannerPath is the command of the antivirus scanner's daemon, as ps prints it.
 const scannerPath = "/Applications/Bitdefender/CoreSecurity.app/Contents/Daemons/BDLDaemon.app/Contents/MacOS/BDLDaemon"
 
-// procsSample is a ps listing of the scanner's daemon at 2:05.25 and a shell at 0:01.50 (gt-efoycy).
+// procsSample is a ps listing of the scanner's daemon at 2:05.25 and a shell at 0:01.50.
 const procsSample = " 1023 2:05.25 " + scannerPath + "\n  42 0:01.50 /bin/sh -c sleep 30\n"
 
 // psRead is a fake read that answers with text or err and records the call readProcs made.

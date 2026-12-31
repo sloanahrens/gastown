@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// vmProcsSample adds colima-gt-sbx's VM at 0:30.50 to procsSample (gt-6touna).
+// vmProcsSample adds colima-gt-sbx's VM at 0:30.50 to procsSample.
 const vmProcsSample = procsSample + "  501 0:30.50 /System/Library/Frameworks/Virtualization.framework/Versions/A/Support/com.apple.Virtualization.VirtualMachine\n"
 
 // cpuRead answers top and ps from its arguments, lsof -p pid from paths, and

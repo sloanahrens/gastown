@@ -8,7 +8,7 @@ import (
 )
 
 // topReadSample is the tail of a real two-sample `top -l 2` run; the second
-// sample is the one that counts (gt-efoycy).
+// sample is the one that counts.
 const topReadSample = `CPU usage: 50.00% user, 10.00% sys, 40.00% idle
 PhysMem: 8G used (1G wired, 2G compressor), 8G unused.
 

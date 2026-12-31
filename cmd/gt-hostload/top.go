@@ -8,7 +8,7 @@ import (
 )
 
 // topTimeout bounds the top read: -l 2 samples twice, a second apart, and a
-// busy host stretches that (gt-efoycy).
+// busy host stretches that.
 const topTimeout = 30 * time.Second
 
 // readTop returns the Mac's idle CPU share and its used and compressor memory
