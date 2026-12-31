@@ -30,7 +30,7 @@ func (s *exitStub) check(base, dir string, _ io.Writer) (bool, error) {
 	return s.ok, s.checkErr
 }
 
-// TestRedBaseExit holds one row per exit code: 0 only for an ok check whose directory is removed, 1 for a not-ok check or a failed make, check or removal (the removal still runs after a failed check), and 2 for an unknown flag or an empty base, which call neither mkdirTemp nor check (gt-khdcj6).
+// TestRedBaseExit holds one row per exit code: 0 only for an ok check whose directory is removed, 1 for a not-ok check or a failed make, check or removal (the removal still runs after a failed check), and 2 for an unknown flag or an empty base, which call neither mkdirTemp nor check.
 func TestRedBaseExit(t *testing.T) {
 	t.Parallel()
 	boom := errors.New("boom")

@@ -13,7 +13,7 @@ type RedBaseFile struct {
 	Added bool
 }
 
-// RedBaseFiles names, sorted, the test files base...HEAD adds or modifies, with files under a nested module returned in notJudged instead, so the red-on-base check knows which tests to run against the merge base (gt-v6ay97). An empty base, a failed diff or unreadable line, a quoted path and a failed ls-files are errors, so a branch the check could not read never reads as a branch with no test file.
+// RedBaseFiles names, sorted, the test files base...HEAD adds or modifies, with files under a nested module returned in notJudged instead, so the red-on-base check knows which tests to run against the merge base. An empty base, a failed diff or unreadable line, a quoted path and a failed ls-files are errors, so a branch the check could not read never reads as a branch with no test file.
 func RedBaseFiles(run Runner, base string) (files []RedBaseFile, notJudged []string, err error) {
 	if base == "" {
 		return nil, nil, fmt.Errorf("red-base files: empty base")

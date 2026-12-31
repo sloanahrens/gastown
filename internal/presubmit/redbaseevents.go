@@ -15,7 +15,7 @@ type testEvent struct {
 	Output string
 }
 
-// RedBaseEvents is what one package's `go test -json` output says about its top-level tests and its own result (gt-gxnlab, gt-lbmdp6).
+// RedBaseEvents is what one package's `go test -json` output says about its top-level tests and its own result.
 type RedBaseEvents struct {
 	Passed []string // top-level tests with a pass event, sorted and once each
 	Failed []string // top-level tests with a fail event, sorted and once each
@@ -23,11 +23,11 @@ type RedBaseEvents struct {
 	// FailedBuild is set when the package-level result, the event carrying no Test, is fail.
 	FailedBuild bool
 	TimedOut    bool
-	// HungTests is the top-level tests the timeout panic lists as running, sorted and once each; it is set only when TimedOut is (gt-of7rdb).
+	// HungTests is the top-level tests the timeout panic lists as running, sorted and once each; it is set only when TimedOut is.
 	HungTests []string
 }
 
-// RedBaseRan reads out, the bytes `go test -json` printed, for the top-level tests that passed, failed or ran, whether the package failed, whether the test binary timed out and which tests the timeout panic lists as running (gt-gxnlab, gt-lbmdp6, gt-8clymx, gt-of7rdb). A subtest event (a Test holding a /) names no top-level test, and a test-level fail is not the package result. go test writes the package fail event for a build or setup failure too, so a package it never loaded still reads as failed. A line that is not JSON, as a build failure prints, is skipped; the output is split on newlines rather than read with a bufio.Scanner, so one long line cannot end the scan early.
+// RedBaseRan reads out, the bytes `go test -json` printed, for the top-level tests that passed, failed or ran, whether the package failed, whether the test binary timed out and which tests the timeout panic lists as running. A subtest event (a Test holding a /) names no top-level test, and a test-level fail is not the package result. go test writes the package fail event for a build or setup failure too, so a package it never loaded still reads as failed. A line that is not JSON, as a build failure prints, is skipped; the output is split on newlines rather than read with a bufio.Scanner, so one long line cannot end the scan early.
 func RedBaseRan(out []byte) RedBaseEvents {
 	var res RedBaseEvents
 	passed, failed, ran, hung := map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]bool{}
@@ -73,7 +73,7 @@ func RedBaseRan(out []byte) RedBaseEvents {
 	return res
 }
 
-// readRunningTests reads one output event for the timeout panic's running-test list: `running tests:` opens it, each `TestName (2m0s)` line adds its top-level name to hung, and any other line closes it (gt-of7rdb).
+// readRunningTests reads one output event for the timeout panic's running-test list: `running tests:` opens it, each `TestName (2m0s)` line adds its top-level name to hung, and any other line closes it.
 func readRunningTests(output string, open bool, hung map[string]bool) bool {
 	for _, line := range strings.Split(output, "\n") {
 		line = strings.TrimSpace(line)
@@ -91,7 +91,7 @@ func readRunningTests(output string, open bool, hung map[string]bool) bool {
 	return open
 }
 
-// RedBasePassed names, sorted and once each, the top-level tests with a pass event in out, the bytes `go test -json` printed (gt-32afsw).
+// RedBasePassed names, sorted and once each, the top-level tests with a pass event in out, the bytes `go test -json` printed.
 func RedBasePassed(out []byte) []string {
 	return RedBaseRan(out).Passed
 }
