@@ -128,7 +128,7 @@ func testTownRoot(t *testing.T) string {
 // nameTownDoltPort gives the town at townRoot the Dolt endpoint port in
 // mayor/town.json, where a production town names its endpoint. The lifecycle
 // host injects the port; the town must name the same one on disk, or
-// dolt-server.port (which bd reads) is not written for it (gt-k3kb52).
+// dolt-server.port (which bd reads) is not written for it.
 func nameTownDoltPort(t *testing.T, townRoot string, port int) {
 	t.Helper()
 	mayorDir := filepath.Join(townRoot, "mayor")
@@ -143,7 +143,7 @@ func nameTownDoltPort(t *testing.T, townRoot string, port int) {
 
 // ps and lsof (or /proc) read a real process's argv, cwd and listening port
 // the way the identity checks expect, and a non-dolt port holder is never
-// signaled (gt-p7zy0).
+// signaled.
 func TestIntegrationProcessIdentity(t *testing.T) {
 	dir := resolvedTempDir(t)
 	sleep := startChild(t, func() *exec.Cmd { c := exec.Command("sleep", "60"); c.Dir = dir; return c }())
@@ -180,7 +180,7 @@ func TestIntegrationProcessIdentity(t *testing.T) {
 
 // startProcess reaps the child it starts, so processAlive goes false as soon
 // as the child exits. Without the reap the child stays a zombie, which
-// signal(0) answers for as long as it exists (gt-fpunm).
+// signal(0) answers for as long as it exists.
 func TestIntegrationStartProcessReapsExitedChild(t *testing.T) {
 	proc, err := std.startProcess(exec.Command("false"))
 	if err != nil {
@@ -230,8 +230,8 @@ func freePorts(t *testing.T) func() int {
 }
 
 // The retry against a port something really holds: the first start is refused
-// for the port it was handed, and the start comes back on a second one
-// (gt-8dbyw). The start here is the adapter's own preflight, which binds the
+// for the port it was handed, and the start comes back on a second one.
+// The start here is the adapter's own preflight, which binds the
 // port — the refusal dolt's bind triggers, without a dolt server in the
 // middle.
 func TestIntegrationStartOnFreePortRetriesOnABoundPort(t *testing.T) {
@@ -299,7 +299,7 @@ func rigDoltServerPort(t *testing.T, townRoot string) int {
 // the database and seeds issue_prefix through a temporary server.
 //
 // Every start here is a startOnFreePort: the port it is handed was free when
-// it was picked and can be taken before dolt binds it (gt-8dbyw). A retried
+// it was picked and can be taken before dolt binds it. A retried
 // rig init gets a fresh town, so the assertions run against one from-scratch
 // init either way.
 func TestIntegrationDoltServerLifecycle(t *testing.T) {

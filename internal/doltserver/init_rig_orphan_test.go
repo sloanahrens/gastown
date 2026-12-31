@@ -23,7 +23,7 @@ func initRigOrphanHost(f *fakeHost) *host {
 // A server reachable over TCP that gt does not own (pid 0, a container port
 // forward) with no data directory is not an orphan. InitRig must not stop it,
 // and must register the rig with it over SQL: an offline init would make a
-// directory the live server never reads (gt-rfxs85).
+// directory the live server never reads.
 func TestInitRig_UnownedServerWithoutDataDirIsNotStopped(t *testing.T) {
 	t.Parallel()
 	const port = 4560
@@ -85,7 +85,7 @@ func TestInitRig_OwnedOrphanThatStopsGoesOffline(t *testing.T) {
 // An owned orphan that survives SIGTERM and SIGKILL is still running, so it is
 // not treated as stopped: InitRig keeps it and registers the rig over SQL, and
 // makes no offline directory next to a server that is still running. The
-// warning says why the server was kept (gt-8oc5pa).
+// warning says why the server was kept.
 func TestInitRig_OwnedOrphanThatStaysUpKeepsServerRunning(t *testing.T) {
 	t.Parallel()
 	const port = 4562
@@ -126,8 +126,7 @@ func TestInitRig_OwnedOrphanThatStaysUpKeepsServerRunning(t *testing.T) {
 
 // A live PID whose command line cannot be read is not provably this town's
 // dolt: Stop refuses it and the forced kill is skipped, so the process and its
-// pid file are left alone and the rig is registered on the live server
-// (gt-8oc5pa).
+// pid file are left alone and the rig is registered on the live server.
 func TestInitRig_UnverifiableOrphanKillIsRefused(t *testing.T) {
 	t.Parallel()
 	const port = 4565
@@ -171,7 +170,7 @@ func TestInitRig_UnverifiableOrphanKillIsRefused(t *testing.T) {
 // A running server gt owns whose data directory is gone is an orphan Start
 // replaces. One that survives SIGTERM and SIGKILL still holds the endpoint, so
 // Start reports that it did not stop instead of starting a second server on
-// its port (gt-8oc5pa).
+// its port.
 func TestStart_OwnedOrphanThatStaysUpDoesNotStartASecondServer(t *testing.T) {
 	t.Parallel()
 	const port = 4564
@@ -196,8 +195,7 @@ func TestStart_OwnedOrphanThatStaysUpDoesNotStartASecondServer(t *testing.T) {
 }
 
 // A server reachable over TCP alone (pid 0) is the town's live endpoint, not
-// an orphan gt may stop: Start keeps it, says so, and starts nothing beside it
-// (gt-8oc5pa).
+// an orphan gt may stop: Start keeps it, says so, and starts nothing beside it.
 func TestStart_UnownedServerWithoutDataDirIsNotStopped(t *testing.T) {
 	t.Parallel()
 	const port = 4563

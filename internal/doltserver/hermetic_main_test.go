@@ -9,7 +9,7 @@ import (
 	"github.com/steveyegge/gastown/internal/testutil"
 )
 
-// TestMain runs this package's unit tier under the hermetic harness (gt-lwi):
+// TestMain runs this package's unit tier under the hermetic harness:
 // GT_*/BD_* env scrubbed, HOME and town root redirected to a sandbox, Dolt
 // ports poisoned so nothing reaches the production server, and workspace
 // resolution refusing the live town. The unit tests run the adapter on a
