@@ -15,7 +15,7 @@ import (
 // outcome line, then for a failed launch with step output one entry holding
 // that output's last lines, trimmed to the log tail. A failed launch with no
 // output, and started, busy and declined launches carrying output, write the
-// outcome line alone (gt-gwis6l).
+// outcome line alone.
 func TestSweepSmokeLogsAFailedLaunchesOutputTail(t *testing.T) {
 	t.Parallel()
 	line := func(i int) string { return fmt.Sprintf("clone: line %d", i) }

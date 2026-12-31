@@ -46,7 +46,7 @@ func readOmittedRecord(t *testing.T, town string) townStateOmittedRecord {
 
 // TestTownStateNightlyOmittedRecord: an omitted night records the date, every
 // name in full (usage included) with its rules, a credential-shaped name
-// withheld; the next clean night records an empty list (gt-dpg7so).
+// withheld; the next clean night records an empty list.
 func TestTownStateNightlyOmittedRecord(t *testing.T) {
 	t.Parallel()
 	town := nightlyTestTown(t)
@@ -98,7 +98,7 @@ func TestTownStateNightlyOmittedRecord(t *testing.T) {
 }
 
 // TestTownStateNightlyOmittedRecordSurvivesFailedNight: a failed night leaves
-// the record as it was (gt-dpg7so).
+// the record as it was.
 func TestTownStateNightlyOmittedRecordSurvivesFailedNight(t *testing.T) {
 	t.Parallel()
 	town := nightlyTestTown(t)
@@ -119,7 +119,7 @@ func TestTownStateNightlyOmittedRecordSurvivesFailedNight(t *testing.T) {
 }
 
 // TestTownStateNightlyOmittedRecordWriteFails: a record that cannot be written
-// is logged and the night still succeeds (gt-dpg7so).
+// is logged and the night still succeeds.
 func TestTownStateNightlyOmittedRecordWriteFails(t *testing.T) {
 	t.Parallel()
 	town := nightlyTestTown(t)
@@ -143,7 +143,7 @@ func TestTownStateNightlyOmittedRecordWriteFails(t *testing.T) {
 }
 
 // TestTownStateOmittedRecordUnknownReason: a file with no reason is written with
-// the rules unknown, never an empty field the collector would refuse (gt-dpg7so).
+// the rules unknown, never an empty field the collector would refuse.
 func TestTownStateOmittedRecordUnknownReason(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -158,8 +158,7 @@ func TestTownStateOmittedRecordUnknownReason(t *testing.T) {
 }
 
 // TestTownStateOmittedRecordRefusesAnEmptyName: a listed file with no name fails
-// the write and leaves no record, so no entry is written with an empty name
-// (gt-dpg7so).
+// the write and leaves no record, so no entry is written with an empty name.
 func TestTownStateOmittedRecordRefusesAnEmptyName(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -258,7 +257,7 @@ func TestTownStateNightlyOmittedConfigAlertsThenClears(t *testing.T) {
 // TestTownStateNightlyOmittedConfigKeyRaisesTheAlert: a town config whose only token
 // is an object key is omitted, so the night raises the config-omitted alert, its record
 // lists the file with rules value:shape, and the attention items over that record give
-// one item naming the file (gt-eksa5j).
+// one item naming the file.
 func TestTownStateNightlyOmittedConfigKeyRaisesTheAlert(t *testing.T) {
 	t.Parallel()
 	town := nightlyTestTown(t)
@@ -286,7 +285,7 @@ func TestTownStateNightlyOmittedConfigKeyRaisesTheAlert(t *testing.T) {
 // TestTownStateNightlyOmittedOtherFileRaisesNoAlert is the acceptance box's
 // other half: a night that omits a file other than the town config logs the
 // omission line and raises no alert, so the alert watches the town config and
-// not an omission of any file (gt-agg7vo).
+// not an omission of any file.
 func TestTownStateNightlyOmittedOtherFileRaisesNoAlert(t *testing.T) {
 	t.Parallel()
 	town := nightlyTestTown(t)
@@ -369,7 +368,7 @@ func TestTownStateNightlyOmittedNothingIsQuiet(t *testing.T) {
 // TestTownStateNightlyOmittedAlertThatDoesNotLandFailsTheNight: the config-omitted
 // alert is the one place a lost backup must be loud, so a delivery that fails (after
 // the retries) is not read as raised: the night commits what it wrote and reports the
-// failure, which the scheduled step alerts on in its own right (gt-zz76o8).
+// failure, which the scheduled step alerts on in its own right.
 func TestTownStateNightlyOmittedAlertThatDoesNotLandFailsTheNight(t *testing.T) {
 	t.Parallel()
 	town := nightlyTestTown(t)
@@ -403,7 +402,7 @@ func TestTownStateNightlyOmittedAlertThatDoesNotLandFailsTheNight(t *testing.T) 
 // credential-shaped one: a newline, a carriage return, an escape and a NUL are
 // shown escaped (no raw control byte reaches the line), a 200-character name is
 // cut at 80 bytes inside its quotes, a token-shaped name is withheld, and the
-// cap of twenty names keeps its "and K more" tail (gt-ea3yjo).
+// cap of twenty names keeps its "and K more" tail.
 func TestTownStateNightlyOmittedNamesAreQuoted(t *testing.T) {
 	t.Parallel()
 	token := "settings/ghp_" + strings.Repeat("a", 36) + ".json"
@@ -448,7 +447,7 @@ func TestTownStateNightlyOmittedNamesAreQuoted(t *testing.T) {
 
 // TestTownStateNightlyOmittedNamesEndToEnd: a night that omits a file named with a
 // newline and a forged daemon line, and one named with a token, logs ONE omission
-// line, and the token is nowhere in the log (gt-ea3yjo).
+// line, and the token is nowhere in the log.
 func TestTownStateNightlyOmittedNamesEndToEnd(t *testing.T) {
 	t.Parallel()
 	town := nightlyTestTown(t)

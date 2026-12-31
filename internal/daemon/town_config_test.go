@@ -73,7 +73,7 @@ func TestReadPatrolConfigSeparatesAbsentFromBroken(t *testing.T) {
 
 // On the two-file layout the daemon reads its patrol config from
 // settings/config.json's "daemon" section, so that is the document a settings
-// writer must validate and the daemon reloads (gt-y3pgh.7, gt-yjzepk.4).
+// writer must validate and the daemon reloads.
 func TestReadPatrolConfigReadsTheSettingsDaemonSection(t *testing.T) {
 	t.Parallel()
 

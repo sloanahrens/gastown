@@ -127,7 +127,7 @@ func TestZoneLoaderSeamDefaultsToTheTimePackage(t *testing.T) {
 
 // TestDaemonLogsItsZoneAtStart: the start-up log names the zone TZ loaded and
 // its offset at that moment, so a reader of the log can tell which zone its
-// stamps are in (gt-gg9hv.34). Winter and summer pick dates on either side of
+// stamps are in. Winter and summer pick dates on either side of
 // the DST transition, so the offset in the line can only come from applying
 // the zone's rules to the daemon's clock. With TZ unset the daemon reads the
 // host's zone and says so without a CRITICAL line.
@@ -187,7 +187,7 @@ func TestDaemonLogsItsZoneAtStart(t *testing.T) {
 
 // TestDaemonWarnsWhenItsZoneCannotBeLoaded: a zone name the image cannot load
 // is a CRITICAL line naming it, not a silent fall back to UTC, and the start
-// goes on (gt-gg9hv.34).
+// goes on.
 func TestDaemonWarnsWhenItsZoneCannotBeLoaded(t *testing.T) {
 	t.Parallel()
 	start := startParkedZoneStart(t,

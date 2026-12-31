@@ -19,7 +19,7 @@ import (
 
 // TestClassifySweepSmoke pins what each launch result names: started, busy
 // while a sweep Job holds the rig, declined by the capacity preflight, and
-// failed with the error's first line only (gt-8tntnn).
+// failed with the error's first line only.
 func TestClassifySweepSmoke(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -47,7 +47,7 @@ func TestClassifySweepSmoke(t *testing.T) {
 // starts from, the launch it is given, and what the record, the launch count
 // and the stop count must then be. detailSet says the Detail must only be
 // non-empty: its text is the sweeprunner validator's, not this test's, so the
-// row does not pin it (gt-d7qez9).
+// row does not pin it.
 type sweepSmokeCase struct {
 	name      string
 	setup     func(*Daemon)
@@ -60,8 +60,8 @@ type sweepSmokeCase struct {
 
 // TestSweepSmokeLaunch pins the record each launch gives, the stop count it
 // carries, that one launch runs over the first stage the runner takes at the
-// main tip, and that a launch which cannot be rendered fails before it launches
-// (gt-d7qez9). The launch writes no result, so a smoke that waited for one
+// main tip, and that a launch which cannot be rendered fails before it launches.
+// The launch writes no result, so a smoke that waited for one
 // trips the hang guard.
 func TestSweepSmokeLaunch(t *testing.T) {
 	t.Parallel()
@@ -81,7 +81,7 @@ func TestSweepSmokeLaunch(t *testing.T) {
 
 // TestSweepSmokeLaunchStops keeps its own -run name proving the stop contract:
 // it runs the started case through the same harness as the table, so a smoke
-// that skips its stop fails the stop count here too (gt-d7qez9).
+// that skips its stop fails the stop count here too.
 func TestSweepSmokeLaunchStops(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
@@ -167,7 +167,7 @@ func runSweepSmokeCases(t *testing.T, now time.Time, cases []sweepSmokeCase) {
 
 // TestSweepSmokeLogsItsOutcome pins the one line each launch writes: the
 // start-up launch smoke, the rig, the run, the outcome with its detail, and
-// whether the smoke removed the run (gt-lveq0f).
+// whether the smoke removed the run.
 func TestSweepSmokeLogsItsOutcome(t *testing.T) {
 	t.Parallel()
 	d, _, _, logs := newTierSweepDaemon(t, atHour(time.Now(), 15), "gastown")
@@ -197,7 +197,7 @@ func TestSweepSmokeLogsItsOutcome(t *testing.T) {
 // a sweep Job of the same rig, commit and tiers that is running is a foreign Job
 // to it. The claim guard refuses it as busy and the smoke removes nothing, where
 // a shared run id let the launch adopt that Job and its stop take the running
-// sweep down (gt-9ieuas).
+// sweep down.
 func TestSweepSmokeLeavesASweepsRunAlone(t *testing.T) {
 	t.Parallel()
 	g := newGuardFixture(t, atHour(time.Now(), 15))
@@ -220,7 +220,7 @@ func TestSweepSmokeLeavesASweepsRunAlone(t *testing.T) {
 // TestSweepSmokeSparesAnInterruptedSweep: a sweep mark younger than the run
 // budget is an interrupted cycle whose finished Job's output claims wait for the
 // resumed cycle. The smoke records busy naming the commit and launches nothing;
-// no mark, an old one, or an unreadable one (logged) launches as before (gt-rp65v0).
+// no mark, an old one, or an unreadable one (logged) launches as before.
 func TestSweepSmokeSparesAnInterruptedSweep(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
@@ -270,8 +270,8 @@ func TestSweepSmokeSparesAnInterruptedSweep(t *testing.T) {
 }
 
 // TestSweepSmokeDeclinedBesideAnotherSweep: a declined launch is recorded busy
-// when another configured sweep rig's mark is young, naming it and its commit
-// (gt-uvbuoz); no mark, an old one or an unreadable one (logged) leaves it
+// when another configured sweep rig's mark is young, naming it and its commit;
+// no mark, an old one or an unreadable one (logged) leaves it
 // declined.
 func TestSweepSmokeDeclinedBesideAnotherSweep(t *testing.T) {
 	t.Parallel()
@@ -363,8 +363,7 @@ func TestSweepSmokeHoldsTheSweepGuard(t *testing.T) {
 // TestSweepSmokeRecord pins the record the daemon's start writes: with tier_sweep
 // active and a runner, one launch of the first stage leaves launch-smoke.json
 // with its outcome, the launch time and the daemon's start. With tier_sweep
-// disabled, or with no runner, nothing is launched and nothing is written
-// (gt-r2497d).
+// disabled, or with no runner, nothing is launched and nothing is written.
 func TestSweepSmokeRecord(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
@@ -422,7 +421,7 @@ func TestSweepSmokeRecord(t *testing.T) {
 // TestRecordSweepSmokeAtStartIsAwaited: the start-time smoke launch runs on a
 // tracked goroutine, so waitForSweepSmoke does not return while the launch is
 // blocked and returns once it is released, with the record written; a launch
-// still blocked at the bound is named and left behind (gt-fgglou).
+// still blocked at the bound is named and left behind.
 func TestRecordSweepSmokeAtStartIsAwaited(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
@@ -503,7 +502,7 @@ func TestRecordSweepSmokeAtStartIsAwaited(t *testing.T) {
 
 // TestSweepSmokeRecordWriteError pins that a record the daemon cannot write is
 // logged and the start goes on: the launch still ran, and the log names the
-// failed write (gt-r2497d).
+// failed write.
 func TestSweepSmokeRecordWriteError(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
@@ -536,7 +535,7 @@ func TestSweepSmokeRecordWriteError(t *testing.T) {
 // TestShutdownWaitsForSweepSmoke: shutdown cancels the daemon context, which
 // ends the start-time smoke launch, and joins the launch's tracked goroutine
 // before it goes on, so the record the goroutine writes is on disk when
-// shutdown returns (gt-jtlw8o).
+// shutdown returns.
 func TestShutdownWaitsForSweepSmoke(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)

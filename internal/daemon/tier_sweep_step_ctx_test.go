@@ -8,7 +8,7 @@ import (
 
 // TestTierSweepRunnerStepContext: a parent with no deadline gets one no later
 // than now plus the budget, a parent whose deadline is sooner keeps it, and a
-// canceled parent stays canceled (gt-aoafom). The budget is an hour so no row
+// canceled parent stays canceled. The budget is an hour so no row
 // waits on the clock; deadlines are read through ctx.Deadline().
 func TestTierSweepRunnerStepContext(t *testing.T) {
 	t.Parallel()

@@ -58,8 +58,7 @@ func waitByLabel(t *testing.T, got []townhealth.PersonWait, label string) townhe
 
 // NeedsHuman reads each landing rig's three labels with one bd list, not one
 // per label, and counts what the three-call version counted: a bead under two
-// labels once (under the first in the order), a deferred bead not at all
-// (gt-5nq22).
+// labels once (under the first in the order), a deferred bead not at all.
 func TestNeedsHumanReadsOnceForEachRig(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
