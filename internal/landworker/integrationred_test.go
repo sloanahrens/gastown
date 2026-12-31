@@ -215,3 +215,26 @@ func TestIntegrationRedFailedCallsAreLogged(t *testing.T) {
 		})
 	}
 }
+
+// createAlwaysFails is the beads fake whose every Create fails.
+type createAlwaysFails struct{ *beadsfake.Fake }
+
+func (createAlwaysFails) Create(beads.CreateOptions) (*beads.Issue, error) {
+	return nil, errors.New("create failed")
+}
+
+// TestIntegrationRedFileReturnsEveryWriteError: File joins each failed write's error, and returns nil when every write lands.
+func TestIntegrationRedFileReturnsEveryWriteError(t *testing.T) {
+	t.Parallel()
+	a := IntegrationFinding{"red a", "commit c1: a failed"}
+	b := IntegrationFinding{"red b", "commit c1: b failed"}
+	r := &IntegrationRed{Rig: "gastown", Beads: createAlwaysFails{beadsfake.New()}}
+	err := r.File(PostLand{BeadID: "gt-land1", Commit: "c1"}, []IntegrationFinding{a, b})
+	if err == nil || strings.Count(err.Error(), "create failed") != 2 {
+		t.Fatalf("File returned %v; want the two failed creates joined", err)
+	}
+	ok := &IntegrationRed{Rig: "gastown", Beads: beadsfake.New()}
+	if err := ok.File(PostLand{BeadID: "gt-land1", Commit: "c1"}, []IntegrationFinding{a, b}); err != nil {
+		t.Fatalf("File with every write landing returned %v; want nil", err)
+	}
+}

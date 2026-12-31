@@ -44,6 +44,9 @@ type postLandSchedule struct {
 	write            func(path string, v any) error
 	logf             func(format string, args ...any)
 	lastRead         time.Time
+	// heldReadErr is the state file's read error. The file is not overwritten: its
+	// run id is unknown, and a fresh record would judge the newest run again.
+	heldReadErr string
 	// unsaved is the record a failed write left; it stands in for the file.
 	unsaved *postLandScheduleRecord
 }
@@ -75,9 +78,11 @@ func (j *postLandSchedule) poll(ctx context.Context, api postLandIntegrationLogA
 	j.lastRead = now
 	rec, err := j.load()
 	if err != nil {
+		j.heldReadErr = err.Error()
 		j.logf("reading the scheduled state: %v; judging no scheduled run", err)
 		return
 	}
+	j.heldReadErr = ""
 	run, ok, err := newestFinishedScheduleRun(ctx, api, j.owner, j.repo)
 	if err != nil {
 		j.logf("listing the %s runs: %v; keeping run %d", postLandIntegrationWorkflowID, err, rec.RunID)
@@ -91,7 +96,7 @@ func (j *postLandSchedule) poll(ctx context.Context, api postLandIntegrationLogA
 		judged, err := j.judge(ctx, api, run)
 		if err != nil {
 			next = rec
-			next.ReadError = ""
+			next.ReadError, next.FileError = "", ""
 			var fe scheduleFileError
 			if errors.As(err, &fe) {
 				next.FileError = fe.Error()

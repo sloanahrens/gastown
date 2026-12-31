@@ -122,7 +122,7 @@ func TestPostLandScheduleJudgesEachRunOnce(t *testing.T) {
 		restart                             bool     // a second judge reads the same state file after the reads
 		failCreate, failComment             int      // failures injected into the beads fake; negative is forever
 		wantFiled, wantClosed, wantComments int
-		wantDetail                          []string // substrings of the first filed bead's description
+		wantDetail, wantNoDetail            []string // substrings the first filed bead's description holds, and lacks
 		wantRunID                           int64    // recorded in the file, or held after a failed write
 		wantReadError, wantFileError        bool
 		wantMaxPage                         int  // the highest page the runs API was asked for, 0 skips
@@ -145,6 +145,7 @@ func TestPostLandScheduleJudgesEachRunOnce(t *testing.T) {
 		{name: "a failing AddComment leaves the run unjudged with file_error", runs: []forgejo.ActionRun{failed}, log: scheduleRedLog, pre: []string{"(no test named)"}, failComment: -1, reads: 2, wantFiled: 1, wantFileError: true},
 		{name: "an AddComment failure recovers on the next poll", runs: []forgejo.ActionRun{failed}, log: scheduleRedLog, pre: []string{"(no test named)"}, failComment: 1, reads: 2, wantFiled: 1, wantComments: 1, wantRunID: 10},
 		{name: "a newer finished run is judged in place of the unfiled one", runs: []forgejo.ActionRun{failed}, nextRuns: []forgejo.ActionRun{scheduleRun(11, forgejo.RunStatusFailure, "schedule"), failed}, log: scheduleRedLog, failCreate: 1, reads: 2, wantFiled: 1, wantRunID: 11, wantDetail: []string{"https://forgejo.test/gt/gastown/actions/runs/11"}},
+		{name: "a package-level fail event names the package with no trailing space", runs: []forgejo.ActionRun{failed}, log: "2026-12-31T01:00:00.000Z {\"Time\":\"2026-12-31T01:00:00Z\",\"Action\":\"fail\",\"Package\":\"example.com/beads/pkg\"}\n", reads: 1, wantFiled: 1, wantDetail: []string{"\nexample.com/beads/pkg"}, wantNoDetail: []string{"pkg "}, wantRunID: 10},
 		{name: "control characters in a test name become spaces", runs: []forgejo.ActionRun{failed}, log: "2026-12-31T01:00:00.000Z {\"Time\":\"2026-12-31T01:00:00Z\",\"Action\":\"fail\",\"Package\":\"evil.com/a\\ninjected\",\"Test\":\"TestX\"}\n", reads: 1, wantFiled: 1, wantDetail: []string{"evil.com/a injected TestX"}, wantRunID: 10},
 		{name: "a scheduled run on page two is judged", runs: schedulePageRuns(50, 10), perPage: 50, log: scheduleRedLog, reads: 1, wantFiled: 1, wantRunID: 10, wantMaxPage: 2},
 		{name: "no finished scheduled run stops after four pages", runs: schedulePageRuns(200, 0), perPage: 50, reads: 1, wantMaxPage: 4},
@@ -210,13 +211,24 @@ func TestPostLandScheduleJudgesEachRunOnce(t *testing.T) {
 					t.Errorf("bead description lacks %q", want)
 				}
 			}
-			rec, err := j.load()
+			for _, bad := range tc.wantNoDetail {
+				if len(open) > 0 && strings.Contains(open[0].Description, bad) {
+					t.Errorf("bead description holds %q", bad)
+				}
+			}
 			if tc.wantLoadErr {
-				if err == nil {
+				if _, err := j.load(); err == nil {
 					t.Fatal("the state file reads, want its parse error")
+				}
+				if j.heldReadErr == "" {
+					t.Error("the unreadable state left no read error")
+				}
+				if got, err := os.ReadFile(j.path); err != nil || string(got) != tc.state {
+					t.Errorf("the unreadable state file is %q (err %v), want it left as %q", got, err, tc.state)
 				}
 				return
 			}
+			rec, err := j.load()
 			if err != nil {
 				t.Fatalf("reading the state: %v", err)
 			}
