@@ -488,7 +488,7 @@ func (s updateFailsStore) Update(string, beads.UpdateOptions) error {
 
 // TestHookBeadWithRetryFailsFastOnBdStderr: a Dolt/beads configuration
 // failure bd reports on stderr is not retried, and the error carries bd's
-// words plus the reconciliation guidance (gt-2ra).
+// words plus the reconciliation guidance.
 func TestHookBeadWithRetryFailsFastOnBdStderr(t *testing.T) {
 	t.Parallel()
 	calls := 0
@@ -534,7 +534,7 @@ func (s *hookThenFailStore) Update(id string, opts beads.UpdateOptions) error {
 
 // TestHookWithRetryReportsAWriteThatLanded: when bd accepted the hook write
 // but the step still failed, the error says so, because a rollback must treat
-// the bead as the target's and hand it back only guarded (gt-moxlb).
+// the bead as the target's and hand it back only guarded.
 func TestHookWithRetryReportsAWriteThatLanded(t *testing.T) {
 	t.Parallel()
 	db := beadsfake.New()
@@ -577,7 +577,7 @@ func (s *commitThenFailOnceStore) Update(id string, opts beads.UpdateOptions) er
 // TestHookWithRetryAfterALandedWriteGuardsOnTheHookedAssignee: a retry that
 // reads the bead its own earlier write hooked to this seat guards on that
 // assignee, so it is not refused by the claim-time guard; another holder is
-// still refused (gt-u4u9ql).
+// still refused.
 func TestHookWithRetryAfterALandedWriteGuardsOnTheHookedAssignee(t *testing.T) {
 	t.Parallel()
 	const beadID, target, holder = "gt-u4u9ql", "gastown/polecats/rust", "town/crew/dunlin"
@@ -648,7 +648,7 @@ var heldByOverseer = fmt.Errorf(`cannot reassign gt-x: held by "town/crew/overse
 
 // TestHookWithRetryHeldRefusalMakesOneCallWithNoBackoff: a held refusal cannot
 // change while its holder keeps the bead, so the hook step makes one write, no
-// backoff, and reports ErrBeadHeld with bd's words (gt-hdgr3q).
+// backoff, and reports ErrBeadHeld with bd's words.
 func TestHookWithRetryHeldRefusalMakesOneCallWithNoBackoff(t *testing.T) {
 	t.Parallel()
 	calls, sleeps := 0, 0
@@ -664,7 +664,7 @@ func TestHookWithRetryHeldRefusalMakesOneCallWithNoBackoff(t *testing.T) {
 
 // TestHookWithRetryConfigErrorMakesOneCallWithNoBackoff: a config error that
 // polecat spawn also refuses to retry is one write with no backoff, so the sling
-// hook write shares polecat.IsDoltConfigError (gt-345x1f).
+// hook write shares polecat.IsDoltConfigError.
 func TestHookWithRetryConfigErrorMakesOneCallWithNoBackoff(t *testing.T) {
 	t.Parallel()
 	for _, msg := range []string{"configure custom types in /path: exit 1", "identity mismatch: local project_id != database project_id", "Unknown database 'gastown'"} {
@@ -691,7 +691,7 @@ func (s readFailsStore) Show(string) (*beads.Issue, error)        { *s.shows++; 
 func (s readFailsStore) Update(string, beads.UpdateOptions) error { *s.updates++; return nil }
 
 // TestHookWithRetryReadFailureWithNoFields: a failed read with no fields asked
-// is retried every attempt, writes nothing, and names the read before the hook write (gt-4ssplj).
+// is retried every attempt, writes nothing, and names the read before the hook write.
 func TestHookWithRetryReadFailureWithNoFields(t *testing.T) {
 	t.Parallel()
 	const maxRetries = 10
@@ -710,7 +710,7 @@ func TestHookWithRetryReadFailureWithNoFields(t *testing.T) {
 	}
 }
 
-// TestHookWithRetryRefusesABeadClosedBeforeItsWrite: a closed bead gets no write (gt-cyu2d7).
+// TestHookWithRetryRefusesABeadClosedBeforeItsWrite: a closed bead gets no write.
 func TestHookWithRetryRefusesABeadClosedBeforeItsWrite(t *testing.T) {
 	t.Parallel()
 	for _, status := range []string{"closed", "tombstone"} {
@@ -726,7 +726,7 @@ func TestHookWithRetryRefusesABeadClosedBeforeItsWrite(t *testing.T) {
 }
 
 // TestHookWithRetryGuardNotHeldIsOneWriteWithNoBackoff: a guard that no longer
-// holds is one refused write, no backoff, not a landed write (gt-cyu2d7).
+// holds is one refused write, no backoff, not a landed write.
 func TestHookWithRetryGuardNotHeldIsOneWriteWithNoBackoff(t *testing.T) {
 	t.Parallel()
 	calls, sleeps := 0, 0
@@ -740,7 +740,7 @@ func TestHookWithRetryGuardNotHeldIsOneWriteWithNoBackoff(t *testing.T) {
 	}
 }
 
-// TestHookWithRetryWriteCarriesTheStatusItRead: a write is guarded by its read (gt-cyu2d7).
+// TestHookWithRetryWriteCarriesTheStatusItRead: a write is guarded by its read.
 func TestHookWithRetryWriteCarriesTheStatusItRead(t *testing.T) {
 	t.Parallel()
 	db := beadsfake.New()
@@ -811,7 +811,7 @@ func TestSlingRollsBackASeatWhoseHookWasRefusedForTheAssignee(t *testing.T) {
 
 // TestHookWithRetryHeldRefusalAfterALandedWriteKeepsTheLandedWrapper: a held
 // refusal after bd accepted an earlier hook write still reports that write as
-// landed, so a rollback hands the bead back guarded (gt-moxlb).
+// landed, so a rollback hands the bead back guarded.
 func TestHookWithRetryHeldRefusalAfterALandedWriteKeepsTheLandedWrapper(t *testing.T) {
 	t.Parallel()
 	db := beadsfake.New()
@@ -827,7 +827,7 @@ func TestHookWithRetryHeldRefusalAfterALandedWriteKeepsTheLandedWrapper(t *testi
 
 // TestHookWithRetryClosedAfterALandedWriteKeepsTheLandedWrapper: a close seen
 // on a retry after bd accepted the hook write reports that write as landed, so
-// the rollback hands the bead back guarded (gt-cyu2d7, gt-moxlb).
+// the rollback hands the bead back guarded.
 func TestHookWithRetryClosedAfterALandedWriteKeepsTheLandedWrapper(t *testing.T) {
 	t.Parallel()
 	db := beadsfake.New()
@@ -848,7 +848,7 @@ func TestHookWithRetryClosedAfterALandedWriteKeepsTheLandedWrapper(t *testing.T)
 
 // TestHookWithRetryGuardNotHeldAfterALandedWriteKeepsTheLandedWrapper: a guard
 // refusal on a retry after bd accepted the hook write reports that write as
-// landed (gt-cyu2d7, gt-moxlb).
+// landed.
 func TestHookWithRetryGuardNotHeldAfterALandedWriteKeepsTheLandedWrapper(t *testing.T) {
 	t.Parallel()
 	db := beadsfake.New()
@@ -1029,7 +1029,7 @@ func TestLoadRigCommandVarsReadsRigRootMergeQueue(t *testing.T) {
 // TestLoadRigCommandVarsPrecedence verifies the merge order mandated by
 // gt-e50d's narrowed fix: rig root config.json is the floor and rig-local
 // settings/config.json has the final say. The repo-committed
-// .gastown/settings.json is main's copy (gt-yj6g1), and this rig has no repo
+// .gastown/settings.json is main's copy, and this rig has no repo
 // whose main carries one, so the clone's copy is not read and the floor
 // answers. The repo tier's precedence over the floor is pinned by the rig
 // package's ResolveMergeQueueConfigIn tests, which read it through a fake repo.
@@ -1230,7 +1230,7 @@ func (r *recordingStore) wrote() []string {
 
 // TestAgentBeadRetireSlingWritesNoAgentBead: a force-reassign sling and a
 // polecat work release take the seat's state from its intent record and make
-// no agent-bead write (gt-ei8sun).
+// no agent-bead write.
 //
 // The source scan is the guard: the reassignment subtest runs a harness that
 // replaces the sling's stores, so a restored production clear would never

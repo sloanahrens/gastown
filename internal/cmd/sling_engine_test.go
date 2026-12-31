@@ -15,7 +15,7 @@ import (
 // A collaborator added to sling.Deps and left unwired reaches the engine as a
 // nil func and panics mid-dispatch, far from the omission. Building the
 // production Deps and requiring every field to be set reports it as a test
-// failure instead (gt-638go.7).
+// failure instead.
 func TestEngineDepsWiresEveryCollaborator(t *testing.T) {
 	t.Parallel()
 

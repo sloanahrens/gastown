@@ -107,7 +107,7 @@ type spawnGitSite struct {
 
 // spawnPathGitSites names every git handle polecat_spawn.go builds. A new
 // construction that forgets the observer fails the guard instead of going
-// uncounted, and so does a known site whose observer is removed (gt-74tzuk).
+// uncounted, and so does a known site whose observer is removed.
 // The two functions listed with a reason carry no trace: IsRigName resolves a
 // `gt sling` command-line target (slingRun's isRigName and
 // workflowTargetOverride), and that command path creates no trace; the spec
@@ -145,7 +145,7 @@ type spawnManagerSite struct {
 // spawnPathManagerSites names every polecat Manager and SessionManager
 // polecat_spawn.go builds. The two the sling builds (openSlingRig, startSession)
 // take the trace's counter at construction, so their git handles count on the
-// step that made them without a later mutation of the handle (gt-74tzuk). The
+// step that made them without a later mutation of the handle. The
 // other two (realIdleReuseEnv, prepareSlingPolecat) read only a session name
 // and open no git handle.
 var spawnPathManagerSites = map[string]spawnManagerSite{
@@ -158,7 +158,7 @@ var spawnPathManagerSites = map[string]spawnManagerSite{
 // TestSlingCallsSpawnPathGitHandlesCarryTheObserver is the box-3 guard: every
 // git handle the spawn path builds is observed or named with its reason, so an
 // unobserved construction cannot slip in and make a sling's note line undercount
-// the git calls a step made (gt-74tzuk).
+// the git calls a step made.
 func TestSlingCallsSpawnPathGitHandlesCarryTheObserver(t *testing.T) {
 	t.Parallel()
 	for _, problem := range spawnPathGitProblems(spawnFileGitConstructions(t), spawnPathGitSites) {
@@ -246,7 +246,7 @@ func spawnPathManagerProblems(found map[string]spawnBuildCounts, sites map[strin
 
 // TestSlingCallsSpawnPathGuardsRefuseEachBreach drives every failing branch of
 // the two box-3 guards with a fabricated scan, so each refusal is exercised by
-// a test and not only by the file the guard happens to scan today (gt-74tzuk).
+// a test and not only by the file the guard happens to scan today.
 func TestSlingCallsSpawnPathGuardsRefuseEachBreach(t *testing.T) {
 	t.Parallel()
 	// The clean rows the breach rows start from: each names every site its

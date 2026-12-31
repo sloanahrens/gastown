@@ -9,7 +9,7 @@ import (
 	"github.com/steveyegge/gastown/internal/polecat"
 )
 
-// The failure texts here are the ones the town produced (gt-hsrr45): a
+// The failure texts here are the ones the town produced: a
 // serialization abort on a mol bond, a hook write that lost the assignee lock,
 // a seat whose session was already running, and a bd gateway that did not
 // answer. The wiring is tested against what a sling actually returns, not a
@@ -86,7 +86,7 @@ func TestSlingGiveBackWireGivesBackEveryClassifiedFailure(t *testing.T) {
 
 // TestSlingGiveBackWireCoversTheRigTarget pins the same give-back on the run's
 // own rollback, the path a hand-run gt sling takes: the classifier is asked
-// there too, not only on executeSling (gt-wsf3ht).
+// there too, not only on executeSling.
 func TestSlingGiveBackWireCoversTheRigTarget(t *testing.T) {
 	t.Parallel()
 	const bead = slingBead
@@ -163,7 +163,7 @@ func TestSlingGiveBackWirePoolFullLeavesTheCount(t *testing.T) {
 }
 
 // TestSlingGiveBackWireStart pins the give-back on finishStart, the path a
-// start takes once the polecat is spawned (gt-wsf3ht): a seat whose session is
+// start takes once the polecat is spawned: a seat whose session is
 // already running, a bd gateway that did not answer and an assignee lock that
 // stayed held are the seat's precondition, not the bead's death, so a start
 // refused for one hands its count back. The session row is the sentinel the

@@ -13,7 +13,7 @@ import (
 )
 
 // TestSlingGiveBackReason pins which sling failures hand back the respawn
-// count their spawn charged (gt-hsrr45). The rows are the failures the town
+// count their spawn charged. The rows are the failures the town
 // actually produced, so the text matches are tested against the text a sling
 // prints rather than a paraphrase of it. A polecat's death keeps its count:
 // that is the failure the respawn limit exists to bound.
@@ -51,7 +51,7 @@ func TestSlingGiveBackReason(t *testing.T) {
 			reason: "bond-lock",
 		},
 		{
-			// The hook write's refusal wraps the sentinel, so its respawn comes back (gt-0ndhcw).
+			// The hook write's refusal wraps the sentinel, so its respawn comes back.
 			name: "a bead held by another actor at the hook write",
 			err: fmt.Errorf("failed to hook bead: %w", fmt.Errorf("hooking bead refused: %w: %w", ErrBeadHeld,
 				errors.New(`cannot reassign gt-x: held by "town/crew/overseer" (in_progress); coordinate with the holder`))),
@@ -84,8 +84,7 @@ func TestSlingGiveBackReason(t *testing.T) {
 			reason: "session",
 		},
 		// The two seat-branch refusals match by type; the marker they share
-		// does not buy the held-bead or ready-to-land refusal a give-back
-		// (gt-dzqkdw).
+		// does not buy the held-bead or ready-to-land refusal a give-back.
 		{
 			name: "a seat whose worktree branch could not be read",
 			err: fmt.Errorf("%s gt-x: the worktree branch of seat gastown/polecats/toast could not be read after 3 attempts, so the hook cannot be checked against another bead's branch; the dispatch is deferred until it can be read: %w",

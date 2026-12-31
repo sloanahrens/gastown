@@ -63,7 +63,7 @@ func registerCustomStatuses(t *testing.T, db *beadsfake.Fake) {
 
 // A store that registers no custom status is not asked for one: bd rejects an
 // unregistered status on every pool fetch, so the fetch lists none and warns
-// nothing (gt-f6gv4k).
+// nothing.
 func TestDuplicateCustomStatusUnsetListsNothing(t *testing.T) {
 	t.Parallel()
 	db := duplicateGuardFixture(t)
@@ -85,7 +85,7 @@ func TestDuplicateCustomStatusUnsetListsNothing(t *testing.T) {
 }
 
 // The custom list names only the statuses the store registered, in the order
-// the constants list them (gt-f6gv4k).
+// the constants list them.
 func TestDuplicateCustomStatusListsOnlyTheRegisteredStatuses(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -117,7 +117,7 @@ func TestDuplicateCustomStatusListsOnlyTheRegisteredStatuses(t *testing.T) {
 
 // A failed status.custom read warns once, skips the custom list, and is not
 // read again inside duplicatePoolTTL: a second fetch reports the same skip
-// from the tick's cache (gt-f6gv4k).
+// from the tick's cache.
 func TestDuplicateCustomStatusConfigErrorWarnsAndReadsOncePerTTL(t *testing.T) {
 	t.Parallel()
 	store := &customStatusStore{
@@ -147,8 +147,7 @@ func TestDuplicateCustomStatusConfigErrorWarnsAndReadsOncePerTTL(t *testing.T) {
 }
 
 // A store that cannot report its registered statuses is an error, not a store
-// with none registered: the custom list is skipped and the skip is reported
-// (gt-f6gv4k).
+// with none registered: the custom list is skipped and the skip is reported.
 func TestDuplicateCustomStatusStoreWithoutConfigWarnsAndListsNothing(t *testing.T) {
 	t.Parallel()
 	store := &unconfiguredStore{Client: listLikeBD{Client: duplicateGuardFixture(t)}}
@@ -179,7 +178,7 @@ func (s *unconfiguredStore) List(opts beads.ListOptions) ([]*beads.Issue, error)
 
 // TestDuplicateCustomStatusReadOutsideLock: a fetch whose read is a bd subprocess
 // does not hold the cache's lock for it, so a fetch of another directory on the
-// same cache is answered while the first read is still blocked (gt-18sp1c).
+// same cache is answered while the first read is still blocked.
 func TestDuplicateCustomStatusReadOutsideLock(t *testing.T) {
 	t.Parallel()
 	ctx, stop := context.WithTimeout(context.Background(), 10*time.Second)
@@ -238,8 +237,7 @@ func TestDuplicateCustomStatusReadOutsideLock(t *testing.T) {
 // miss overlap in their reads (each read waits until both have entered), each
 // caller gets its own read's answer, the held entry is one of the two, and a
 // third fetch inside duplicatePoolTTL is served by it and reads nothing more. Run
-// under -race, the two stores are concurrent, so a store outside the lock fails
-// (gt-18sp1c).
+// under -race, the two stores are concurrent, so a store outside the lock fails.
 func TestDuplicateCustomStatusConcurrentMiss(t *testing.T) {
 	t.Parallel()
 	ctx, stop := context.WithTimeout(context.Background(), 10*time.Second)
@@ -296,7 +294,7 @@ func TestDuplicateCustomStatusConcurrentMiss(t *testing.T) {
 // duplicatePoolTTL is read again, a failed entry inside the TTL is still served,
 // and a failed entry past the TTL is replaced by a recovered read. The entries
 // are seeded stale because customStatuses stamps with time.Now(): there is no
-// clock to inject and nothing sleeps (gt-18sp1c).
+// clock to inject and nothing sleeps.
 func TestDuplicateCustomStatusExpiryAndRecovery(t *testing.T) {
 	t.Parallel()
 	down := errors.New("bd down")
