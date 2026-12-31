@@ -34,11 +34,11 @@ const (
 
 	// overrunKeptReadMaxAge is how old the last good read of a seat's bead may
 	// be and still stand in when this tick's read fails. Past it the seat is
-	// left unjudged, as it was when every failed read dropped it (gt-80rmki).
+	// left unjudged, as it was when every failed read dropped it.
 	overrunKeptReadMaxAge = 15 * time.Minute
 	// overrunKeptReadRetention is how long the guard keeps a good read at all.
 	// A read no failing tick has needed for this long is dropped, so the memory
-	// holds only the beads read in the window (gt-80rmki).
+	// holds only the beads read in the window.
 	overrunKeptReadRetention = 30 * time.Minute
 )
 
@@ -46,7 +46,7 @@ const (
 // the guard's interval. A cycle takes the interval plus its own bd reads, so
 // the slack leaves a slow tick charged in full; a wider gap is a tick the guard
 // skipped, where the seat may have left and re-entered its gate unwatched, and
-// the rest of that gap counts as the seat's own time (gt-vfwuc).
+// the rest of that gap counts as the seat's own time.
 func overrunMaxGateCharge(interval time.Duration) time.Duration { return 2 * interval }
 
 // overrunMaxGateTotal is the default ceiling on the gate time one sling may
@@ -56,7 +56,7 @@ func overrunMaxGateCharge(interval time.Duration) time.Duration { return 2 * int
 // bounds any sling, gated or not, at an hour of wall time — and leaves a real
 // gate the margin over the slowest one seen (the devops suite, 10 to 25
 // minutes on a loaded host) that keeps a long gate from counting as the seat's
-// own time (gt-vfwuc).
+// own time.
 func overrunMaxGateTotal(stopAfter time.Duration) time.Duration { return 2 * stopAfter }
 
 // overrunGateAllowance is the configured ceiling on the gate time one sling may
@@ -64,7 +64,7 @@ func overrunMaxGateTotal(stopAfter time.Duration) time.Duration { return 2 * sto
 // is a real setting: the sling banks no gate time, and a seat inside its own
 // gate counts as working. A negative or unparseable value falls back to
 // overrunMaxGateTotal as well, but not in silence: the config loader warns
-// about it (warnBadGateAllowance) and a save of it is refused (gt-nbwd87).
+// about it (warnBadGateAllowance) and a save of it is refused.
 func overrunGateAllowance(c *DaemonPatrolConfig, stopAfter time.Duration) time.Duration {
 	cfg := overrunGuardConfig(c)
 	if cfg == nil || cfg.GateAllowance == "" {
@@ -80,7 +80,7 @@ func overrunGateAllowance(c *DaemonPatrolConfig, stopAfter time.Duration) time.D
 // overrunMaxEscalationTotal is the ceiling on the escalation time one sling may
 // bank, the gate's shape: twice the stop threshold. An escalation nobody answers
 // is a seat held for a person, and past this ceiling the clock runs again even
-// while the escalation stays open (gt-i1qwy).
+// while the escalation stays open.
 func overrunMaxEscalationTotal(stopAfter time.Duration) time.Duration { return 2 * stopAfter }
 
 // overrunSeat is one polecat seat the guard judges.
@@ -90,20 +90,19 @@ type overrunSeat struct {
 	// SubmittedAt is the time on the bead's READY TO LAND block, zero when it
 	// carries none. The submission ended the run it was made in, so a rework
 	// re-slung after a landing rejection is dated from that re-sling, not from
-	// the first dispatch (gt-chd44). It comes from the bead read the seat
+	// the first dispatch. It comes from the bead read the seat
 	// already costs, so the guard reads no bead twice for one clock.
 	SubmittedAt time.Time
 	// EscalatedEnd is the time on the bead's last ESCALATED RUN END block, zero
 	// when it carries none. A seat that exits ESCALATED ends its run without
 	// submitting anything, so this block is the end a sandbox seat's lost done
 	// event would otherwise take with it; the next dispatch of the bead is
-	// dated from it (gt-ntvac). It comes from the same bead read as SubmittedAt.
+	// dated from it. It comes from the same bead read as SubmittedAt.
 	EscalatedEnd time.Time
 	// RestartedAt is the latest supervised restart of the seat's session, from
 	// the intent record's restart stamps; zero when it never was restarted. A
 	// restarted seat gets a fresh clock (overrunState.withRestart), because the
-	// time it spent dead was not time a session was alive on the bead
-	// (gt-y9lkx).
+	// time it spent dead was not time a session was alive on the bead.
 	RestartedAt time.Time
 	// SessionStart is when the seat's current session was created, zero when it
 	// cannot be read. The guard never measures a run from before it
@@ -129,7 +128,7 @@ type overrunSeat struct {
 	// (overrunStop).
 	StopReason string
 	// StopBeganAt is when a stop carries this seat, zero on the seat list; the
-	// stop removes the sandbox record before writing usage (gt-tz23db).
+	// stop removes the sandbox record before writing usage.
 	StopBeganAt time.Time
 	// ReworkSHA is set only on the seat handed to handBack, when the stopped
 	// seat's finished work was already on origin: the commit both hold for the
@@ -161,24 +160,24 @@ type overrunKeptRead struct {
 
 // overrunKeptReadStore holds the last good read of each bead the guard judges,
 // so a tick where bd cannot be read still marks its seat on a read minutes old
-// instead of dropping it unwatched (gt-80rmki). It lives in memory only and is
+// instead of dropping it unwatched. It lives in memory only and is
 // bounded by overrunKeptReadRetention: keep prunes every entry past it, and a
 // closed bead's read is dropped rather than kept.
 type overrunKeptReadStore struct {
 	mu      sync.Mutex
 	entries map[string]overrunKeptRead
 	// blind is the number of seats the guard's last tick dropped because their
-	// bead could not be read and no usable kept read stood in (gt-tqv1dk). Only
+	// bead could not be read and no usable kept read stood in. Only
 	// the guard tick stores it (setBlind); a caller that lists the seats for
 	// another purpose leaves it alone.
 	blind int
 	// blindErr is the first of those beads' read errors in the tick's walk
 	// order, so the alarm can say why the guard was blind rather than only how
-	// often (gt-32qsly). It is empty exactly when blind is zero.
+	// often. It is empty exactly when blind is zero.
 	blindErr string
 	// blindStreak is the number of guard ticks in a row that dropped a seat for
 	// an unreadable bead, counting the last tick; a tick that drops none resets
-	// it to zero (gt-35d8ae).
+	// it to zero.
 	blindStreak int
 }
 
@@ -275,7 +274,7 @@ type overrunSeams struct {
 	// the first-spawn and floor rewrites slungAt and slungFloor make, false when
 	// the log holds none; nil reads as slungAt. It names the sling: a restart of
 	// the seat, a later session start or an answered escalation moves the clock the
-	// guard measures from, but none of them is a new sling (gt-uojbm7).
+	// guard measures from, but none of them is a new sling.
 	dispatchAt func(seat overrunSeat) (time.Time, bool)
 	// addedLines counts the lines the seat's handle adds over origin/main, so
 	// the guard can weigh how much work a seat has done. It opens the same
@@ -289,7 +288,7 @@ type overrunSeams struct {
 	// the seat. It changes no decision — the mark stands and the seat runs on to
 	// the stop threshold. Its error is the alert's delivery outcome, which the
 	// guard logs rather than swallows. The dry run never calls it, as it writes
-	// nothing. nil means no alert (gt-eb7bzu).
+	// nothing. nil means no alert.
 	countFailed func(seat overrunSeat, err error) error
 	// passDone is told what the pass measured when it ends: its seat count,
 	// wall time, slowest seat and failed reads. It is called once per pass,
@@ -355,15 +354,15 @@ type overrunSeams struct {
 	// stillOurs reports whether the bead is still hooked to the stopped seat:
 	// the stop reads again just before it ends the run, because a bead closed,
 	// or re-slung to another polecat, since the seat list was read is that
-	// holder's, and recording an end for it would end the new holder's run
-	// (gt-tzbtf). An error fails the step, so nothing is written on an
+	// holder's, and recording an end for it would end the new holder's run.
+	// An error fails the step, so nothing is written on an
 	// unreadable bead. nil means the stop cannot tell and records the end; the
 	// hand-back's own check still refuses a bead that is not the seat's.
 	stillOurs func(seat overrunSeat) (bool, error)
 	// beadStillHeld reports whether the bead is still hooked to the seat. The
 	// seat-unreachable release reads it just before its hand-back, so a bead
 	// already back in the pool, or slung to another seat, is not handed back
-	// again (gt-wgim24). Unlike stillOurs, an open bead is not the seat's: the
+	// again. Unlike stillOurs, an open bead is not the seat's: the
 	// release is past the half-handed-back point stillOurs finishes. An error
 	// fails the release, so nothing is written on an unreadable bead. nil means
 	// the release cannot tell whose bead it is and refuses it.
@@ -525,7 +524,7 @@ func (p *passStats) add(seat overrunSeat, r overrunSeatReads) {
 // overrunPassLine is the line the passDone hook logs when a pass ends. The
 // slowest seat's time is all three of its reads, the escalation answer
 // included, so only the two exempt reads, gate and escalation, are named; a
-// pass that read no seat names no slowest seat (gt-0r6j2r).
+// pass that read no seat names no slowest seat.
 func overrunPassLine(stats passStats) string {
 	line := fmt.Sprintf("overrun_guard: pass: %s in %s",
 		countNoun(stats.seats, "seat"), stats.wall.Round(time.Second))
@@ -585,7 +584,7 @@ func overrunReadSeat(s overrunSeams, seat overrunSeat) overrunSeatReads {
 
 // overrunSeatReadDeadline bounds each per-seat read (overrunReadSeat). A read still
 // running at it, or whose clock reading ran past it, fails for that seat only; the
-// pool does not bound a read, so a hung one would hold the pass (gt-jhthh0).
+// pool does not bound a read, so a hung one would hold the pass.
 const overrunSeatReadDeadline = 8 * time.Second
 
 var errOverrunSeatReadDeadline = errors.New("seat read ran past its deadline")
@@ -627,7 +626,7 @@ func overrunBoundedRead[T any](s overrunSeams, clock func() time.Time, read func
 
 // overrunPassBudgetMargin is what a pass leaves of its interval: it starts no seat read
 // once the interval less this margin has passed, so a pass ends within the interval plus
-// one read deadline (gt-gn4roo).
+// one read deadline.
 const overrunPassBudgetMargin = 10 * time.Second
 
 // overrunPassBudget is how long a pass may keep starting seat reads: the interval less
@@ -749,7 +748,7 @@ func (d *Daemon) runOverrunGuard(s overrunSeams) {
 	nudgeAfter, stopAfter := overrunGuardThresholds(pc)
 	dry := false
 	// split_added_lines, the runaway-bead tripwire: at the mark, a seat over
-	// this many added lines is stopped early for a split (gt-1eg5u3). 0 is off.
+	// this many added lines is stopped early for a split. 0 is off.
 	splitAddedLines := 0
 	if cfg := overrunGuardConfig(pc); cfg != nil {
 		dry = cfg.DryRun
@@ -791,7 +790,7 @@ func (d *Daemon) runOverrunGuard(s overrunSeams) {
 	// sessions answer, and this one's does not — and that list's read can fail
 	// for a reason of its own. The stop path is taken for these seats here,
 	// before the list is read, without a mark: there is no session that could
-	// record one (gt-wgim24).
+	// record one.
 	d.releaseUnreachableSeats(d.stopSeamsForUnreachableSeats(s), now, dry)
 
 	seats, err := s.workingSeats()
@@ -881,7 +880,7 @@ func (d *Daemon) runOverrunGuard(s overrunSeams) {
 		reads := slots[i].reads
 		stats.add(seat, reads)
 		// A seat whose ESCALATED stop was answered could not resume before the
-		// answer, so its clock starts there (gt-bdlg6o). An answer that cannot be
+		// answer, so its clock starts there. An answer that cannot be
 		// read leaves the clock where the stop left it: the direction that stops.
 		answered := reads.answeredAt
 		if reads.answeredErr != nil {
@@ -968,7 +967,7 @@ func (d *Daemon) runOverrunGuard(s overrunSeams) {
 		if dry && waiting && escalationSpent < maxEscalationTotal {
 			// A dry run banks no escalation time either, so without this a seat
 			// the live guard exempts as waiting on a person reads as past the
-			// stop threshold on every dry tick (gt-4nqej). Past the ceiling the
+			// stop threshold on every dry tick. Past the ceiling the
 			// live guard lets the clock run again, so the thresholds below
 			// decide there.
 			d.logger.Printf("overrun_guard: dry run: %s is waiting on an escalation it raised on %s after %s wall — its clock does not run",
@@ -982,8 +981,8 @@ func (d *Daemon) runOverrunGuard(s overrunSeams) {
 		}
 		action := decideOverrun(in)
 		// A seat judged on a kept read may be marked but never stopped: the
-		// submission that ends its run is what this tick's read could not see
-		// (gt-80rmki). Both stop paths below refuse it and say why.
+		// submission that ends its run is what this tick's read could not see.
+		// Both stop paths below refuse it and say why.
 		staleRefusal := overrunStaleStopRefusal(seat)
 
 		switch action {
@@ -998,7 +997,7 @@ func (d *Daemon) runOverrunGuard(s overrunSeams) {
 				continue
 			}
 			// The threshold marks the seat and nothing else: a message to the
-			// session changed nothing measurable (gt-drwph, gt-t61ft), and only
+			// session changed nothing measurable, and only
 			// the stop acts. The stamp keeps the mark once per run.
 			state.NudgedAt = now
 			if err := writeOverrunState(d.config.TownRoot, state); err != nil {
@@ -1053,13 +1052,13 @@ func (d *Daemon) runOverrunGuard(s overrunSeams) {
 // overrunTripwireReason returns the reason the guard stops a seat it has just
 // marked whose worktree adds at least limit lines, and "" when the tripwire
 // leaves the seat alone: the seat is handed back for a split instead of run on
-// to the 20 minute stop (gt-uj5a1i). A zero limit or an unset seam is off, and
+// to the 20 minute stop. A zero limit or an unset seam is off, and
 // so is a count under the limit. A count that fails is no reason either: the
 // mark stands, and the seat runs on to the stop threshold. It is not left to
 // the log alone, though: outside a dry run the countFailed seam alerts on it,
 // because the tripwire cannot weigh the seat while its worktree cannot be read;
 // an alert that could not be delivered is logged too, so the guard's blindness
-// is never silent (gt-eb7bzu). dry says no mark was written, so the log makes
+// is never silent. dry says no mark was written, so the log makes
 // no claim to one.
 func (d *Daemon) overrunTripwireReason(s overrunSeams, seat overrunSeat, elapsed time.Duration, limit int, dry bool) string {
 	if limit <= 0 || s.addedLines == nil {
@@ -1088,7 +1087,7 @@ func (d *Daemon) overrunTripwireReason(s overrunSeams, seat overrunSeat, elapsed
 }
 
 // overrunMarkLines logs a marked seat's added lines while the tripwire is off,
-// so a day of them measures what seats add at the mark without a dry run (gt-y5mlyj).
+// so a day of them measures what seats add at the mark without a dry run.
 func (d *Daemon) overrunMarkLines(s overrunSeams, seat overrunSeat) {
 	if s.addedLines == nil {
 		return
@@ -1104,8 +1103,7 @@ func (d *Daemon) overrunMarkLines(s overrunSeams, seat overrunSeat) {
 // overrunStaleStopRefusal returns why the guard will not stop a seat judged on
 // the kept read of its bead, and "" for a seat judged on this tick's read. A
 // stop ends the run and hands the bead back, so it must rest on a read that can
-// see the submission ending that run; one taken before the read failed cannot
-// (gt-80rmki).
+// see the submission ending that run; one taken before the read failed cannot.
 func overrunStaleStopRefusal(seat overrunSeat) string {
 	if !seat.Stale {
 		return ""
@@ -1139,7 +1137,7 @@ func (d *Daemon) overrunProdSeams() overrunSeams {
 		dispatchAt:   sl.dispatchAt,
 		addedLines:   addedLines,
 		// A count that fails leaves the tripwire blind on this seat, so it is
-		// raised rather than left in the log alone (gt-eb7bzu). The key names
+		// raised rather than left in the log alone. The key names
 		// the bead as well as the seat: `gt escalate` records a repeat on the
 		// open bead, and a bead handed to a new seat is a new condition. The
 		// delivery outcome is returned so the guard does not report a blind
@@ -1222,7 +1220,7 @@ func blindText(err error) string {
 
 // overrunSeatRead is overrunSeatFor and, when the seat was dropped because its
 // bead could not be read and no usable kept read stood in, that read's error
-// text; otherwise the text is empty (gt-tqv1dk).
+// text; otherwise the text is empty.
 func (d *Daemon) overrunSeatRead(polecatsDir, rigName, name string) (seat overrunSeat, ok bool, blindErr string) {
 	seat = overrunSeat{Rig: rigName, Polecat: name}
 	rec, err := intent.Read(d.config.TownRoot, supervisor.IntentSeat(
@@ -1266,7 +1264,7 @@ func (d *Daemon) overrunSeatRead(polecatsDir, rigName, name string) (seat overru
 	// labels, and the end of the run a submission made. A bead that cannot be
 	// read is judged on the last good read the guard kept, when that is young
 	// enough; with none it is not judged, because the submission it may hold is
-	// the run end the clock has to start after (gt-chd44, gt-80rmki).
+	// the run end the clock has to start after.
 	st, err := d.workBeadState(bead)
 	if err != nil {
 		kept, age, ok := d.overrunKeptReads.judgeable(bead, d.clk().Now())
@@ -1351,20 +1349,20 @@ type overrunSlungReader struct {
 }
 
 // slungAt is the later of the seat's bead's dispatch and the seat's first spawn
-// beyond overrunSessionGrace of it (gt-fv0ezj), false when it is unknown.
+// beyond overrunSessionGrace of it, false when it is unknown.
 // The clock belongs to the bead, not to the seat holding it: it is the earliest
 // sling event for the bead that its last run-end event does not end
 // (events.DispatchStart), so a bead handed from one seat to another keeps the
 // dispatch it first went out on, and a bead whose work was finished, closed or
 // whose seat the guard stopped starts over. The bead's notes end a run too, for
 // an end whose done event the log never got: SubmittedAt for a submission
-// (gt-chd44) and EscalatedEnd for an escalation that submits nothing for the
-// host to repair from (gt-ntvac). With no sling in the log at all it falls back
+// and EscalatedEnd for an escalation that submits nothing for the
+// host to repair from. With no sling in the log at all it falls back
 // to the intent record's sling time, then to the seat's agent bead update time,
 // which can only read short, so the fallback errs toward not stopping anyone.
 // A run the log dispatched to another seat and never to this one is not this
 // seat's clock, so it answers no clock and the guard leaves the seat alone: a
-// stop on the wrong seat is worse than a missed one (gt-ydc5c4).
+// stop on the wrong seat is worse than a missed one.
 func (r *overrunSlungReader) slungAt(seat overrunSeat) (time.Time, bool) {
 	start, ok, named := r.dispatchStart(seat)
 	if named {
@@ -1373,7 +1371,7 @@ func (r *overrunSlungReader) slungAt(seat overrunSeat) (time.Time, bool) {
 		}
 		// A seat that ended without a run-end event keeps the run, so its first
 		// spawn beyond the startup grace is where the next run began. Only the
-		// first counts: a later respawn must not move the clock again (gt-fv0ezj).
+		// first counts: a later respawn must not move the clock again.
 		if sp := events.FirstSpawnAfter(r.evs, seat.Rig, seat.Polecat, start.Add(overrunSessionGrace)); !sp.IsZero() {
 			return sp, true
 		}
@@ -1416,8 +1414,8 @@ func (r *overrunSlungReader) record(seat overrunSeat) (intent.Record, error) {
 // dispatchAt is the time of the sling event slungAt starts from: the earliest
 // sling of the bead the run's end does not close, before the first-spawn rewrite.
 // It is false when the log holds no sling for the bead, or holds one that is
-// another seat's, or the seat was slung another bead and not this one back
-// (gt-0rkq7c). Only a new sling moves it (gt-uojbm7).
+// another seat's, or the seat was slung another bead and not this one back.
+// Only a new sling moves it.
 func (r *overrunSlungReader) dispatchAt(seat overrunSeat) (time.Time, bool) {
 	start, ok, named := r.dispatchStart(seat)
 	return start, named && ok
@@ -1427,7 +1425,7 @@ func (r *overrunSlungReader) dispatchAt(seat overrunSeat) (time.Time, bool) {
 // false when that run is not this seat's, and named false when the log holds no
 // sling for the bead at all. A seat slung another bead after the run's sling is
 // interrupted: the run is dated from the sling that brought the bead back to the
-// seat, not from the interrupted run's first spawn (gt-39mv11).
+// seat, not from the interrupted run's first spawn.
 func (r *overrunSlungReader) dispatchStart(seat overrunSeat) (start time.Time, ok, named bool) {
 	if !r.loaded {
 		r.loaded = true
@@ -1466,8 +1464,8 @@ func (r *overrunSlungReader) dispatchStart(seat overrunSeat) (start time.Time, o
 // seat: its earliest sling named this seat, or named no seat at all, which
 // cannot show the bead moved. A sling in the run that named this seat keeps the
 // bead's clock, so a bead handed seat to seat is still dated from the dispatch
-// it first went out on (gt-tzbtf). A run the log dispatched only to another seat
-// is not this seat's to answer for (gt-ydc5c4).
+// it first went out on. A run the log dispatched only to another seat
+// is not this seat's to answer for.
 func (r *overrunSlungReader) clockNamesSeat(seat overrunSeat, start time.Time) bool {
 	_, target, ok := r.clock.Dispatched(seat.Bead)
 	if !ok || target == "" || target == seatAddress(seat) {

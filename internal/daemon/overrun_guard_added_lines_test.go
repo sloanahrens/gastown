@@ -16,7 +16,7 @@ import (
 // origin/main. A host seat is counted through its host worktree's handle and a
 // sandbox seat through the handle on its clone, so a seam that skipped the
 // selection, or picked the other worktree, reports something other than the
-// 120 the seat's own handle counts (gt-4t7h8m).
+// 120 the seat's own handle counts.
 func TestRunawayBeadAddedLinesReadsTheSeatsHandle(t *testing.T) {
 	t.Parallel()
 	t.Run("host seat", func(t *testing.T) {
@@ -84,7 +84,7 @@ func TestRunawayBeadAddedLinesReadsTheSeatsHandle(t *testing.T) {
 // TestRunawayBeadAddedLinesRefusesAHandleItCannotBuild: when the seat's handle
 // cannot be opened, or the handle it returns cannot count, the production seam
 // returns the error and no count. A zero with a nil error would read as a seat
-// that added nothing (gt-4t7h8m).
+// that added nothing.
 func TestRunawayBeadAddedLinesRefusesAHandleItCannotBuild(t *testing.T) {
 	t.Parallel()
 	errOpen := errors.New("git: cannot open the seat's repository")

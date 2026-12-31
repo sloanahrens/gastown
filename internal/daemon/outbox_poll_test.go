@@ -49,7 +49,7 @@ func outboxPollTestDaemon(t *testing.T, enabled bool, logged io.Writer) *Daemon 
 
 // TestNoBeadAccessOutboxPollDefaultsOff pins the key's default: a town that
 // does not name outbox_poll, or names it with enabled false, runs no poll, and
-// only enabled:true turns it on (gt-0hkj0c).
+// only enabled:true turns it on.
 func TestNoBeadAccessOutboxPollDefaultsOff(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -79,7 +79,7 @@ func TestNoBeadAccessOutboxPollDefaultsOff(t *testing.T) {
 
 // TestNoBeadAccessOutboxPollTickerExistsWhenOff: the patrol gets its own ticker
 // whether or not the town names outbox_poll, so a reload that switches it on
-// runs from the next tick; the cadence it asks for is ten minutes (gt-0hkj0c).
+// runs from the next tick; the cadence it asks for is ten minutes.
 func TestNoBeadAccessOutboxPollTickerExistsWhenOff(t *testing.T) {
 	t.Parallel()
 	ticks := make(chan time.Time)
@@ -123,8 +123,7 @@ func TestNoBeadAccessOutboxPollTickerExistsWhenOff(t *testing.T) {
 }
 
 // TestNoBeadAccessOutboxPollTickCallsTheSeamOnce runs one tick and waits on the
-// patrol's own cycle count instead of a timer: the seam runs exactly once
-// (gt-0hkj0c).
+// patrol's own cycle count instead of a timer: the seam runs exactly once.
 func TestNoBeadAccessOutboxPollTickCallsTheSeamOnce(t *testing.T) {
 	t.Parallel()
 	var calls atomic.Int32
@@ -147,7 +146,7 @@ func TestNoBeadAccessOutboxPollTickCallsTheSeamOnce(t *testing.T) {
 
 // TestNoBeadAccessOutboxPollTickBoundsTheSeam: the seam is handed a context
 // with a deadline, so a read that hangs ends at outboxPollTickTimeout rather
-// than holding the guard for the daemon's life (gt-0hkj0c).
+// than holding the guard for the daemon's life.
 func TestNoBeadAccessOutboxPollTickBoundsTheSeam(t *testing.T) {
 	t.Parallel()
 	var deadline time.Time
@@ -170,8 +169,7 @@ func TestNoBeadAccessOutboxPollTickBoundsTheSeam(t *testing.T) {
 }
 
 // TestNoBeadAccessOutboxPollTickSkipsAnInactivePatrol: a town that turned the
-// patrol off after its ticker started reads nothing, so no seam runs
-// (gt-0hkj0c).
+// patrol off after its ticker started reads nothing, so no seam runs.
 func TestNoBeadAccessOutboxPollTickSkipsAnInactivePatrol(t *testing.T) {
 	t.Parallel()
 	var calls atomic.Int32
@@ -191,7 +189,7 @@ func TestNoBeadAccessOutboxPollTickSkipsAnInactivePatrol(t *testing.T) {
 
 // TestNoBeadAccessOutboxPollRefusesWhileATickRuns: a tick that arrives while
 // the previous one still runs is skipped, so two polls never read the same
-// seats at once (gt-0hkj0c).
+// seats at once.
 func TestNoBeadAccessOutboxPollRefusesWhileATickRuns(t *testing.T) {
 	t.Parallel()
 	entered := make(chan struct{}, 2)
@@ -222,7 +220,7 @@ func TestNoBeadAccessOutboxPollRefusesWhileATickRuns(t *testing.T) {
 
 // TestNoBeadAccessOutboxPollTickWithoutASeamCompletes: a daemon with no tick
 // seam runs the live poll, and a town with no running seat ends the tick
-// quietly and frees the guard (gt-0hkj0c, gt-nvii5d).
+// quietly and frees the guard.
 func TestNoBeadAccessOutboxPollTickWithoutASeamCompletes(t *testing.T) {
 	t.Parallel()
 	d := outboxPollTestDaemon(t, true, io.Discard)
@@ -239,7 +237,7 @@ func TestNoBeadAccessOutboxPollTickWithoutASeamCompletes(t *testing.T) {
 // starts hands a running seat's request to its own filing seam,
 // d.outboxPollFiling, which files one escalation bead through the seat end's
 // validation and apply; the tick is not refused for a missing seam, and it
-// frees the single-flight guard (gt-dq4ce6).
+// frees the single-flight guard.
 func TestNoBeadAccessOutboxPollLiveTickFilesThroughASeam(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -286,7 +284,7 @@ func TestNoBeadAccessOutboxPollLiveTickFilesThroughASeam(t *testing.T) {
 
 // TestNoBeadAccessOutboxPollNoFilingSeamAlarmsOnce: the nil-seam refusal now
 // reaches only a poll built without a filing seam, and the daemon logs it once
-// rather than on every tick that poll runs (gt-dq4ce6).
+// rather than on every tick that poll runs.
 func TestNoBeadAccessOutboxPollNoFilingSeamAlarmsOnce(t *testing.T) {
 	t.Parallel()
 	var logged bytes.Buffer
@@ -305,7 +303,7 @@ func TestNoBeadAccessOutboxPollNoFilingSeamAlarmsOnce(t *testing.T) {
 }
 
 // TestNoBeadAccessOutboxPollLogsASeamError: a seam that fails is logged rather
-// than read as a quiet tick, and the guard is released (gt-0hkj0c).
+// than read as a quiet tick, and the guard is released.
 func TestNoBeadAccessOutboxPollLogsASeamError(t *testing.T) {
 	t.Parallel()
 	var logged bytes.Buffer
@@ -327,7 +325,7 @@ func TestNoBeadAccessOutboxPollLogsASeamError(t *testing.T) {
 
 // TestNoBeadAccessOutboxPollStopLeavesALateTick: Run's stop waits its bound and
 // leaves a tick still running, logging that it did, rather than hanging on a
-// read that outlasted the daemon (gt-0hkj0c).
+// read that outlasted the daemon.
 func TestNoBeadAccessOutboxPollStopLeavesALateTick(t *testing.T) {
 	t.Parallel()
 	entered := make(chan struct{}, 1)
@@ -493,7 +491,7 @@ func outboxPollReadText(result, notes *string) string {
 
 // TestNoBeadAccessOutboxPollReadArgvBoundsEachFile: the command the sandbox is
 // asked to run caps the bytes it prints for each file, so a seat that writes a
-// huge outbox cannot make the exec buffer it (gt-nvii5d).
+// huge outbox cannot make the exec buffer it.
 func TestNoBeadAccessOutboxPollReadArgvBoundsEachFile(t *testing.T) {
 	t.Parallel()
 	argv := outboxPollReadArgv()
@@ -507,7 +505,7 @@ func TestNoBeadAccessOutboxPollReadArgvBoundsEachFile(t *testing.T) {
 
 // TestNoBeadAccessOutboxPollTickHandsEachSeatOutboxOnce: one tick reads every
 // running seat's outbox exactly once through the in-sandbox exec, and hands
-// the seat identity and the two files' bytes to the filing seam (gt-nvii5d).
+// the seat identity and the two files' bytes to the filing seam.
 func TestNoBeadAccessOutboxPollTickHandsEachSeatOutboxOnce(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -548,7 +546,7 @@ func TestNoBeadAccessOutboxPollTickHandsEachSeatOutboxOnce(t *testing.T) {
 
 // TestNoBeadAccessOutboxPollUnreadableOutboxIsLoggedAndSkipped: a read that
 // fails or does not parse is logged with its seat named and skipped, and the
-// other seats' outboxes are still handed to the filing seam (gt-nvii5d).
+// other seats' outboxes are still handed to the filing seam.
 func TestNoBeadAccessOutboxPollUnreadableOutboxIsLoggedAndSkipped(t *testing.T) {
 	t.Parallel()
 	good := outboxPollReadText(ptrText(`{"bead_id":"gt-baker","status":"done"}`), nil)
@@ -602,7 +600,7 @@ func TestNoBeadAccessOutboxPollUnreadableOutboxIsLoggedAndSkipped(t *testing.T) 
 // TestNoBeadAccessOutboxPollUnreadableSeatsAreLoggedOnceEach: each seat whose
 // outbox cannot be read gets exactly one log line naming it, and neither stops
 // the tick: a readable seat after them is still read and filed, and the tick
-// returns nil (gt-2bdvj4).
+// returns nil.
 func TestNoBeadAccessOutboxPollUnreadableSeatsAreLoggedOnceEach(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -640,7 +638,7 @@ func TestNoBeadAccessOutboxPollUnreadableSeatsAreLoggedOnceEach(t *testing.T) {
 // TestNoBeadAccessOutboxPollSeatWithoutOutboxIsNotFiled: a running seat that
 // has written no result.json has no request to file, so the tick files
 // nothing and logs nothing; one that wrote notes first is logged, since the
-// poll has nothing to do with them (gt-nvii5d).
+// poll has nothing to do with them.
 func TestNoBeadAccessOutboxPollSeatWithoutOutboxIsNotFiled(t *testing.T) {
 	t.Parallel()
 	notes := "I am still on the first criterion.\n"
@@ -683,9 +681,9 @@ func TestNoBeadAccessOutboxPollSeatWithoutOutboxIsNotFiled(t *testing.T) {
 
 // TestNoBeadAccessOutboxPollSkipsSeatItCannotFileFor: a record whose session
 // is not a name an exec may address, or whose rig or polecat is not a path
-// segment, is logged and skipped, and the exec is never handed the seat
-// (gt-nvii5d). A record that names no bead is read: its bead comes from its
-// intent record (gt-s8n6ck).
+// segment, is logged and skipped, and the exec is never handed the seat.
+// A record that names no bead is read: its bead comes from its
+// intent record.
 func TestNoBeadAccessOutboxPollSkipsSeatItCannotFileFor(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -726,8 +724,7 @@ func TestNoBeadAccessOutboxPollSkipsSeatItCannotFileFor(t *testing.T) {
 // TestNoBeadAccessOutboxPollFilesUnderTheSlungBead: a sandbox record that
 // names no bead is still read, and its request is filed under the bead its
 // intent record says the sling started it on, keyed by the record's rig and
-// polecat; a lookup that fails files nothing and logs the seat and the reason
-// (gt-s8n6ck).
+// polecat; a lookup that fails files nothing and logs the seat and the reason.
 func TestNoBeadAccessOutboxPollFilesUnderTheSlungBead(t *testing.T) {
 	t.Parallel()
 	result := `{"bead_id":"gt-slung","status":"deferred"}`
@@ -771,7 +768,7 @@ func TestNoBeadAccessOutboxPollFilesUnderTheSlungBead(t *testing.T) {
 
 // TestNoBeadAccessOutboxPollRefusesTheWholeTick: a poll with no town root, no
 // exec seam, no filing seam, or a registry it cannot list is the tick's error,
-// never the empty answer of a town with no seat (gt-nvii5d).
+// never the empty answer of a town with no seat.
 func TestNoBeadAccessOutboxPollRefusesTheWholeTick(t *testing.T) {
 	t.Parallel()
 	file := &fakeOutboxPollFile{}
@@ -841,7 +838,7 @@ func TestNoBeadAccessOutboxPollRefusesTheWholeTick(t *testing.T) {
 
 // TestNoBeadAccessOutboxPollStopsWhenItsContextIsDone: a tick whose bound has
 // passed reads no seat, so a daemon shutting down spends no gateway call on
-// the poll (gt-nvii5d).
+// the poll.
 func TestNoBeadAccessOutboxPollStopsWhenItsContextIsDone(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -861,7 +858,7 @@ func TestNoBeadAccessOutboxPollStopsWhenItsContextIsDone(t *testing.T) {
 
 // TestNoBeadAccessOutboxPollBoundsEachSeatRead: each seat's read runs under the
 // per-seat bound, shorter than the tick's, so one wedged gateway call costs its
-// own seat and not the tick (gt-nvii5d).
+// own seat and not the tick.
 func TestNoBeadAccessOutboxPollBoundsEachSeatRead(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -885,7 +882,7 @@ func TestNoBeadAccessOutboxPollBoundsEachSeatRead(t *testing.T) {
 
 // TestNoBeadAccessOutboxPollFilingFailureIsLoggedAndOtherSeatsStillFile: a
 // filing seam that refuses one seat's request is logged with the seat named,
-// and the other seats' requests are still filed (gt-nvii5d).
+// and the other seats' requests are still filed.
 func TestNoBeadAccessOutboxPollFilingFailureIsLoggedAndOtherSeatsStillFile(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -912,8 +909,7 @@ func TestNoBeadAccessOutboxPollFilingFailureIsLoggedAndOtherSeatsStillFile(t *te
 
 // TestNoBeadAccessOutboxPollFilesTheEscalationItReads: a request in one running
 // seat's outbox creates one escalation bead on one tick, raised as the seat and
-// about its bead, through the same validation and apply the seat end uses
-// (gt-dq4ce6).
+// about its bead, through the same validation and apply the seat end uses.
 func TestNoBeadAccessOutboxPollFilesTheEscalationItReads(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -966,7 +962,7 @@ func TestNoBeadAccessOutboxPollFilesTheEscalationItReads(t *testing.T) {
 }
 
 // TestNoBeadAccessOutboxPollRecordsTheRaisedEscalation: a filed escalation's key
-// is recorded as raised for the seat end (gt-f9wbc8). A request with no
+// is recorded as raised for the seat end. A request with no
 // escalation, or one the validator refuses, records no key. A raised-key write
 // the seat end cannot make is logged once, and the escalation is still filed once.
 func TestNoBeadAccessOutboxPollRecordsTheRaisedEscalation(t *testing.T) {
@@ -1049,7 +1045,7 @@ func TestNoBeadAccessOutboxPollRecordsTheRaisedEscalation(t *testing.T) {
 // LOW too, filed as the helper's default of medium; a LOW escalation, a result
 // with none, and a refused stop record none. A NO CHANGE NEEDED escalation on an
 // om-followup bead records no stop, and one whose bead cannot be read records it
-// and logs the read (gt-8a9g4q, gt-yrohw3). A refused stop is logged and the
+// and logs the read. A refused stop is logged and the
 // escalation is filed once.
 func TestOutboxPollRecordsEscalationStop(t *testing.T) {
 	t.Parallel()
@@ -1156,7 +1152,7 @@ func TestOutboxPollRecordsEscalationStop(t *testing.T) {
 
 // TestNoBeadAccessOutboxPollRefusesAnInvalidRequest: a request whose outbox the
 // validator, or Apply's own guards, refuse creates no escalation and is logged
-// with the seat named (gt-dq4ce6).
+// with the seat named.
 func TestNoBeadAccessOutboxPollRefusesAnInvalidRequest(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -1214,7 +1210,7 @@ func TestNoBeadAccessOutboxPollRefusesAnInvalidRequest(t *testing.T) {
 // escalation is closed between the ticks, so the seat end's fingerprint — which
 // leaves an open escalation alone by itself — cannot be what stops the second
 // and the third tick; the poll's own memory of the request's content hash is.
-// The seat is still read on every tick (gt-0ghqvp).
+// The seat is still read on every tick.
 func TestNoBeadAccessOutboxPollFilesARequestOnceAcrossTicks(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -1267,7 +1263,7 @@ func TestNoBeadAccessOutboxPollFilesARequestOnceAcrossTicks(t *testing.T) {
 // TestNoBeadAccessOutboxPollRestartedPollDoesNotRefile: a poll built after
 // another one filed a request — the daemon restarted — reads what the first
 // left under the town's .runtime and does not file that request again, even
-// though the escalation the first filed is closed (gt-0ghqvp).
+// though the escalation the first filed is closed.
 func TestNoBeadAccessOutboxPollRestartedPollDoesNotRefile(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -1314,9 +1310,9 @@ func TestNoBeadAccessOutboxPollRestartedPollDoesNotRefile(t *testing.T) {
 // must still count as filed for the daemon's life, not for one tick's poll.
 // Three ticks over a record directory that cannot be created, with the overseer
 // closing the escalation between ticks, file it once; a restarted daemon, whose
-// record file was never written, files the request again (gt-93p10b). The
+// record file was never written, files the request again. The
 // failed record's log line is asserted by
-// TestNoBeadAccessOutboxPollFailedRecordLogLine (gt-lkh1yo).
+// TestNoBeadAccessOutboxPollFailedRecordLogLine.
 func TestNoBeadAccessOutboxPollFailedRecordDoesNotRefileAcrossTicks(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -1380,8 +1376,7 @@ func TestNoBeadAccessOutboxPollFailedRecordDoesNotRefileAcrossTicks(t *testing.T
 // TestNoBeadAccessOutboxPollFailedRecordLogLine: a record write that fails is
 // not a request the daemon gave up on, and the log line says so. The record
 // directory is a dangling symlink, so the read finds no record and the write
-// cannot be made under any uid — a 0500 directory does not stop root
-// (gt-lkh1yo).
+// cannot be made under any uid — a 0500 directory does not stop root.
 func TestNoBeadAccessOutboxPollFailedRecordLogLine(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -1415,7 +1410,7 @@ func TestNoBeadAccessOutboxPollFailedRecordLogLine(t *testing.T) {
 // daemon keeps for its life must not keep a read failure for its life too. A
 // record file that cannot be read refuses the tick it is read in and is left
 // where the next tick reads it; once the file is fixed the next tick reads it
-// and files (gt-93p10b).
+// and files.
 func TestNoBeadAccessOutboxPollUnreadableRecordIsRetriedNextTick(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -1456,7 +1451,7 @@ func TestNoBeadAccessOutboxPollUnreadableRecordIsRetriedNextTick(t *testing.T) {
 // TestNoBeadAccessOutboxPollSetsAsideAnUnparsableRecord: a filed record that
 // does not parse is set aside, logged by both paths, and the seats are read
 // with an empty record; the rebuilt record stops the second tick filing the
-// same request again (gt-djco51).
+// same request again.
 func TestNoBeadAccessOutboxPollSetsAsideAnUnparsableRecord(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -1497,7 +1492,7 @@ func TestNoBeadAccessOutboxPollSetsAsideAnUnparsableRecord(t *testing.T) {
 
 // TestNoBeadAccessOutboxPollUnparsableRecordRenameFails: a set-aside the tick
 // cannot make is its error and no seat is read; the next tick reads the same
-// record rather than filing on one it could not set aside (gt-djco51). The
+// record rather than filing on one it could not set aside. The
 // rename fails because a non-empty directory sits where the set-aside belongs.
 func TestNoBeadAccessOutboxPollUnparsableRecordRenameFails(t *testing.T) {
 	t.Parallel()
@@ -1528,8 +1523,8 @@ func TestNoBeadAccessOutboxPollUnparsableRecordRenameFails(t *testing.T) {
 // TestNoBeadAccessOutboxPollRefusesToReadSeatsItCannotRemember: a record of
 // what the poll filed that cannot be read is the tick's error and no seat is
 // read: a poll that forgot what it filed would file every request again, which
-// is the duplicate it exists to prevent (gt-0ghqvp). A record that does not
-// parse is set aside instead (gt-djco51).
+// is the duplicate it exists to prevent. A record that does not
+// parse is set aside instead.
 func TestNoBeadAccessOutboxPollRefusesToReadSeatsItCannotRemember(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -1576,7 +1571,7 @@ func TestNoBeadAccessOutboxPollRefusesToReadSeatsItCannotRemember(t *testing.T) 
 
 // TestNoBeadAccessOutboxPollFilesAgainARequestItCouldNotFile: a request the
 // filing seam refuses is not recorded as filed, so the next tick hands it to
-// the seam again; the request it does file is handed over once (gt-0ghqvp).
+// the seam again; the request it does file is handed over once.
 func TestNoBeadAccessOutboxPollFilesAgainARequestItCouldNotFile(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -1612,8 +1607,7 @@ func TestNoBeadAccessOutboxPollFilesAgainARequestItCouldNotFile(t *testing.T) {
 
 // TestNoBeadAccessOutboxPollFilesAChangedRequestAgain: a seat that writes a
 // different outbox has written a new request, which the poll files although it
-// filed the earlier one; the new content is then left alone like the first
-// (gt-0ghqvp).
+// filed the earlier one; the new content is then left alone like the first.
 func TestNoBeadAccessOutboxPollFilesAChangedRequestAgain(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -1652,7 +1646,7 @@ func TestNoBeadAccessOutboxPollFilesAChangedRequestAgain(t *testing.T) {
 // TestNoBeadAccessOutboxPollFiledRecordRefusesAFileItCannotRead: both reads of
 // the record — the look-up a tick does before filing, and the write after it —
 // refuse a file that does not parse instead of starting over with an empty set,
-// which would file every request again (gt-0ghqvp).
+// which would file every request again.
 func TestNoBeadAccessOutboxPollFiledRecordRefusesAFileItCannotRead(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -1689,7 +1683,7 @@ func TestNoBeadAccessOutboxPollFiledRecordRefusesAFileItCannotRead(t *testing.T)
 // TestNoBeadAccessOutboxPollFiledRecordReportsAWriteItCannotMake: a record
 // whose file's directory has been replaced by a file, and one whose file has
 // been replaced by a directory, return the failed write rather than reading it
-// as a record (gt-0ghqvp).
+// as a record.
 func TestNoBeadAccessOutboxPollFiledRecordReportsAWriteItCannotMake(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -1768,7 +1762,7 @@ func outboxPollWriteFiled(t *testing.T, town, body string) {
 
 // TestNoBeadAccessOutboxPollParseRefusals: a read the sandbox chooses is held
 // to the outbox's shape, and every way it fails that shape is an error rather
-// than a shorter outbox (gt-nvii5d). Every row here is one refusal branch in
+// than a shorter outbox. Every row here is one refusal branch in
 // parseOutboxPollRead or parseOutboxPollMarker.
 func TestNoBeadAccessOutboxPollParseRefusals(t *testing.T) {
 	t.Parallel()
@@ -1808,7 +1802,7 @@ func TestNoBeadAccessOutboxPollParseRefusals(t *testing.T) {
 // TestNoBeadAccessOutboxPollParseKeepsTheSeatsBytes: the framing is the byte
 // count the shell prints, so a notes.md that holds marker text is the seat's
 // notes and not the end of the read, and the bytes reach the request exactly
-// as the seat wrote them (gt-nvii5d).
+// as the seat wrote them.
 func TestNoBeadAccessOutboxPollParseKeepsTheSeatsBytes(t *testing.T) {
 	t.Parallel()
 	result := `{"bead_id":"gt-able","status":"deferred"}`
@@ -1839,8 +1833,7 @@ func TestNoBeadAccessOutboxPollParseKeepsTheSeatsBytes(t *testing.T) {
 
 // TestNoBeadAccessOutboxPollFiledRecordRaisedKeys: a raised key is had after the
 // record is read back from its file, and a record(hash) written after it keeps
-// the key, so the seat end can ask whether the poll already raised a request
-// (gt-f9wbc8).
+// the key, so the seat end can ask whether the poll already raised a request.
 func TestNoBeadAccessOutboxPollFiledRecordRaisedKeys(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -1878,7 +1871,7 @@ func TestNoBeadAccessOutboxPollFiledRecordRaisedKeys(t *testing.T) {
 
 // TestNoBeadAccessOutboxPollFiledRecordLegacyFileHasNoRaisedKeys: a file written
 // before raised keys existed, with only "filed", loads with its hashes and no
-// raised key (gt-f9wbc8).
+// raised key.
 func TestNoBeadAccessOutboxPollFiledRecordLegacyFileHasNoRaisedKeys(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -1894,7 +1887,7 @@ func TestNoBeadAccessOutboxPollFiledRecordLegacyFileHasNoRaisedKeys(t *testing.T
 
 // TestNoBeadAccessOutboxPollFiledRecordRefusesARaisedKeyOfAFileItCannotRead: the
 // raised look-up and the raised write refuse a file that does not parse, as the
-// hash look-up and write do, rather than answering false (gt-f9wbc8).
+// hash look-up and write do, rather than answering false.
 func TestNoBeadAccessOutboxPollFiledRecordRefusesARaisedKeyOfAFileItCannotRead(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -1928,7 +1921,7 @@ func TestNoBeadAccessOutboxPollFiledRecordRefusesARaisedKeyOfAFileItCannotRead(t
 
 // TestTriggerOutboxPollRecordsTheLastRun: a tick that returns nil records the
 // patrol's last run at the daemon clock's time; a tick error, a tick with no
-// filing seam, and an inactive patrol record nothing (gt-7doav2).
+// filing seam, and an inactive patrol record nothing.
 func TestTriggerOutboxPollRecordsTheLastRun(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 12, 22, 17, 26, 0, 0, time.UTC)
@@ -1968,7 +1961,7 @@ func TestTriggerOutboxPollRecordsTheLastRun(t *testing.T) {
 }
 
 // A panic in the tick ends the pass, not the daemon: it is recorded under
-// patrol:outbox_poll and the running flag resets (gt-5s29no). synctest.Wait
+// patrol:outbox_poll and the running flag resets. synctest.Wait
 // lets the goroutine's defers finish.
 func TestPatrolGuardOutboxPoll(t *testing.T) {
 	t.Parallel()
@@ -1992,7 +1985,7 @@ func TestPatrolGuardOutboxPoll(t *testing.T) {
 // ptrText returns a pointer to text, for a read's file contents.
 func ptrText(text string) *string { return &text }
 
-// TestTickWhileOffT5OutboxPoll: a tick reads only while the patrol is on (gt-vpsiq0).
+// TestTickWhileOffT5OutboxPoll: a tick reads only while the patrol is on.
 func TestTickWhileOffT5OutboxPoll(t *testing.T) {
 	t.Parallel()
 	for _, enabled := range []bool{false, true} {
