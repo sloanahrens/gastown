@@ -53,7 +53,7 @@ type receipt struct {
 
 // line renders the record byte for byte as the script's python does: keys
 // sorted, null for an absent field, whole seconds. The file has two writers
-// until the script goes (gt-tpg0p.14), so a diff on it should mean a different
+// until the script goes, so a diff on it should mean a different
 // install, not a different encoder.
 func (r receipt) line() string {
 	duration, hasDuration := 0, false
@@ -97,7 +97,7 @@ func jsonOptionalInt(n int, ok bool) string {
 
 // jsonString quotes s the way python's json.dumps does at its defaults: every
 // character outside printable ASCII becomes a \uXXXX escape, astral ones a
-// surrogate pair, and \b and \f keep their short forms (gt-314j0).
+// surrogate pair, and \b and \f keep their short forms.
 func jsonString(s string) string {
 	var b strings.Builder
 	b.WriteByte('"')

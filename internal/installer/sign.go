@@ -11,8 +11,7 @@ import (
 
 // signIdentifier is the designated-requirement identifier the installed binary
 // is signed under. A Developer Tools grant is keyed on it, not on the binary's
-// hash, which is what makes one stable identity survive every install
-// (gt-426fo.1).
+// hash, which is what makes one stable identity survive every install.
 const signIdentifier = "com.gastown.gt"
 
 // Signing is the town's signing material and the identity it signs with: a
@@ -37,7 +36,7 @@ type Signing struct {
 // run could not find a town, and then Dir stays empty: there is no default
 // material directory, and an empty Dir must not become a relative one, which
 // would read a keychain and password out of whatever directory the install
-// happens to run in (gt-tpg0p.11).
+// happens to run in.
 func ResolveSigning(getenv func(string) string, townRoot string) Signing {
 	s := Signing{
 		Dir:      getenv("INSTALL_GT_SIGN_DIR"),
@@ -64,7 +63,7 @@ func (s Signing) PasswordFile() string { return filepath.Join(s.Dir, "keychain.p
 
 // unlockLine is the one command security -i reads from stdin to unlock the
 // keychain: the password and the keychain path are words on that line rather
-// than in argv, so ps shows neither for the length of the unlock (gt-4ucnp).
+// than in argv, so ps shows neither for the length of the unlock.
 //
 // It reports false when either word spans a line break. security -i reads a
 // line at a time, so a word carrying a newline would become a second command
@@ -139,10 +138,10 @@ func (r *Run) Sign() {
 	}
 	// The password reaches security on stdin and nowhere else: it is never in
 	// the unlock's argv, where ps shows it for as long as the unlock takes, and
-	// never logged, never echoed and never handed to codesign (gt-4ucnp). The
-	// shared signing.Unlock now sends the password on stdin too (gt-tpg0p.70), so
+	// never logged, never echoed and never handed to codesign. The
+	// shared signing.Unlock now sends the password on stdin too, so
 	// this unlock keeps its own security -i form: that is the form the macOS
-	// integration test pins (gt-4ucnp), and moving onto signing.Unlock is a
+	// integration test pins, and moving onto signing.Unlock is a
 	// separate decision.
 	//
 	// A status of 0 is not taken as proof the keychain opened: what security -i

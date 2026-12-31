@@ -11,7 +11,7 @@ import (
 // contains the target, nothing is built, and the daemon is told to restart only
 // when it is not already running a build that contains the target too. The
 // comparison is ancestry, not equality: a daemon ahead of the target has
-// nothing to restart for (gt-tg5to).
+// nothing to restart for.
 func (r *Run) Noop() (Exit, bool) {
 	fullSHA, prev := r.Target.FullSHA, r.Target.Prev
 	if prev == "" || !r.Repo.IsAncestor(fullSHA, prev) {
@@ -49,14 +49,14 @@ func (r *Run) Noop() (Exit, bool) {
 
 // WriteRestartMarker writes the marker the daemon restarts into for commit.
 // The write is a temporary file renamed into place, so the daemon reads the old
-// marker or the new one and never half of either (gt-tqxdd).
+// marker or the new one and never half of either.
 func (r *Run) WriteRestartMarker(commit string) error {
 	repo, err := filepath.Abs(r.Paths.RigDir)
 	if err != nil {
 		repo = r.Paths.RigDir
 	}
 	// Sorted keys and whole seconds keep the line identical to the one the
-	// script wrote, until the script goes (gt-tpg0p.14).
+	// script wrote, until the script goes.
 	marker := map[string]string{
 		"commit":       commit,
 		"requested_at": r.C.now().UTC().Format("2006-01-02T15:04:05Z"),

@@ -11,14 +11,13 @@ import (
 )
 
 // ImageWorker is a detached image build's entry point: the process the
-// installer starts for --no-image-first, so the build outlives the install
-// (gt-tpg0p.12).
+// installer starts for --no-image-first, so the build outlives the install.
 //
 //	gt-installer --image-build-worker --alarm SECONDS [--lock DIR]
 //	             [--gt PATH --fingerprint FP] -- PROGRAM [ARG...]
 //
 // It detaches before starting the build: a session of its own and none of the
-// descriptors it inherited, the install lock among them (gt-xzo8a). The build
+// descriptors it inherited, the install lock among them. The build
 // settings arrive in the environment the installer gives it.
 func ImageWorker(args []string, stderr io.Writer) int {
 	return imageWorker(args, stderr, imagebuild.Detach, imagebuild.Run)

@@ -30,8 +30,7 @@ func makeDryRun(t *testing.T, args ...string) string {
 
 // TestIntegrationMakeInstallBuildsThenRunsTheInstaller pins the recipe the
 // bead's acceptance names: make install builds ./gt-installer, the path the
-// daemon's rebuild_gt job runs, with the cgo-free flags, and only then runs it
-// (gt-tpg0p.14).
+// daemon's rebuild_gt job runs, with the cgo-free flags, and only then runs it.
 func TestIntegrationMakeInstallBuildsThenRunsTheInstaller(t *testing.T) {
 	out := makeDryRun(t, "install")
 	build := "CGO_ENABLED=0 go build -buildvcs=false -o ./gt-installer ./cmd/gt-installer"

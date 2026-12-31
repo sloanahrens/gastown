@@ -22,13 +22,13 @@ type Repo struct {
 	// that cannot answer counts as no.
 	IsAncestor func(ancestor, descendant string) bool
 	// Dirty reports the tracked edits outside .beads/, which are the only ones
-	// that change what a build produces (gt-50k). A status git cannot give is an
+	// that change what a build produces. A status git cannot give is an
 	// error: an undescribable checkout must not pass the refusal gate as clean.
 	Dirty func() (bool, error)
 	// Branch is the checked-out branch, "" when detached.
 	Branch func() string
 	// FastForward moves the checkout to ref without a reset; a checkout that
-	// cannot is diverged, and a reset is a human's call (gt-4g1m).
+	// cannot is diverged, and a reset is a human's call.
 	FastForward func(ref string) error
 	// Head is the commit the checkout is on.
 	Head func() (string, error)
@@ -49,7 +49,7 @@ func GitRepo(dir string, run Exec) Repo {
 	}
 	// git fetch and merge can fork a detached auto-maintenance process that
 	// inherits the install lock and would hold it past the run; the calls that
-	// can trigger one disable it (gt-1jgci).
+	// can trigger one disable it.
 	gitQuietMaintenance := func(args ...string) (string, error) {
 		full := append([]string{"-C", dir, "-c", "gc.auto=0", "-c", "maintenance.auto=false"}, args...)
 		out, err := run("git", full...)
