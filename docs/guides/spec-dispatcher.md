@@ -425,18 +425,35 @@ uninstall tests use a temporary `INSTALL_DIR` and never the real
 
 ## Failures
 
-A Dolt serialization failure (Error 1213) retries the whole dispatch up to
-four times with jittered backoff; the bond step inside the sling already
-retries on its own. Contention that outlasts the last retry is a skip, not a
-failure: Dolt rolled the attempt back before reporting it, so the next tick
-repeats the dispatch with no label for anyone to remove. Pool and
-merge-queue refusals are skips. A content overlap is never a refusal on the
-dispatch path, so it defers nothing. A skip also hands back the seat the tick charged
-for the candidate, so a deferral does not leave the tick counting a seat no
-polecat took. Any other failure
-leaves the bead unassigned, adds `spec-dispatch-failed` and one comment saying
-the bead is out of the queue until the label is cleared. Remove the label to
-retry.
+A dispatch that Dolt aborts with a serialization failure (Error 1213) is tried
+up to four times in all, with jittered backoff; the bond step inside the sling
+already retries on its own. Contention that outlasts those tries is first a
+deferral. The tick records a retry time on the bead's metadata (5 seconds after
+the first loss, then 15 seconds, 45 seconds and 2 minutes, and 2 minutes from
+then on), leaves the bead unlabeled and does not sling it before that time.
+Once ten minutes have passed since the first loss, the next loss adds
+`spec-dispatch-failed` and `spec-dispatch-contention`. A tick ten minutes or
+more after that clears both labels and the schedule, and the bead is tried
+again. A schedule that cannot be read stays held for a person. Neither this
+retry nor the one below is made for a bead at its respawn limit.
+
+A sling killed at its own bound carries `spec-dispatch-failed` and
+`spec-dispatch-timeout`. The tick clears the failure label and slings the bead
+again until its third such kill, whose label stays for a person.
+
+These are deferrals that add no label, and the next tick tries again: the bead
+store or the bd gateway did not answer, the town bond lock did not free,
+another actor or another sling holds the bead, or a pool or merge-queue
+refusal. A seat's hook write lock that stays held is deferred the same way
+twice; the third tick in a row labels the bead.
+
+A content overlap is never a refusal on the dispatch path, so it defers
+nothing. A deferral hands back the seat the tick charged for the candidate,
+except after contention, where the attempt may already have hooked the bead.
+
+Any other failure leaves the bead unassigned, adds `spec-dispatch-failed` and
+one comment saying the bead is out of the queue until the label is cleared.
+Remove the label to retry.
 
 ## Turning the ticker off
 
