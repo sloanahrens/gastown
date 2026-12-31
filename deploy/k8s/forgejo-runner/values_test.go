@@ -309,7 +309,7 @@ dindResources:
 
 // TestAuxValuesRender drives values.aux.yaml through AuxValues and Build: every
 // object carries the aux stem, the runner takes the one ci-aux label at capacity 2
-// with the engine's quota, each container asks for the shares the file names, and
+// with the file's cpuQuota, each container asks for the shares the file names, and
 // the pod runs at the gate's priority class, which the sweep's preflight requires.
 func TestAuxValuesRender(t *testing.T) {
 	t.Parallel()
@@ -338,7 +338,7 @@ func TestAuxValuesRender(t *testing.T) {
 		t.Errorf("capacity = %d, want 2", cfg.Runner.Capacity)
 	}
 	if got := cfg.Runner.Envs["CI_CPU_QUOTA"]; got != "4" {
-		t.Errorf("CI_CPU_QUOTA = %q, want the engine limit 4", got)
+		t.Errorf("CI_CPU_QUOTA = %q, want the file's cpuQuota 4", got)
 	}
 	pod := m.Deployment.Spec.Template.Spec
 	if pod.PriorityClassName != PriorityClassName {
@@ -349,7 +349,7 @@ func TestAuxValuesRender(t *testing.T) {
 		requests, limits ResourceList
 	}{
 		{runnerContainerName, ResourceList{CPU: "200m", Memory: "256Mi"}, ResourceList{CPU: "200m", Memory: "256Mi"}},
-		{DindContainerName, ResourceList{CPU: "500m", Memory: "2Gi"}, ResourceList{CPU: "4", Memory: "6Gi"}},
+		{DindContainerName, ResourceList{CPU: "500m", Memory: "2Gi"}, ResourceList{CPU: "8", Memory: "6Gi"}},
 	} {
 		c := containerNamed(t, pod, tc.container)
 		if c.Resources.Requests != tc.requests {

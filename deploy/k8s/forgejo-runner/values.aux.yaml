@@ -4,8 +4,9 @@
 # credential.
 name: forgejo-runner-aux
 namespace: forgejo
-# Two jobs at a time: this runner takes only the ci-aux label, and both jobs share the
-# engine's 4 cores and 6Gi limit (CI_CPU_QUOTA stays 4). The control runner keeps the gate.
+# Two jobs at a time: this runner takes only the ci-aux label; both jobs share the
+# engine's 8 cores and 6Gi limit, and each job counts 4 cores (CI_CPU_QUOTA). The
+# control runner keeps the gate.
 capacity: 2
 labels:
   # The digest names one built image; a rebuild changes it here.
@@ -15,15 +16,16 @@ forgejoHostIP: "10.43.130.32"
 dindStorage: 20Gi
 runnerStorage: 1Gi
 # The runner container has no request below its limit, so it asks for its whole
-# 200m and 256Mi. The engine asks for 500m and 2Gi of its 4 cores and 6Gi limit, so
+# 200m and 256Mi. The engine asks for 500m and 2Gi of its 8 cores and 6Gi limit, so
 # this pod requests 700m and 2304Mi, and a tier sweep's preflight still fits beside
 # both runners (read 2026-11-27).
 runnerResources:
   cpu: "200m"
   memory: 256Mi
 dindResources:
-  cpu: "4"
+  cpu: "8"
   memory: 6Gi
+cpuQuota: "4"
 dindRequests:
   cpu: "500m"
   memory: 2Gi
