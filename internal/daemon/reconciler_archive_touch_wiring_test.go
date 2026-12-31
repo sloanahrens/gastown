@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// A clean run that wrote no commit must date the newest dolt-log file, or the reconciler repeats the same empty pass (gt-h8dkz2).
+// A clean run that wrote no commit must date the newest dolt-log file, or the reconciler repeats the same empty pass.
 
 func touchWiringSetup(t *testing.T) (*Daemon, *gcFakes, string, []byte, time.Time) {
 	t.Helper()

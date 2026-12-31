@@ -42,7 +42,7 @@ func triggerInstallOnce(t *testing.T, d *Daemon) {
 // an install that built and swapped a binary. A cycle that found the installed
 // binary already contained the commit settled without installing anything, and
 // anchoring the window on it held the next request over a build that never
-// happened — the 2026-10-28 wait (gt-t135z).
+// happened — the 2026-10-28 wait.
 func TestRebuildGTNoopDoesNotStartTheInstallWindow(t *testing.T) {
 	t.Parallel()
 	d, _ := rebuildGTTown(t)
@@ -72,7 +72,7 @@ func TestRebuildGTNoopDoesNotStartTheInstallWindow(t *testing.T) {
 // 2026-10-28 wait. A failed install-gt is a settled verdict, so the patrol
 // recorded a run; reading the window from that record anchored 30 minutes on a
 // build that never swapped a binary, and the next landing's request waited it
-// out (gt-t135z).
+// out.
 func TestRebuildGTFailedInstallDoesNotStartTheInstallWindow(t *testing.T) {
 	t.Parallel()
 	d, _ := rebuildGTTown(t)
@@ -104,7 +104,7 @@ func TestRebuildGTFailedInstallDoesNotStartTheInstallWindow(t *testing.T) {
 
 // TestRebuildGTDeferralDoesNotStartTheInstallWindow: install-gt exit 3
 // accomplished nothing, so the request it kept goes straight back to work
-// rather than waiting out a window no install started (gt-t135z).
+// rather than waiting out a window no install started.
 func TestRebuildGTDeferralDoesNotStartTheInstallWindow(t *testing.T) {
 	t.Parallel()
 	d, _ := rebuildGTTown(t)
@@ -145,7 +145,7 @@ func TestRebuildGTDeferralDoesNotStartTheInstallWindow(t *testing.T) {
 
 // TestRebuildGTAccomplishedInstallStartsTheWindow: the one outcome that builds
 // and swaps a binary is what the window measures from, so the request behind it
-// waits (gt-t135z).
+// waits.
 func TestRebuildGTAccomplishedInstallStartsTheWindow(t *testing.T) {
 	t.Parallel()
 	d, _ := rebuildGTTown(t)
@@ -197,7 +197,7 @@ func blockPatrolLastRunPath(t *testing.T, d *Daemon) {
 
 // TestRebuildGT_EscalatesAnInstallRecordItCannotWrite pins that a lost window
 // anchor reaches an operator: nothing holds the next request without it, so
-// every later landing builds and swaps the binary again (gt-2bk8s).
+// every later landing builds and swaps the binary again.
 func TestRebuildGT_EscalatesAnInstallRecordItCannotWrite(t *testing.T) {
 	t.Parallel()
 	d, rec := rebuildGTTown(t)

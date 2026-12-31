@@ -50,7 +50,7 @@ func rebuildGTMarkerRun(t *testing.T, reply cliReply) (during, after *installpen
 
 // TestRebuildGT_WritesPendingMarkerWhileInstalling pins the marker's write
 // side: a due install is recorded before install-gt runs, naming the daemon
-// that started it, so a reader can tell an install is in flight (gt-vc34c).
+// that started it, so a reader can tell an install is in flight.
 func TestRebuildGT_WritesPendingMarkerWhileInstalling(t *testing.T) {
 	t.Parallel()
 	during, _, settled := rebuildGTMarkerRun(t, cliReply{stdout: "install-gt: RESULT installed abc1234567890 beefbeef -\n"})
@@ -69,7 +69,7 @@ func TestRebuildGT_WritesPendingMarkerWhileInstalling(t *testing.T) {
 }
 
 // TestRebuildGT_ClearsPendingMarkerWhenTheInstallLands pins that a landed
-// install leaves nothing for a reader to wait on (gt-vc34c).
+// install leaves nothing for a reader to wait on.
 func TestRebuildGT_ClearsPendingMarkerWhenTheInstallLands(t *testing.T) {
 	t.Parallel()
 	during, after, settled := rebuildGTMarkerRun(t, cliReply{stdout: "install-gt: RESULT installed abc1234567890 beefbeef -\n"})
@@ -86,7 +86,7 @@ func TestRebuildGT_ClearsPendingMarkerWhenTheInstallLands(t *testing.T) {
 
 // TestRebuildGT_ClearsPendingMarkerWhenTheInstallFails pins the failure side:
 // an install that failed installs nothing, so the marker must not keep telling
-// readers to stay out of its way (gt-vc34c).
+// readers to stay out of its way.
 func TestRebuildGT_ClearsPendingMarkerWhenTheInstallFails(t *testing.T) {
 	t.Parallel()
 	during, after, settled := rebuildGTMarkerRun(t, cliReply{stdout: "install-gt: RESULT failed - - build-failed\n", code: 1})
@@ -103,7 +103,7 @@ func TestRebuildGT_ClearsPendingMarkerWhenTheInstallFails(t *testing.T) {
 
 // TestRebuildGT_KeepsPendingMarkerWhenTheCycleDefers pins the other direction
 // of the same rule: a cycle that accomplished nothing did not install, so the
-// marker keeps standing and the next heartbeat retries over it (gt-vc34c).
+// marker keeps standing and the next heartbeat retries over it.
 func TestRebuildGT_KeepsPendingMarkerWhenTheCycleDefers(t *testing.T) {
 	t.Parallel()
 	d, _ := rebuildGTTown(t)
@@ -129,7 +129,7 @@ func TestRebuildGT_KeepsPendingMarkerWhenTheCycleDefers(t *testing.T) {
 
 // TestRebuildGT_UnwritableMarkerDoesNotStopTheInstall pins that the marker is
 // a record beside the install, not a precondition of it: a marker path that
-// can be neither written nor cleared is logged and the install runs (gt-vc34c).
+// can be neither written nor cleared is logged and the install runs.
 func TestRebuildGT_UnwritableMarkerDoesNotStopTheInstall(t *testing.T) {
 	t.Parallel()
 	d, _ := rebuildGTTown(t)
@@ -158,8 +158,7 @@ func TestRebuildGT_UnwritableMarkerDoesNotStopTheInstall(t *testing.T) {
 
 // TestRebuildGT_EscalatesAMarkerItCannotWrite pins the other half of the same
 // failure: a reader that finds no marker reads a town with no install coming,
-// so the failure has to reach an operator rather than a log line alone
-// (gt-vc34c).
+// so the failure has to reach an operator rather than a log line alone.
 func TestRebuildGT_EscalatesAMarkerItCannotWrite(t *testing.T) {
 	t.Parallel()
 	d, rec := rebuildGTTown(t)
@@ -225,7 +224,7 @@ func TestRebuildGT_ClearsTheMarkerWriteAlertOnceTheMarkerIsWritten(t *testing.T)
 // TestRebuildGT_RefreshesTheMarkerAcrossTheGateWait pins that the marker moves
 // with the cycle's own clock: the reserve wait can hold for minutes, and a
 // marker left at the pre-wait time ages out from under an install that is still
-// running (gt-vc34c).
+// running.
 func TestRebuildGT_RefreshesTheMarkerAcrossTheGateWait(t *testing.T) {
 	t.Parallel()
 	d, _ := rebuildGTTown(t)
@@ -273,7 +272,7 @@ func TestRebuildGT_RefreshesTheMarkerAcrossTheGateWait(t *testing.T) {
 // TestRebuildGT_EscalatesAMarkerItCannotClear pins that a marker which cannot
 // be removed reaches an operator: it keeps telling every later reader that an
 // install is in flight after this one finished, and a log line alone leaves
-// that reader waiting on debris nobody is looking for (gt-vc34c).
+// that reader waiting on debris nobody is looking for.
 func TestRebuildGT_EscalatesAMarkerItCannotClear(t *testing.T) {
 	t.Parallel()
 	d, rec := rebuildGTTown(t)
@@ -305,7 +304,7 @@ func TestRebuildGT_EscalatesAMarkerItCannotClear(t *testing.T) {
 // TestRebuildGT_ClearsTheMarkerClearAlertOnceTheMarkerIsGone pins the close of
 // that alarm: the escalation holds while the marker cannot be removed, and a
 // cycle whose clear succeeds takes it down, so a repaired town keeps no
-// standing alarm (gt-vc34c).
+// standing alarm.
 func TestRebuildGT_ClearsTheMarkerClearAlertOnceTheMarkerIsGone(t *testing.T) {
 	t.Parallel()
 	d, rec := rebuildGTTown(t)

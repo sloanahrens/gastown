@@ -17,7 +17,7 @@ import (
 // lines a test names, or with an error when the listing could not be taken. The
 // quiet check's classification is driven through the real gate over this
 // runtime, so the fixture is what docker would print rather than a report a
-// test built by hand (gt-4gixm).
+// test built by hand.
 type listedContainers struct {
 	lines []string
 	err   error
@@ -75,7 +75,7 @@ func scratchQuietDaemon(t *testing.T, parent string, lines []string, listErr err
 // the documented scratch project's containers as a known holder it proceeds
 // past, keeps blocking for a container that only looks like the project's, and
 // refuses while the project is mid-work — an image build and a Docker restart
-// are what the quiet check protects (gt-4gixm).
+// are what the quiet check protects.
 func TestRebuildGTGate_ScratchProjectIsANamedKnownHolder(t *testing.T) {
 	t.Parallel()
 	parent := t.TempDir()
@@ -131,7 +131,7 @@ func TestRebuildGTGate_ScratchProjectIsANamedKnownHolder(t *testing.T) {
 		},
 		{
 			// A holder and something else blocking: the holder is still named,
-			// so a reader can tell what was on the VM either way (gt-4gixm).
+			// so a reader can tell what was on the VM either way.
 			name: "the project's container beside an unknown one",
 			lines: []string{
 				gateContainerLine("c-1", "dolthub/dolt-sql-server:2.3.2", scratchtown.DoltContainer, now.Add(-40*time.Minute), labels, "running"),
@@ -177,7 +177,7 @@ func TestRebuildGTGate_ScratchProjectIsANamedKnownHolder(t *testing.T) {
 				t.Errorf("log = %q, want no refusal for a quiet town", out)
 			}
 			// The holder line is written on every path that read the gate, and
-			// only when the project's containers were there to name (gt-4gixm).
+			// only when the project's containers were there to name.
 			if holderNamed := strings.Contains(tc.wantLog, "proceeding despite"); !holderNamed &&
 				strings.Contains(out, "proceeding despite") {
 				t.Errorf("log = %q, want no holder named when the project has no container up", out)

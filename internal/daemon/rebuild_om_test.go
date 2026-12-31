@@ -287,7 +287,7 @@ func TestRebuildOMCycle_FreshOmClearsEveryAlert(t *testing.T) {
 // gate: a landing or a gate suite defers the install and keeps the cycle
 // retrying; past the starve window the block raises rebuild-om:starved once.
 // The drain wait is configured past the starve window here, since a block the
-// drain clears past it is the case the drain tests cover (gt-0hsf6).
+// drain clears past it is the case the drain tests cover.
 func TestRebuildOMCycle_BusyTownDefersThenEscalatesStarved(t *testing.T) {
 	t.Parallel()
 	cases := map[string]func(d *Daemon){
@@ -353,7 +353,7 @@ func rebuildOMCycleInBackground(t *testing.T, d *Daemon) (done <-chan bool, held
 // TestRebuildOMCycle_DrainInstallsOnceThePassesFinish is the starvation fix: a
 // stale om blocked by a landing pass takes the same hold the upgrade restart
 // takes, installs as soon as that pass ends, and releases the hold, so steady
-// landings no longer starve the install (gt-0hsf6).
+// landings no longer starve the install.
 func TestRebuildOMCycle_DrainInstallsOnceThePassesFinish(t *testing.T) {
 	t.Parallel()
 	d, _, clk := rebuildOMTown(t)
@@ -915,7 +915,7 @@ func TestRebuildOMInForce(t *testing.T) {
 // branch can fire in production: the bound, with the longest waits that
 // surround it (one git step, the sync's lock wait, the install's lock wait),
 // stays inside the cycle budget, and the bound is no longer than the upgrade
-// restart's (gt-0hsf6).
+// restart's.
 func TestRebuildOMDrainBoundFitsTheCycleBudget(t *testing.T) {
 	t.Parallel()
 	around := rebuildOMGitTimeout + rebuildOMLockWait + rebuildOMInstallLockWait
@@ -930,7 +930,7 @@ func TestRebuildOMDrainBoundFitsTheCycleBudget(t *testing.T) {
 
 // A panic in the install ends the cycle, not the daemon: the pass is recorded
 // as patrol:rebuild_om, the running flag clears, and the cycle-done seam sees
-// that record already written (gt-s1serw). The install seam panics; the git
+// that record already written. The install seam panics; the git
 // reads go through the fake CLI and the install lock is an uncontended flock on
 // the town's temp dir, so nothing in the bubble blocks outside it.
 func TestPatrolGuard9RebuildOMSurvivesAPanic(t *testing.T) {

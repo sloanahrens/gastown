@@ -43,7 +43,7 @@ func holdGateSlot(t *testing.T, town string, i int, role string) func() {
 // TestRebuildGTGate_NamesTheHoldingSeats: the gate reading that feeds the
 // starvation escalation names who holds each slot — role, pid and slot — for a
 // gate role and for a saturated pool alike, so the alarm says which runs to
-// look at (gt-t135z).
+// look at.
 func TestRebuildGTGate_NamesTheHoldingSeats(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -75,7 +75,7 @@ func TestRebuildGTGate_NamesTheHoldingSeats(t *testing.T) {
 
 // TestRebuildGTStarvedEscalation_NamesTheBlockingSeats: the MEDIUM starvation
 // escalation carries the gate reading, so an operator reads which runs hold the
-// slots rather than only that the town is busy (gt-t135z).
+// slots rather than only that the town is busy.
 func TestRebuildGTStarvedEscalation_NamesTheBlockingSeats(t *testing.T) {
 	t.Parallel()
 	d, rec := daemonWithRecorder(t)

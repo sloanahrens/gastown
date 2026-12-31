@@ -27,7 +27,7 @@ func logSinkLogger(d *Daemon, buf *bytes.Buffer) {
 
 // TestRebuildGTCycle_SkipsADocsOnlyLanding is the case the slice exists for: a
 // landing that changed only documentation, markdown, test sources or testdata
-// installs nothing and costs no gate slot and no daemon restart (gt-3qmv4.3).
+// installs nothing and costs no gate slot and no daemon restart.
 func TestRebuildGTCycle_SkipsADocsOnlyLanding(t *testing.T) {
 	t.Parallel()
 	d, rec := rebuildGTTown(t)
@@ -73,7 +73,7 @@ func TestRebuildGTCycle_SkipsADocsOnlyLanding(t *testing.T) {
 
 // TestRebuildGTCycle_InstallsWhenAMixedLandingChangesTheBinary pins the other
 // half: one path outside the non-binary shapes is a build, docs beside it or
-// not (gt-3qmv4.3).
+// not.
 func TestRebuildGTCycle_InstallsWhenAMixedLandingChangesTheBinary(t *testing.T) {
 	t.Parallel()
 	d, _ := rebuildGTTown(t)
@@ -107,7 +107,7 @@ func TestRebuildGTCycle_InstallsWhenAMixedLandingChangesTheBinary(t *testing.T) 
 // TestRebuildGTCycle_InstallsWhenAnEmbedSourceChanged pins the carve-out: the
 // go:embed directories carry files into the binary, so a change under one is
 // binary-affecting even when the file is markdown — internal/templates embeds
-// polecat-CLAUDE.md and commands/bodies/*.md (gt-3qmv4.3).
+// polecat-CLAUDE.md and commands/bodies/*.md.
 func TestRebuildGTCycle_InstallsWhenAnEmbedSourceChanged(t *testing.T) {
 	t.Parallel()
 	for _, path := range []string{
@@ -148,7 +148,7 @@ func TestRebuildGTCycle_InstallsWhenAnEmbedSourceChanged(t *testing.T) {
 
 // TestRebuildGTCycle_InstallsWhenTheDiffIsUnreadable pins the fail-safe: an
 // unreadable diff is not evidence that nothing needs building, so the cycle
-// installs as it did before this check existed (gt-3qmv4.3).
+// installs as it did before this check existed.
 func TestRebuildGTCycle_InstallsWhenTheDiffIsUnreadable(t *testing.T) {
 	t.Parallel()
 	d, _ := rebuildGTTown(t)
@@ -218,7 +218,7 @@ func TestRebuildGTNonBinaryPath(t *testing.T) {
 
 // TestRebuildGTDrift_IgnoresANonBinaryBacklog pins the alarm's count: a backlog
 // that changed nothing the binary is built from is not drift, however long it
-// is (gt-3qmv4.3).
+// is.
 func TestRebuildGTDrift_IgnoresANonBinaryBacklog(t *testing.T) {
 	t.Parallel()
 	d, rec := daemonWithRecorder(t)

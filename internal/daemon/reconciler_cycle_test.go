@@ -123,7 +123,7 @@ func TestReconcilerCycleWanted(t *testing.T) {
 // TestReconcilerCyclePlanCarriesBackupOnly covers the plan the cycle start
 // reads: under a town ESTOP it is backup-only, names the standby and drops the
 // gc duty; with no standby it keeps the gc duty and is not backup-only; under
-// the boot gate it names no duty at all (gt-vejzoo).
+// the boot gate it names no duty at all.
 func TestReconcilerCyclePlanCarriesBackupOnly(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
@@ -247,8 +247,7 @@ func TestReconcilerCycleList(t *testing.T) {
 // TestReconcilerCycleUnderAStandbyEscalatesAnExternalListFailure covers a
 // standby cycle whose list fails or is empty: an external server's list is the
 // whole backup's database set, so it escalates once, as the old standby path
-// did, and starts no backup; a local server's failure is only logged
-// (gt-jgtk0c).
+// did, and starts no backup; a local server's failure is only logged.
 func TestReconcilerCycleUnderAStandbyEscalatesAnExternalListFailure(t *testing.T) {
 	t.Parallel()
 	listErr := errors.New("dolt is not answering")
@@ -413,7 +412,7 @@ func TestReconcilerCycleStartsWhenDue(t *testing.T) {
 }
 
 // TestReconcilerCycleFlagHeldLogsOncePerHolder covers a held flag's refusal: the
-// holder is named once, named or unnamed (gt-y93ft9).
+// holder is named once, named or unnamed.
 func TestReconcilerCycleFlagHeldLogsOncePerHolder(t *testing.T) {
 	t.Parallel()
 	tests := []struct{ name, holder, want string }{
@@ -438,7 +437,7 @@ func TestReconcilerCycleFlagHeldLogsOncePerHolder(t *testing.T) {
 }
 
 // TestReconcilerCycleFlagHeldLogsANewHolder pins a held flag's new holder
-// logging its own line (gt-p9me5z).
+// logging its own line.
 func TestReconcilerCycleFlagHeldLogsANewHolder(t *testing.T) {
 	t.Parallel()
 	d, _, logs, _ := reconcilerStartDaemon(t, nil)
@@ -457,7 +456,7 @@ func TestReconcilerCycleFlagHeldLogsANewHolder(t *testing.T) {
 }
 
 // TestReconcilerCycleFlagHeldLogsAgainAfterRelease pins a released flag, taken
-// anew, logging again (gt-p9me5z).
+// anew, logging again.
 func TestReconcilerCycleFlagHeldLogsAgainAfterRelease(t *testing.T) {
 	t.Parallel()
 	d, _, logs, _ := reconcilerStartDaemon(t, nil)
@@ -516,7 +515,7 @@ func TestReconcilerCycleFlagHeldQuietCases(t *testing.T) {
 // TestReconcilerCycleUnderAStandbyBacksUpAndRunsNothingElse covers a standby
 // start: under a town ESTOP an overdue backup and gc start one backup-only
 // cycle that archives and backs up each database and takes the town-state step,
-// but runs no gc and starts no seat, session or bead write (gt-vejzoo).
+// but runs no gc and starts no seat, session or bead write.
 func TestReconcilerCycleUnderAStandbyBacksUpAndRunsNothingElse(t *testing.T) {
 	t.Parallel()
 	d, f, logs, _ := reconcilerStartDaemon(t, func(d *Daemon) {
@@ -566,7 +565,7 @@ func TestReconcilerCycleUnderAStandbyBacksUpAndRunsNothingElse(t *testing.T) {
 // TestReconcilerStartCycleFlagFollowsThePlan covers the flag the start
 // dispatches with: it is the one the plan chose with its duties, so a standby
 // that clears between the plan and the dispatch cannot loosen it, while an
-// ESTOP raised after the plan tightens it to backup-only (gt-2ld8e9). Each
+// ESTOP raised after the plan tightens it to backup-only. Each
 // case flips the standby inside the backupRoot seam, which the start reads
 // after the plan and before the dispatch.
 func TestReconcilerStartCycleFlagFollowsThePlan(t *testing.T) {
@@ -658,7 +657,7 @@ func flipStandbyInBackupRoot(t *testing.T, d *Daemon, f *gcFakes, flip func() er
 // TestReconcilerCycleRunsAgainstAnExternalServerInAPod covers the pod's cycle
 // started by the reconciler: a due duty over an external server lists the
 // server's databases, takes the night's backup of each and gc's the one the
-// week alone makes due, over SQL (gt-lc16x3, gt-ihvaja).
+// week alone makes due, over SQL.
 func TestReconcilerCycleRunsAgainstAnExternalServerInAPod(t *testing.T) {
 	t.Parallel()
 	d, f, _, _ := reconcilerStartDaemon(t, func(d *Daemon) {
@@ -754,7 +753,7 @@ func TestReconcilerCycleReadFails(t *testing.T) {
 }
 
 // TestMaintenanceGCReconcilerCycleNamesItself pins that a cycle the reconciler
-// starts names itself in the maintenance flag's holder (gt-iukjfo): the holder
+// starts names itself in the maintenance flag's holder: the holder
 // is the cycle's name while it runs and clears when the cycle ends, and a failed
 // database list also clears it before the flag is released.
 func TestMaintenanceGCReconcilerCycleNamesItself(t *testing.T) {

@@ -44,7 +44,7 @@ func rebuildGTTown(t *testing.T) (*Daemon, *notifyfake.Recorder) {
 	}
 	// The pending-install marker stays in the town's own temp dir: resolving it
 	// from the environment would let a test reach whatever INSTALL_GT_DAEMON_DIR
-	// names on the operator's machine (gt-vc34c).
+	// names on the operator's machine.
 	d.rebuildGTPendingFn = func() installpending.Store {
 		return installpending.StoreIn(filepath.Join(d.config.TownRoot, "daemon", installpending.FileName))
 	}
@@ -152,7 +152,7 @@ func TestRebuildGTCycle_InstallsWhenDueAndQuiet(t *testing.T) {
 		t.Errorf("a quiet town must not reserve a gate slot: %q", s)
 	}
 	// The program that runs is the one the Makefile target built, in the
-	// synced checkout, and it is built before it runs (gt-tpg0p.14).
+	// synced checkout, and it is built before it runs.
 	builds := buildInstallerCalls(cli)
 	if len(builds) != 1 {
 		t.Fatalf("make gt-installer calls = %v, want exactly one", builds)
@@ -201,7 +201,7 @@ func TestRebuildGTCycle_DirtyCheckoutDoesNotInstall(t *testing.T) {
 
 // TestRebuildGTCycle_DefersWhileAGateHoldsTheSlot pins the yield: `make build`
 // competes for CPU with a load-sensitive suite, so a busy gate defers the
-// build to the next heartbeat rather than racing it (gt-htx3).
+// build to the next heartbeat rather than racing it.
 func TestRebuildGTCycle_DefersWhileAGateHoldsTheSlot(t *testing.T) {
 	t.Parallel()
 	d, _ := rebuildGTTown(t)
@@ -224,8 +224,7 @@ func TestRebuildGTCycle_DefersWhileAGateHoldsTheSlot(t *testing.T) {
 
 // TestRebuildGTCycle_WaitsOutAGatePastTheStarveCliff pins the reserve path: a
 // due binary blocked past 30m on a slot it can queue for waits for that slot
-// and builds inside it, rather than racing the suite it is yielding to
-// (gt-kox0).
+// and builds inside it, rather than racing the suite it is yielding to.
 func TestRebuildGTCycle_WaitsOutAGatePastTheStarveCliff(t *testing.T) {
 	t.Parallel()
 	d, _ := rebuildGTTown(t)
@@ -347,7 +346,7 @@ func TestRebuildGTCycle_FailedFetchDoesNotReadAsFresh(t *testing.T) {
 // TestRebuildGTCycle_InstallerThatCannotStartEscalates pins the start split: a
 // program the OS refuses to start never ran, so it was not killed and it
 // reported nothing. The next heartbeat would fail the same way, so the cycle
-// escalates instead of deferring it as a kill (gt-tpg0p.14).
+// escalates instead of deferring it as a kill.
 func TestRebuildGTCycle_InstallerThatCannotStartEscalates(t *testing.T) {
 	t.Parallel()
 	d, rec := rebuildGTTown(t)
@@ -481,7 +480,7 @@ func TestRebuildGTCycle_InstallerBuildFailureDoesNotRunIt(t *testing.T) {
 
 // TestRebuildGTInstallCarriesTheTrimContext is the call site: the installer
 // the daemon runs is told the sweep engine's context, so the polecat-image
-// plugin it starts trims that engine too (gt-bxp17).
+// plugin it starts trims that engine too.
 func TestRebuildGTInstallCarriesTheTrimContext(t *testing.T) {
 	t.Parallel()
 	d, _ := rebuildGTTown(t)
@@ -606,7 +605,7 @@ func TestRebuildGTCycle_FreshBinarySyncsBeforeBelievingItself(t *testing.T) {
 
 // TestRebuildGTDrift_EscalatesTheOutcomeNotTheReason pins the drift alarm: it
 // keys on the binary falling behind origin/main, so it fires on skip paths
-// nobody has written yet (gt-bce).
+// nobody has written yet.
 func TestRebuildGTDrift_EscalatesTheOutcomeNotTheReason(t *testing.T) {
 	t.Parallel()
 	d, _ := daemonWithRecorder(t)
@@ -621,7 +620,7 @@ func TestRebuildGTDrift_EscalatesTheOutcomeNotTheReason(t *testing.T) {
 	}
 
 	// A stale binary whose count could not be read is not "0 behind": it could
-	// be 1 commit or 1000 (gt-oqbw).
+	// be 1 commit or 1000.
 	d2, rec2 := daemonWithRecorder(t)
 	d2.rebuildGTDrift(d2.config.TownRoot, staleInfo(0))
 	esc = rec2.Escalations()
@@ -700,7 +699,7 @@ func TestRebuildGTInstallLog_ParsesTheResultLine(t *testing.T) {
 
 // TestRebuildGTCycle_ReachedForceClosesTheAlarms pins the producer closing its
 // own keys: every one of them asserts the binary is out of force somewhere,
-// and an alarm with no closer outlives its cause (gt-vwry).
+// and an alarm with no closer outlives its cause.
 func TestRebuildGTCycle_ReachedForceClosesTheAlarms(t *testing.T) {
 	t.Parallel()
 	d, rec := daemonWithRecorder(t)
@@ -726,7 +725,7 @@ func TestRebuildGTCycle_ReachedForceClosesTheAlarms(t *testing.T) {
 // TestRebuildGTRequestDuringCycleSurvives pins the request's lifecycle across a
 // cycle: the cycle consumes the request as it starts, so one a landing arms
 // while the cycle runs is still pending when the cycle ends, rather than being
-// erased with the one the cycle served (gt-j1mm4).
+// erased with the one the cycle served.
 func TestRebuildGTRequestDuringCycleSurvives(t *testing.T) {
 	t.Parallel()
 	d, _ := rebuildGTTown(t)
@@ -774,7 +773,7 @@ func TestRebuildGTRequestDuringCycleSurvives(t *testing.T) {
 // TestRebuildGTRequestDuringDeferredCycleSurvives pins the deferral path with a
 // request made mid-cycle: a cycle that defers (a gate holds the slot) hands the
 // request it consumed back, and one a landing arms while it runs is still
-// pending when the deferred cycle ends (gt-tgs81).
+// pending when the deferred cycle ends.
 func TestRebuildGTRequestDuringDeferredCycleSurvives(t *testing.T) {
 	t.Parallel()
 	d, _ := rebuildGTTown(t)
@@ -822,7 +821,7 @@ func TestRebuildGTRequestDuringDeferredCycleSurvives(t *testing.T) {
 // TestRebuildGTCoalescesInstallsWithinMinInterval pins the install window: a
 // landing's request installs once, and a second request inside the window
 // leaves the request armed without a second build, while a gt:install-now
-// landing bypasses the window and a request past it installs (gt-aiby1).
+// landing bypasses the window and a request past it installs.
 func TestRebuildGTCoalescesInstallsWithinMinInterval(t *testing.T) {
 	t.Parallel()
 	d, _ := rebuildGTTown(t)
@@ -912,7 +911,7 @@ func rebuildGTWindowTown(t *testing.T) (*Daemon, *fakeCLI) {
 // TestRebuildGTMinIntervalEdge pins the window's edge, measured from the
 // recorded install: a request one second inside the window waits, and one
 // exactly at it installs — the window is a duration to be reached, not an
-// exclusive bound on the last install (gt-t135z).
+// exclusive bound on the last install.
 func TestRebuildGTMinIntervalEdge(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -1059,7 +1058,7 @@ func TestRebuildGTDeferredInstallNowKeepsItsBypass(t *testing.T) {
 // TestRebuildGTRequestSurvivesAnExitingCycle pins the request when the cycle
 // exits without returning: runtime.Goexit runs the cycle's deferred calls the
 // way a panic would, and the request the cycle consumed must still be pending
-// for the next heartbeat rather than lost with the goroutine (gt-tgs81).
+// for the next heartbeat rather than lost with the goroutine.
 func TestRebuildGTRequestSurvivesAnExitingCycle(t *testing.T) {
 	t.Parallel()
 	d, _ := rebuildGTTown(t)
@@ -1086,7 +1085,7 @@ func TestRebuildGTRequestSurvivesAnExitingCycle(t *testing.T) {
 
 // TestPatrolGuardRebuildGTSurvivesAPanic: a panic in the pass ends the cycle,
 // not the daemon, and the record lands under patrol:rebuild_gt before the
-// running flag clears (gt-5s29no). The ensure seam panics before any git or
+// running flag clears. The ensure seam panics before any git or
 // installer call, so there is no I/O the bubble cannot see.
 func TestPatrolGuardRebuildGTSurvivesAPanic(t *testing.T) {
 	t.Parallel()
@@ -1125,7 +1124,7 @@ func rebuildGTLogListing(commits ...[]string) string {
 // TestRebuildGTDrift_CountsEmbeddedMarkdownBacklog pins agreement with `gt
 // stale`: markdown under an embed directory is compiled into the binary, so a
 // backlog of commits that touch only that markdown is binary-affecting and
-// escalates above the ceiling. The pathspec count read it as 0 (gt-9euk3).
+// escalates above the ceiling. The pathspec count read it as 0.
 func TestRebuildGTDrift_CountsEmbeddedMarkdownBacklog(t *testing.T) {
 	t.Parallel()
 	d, rec := daemonWithRecorder(t)
@@ -1157,7 +1156,7 @@ func TestRebuildGTDrift_CountsEmbeddedMarkdownBacklog(t *testing.T) {
 
 // TestRebuildGTDrift_CountsNoCommitOutsideTheBuildPaths pins the other half: a
 // backlog whose commits touch only documentation, markdown outside the embed
-// directories, test sources and testdata counts 0, however long it is (gt-9euk3).
+// directories, test sources and testdata counts 0, however long it is.
 func TestRebuildGTDrift_CountsNoCommitOutsideTheBuildPaths(t *testing.T) {
 	t.Parallel()
 	d, rec := daemonWithRecorder(t)
