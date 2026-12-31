@@ -34,8 +34,8 @@ func tierBudgetDetail(o tiersweep.BudgetOver, sha string) string {
 	return fmt.Sprintf("Package %s is over its time budget: kind %s, %gs, limit %s, commit %s.", o.Package, o.Kind, o.Seconds, tierBudgetLimit(o.Kind), shortSHA(sha))
 }
 
-// TierBudgetBead returns the shaped bead for a package over its time budget
-// (hq-jk295); sections follow tmpl and the acceptance field carries the description's box.
+// TierBudgetBead returns the shaped bead for a package over its time budget;
+// sections follow tmpl and the acceptance field carries the description's box.
 func TierBudgetBead(o tiersweep.BudgetOver, sha string, tmpl specdispatch.Template) (title, description, acceptance string) {
 	title = fmt.Sprintf("tier budget: %s over its time budget", o.Package)
 	acceptance = fmt.Sprintf("- [ ] The diff removes cost from %s's tests and does none of those: it does not raise a budget, add a line to internal/testpolicy/overbudget.txt or internal/testpolicy/unconverted.txt, or skip a test.", o.Package)

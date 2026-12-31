@@ -50,7 +50,7 @@ const (
 
 	// tierSweepSlowcheckPrefix is the marker every slowcheck finding line
 	// opens with: slowcheck's own name for itself, which the finding line the
-	// host log showed carries (hq-in8pg), and the marker gt-j6vlz names when it
+	// host log showed carries, and the marker gt-j6vlz names when it
 	// asks for "the slowcheck: finding lines". Such a run writes no FAIL line,
 	// so the stage log the sweep captures names no test for it.
 	//

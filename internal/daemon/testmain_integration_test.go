@@ -19,7 +19,7 @@ import (
 // BEADS_TEST_MODE=1 makes the beads SDK name its database testdb_<hash> of
 // the store path, which is how a pooled path finds its database. It is set
 // once here rather than per test so the store tests stay eligible for
-// t.Parallel (gt-fx3c): t.Setenv panics inside a parallel test.
+// t.Parallel: t.Setenv panics inside a parallel test.
 func TestMain(m *testing.M) {
 	// Signal-target helper (pid_identity_integration_test.go): this binary
 	// re-executed under a chosen argv0/argv so a test owns a process that

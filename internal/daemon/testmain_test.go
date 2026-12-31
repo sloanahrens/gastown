@@ -9,7 +9,7 @@ import (
 )
 
 // runDaemonTests is the body of both tiers' TestMain: it runs the package's
-// tests under the hermetic harness (gt-lwi) — GT_*/BD_* env scrubbed, HOME
+// tests under the hermetic harness — GT_*/BD_* env scrubbed, HOME
 // and town root redirected to a sandbox, workspace resolution refusing the
 // live town (leaks there are gt doctor test-leaks' job, gt-ik4a1.3) — and
 // returns the exit code. setup, when not

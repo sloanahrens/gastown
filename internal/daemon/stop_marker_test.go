@@ -27,7 +27,7 @@ func TestStopMarkerRoundTripIsSingleUse(t *testing.T) {
 	}
 }
 
-// A marker that does not belong to this stop must not excuse it (gt-swsqm):
+// A marker that does not belong to this stop must not excuse it:
 // an unexplained SIGTERM after a failed gt stop has to exit 75.
 func TestStopMarkerIgnoredWhenForeignOrExpired(t *testing.T) {
 	t.Parallel()
@@ -90,7 +90,7 @@ func TestUnrequestedStopLogLineDoesNotPromiseARelaunch(t *testing.T) {
 }
 
 // The daemon logs unrequestedStopLogLine on its signal branch only when gt did
-// not ask for the stop: that line is the operator's clue to a bootout (gt-2gctr).
+// not ask for the stop: that line is the operator's clue to a bootout.
 // This drives shutdownForSignal, the production caller, and reads the logger.
 func TestSignalShutdownLogsTheUnrequestedStopLineOnlyWhenUnrequested(t *testing.T) {
 	t.Parallel()

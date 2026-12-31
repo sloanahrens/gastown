@@ -81,7 +81,7 @@ func unreachableProbe(t *testing.T) OwnerProbe {
 }
 
 // TestGuardStartup pins the startup guard's verdict on each town state a start
-// can meet (gt-qpeei.27): a nil error lets the start go on.
+// can meet: a nil error lets the start go on.
 func TestGuardStartup(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -248,8 +248,8 @@ func TestGuardStartup(t *testing.T) {
 	}
 }
 
-// TestStartupCandidates pins the owners a legacy takeover must show stopped
-// (gt-kpan5): the town's container only when the town's daemon settings name
+// TestStartupCandidates pins the owners a legacy takeover must show stopped:
+// the town's container only when the town's daemon settings name
 // one, never from the default name. The launchd job is never a candidate.
 func TestStartupCandidates(t *testing.T) {
 	t.Parallel()
@@ -471,8 +471,7 @@ func TestStartupOwnerProbe(t *testing.T) {
 }
 
 // The systemd owner is the invocation id of the run it names. The probe judges
-// that owner by the unit's state only while the unit runs that same invocation
-// (gt-nirga).
+// that owner by the unit's state only while the unit runs that same invocation.
 func TestStartupOwnerProbeSystemd(t *testing.T) {
 	t.Parallel()
 	const invocation = "8f3c0a1e2b4d4c6e9a7f1b2c3d4e5f60"
@@ -548,7 +547,7 @@ func TestStartupOwnerProbeSystemd(t *testing.T) {
 }
 
 // A start over a fresh heartbeat from another owner returns the guard's refusal
-// and writes no pid file, lock or state (gt-qpeei.27).
+// and writes no pid file, lock or state.
 func TestRunRefusesAFreshHeartbeatFromAnotherOwner(t *testing.T) {
 	t.Parallel()
 	town := guardTown(t)
@@ -583,7 +582,7 @@ func TestRunRefusesAFreshHeartbeatFromAnotherOwner(t *testing.T) {
 }
 
 // A start on a town with no daemon files at all starts, and records itself
-// as the owner (gt-qpeei.27).
+// as the owner.
 func TestRunStartsOnATownWithNoDaemonFiles(t *testing.T) {
 	t.Parallel()
 	cfg, finish := startParkedRun(t, nil)
@@ -599,7 +598,7 @@ func TestRunStartsOnATownWithNoDaemonFiles(t *testing.T) {
 }
 
 // A start over a leftover daemon.lock with no state.json refuses before any
-// write (gt-qpeei.27).
+// write.
 func TestRunRefusesALeftoverLockWithNoState(t *testing.T) {
 	t.Parallel()
 	town := guardTown(t)
@@ -628,7 +627,7 @@ func TestRunRefusesALeftoverLockWithNoState(t *testing.T) {
 }
 
 // A start over a state.json that does not parse refuses without reading an
-// owner (gt-qpeei.27).
+// owner.
 func TestRunRefusesAnUnparsableStateWithoutReadingAnOwner(t *testing.T) {
 	t.Parallel()
 	town := guardTown(t)
@@ -676,7 +675,7 @@ func runCanceledStart(t *testing.T, town string, env map[string]string, probe Ow
 
 // GT_DAEMON_TAKEOVER reaches the guard from Run: set to "1", a fresh heartbeat
 // whose owner the probe shows stopped starts, and one whose owner still runs
-// refuses. Unset, the guard refuses before it reads any owner (gt-qpeei.27).
+// refuses. Unset, the guard refuses before it reads any owner.
 func TestRunTakeoverEnvReachesTheGuard(t *testing.T) {
 	t.Parallel()
 	fresh := State{Running: true, Owner: ownedBy(guardLaunchd), LastHeartbeat: guardNow.Add(-time.Minute)}
@@ -722,7 +721,7 @@ func TestRunTakeoverEnvReachesTheGuard(t *testing.T) {
 }
 
 // A start after a clean stop by another owner that the probe shows not
-// running goes on, and its state names this start as the owner (gt-qpeei.27).
+// running goes on, and its state names this start as the owner.
 func TestRunStartsAfterACleanStopTheProbeShowsStopped(t *testing.T) {
 	t.Parallel()
 	town := guardTown(t)
