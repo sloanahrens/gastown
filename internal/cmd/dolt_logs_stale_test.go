@@ -14,10 +14,10 @@ import (
 
 // TestDoltLogStaleNotice pins the one line the log commands print when the
 // host dolt.log has not been written since the Dolt server moved into its
-// container (gt-3ktm5u): a file older than doltLogStaleAfter names its age and
+// container: a file older than doltLogStaleAfter names its age and
 // the command that reads the container's own log; a fresh file names nothing.
 // The rows at the threshold and at each day and hour rollover pin doltLogAge's
-// singular and boundary branches (gt-wtgtn9).
+// singular and boundary branches.
 func TestDoltLogStaleNotice(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
@@ -284,7 +284,7 @@ func TestDoltLogStaleNoticeOnLogsCommand(t *testing.T) {
 // TestDoltLogsContainerModeReadsTheContainer: with dolt.external_container set
 // and follow false, gt dolt logs prints the container's last lines through the
 // container reader, called with the container name and the line count, and
-// never tails the stale host dolt.log (gt-rpoii1).
+// never tails the stale host dolt.log.
 func TestDoltLogsContainerModeReadsTheContainer(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
@@ -332,8 +332,7 @@ func TestDoltLogsContainerModeReadsTheContainer(t *testing.T) {
 // container log the reader cannot read, as on a host with no container tool,
 // fails the command with an error naming the container and the host command
 // that reads it, keeps the reader's cause, and prints the stale notice naming
-// that command. No stale host dolt.log line is printed and tail is never run
-// (gt-85v8dd).
+// that command. No stale host dolt.log line is printed and tail is never run.
 func TestDoltLogsContainerModeUnreadableIsAnError(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
@@ -383,7 +382,7 @@ func TestDoltLogsContainerModeUnreadableIsAnError(t *testing.T) {
 // TestDoltLogsFollowReadsTheContainer: with dolt.external_container set and
 // follow true, gt dolt logs follows the container's live log through the
 // container reader, called with the container name, the line count and follow
-// set, and never tails the stale host dolt.log (gt-chmmo4).
+// set, and never tails the stale host dolt.log.
 func TestDoltLogsFollowReadsTheContainer(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
@@ -430,7 +429,7 @@ func TestDoltLogsFollowReadsTheContainer(t *testing.T) {
 // TestDoltLogsHostFollow: a host town with follow set tails the host dolt.log
 // with -f, and never reads a container log, since a town with no
 // dolt.external_container has no container whose log would hold its Dolt
-// output (gt-grnust).
+// output.
 func TestDoltLogsHostFollow(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
@@ -472,7 +471,7 @@ func TestDoltLogsHostFollow(t *testing.T) {
 // TestDoltLogStaleNoticeOnDumpCommand: gt dolt dump in a container town prints
 // the same stale notice on stderr, names the container instead of reading the
 // host's pid, metadata and log tail, and says a log it cannot read has an
-// unknown age on stderr instead of reading as fresh (gt-h0v2nw).
+// unknown age on stderr instead of reading as fresh.
 func TestDoltLogStaleNoticeOnDumpCommand(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
@@ -524,7 +523,7 @@ func TestDoltLogStaleNoticeOnDumpCommand(t *testing.T) {
 
 // TestDoltDumpHostKeepsTheHostReads: a town whose Dolt is the town's own host
 // server keeps the dump's host reads — the live pid, the host log path, the log
-// tail and the closing advisory (gt-h0v2nw).
+// tail and the closing advisory.
 func TestDoltDumpHostKeepsTheHostReads(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
@@ -583,7 +582,7 @@ func TestDoltLogStaleNoticeOnLogsCommandUnreadableLogIsAnError(t *testing.T) {
 
 // TestDoltLogContainerArgs: the container reader's docker logs arguments carry
 // --tail with the line count and the container name last, and -f only when
-// follow is set (gt-rtiyhh).
+// follow is set.
 func TestDoltLogContainerArgs(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

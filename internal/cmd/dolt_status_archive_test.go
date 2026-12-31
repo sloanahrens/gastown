@@ -27,7 +27,7 @@ import (
 
 // The status printer's archive-lag reader, over an injected pool opener with a
 // fake driver: every failure is shown to the operator rather than counted as
-// zero (gt-7nxj4).
+// zero.
 
 // archiveCountServer scripts the one count the reader asks for, and records
 // the statement it sent.
@@ -641,7 +641,7 @@ func TestArchivedHashesLoaderReadsTheConfiguredArchive(t *testing.T) {
 // hash in dolt_log with the archived-hash set the archive keeps for the
 // database, so a commit dated before the watermark's cursor is still counted
 // when it is not archived. Zero only when every log hash is in the set; a set
-// that cannot be read is an error, never a zero (gt-7nxj4).
+// that cannot be read is an error, never a zero.
 func TestPreFlattenCheckCountsLogHashesNotInTheArchive(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -758,7 +758,7 @@ func TestArchiveEventsBehindQueryReadsTheLookbackWindow(t *testing.T) {
 
 // TestStatusReadsArchivedHashesOncePerDatabaseAndBoundsTheEventsCount: one
 // status call reads each database's archive files once, and the no-watermark
-// events count is an existence check rather than a full COUNT(*) (gt-3w3hk).
+// events count is an existence check rather than a full COUNT(*).
 func TestStatusReadsArchivedHashesOncePerDatabaseAndBoundsTheEventsCount(t *testing.T) {
 	t.Parallel()
 

@@ -7,7 +7,7 @@ import (
 
 // TestCleanupExitError covers the exit status of a cleanup pass: any orphan
 // left in place must make the command fail, or a script that gates on the exit
-// code reads "Removed 0/1" as success (gt-tfsp6).
+// code reads "Removed 0/1" as success.
 func TestCleanupExitError(t *testing.T) {
 	t.Parallel()
 

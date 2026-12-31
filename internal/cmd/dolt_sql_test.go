@@ -10,7 +10,7 @@ import (
 
 // TestDoltSQLMode drives the client, embedded and refusal answers from what
 // doltserver.IsRunning returned and whether this host runs the server, with no
-// process and no server (gt-p2pafd, gt-aaxe8r).
+// process and no server.
 func TestDoltSQLMode(t *testing.T) {
 	t.Parallel()
 	errPing := errors.New("SQL ping failed")
@@ -65,7 +65,7 @@ func TestDoltSQLMode(t *testing.T) {
 
 // TestDoltSQLRefusesUnknownServerState: gt dolt sql returns the IsRunning
 // error before it lists databases or starts dolt. An unusable
-// dolt.external_container fails IsRunning in-process with no server (gt-p2pafd).
+// dolt.external_container fails IsRunning in-process with no server.
 func TestDoltSQLRefusesUnknownServerState(t *testing.T) {
 	t.Parallel()
 	err := runDoltSQLInTown(externalContainerTownRoot(t, "-v"))

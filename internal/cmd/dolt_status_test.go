@@ -287,7 +287,7 @@ func TestDoltStatusShowsArchiveWatermark(t *testing.T) {
 		t.Errorf("be note = %q, want the read error rather than a zero", notes["be"])
 	}
 	// A database the archive has never covered is entirely behind: it must
-	// carry a line saying so, or the pre-flatten check skips it (gt-7nxj4).
+	// carry a line saying so, or the pre-flatten check skips it.
 	if want := "not archived yet, 5 commits behind; events not archived yet, 9 events behind"; notes["new-db"] != want {
 		t.Errorf("never-archived note = %q, want %q", notes["new-db"], want)
 	}

@@ -9,7 +9,7 @@ import (
 
 // TestDoltRestoreDocFollowable: docs/dolt-restore.md can be followed on the
 // served town, whose Dolt server runs in the gt-dolt container with a password
-// on root (gt-0n056j).
+// on root.
 func TestDoltRestoreDocFollowable(t *testing.T) {
 	t.Parallel()
 	body, err := os.ReadFile(filepath.Join("..", "..", "docs", "dolt-restore.md"))
@@ -74,7 +74,7 @@ func TestDoltRestoreDocFollowable(t *testing.T) {
 
 // TestDoltRestoreDocStopsAnOlderClient: the guide warns before section 1, stops
 // section 2 after its version checks, and puts the Mac's dolt above section 3's
-// restore (gt-3f31e8).
+// restore.
 func TestDoltRestoreDocStopsAnOlderClient(t *testing.T) {
 	t.Parallel()
 	body, err := os.ReadFile(filepath.Join("..", "..", "docs", "dolt-restore.md"))
@@ -116,7 +116,7 @@ func TestDoltRestoreDocStopsAnOlderClient(t *testing.T) {
 // TestDoltRestoreDocActsOnABadCopy: section 2 says what a restored count outside
 // its backup.json bounds means, section 3 replaces a database only with a night
 // that passed section 2, and section 3 stops and starts the gt-dolt container
-// with docker, since gt dolt stop and start cannot reach it from the pod (gt-rbvr9v).
+// with docker, since gt dolt stop and start cannot reach it from the pod.
 func TestDoltRestoreDocActsOnABadCopy(t *testing.T) {
 	t.Parallel()
 	body, err := os.ReadFile(filepath.Join("..", "..", "docs", "dolt-restore.md"))

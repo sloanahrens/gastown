@@ -13,8 +13,7 @@ import (
 
 // `gt dolt init-rig` on a tracker rig returns without an error, leaves no
 // database behind and says why: InitRig made none, so there is no location to
-// report and "already exists" would name a database this rig never had
-// (gt-p85pw.102).
+// report and "already exists" would name a database this rig never had.
 func TestDoltInitRigTrackerRig(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -41,8 +40,7 @@ func TestDoltInitRigTrackerRig(t *testing.T) {
 
 // A town whose Dolt is on another host keeps its rig databases there: the
 // location `gt dolt init-rig` reports is that server's host:port, and the
-// local .dolt-data path (a directory this town never has) is not printed
-// (gt-pbp1k).
+// local .dolt-data path (a directory this town never has) is not printed.
 func TestDoltInitRigRemoteTownLocation(t *testing.T) {
 	t.Parallel()
 	for _, created := range []bool{true, false} {
@@ -71,7 +69,7 @@ func TestDoltInitRigRemoteTownLocation(t *testing.T) {
 			}
 			// The Data dir line is where a remote town's silence about its
 			// absent local directory is said out loud, so it is pinned for the
-			// create that prints one (gt-l5s2m).
+			// create that prints one.
 			if !created {
 				if strings.Contains(got, "Data dir:") {
 					t.Errorf("output = %q, want no Data dir line for a database that already exists", got)
@@ -87,7 +85,7 @@ func TestDoltInitRigRemoteTownLocation(t *testing.T) {
 
 // The report follows the path InitRig took, not a second reading of the town's
 // config: the same result type says where the database is, so the two can never
-// disagree about a town (gt-l5s2m). Each row gives the config and the result
+// disagree about a town. Each row gives the config and the result
 // opposite answers, and the result is what the report must print.
 func TestDoltInitRigReportsThePathInitRigTook(t *testing.T) {
 	t.Parallel()

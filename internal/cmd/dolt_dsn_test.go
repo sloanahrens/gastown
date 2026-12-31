@@ -239,7 +239,7 @@ func TestDoltSocketPathForPort(t *testing.T) {
 }
 
 // A configured Dolt password reaches the DSN on both transports; dropping it
-// made a password-protected server answer access denied (gt-napz3).
+// made a password-protected server answer access denied.
 func TestFormatDoltDSNCarriesPassword(t *testing.T) {
 	t.Parallel()
 	cfg := &doltserver.Config{User: "root", Password: "secret", Port: 3307}
@@ -254,7 +254,7 @@ func TestFormatDoltDSNCarriesPassword(t *testing.T) {
 }
 
 // A config that sets a password and no user connects as root with that
-// password; the bare UserDSN of the pair is empty and would lose it (gt-sktin).
+// password; the bare UserDSN of the pair is empty and would lose it.
 func TestBuildDoltDSNFromConfig_EmptyUserKeepsPassword(t *testing.T) {
 	t.Parallel()
 	cfg := &doltserver.Config{Password: "secret", Port: 3307}
