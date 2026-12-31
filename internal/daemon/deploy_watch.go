@@ -25,8 +25,8 @@ import (
 // The deploy watch: the landing worker's land/* gate sees only the
 // candidate it merges, so the workflow that ships an app afterwards —
 // staging.yml on main, deploy.yml or teardown.yml on a release tag,
-// health.yml's staging check and its prod smoke — can fail with nobody
-// watching.
+// health.yml's staging check and its prod smoke, and flight-check.yml on
+// main — can fail with nobody watching.
 //
 // It reads through the read-only viewer client and never runs anything. One
 // escalation per repository, workflow and ref class is raised by the newest
@@ -86,18 +86,24 @@ const (
 
 	// deployWatchStateFile is the watch's memory, under <town>/.runtime.
 	deployWatchStateFile = "deploy-watch.json"
+	// deployFlightLogTailBytes is the tail read of a failed flight check job's log.
+	deployFlightLogTailBytes = 64 * 1024
 )
+
+// deployFlightStagingRe captures the commit from a flight check's staging line, 7-40 hex or "unknown".
+var deployFlightStagingRe = regexp.MustCompile(`flight-check: staging serves ([0-9a-fA-F]{7,40}|unknown)\b`)
 
 // The workflows the watch follows, and the ref classes each deploys from: a
 // landing deploys main to staging, a release deploys a version tag, and
-// health.yml checks both the staging deploy and the released artifact. Each
-// class carries its own alert, because a green staging check says nothing
-// about the released artifact.
+// health.yml checks both the staging deploy and the released artifact;
+// flight-check.yml checks staging on main. Each class carries its own alert,
+// because a green staging check says nothing about the released artifact.
 var deployWorkflows = []deployWorkflow{
 	{File: deployWorkflowStaging, Classes: []string{deployRefMain}},
 	{File: deployWorkflowDeploy, Classes: []string{deployRefTag}},
 	{File: deployWorkflowTeardown, Classes: []string{deployRefTag}},
 	{File: deployWorkflowHealth, Classes: []string{deployRefMain, deployRefTag}},
+	{File: deployWorkflowFlightCheck, Classes: []string{deployRefMain}},
 }
 
 // The workflow file names, as the API's workflow_id names them.
@@ -107,6 +113,8 @@ const (
 	deployWorkflowTeardown = "teardown.yml"
 	deployWorkflowHealth   = "health.yml"
 )
+
+const deployWorkflowFlightCheck = "flight-check.yml"
 
 // health.yml runs two jobs with different meanings: the post-landing
 // staging check, and the released artifact's smoke test. A named prod smoke
@@ -143,6 +151,7 @@ var deployVersionTagRe = regexp.MustCompile(`^v[0-9]+\.[0-9]+`)
 type deployRunAPI interface {
 	ListRuns(ctx context.Context, owner, repo string, f forgejo.RunFilter) (*forgejo.RunList, error)
 	ListRunJobs(ctx context.Context, owner, repo string, runID int64) ([]forgejo.ActionRunJob, error)
+	JobLogsTail(ctx context.Context, owner, repo string, jobID, maxBytes int64) (string, error)
 }
 
 // deployRepo is one rig's Forgejo repository, as the rig's own config names it.
@@ -251,9 +260,9 @@ type deployWatch struct {
 	// blind is the rigs whose reads are failing, by rig, as the read a poll
 	// could not make (blindRead).
 	blind map[string]deployBlindWatch
-	// jobs is the failing job names of a run, cached by run id (failingJobs),
-	// and settled the alerts already closed or already offered a clear.
-	jobs    map[int64][]string
+	// jobs is the failing jobs of a run, cached by run id (failingJobs), and
+	// settled the alerts already closed or already offered a clear.
+	jobs    map[int64][]forgejo.ActionRunJob
 	settled map[string]bool
 	// stateLost is true when the state file was missing or unreadable, so the
 	// watch cannot know which alerts it raised. It clears a green workflow
@@ -285,7 +294,7 @@ func newDeployWatch() *deployWatch {
 		open:    map[string]deployOpenRun{},
 		failing: map[string][]deployFailure{},
 		blind:   map[string]deployBlindWatch{},
-		jobs:    map[int64][]string{},
+		jobs:    map[int64][]forgejo.ActionRunJob{},
 		settled: map[string]bool{},
 		lastLog: map[string]string{},
 	}
@@ -555,7 +564,8 @@ func (w *deployWatch) verdicts(ctx context.Context, repo deployRepo, runs []forg
 			key := deployAlertKey(repo, wf, class)
 			switch run.Status {
 			case deployRunFailed, deployRunCancelled:
-				jobs, jobsRead := w.failingJobs(ctx, repo, run)
+				failedJobs, jobsRead := w.failingJobs(ctx, repo, run)
+				jobs := deployJobNames(failedJobs)
 				severity := deploySeverity(wf, class, jobs)
 				if severity == "" {
 					continue
@@ -563,6 +573,7 @@ func (w *deployWatch) verdicts(ctx context.Context, repo deployRepo, runs []forg
 				if !jobsRead {
 					severity = w.standingSeverity(key, run.ID, severity)
 				}
+				staging := w.flightStagingCommit(ctx, repo, wf, run, failedJobs)
 				f := deployFailure{
 					Rig:      repo.Rig,
 					Repo:     repo.repo(),
@@ -571,8 +582,8 @@ func (w *deployWatch) verdicts(ctx context.Context, repo deployRepo, runs []forg
 					Key:      key,
 					Severity: severity,
 					RunID:    run.ID,
-					Summary:  deploySummary(repo.repo(), wf.File, run),
-					Message:  deployMessage(repo.repo(), wf.File, run, class, jobs),
+					Summary:  deploySummary(repo.repo(), wf.File, run, staging),
+					Message:  deployMessage(repo.repo(), wf.File, run, class, jobs, staging),
 				}
 				w.note(f)
 				present[key] = true
@@ -615,19 +626,20 @@ func (w *deployWatch) heldOpen(repo deployRepo, present map[string]bool) []deplo
 	return out
 }
 
-// failingJobs names the jobs of run that failed, in the API's order, the
-// first of which the escalation names. A read that fails yields no names: the
-// run is still a failure, and the alert is worth raising without them.
+// failingJobs returns the jobs of run that failed, in the API's order, the
+// first of which the escalation names and reads the log of. A read that fails
+// yields no jobs: the run is still a failure, and the alert is worth raising
+// without them.
 //
-// The names are cached per run and pruned once the run is no longer the one
+// The jobs are cached per run and pruned once the run is no longer the one
 // deciding its workflow, so a failure that stands — which is the common case,
 // since it stands until someone fixes the deploy — costs one jobs call, not
 // one per poll. An unread answer is not cached, so the next poll retries it.
 // read reports whether the watch actually read the list: an empty one an API
 // answered is an answer, and a failed call is not (standingSeverity).
-func (w *deployWatch) failingJobs(ctx context.Context, repo deployRepo, run forgejo.ActionRun) (names []string, read bool) {
-	if names, ok := w.jobs[run.ID]; ok {
-		return names, true
+func (w *deployWatch) failingJobs(ctx context.Context, repo deployRepo, run forgejo.ActionRun) (failing []forgejo.ActionRunJob, read bool) {
+	if jobs, ok := w.jobs[run.ID]; ok {
+		return jobs, true
 	}
 	api, err := w.API(repo.APIBase)
 	if err != nil {
@@ -641,17 +653,63 @@ func (w *deployWatch) failingJobs(ctx context.Context, repo deployRepo, run forg
 		w.logOnce(repo.Rig, "%s %s: run %d jobs: %v", repo.Rig, repo.repo(), run.ID, err)
 		return nil, false
 	}
-	var out []string
+	var out []forgejo.ActionRunJob
 	for _, job := range jobs {
 		if job.Status == deployRunFailed || job.Status == deployRunCancelled {
-			out = append(out, job.Name)
+			out = append(out, job)
 		}
 	}
 	if w.jobs == nil {
-		w.jobs = map[int64][]string{}
+		w.jobs = map[int64][]forgejo.ActionRunJob{}
 	}
 	w.jobs[run.ID] = out
 	return out, true
+}
+
+// deployJobNames lists failing job names in the API's order.
+func deployJobNames(jobs []forgejo.ActionRunJob) []string {
+	names := make([]string, len(jobs))
+	for i, job := range jobs {
+		names[i] = job.Name
+	}
+	return names
+}
+
+// flightStagingCommit returns the commit a failed flight check's log said
+// staging serves, "unknown" when no failing job or readable log named one,
+// and "" for any other workflow. An alert still raises on the failure.
+func (w *deployWatch) flightStagingCommit(ctx context.Context, repo deployRepo, wf deployWorkflow, run forgejo.ActionRun, failedJobs []forgejo.ActionRunJob) string {
+	if wf.File != deployWorkflowFlightCheck {
+		return ""
+	}
+	if len(failedJobs) == 0 {
+		return "unknown"
+	}
+	api, err := w.API(repo.APIBase)
+	if err != nil {
+		w.logOnce(repo.Rig, "%s: no client for %s: %v", repo.Rig, repo.APIBase, err)
+		return "unknown"
+	}
+	ctx, cancel := context.WithTimeout(ctx, deployWatchCallTimeout)
+	defer cancel()
+	log, err := api.JobLogsTail(ctx, repo.Owner, repo.Name, failedJobs[0].ID, deployFlightLogTailBytes)
+	if err != nil {
+		w.logOnce(repo.Rig, "%s %s: run %d job %d log: %v", repo.Rig, repo.repo(), run.ID, failedJobs[0].ID, err)
+		return "unknown"
+	}
+	return deployFlightStagingCommit(log)
+}
+
+// deployFlightStagingCommit takes the commit from the last matching log line.
+func deployFlightStagingCommit(log string) string {
+	staging := "unknown"
+	for _, line := range strings.Split(log, "\n") {
+		line = strings.TrimSuffix(line, "\r")
+		if matches := deployFlightStagingRe.FindAllStringSubmatch(line, -1); len(matches) > 0 {
+			staging = matches[len(matches)-1][1]
+		}
+	}
+	return staging
 }
 
 // standingSeverity is the level to alert key at when this poll could not read
@@ -911,7 +969,7 @@ func deploySeverity(wf deployWorkflow, class string, failingJobs []string) strin
 		return ""
 	}
 	switch wf.File {
-	case deployWorkflowStaging:
+	case deployWorkflowStaging, deployWorkflowFlightCheck:
 		return config.SeverityMedium
 	case deployWorkflowDeploy, deployWorkflowTeardown:
 		return config.SeverityHigh
@@ -925,9 +983,13 @@ func deploySeverity(wf deployWorkflow, class string, failingJobs []string) strin
 }
 
 // deploySummary is the attention item's one line, and the escalation's title:
-// the repository, the workflow, the run and the ref it went red on.
-func deploySummary(repo, workflow string, run forgejo.ActionRun) string {
-	return deployLine(fmt.Sprintf("%s %s run %d %s on %s", repo, workflow, run.ID, deployStatusWord(run.Status), run.PrettyRef), deploySummaryMax)
+// the repository, workflow, run and ref, plus a flight check's staging commit.
+func deploySummary(repo, workflow string, run forgejo.ActionRun, staging string) string {
+	line := fmt.Sprintf("%s %s run %d %s on %s", repo, workflow, run.ID, deployStatusWord(run.Status), run.PrettyRef)
+	if staging != "" {
+		line += " staging " + staging
+	}
+	return deployLine(line, deploySummaryMax)
 }
 
 // deployStatusWord is a run's own status as a sentence says it. A run in
@@ -945,9 +1007,9 @@ func deployStatusWord(status string) string {
 // names the commit, the first failing job and the run's URL, which is what a
 // reader needs to open the failure. Its last line names the run that closes
 // it, which is a green run of the same workflow on the same ref class.
-func deployMessage(repo, workflow string, run forgejo.ActionRun, class string, failingJobs []string) string {
+func deployMessage(repo, workflow string, run forgejo.ActionRun, class string, failingJobs []string, staging string) string {
 	lines := []string{
-		deploySummary(repo, workflow, run),
+		deploySummary(repo, workflow, run, staging),
 		fmt.Sprintf("commit: %s", deployLine(run.Title, deployMessageMax)),
 	}
 	if len(failingJobs) > 0 {
