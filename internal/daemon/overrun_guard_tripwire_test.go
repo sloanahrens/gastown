@@ -178,8 +178,8 @@ func TestRunawayBeadTripwireDryRunLogsOnly(t *testing.T) {
 
 	d.runOverrunGuard(seams)
 
-	if len(f.nudges) != 0 || len(f.stops) != 0 || len(f.handedBack) != 0 {
-		t.Errorf("dry run acted: nudges %v, stops %v, hand-backs %v", f.nudges, f.stops, f.handedBack)
+	if len(overrunMarks(buf.String())) != 0 || len(f.stops) != 0 || len(f.handedBack) != 0 {
+		t.Errorf("dry run acted: nudges %v, stops %v, hand-backs %v", overrunMarks(buf.String()), f.stops, f.handedBack)
 	}
 	want := "dry run: would stop gastown/capable on gt-aaa11 for the tripwire: " + tripwireReason
 	if !strings.Contains(buf.String(), want) {
@@ -206,8 +206,8 @@ func TestRunawayBeadTripwireDryRunCountFailureLogsOnly(t *testing.T) {
 
 	d.runOverrunGuard(seams)
 
-	if len(f.nudges) != 0 || len(f.stops) != 0 || len(f.handedBack) != 0 {
-		t.Errorf("dry run acted: nudges %v, stops %v, hand-backs %v", f.nudges, f.stops, f.handedBack)
+	if len(overrunMarks(buf.String())) != 0 || len(f.stops) != 0 || len(f.handedBack) != 0 {
+		t.Errorf("dry run acted: nudges %v, stops %v, hand-backs %v", overrunMarks(buf.String()), f.stops, f.handedBack)
 	}
 	if alerted != 0 {
 		t.Errorf("dry run alerted %d times, want none: a dry run writes nothing", alerted)
@@ -415,8 +415,8 @@ func TestRunawayBeadMarkLinesDryRunWritesNothing(t *testing.T) {
 	if log := buf.String(); strings.Contains(log, "tripwire off") {
 		t.Errorf("dry run wrote a measurement:\n%s", log)
 	}
-	if len(f.nudges) != 0 || len(f.stops) != 0 || len(f.handedBack) != 0 {
-		t.Errorf("dry run acted: nudges %v, stops %v, hand-backs %v", f.nudges, f.stops, f.handedBack)
+	if len(overrunMarks(buf.String())) != 0 || len(f.stops) != 0 || len(f.handedBack) != 0 {
+		t.Errorf("dry run acted: nudges %v, stops %v, hand-backs %v", overrunMarks(buf.String()), f.stops, f.handedBack)
 	}
 	if st, err := readOverrunState(d.config.TownRoot, stopSeat.Bead); err != nil || !st.NudgedAt.IsZero() {
 		t.Errorf("dry run wrote state %+v (err %v), want none", st, err)

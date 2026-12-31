@@ -73,8 +73,8 @@ func TestOverrunGuardStaleNudge(t *testing.T) {
 		f := newOverrunFake(12*time.Minute, seat)
 		d.runOverrunGuard(f.seams())
 
-		if len(f.nudges) != 1 || f.nudges[0] != "gastown/capable" {
-			t.Errorf("nudges = %v, want one of gastown/capable", f.nudges)
+		if marks := overrunMarks(buf.String()); len(marks) != 1 || marks[0] != "gastown/capable" {
+			t.Errorf("nudges = %v, want one of gastown/capable", marks)
 		}
 		if len(f.stops) != 0 {
 			t.Errorf("stops = %v, want none at the nudge threshold", f.stops)
@@ -157,8 +157,8 @@ func TestOverrunGuardStaleNoTripwireStop(t *testing.T) {
 	seams.addedLines = func(overrunSeat) (int, error) { return 50, nil }
 	d.runOverrunGuard(seams)
 
-	if len(f.nudges) != 1 {
-		t.Errorf("nudges = %v, want the mark to stand", f.nudges)
+	if len(overrunMarks(buf.String())) != 1 {
+		t.Errorf("nudges = %v, want the mark to stand", overrunMarks(buf.String()))
 	}
 	if len(f.stops) != 0 || len(f.calls) != 0 {
 		t.Fatalf("tripwire stopped a stale seat: stops %v, steps %v", f.stops, f.calls)

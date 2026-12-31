@@ -291,10 +291,6 @@ type overrunSeams struct {
 	// guard logs rather than swallows. The dry run never calls it, as it writes
 	// nothing. nil means no alert (gt-eb7bzu).
 	countFailed func(seat overrunSeat, err error) error
-	// nudged is told each seat the guard marks at the nudge threshold, and when.
-	// It is nil in production, where the saved state is the mark; the package
-	// tests read which seats were marked, and how often, through it.
-	nudged func(seat overrunSeat, at time.Time)
 	// passDone is told what the pass measured when it ends: its seat count,
 	// wall time, slowest seat and failed reads. It is called once per pass,
 	// also for a dry run and for a pass with no seats; its log line is
@@ -1004,9 +1000,6 @@ func (d *Daemon) runOverrunGuard(s overrunSeams) {
 			// The threshold marks the seat and nothing else: a message to the
 			// session changed nothing measurable (gt-drwph, gt-t61ft), and only
 			// the stop acts. The stamp keeps the mark once per run.
-			if s.nudged != nil {
-				s.nudged(seat, now)
-			}
 			state.NudgedAt = now
 			if err := writeOverrunState(d.config.TownRoot, state); err != nil {
 				d.logger.Printf("overrun_guard: WARNING: %s marked on %s but state not saved (%v) — it may be marked again", who, seat.Bead, err)

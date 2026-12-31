@@ -994,7 +994,7 @@ func TestOverrunPassJudgesInSeatOrder(t *testing.T) {
 	if n := len(stuck); n != 0 {
 		t.Fatalf("%d gate reads were never released within %s", n, workspaceHangGuard)
 	}
-	if got := strings.Join(f.nudges, ","); got != strings.Join(want, ",") {
+	if got := strings.Join(overrunMarks(buf.String()), ","); got != strings.Join(want, ",") {
 		t.Errorf("judged in order %q, want seat order %q", got, strings.Join(want, ","))
 	}
 	if out := buf.String(); strings.Count(out, "cannot read the escalation state") != 1 || !strings.Contains(out, "for gt-ord0,") {
@@ -1083,7 +1083,7 @@ func TestOverrunPassBudgetEdges(t *testing.T) {
 	}
 
 	marked := map[string]bool{}
-	for _, who := range f.nudges {
+	for _, who := range overrunMarks(buf.String()) {
 		marked[who] = true
 	}
 	stopped := map[string]bool{}
