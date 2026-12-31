@@ -4,11 +4,11 @@
 // Selection is deterministic keyword scoring: no model, no embeddings, and no
 // clock, filesystem or beads access. The caller passes the memories, the
 // bead's query terms and now, so the same inputs always render the same
-// section (gt-u6swi).
+// section.
 //
 // A matched keyword is worth its rarity: the pool's own statistics say how many
 // memories hold each of the bead's words, and a word every memory holds weighs
-// almost nothing beside a word one memory holds (gt-bvnbr). That is what stops
+// almost nothing beside a word one memory holds. That is what stops
 // a long memory from winning on the town's common words alone.
 package memrecall
 
@@ -27,7 +27,7 @@ const Budget = 2048
 // CandidateFloor is the idf-weighted raw score a memory needs to be a candidate
 // at all, checked before the type weight. A word every memory holds contributes
 // ln 2 to the raw score, so the pool's common words alone cannot reach the
-// floor (gt-bvnbr).
+// floor.
 const CandidateFloor = 4.0
 
 // DistinctiveShare is the largest share of the pool a matched keyword may
@@ -36,7 +36,7 @@ const DistinctiveShare = 0.2
 
 // SmallPool is the pool size below which the share test is not used: at this
 // size a key hit or a file anchor is what makes a memory distinctive, and a
-// body hit is not (gt-bvnbr).
+// body hit is not.
 const SmallPool = 10
 
 // MaxScored bounds the scored memories the section carries, however many clear
@@ -66,8 +66,7 @@ const recencyBonus = 0.5
 //
 // This map is the one type registry: the prime index parses keys through the
 // same resolver (ParseKey), so a type added here is typed in both places and,
-// paired with a memoryTypeOrder entry in internal/cmd, injected under it
-// (gt-fg4rh).
+// paired with a memoryTypeOrder entry in internal/cmd, injected under it.
 var types = map[string]float64{
 	"feedback":  1.3,
 	"user":      1.1,
@@ -77,7 +76,7 @@ var types = map[string]float64{
 }
 
 // Key namespaces: gt.<type>.<slug> is what the retired gt remember wrote,
-// memory.<slug> is what bd remember writes. Both corpora are live (gt-o51s).
+// memory.<slug> is what bd remember writes. Both corpora are live.
 const (
 	keyPrefix       = "gt."
 	legacyKeyPrefix = "memory."
@@ -85,7 +84,7 @@ const (
 
 // headerNames are the fields a memory value's header block defines. A value
 // whose first line opens with any other name is legacy: the whole value is the
-// body (gt-u6swi).
+// body.
 var headerNames = map[string]struct{}{
 	"recorded":   {},
 	"verified":   {},
@@ -150,8 +149,7 @@ const (
 	// DroppedOverCap: the section was already carrying MaxScored memories.
 	DroppedOverCap DropReason = "over the cap"
 	// DroppedOverPinnedCap: the memory's scope already contributed
-	// maxAlwaysPerScope pinned memories, so this one was never weighed
-	// (gt-40p93).
+	// maxAlwaysPerScope pinned memories, so this one was never weighed.
 	DroppedOverPinnedCap DropReason = "past the pinned cap"
 	// DroppedNoBudget: the rendered memory did not fit the byte budget.
 	DroppedNoBudget DropReason = "no room in the budget"
@@ -185,8 +183,7 @@ type Ranked struct {
 // distinctive-hit test and the floor, or it is pinned. A matched memory the
 // section does not carry — cut, capped or over the budget — is still a match,
 // which is what the section's footer counts and --explain-memory explains. A
-// pinned memory past its scope's cap was never weighed, so it is no match
-// (gt-40p93).
+// pinned memory past its scope's cap was never weighed, so it is no match.
 func (r Ranked) Matched() bool {
 	switch r.Dropped {
 	case DroppedNoDistinctive, DroppedBelowFloor, DroppedOverPinnedCap:
@@ -382,7 +379,7 @@ func (a assessment) dropped() DropReason {
 // distinctive reports whether a matched keyword qualifies a memory on its own.
 // In a pool of SmallPool or more memories that means the keyword appears in at
 // most DistinctiveShare of them; below that the share says nothing, so only a
-// key hit is distinctive (gt-bvnbr).
+// key hit is distinctive.
 func (c Corpus) distinctive(word string, inKey bool) bool {
 	if c.N < SmallPool {
 		return inKey
@@ -428,7 +425,7 @@ func Overlap(a, b map[string]struct{}) float64 {
 // when it does not, which is what --explain-memory reports. A non-positive
 // budget means Budget.
 //
-// The section's rules, in the order it applies them (gt-bvnbr): a memory is a
+// The section's rules, in the order it applies them: a memory is a
 // candidate when a distinctive keyword matched it and its raw score reached
 // CandidateFloor; pinned memories (always and durable) come first whatever they
 // scored, at most maxAlwaysPerScope per scope; of the candidates the section
@@ -616,7 +613,7 @@ func markerDate(value string) time.Time {
 //
 // It is the one resolver: the prime index (internal/cmd parseMemoryKey) parses
 // through it, so a key the index shows under a type is typed for scoring too,
-// and the type segment never doubles as one of the key's own words (gt-fg4rh).
+// and the type segment never doubles as one of the key's own words.
 func ParseKey(key string) (memType, slug string) {
 	switch {
 	case strings.HasPrefix(key, keyPrefix):
