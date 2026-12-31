@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// TestHostBackupUploadTables pins the judge's kind, rule, flags and owner (gt-58arok).
+// TestHostBackupUploadTables pins the judge's kind, rule, flags and owner.
 func TestHostBackupUploadTables(t *testing.T) {
 	t.Parallel()
 
@@ -25,7 +25,7 @@ func TestHostBackupUploadTables(t *testing.T) {
 	}
 }
 
-// TestBackupUploadItems is the freshness arithmetic over every backup kind (gt-58arok).
+// TestBackupUploadItems is the freshness arithmetic over every backup kind.
 func TestBackupUploadItems(t *testing.T) {
 	t.Parallel()
 
