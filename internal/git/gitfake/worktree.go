@@ -39,7 +39,7 @@ type WorkTree interface {
 	CommitWithAuthor(message, author string) error
 	// ResetSoft replaces a branch's tip without touching the index or the
 	// working tree, and TreeFileSizes weighs a tree's files, for the JSONL
-	// backup's oversize-push recovery (gt-q30zx).
+	// backup's oversize-push recovery.
 	ResetSoft(ref string) error
 	TreeFileSizes(rev string) (map[string]int64, error)
 	// CountObjects reads count-objects -v, for a caller to judge loose and packed sizes.

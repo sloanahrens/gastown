@@ -35,8 +35,7 @@ func TestFakeInspection(t *testing.T) {
 }
 
 // TestInitSparseCheckoutRecordsTheSetting drives the fake method rig add calls:
-// a repository takes the setting, and a path that is no repository is refused
-// (gt-74tzuk).
+// a repository takes the setting, and a path that is no repository is refused.
 func TestInitSparseCheckoutRecordsTheSetting(t *testing.T) {
 	t.Parallel()
 	f := New()

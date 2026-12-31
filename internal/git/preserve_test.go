@@ -146,7 +146,7 @@ func TestPreserveBranchSkipsAPushTheRemoteAlreadyHolds(t *testing.T) {
 	r.s.noUnscripted(t)
 }
 
-// A tip held by main and the branch's own remote ref reports the own ref; nothing is pushed (gt-ylga4f).
+// A tip held by main and the branch's own remote ref reports the own ref; nothing is pushed.
 func TestPreserveBranchPrefersTheBranchsOwnRemoteRef(t *testing.T) {
 	t.Parallel()
 	r := newPreserveTestRepo(t)
@@ -190,7 +190,7 @@ func TestPreserveBranchKeepsMainWhenTheOwnRefIsAbsent(t *testing.T) {
 }
 
 // The seat's own worktree stands on the branch, so the push runs from it: that
-// is the checkout whose HEAD the pre-push guard reads (gt-7cps5).
+// is the checkout whose HEAD the pre-push guard reads.
 func TestPreserveBranchPushesFromTheWorktreeStandingOnTheBranch(t *testing.T) {
 	t.Parallel()
 	r := newPreserveTestRepo(t)

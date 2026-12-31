@@ -101,7 +101,7 @@ func TestNestedWorkDirResolvingToTownRootGitIsBlocked(t *testing.T) {
 
 // CommonDir of a directory that is no repository of its own, inside the town
 // root, would resolve the town root's .git, and a caller writing its
-// info/exclude would pollute the town repository (gt-cqy8). It refuses.
+// info/exclude would pollute the town repository. It refuses.
 func TestCommonDirRefusesTownRootWalkUp(t *testing.T) {
 	t.Parallel()
 	root := townRoot(t)
