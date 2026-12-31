@@ -40,8 +40,8 @@ description = "Custom submission instructions"
 	assert.Equal(t, "Custom submission instructions", overlay.StepOverrides[0].Description)
 }
 
-// TestLoadFormulaOverlay_RigLevelDirIsNotRead: there is one overlay dir
-// (gt-fd2cu.3); a <rig>/formula-overlays file changes nothing.
+// TestLoadFormulaOverlay_RigLevelDirIsNotRead: there is one overlay dir;
+// a <rig>/formula-overlays file changes nothing.
 func TestLoadFormulaOverlay_RigLevelDirIsNotRead(t *testing.T) {
 	t.Parallel()
 	tmpDir := t.TempDir()

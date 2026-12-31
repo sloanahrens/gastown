@@ -8,7 +8,7 @@ import (
 
 // frozenRuleRange matches a formula that names the writing-for-agents rule set
 // as a closed range ("R1-R13", "R1=<n> ... R13=<n>"). The standard grows; a
-// frozen range silently drops every later rule from the checklist (gt-fcjia).
+// frozen range silently drops every later rule from the checklist.
 var frozenRuleRange = regexp.MustCompile(`R1-R\d+|\.\.\. R\d+=`)
 
 // TestFormulasCiteTheRuleSetByPointer guards every embedded formula against
