@@ -916,6 +916,10 @@ func memoryQuantity(bytes int64) string {
 	return strconv.FormatInt(bytes, 10)
 }
 
+// townRegistryHost is the town's plain-HTTP image registry that serves the
+// sweep's test images.
+const townRegistryHost = "forgejo:3000"
+
 // dindContainer is the sidecar the packages that need a Docker API reach: the
 // pod's only privileged container, bound to the pod's loopback so no other pod
 // in the cluster can drive the engine. Unlike the Docker backend's sidecar, which
@@ -942,6 +946,8 @@ func dindContainer(spec Spec) Container {
 			// and a privileged Docker API for every pod on the cluster network.
 			"--host=tcp://" + dindAddress + ":" + dindPort,
 			"--tls=false",
+			// The town registry is plain HTTP, so dockerd must treat it as insecure to pull test images.
+			"--insecure-registry=" + townRegistryHost,
 		},
 		RestartPolicy: "Always",
 		Env:           []EnvVar{{Name: "DOCKER_TLS_CERTDIR", Value: ""}},
