@@ -74,8 +74,7 @@ func TestAgentBeadRetireIntentRefs(t *testing.T) {
 }
 
 // The protection a slung bead gives is bounded: the seat's next sling replaces
-// it, so one seat record keeps at most one slung bead from the sweep
-// (gt-umr7e0).
+// it, so one seat record keeps at most one slung bead from the sweep.
 func TestAgentBeadRetireSlungBeadLapsesAtTheNextSling(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()

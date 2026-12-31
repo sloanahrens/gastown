@@ -42,7 +42,7 @@ func TestMRProtectedJoinAgainstRealEngine(t *testing.T) {
 		// labelAddedAt, if non-zero, adds the row bd itself journals when
 		// "bd update --set-labels" adds the label (event_type label_added,
 		// comment "Added label: <label>"); the witness no longer writes
-		// label_set rows (gt-fcxe9.12).
+		// label_set rows.
 		labelAddedAt time.Time
 	}
 

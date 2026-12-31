@@ -21,8 +21,7 @@ import (
 )
 
 // noTown is the town root a sweep gets in a test with no intent records to
-// protect: the empty string is the town-less path, so the sweep reads none
-// (gt-arefvq).
+// protect: the empty string is the town-less path, so the sweep reads none.
 const noTown TownRoot = ""
 
 func TestValidateDBName(t *testing.T) {
@@ -137,7 +136,7 @@ func TestWispExcludeClause(t *testing.T) {
 
 // TestAgentBeadRetireSparesIntentWorkBeads: a wisp a seat's intent record names
 // as its work bead is kept by Scan, Reap and Purge even when no agent bead
-// exists, while a wisp nothing references is still swept (gt-arefvq).
+// exists, while a wisp nothing references is still swept.
 func TestAgentBeadRetireSparesIntentWorkBeads(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -212,8 +211,8 @@ func TestAgentBeadRetireSparesIntentWorkBeads(t *testing.T) {
 
 // TestAgentBeadRetireSlungBeadNamesTheWorkingWisp: a wisp a seat's intent record
 // names as the bead it was slung on (slung_bead) is spared by Scan and Reap with
-// no agent bead, the coverage the agent bead's hook_bead gave while a seat works
-// (gt-umr7e0). A wisp nothing names is still swept.
+// no agent bead, the coverage the agent bead's hook_bead gave while a seat works.
+// A wisp nothing names is still swept.
 func TestAgentBeadRetireSlungBeadNamesTheWorkingWisp(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -263,7 +262,7 @@ func TestAgentBeadRetireSlungBeadNamesTheWorkingWisp(t *testing.T) {
 
 // TestAgentBeadRetireUnreadableIntentRecordStopsSweep: a record that cannot be
 // read fails Scan, Reap and Purge instead of letting them run on a partial
-// protection set (gt-arefvq).
+// protection set.
 func TestAgentBeadRetireUnreadableIntentRecordStopsSweep(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -511,7 +510,7 @@ func TestAutoCloseSoftRefusalBelowFloor(t *testing.T) {
 // set instead — and for a threshold below the floor that is always the smaller
 // of the two, since a shorter age reaches further back. Reporting it would show
 // the operator a number smaller than the sweep they are contemplating and hide
-// the blast radius that makes the refusal worth reading (gt-ecpj).
+// the blast radius that makes the refusal worth reading.
 func TestAutoCloseBelowFloorReportsTheThresholdsSet(t *testing.T) {
 	t.Parallel()
 	// hq-aged has been stale for 60d and is in the set at any threshold;
@@ -587,7 +586,7 @@ func TestAutoCloseBelowFloorOfZeroIsRefused(t *testing.T) {
 // side. The dog reads this count before it decides what to do, so below the
 // floor it has to be the number auto-close's refusal reports for the same flag;
 // a count at the floor would be a different, smaller set, and the two numbers
-// could not be compared (gt-ecpj).
+// could not be compared.
 func TestScanStaleCountIsAtTheThresholdAskedFor(t *testing.T) {
 	t.Parallel()
 	state := newStaleIssueState("hq-aged")
@@ -1034,7 +1033,7 @@ func TestScanExcludesAgentBeads(t *testing.T) {
 // --force` deletes a closed molecule root and drops the parent edges of the
 // steps still open under it, so neither the dangling-parent scan nor the
 // closed-molecule scan sees them. What survives is the sibling `blocks` chain
-// between the steps, and Scan raises an anomaly from it (gt-ogvp6).
+// between the steps, and Scan raises an anomaly from it.
 func TestScanFlagsStepsOrphanedByADeletedMolecule(t *testing.T) {
 	t.Parallel()
 	now := time.Now().UTC()
@@ -1242,7 +1241,7 @@ func TestAgentBeadRetireOpenMRWispNeedsNoIntentRecord(t *testing.T) {
 // each of their SELECTs carries the same MR exclusions the sweep's does. A
 // step-wisp of a closed molecule can itself be an MR wisp; closing it from one
 // of those phases would strip an open merge request exactly as the age sweep
-// would (gt-u0zq0).
+// would.
 func TestReapProtectsMRStepsInEveryPhase(t *testing.T) {
 	t.Parallel()
 	old := time.Date(2025, 1, 2, 3, 4, 5, 0, time.UTC)
@@ -1337,7 +1336,7 @@ type fakeWisp struct {
 	closedAt  time.Time
 	labels    []string
 	// labelSetAt is when the state:merge-requested label was last set —
-	// the wisp_events label_set anchor mrProtectedJoin's TTL reads (gt-apam).
+	// the wisp_events label_set anchor mrProtectedJoin's TTL reads.
 	// Zero means no such event row exists, so the reaper falls back to
 	// createdAt.
 	labelSetAt time.Time
@@ -1604,7 +1603,7 @@ func (s *fakeReaperState) record(connID int, op string) {
 // step-wisps whose parent molecule closed, minus the ones the query's
 // mr_protected join and intent-reference NOT IN list spare. applyMRProtection is
 // read off the query text, so a phase that stops carrying the join shows up
-// here as a protected wisp handed to the phase (gt-u0zq0).
+// here as a protected wisp handed to the phase.
 func (s *fakeReaperState) moleculeStepCandidatesLocked(protectionCutoff time.Time, applyMRProtection bool, excluded map[string]bool) []string {
 	protected := s.reapProtectedLocked(protectionCutoff, applyMRProtection, excluded)
 	var ids []string
@@ -1675,7 +1674,7 @@ func (s *fakeReaperState) isMoleculeStepCandidateLocked(id string) bool {
 // cutoff, minus the MR-protected ones the SQL joins select and the intent-referenced
 // ones the caller binds as NOT IN args. References come from excluded rather than
 // from this model, so a query that stops producing those IDs shows up here as an
-// unspared wisp (gt-arefvq).
+// unspared wisp.
 func (s *fakeReaperState) staleCandidatesLocked(cutoff time.Time, protectionCutoff time.Time, excludeMoleculeSteps bool, excluded map[string]bool) []string {
 	stepsClosedParent := map[string]bool{}
 	for id := range s.wisps {
@@ -1709,7 +1708,7 @@ func (s *fakeReaperState) staleCandidatesLocked(cutoff time.Time, protectionCuto
 	return ids
 }
 
-// mrProtectedLocked mirrors mrProtectedJoin's semantics (gt-apam): a wisp is
+// mrProtectedLocked mirrors mrProtectedJoin's semantics: a wisp is
 // protected when labeled gt:merge-request, or labeled both cleanup and
 // state:merge-requested with the state set within maxProtection of now (the
 // wisp_events label_set anchor, else createdAt).
@@ -1901,7 +1900,7 @@ func (c *fakeReaperConn) QueryContext(_ context.Context, query string, args []dr
 			namedExcludedIDsWithoutCutoff(args))), nil
 	case strings.Contains(normalized, "SELECT description FROM wisps WHERE issue_type = 'agent'"),
 		strings.Contains(normalized, "SELECT description FROM issues WHERE issue_type = 'agent'"):
-		// The retired agent-bead reference read (gt-umr7e0). The fake models no
+		// The retired agent-bead reference read. The fake models no
 		// agent beads, and answering the two queries keeps the red-on-base run
 		// failing on the protection it measures rather than on an unknown query.
 		return fakeEmptyRows(), nil
@@ -1912,7 +1911,7 @@ func (c *fakeReaperConn) QueryContext(_ context.Context, query string, args []dr
 
 // ExecContext admits the one write the reaper is allowed to send — the
 // bounded events retention delete — and refuses every other statement: every
-// other reaper write goes through its bd Writer (gt-fcxe9.12), and a raw write
+// other reaper write goes through its bd Writer, and a raw write
 // to a bd table bypasses is_blocked and the events journal B5-06 names.
 func (c *fakeReaperConn) ExecContext(_ context.Context, query string, args []driver.NamedValue) (driver.Result, error) {
 	normalized := normalizeSQL(query)
@@ -2034,7 +2033,7 @@ func namedInt(args []driver.NamedValue, i int) int {
 }
 
 // namedLiteralTTLTime extracts the merge-requested protection TTL cutoff the
-// reap queries render as a SQL literal (gt-apam). Zero means the query carries
+// reap queries render as a SQL literal. Zero means the query carries
 // no literal — protection unbounded — which is not the shape Scan and Reap
 // must produce, so tests fail on it rather than silently protecting forever.
 func namedLiteralTTLTime(normalized string, t *testing.T) time.Time {
@@ -2100,8 +2099,7 @@ func validateMoleculeStepQuery(query string) error {
 		"w.status IN ('open', 'hooked', 'in_progress')",
 		// The MR and intent-reference exclusions every phase carries: a
 		// step-wisp of a closed molecule can be an MR wisp or the work bead a
-		// seat's intent record names, and closing it strands that reference
-		// (gt-u0zq0).
+		// seat's intent record names, and closing it strands that reference.
 		"mr_protected.issue_id IS NULL",
 		"wisp_labels",
 		"gt:merge-request",
@@ -2110,8 +2108,7 @@ func validateMoleculeStepQuery(query string) error {
 }
 
 // validateAbsentParentQuery pins the absent-parent phases' SELECT the way
-// validateMoleculeStepQuery pins the closed-molecule one, exclusions included
-// (gt-u0zq0).
+// validateMoleculeStepQuery pins the closed-molecule one, exclusions included.
 func validateAbsentParentQuery(query string) error {
 	return requireSQL(query,
 		"wd.issue_id",
@@ -2175,8 +2172,8 @@ func assertOpsContainInOrder(t *testing.T, ops []string, want ...string) {
 }
 
 // TestMRProtectionTTLFreshLabelSetStaysProtected verifies that a cleanup wisp
-// whose state:merge-requested label was set within the TTL remains protected
-// (gt-apam): the witness records a wisp_events label_set anchor when it sets
+// whose state:merge-requested label was set within the TTL remains protected:
+// the witness records a wisp_events label_set anchor when it sets
 // the state, so the reaper reads that timestamp — not createdAt — as the
 // protection anchor.
 func TestMRProtectionTTLFreshLabelSetStaysProtected(t *testing.T) {
@@ -2211,7 +2208,7 @@ func TestMRProtectionTTLFreshLabelSetStaysProtected(t *testing.T) {
 
 // TestMRProtectionTTLExpiredLabelSetBecomesReapable verifies that a cleanup
 // wisp whose state:merge-requested label was set before the TTL lapses becomes
-// reapable (gt-apam): the protection window is bounded, so a lost MERGED signal
+// reapable: the protection window is bounded, so a lost MERGED signal
 // no longer leaves the wisp immortal.
 func TestMRProtectionTTLExpiredLabelSetBecomesReapable(t *testing.T) {
 	t.Parallel()
@@ -2251,7 +2248,7 @@ func TestMRProtectionTTLExpiredLabelSetBecomesReapable(t *testing.T) {
 
 // TestMRProtectionTTLZeroLabelSetFallsBackToCreatedAt verifies that when no
 // wisp_events label_set row exists (labelSetAt is zero), the reaper falls back
-// to createdAt as the protection anchor (gt-apam): this preserves the
+// to createdAt as the protection anchor: this preserves the
 // pre-TTL behavior for wisps created before the witness started recording
 // anchors, while still bounding their protection window.
 func TestMRProtectionTTLZeroLabelSetFallsBackToCreatedAt(t *testing.T) {
@@ -2294,7 +2291,7 @@ func TestMRProtectionTTLZeroLabelSetFallsBackToCreatedAt(t *testing.T) {
 
 // OpenDB and DiscoverDatabases authenticate with the user[:password] they are
 // given; a DSN that drops it makes a password-protected Dolt answer access
-// denied (gt-napz3).
+// denied.
 func TestOpenDBAndDiscoverDatabasesCarryPassword(t *testing.T) {
 	t.Parallel()
 	open := openDSN("root:secret", "127.0.0.1", 3307, "hq", 10*time.Second, 10*time.Second)

@@ -112,7 +112,7 @@ func TestNextOpenWispAlertState(t *testing.T) {
 }
 
 // TestNextOpenWispAlertStateCatchesSlowAccumulation is the reason the baseline
-// is held rather than replaced every cycle (gt-11kyy): a count that climbs in
+// is held rather than replaced every cycle: a count that climbs in
 // steps smaller than either threshold never doubles between two cycles, so a
 // baseline that followed it could not report the climb at all.
 func TestNextOpenWispAlertStateCatchesSlowAccumulation(t *testing.T) {
@@ -182,7 +182,7 @@ func TestNextOpenWispAlertStateReAnchorsWhenTheRiseStopsShort(t *testing.T) {
 }
 
 // The threshold the escalation reported sat below the town's steady state, so
-// the alert fired on a healthy town and said nothing (gt-11kyy). A steady state
+// the alert fired on a healthy town and said nothing. A steady state
 // large enough to have tripped any absolute threshold must not alert on its
 // own: only the change from the baseline can.
 func TestNextOpenWispAlertStateIsSilentAtSteadyStateAboveAnyAbsoluteThreshold(t *testing.T) {
