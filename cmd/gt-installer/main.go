@@ -21,7 +21,7 @@ import (
 
 func main() {
 	// Every gt this process runs is the installer's unless the caller named an
-	// actor, so the usage log and escalations never read "unknown" (gt-kyik6).
+	// actor, so the usage log and escalations never read "unknown".
 	if os.Getenv("BD_ACTOR") == "" {
 		_ = os.Setenv("BD_ACTOR", "installer")
 	}
@@ -38,11 +38,10 @@ type environment struct {
 	// newRun builds the run itself, so a test hands the whole flow commands
 	// that are recorded rather than started and a filesystem under a temporary
 	// directory. Without it any test that reached the build, install, signing or
-	// smoke step would run make, gt and codesign for real (gt-tpg0p.11).
+	// smoke step would run make, gt and codesign for real.
 	newRun func(cfg installer.Config, c *installer.Contract, paths installer.Paths) *installer.Run
 	// imageWorker runs a detached image build's worker; nil runs the real one.
-	// It is a seam so a test can check the routing without starting a process
-	// (gt-tpg0p.12).
+	// It is a seam so a test can check the routing without starting a process.
 	imageWorker func(args []string, stderr io.Writer) int
 }
 
@@ -62,7 +61,7 @@ func runWith(args []string, stdout, stderr io.Writer, env environment) (code int
 	cfg, err := installer.Parse(args)
 	// A detached image build's worker is not an install: it names no result
 	// line, takes no exit contract and changes nothing in the town beyond the
-	// build it was started for (gt-tpg0p.12). Parse, which owns the
+	// build it was started for. Parse, which owns the
 	// interpreter's argument language, decided that on the first argument.
 	if cfg.Worker {
 		worker := env.imageWorker
@@ -83,9 +82,9 @@ func runWith(args []string, stdout, stderr io.Writer, env environment) (code int
 		fmt.Fprintln(stderr, err)
 		return int(installer.ExitFailed)
 	}
-	// The installer's gateway step is gone (gt-a2uug4.18), so nothing uses the
+	// The installer's gateway step is gone, so nothing uses the
 	// home or LaunchAgents directory these name. A run that sets one says so
-	// rather than taking it silently (gt-rb4sf4).
+	// rather than taking it silently.
 	for _, name := range []string{"INSTALL_GT_GATEWAY_HOME", "INSTALL_GT_LAUNCHD_DIR"} {
 		if env.getenv(name) != "" {
 			c.Warn(name + " is ignored: the Mac OpenShell gateway is retired (gt-2kerwq)")
@@ -137,7 +136,7 @@ func runWith(args []string, stdout, stderr io.Writer, env environment) (code int
 	}
 	// The sandbox image is built and published here, before the swap, so a
 	// failed build keeps the old binary in place. --no-image-first skips the
-	// wait and rebuilds after the restart marker instead (gt-tpg0p.12).
+	// wait and rebuilds after the restart marker instead.
 	if r.Cfg.ImageFirst {
 		if code := r.ImageStep(); code != installer.ExitOK {
 			return int(code)
@@ -147,7 +146,7 @@ func runWith(args []string, stdout, stderr io.Writer, env environment) (code int
 		return int(code)
 	}
 	// Signing runs on what install-local just put in place, before the smoke
-	// check runs it, and never changes the outcome (gt-426fo.1).
+	// check runs it, and never changes the outcome.
 	r.Sign()
 	if code, ended := r.Smoke(); ended {
 		return int(code)

@@ -57,7 +57,7 @@ func newTestEnv(t *testing.T) (environment, string, *fakeRun) {
 // fakeRun is the run a test's environment builds: every external command is
 // recorded and none is started, the checkout answers for itself, and the run
 // moves files in the temporary tree the test made. It is what keeps this
-// package's tests off make, gt and codesign (gt-tpg0p.11).
+// package's tests off make, gt and codesign.
 type fakeRun struct {
 	// installed is set once the install step has put a binary in place, so the
 	// commit the binary reports moves from the replaced commit to the new one,
@@ -109,7 +109,7 @@ func (f *fakeRun) newRun(cfg installer.Config, c *installer.Contract, paths inst
 			ClearImmutable: func(string) {},
 			SetImmutable:   func(string) {},
 			// The sandbox image step's build output is answered rather than
-			// created: a unit test writes no executable file (gt-tpg0p.12).
+			// created: a unit test writes no executable file.
 			// Everything else is the real check.
 			IsExecutable: func(path string) bool {
 				if path == filepath.Join(paths.RigDir, "gt") {
@@ -135,8 +135,7 @@ func (f *fakeRun) newRun(cfg installer.Config, c *installer.Contract, paths inst
 		return f.respond(name, args)
 	}
 	// The image build is recorded, never started: the step's preflight reads
-	// real files under the temporary root and the build itself is the seam
-	// (gt-tpg0p.12).
+	// real files under the temporary root and the build itself is the seam.
 	run.ImageRunner = func(b installer.ImageBuild) (int, error) {
 		if f.installed {
 			f.imageAfterSwap = true
@@ -262,8 +261,7 @@ func TestRunWithoutABuildCheckout(t *testing.T) {
 }
 
 // A run that sets a directory variable the retired Mac gateway step read says
-// the variable is ignored, once and by name, rather than taking it silently
-// (gt-rb4sf4).
+// the variable is ignored, once and by name, rather than taking it silently.
 func TestRunWarnsOnARetiredGatewayVariable(t *testing.T) {
 	t.Parallel()
 	for _, name := range []string{"INSTALL_GT_GATEWAY_HOME", "INSTALL_GT_LAUNCHD_DIR"} {
@@ -333,7 +331,7 @@ func TestRunDryRunTouchesNothing(t *testing.T) {
 // refusals, the build, the install, the signing, the smoke check, the syncs and
 // the restart marker — with the run's commands recorded and none started. It is
 // the case the run seam exists for: the flow reaches make, gt and codesign, and
-// a test that let one of them through would run it on the host (gt-tpg0p.11).
+// a test that let one of them through would run it on the host.
 func TestRunInstallsEndToEnd(t *testing.T) {
 	t.Parallel()
 	env, root, f := installedTown(t)
@@ -352,7 +350,7 @@ func TestRunInstallsEndToEnd(t *testing.T) {
 		t.Errorf("last line = %q, want %q", lines[len(lines)-1], want)
 	}
 	// The sandbox image was built once, from the checkout's program and build
-	// output, and the swap waited for it (gt-tpg0p.12).
+	// output, and the swap waited for it.
 	if len(f.imageBuilds) != 1 {
 		t.Fatalf("image builds = %+v, want one", f.imageBuilds)
 	}
@@ -367,7 +365,7 @@ func TestRunInstallsEndToEnd(t *testing.T) {
 	// path is checked by its shape.
 	// The pgrep sits between the build and the swap: the image step before the
 	// swap asks whether a gt sling is in flight, and the fake answers no match
-	// (exit 1), so the build goes ahead at once (gt-rfwr4).
+	// (exit 1), so the build goes ahead at once.
 	prefix := [][]string{
 		{"make", "SKIP_UPDATE_CHECK=1", "build"},
 		{"pgrep", "-f", polecatimage.SlingPattern},
@@ -404,7 +402,7 @@ func TestRunInstallsEndToEnd(t *testing.T) {
 		}
 	}
 	// The keychain password reaches security on stdin, never in the argv the
-	// process table shows while the unlock runs (gt-4ucnp). The unlock is
+	// process table shows while the unlock runs. The unlock is
 	// found by its argv rather than by its position, so a command added before
 	// it cannot make this read another command's stdin.
 	unlock := -1
@@ -465,7 +463,7 @@ func installedTown(t *testing.T) (environment, string, *fakeRun) {
 		filepath.Join(binDir, "gt"):                           {"old binary", 0o644},
 		// The checkout's plugin program; the build output beside it is
 		// answered executable by the run's file seam, since creating one would
-		// be an executable file in a unit test (gt-tpg0p.12).
+		// be an executable file in a unit test.
 		filepath.Join(root, "rig", "plugins", "polecat-image", "bin", "polecat-image"): {"program", 0o644},
 	}
 	for path, file := range files {
@@ -481,7 +479,7 @@ func installedTown(t *testing.T) (environment, string, *fakeRun) {
 
 // An image build that does not finish stops the install before the swap: the
 // run ends failed/build-failed, install-local never runs, and no restart marker
-// is written, so the town keeps the binary it has (gt-xzo8a, gt-tpg0p.12).
+// is written, so the town keeps the binary it has.
 func TestRunFailsBeforeTheSwapWhenTheImageBuildFails(t *testing.T) {
 	t.Parallel()
 	env, root, f := installedTown(t)
@@ -512,7 +510,7 @@ func TestRunFailsBeforeTheSwapWhenTheImageBuildFails(t *testing.T) {
 
 // --no-image-first swaps the binary and writes its restart marker without
 // waiting for the image, then rebuilds it detached: the run still reports
-// installed, and the build was asked for after the swap (gt-vhn89).
+// installed, and the build was asked for after the swap.
 func TestRunNoImageFirstBuildsTheImageAfterTheSwap(t *testing.T) {
 	t.Parallel()
 	env, root, f := installedTown(t)
@@ -543,7 +541,7 @@ func TestRunNoImageFirstBuildsTheImageAfterTheSwap(t *testing.T) {
 }
 
 // A detached image build's worker is not an install: its arguments go to the
-// worker and the run writes no result line of its own (gt-tpg0p.12).
+// worker and the run writes no result line of its own.
 func TestRunRoutesTheImageWorker(t *testing.T) {
 	t.Parallel()
 	env, _ := testEnv(t)
