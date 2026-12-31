@@ -21,7 +21,7 @@ const (
 const (
 	defaultDoctorDogLatencyAlertMs   = 5000.0
 	defaultDoctorDogOrphanAlertCount = 20
-	// The backup is nightly (scheduled_maintenance, gt-8z769.5).
+	// The backup is nightly (scheduled_maintenance).
 	defaultDoctorDogBackupStaleSeconds = float64(doltbackup.StaleAfter / time.Second)
 )
 

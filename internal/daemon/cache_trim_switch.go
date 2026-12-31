@@ -20,7 +20,7 @@ import (
 //
 // The pods are read before the same-namespace refusal, in the order of the old
 // body, and the pod-read block below is copied from the old body of cacheTrimClaim and
-// dies with it (bead gt-4bgici). cacheTrimClaim routes to it (bead gt-zc1d92).
+// dies with it. cacheTrimClaim routes to it.
 //
 // A finished apply is recorded as one run with the Job's counts and decides the
 // claim's no-op item by the disk it reads (cacheTrimDiskItem). A dry run applies

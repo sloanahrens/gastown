@@ -476,7 +476,7 @@ func (s *attentionSources) collectHostNodeDisk(ctx context.Context) ([]attention
 	// afresh below. One rule stands at a time: of the fresh rule
 	// and the held ones, the worst level is kept, so a held warning never sits
 	// beside a fresh critical, nor a fresh warning beside a held critical
-	// (gt-x1po96, review round 3).
+	// (review round 3).
 	if len(probes) > 0 {
 		for _, held := range prevOfKind(s.prev, attention.KindHostNodeDisk) {
 			if nodeDiskRuleLevel(held.Key) == nodeDiskLevelQuiet {

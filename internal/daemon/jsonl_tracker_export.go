@@ -1,8 +1,8 @@
 package daemon
 
 // The JSONL git backup's tracker branch: a rig whose route backend is the
-// tracker (internal/beads/backend, gt-p85pw.57) is read through the tracker's
-// export route (POST /v1/export, gt-p85pw.69) instead of Dolt SQL. The backup
+// tracker (internal/beads/backend) is read through the tracker's
+// export route (POST /v1/export) instead of Dolt SQL. The backup
 // writes the same files under the same names, so the pollution filter, the
 // spike guard and the commit after the export read a tracker rig the way they
 // read a Dolt rig.

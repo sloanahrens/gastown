@@ -13,7 +13,7 @@ import (
 
 // The resolved-FAIL pass. A deep-review FAIL keeps a risk-path item
 // in the attention queue until a later PASS, WAIVED or AUDITED for the same
-// head, and the FAIL line names the finding beads it covers (findings=, gt-86uzs).
+// head, and the FAIL line names the finding beads it covers (findings=).
 // When every one of those beads is closed as resolved, the FAIL has nothing
 // left to say, and this pass records
 //

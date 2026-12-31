@@ -166,7 +166,7 @@ func hmSameCommit(installed, remote string) bool {
 // wrong files.
 func (d *Daemon) hmSkewBehind(townRoot, url, installed, remote string, minCommits int, minAge time.Duration) (bool, error) {
 	// Both revisions reach git's argv, so each is held to a commit id before
-	// the call (the omSkewCommitRevs guard, gt-8n9hj).
+	// the call (the omSkewCommitRevs guard).
 	if err := omSkewCommitRevs(installed, remote); err != nil {
 		return false, err
 	}

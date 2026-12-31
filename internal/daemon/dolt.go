@@ -47,7 +47,7 @@ const doltServerStopPoll = 100 * time.Millisecond
 // capped at sandboxSeatEndJoinBudget with a seat end that outlives it left to
 // the process exit. Shutdown no longer pushes Dolt remotes
 // (ADR 0002) or flushes
-// OTel telemetry (deleted, gt-s3rec.5), so there is no other step.
+// OTel telemetry (deleted), so there is no other step.
 //
 // This is the actual value a daemon restart must plan around — not an
 // estimate — because both restart paths bound the OLD daemon's lifetime by a
@@ -583,7 +583,7 @@ func (m *DoltServerManager) isRunningHost() (int, bool) {
 	}
 
 	// Verify it's actually our dolt server by checking port connectivity.
-	// More reliable than ps string matching (ZFC fix: gt-utuk).
+	// More reliable than ps string matching (ZFC fix).
 	if !m.isDoltServerOnPort() {
 		// A live pid that misses one dial is a hung or loaded server as often
 		// as it is a reused pid. Deleting the pid file of a hung dolt leaves
@@ -1679,7 +1679,7 @@ func (m *DoltServerManager) countDataDirDatabases() int {
 }
 
 // checkBackupFreshness warns when the newest nightly backup
-// (scheduled_maintenance, gt-8z769.5) is older than doltbackup.StaleAfter.
+// (scheduled_maintenance) is older than doltbackup.StaleAfter.
 // No backup root, or no backup yet, is no warning: the first night has not
 // run. Non-fatal: failures return nil.
 func (m *DoltServerManager) checkBackupFreshness() []string {

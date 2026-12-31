@@ -217,7 +217,7 @@ const imagePinsAgeBoundDays = int(daemonimage.MaxPinAge / (24 * time.Hour))
 
 // imagePinsRefreshGoal names each pin's pinned commit and source tip, the
 // instant the tips were read in UTC (a source moves about twenty commits an
-// hour, gt-fcsoy8), and the commit columns a seat edits to move it by hand. A
+// hour), and the commit columns a seat edits to move it by hand. A
 // pin whose commit is at or past imagePinsFileAge says how old it is, because
 // its commit count alone does not show how near the guard's age bound it sits.
 // A pin that has trailed its source for that age says how many

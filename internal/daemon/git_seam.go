@@ -65,7 +65,7 @@ type daemonGit interface {
 	CommitWithAuthor(message, author string) error
 	// ResetSoft moves the repository's branch to a ref and leaves its index
 	// and working tree alone, so the commits it had above the ref become
-	// staged content (the oversize-push recovery, gt-q30zx).
+	// staged content (the oversize-push recovery).
 	ResetSoft(ref string) error
 	// TreeFileSizes maps a rev's tree to each file's size in bytes, so the
 	// backup can weigh what a push would send against the remote's per-file
@@ -82,8 +82,7 @@ type daemonGit interface {
 	LogAll(max int) ([]git.LogEntry, error)
 
 	// Remotes lists the repository's remotes (with RemoteURL above, enough to
-	// resolve the remote a rig lands through from its configured Forgejo URL,
-	// gt-fn9e6.9).
+	// resolve the remote a rig lands through from its configured Forgejo URL).
 	Remotes() ([]string, error)
 
 	// RefExists, ShowFileAtRev and ShowFileBytesAtRev read a rig repository's

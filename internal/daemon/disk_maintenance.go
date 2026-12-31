@@ -5,7 +5,7 @@ package daemon
 // under the polecat-image lock so a delete never races an image push.
 //
 // The daily pass is due by the age of its last recorded run, 20 hours, at any
-// hour: there is no nightly window (operator ruling 2026-11-23, gt-lkucfk). A
+// hour: there is no nightly window (operator ruling 2026-11-23). A
 // target may set a cadence of its own and then runs on that interval too, while
 // the rest keep the daily pass. The shared Go cache trim is on the
 // same footing: it runs on cache_trim_interval (15m by default), not in the daily
@@ -856,8 +856,7 @@ func (d *Daemon) diskMaintenanceAlertOnlyPass() {
 // runDiskMaintenanceTrim is the tick's case with a target pass in flight and
 // the cache trim due: the trim runs on a pass of its own, and the targets wait
 // for the pass in flight to end. The trim has a guard of its own, so a target
-// pass that takes minutes holds no due trim off (gt-gg9hv.48, gt-vek8mp;
-// docs/guides/disk-maintenance.md).
+// pass that takes minutes holds no due trim off (docs/guides/disk-maintenance.md).
 func (d *Daemon) runDiskMaintenanceTrim(mode string) {
 	if !d.diskMaintTrimRunning.CompareAndSwap(false, true) {
 		return // a trim pass is still running

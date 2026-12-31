@@ -708,7 +708,7 @@ type Daemon struct {
 
 	// jsonlExportAlert is the partial export failure this process last raised
 	// the export alert for, so an unchanged failure is not raised again every
-	// tick (jsonl_git_backup.go, gt-ga9hx). Only the jsonl_git_backup goroutine
+	// tick (jsonl_git_backup.go). Only the jsonl_git_backup goroutine
 	// touches it — jsonlGitBackupRunning below keeps one cycle in flight.
 	jsonlExportAlert string
 
@@ -849,7 +849,7 @@ type Daemon struct {
 	// (reconcilerStartCycle, runSquashDatabaseExclusive).
 	maintenanceFlagHolder atomic.Value // string
 	// maintenanceFlagHeld is when an update roll first found the flag held, and
-	// whether its long-hold line is logged (updateRollHold, gt-b3v1zz).
+	// whether its long-hold line is logged (updateRollHold).
 	maintenanceFlagHeld maintenanceFlagHold
 	// updateReadFailing records the update Job list read outage: its first and
 	// last failed read and whether its past-the-limit line is logged (gt-745aa9).
@@ -1044,7 +1044,7 @@ type Daemon struct {
 	dispatchHoldView dispatch.HoldLatch
 
 	// specDispatchRunning / specDispatchCycles are the spec_dispatch ticker's
-	// single-flight guard and cycle count (gt-4k3fj.5, spec_dispatch.go), and
+	// single-flight guard and cycle count (spec_dispatch.go), and
 	// specDispatchHold remembers the town hold the ticker last saw so a
 	// parked dispatcher is logged once per hold (gt-y6ovz).
 	// specDispatchHeldAt is when the ticker last returned on that hold, the
@@ -1056,7 +1056,7 @@ type Daemon struct {
 	specDispatchHeldAt  atomic.Pointer[time.Time]
 
 	// specSplitRunning / specSplitCycles are the spec_split step's single-flight
-	// guard and cycle count (spec_split_step.go, gt-tal4li): the step runs its
+	// guard and cycle count (spec_split_step.go): the step runs its
 	// tick on its own goroutine so an apply never holds the heartbeat, and the
 	// guard keeps one tick at a time.
 	specSplitRunning atomic.Bool
@@ -1067,7 +1067,7 @@ type Daemon struct {
 	// only the mark. It lives in memory: a daemon restart forgets it, and the
 	// next tick applies such a bead once more. The tick goroutine is its only
 	// writer, and the single-flight guard above keeps that one goroutine
-	// (spec_split_step.go, gt-hrbq3v).
+	// (spec_split_step.go).
 	specSplitRefused map[string]string
 
 	// specCensusRemove removes the spec dispatcher's census file before a tick
@@ -1076,7 +1076,7 @@ type Daemon struct {
 	specCensusRemove func(path string) error
 
 	// specDispatchTick is when the running tick started, the clock an upgrade
-	// restart waits on (upgrade_restart.go, gt-cbaoy), published before
+	// restart waits on (upgrade_restart.go), published before
 	// specDispatchRunning is set and cleared with it (gt-32j1y);
 	// specDispatchDeferLogged latches the line that says a pending restart is
 	// holding new ticks.
@@ -1084,7 +1084,7 @@ type Daemon struct {
 	specDispatchDeferLogged atomic.Bool
 
 	// specSlings is the slings the ticks planned and the daemon still has
-	// running in the background (spec_slings.go, gt-5h70s), and
+	// running in the background (spec_slings.go), and
 	// specSlingCensusSeq numbers each sling's census file within the launch
 	// instant it is named for (gt-3y319).
 	specSlings         specSlings
@@ -1092,14 +1092,13 @@ type Daemon struct {
 
 	// specSeats is the seat settings the ticker read last, and specSeatHold
 	// remembers the read error it last saw, so a seat file that does not parse
-	// parks the ticker with one line per distinct error (spec_seats.go,
-	// gt-jdnab).
+	// parks the ticker with one line per distinct error (spec_seats.go).
 	specSeats    specSeatTracker
 	specSeatHold dispatch.HoldLatch
 
 	// specPatrolHold remembers the patrol config read error the tick bound
 	// last fell back on, so an unreadable block is logged once per distinct
-	// error (spec_dispatch.go, gt-zeqqg).
+	// error (spec_dispatch.go).
 	specPatrolHold dispatch.HoldLatch
 
 	// readCPUPSI reads the control VM's CPU pressure file for the tick took
@@ -1127,23 +1126,21 @@ type Daemon struct {
 	specUnshapedWarned   map[string]bool
 
 	// overseerReportRunning / overseerReportCycles are the overseer_report
-	// patrol's single-flight guard and cycle count (gt-a6fg7,
-	// overseer_report.go); overseerReportSeams replaces its sources in tests.
+	// patrol's single-flight guard and cycle count (overseer_report.go); overseerReportSeams replaces its sources in tests.
 	overseerReportRunning atomic.Bool
 	overseerReportCycles  sync.WaitGroup
 	overseerReportSeams   *overseerReportSeams
 
 	// patrolScanRunning / patrolScanCycles are the patrol_scan tick's
-	// single-flight guard and cycle count (gt-4k3fj.6, patrol_scan.go).
+	// single-flight guard and cycle count (patrol_scan.go).
 	patrolScanRunning atomic.Bool
 	// patrolScanSweepOwed is set when a between-pass sweep was refused by a
-	// held patrolScanRunning, so runOwedSweep runs it on release (gt-fcc1d9,
-	// patrol_scan_owed.go).
+	// held patrolScanRunning, so runOwedSweep runs it on release (patrol_scan_owed.go).
 	patrolScanSweepOwed atomic.Bool
 	// patrolScanBooted is set by the first patrol_scan check after this
 	// process started, which runPatrolScanCheck scans whatever the persisted
 	// last run says, so the work a shutdown canceled is not a full interval
-	// late (patrol_scan_boot.go, gt-3z6wd5).
+	// late (patrol_scan_boot.go).
 	patrolScanBooted atomic.Bool
 	// patrolScanMemory is the patrol scan's in-process ledger (patrolScanMemoryLedger).
 	patrolScanMemory     *patrolscan.MemoryLedger
@@ -1151,7 +1148,7 @@ type Daemon struct {
 	patrolScanCycles     sync.WaitGroup
 
 	// findingsFilerRunning is the findings_filer tick's single-flight guard
-	// (gt-rws9m, findings_filer.go): a pass files beads, so a slow one must
+	// (findings_filer.go): a pass files beads, so a slow one must
 	// not overlap the next tick. findingsFilerSeams replaces the pass's rig
 	// reads in tests.
 	findingsFilerRunning atomic.Bool
@@ -1166,7 +1163,7 @@ type Daemon struct {
 
 	// landingPasses counts landing passes in flight: a landing worker's pass
 	// (one per rig at most, since a restart mid-pass kills the merged-tree
-	// gate of the bead being landed, gt-u641b) and a queued deferred-
+	// gate of the bead being landed) and a queued deferred-
 	// bookkeeping job (gt-k7glkk), so isIdleForUpgrade waits for both to
 	// reach zero. A queued job's duration is unbounded until gt-2hqjbi.
 	landingPasses atomic.Int32
@@ -1194,7 +1191,7 @@ type Daemon struct {
 	// finish the pass in flight and start no new one while any hold is taken.
 	landingHolds landingHolds
 	// landingHoldFile is what the landing.hold file last said, read by the
-	// landing-hold-file heartbeat step (landing_hold_file.go, gt-ckc93z).
+	// landing-hold-file heartbeat step (landing_hold_file.go).
 	landingHoldFile landingHoldFileState
 	// landingHoldOpen opens landing.hold for that step; nil uses os.Open. A test
 	// seam, as the other probe seams on the Daemon are (landing_hold_file.go).
@@ -1270,7 +1267,7 @@ type Daemon struct {
 
 	// overrunKeptReads is the guard's memory of the last good read of each
 	// bead, so a tick where bd cannot be read still judges the bead's seat on
-	// it (overrun_guard.go, gt-80rmki).
+	// it (overrun_guard.go).
 	overrunKeptReads overrunKeptReadStore
 
 	// gitHygieneRunning is the git_hygiene patrol's single-flight guard
@@ -1279,7 +1276,7 @@ type Daemon struct {
 
 	// landingInfra is the landing_infra probe's last observation, read by the
 	// town health computation (townhealth.go) and written by its patrol
-	// (landing_infra.go, gt-fn9e6.11); landingInfraRunning is the patrol's
+	// (landing_infra.go); landingInfraRunning is the patrol's
 	// single-flight guard.
 	landingInfra        landingInfraState
 	landingInfraRunning atomic.Bool
@@ -1559,7 +1556,7 @@ type Daemon struct {
 	// outboxPollFiledMu guards outboxPollFiledByRoot: the outbox poll's record of
 	// the requests it has filed, one per town root, kept for the daemon's life so
 	// a request whose record cannot be written still counts as filed on the next
-	// tick (outbox_poll.go, gt-93p10b).
+	// tick (outbox_poll.go).
 	outboxPollFiledMu     sync.Mutex
 	outboxPollFiledByRoot map[string]*outboxPollFiled
 	// outboxPollNoSeamOnce logs the missing filing seam once per daemon, so an
@@ -1610,8 +1607,7 @@ type Daemon struct {
 	burstSeams burstSamplerSeams
 	// landingQueue is the ready-to-land count each rig's landing worker
 	// published at the top of its last pass, which the burst sampler reads in
-	// place of listing every rig's board on every sample (landing_worker.go,
-	// gt-hw6ih).
+	// place of listing every rig's board on every sample (landing_worker.go).
 	landingQueue landingQueueState
 
 	// containerMode says this daemon runs inside the town's container, where
@@ -1666,7 +1662,7 @@ type Daemon struct {
 	// tierSweepDeclineAt when: a reason that stands is one line an hour while
 	// the deferred cycle retries on every heartbeat, and the key ignores the
 	// figures, which move as the node's pods come and go
-	// (tier_sweep.go, gt-gg9hv.38). Only the job's single-flight cycle writes
+	// (tier_sweep.go). Only the job's single-flight cycle writes
 	// them.
 	tierSweepDeclineKey string
 	tierSweepDeclineAt  time.Time
@@ -1975,7 +1971,7 @@ func New(config *Config) (*Daemon, error) {
 		return polecat.NewSessionManager(nil, r, d.prefixRegistry()).RefreshTask(ctx, name, beadID)
 	}
 	// The drift patrol waits clusterDriftStartDelay after this start before its
-	// first run (cluster_drift_patrol.go, gt-myyr6e).
+	// first run (cluster_drift_patrol.go).
 	d.clusterDriftCache.started = d.clk().Now()
 
 	// A rig whose docked/parked status cannot be read is treated as not
@@ -2656,7 +2652,7 @@ func (d *Daemon) Run() (err error) {
 	tickerGroup6, stopTickerGroup6 := d.startTickerGroup6(pc)
 	defer stopTickerGroup6()
 
-	// Start the findings_filer ticker (default off, gt-rws9m). It always exists,
+	// Start the findings_filer ticker (default off). It always exists,
 	// so a reload that switches the patrol on needs no restart; a tick while the
 	// patrol is off does nothing (gt-7ve1ld).
 	findingsFilerChan, stopFindingsFiler := d.patrolTicker("findings_filer", findingsFilerTick(pc))
@@ -2670,7 +2666,7 @@ func (d *Daemon) Run() (err error) {
 	escalationCloseChan, stopEscalationClose := d.openEscalationCloseTicker()
 	defer stopEscalationClose()
 
-	// Start the sandbox sampler ticker if enabled (default off, gt-7d7jvn):
+	// Start the sandbox sampler ticker if enabled (default off):
 	// it pays one exec per live seat through the gateway, so a town turns it
 	// on rather than an upgrade.
 	sandboxSamplerChan, stopSandboxSampler := d.startSandboxSamplerTicker()
@@ -2678,16 +2674,16 @@ func (d *Daemon) Run() (err error) {
 		defer stopSandboxSampler()
 	}
 
-	// Start the image pins ticker if enabled (default off, gt-01lcq2; the
-	// config field says why). The defer stops the ticker and joins a tick it
+	// Start the image pins ticker if enabled (default off; the config
+	// field says why). The defer stops the ticker and joins a tick it
 	// left running.
 	imagePinsChan, stopImagePins := d.startImagePinsTicker()
 	if stopImagePins != nil {
 		defer d.stopImagePinsPatrol(stopImagePins)
 	}
 
-	// Start the deepseek balance ticker if enabled (default off, gt-whaxw7; its
-	// config block says why). The defer stops the ticker and joins a tick it
+	// Start the deepseek balance ticker if enabled (default off; its config
+	// block says why). The defer stops the ticker and joins a tick it
 	// left running.
 	deepSeekBalanceChan, stopDeepSeekBalance := d.startDeepSeekBalanceTicker()
 	if stopDeepSeekBalance != nil {
@@ -2703,7 +2699,7 @@ func (d *Daemon) Run() (err error) {
 	}
 
 	// Start the om_lessons ticker. It exists whether or not the patrol is on
-	// (default off, gt-vdy9do; its config block says why), so a reload that
+	// (default off; its config block says why), so a reload that
 	// switches it on runs from the next tick (gt-9866my). The defer stops the
 	// ticker and joins a pass it left running.
 	omLessonsChan, stopOmLessons := d.startOmLessonsTicker()
@@ -2711,16 +2707,16 @@ func (d *Daemon) Run() (err error) {
 		defer d.stopOmLessonsPatrol(stopOmLessons)
 	}
 
-	// Start the outbox poll ticker if enabled (default off, gt-0hkj0c; its
-	// config block says why). The defer stops the ticker and joins a tick it
+	// Start the outbox poll ticker if enabled (default off; its config
+	// block says why). The defer stops the ticker and joins a tick it
 	// left running.
 	outboxPollChan, stopOutboxPoll := d.startOutboxPollTicker()
 	if stopOutboxPoll != nil {
 		defer d.stopOutboxPollPatrol(stopOutboxPoll)
 	}
 
-	// Start the rework numbers ticker if enabled (default off, gt-2232t4; its
-	// config block says why). The ticker checks whether the week's run is due;
+	// Start the rework numbers ticker if enabled (default off; its config
+	// block says why). The ticker checks whether the week's run is due;
 	// the last-run record beside the document decides, so a restart inside the
 	// week leaves that week's document alone. The defer stops the ticker and
 	// joins a run it left going.
@@ -2729,8 +2725,8 @@ func (d *Daemon) Run() (err error) {
 		defer d.stopReworkNumbersPatrol(stopReworkNumbers)
 	}
 
-	// Start the image pin layers ticker if enabled (default off, gt-rhrbyd;
-	// its config block says why). The ticker checks whether today's run is
+	// Start the image pin layers ticker if enabled (default off; its config
+	// block says why). The ticker checks whether today's run is
 	// due; the last-run record under .runtime decides, so a restart inside the
 	// day reruns nothing. The defer stops the ticker and joins a run it left
 	// going.
@@ -3188,8 +3184,8 @@ var heartbeatSteps = []heartbeatStep{
 		d.dispatchQueuedWork()
 	}},
 
-	// Split the beads labeled split (default off; the config block says why,
-	// gt-tal4li). lifecycle: a split creates and links beads, which the town
+	// Split the beads labeled split (default off; the config block says
+	// why). lifecycle: a split creates and links beads, which the town
 	// E-stop holds.
 	{name: "spec-split", lifecycle: true, run: (*Daemon).specSplitStep},
 
@@ -3201,7 +3197,7 @@ var heartbeatSteps = []heartbeatStep{
 	{name: "events-prune", run: (*Daemon).pruneEventsLog},
 
 	// Clean merged and orphaned branches and gc the rig repos when due
-	// (was the git-hygiene plugin, gt-4k3fj.8.5).
+	// (was the git-hygiene plugin).
 	{name: "git-hygiene", run: (*Daemon).triggerGitHygiene},
 
 	// Release the question-held beads no open question lists, so work a closed
@@ -3210,7 +3206,7 @@ var heartbeatSteps = []heartbeatStep{
 	{name: "question-hold-release", run: (*Daemon).releaseQuestionHolds},
 
 	// Bring the installed gt binary in force from main when it falls behind
-	// (was the rebuild-gt plugin, gt-4k3fj.8.6). lifecycle: the install makes
+	// (was the rebuild-gt plugin). lifecycle: the install makes
 	// the daemon restart, which the town E-stop holds.
 	{name: "rebuild-gt", lifecycle: true, run: (*Daemon).triggerRebuildGT},
 
@@ -3259,7 +3255,7 @@ var heartbeatSteps = []heartbeatStep{
 	// Write the attention queue from the collectors (gt-vsct7.2). After
 	// townhealth, so the bd-slow collector can read this tick's Dolt verdict;
 	// non-lifecycle, so an E-stopped town still gets its queue. The tick runs
-	// in the background, one at a time (attention_background.go, gt-zszj0).
+	// in the background, one at a time (attention_background.go).
 	{name: "attention", run: (*Daemon).startAttention},
 
 	// Email the owed red hold (gt-e678p8); non-lifecycle, so the E-stop does not hold it.
@@ -4058,7 +4054,7 @@ func containerTown(townRoot string) bool {
 // IsRunning checks if a daemon is running for the given town.
 // Uses the daemon.lock flock as the authoritative signal — if the lock is held,
 // the daemon is running. Falls back to PID file for the process ID.
-// This avoids fragile ps string matching for process identity (ZFC fix: gt-utuk).
+// This avoids fragile ps string matching for process identity (ZFC fix).
 //
 // A town whose daemon.supervisor is container runs its daemon in another
 // namespace, where a pid means nothing here: the answer still comes from the
@@ -4355,7 +4351,7 @@ func finishStopDaemon(townRoot string, pid int, gone bool) error {
 
 // FindOrphanedDaemons detects daemon processes not tracked by the PID file.
 // Uses flock on daemon.lock to detect running daemons without relying on
-// pgrep or ps string matching (ZFC fix: gt-utuk).
+// pgrep or ps string matching (ZFC fix).
 //
 // With flock-based daemon management, only one daemon can hold the lock.
 // An "orphan" is detected when the lock is held but the PID file is stale
@@ -4665,7 +4661,7 @@ func (d *Daemon) checkPolecatHealthTimed(rigName, polecatName string, tm *seatTi
 	// Session is dead. Find the seat's work: the intent record's work_bead
 	// when a writer set it, otherwise the work bead assigned to the polecat
 	// with status hooked or in_progress. Agent beads are display mirrors and
-	// do not hold the work (gt-4k3fj.1, G1-01): they are read on this path only
+	// do not hold the work (G1-01): they are read on this path only
 	// to refuse a report, first for the spawn grace below and again for a seat
 	// that stopped on its own escalation, and never to find the work.
 	hookBead := rec.WorkBead
@@ -5283,7 +5279,7 @@ func (d *Daemon) reapIdlePolecat(rigName, polecatName string, timeout time.Durat
 	// "working" on every gt sub-command, so a polecat that finished gt done
 	// can look like this. It is idle only if no work bead is assigned to it
 	// (the authoritative work record; agent beads are display mirrors and are
-	// not read, gt-4k3fj.1) and its agent process is confirmed gone (a failed
+	// not read) and its agent process is confirmed gone (a failed
 	// gt sling rollback can clear the hook while the agent is still working,
 	// GH#3342).
 	if state == polecat.HeartbeatWorking {
