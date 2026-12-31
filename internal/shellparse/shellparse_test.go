@@ -1119,8 +1119,7 @@ func TestParseCommentLineBackslashUnreadable(t *testing.T) {
 		// the comment. The scan refuses the shape instead of reading it one way.
 		{"comment backslash before CR LF", "bash -c 'git reset --hard' # n \\\r\nls"},
 		// The backslash is the comment's only byte, so it sits at p+1, the
-		// nearest offset the scan accepts: the refusal must still fire
-		// (gt-q0jecy).
+		// nearest offset the scan accepts: the refusal must still fire.
 		{"comment backslash directly after the hash before CR LF", "bash -c 'git reset --hard' #\\\r\nls"},
 		{"comment backslash before CR LF in a piped shell", "echo 'go test ./internal/beads/...' | sh # n \\\r\nls"},
 		{"comment backslash before CR LF on a heredoc operator line", "cat <<'EOF' # n \\\r\nEOF\ngit reset --hard\nEOF"},
