@@ -4,7 +4,7 @@ import "testing"
 
 // TestDoltGrantsMissingKindResolvesToItsRule: a dolt-grants-missing item
 // resolves to dolt.grants_missing. A kind left out of the rule table resolves
-// to "", and a queue row with no rule carries no class for any reader (gt-eoujs9).
+// to "", and a queue row with no rule carries no class for any reader.
 func TestDoltGrantsMissingKindResolvesToItsRule(t *testing.T) {
 	t.Parallel()
 
@@ -18,7 +18,7 @@ func TestDoltGrantsMissingKindResolvesToItsRule(t *testing.T) {
 // overseer's next look, not a wake, so it carries the same ask flags as the
 // Dolt image rule, and the overseer owns it. The owner row is read directly
 // rather than through RuleOwner, whose fallback is the overseer and would hide
-// a missing row (gt-eoujs9).
+// a missing row.
 func TestDoltGrantsMissingRuleAsksLikeTheDoltImageRule(t *testing.T) {
 	t.Parallel()
 
@@ -40,7 +40,7 @@ func TestDoltGrantsMissingRuleAsksLikeTheDoltImageRule(t *testing.T) {
 
 // TestDoltGrantsMissingKindIsListed: Kinds() lists dolt-grants-missing. A kind
 // missing from Kinds() is skipped by the rule and owner checks and by every
-// reader that walks the full set (gt-eoujs9).
+// reader that walks the full set.
 func TestDoltGrantsMissingKindIsListed(t *testing.T) {
 	t.Parallel()
 

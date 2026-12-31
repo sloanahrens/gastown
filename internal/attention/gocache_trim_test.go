@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// TestHostGoCacheTrimTables pins the judge's kind, rule, flags and owner (gt-a0sewj).
+// TestHostGoCacheTrimTables pins the judge's kind, rule, flags and owner.
 func TestHostGoCacheTrimTables(t *testing.T) {
 	t.Parallel()
 
@@ -27,7 +27,7 @@ func TestHostGoCacheTrimTables(t *testing.T) {
 	}
 }
 
-// TestGoCacheTrimItems is the freshness arithmetic (gt-a0sewj).
+// TestGoCacheTrimItems is the freshness arithmetic.
 func TestGoCacheTrimItems(t *testing.T) {
 	t.Parallel()
 

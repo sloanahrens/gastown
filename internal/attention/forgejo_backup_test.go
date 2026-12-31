@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// TestHostForgejoBackupTables pins the judge's kind, rule, flags and owner (gt-q8nbzp).
+// TestHostForgejoBackupTables pins the judge's kind, rule, flags and owner.
 func TestHostForgejoBackupTables(t *testing.T) {
 	t.Parallel()
 
@@ -28,7 +28,7 @@ func TestHostForgejoBackupTables(t *testing.T) {
 	}
 }
 
-// TestForgejoBackupItems is the freshness arithmetic (gt-q8nbzp).
+// TestForgejoBackupItems is the freshness arithmetic.
 func TestForgejoBackupItems(t *testing.T) {
 	t.Parallel()
 

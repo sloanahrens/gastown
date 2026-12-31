@@ -5,7 +5,7 @@ import "testing"
 // TestImagesUnknownItemRaisesItsRule: a green commit whose run list could not be
 // read resolves to images.unknown, which is queued for the overseer's next look
 // and belongs to it. A rule with no row would leave the commit looking clean;
-// a rule nobody owns is a queue row with no reader (gt-3vafwr).
+// a rule nobody owns is a queue row with no reader.
 func TestImagesUnknownItemRaisesItsRule(t *testing.T) {
 	t.Parallel()
 	it := Item{Kind: KindImagesUnknown, Key: "images-unknown:gastown:0123456789ab"}

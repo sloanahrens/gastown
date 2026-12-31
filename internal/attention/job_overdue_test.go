@@ -5,8 +5,7 @@ import "testing"
 // TestJobOverdueRules is the job-overdue kind's two rules, one table row per key
 // shape the collector and the wake collector raise: the wake key resolves to
 // job.overdue_wake and every other key to job.overdue, each carries its flags
-// row, and both belong to the overseer to restart or repair the job
-// (gt-toiff6, gt-obe5qp).
+// row, and both belong to the overseer to restart or repair the job.
 func TestJobOverdueRules(t *testing.T) {
 	t.Parallel()
 

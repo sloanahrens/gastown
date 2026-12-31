@@ -3,7 +3,7 @@ package attention
 import "testing"
 
 // TestBDGatewayUnreachableRegistered pins the judge's kind, rule, flags and
-// owner (gt-g7rdh4).
+// owner.
 func TestBDGatewayUnreachableRegistered(t *testing.T) {
 	t.Parallel()
 
@@ -27,7 +27,7 @@ func TestBDGatewayUnreachableRegistered(t *testing.T) {
 }
 
 // TestGatewayUnreachableItems is the growth arithmetic and the readings that
-// must raise nothing (gt-g7rdh4).
+// must raise nothing.
 func TestGatewayUnreachableItems(t *testing.T) {
 	t.Parallel()
 
