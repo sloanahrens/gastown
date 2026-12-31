@@ -61,7 +61,10 @@ type RejectionNote struct {
 	// TargetTip is the target tip the rejected merged tree was built on. gt
 	// done lifts a refusal of an identical gate rejection once the target has
 	// moved past it. Empty on a note written before the line existed.
-	TargetTip   string
+	TargetTip string
+	// AddedLines is how many lines the rejected branch adds over its target
+	// tip, for the size gate to judge a rework; zero means unrecorded.
+	AddedLines  int
 	Conflicting []string
 	GateTail    string
 	// GateLog is where the rejected gate's whole job log is kept, for reading
@@ -103,6 +106,9 @@ func FormatRejectionNote(n RejectionNote) string {
 	}
 	if head := NoteField(n.Head); head != "" {
 		note += "\nHead: " + head
+	}
+	if n.AddedLines > 0 {
+		note += fmt.Sprintf("\nAdded lines: %d", n.AddedLines)
 	}
 	if tip := NoteField(n.TargetTip); tip != "" {
 		note += "\nTarget tip: " + tip
@@ -436,6 +442,11 @@ func parseRejectionBlock(block string) (RejectionNote, bool) {
 			n.MR, seen[key] = value, true
 		case "head":
 			n.Head, seen[key] = value, true
+		case "added lines":
+			if count, err := strconv.Atoi(value); err == nil && count >= 0 {
+				n.AddedLines = count
+			}
+			seen[key] = true
 		case "target tip":
 			n.TargetTip, seen[key] = value, true
 		case "approved":

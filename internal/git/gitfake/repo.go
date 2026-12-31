@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -31,6 +32,7 @@ type Repo interface {
 	CommitLineStatsInRange(revRange string, limit int) ([]git.CommitLineStats, error)
 	DiffNameOnly(base, head string) ([]string, error)
 	DiffNumstat(base, head string) (string, error)
+	AddedLinesBetween(base, head string) (int, error)
 	DiffPathsNameOnly(a, b string, paths []string) ([]string, error)
 	ShowFileAtRev(ref, path string) (string, error)
 	ShowFileBytesAtRev(ref, path string) ([]byte, error)
@@ -367,6 +369,35 @@ func (h *handle) DiffNumstat(base, head string) (string, error) {
 	}
 	// git.Git trims the command's output, so no line ends in a newline.
 	return strings.Join(lines, "\n"), nil
+}
+
+// AddedLinesBetween returns the lines head adds over the merge base of base and head.
+func (h *handle) AddedLinesBetween(base, head string) (int, error) {
+	mb, err := h.MergeBase(base, head)
+	if err != nil {
+		return 0, err
+	}
+	out, err := h.DiffNumstat(mb, head)
+	if err != nil || out == "" {
+		return 0, err
+	}
+	added := 0
+	for _, line := range strings.Split(out, "\n") {
+		f := strings.SplitN(line, "\t", 3)
+		if len(f) != 3 {
+			return 0, fmt.Errorf("numstat line %q: want 3 tab-separated fields", line)
+		}
+		switch filepath.Base(f[2]) {
+		case "package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "go.sum", "Cargo.lock", "uv.lock", "poetry.lock":
+			continue
+		}
+		n, err := strconv.Atoi(f[0])
+		if err != nil {
+			return 0, fmt.Errorf("numstat added field %q: %w", f[0], err)
+		}
+		added += n
+	}
+	return added, nil
 }
 
 // DiffPathsNameOnly is *git.Git's direct two-ref diff restricted to paths:

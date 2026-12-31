@@ -1269,7 +1269,7 @@ func TestVerdictReuseLandOffIsToday(t *testing.T) {
 				"MR: gt-abc\n" +
 				"- id:abc123 sev:major b.txt:1 — wrong\n" +
 				"Score: 0.3000\n" +
-				"Head: <sha>",
+				"Head: <sha>\nAdded lines: 1",
 		},
 	}
 	// offRun lands the row's verdict on its own fixture and returns the
@@ -1425,4 +1425,36 @@ func TestVerdictReuseAheadUnreadableReadIsUnknown(t *testing.T) {
 		}
 		storedOnlyUntouched(t, f, func() int { return len(f.review.calls) }, writes)
 	})
+}
+
+// TestRejectionNoteAddedLines: the count round-trips, a rejected landing records the clone's count, and an unreadable count writes no line and logs once.
+func TestRejectionNoteAddedLines(t *testing.T) {
+	t.Parallel()
+	for _, added := range []int{0, 7} {
+		out := FormatRejectionNote(RejectionNote{Kind: "gate", Reason: "r", Branch: "b", Target: "main", MR: "m", Head: "h", AddedLines: added})
+		p, ok := ParseRejectionNote(out)
+		if !ok || p.AddedLines != added || strings.Contains(out, "Added lines:") != (added > 0) || added == 7 && !strings.Contains(out, "\nAdded lines: 7") {
+			t.Fatalf("added=%d: ok=%v parsed=%d:\n%s", added, ok, p.AddedLines, out)
+		}
+	}
+	for _, want := range []int{1, 0} {
+		fail := want == 0
+		f := newLandFixture(t)
+		f.gate.fn = func(string) GateResult { return GateResult{Steps: []StepResult{{Name: "test", ExitCode: 1}}} }
+		l := f.lander()
+		if fail {
+			l.Repo = t.TempDir() + "/missing"
+		}
+		var log strings.Builder
+		l.Out = &log
+		_, err := l.Land(context.Background(), f.work)
+		f.assertRejected(t, err, RejectGate, LabelRework)
+		p, _ := ParseRejectionNote(f.bead().Notes)
+		if p.AddedLines != want || p.Head != f.work.Head || strings.Contains(f.bead().Notes, "Added lines:") != !fail {
+			t.Errorf("fail=%v: AddedLines=%d head=%q; notes:\n%s", fail, p.AddedLines, p.Head, f.bead().Notes)
+		}
+		if got := strings.Contains(log.String(), "reading the rejected branch's added lines"); got != fail {
+			t.Errorf("fail=%v: log=%q, want logged=%v", fail, log.String(), fail)
+		}
+	}
 }

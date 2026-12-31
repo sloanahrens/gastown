@@ -87,6 +87,9 @@ type Repo interface {
 	// change's size: one line per changed path, "-" counts for a binary file.
 	// The landing records its sum.
 	DiffNumstat(base, head string) (string, error)
+	// AddedLinesBetween is the lines head adds over the merge base of base and
+	// head, lock files excluded; the rejection note records it.
+	AddedLinesBetween(base, head string) (int, error)
 	ShowFileAtRev(ref, path string) (string, error)
 	// GrepFilesAtRev lists the tracked files of rev holding any needle as a
 	// fixed string, which the named-test check reads.
@@ -2431,6 +2434,17 @@ func (l *Lander) reject(_ context.Context, issue *beads.Issue, w Work, rej *Reje
 		Conflicting: rej.Conflicting,
 		GateTail:    rej.GateTail,
 		GateLog:     rej.GateLog,
+	}
+	// The size gate judges a rework by the rejected branch's added lines; an unreadable count is logged and left out.
+	if base := rej.TargetTip; l.Repo != "" {
+		if base == "" {
+			base = "origin/" + w.Target
+		}
+		if n, err := l.open(l.Repo).AddedLinesBetween(base, w.Head); err != nil {
+			l.logf("%s: reading the rejected branch's added lines: %v", w.BeadID, err)
+		} else {
+			note.AddedLines = n
+		}
 	}
 	if verdict != nil {
 		rej.Findings = verdict.Findings
