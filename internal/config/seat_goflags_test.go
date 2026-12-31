@@ -20,7 +20,7 @@ func seatGoFlagsSettings(t *testing.T, body string) *TownSettings {
 
 // A seat's go_flags are a whitelist: the four build-mode flags load, and a flag
 // that could retarget the toolchain (or any other) is refused by name at load,
-// so a settings file cannot smuggle one past the operator (gt-gg9hv.42).
+// so a settings file cannot smuggle one past the operator.
 func TestSeatGoFlagsAreValidatedAtLoad(t *testing.T) {
 	t.Parallel()
 
@@ -71,7 +71,7 @@ func TestSeatGoFlagsAreValidatedAtLoad(t *testing.T) {
 
 // The seat's go_flags follow every GOFLAGS value the spawn already had and
 // precede the -p cap, so an operator's -p keeps winning and a seat with no
-// operator value still gains the cap (gt-gg9hv.42).
+// operator value still gains the cap.
 func TestSeatGoFlagsMergeKeepsTheOperatorCap(t *testing.T) {
 	t.Parallel()
 

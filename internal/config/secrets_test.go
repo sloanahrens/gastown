@@ -206,7 +206,7 @@ func TestBuildStartupCommand_ReadsDaemonEnvSecretAtRunTime(t *testing.T) {
 
 // The Dolt password follows the same rule as an agent env value: a literal is
 // reported by FindLiteralSecrets and moved by MigrateSecrets, a reference is
-// not (gt-y3pgh.2.4).
+// not.
 func TestLiteralSecretsCoverDoltPassword(t *testing.T) {
 	t.Parallel()
 	ref := "${GT_DOLT_PASSWORD}"

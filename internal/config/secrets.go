@@ -15,7 +15,7 @@ import (
 //
 //	"env": {"ANTHROPIC_AUTH_TOKEN": "${DEEPSEEK_API_KEY}"}
 //
-// operational.dolt.password follows the same rule (gt-y3pgh.2.4): it holds
+// operational.dolt.password follows the same rule: it holds
 // the Dolt SQL password as a reference ("${GT_DOLT_PASSWORD}"), resolved by
 // ResolveDoltPassword from daemon.env with the process environment as the
 // fallback.
@@ -58,7 +58,7 @@ type LiteralSecret struct {
 	Key   string
 	// KeyPath is the value's dotted key path when it is not in an agent env
 	// block, empty otherwise. Only the Dolt password uses it today:
-	// operational.dolt.password (gt-y3pgh.2.4).
+	// operational.dolt.password.
 	KeyPath string
 }
 
@@ -232,7 +232,7 @@ func (e SpawnEnv) Values() map[string]string {
 // ResolveSpawnEnvMissing is ResolveSpawnEnv with the names neither
 // settings/daemon.env nor this process defines, for a caller that execs the
 // command itself and so has no shell to expand a late reference: it refuses
-// the run rather than pass an empty credential (gt-yih1).
+// the run rather than pass an empty credential.
 func ResolveSpawnEnvMissing(townRoot string, env map[string]string) (SpawnEnv, []string, error) {
 	return resolveSpawnEnv(townRoot, env, processHost.getenv)
 }
@@ -291,7 +291,7 @@ func resolveSpawnEnv(townRoot string, env map[string]string, getenv func(string)
 // sets the keys read from settings/daemon.env (removed from resolvedEnv, so
 // the command's own assignments do not override them). An unresolved
 // reference is an error naming agent: it would reach the provider as an
-// empty credential (gt-yih1).
+// empty credential.
 func mergeAgentEnv(h host, townRoot, agent string, env, resolvedEnv map[string]string) (string, error) {
 	se, missing, err := resolveSpawnEnv(townRoot, env, h.getenv)
 	if err != nil {

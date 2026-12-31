@@ -6,7 +6,7 @@ import (
 )
 
 // RingConfig is the "ring" block of settings/config.json: where the key that
-// signs the One comes from (gt-6mlik.2, claude-aq9.5). The key is a secret, so
+// signs the One comes from. The key is a secret, so
 // the file names it by reference, as the agent env and the Dolt password do
 // (secrets.go), and the key itself is never written to the file.
 type RingConfig struct {

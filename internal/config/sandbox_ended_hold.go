@@ -7,7 +7,7 @@ import (
 )
 
 // DefaultSandboxEndedHoldSeconds is how long a finished seat's sandbox stays up
-// after the agent's session ends (gt-yck7hz). Thirty minutes is three times the
+// after the agent's session ends. Thirty minutes is three times the
 // 10m patrol_scan tick the town runs today; see ValidateSandboxEndedHolds.
 const DefaultSandboxEndedHoldSeconds = 1800
 
