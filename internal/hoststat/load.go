@@ -18,8 +18,7 @@ func SampleLoad(ctx context.Context) (load1, load5, load15 *float64) {
 // loadAvg reads the host's three load averages, or three nils when the host
 // reports none. It is one instant read of a counter the kernel already keeps,
 // so unlike top it neither waits for a sample window nor fails when the host
-// is too busy to answer in time — the case where the reading matters most
-// (gt-auiji).
+// is too busy to answer in time — the case where the reading matters most.
 //
 // It mirrors internal/land's hostLoad1 rather than calling it: both are the
 // same two lines, and nothing here is downstream of land.

@@ -1,5 +1,4 @@
-// Package hoststat reads the host's busyness the way a load average cannot
-// (gt-auiji).
+// Package hoststat reads the host's busyness the way a load average cannot.
 //
 // macOS counts runnable and uninterruptible-wait threads in its load
 // average, not cores: on a 24-core machine running a Dolt server it reads 30
@@ -38,10 +37,10 @@ const topProcs = 6
 // CPUIdleScarce and CPUIdleCritical are the CPU idle shares below which a
 // host is short of CPU and nearly out of it. The idle share states that, not
 // the load average: macOS counts running threads into the load average, so a
-// 24-core host with half its CPU idle reads load 30 (gt-auiji). They live
+// 24-core host with half its CPU idle reads load 30. They live
 // here because the two readers of the idle share have to turn at the same
 // number — a slow exec probe on a host below CPUIdleScarce is timing a run
-// queue rather than the macOS scan (gt-v50sn), which is the point the
+// queue rather than the macOS scan, which is the point the
 // dashboard's host tile turns amber at.
 const (
 	CPUIdleScarce   = 20.0
@@ -86,7 +85,7 @@ var hostProbes = probes{load: loadAvg, top: topOutput, ps: psOutput}
 // Sample runs the host's three cheap probes and reports what they read. It
 // never fails; a probe that errors leaves the numbers it would have filled
 // nil, each probe independently, so one that is slow or refused costs only
-// its own reading (gt-auiji).
+// its own reading.
 func Sample(ctx context.Context) Reading { return sample(ctx, hostProbes) }
 
 // sample is Sample over a set of probes.
@@ -98,7 +97,7 @@ func sample(ctx context.Context, p probes) Reading {
 	// they are one instant read rather than a sample window, so a top that
 	// turns slow or is killed by the timeout cannot take them down with it.
 	// The tile would then age out and lose the load average along with the
-	// idle reading (gt-auiji).
+	// idle reading.
 	r.Load1, r.Load5, r.Load15 = p.load(ctx)
 	if out, err := p.top(ctx); err == nil {
 		r.CPUIdle = ParseCPUIdle(string(out))
@@ -113,7 +112,7 @@ func sample(ctx context.Context, p probes) Reading {
 // SampleCPUIdle reads the CPU idle share alone: one two-sample top and its
 // second sample, none of the load or process-table probes a full Sample also
 // runs. It is the reading for a caller that gates on idle CPU and needs
-// nothing else, such as the daemon's spawn pressure gate (gt-kc8v1). A non-nil
+// nothing else, such as the daemon's spawn pressure gate. A non-nil
 // error means top could not be read, which a caller must not take for an idle
 // host; it says whether top failed or timed out, or ran and printed no idle
 // share.
@@ -231,7 +230,7 @@ func ParseCPUIdle(s string) *float64 {
 // parseIdleFields reads the idle share off one CPU line's fields. Both
 // procps-ng field layouts are here: the one whose value is its own token
 // ("6.2 us, 12.5 sy, 81.2 id"), and the older printf-style one that carries
-// the unit in the name ("6.2%us, 12.5%sy, 81.2%id") (gt-6rieh).
+// the unit in the name ("6.2%us, 12.5%sy, 81.2%id").
 func parseIdleFields(f []string) *float64 {
 	for i, tok := range f {
 		if i == 0 {
@@ -271,11 +270,11 @@ func idleValue(tok string) *float64 {
 // Only the server counts. `dolt` is also the client: the one-shot its backup
 // and `dolt sql` run pay for their own work and are gone by the next sample,
 // so counting every process named dolt would read a backup's CPU as the
-// server's (gt-auiji).
+// server's.
 //
 // The servers tests start do not count either: a test runs its own sql-server
 // on a temporary data directory or its own port, and a suite running twenty
-// of them would read as the town's Dolt burning cores (gt-avsc3). See
+// of them would read as the town's Dolt burning cores. See
 // isTestServer for what marks one.
 func parseDoltCores(s string) *float64 {
 	var total float64
@@ -314,7 +313,7 @@ const productionDoltPort = "3307"
 // line; a port flag naming the town's own port does not hide it.
 //
 // argv is the slice doltargv.IsSQLServer reads, binary first and the subcommand
-// wherever a global flag leaves it (gt-gdqok): the two matchers then judge one
+// wherever a global flag leaves it: the two matchers then judge one
 // process by one set of tokens, and a port flag's value is still the token
 // after it.
 func isTestServer(argv []string) bool {
