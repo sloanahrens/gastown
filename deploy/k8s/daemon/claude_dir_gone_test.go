@@ -11,7 +11,7 @@ import (
 )
 
 // retiredClaudeDirs are the two volumes and mounts the render retired: the Mac's
-// ~/.claude carried into the dashboard and the daemon as a hostPath (gt-thh0bs).
+// ~/.claude carried into the dashboard and the daemon as a hostPath.
 // The render reads its cost and usage rows from Dolt, so neither pod names a host
 // directory.
 var retiredClaudeDirs = struct {
@@ -24,8 +24,7 @@ var retiredClaudeDirs = struct {
 
 // TestClaudeDirGoneRender holds the rendered daemon and dashboard Deployments to
 // their golden files, and to the absence of the two retired Mac ~/.claude
-// hostPath volumes: no volume or mount in either pod carries a claude directory
-// (gt-thh0bs).
+// hostPath volumes: no volume or mount in either pod carries a claude directory.
 func TestClaudeDirGoneRender(t *testing.T) {
 	t.Parallel()
 	dir := filepath.Join(packageDir(t), "testdata")
@@ -110,7 +109,7 @@ func retiredFlagViolations(root string, tops, flags []string, allowed string) (v
 // TestClaudeDirGoneGuard holds the two retired flags to their one remaining
 // mention: the refusal in internal/cmd/town_cluster_render.go that tells an
 // operator why the flag is gone. No other non-test Go source under internal/ or
-// deploy/ names either flag (gt-thh0bs).
+// deploy/ names either flag.
 func TestClaudeDirGoneGuard(t *testing.T) {
 	t.Parallel()
 	root := filepath.Join(packageDir(t), "..", "..", "..")
@@ -143,7 +142,7 @@ func TestClaudeDirGoneGuard(t *testing.T) {
 
 // TestClaudeDirGoneGuardReportsAViolation drives the guard's failing branch: a
 // non-test Go file beside the exemption that names a retired flag is reported,
-// while the exempt file and a _test.go naming one are not (gt-f9pens).
+// while the exempt file and a _test.go naming one are not.
 func TestClaudeDirGoneGuardReportsAViolation(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()

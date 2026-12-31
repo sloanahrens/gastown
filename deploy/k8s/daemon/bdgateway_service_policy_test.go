@@ -173,7 +173,7 @@ func bdGatewayServicePolicyExpressions(t *testing.T, path string) []string {
 // typed objects, since the tests carry no CEL evaluator. It holds the matched
 // operations, the failure and action modes, the namespace the binding selects, each
 // validation's message, and which rendered Services the other-Service validation admits.
-// The refusals themselves are proven on the cluster at cutover (gt-wwo7ew).
+// The refusals themselves are proven on the cluster at cutover.
 func TestBdGatewayServicePolicyStructure(t *testing.T) {
 	t.Parallel()
 	docs := bdGatewayServiceGuardDocs(t, filepath.Join(packageDir(t), "..", "bd-gateway-service-admission.yaml"))
@@ -251,7 +251,7 @@ func TestBdGatewayServicePolicyStructure(t *testing.T) {
 			t.Errorf("the other-Service validation does not exempt the Service named bd-gateway-push: %q", others)
 		}
 	})
-	// The other-Service refusal is validation index 2 because the push validation (gt-ozn0j0) sits at index 1.
+	// The other-Service refusal is validation index 2 because the push validation sits at index 1.
 	t.Run("the two pinned validations match the policy text", func(t *testing.T) {
 		t.Parallel()
 		exprs := make([]string, len(policy.Spec.Validations))
@@ -302,7 +302,7 @@ func TestBdGatewayServicePolicyStructure(t *testing.T) {
 // TestBdGatewayServiceAdmissionPushRefusalsPinsExpressions ties pushServiceShapeAdmits,
 // so a weakened policy fails one of them until the model and the pinned text change with
 // the file. The policy itself, evaluated by the API server, is proven on the cluster at
-// cutover (gt-wwo7ew).
+// cutover.
 func otherServiceGuardAdmits(s serviceFixture, gateway map[string]string) bool {
 	if s.name == BdGatewayPushName && !pushServiceShapeAdmits(s) {
 		return false
@@ -415,7 +415,7 @@ func pushServiceShapeAdmits(s serviceFixture) bool {
 // fixtures through the guard's model. The rendered push Service is admitted; a NodePort,
 // an extra port, a second selector pair, and any other Service name that selects the
 // gateway's pods are refused. The repo carries no CEL evaluator, so the refusals are the
-// Go restatement, and the cluster dry-run refusals are proven at cutover (gt-wwo7ew).
+// Go restatement, and the cluster dry-run refusals are proven at cutover.
 func TestBdGatewayServiceAdmissionPushRefusals(t *testing.T) {
 	t.Parallel()
 	gateway := bdGatewayLabels()

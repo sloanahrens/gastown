@@ -10,7 +10,7 @@ import (
 
 // testBdGatewayPushURL is the push Service address the push goldens record. It is a
 // loopback address: the pusher's trust list widens to the in-cluster Service name in
-// a later bead (gt-ozn0j0), and the render only carries the value.
+// a later bead, and the render only carries the value.
 const testBdGatewayPushURL = "http://127.0.0.1:7441"
 
 // bdGatewayPushValues is the gateway workload values with the dashboard on and both

@@ -7,7 +7,7 @@ import (
 )
 
 // TestSecretsManifestEmbedded holds the embedded manifest to secrets.yaml on
-// disk: an embed directive that names another file fails here (gt-fe2e9b).
+// disk: an embed directive that names another file fails here.
 // The second row checks the comparison can come out unequal, so a manifest
 // that matched nothing cannot pass the first row by accident.
 func TestSecretsManifestEmbedded(t *testing.T) {

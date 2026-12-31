@@ -504,7 +504,7 @@ func TestBdGatewayReplicasTwoGolden(t *testing.T) {
 }
 
 // TestBdGatewayDefaultCapIsEight pins the renderer's default cap to the literal 8, below
-// the about 12 simultaneous new connections the VM-to-host path admits (gt-w0iqhu).
+// the about 12 simultaneous new connections the VM-to-host path admits.
 func TestBdGatewayDefaultCapIsEight(t *testing.T) {
 	t.Parallel()
 	if bdGatewayMaxConcurrentDefault != 8 {

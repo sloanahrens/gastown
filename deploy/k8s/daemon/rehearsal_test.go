@@ -23,7 +23,7 @@ func rehearsalValues(t *testing.T) Values {
 	v.Rehearsal = true
 	v.Namespace = "gt-rehearsal"
 	v.ConfirmContainerStopped = false
-	// The om token is write-capable, so a rehearsal does not carry it (gt-e6gxt0).
+	// The om token is write-capable, so a rehearsal does not carry it.
 	v.OMToken = false
 	return v
 }

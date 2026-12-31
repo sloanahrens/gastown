@@ -54,7 +54,7 @@ type macWatchSubject struct {
 
 // macWatchDoc is the part of one manifest document the check reads. The
 // decoder refuses any other key, so a field this struct does not hold stops the
-// check instead of passing unread (gt-s76m0s); APIVersion is here because every
+// check instead of passing unread; APIVersion is here because every
 // document in the manifest carries it.
 type macWatchDoc struct {
 	APIVersion string            `yaml:"apiVersion"`
