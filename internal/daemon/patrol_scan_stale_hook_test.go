@@ -54,7 +54,7 @@ func TestClearStaleHookUnreadable(t *testing.T) {
 	t.Parallel()
 	s := newClearStaleHook(t, staleHookOpts{agent: "deepseek-flash-sandbox", hook: staleHookWork}, beadsfake.Epoch.Add(time.Hour))
 	// The intent record is the only source of the agent record: an unreadable
-	// one is the error, and no agent bead is read to answer for it (gt-a58nn4).
+	// one is the error, and no agent bead is read to answer for it.
 	if err := os.WriteFile(staleHookClaimSeat.Path(s.town), []byte("{not json"), 0o644); err != nil {
 		t.Fatalf("break the intent record: %v", err)
 	}
@@ -69,7 +69,7 @@ func TestClearStaleHookUnreadable(t *testing.T) {
 
 // TestPatrolScanReleasedClaimClearsOutboxFailure: a released claim, from either
 // clear, ends the seat's noted outbox-apply failure and its failed move-aside;
-// a claim still held keeps both (gt-c5m8bu, gt-uq1qav).
+// a claim still held keeps both.
 func TestPatrolScanReleasedClaimClearsOutboxFailure(t *testing.T) {
 	t.Parallel()
 	stale := func(h *patrolScanHost) (bool, error) { return h.ClearStaleHook(staleHookRig, staleHookPolecat) }

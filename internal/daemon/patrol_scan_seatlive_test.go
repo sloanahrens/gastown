@@ -63,7 +63,7 @@ func seatLivePool(t *testing.T, settings string) *agentconfig.PolecatPool {
 
 // The census counts each live polecat on the agent its intent record names, not
 // on the GT_AGENT of its session, which is the role default for a seat slung
-// without one (gt-mukgk).
+// without one.
 func TestSeatLiveCountsOnTheRecordedAgent(t *testing.T) {
 	t.Parallel()
 	settings := seatMapSettings(threeSeats)

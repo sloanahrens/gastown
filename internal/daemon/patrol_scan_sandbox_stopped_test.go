@@ -85,7 +85,7 @@ func newStoppedSeatPatrol(t *testing.T, landed bool) *keptSeatPatrol {
 // A Stopped sandbox of a seat whose end is recorded, and whose landing proves
 // the work landed, is deleted by the record pass on its phase: a Stopped sandbox
 // cannot answer the ended-marker question, so the marker is never asked. The
-// warning names the seat, and the record goes with the sandbox (gt-7h38pd).
+// warning names the seat, and the record goes with the sandbox.
 func TestPatrolDeletesAStoppedSandboxOfALandedEndedSeat(t *testing.T) {
 	t.Parallel()
 	p := newStoppedSeatPatrol(t, true)
@@ -118,7 +118,7 @@ func TestPatrolDeletesAStoppedSandboxOfALandedEndedSeat(t *testing.T) {
 // branch, uncommitted changes, or a cleanup status nothing recorded. The
 // landing facts prove the bead landed, but work the seat did after that landing
 // lives only in the sandbox volume, so the sandbox and its registry record stay
-// and the kept record names the cleanup value (gt-nb2xnw).
+// and the kept record names the cleanup value.
 func TestPatrolKeepsAStoppedSandboxWithUnsafeWork(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -176,7 +176,7 @@ func TestPatrolKeepsAStoppedSandboxWithUnsafeWork(t *testing.T) {
 // safe: a record that cannot be read, or one that is silent. Each row deletes
 // nothing, leaves the registry record in place, and names the reason it kept the
 // sandbox. An unreadable or silent record keeps the reason the seat's end
-// recorded (gt-nb2xnw, gt-6fqewe).
+// recorded.
 func TestPatrolKeepsAStoppedSandboxItCannotProveSafe(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -246,7 +246,7 @@ func TestPatrolKeepsAStoppedSandboxItCannotProveSafe(t *testing.T) {
 }
 
 // A Stopped sandbox whose agent bead says push_failed true and whose intent
-// record stands clean is deleted: the scan reads no push_failed (gt-rii78g).
+// record stands clean is deleted: the scan reads no push_failed.
 func TestAgentBeadRetireStoppedScanIgnoresPushFailed(t *testing.T) {
 	t.Parallel()
 	p := newStoppedSeatPatrol(t, true)
@@ -262,7 +262,7 @@ func TestAgentBeadRetireStoppedScanIgnoresPushFailed(t *testing.T) {
 
 // A Stopped sandbox whose work is not proven landed stays, and its kept record
 // carries the stopped, work not proven landed reason, which the kept-seat item
-// raises once the seat has been kept for the attention window (gt-7h38pd).
+// raises once the seat has been kept for the attention window.
 func TestPatrolKeepsAStoppedSandboxWithUnlandedWork(t *testing.T) {
 	t.Parallel()
 	p := newStoppedSeatPatrol(t, false)
@@ -302,7 +302,7 @@ func TestPatrolKeepsAStoppedSandboxWithUnlandedWork(t *testing.T) {
 // The record pass refuses a Stopped sandbox it cannot tie to a landed, ended
 // seat, and says why. Each row keeps the sandbox and its record. A deleter that
 // fails keeps them too, and the deleter is asked only once the seat's end and
-// its landing facts are known (gt-7h38pd).
+// its landing facts are known.
 func TestPatrolKeepsAStoppedSandboxItCannotTieToALandedEnd(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -402,7 +402,7 @@ func TestPatrolKeepsAStoppedSandboxItCannotTieToALandedEnd(t *testing.T) {
 // A gateway that does not answer is retried on every tick. The kept record counts
 // each silent tick and names the time of the last try, and the answer on the
 // fourth tick deletes the Stopped sandbox. Six silent ticks raise the seat's
-// kept-seat item once, whatever its age (gt-7h38pd).
+// kept-seat item once, whatever its age.
 func TestGatewayThatDoesNotAnswerIsRetriedEveryTick(t *testing.T) {
 	t.Parallel()
 	t.Run("three silent ticks then an answer delete the sandbox on the fourth", func(t *testing.T) {
@@ -497,7 +497,7 @@ func TestGatewayThatDoesNotAnswerIsRetriedEveryTick(t *testing.T) {
 
 // The landing's own question to a silent gateway keeps the seat with its landing
 // facts, so the patrol can retry the gateway and finish the end. The landing is
-// the first try, not a tick, so the record starts with no tries (gt-7h38pd).
+// the first try, not a tick, so the record starts with no tries.
 func TestLandingKeepsASeatWhoseGatewayDoesNotAnswer(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 12, 18, 12, 0, 0, time.UTC)
@@ -531,7 +531,7 @@ func TestLandingKeepsASeatWhoseGatewayDoesNotAnswer(t *testing.T) {
 
 // Once the gateway answers, a gateway keep is replaced by the reason the answer
 // gives: a seat whose gateway was silent and whose sandbox answers, running, with
-// no ended marker, is kept for the marker, not for the silent gateway (gt-7h38pd).
+// no ended marker, is kept for the marker, not for the silent gateway.
 func TestGatewayKeepIsReplacedByTheReasonTheAnswerGives(t *testing.T) {
 	t.Parallel()
 	p := newStoppedSeatPatrol(t, true)
@@ -570,7 +570,7 @@ func TestGatewayKeepIsReplacedByTheReasonTheAnswerGives(t *testing.T) {
 
 // A kept record the patrol cannot read is never rewritten by a gateway tick or an
 // answer, and a landing that cannot read it dates the keep from now. A record
-// that is readable but names no landing facts is not counted (gt-7h38pd).
+// that is readable but names no landing facts is not counted.
 func TestGatewayKeepLeavesAnUnusableKeptRecordAlone(t *testing.T) {
 	t.Parallel()
 	silentGateway := func(p *keptSeatPatrol) {
@@ -687,7 +687,7 @@ func TestGatewayKeepLeavesAnUnusableKeptRecordAlone(t *testing.T) {
 // landed facts no longer describe the seat, whose hook names another bead or
 // whose branch is not the landed one. The kept record names both pairs, the
 // sandbox and its record stay, and the seat's item is raised once the window
-// passes (gt-7h38pd).
+// passes.
 func TestPatrolKeepsAStoppedSandboxOfAReusedSeat(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -759,7 +759,7 @@ func TestPatrolKeepsAStoppedSandboxOfAReusedSeat(t *testing.T) {
 
 // A gateway that answers the existence question but not the phase question is
 // silent for the tick too: the record is kept and counts the try, the error is
-// logged, and the seat's item is raised at the retry limit (gt-7h38pd).
+// logged, and the seat's item is raised at the retry limit.
 func TestGatewayPhaseQuestionThatErrorsIsRetriedLikeTheExistenceQuestion(t *testing.T) {
 	t.Parallel()
 	p := newStoppedSeatPatrol(t, true)
@@ -816,7 +816,7 @@ func corruptKeptSeat(t *testing.T, p *keptSeatPatrol) {
 // A silent gateway whose tick count cannot be kept in the seat's record raises
 // the seat's item at once, naming why the count cannot be kept, without waiting
 // for the retry limit. An unreadable record is no collect failure once its seat
-// is raised, and the alarm clears when the gateway answers (gt-7h38pd).
+// is raised, and the alarm clears when the gateway answers.
 func TestGatewayTickCounterThatCannotBeKeptRaisesTheAlarm(t *testing.T) {
 	t.Parallel()
 	silentGateway := func(p *keptSeatPatrol) {
@@ -939,7 +939,7 @@ func TestGatewayTickCounterThatCannotBeKeptRaisesTheAlarm(t *testing.T) {
 
 // The count is made on a record read under the seat lock. A record that goes
 // bad, or is rewritten without landing facts, between the tick's first read and
-// its lock is never counted from the stale read (gt-7h38pd).
+// its lock is never counted from the stale read.
 func TestGatewayTickUnderTheLockReadsTheRecordItCounts(t *testing.T) {
 	t.Parallel()
 	silentGateway := func(p *keptSeatPatrol) {
@@ -992,7 +992,7 @@ func TestGatewayTickUnderTheLockReadsTheRecordItCounts(t *testing.T) {
 // A landing takes the seat lock and clears the kept record while a silent tick
 // is between its first read and its lock. The tick must not write the record
 // back: it re-reads under the lock, finds the record gone, and writes nothing,
-// so no item is raised for the seat (gt-7h38pd).
+// so no item is raised for the seat.
 func TestGatewayTickDoesNotRecreateAClearedRecord(t *testing.T) {
 	t.Parallel()
 	p := newStoppedSeatPatrol(t, true)
