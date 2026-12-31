@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-// The pair chip (gt-jug4e0) reads the row's own Pair, the state the hub
-// classified from the attention queue and the images runs (gt-clorl0). These
+// The pair chip reads the row's own Pair, the state the hub
+// classified from the attention queue and the images runs. These
 // tests drive the pane's own render function and read back the chip it drew.
 
 // pairChipAt is the pair chip's place in one row: the sha, the five stage chips

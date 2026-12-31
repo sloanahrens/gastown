@@ -7,7 +7,7 @@ import (
 )
 
 // omReworkStatsTable is the table ~/.claude/tools/om-rework-stats.py printed
-// for the reviews in omReworkStatsReviews (gt-weelq). To regenerate it after
+// for the reviews in omReworkStatsReviews. To regenerate it after
 // the script's grouping changes, build a throwaway HOME the script reads: a
 // rig repo at gt/gastown/crew/<name> whose origin/main history sets .om.json's
 // threshold to 0.7 at 160h and to 0.8 at 48h before reworkNow, a gt/daemon/
@@ -104,7 +104,7 @@ func round2(f float64) float64 { return float64(int(f*100+0.5)) / 100 }
 // each bar's numbers to the table the script printed for the same reviews. The
 // script lives outside the repo and a unit test runs no python, so the table is
 // a recording: it ties the Go grouping to the script's figures for these
-// reviews, and it is stale when the script's grouping moves (gt-weelq).
+// reviews, and it is stale when the script's grouping moves.
 func TestAggregateReworkMatchesOmReworkStats(t *testing.T) {
 	t.Parallel()
 

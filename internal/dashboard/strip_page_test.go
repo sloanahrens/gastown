@@ -13,7 +13,7 @@ import (
 // The strip is the whole of the page's top: the day's landings, the seats, the
 // polecats on the job, what is waiting to land, what needs the operator, and
 // the host and the install — each drawn once and each off the reader that owns
-// it, so the page cannot hold two pictures of one number (gt-ywlei).
+// it, so the page cannot hold two pictures of one number.
 func TestTheStripDrawsEachFactOnce(t *testing.T) {
 	t.Parallel()
 
@@ -60,7 +60,7 @@ func TestTheStripDrawsEachFactOnce(t *testing.T) {
 
 // The strip wears the verdict the reader decided and holds no threshold of its
 // own, so what the page calls an alarm is the rule this package runs against
-// the readings it holds rather than a second copy of it here (gt-ywlei).
+// the readings it holds rather than a second copy of it here.
 func TestTheStripWearsTheVerdictsTheReaderDecided(t *testing.T) {
 	t.Parallel()
 
@@ -96,7 +96,7 @@ func TestTheStripWearsTheVerdictsTheReaderDecided(t *testing.T) {
 // tables rather than spelled out in the drawing: a state the reader adds
 // reaches POLE_WORKING and POLE_WORD or the strip names it as one the page
 // does not know. A state missing from them would vanish from the strip's
-// number and from its title — the sign of a polecat nobody can see (gt-ywlei).
+// number and from its title — the sign of a polecat nobody can see.
 func TestTheStripAccountsForEveryStateTheReaderSends(t *testing.T) {
 	t.Parallel()
 
@@ -189,7 +189,7 @@ func TestTheStripAccountsForEveryStateTheReaderSends(t *testing.T) {
 // The readings the tiles drew are drawn in every state the tiles drew them:
 // the host's and the install's distance from main say whether the town is
 // healthy, so only a reading with nothing to say at zero — a deploy backlog
-// nobody is waiting in — is left out (gt-ywlei).
+// nobody is waiting in — is left out.
 func TestTheStripDrawsTheTilesReadingsWhateverTheySay(t *testing.T) {
 	t.Parallel()
 
@@ -217,7 +217,7 @@ func TestTheStripDrawsTheTilesReadingsWhateverTheySay(t *testing.T) {
 
 // The strip's alarm classes are the reader's own verdict tokens, defined for
 // the strip: a class the strip names but the stylesheet never defines draws an
-// alarm in the body color, which is an alarm nobody sees (gt-ywlei).
+// alarm in the body color, which is an alarm nobody sees.
 func TestTheStripColoursItsAlarmsFromDefinedClasses(t *testing.T) {
 	t.Parallel()
 
@@ -253,9 +253,9 @@ func TestTheStripColoursItsAlarmsFromDefinedClasses(t *testing.T) {
 
 // A reading nobody has made is never drawn as a zero: the landings and the
 // queue each say they could not be read, and a failed queue read is never a
-// drained one (gt-ywlei, gt-q6h8e). What the strip draws behind "needs you" is
+// drained one. What the strip draws behind "needs you" is
 // the merged list's own reads, which
-// attention_page_test.go runs the page over (gt-bi6w0).
+// attention_page_test.go runs the page over.
 func TestTheStripNeverDrawsAReadingNobodyMade(t *testing.T) {
 	t.Parallel()
 
@@ -273,8 +273,7 @@ func TestTheStripNeverDrawsAReadingNobodyMade(t *testing.T) {
 
 // The strip's seats are the open ones: a seat nothing may fill is left to the
 // models line, and a seat nobody could read says unknown rather than passing as
-// a seat nobody runs. A seat whose roster has not been read shows no count
-// (gt-ywlei, gt-ly90n).
+// a seat nobody runs. A seat whose roster has not been read shows no count.
 func TestTheStripNamesTheOpenSeatsAndTheRetiredSeatIsGone(t *testing.T) {
 	t.Parallel()
 
@@ -320,7 +319,7 @@ func TestTheStripNamesTheOpenSeatsAndTheRetiredSeatIsGone(t *testing.T) {
 
 // A seat count the strip does not have says which way it is missing: "–" for a
 // roster read not yet made, "?" for one that failed, and the number once the
-// roster has been read, so the two missing counts never draw alike (gt-ly90n).
+// roster has been read, so the two missing counts never draw alike.
 func TestTheStripTellsAFailedSeatReadFromOneNotMade(t *testing.T) {
 	t.Parallel()
 
@@ -354,7 +353,7 @@ func TestTheStripTellsAFailedSeatReadFromOneNotMade(t *testing.T) {
 
 // The header strip prints the two sandbox seats as flash and haiku and keeps
 // each full name on hover; a seat in no table prints as it always has, and a
-// seat with no agent prints "no agent" (gt-2mnrl, gt-1f68sk).
+// seat with no agent prints "no agent".
 func TestTheStripNamesTheSandboxSeatsByTheirShortNames(t *testing.T) {
 	t.Parallel()
 
@@ -390,7 +389,7 @@ func TestTheStripNamesTheSandboxSeatsByTheirShortNames(t *testing.T) {
 // The sandbox seats print as flash and haiku on every surface that names a
 // seat: the header strip, the models panel's seat table and the polecat panel's
 // Agent cell. Each keeps the full name on hover, and no surface prints the sbx-
-// prefix as text (gt-1f68sk).
+// prefix as text.
 func TestTheSandboxSeatsPrintAsFlashAndHaikuOnEverySeatSurface(t *testing.T) {
 	t.Parallel()
 

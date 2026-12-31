@@ -9,8 +9,8 @@ import (
 )
 
 // A push draws a pane only when the reading it is drawn from changed since its
-// last draw, and leaves a closed section's body for the reader to open
-// (gt-quuq5). These tests deliver the state on the page's own stream — the way
+// last draw, and leaves a closed section's body for the reader to open.
+// These tests deliver the state on the page's own stream — the way
 // the server pushes it — so what runs the page's guard is renderAll, not the
 // direct render call the other page tests use to draw one pane.
 
@@ -87,7 +87,7 @@ func TestPageDrawsAPaneOnlyWhenItsReadingChanged(t *testing.T) {
 // TestPageRedrawsAPaneWhenOnlyItsReadStatusChanged: a panel draws the read
 // behind its numbers too — the caption's words and the grey — so a read that
 // failed while the value it last returned stayed put is a change its draw must
-// see (gt-q6h8e, gt-quuq5). The rigs pane reads one source and the Work pane
+// see. The rigs pane reads one source and the Work pane
 // two, so the one reading that moved is checked both ways.
 func TestPageRedrawsAPaneWhenOnlyItsReadStatusChanged(t *testing.T) {
 	t.Parallel()
@@ -156,7 +156,7 @@ func TestPageRedrawsAPaneWhenOnlyItsReadStatusChanged(t *testing.T) {
 // A read that is still failing can fail for a different reason on the next
 // poll. The reason is part of what a pane draws, so a push that carries a new
 // reason must redraw the pane that names it, even though the read's status did
-// not move (gt-6qc3nw.2).
+// not move.
 func TestPageRedrawsAFailedPaneWhenItsReasonChanged(t *testing.T) {
 	t.Parallel()
 
@@ -207,7 +207,7 @@ func TestPageRedrawsAFailedPaneWhenItsReasonChanged(t *testing.T) {
 
 // TestPageRetriesAPaneWhoseDrawThrew: a draw that threw has not drawn the
 // reading, so the push that ran it must not record that reading as drawn — the
-// next push has to draw the pane again (gt-quuq5).
+// next push has to draw the pane again.
 func TestPageRetriesAPaneWhoseDrawThrew(t *testing.T) {
 	t.Parallel()
 
@@ -304,7 +304,7 @@ func TestPageLeavesAClosedSectionsBodyUntilItIsOpened(t *testing.T) {
 
 // A note's age keeps moving on the 15 s tick: the clock is not part of the
 // reading a push compares, so a closed section's summary line would otherwise
-// hold the age it was drawn at (gt-quuq5).
+// hold the age it was drawn at.
 func TestPageTickKeepsAClosedSectionsAgeMoving(t *testing.T) {
 	t.Parallel()
 

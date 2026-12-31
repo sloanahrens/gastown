@@ -11,8 +11,8 @@ import (
 // The Polecats and Beads panels are drawn by workSeats and workQueue, so a test
 // feeds the page the reading the server would send and reads back what the
 // panels drew: the seat rows, the queue summary, the blocked line and the folded
-// list. Work replaced the Polecats and Work queue panels (gt-vcr3z), which drew
-// the same beads twice, and Polecats and Beads replaced Work (gt-sfpm6).
+// list. Work replaced the Polecats and Work queue panels, which drew
+// the same beads twice, and Polecats and Beads replaced Work.
 
 // workState is one page state for the panel: the seats and the queue reading,
 // with both read statuses fresh.
@@ -127,7 +127,7 @@ func workQueueReading(ready, landing, blocked int) map[string]any {
 // holding a bead, one idle — and reads the rows back: the polecat, the agent
 // the session runs, the bead with its title, the state and the bead's age,
 // in that order, with the seats holding nothing folded under the ones that
-// hold something (gt-vcr3z).
+// hold something.
 func TestTheWorkPanelDrawsARowPerSeat(t *testing.T) {
 	t.Parallel()
 
@@ -165,7 +165,7 @@ func TestTheWorkPanelDrawsARowPerSeat(t *testing.T) {
 	}
 	// The idle seat is drawn in the same row shape, folded under the seats that
 	// hold something rather than left out. It holds no bead, so it names no
-	// agent and names its rig in the Bead column instead (gt-hnztc).
+	// agent and names its rig in the Bead column instead.
 	idle := rows[2]
 	if len(idle) != 6 || idle[0] != "furiosa" || idle[1] != "" || idle[2] != "gastown" || idle[3] != "idle" || idle[4] != "" || idle[5] != "" {
 		t.Errorf("the idle seat's row reads %v", idle)
@@ -254,8 +254,7 @@ func statesOf(rows []workSeatRow, hidden bool) []string {
 // panel over a seat in every state and reads the table back: the seats the
 // town is using draw first, ordered working, spawning, queued, gating, quiet;
 // the states that want an operator sit together in one collapsed "needs a
-// look (N)" fold below them, holding their commands until it is opened
-// (gt-n7yb8).
+// look (N)" fold below them, holding their commands until it is opened.
 func TestTheWorkPanelLeadsWithTheLiveSeatsAndFoldsTheOnesThatNeedALook(t *testing.T) {
 	t.Parallel()
 
@@ -310,7 +309,7 @@ func TestTheWorkPanelLeadsWithTheLiveSeatsAndFoldsTheOnesThatNeedALook(t *testin
 // seats that want an operator and redraws the panel with a changed reading,
 // then closes it and redraws again. The fold follows the operator, not the
 // poll: its open state lives outside the rows each render rebuilds, so a redraw
-// must read it back rather than draw the fold closed again (gt-n7yb8).
+// must read it back rather than draw the fold closed again.
 func TestTheWorkPanelKeepsTheNeedsALookFoldAcrossPolls(t *testing.T) {
 	t.Parallel()
 
@@ -403,7 +402,7 @@ func TestTheWorkPanelKeepsTheNeedsALookFoldAcrossPolls(t *testing.T) {
 // row or a track that gains a column without the other breaks the one template
 // the header and the cells share. A row nested anywhere else would resolve its
 // subgrid against a parent with no tracks, which the declaration strings alone
-// would not catch (gt-n7yb8).
+// would not catch.
 func TestTheWorkHeaderAndItsRowsShareOneColumnTemplate(t *testing.T) {
 	t.Parallel()
 
@@ -516,8 +515,7 @@ func TestTheWorkHeaderAndItsRowsShareOneColumnTemplate(t *testing.T) {
 // holding nothing — beside two seats that do hold a bead, one of them in a
 // parked rig. A seat holding nothing draws an empty Agent cell and names its
 // rig where the bead would go, so the row says where the seat is rather than
-// which model its last job ran; a seat holding a bead reads as it always did
-// (gt-hnztc).
+// which model its last job ran; a seat holding a bead reads as it always did.
 func TestTheWorkPanelGivesASeatHoldingNoBeadItsRig(t *testing.T) {
 	t.Parallel()
 
@@ -578,7 +576,7 @@ func TestTheWorkPanelGivesASeatHoldingNoBeadItsRig(t *testing.T) {
 // dispatched with, a seat holding nothing whose state carries a reason keeps
 // that reason in the Bead column, and a parked rig's seat holding nothing
 // names its rig with the inventory's reason beside it on hover. The reason a
-// seat was read into is named wherever the row draws without a rig (gt-70txs).
+// seat was read into is named wherever the row draws without a rig.
 func TestTheWorkPanelNamesAModelOnlyForABeadASeatHolds(t *testing.T) {
 	t.Parallel()
 
@@ -643,7 +641,7 @@ func workText(t *testing.T, dom *pageDOM) string {
 
 // TestStepWispRetireTheBlockedLineCountsEveryBlockedBead drives the panel over
 // a queue of 57 ready, 1 landing and 3 blocked, and reads the summary and the
-// blocked line back (gt-bpnyfb): the line counts every blocked bead and names
+// blocked line back: the line counts every blocked bead and names
 // no leaked step wisp.
 func TestStepWispRetireTheBlockedLineCountsEveryBlockedBead(t *testing.T) {
 	t.Parallel()
@@ -674,7 +672,7 @@ func TestStepWispRetireTheBlockedLineCountsEveryBlockedBead(t *testing.T) {
 
 // TestTheBlockedLineNamesTheDeferredBeads drives the blocked line over a queue
 // whose blocked list parks beads on a decision: it counts every blocked bead,
-// names the deferred part on hover, and draws the old line for none (gt-2bhv03).
+// names the deferred part on hover, and draws the old line for none.
 func TestTheBlockedLineNamesTheDeferredBeads(t *testing.T) {
 	t.Parallel()
 
@@ -710,7 +708,7 @@ func TestTheBlockedLineNamesTheDeferredBeads(t *testing.T) {
 }
 
 // TestTheWorkPanelFoldsTheWholeQueueList reads the queue list back as one
-// disclosure inside the panel, open on a fresh page load (gt-u9o36).
+// disclosure inside the panel, open on a fresh page load.
 func TestTheWorkPanelFoldsTheWholeQueueList(t *testing.T) {
 	t.Parallel()
 
@@ -739,7 +737,7 @@ func TestTheWorkPanelFoldsTheWholeQueueList(t *testing.T) {
 // of 57 ready, 1 landing and 5 blocked beads, and reads back what the ready
 // tile and the queue list say they count: the tile's hover names the kinds the
 // ready count leaves out, and the list is titled the queue list with a hover
-// that says which beads it does not hold (gt-3y3h8w).
+// that says which beads it does not hold.
 func TestTheReadyTileAndQueueListNameWhatTheyCount(t *testing.T) {
 	t.Parallel()
 
@@ -768,7 +766,7 @@ func TestTheReadyTileAndQueueListNameWhatTheyCount(t *testing.T) {
 // TestTheWorkSummaryHasNoLandingTile draws the queue with 8 beads waiting to
 // land and reads the summary row back: the ready tile stays, and no landing tile
 // counts the waiting beads, since the Beads fold header and the tab already name
-// that count. The fold header still reads "8 landing" (gt-0whtj6).
+// that count. The fold header still reads "8 landing".
 func TestTheWorkSummaryHasNoLandingTile(t *testing.T) {
 	t.Parallel()
 
@@ -817,7 +815,7 @@ func summaryTiles(t *testing.T, dom *pageDOM) map[string]string {
 // TestTheBeadsNoteShowsTheDispatcherTickAge reads the Beads note back over a
 // queue read 44 seconds old: a queue reading that carries the dispatcher's
 // ledger stamp adds the tick's age after the queue read's, and one without a
-// ledger adds nothing (gt-xzjepo).
+// ledger adds nothing.
 func TestTheBeadsNoteShowsTheDispatcherTickAge(t *testing.T) {
 	t.Parallel()
 
@@ -862,7 +860,7 @@ func queueListOpen(t *testing.T, dom *pageDOM) string {
 // TestTheWorkPanelKeepsTheQueueListClosedOnceAnOperatorClosesIt closes the
 // list the way a click does and polls again: a poll that changed nothing
 // leaves the element alone, and one that redraws the panel brings the list back
-// closed, as the operator left it (gt-u9o36).
+// closed, as the operator left it.
 func TestTheWorkPanelKeepsTheQueueListClosedOnceAnOperatorClosesIt(t *testing.T) {
 	t.Parallel()
 
@@ -914,7 +912,7 @@ func TestTheWorkPanelKeepsTheQueueListClosedOnceAnOperatorClosesIt(t *testing.T)
 
 // TestTheWorkPanelSaysOneLineBeforeTheTownHasBeenRead drives the two panels with
 // nothing read yet: each is its header and one short line, not a line per reader
-// that has not come back (gt-vcr3z).
+// that has not come back.
 func TestTheWorkPanelSaysOneLineBeforeTheTownHasBeenRead(t *testing.T) {
 	t.Parallel()
 
@@ -939,7 +937,7 @@ func TestTheWorkPanelSaysOneLineBeforeTheTownHasBeenRead(t *testing.T) {
 }
 
 // TestTheWorkRowsCannotOverflowTheirPanel pins the rule that keeps a seat's
-// row inside its panel at every viewport from 1100 to 1920 px (gt-vcr3z). The
+// row inside its panel at every viewport from 1100 to 1920 px. The
 // unit tier has no browser, so the pin is the style itself: every column is a track that may shrink to nothing rather than
 // a width a long bead title can push out, and a cell that runs out of room
 // clips with an ellipsis instead of widening its neighbour.
@@ -949,7 +947,7 @@ func TestTheWorkRowsCannotOverflowTheirPanel(t *testing.T) {
 	row := cssRule(t, ".workrow")
 	// The columns live on the table, not on a row: every row takes them from
 	// that one template, so the header and the cells under it cannot start
-	// their columns at different places (gt-n7yb8).
+	// their columns at different places.
 	if !strings.Contains(row, "grid-template-columns:subgrid") {
 		t.Errorf("a seat's row lays out its own columns instead of the table's: %s", row)
 	}
@@ -1013,8 +1011,7 @@ func TestTheWorkRowsCannotOverflowTheirPanel(t *testing.T) {
 // and reads the Agent cell back against the polecat in its row. A claude- or
 // deepseek- prefix goes from the cell when the rest is one of the model words;
 // the two sandbox seats show their short names; any other name shows as it is,
-// the retired seat names included; the tooltip keeps the whole name every time
-// (gt-dp6u3, gt-2mnrl, gt-a12ozf).
+// the retired seat names included; the tooltip keeps the whole name every time.
 func TestTheWorkPanelShortensTheAgentButKeepsItsFullNameOnHover(t *testing.T) {
 	t.Parallel()
 
@@ -1067,7 +1064,7 @@ func TestTheWorkPanelShortensTheAgentButKeepsItsFullNameOnHover(t *testing.T) {
 
 // TestTheWorkQueueScrollsOnlyItsBeadRows pins the queue list's scroll region:
 // the caption and filter chips stay in view, and only the bead rows scroll
-// inside their own bounded region (gt-dp6u3).
+// inside their own bounded region.
 func TestTheWorkQueueScrollsOnlyItsBeadRows(t *testing.T) {
 	t.Parallel()
 
@@ -1191,7 +1188,7 @@ func workQueueHelp(t *testing.T, dom *pageDOM) queueHelp {
 // TestWorkQueueHelpIsADisclosureClosedByDefault drives the queue list: the
 // help paragraph sits inside one closed disclosure beside the tabs, the browser
 // draws nothing of it until the operator opens it, and the caption then reads
-// word for word (gt-mxn86).
+// word for word.
 func TestWorkQueueHelpIsADisclosureClosedByDefault(t *testing.T) {
 	t.Parallel()
 
@@ -1259,7 +1256,7 @@ func TestWorkQueueHelpIsADisclosureClosedByDefault(t *testing.T) {
 // TestWorkQueueHelpStaysOpenAcrossRedraw opens the queue help and then redraws
 // the panel the way the next poll does: the redraw rebuilds the queue list, and
 // the help must come back open rather than snap shut under the operator's
-// click (gt-mxn86).
+// click.
 func TestWorkQueueHelpStaysOpenAcrossRedraw(t *testing.T) {
 	t.Parallel()
 
@@ -1306,8 +1303,7 @@ func TestWorkQueueHelpStaysOpenAcrossRedraw(t *testing.T) {
 // ordinary panel of the dashboard's grid, under Cost, with no .pair wrapper or
 // rule left; Cost sits under System updates and Beads ends the left column, and
 // Landings is still the page's last block. The Polecats half moved into the
-// Landings block (TestPolecatsIsInLandingsBetweenItsFiguresAndRows)
-// (gt-sfpm6, gt-vcr3z, gt-lpo20, gt-z8ko31, gt-jhhg6y).
+// Landings block (TestPolecatsIsInLandingsBetweenItsFiguresAndRows).
 func TestBeadsIsAGridPanelAndLandingsStaysLast(t *testing.T) {
 	t.Parallel()
 
@@ -1331,7 +1327,7 @@ func TestBeadsIsAGridPanelAndLandingsStaysLast(t *testing.T) {
 		last        bool
 	}{
 		{"cost", "systemupdates", cols[1], false},
-		// Beads sits directly under Cost and ends the left column (gt-jhhg6y).
+		// Beads sits directly under Cost and ends the left column.
 		{"beads", "cost", cols[1], true},
 	} {
 		at := strings.Index(tc.column, `data-fold="`+tc.key+`"`)
@@ -1413,7 +1409,7 @@ func workCells(t *testing.T, dom *pageDOM, cls string) []drawn {
 
 // TestTheWorkPanelColumnIsModel: a seat holding a bead draws the model its agent
 // names, and a seat with a session that recorded no agent draws "–" with the
-// tooltip saying so (gt-gl6o0v). The Model heading is asserted by
+// tooltip saying so. The Model heading is asserted by
 // TestTheWorkPanelDrawsARowPerSeat.
 func TestTheWorkPanelColumnIsModel(t *testing.T) {
 	t.Parallel()
@@ -1490,8 +1486,7 @@ func TestTheWorkPanelMovesItsAgesBetweenPolls(t *testing.T) {
 // the Landings pane over the same bead: the seat has held it a quarter of an
 // hour, but it was submitted three minutes ago, and both panels must say three
 // minutes. The same submit dates both — the bead's last write — so the seat's
-// age keeps the hook time in its tooltip rather than standing in the cell
-// (gt-iv7jf).
+// age keeps the hook time in its tooltip rather than standing in the cell.
 func TestTheQueuedRowAgesTheWaitTheLandingsPanelShows(t *testing.T) {
 	t.Parallel()
 
@@ -1535,7 +1530,7 @@ func TestTheQueuedRowAgesTheWaitTheLandingsPanelShows(t *testing.T) {
 // TestTheWorkPanelWarnsASpawningRowPastFiveMinutes drives a seat slung six
 // minutes ago and one slung two minutes ago: a spawning row past five minutes
 // is not starting, so its age wears the warning colour and says so in words,
-// while a younger one reads plain (gt-iv7jf).
+// while a younger one reads plain.
 func TestTheWorkPanelWarnsASpawningRowPastFiveMinutes(t *testing.T) {
 	t.Parallel()
 
@@ -1761,7 +1756,7 @@ func beadTips(t *testing.T, dom *pageDOM) []string {
 // TestTheWorkPanelShowsTheBeadsDescriptionOnHover drives the panel over a seat
 // whose bead has a description and one whose bead has none: the first's bead
 // cell hovers as its id, title and description, the second's as its id and
-// title alone, and the row's text and column count do not change (gt-kk6gb).
+// title alone, and the row's text and column count do not change.
 func TestTheWorkPanelShowsTheBeadsDescriptionOnHover(t *testing.T) {
 	t.Parallel()
 
@@ -1794,7 +1789,7 @@ func TestTheWorkPanelShowsTheBeadsDescriptionOnHover(t *testing.T) {
 
 // TestTheWorkPanelRedrawsWhenABeadsDescriptionChanges: the panel is left alone
 // while its key is unchanged, so an edited description must change the key or
-// the hover would keep the old text until something else moved (gt-kk6gb).
+// the hover would keep the old text until something else moved.
 func TestTheWorkPanelRedrawsWhenABeadsDescriptionChanges(t *testing.T) {
 	t.Parallel()
 
@@ -1813,7 +1808,7 @@ func TestTheWorkPanelRedrawsWhenABeadsDescriptionChanges(t *testing.T) {
 
 // TestTheWorkPanelRedrawsWhenACommaMovesBetweenTitleAndDescription: the panel's
 // key must tell apart two seats whose fields join to the same text, or a
-// description edit that only moves a comma would keep the old hover (gt-noda1).
+// description edit that only moves a comma would keep the old hover.
 func TestTheWorkPanelRedrawsWhenACommaMovesBetweenTitleAndDescription(t *testing.T) {
 	t.Parallel()
 
@@ -1834,8 +1829,7 @@ func TestTheWorkPanelRedrawsWhenACommaMovesBetweenTitleAndDescription(t *testing
 // TestTheWorkPanelRedrawsWhenASeatsRigIsParked: a park moves a seat holding
 // work into the parked fold while the disposition's reason stands — nothing
 // else in the reading changes — so the panel's key carries rig_parked on its
-// own, or the row stays in the fold it was drawn in until something else moves
-// (gt-u53jg).
+// own, or the row stays in the fold it was drawn in until something else moves.
 func TestTheWorkPanelRedrawsWhenASeatsRigIsParked(t *testing.T) {
 	t.Parallel()
 

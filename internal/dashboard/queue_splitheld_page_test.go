@@ -13,8 +13,8 @@ import (
 // The Beads panel's "ready to dispatch" set is what the operator reads as work
 // a seat can take. A bead another route holds — the split route's, waiting for
 // a person to cut it smaller, or one a hold label keeps off the dispatcher —
-// must not be in it, and the split-held ones get a chip that counts them
-// (gt-bgumb7). The page's two readings of those holds are copies of the Go
+// must not be in it, and the split-held ones get a chip that counts them.
+// The page's two readings of those holds are copies of the Go
 // rules — the split route's skip prefix and the dispatcher's hold labels — so
 // the tests here build their readings from the Go constants and check the page
 // agrees with them (TestQueueSplitHeldReadsTheDispatchersReasonLine,
@@ -53,7 +53,7 @@ func rowTag(row queueRowDrawn, text string) bool {
 }
 
 // TestQueueSplitHeldReadsTheDispatchersReasonLine ties the page's split-held
-// reading to the dispatcher's own skip vocabulary (gt-bgumb7): each row carries
+// reading to the dispatcher's own skip vocabulary: each row carries
 // a line built here from the specdispatch constant that starts it, and only the
 // split route's line puts the bead in the split piece. A prefix reworded on
 // either side fails here rather than counting split-held beads as ready work.
@@ -93,7 +93,7 @@ func TestQueueSplitHeldReadsTheDispatchersReasonLine(t *testing.T) {
 // the split route holds beside a bead waiting for a seat and one the dispatcher
 // would slot: the ready-to-dispatch count and its row list leave the split-held
 // bead out, the split chip counts it, and the header names it as the piece it
-// is in (gt-bgumb7).
+// is in.
 func TestQueueSplitHeldBeadIsNotReadyToDispatch(t *testing.T) {
 	t.Parallel()
 
@@ -144,7 +144,7 @@ func TestQueueSplitHeldBeadIsNotReadyToDispatch(t *testing.T) {
 }
 
 // TestQueueSplitHeldNeedsTheTicksReason draws the two readings that must not
-// count as split-held (gt-bgumb7): a bead wearing the split label with no tick
+// count as split-held: a bead wearing the split label with no tick
 // reporting it, because the page does not re-derive the route's threshold from
 // the label, and a bead the dispatcher's tick passed over for another route,
 // whose reason is not the split route's line. Both stay ready work (the first)
@@ -183,8 +183,8 @@ func TestQueueSplitHeldNeedsTheTicksReason(t *testing.T) {
 }
 
 // TestQueueHeldLabelsTrackTheDispatchersRules ties HELD_LABELS, the page's copy
-// of the labels that hold a ready bead for a person, to the rules that hold one
-// (gt-bgumb7). The Go side names the labels through
+// of the labels that hold a ready bead for a person, to the rules that hold one.
+// The Go side names the labels through
 // dispatch.HumanHoldLabels and the operator, crew-only and held spellings; the
 // page names the same ones in its script. Neither list may name a label the
 // other does not: a label the page lacks counts a held bead as ready work, and
@@ -216,7 +216,7 @@ func TestQueueHeldLabelsTrackTheDispatchersRules(t *testing.T) {
 // TestQueueHoldLabelledBeadIsNotReadyToDispatch drives every label the page
 // declares as one that holds a bead for a person (HELD_LABELS): each keeps its
 // bead out of the ready-to-dispatch count, counts it under the held chip, and
-// draws a row whose tag names that label (gt-bgumb7).
+// draws a row whose tag names that label.
 func TestQueueHoldLabelledBeadIsNotReadyToDispatch(t *testing.T) {
 	t.Parallel()
 
@@ -265,7 +265,7 @@ func TestQueueHoldLabelledBeadIsNotReadyToDispatch(t *testing.T) {
 
 // TestQueueHeldLabelIgnoresCaseAndSpace draws a bead whose hold label was typed
 // by hand: the page matches it as the dispatcher's own rule does, so case and
-// surrounding space are not part of the label (gt-bgumb7).
+// surrounding space are not part of the label.
 func TestQueueHeldLabelIgnoresCaseAndSpace(t *testing.T) {
 	t.Parallel()
 
@@ -282,8 +282,7 @@ func TestQueueHeldLabelIgnoresCaseAndSpace(t *testing.T) {
 
 // TestQueueEmptyDispatchableViewNamesSplitHeld draws a ready list whose only
 // bead the split route holds: the dispatchable view is empty, and the message
-// names the split hold rather than reporting that no filter matched
-// (gt-bgumb7).
+// names the split hold rather than reporting that no filter matched.
 func TestQueueEmptyDispatchableViewNamesSplitHeld(t *testing.T) {
 	t.Parallel()
 
@@ -298,7 +297,7 @@ func TestQueueEmptyDispatchableViewNamesSplitHeld(t *testing.T) {
 // TestQueueSplitPieceSumsToTheReadyTotal draws a ready list holding two beads
 // the split route holds and one the dispatcher would slot, and reads the header
 // back: the piece tiles sum to the ready total, so the split piece is a piece
-// of the partition and not a count beside it (gt-xwul0, gt-bgumb7).
+// of the partition and not a count beside it.
 func TestQueueSplitPieceSumsToTheReadyTotal(t *testing.T) {
 	t.Parallel()
 
@@ -341,7 +340,7 @@ func TestQueueSplitPieceSumsToTheReadyTotal(t *testing.T) {
 }
 
 // TestQueuePiecesNameTheRowsNotCounted draws a ready list whose total is larger
-// than the rows the feed sent: 55 rows against 64 ready beads (gt-h3yjd1). The
+// than the rows the feed sent: 55 rows against 64 ready beads. The
 // Beads header draws a "not counted" tile for the 9 past the row limit, before
 // the ready tile, so the piece tiles and it add up to the total, and the Beads
 // fold's summary line, open or closed, writes its dispatchable figure with a

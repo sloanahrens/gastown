@@ -9,7 +9,7 @@ import (
 // The queue's skipped rows are drawn by index.html's own script, so the tests
 // below run that script over the reading the server would send
 // (page_harness_test.go) rather than matching its source: a render function
-// that mentions SkipReason draws nothing (gt-tq4ee, gt-e2cif).
+// that mentions SkipReason draws nothing.
 
 // queuePageJS reads the drawn queue back: the list the panel drew, its chips,
 // the rows inside it, the note above them and the placeholder an empty list
@@ -263,7 +263,7 @@ func localClock(t *testing.T, dom *pageDOM, iso string) string {
 
 // One "ready to dispatch" chip counts the beads the dispatcher would slot and
 // the beads its last tick passed over together, and its filter lists both; the
-// old "dispatchable" and "skipped by dispatcher" chips are gone (gt-qt0ym).
+// old "dispatchable" and "skipped by dispatcher" chips are gone.
 func TestQueueSkipPageOneReadyToDispatchChip(t *testing.T) {
 	t.Parallel()
 
@@ -289,7 +289,7 @@ func TestQueueSkipPageOneReadyToDispatchChip(t *testing.T) {
 
 // skipClass maps a tick's skip reason to the words an operator reads: a reason
 // beginning "no seat" is a bead waiting for a seat, every other reason, an
-// empty one included, is a skip that stays visible as a warning (gt-qt0ym).
+// empty one included, is a skip that stays visible as a warning.
 func TestSkipClass(t *testing.T) {
 	t.Parallel()
 
@@ -302,7 +302,7 @@ func TestSkipClass(t *testing.T) {
 		{"hold", "hold: ~/gt/seat-refill.hold is present", "skipped"},
 		{"overlap hold", "overlap hold: gt-okckk is in progress", "skipped"},
 		{"empty", "", "skipped"},
-		// The live reasons carry the bead id first (gt-fvtw7).
+		// The live reasons carry the bead id first.
 		{"live no seat", "gt-vesnm: no seat: over the town total: 14/12 live polecats across every seat", "waiting for a seat"},
 		{"id-prefixed dotted id", "gt-tpg0p.70: no seat: over the town total", "waiting for a seat"},
 		// A wisp's or a molecule's id carries more than one hyphen segment.
@@ -336,7 +336,7 @@ func TestSkipClass(t *testing.T) {
 // A bead skipped for want of a seat wears the dim tag "waiting for a seat #N of
 // M", N being its place in the dispatch order (priority, then oldest, then id)
 // over every waiting bead; any other skip keeps the warning tag with its
-// reason, and the card body still carries the full reason line (gt-qt0ym).
+// reason, and the card body still carries the full reason line.
 func TestQueueSkipPageTagsByCause(t *testing.T) {
 	t.Parallel()
 
@@ -384,7 +384,7 @@ func TestQueueSkipPageTagsByCause(t *testing.T) {
 // The row of a bead the dispatcher passed over says why and since when: the
 // class it filed it under, the time in the viewer's own clock, how many ticks
 // the verdict has stood, and the tick's own reason — all of it as text, since a
-// reason is another agent's line (gt-e2cif).
+// reason is another agent's line.
 func TestQueueSkipPageRowReason(t *testing.T) {
 	t.Parallel()
 
@@ -417,7 +417,7 @@ func TestQueueSkipPageRowReason(t *testing.T) {
 }
 
 // A reason is text another agent wrote, so the page writes it as text: markup
-// in a reason reads as the characters it is, never as an element (gt-e2cif).
+// in a reason reads as the characters it is, never as an element.
 func TestQueueSkipPageReasonIsTextNotMarkup(t *testing.T) {
 	t.Parallel()
 
@@ -447,8 +447,7 @@ func TestQueueSkipPageReasonIsTextNotMarkup(t *testing.T) {
 
 // A ledger the page cannot present as current says so once, above the rows, and
 // that many minutes old: a verdict the dispatcher has not re-taken is not a
-// current skip, so neither the chip nor the row's tag nor its line draws one
-// (gt-e2cif).
+// current skip, so neither the chip nor the row's tag nor its line draws one.
 func TestQueueSkipPageStaleVerdicts(t *testing.T) {
 	t.Parallel()
 
@@ -499,8 +498,7 @@ func TestQueueSkipPageStaleVerdicts(t *testing.T) {
 
 // A ledger with no time to age says it could not be read, rather than ageing a
 // time it does not have: the server omits the time of a ledger it could not
-// read, and one it sent with a zero time is the JSON zero value, not an age
-// (gt-e2cif).
+// read, and one it sent with a zero time is the JSON zero value, not an age.
 func TestQueueSkipPageUnreadableLedger(t *testing.T) {
 	t.Parallel()
 
@@ -536,7 +534,7 @@ func TestQueueSkipPageUnreadableLedger(t *testing.T) {
 }
 
 // A bead with a missing or non-numeric priority takes the last place in the
-// seat order rather than breaking the sort with NaN (gt-qt0ym).
+// seat order rather than breaking the sort with NaN.
 func TestQueueSkipPageSeatPlaceMissingPriority(t *testing.T) {
 	t.Parallel()
 

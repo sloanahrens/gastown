@@ -11,7 +11,7 @@ import (
 
 // These tests drive renderTrend over the page's own fake DOM with a velocity
 // feed that carries one series per seat class, and press the class buttons the
-// way a reader's click does (gt-vd91ny.8). Each class series is the feed's own
+// way a reader's click does. Each class series is the feed's own
 // shape: the hours carry the points, the landings with time and the rejected
 // points, and the differences are set where a test reads them.
 

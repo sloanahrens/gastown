@@ -7,7 +7,7 @@ import (
 
 // The strip's alarm is the reader's verdict, so every branch that can raise
 // one is driven here: what each reading earns, and the boundary its threshold
-// turns at (gt-ywlei).
+// turns at.
 func TestStripAlarmsTurnWithTheReadingsTheStripHolds(t *testing.T) {
 	t.Parallel()
 
@@ -155,7 +155,7 @@ func TestStripAlarmsTurnWithTheReadingsTheStripHolds(t *testing.T) {
 // Every state this package can put on a polecat has a row in the alarm table,
 // and only the three that mean somebody should look are colored: the reader
 // learns a state the moment the town does, and a state missing from the table
-// would be a polecat the strip cannot see (gt-ywlei).
+// would be a polecat the strip cannot see.
 func TestTheAlarmTableCoversEveryStateTheReaderSends(t *testing.T) {
 	t.Parallel()
 

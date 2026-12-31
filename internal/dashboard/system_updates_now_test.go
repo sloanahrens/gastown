@@ -354,7 +354,7 @@ func TestSystemUpdatesNowRunStartsThePoller(t *testing.T) {
 // wakeUntilRead wakes and yields until read lands, or until bound passes,
 // reporting whether the read landed. A wait bounded by a yield count fails when
 // the poller's goroutine is not scheduled within that many yields, which a
-// loaded host can starve (gt-iwj6jg); a passing run is woken out of the loop by
+// loaded host can starve; a passing run is woken out of the loop by
 // the read, so the bound is only a watchdog for a poller that never ran.
 func wakeUntilRead(wake func(), read <-chan struct{}, bound time.Duration) bool {
 	//testpolicy:allow no-sleep — failure-only watchdog: the read lands the helper out of the loop long before this bound on a passing run

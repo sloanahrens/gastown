@@ -9,12 +9,12 @@ import (
 	"time"
 )
 
-// The pane leads with a banner while a gt update roll runs (gt-o8m8ho): its
+// The pane leads with a banner while a gt update roll runs: its
 // step, elapsed and the builds it moves between; an ended roll stays ten minutes.
-// A tier sweep running now draws a block too (gt-iw2p6u): a header naming the
+// A tier sweep running now draws a block too: a header naming the
 // rig, the commit and the cycle's age, then one line per tier of the cycle, with
 // no ended banner left behind. An ended roll's pill names the outcome its row
-// records, and its time is that roll's own (gt-avxdbf).
+// records, and its time is that roll's own.
 
 func bannerRoll() map[string]any {
 	return map[string]any{"run_id": "run-7", "step": "install", "elapsed_sec": 480, "from": "1111aaaa2222", "to": "3333bbbb4444"}
@@ -148,7 +148,7 @@ func TestSystemUpdatesBannerSweepUnknown(t *testing.T) {
 // A running tier sweep with no roll draws the pane's first line as its header:
 // sweeping, the rig it sweeps, the commit under sweep (a dash when the feed names
 // none) and the cycle's age. The tier appears in its own line, never in the
-// header (gt-iw2p6u).
+// header.
 func TestSystemUpdatesBannerShowsTheRunningSweep(t *testing.T) {
 	t.Parallel()
 
@@ -234,7 +234,7 @@ func drawEndedRoll(t *testing.T, dom *pageDOM, rows ...any) {
 
 // An ended roll's pill names the outcome the row for the commit it rolled to
 // records, in the class that outcome's stage chip wears, never the step the
-// browser last saw (gt-avxdbf).
+// browser last saw.
 func TestSystemUpdatesBannerEndedRollNamesItsOutcome(t *testing.T) {
 	t.Parallel()
 
@@ -275,7 +275,7 @@ func TestSystemUpdatesBannerEndedRollNamesItsOutcome(t *testing.T) {
 }
 
 // An ended roll's time is its own row's started_at to ended_at — 164 seconds
-// for the 2026-11-23 roll — not the last push's 480 (gt-avxdbf).
+// for the 2026-11-23 roll — not the last push's 480.
 func TestSystemUpdatesBannerEndedRollUsesTheRollsOwnTimes(t *testing.T) {
 	t.Parallel()
 
@@ -287,7 +287,7 @@ func TestSystemUpdatesBannerEndedRollUsesTheRollsOwnTimes(t *testing.T) {
 }
 
 // A matched row whose own end is not a real time keeps its outcome and the last
-// push's elapsed time, never a NaN (gt-avxdbf).
+// push's elapsed time, never a NaN.
 func TestSystemUpdatesBannerEndedRollWithoutItsOwnEndKeepsTheLastPushTime(t *testing.T) {
 	t.Parallel()
 
@@ -304,7 +304,7 @@ func TestSystemUpdatesBannerEndedRollWithoutItsOwnEndKeepsTheLastPushTime(t *tes
 
 // An ended roll no row carries yet reads "ended" in the pill, never a step
 // name: no rows at all, a row for another commit, and a stub sha too short to
-// be a commit (gt-avxdbf).
+// be a commit.
 func TestSystemUpdatesBannerEndedRollWithNoRowReadsEnded(t *testing.T) {
 	t.Parallel()
 
@@ -346,7 +346,7 @@ func TestSystemUpdatesBannerDrawsNothingWhenNowIsIdle(t *testing.T) {
 	}
 }
 
-// The pane draws one line under the sweep block (gt-logvfe): the newest green
+// The pane draws one line under the sweep block: the newest green
 // gastown sweep with its age and the commits main is ahead of it, 'no green
 // sweep yet' without one, 'ahead unknown' at -1, and nothing while the sweep
 // section cannot be read.
@@ -399,7 +399,7 @@ func TestSystemUpdatesLastGreenDrawsTheSweepAndAhead(t *testing.T) {
 			dom := newPageDOM(t)
 			// Stamped here, just before the render: a stamp made with the table
 			// is a minute old or more by the time a loaded run gives this
-			// subtest its turn (gt-6vvmxi).
+			// subtest its turn.
 			var green map[string]any
 			if tc.swept {
 				green = lastGreenAgo()
@@ -478,7 +478,7 @@ func sweepLine(t *testing.T, dom *pageDOM, line int) string {
 	return strings.Join(cells, " | ")
 }
 
-// The sweep block (gt-iw2p6u) is a header naming the rig, the commit under
+// The sweep block is a header naming the rig, the commit under
 // sweep and the cycle's age with no tier beside it, then one line per tier of
 // the cycle in order: the finished tier its verdict, counts and duration, the
 // tier running now its own elapsed — the cycle's age less the walls the

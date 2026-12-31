@@ -11,7 +11,7 @@ import (
 // A seats read that fails is not a town with no polecats. The hub keeps the
 // last good list, flags the failure, and — because the snapshot it hands the
 // alert rules has not changed — neither re-announces a stalled polecat when the
-// reader recovers nor acts on a change that never happened (gt-q6h8e).
+// reader recovers nor acts on a change that never happened.
 func TestFailedSeatsReadKeepsThePreviousSeatsAndHoldsTheAlerts(t *testing.T) {
 	t.Parallel()
 
@@ -99,8 +99,7 @@ func TestFailedMainRead(t *testing.T) {
 }
 
 // A ready-to-land read that fails keeps the previous oldest waiting bead, so
-// the stuck-queue rule stays armed instead of re-alerting on the next jam
-// (gt-q6h8e).
+// the stuck-queue rule stays armed instead of re-alerting on the next jam.
 func TestFailedReadyReadKeepsTheStuckQueueAlertArmed(t *testing.T) {
 	t.Parallel()
 
@@ -145,7 +144,7 @@ func TestFailedReadyReadKeepsTheStuckQueueAlertArmed(t *testing.T) {
 
 // Machine, Spend, OM and Queue each keep the last good value when their read
 // fails, and the payload says so: the pane ages and greys that value instead of
-// showing it as current (gt-q6h8e).
+// showing it as current.
 func TestFailedMachineSpendOMQueueReadsKeepTheValueAndSaySo(t *testing.T) {
 	t.Parallel()
 

@@ -13,7 +13,7 @@ import (
 
 // A blocked step of a molecule a seat is running waits on the checklist that
 // seat is walking, so IsLiveStep leaves it off the blocked list; a step of a
-// molecule nobody runs is listed like any other blocked bead (gt-bpnyfb).
+// molecule nobody runs is listed like any other blocked bead.
 func TestStepWispRetireLiveStepsStayOffTheBlockedList(t *testing.T) {
 	t.Parallel()
 	live := map[string]bool{"gt-wisp-live": true, "gt-mol-live": true}
@@ -224,7 +224,7 @@ func TestPollQueueFillsState(t *testing.T) {
 
 // A ready row the dispatcher passed over carries the verdict beside its shape,
 // and a row with no verdict carries none of the fields, so the page can tell
-// "the ledger says nothing" from "the ledger says skipped" (gt-ckncx).
+// "the ledger says nothing" from "the ledger says skipped".
 func TestQueueSkipFieldsCarryTheVerdictToThePage(t *testing.T) {
 	t.Parallel()
 	since := time.Date(2026, 10, 29, 14, 0, 0, 0, time.UTC)

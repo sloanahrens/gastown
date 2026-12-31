@@ -12,7 +12,7 @@ import (
 
 // seatAgeCell reads the Age cell of the named seat's row: its own text and the
 // text of each child element by class, so a second line the row draws inside the
-// cell is read apart from the since-sling time (gt-qjl0ym).
+// cell is read apart from the since-sling time.
 func seatAgeCell(t *testing.T, dom *pageDOM, name string) (string, map[string]string) {
 	t.Helper()
 
@@ -76,7 +76,7 @@ func seatRowText(t *testing.T, dom *pageDOM, name string) string {
 
 // seatChild is one element the page drew inside the Age cell: its tag, its
 // class and its text, so a test can hold the cell to drawing its readings as
-// inline spans in the order it means them (gt-l2gv8u).
+// inline spans in the order it means them.
 type seatChild struct {
 	Tag   string `json:"tag"`
 	Class string `json:"class"`
@@ -119,7 +119,7 @@ func seatAgeChildren(t *testing.T, dom *pageDOM, name string) []seatChild {
 // TestSeatRowAgeCellIsOneLine: a seat charged gate time and refused twice draws
 // its readings inline in the Age cell — spans after the duration, in the order
 // split, round, rework — so the seat is one line instead of four; the rework
-// reading is warned from the second refusal on (gt-l2gv8u).
+// reading is warned from the second refusal on.
 func TestSeatRowAgeCellIsOneLine(t *testing.T) {
 	t.Parallel()
 
@@ -156,8 +156,7 @@ func TestSeatRowAgeCellIsOneLine(t *testing.T) {
 
 // TestSeatRowHoverKeepsTheFullTitle: capping the bead title near 40 characters
 // ellipses the cell but loses nothing — the title span carries the cap class
-// and the bead cell's hover still carries the full id, title and description
-// (gt-l2gv8u).
+// and the bead cell's hover still carries the full id, title and description.
 func TestSeatRowHoverKeepsTheFullTitle(t *testing.T) {
 	t.Parallel()
 
@@ -311,7 +310,7 @@ func TestSeatRowStartingAndRound(t *testing.T) {
 	}
 	// Each field the row shows is in polecatsKey on its own: a poll that moves
 	// only that field must redraw. The phase is no longer one of them — nothing
-	// in the row reads it (gt-urycmq).
+	// in the row reads it.
 	for _, c := range []struct {
 		name         string
 		before, then map[string]any
@@ -333,7 +332,7 @@ func TestSeatRowStartingAndRound(t *testing.T) {
 // TestSeatRowStartingDrawsNoBadge: a seat the feed still reads as starting,
 // holding a bead but charged no gate time, draws no second line and no element
 // of its row reads "starting" — the badge that made every sandbox seat read the
-// same is gone (gt-urycmq).
+// same is gone.
 func TestSeatRowStartingDrawsNoBadge(t *testing.T) {
 	t.Parallel()
 	dom := newPageDOM(t)
@@ -354,7 +353,7 @@ func TestSeatRowStartingDrawsNoBadge(t *testing.T) {
 
 // TestPolecatRowReworkPageDraws: a seat whose bead was refused for review draws
 // "rework ×N" in its Age cell, warned from the second refusal on; a 0 count,
-// sent or left off, draws nothing and leaves the row as an explicit zero's (gt-addb76).
+// sent or left off, draws nothing and leaves the row as an explicit zero's.
 func TestPolecatRowReworkPageDraws(t *testing.T) {
 	t.Parallel()
 

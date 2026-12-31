@@ -87,7 +87,7 @@ func TestVelocityAbsentPaneDrawsWhatItDrew(t *testing.T) {
 
 	// The drawn tree ends in the Polecats section header, and the golden was
 	// taken with that section open: open it by hand so the golden stays the
-	// same now that Polecats starts closed (gt-jh34cr).
+	// same now that Polecats starts closed.
 	p := newPageDOMOpening(t, "polecats")
 	p.call(t, "renderTrend", velocityPaneWithout())
 	v, err := p.vm.RunString(paneTreeJS)

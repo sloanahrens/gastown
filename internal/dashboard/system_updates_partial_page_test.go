@@ -7,7 +7,7 @@ import (
 // A partial roll — install and restart done, a later step not passed — is its
 // own amber state, never the failed red, and its title names the step it did
 // not pass, so six rolls that all swapped and restarted but failed verify do not
-// read like a roll that never installed (gt-c8yqh9). These tests drive the
+// read like a roll that never installed. These tests drive the
 // pane's own render function and read back the chip it drew.
 
 // rollChipAt is the roll chip's place in one row: the sha, the five stage chips

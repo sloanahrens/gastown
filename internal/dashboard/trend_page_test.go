@@ -15,7 +15,7 @@ import (
 // submitted with gt done used to appear only in the Queue pane's "waiting to
 // land" tab, so a deep queue — several submitted at once — was invisible in the
 // pane that watches landings, and someone watching it saw nothing between gt
-// done and the worker's first stage (gt-zc45r).
+// done and the worker's first stage.
 //
 // The rows come from the Queue reader's landing list, already in the state, so
 // the pane adds no second read of the stores; and a bead the worker has already
@@ -55,7 +55,7 @@ func TestLandingsPaneShowsQueuedLandingsAboveTheLiveRows(t *testing.T) {
 // A queued row says how long the bead has waited, aged from its last update:
 // the label write gt done makes is normally the bead's last write. The order the
 // worker will take the beads in is not known to the page, so a row says nothing
-// about position (gt-zc45r).
+// about position.
 func TestQueuedLandingRowAgesTheWaitFromTheBeadsLastUpdate(t *testing.T) {
 	t.Parallel()
 
@@ -81,8 +81,8 @@ func TestQueuedLandingRowAgesTheWaitFromTheBeadsLastUpdate(t *testing.T) {
 // sets the actor that way — and the By column shows the bare name, as it does
 // for a polecat; any other assignee is shown as it was written. The page draws
 // the rows here rather than being read as source, so the cell the By column
-// ends up holding is what decides (gt-zc45r, gt-t76l2). A queued row puts the
-// holder in the By column, not in the Landing cell (gt-duuq1).
+// ends up holding is what decides. A queued row puts the
+// holder in the By column, not in the Landing cell.
 func TestAQueuedRowNamesACrewAssigneeByBareName(t *testing.T) {
 	t.Parallel()
 
@@ -138,7 +138,7 @@ func TestAQueuedRowNamesACrewAssigneeByBareName(t *testing.T) {
 
 // The holder left the Bead cell when the queued row took the Polecat column: a
 // queued row whose bead has an assignee reads its id, its title and the queued
-// tag (in the State column) and no "by <name>" text (gt-duuq1, gt-ultode).
+// tag (in the State column) and no "by <name>" text.
 func TestAQueuedRowsBeadCellCarriesNoHolder(t *testing.T) {
 	t.Parallel()
 
@@ -178,8 +178,7 @@ func TestAQueuedRowsBeadCellCarriesNoHolder(t *testing.T) {
 
 // The Polecat column is today's By column, the one that says who built a
 // landing, heading and hover alike, so the name a rejected or failing row
-// carries reads as that landing's submitter rather than as a new kind of column
-// (gt-gclus, gt-ultode).
+// carries reads as that landing's submitter rather than as a new kind of column.
 func TestTheLandingsPolecatColumnStillSaysWhoBuiltIt(t *testing.T) {
 	t.Parallel()
 
@@ -228,7 +227,7 @@ func TestTheLandingsPolecatColumnStillSaysWhoBuiltIt(t *testing.T) {
 
 // The queued rows are capped at ten — dequeued beads are the point of the pane,
 // not a wall of them — and the rest are counted with a pointer to the tab that
-// holds them rather than dropped silently (gt-zc45r).
+// holds them rather than dropped silently.
 func TestQueuedLandingsAreCappedWithAPointerToTheQueuePane(t *testing.T) {
 	t.Parallel()
 
@@ -244,7 +243,7 @@ func TestQueuedLandingsAreCappedWithAPointerToTheQueuePane(t *testing.T) {
 	}
 }
 
-// The page names only panes that exist (gt-9ehldh): the Polecats panel holds
+// The page names only panes that exist: the Polecats panel holds
 // the seat rows, the Beads panel the queue tabs, and nothing names the old ones.
 func TestPageNamesOnlyPanesThatExist(t *testing.T) {
 	t.Parallel()
@@ -264,7 +263,7 @@ func TestPageNamesOnlyPanesThatExist(t *testing.T) {
 
 // A bead's own text stays text: the id, the priority and the title all go
 // through el(), which writes textContent, so a title holding markup shows as
-// that markup's text and never as markup (gt-zc45r).
+// that markup's text and never as markup.
 func TestQueuedLandingsDrawEveryCellAsText(t *testing.T) {
 	t.Parallel()
 
@@ -286,7 +285,7 @@ func TestQueuedLandingsDrawEveryCellAsText(t *testing.T) {
 // landings in the window the pane is the queue alone rather than the day's
 // figures drawn from a reading nobody has made yet. The Polecats section in the
 // same block shows once the seats have been read, and with none of the three the
-// section stays hidden as it was (gt-zc45r).
+// section stays hidden as it was.
 func TestLandingsSectionShowsForAQueueAlone(t *testing.T) {
 	t.Parallel()
 
@@ -309,8 +308,7 @@ func TestLandingsSectionShowsForAQueueAlone(t *testing.T) {
 // The Ship cell says what the number means per rig, and says something honest
 // when there is no number: a staging deploy that failed reads as its own
 // warning, a landing waiting on staging says so rather than waiting on a
-// restart that never comes, and a rig with no ship definition shows a dash
-// (gt-lqqjj).
+// restart that never comes, and a rig with no ship definition shows a dash.
 func TestLandingsShipCellNamesWhatShipsEachRig(t *testing.T) {
 	t.Parallel()
 
@@ -342,7 +340,7 @@ func TestLandingsShipCellNamesWhatShipsEachRig(t *testing.T) {
 // "26h00m"), a total that may understate the time carries a +, a positive
 // reading under a second is "<1s" rather than a zero, and a landing with no
 // reading — a crew landing, or one landed before the record kept it — is a
-// dash (gt-90wi1).
+// dash.
 func TestThePolecatTimeColumnFormatsItsReadings(t *testing.T) {
 	t.Parallel()
 
@@ -376,7 +374,7 @@ func TestThePolecatTimeColumnFormatsItsReadings(t *testing.T) {
 		{`93600`, false, false, "26h"},
 		{`1380`, true, false, "23m+"},
 		// A reading from the bead's dispatch may overstate the seat's time, so
-		// it is marked an upper bound rather than a floor (gt-v7ptp).
+		// it is marked an upper bound rather than a floor.
 		{`1380`, false, true, "≤23m"},
 		{`0.4`, false, true, "≤1s"},
 	} {
@@ -436,7 +434,7 @@ func drawnPolecatColumn(t *testing.T, dom *pageDOM) []polecatCell {
 // carries no reading draws a dash, as a crew landing does; an attempt whose
 // span never closed reads "open"; and an attempt that is itself a floor keeps
 // its + in the hover, as the total does. The golden is the column written by
-// hand from these fixtures, not from a run of the page (gt-90wi1).
+// hand from these fixtures, not from a run of the page.
 func TestTheLandingsPaneDrawsThePolecatTimeColumn(t *testing.T) {
 	t.Parallel()
 
@@ -463,7 +461,7 @@ func TestTheLandingsPaneDrawsThePolecatTimeColumn(t *testing.T) {
 			},
 			{
 				// gt-p85pw.92's shape: no span start, so the record carries the
-				// dispatch interval, marked an upper bound (gt-v7ptp).
+				// dispatch interval, marked an upper bound.
 				"at": now.Add(-2*time.Minute + 30*time.Second).Format(time.RFC3339), "bead": "gt-upper", "outcome": "landed",
 				"polecat_secs": 1380, "polecat_upper_bound": true,
 				"polecat_attempts": []map[string]any{
@@ -501,8 +499,7 @@ func TestTheLandingsPaneDrawsThePolecatTimeColumn(t *testing.T) {
 // the branch's agent ("crew/<agent>/...") instead of a dash, which would read
 // as missing data, and its tooltip says there is no polecat time. The By cell
 // names that agent too: the bead's assignee is only who keeps the bead
-// slingable while a crew member's branch lands, not who built it (gt-kmp7c,
-// gt-rxs7w, gt-830fd).
+// slingable while a crew member's branch lands, not who built it.
 func TestLandingsCrewRowNamesTheBranchAgent(t *testing.T) {
 	t.Parallel()
 
@@ -536,7 +533,7 @@ func TestLandingsCrewRowNamesTheBranchAgent(t *testing.T) {
 // A crew row whose branch does not name an agent ("crew//<bead>", "crew/")
 // keeps the wording the page drew before the branch's agent was carried into
 // the row: the Polecat cell says bird, with its no-polecat-time tooltip, and
-// the By cell names whoever the row carries (gt-kmp7c, gt-rxs7w, gt-830fd).
+// the By cell names whoever the row carries.
 func TestLandingsCrewBranchWithoutAnAgentKeepsToday(t *testing.T) {
 	t.Parallel()
 
@@ -568,7 +565,7 @@ func TestLandingsCrewBranchWithoutAnAgentKeepsToday(t *testing.T) {
 }
 
 // A polecat-built row is untouched: the Polecat cell draws its reading, or the
-// dash when it carries none, and the By cell names the polecat (gt-830fd).
+// dash when it carries none, and the By cell names the polecat.
 func TestLandingsPolecatRowIsUnchanged(t *testing.T) {
 	t.Parallel()
 
@@ -641,8 +638,7 @@ func drawnByColumn(t *testing.T, dom *pageDOM) map[string]string {
 // A reading of a minute or more is still drawn in seconds while it stays under
 // a minute and a half, then rounds to whole minutes; the band is fmtDur's own,
 // so the Polecat column's format does not move it. Every value is asserted as
-// drawn, so a change to the rounding fails on the value that changed
-// (gt-eswib).
+// drawn, so a change to the rounding fails on the value that changed.
 func TestThePolecatColumnDrawsTheSecondsBand(t *testing.T) {
 	t.Parallel()
 

@@ -10,14 +10,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The page keeps its own stream alive (gt-rpble): the operator's tab sat on
+// The page keeps its own stream alive: the operator's tab sat on
 // "reconnecting" for hours after an install while /api/state and the server were
 // fresh, because a browser that has closed a stream for good never retries it
 // and never notices one that stays open and sends nothing. The tests below run
 // index.html's own script against the stream stub and the fake clock in
 // page_harness_test.go and drive each stream by hand, so the reconnect and the
-// watchdog are checked through the page rather than by matching its source
-// (gt-tq4ee).
+// watchdog are checked through the page rather than by matching its source.
 
 // pageExpr runs one expression over a loaded page and reads back its value.
 func pageExpr(t *testing.T, dom *pageDOM, expr string) string {
@@ -56,7 +55,7 @@ const liveStream = "__sources.length - 1"
 // values are the browser's. The page compares a stream against
 // EventSource.CLOSED to tell one the browser has given up on from one it is
 // still connecting, and a stub that renumbered the states would describe a page
-// that never reconnects while the browser's page does (gt-rpble).
+// that never reconnects while the browser's page does.
 func TestTheStreamStubCarriesTheBrowsersStreamStates(t *testing.T) {
 	t.Parallel()
 
@@ -107,7 +106,7 @@ func pageReloads(t *testing.T, dom *pageDOM) int {
 
 // A stream the browser has given up on is the page's to replace. WebKit does
 // exactly this after a failed reconnect, and the delay doubles while connects
-// keep failing so a server that is down is not hammered (gt-rpble).
+// keep failing so a server that is down is not hammered.
 func TestAClosedStreamIsReplacedOnABackoffCappedAtFifteenSeconds(t *testing.T) {
 	t.Parallel()
 
@@ -140,7 +139,7 @@ func TestAClosedStreamIsReplacedOnABackoffCappedAtFifteenSeconds(t *testing.T) {
 
 // A stream the browser is still connecting comes back on its own, so the page
 // leaves it alone: two reconnects — the browser's and the page's — would give an
-// operator two streams to reason about (gt-rpble).
+// operator two streams to reason about.
 func TestAStreamTheBrowserIsStillConnectingIsLeftToIt(t *testing.T) {
 	t.Parallel()
 
@@ -154,8 +153,7 @@ func TestAStreamTheBrowserIsStillConnectingIsLeftToIt(t *testing.T) {
 }
 
 // A stream that reopens after a drop may be a new build's page, so the page
-// takes it — whether the browser retried the stream or the page made a new one
-// (gt-rpble).
+// takes it — whether the browser retried the stream or the page made a new one.
 func TestAStreamThatReopensAfterADropTakesTheNewBuildsPage(t *testing.T) {
 	t.Parallel()
 
@@ -182,8 +180,7 @@ func TestAStreamThatReopensAfterADropTakesTheNewBuildsPage(t *testing.T) {
 
 // A stream can be open and alive and still send nothing, which no browser
 // notices. The watchdog replaces it after 90 s without a named event, and the
-// state the page already holds stands until the replacement's snapshot arrives
-// (gt-rpble).
+// state the page already holds stands until the replacement's snapshot arrives.
 func TestTheWatchdogReplacesAStreamQuietForNinetySeconds(t *testing.T) {
 	t.Parallel()
 
@@ -203,7 +200,7 @@ func TestTheWatchdogReplacesAStreamQuietForNinetySeconds(t *testing.T) {
 	}
 	// The watchdog drops the stream like the browser would have: the chip stops
 	// claiming a stream it no longer has, and the stream that opens next takes
-	// the new build's page (gt-3q3go).
+	// the new build's page.
 	if d := dom.element(t, "conn"); d.Text != "reconnecting" || d.Class != "off" {
 		t.Errorf("#conn reads %q in class %q after the swap, want the drop the watchdog made", d.Text, d.Class)
 	}
@@ -216,7 +213,7 @@ func TestTheWatchdogReplacesAStreamQuietForNinetySeconds(t *testing.T) {
 // A hidden or asleep tab holds its timers: the clock runs while no tick does,
 // so the first tick after the tab wakes is far later than the interval. The
 // stream itself is healthy and its events are queued behind that tick, so the
-// late tick says nothing about it and must not drop it (gt-t0qi7).
+// late tick says nothing about it and must not drop it.
 func TestWatchdogIgnoresALateTick(t *testing.T) {
 	t.Parallel()
 
@@ -241,7 +238,7 @@ func TestWatchdogIgnoresALateTick(t *testing.T) {
 
 // A tab that becomes visible again can have its stream's events still queued,
 // so its return is not evidence the stream died either: the page moves the
-// silence clock when the tab comes back (gt-t0qi7).
+// silence clock when the tab comes back.
 func TestWatchdogResetsOnVisible(t *testing.T) {
 	t.Parallel()
 
@@ -265,7 +262,7 @@ func TestWatchdogResetsOnVisible(t *testing.T) {
 
 // A connect that works clears the backoff, and it clears it before the reload a
 // dropped stream takes the page on: the reload ends the page in a browser, so a
-// reset that came after it would never run (gt-3q3go).
+// reset that came after it would never run.
 func TestAStreamThatOpensAfterADropClearsTheBackoff(t *testing.T) {
 	t.Parallel()
 
@@ -291,7 +288,7 @@ func TestAStreamThatOpensAfterADropClearsTheBackoff(t *testing.T) {
 
 // A named event is the server saying it is alive, so it restarts the watchdog's
 // clock: a stream that is talking is never replaced, whatever the last event
-// was (gt-rpble).
+// was.
 func TestANamedEventRestartsTheWatchdog(t *testing.T) {
 	t.Parallel()
 
@@ -334,7 +331,7 @@ func deliverFrames(t *testing.T, dom *pageDOM, frames string) {
 
 // The page draws the same Landings and Work rows from the hub's list events and
 // state frame as from one whole state frame: on connect, and after a change that
-// moves one list while the other is left out of the frames (gt-6ecd0).
+// moves one list while the other is left out of the frames.
 func TestStreamListEventsDrawTheSameRowsAsTheWholeState(t *testing.T) {
 	t.Parallel()
 

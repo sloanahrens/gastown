@@ -10,8 +10,7 @@ import (
 
 // The om review panel draws the om rework table in a fold of its own, closed
 // like its siblings, under the review's Stats. These tests run the page's own
-// renderOM over a reading and read back what it drew (gt-mctxx, gt-uapj6,
-// gt-ddxrq).
+// renderOM over a reading and read back what it drew.
 
 // drawRework runs renderOM over s and reads back the om rework fold, failing
 // when the page keeps none or titles it something else.
@@ -440,7 +439,7 @@ func TestOMPanelNamesTheReworkStates(t *testing.T) {
 	}
 	om := pageFunc(t, "renderOM")
 	// The last call is the one on the om-present path; the first is the absent
-	// om read's, which returns before Stats (gt-ddxrq).
+	// om read's, which returns before Stats.
 	if stats, rework := strings.Index(om, `fold("Stats`), strings.LastIndex(om, "omRework(box, s.rework)"); rework < stats || rework < 0 {
 		t.Error("renderOM does not draw the rework table after the Stats fold")
 	}
@@ -525,7 +524,7 @@ func TestReworkFoldIsDrawnUnderOMReviewAndNotCost(t *testing.T) {
 
 // The rework fold reads the review log, not the om records, so an om read that
 // is absent or failed must not take the fold off the page or empty it: under
-// Cost it was drawn whatever the om read did (gt-ddxrq).
+// Cost it was drawn whatever the om read did.
 func TestReworkFoldIsDrawnWithoutTheOMRead(t *testing.T) {
 	t.Parallel()
 
