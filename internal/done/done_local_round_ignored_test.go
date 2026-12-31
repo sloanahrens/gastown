@@ -13,7 +13,7 @@ import (
 // tier: the operator retired the polecat's local review round on 2026-11-14,
 // so gt done no longer reads LOCAL ROUND blocks. A work bead whose notes carry
 // a round with an unanswered major — the state that refused a submit while the
-// gate existed (gt-mxz8kx) — submits like any other bead: the branch is pushed
+// gate existed — submits like any other bead: the branch is pushed
 // and the work bead is marked ready to land naming that head.
 //
 // The end-to-end run of the same behaviour is

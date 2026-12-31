@@ -99,8 +99,7 @@ type fakeDoneRepo struct {
 
 	// pushRemotes and verifyRemotes are the remote names the push and the
 	// read-back were asked about, so a test can pin that the landing path
-	// uses the rig's configured remote rather than a hard-coded origin
-	// (gt-fn9e6.9).
+	// uses the rig's configured remote rather than a hard-coded origin.
 	pushRemotes   []string
 	verifyRemotes []string
 }
@@ -504,7 +503,7 @@ func TestSubmitRebasesGatesPushesAndMarksReady(t *testing.T) {
 
 // TestSubmitOutputHasNoNextStep: a polecat's gt done output never names
 // gt land wait, which only a crew session is told to run, and still ends with
-// the landing worker line (gt-2ass0).
+// the landing worker line.
 func TestSubmitOutputHasNoNextStep(t *testing.T) {
 	t.Parallel()
 	h := newSubmitHarness(t)
@@ -552,7 +551,7 @@ func TestSubmitLeavesWorkItsConsumersReadAsSubmitted(t *testing.T) {
 }
 
 // TestSubmitRecordsTheActualWorkerNotTheBranchName: a rework reuses another
-// polecat's branch; the READY TO LAND note names whoever submits (gt-fl0n).
+// polecat's branch; the READY TO LAND note names whoever submits.
 func TestSubmitRecordsTheActualWorkerNotTheBranchName(t *testing.T) {
 	t.Parallel()
 	h := newSubmitHarness(t)
@@ -591,7 +590,7 @@ func TestSubmitReplacesAnOlderBranchTipUnderLease(t *testing.T) {
 // TestSubmitRefusesToPushOverSomeoneElsesWork: origin's branch holds a
 // commit this worktree lacks. The lease would allow replacing it, so the
 // change-sets are compared and real divergence refused: exit 10, origin
-// untouched (gt-bf5x, gt-i0z3).
+// untouched.
 func TestSubmitRefusesToPushOverSomeoneElsesWork(t *testing.T) {
 	t.Parallel()
 	h := newSubmitHarness(t)
@@ -830,7 +829,7 @@ func TestSubmitNoCommitsRefusesAnUnpushedPolecatBranch(t *testing.T) {
 
 // emptyBranchHarness is a polecat that did nothing: a fresh branch at the
 // target's tip, never pushed, whose cleanup status is the one gt done
-// observes rather than a hand-picked value (gt-mr78z).
+// observes rather than a hand-picked value.
 func emptyBranchHarness(t *testing.T) *submitHarness {
 	t.Helper()
 	h := newSubmitHarness(t)
@@ -912,7 +911,7 @@ func TestSubmitRefusesUncommittedWork(t *testing.T) {
 // TestSubmitAcceptsRuntimeOnlyUncommittedWork: the refusal is
 // CleanExcludingRuntime's, so a worktree whose only uncommitted paths are
 // toolchain state submits. The rig-written CLAUDE.md is the overlay
-// CheckUncommittedWork classifies as runtime by its marker (gt-iv92k), and
+// CheckUncommittedWork classifies as runtime by its marker, and
 // these rows are the other artifacts that rule already covers.
 func TestSubmitAcceptsRuntimeOnlyUncommittedWork(t *testing.T) {
 	t.Parallel()
@@ -927,7 +926,7 @@ func TestSubmitAcceptsRuntimeOnlyUncommittedWork(t *testing.T) {
 }
 
 // TestSubmitDropsAnOverseerReview: an overseer review covers one head, and a
-// submission brings a new one, so gt done removes the label (gt-g8t3m).
+// submission brings a new one, so gt done removes the label.
 func TestSubmitDropsAnOverseerReview(t *testing.T) {
 	t.Parallel()
 	h := newSubmitHarness(t)
@@ -944,7 +943,7 @@ func TestSubmitDropsAnOverseerReview(t *testing.T) {
 // TestSubmitRefusesAForgejoRemoteWithNoRemote: a rig with a Forgejo block
 // lands through its configured remote or not at all, so gt done stops before
 // fetching or pushing anything when merge_queue.forgejo.remote_url matches no
-// remote (gt-fn9e6.18). The rig's .repo.git is absent, so the read that would
+// remote. The rig's .repo.git is absent, so the read that would
 // find the remotes fails and no git process starts.
 func TestSubmitRefusesAForgejoRemoteWithNoRemote(t *testing.T) {
 	t.Parallel()

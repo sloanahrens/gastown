@@ -9,7 +9,7 @@ import (
 )
 
 // refusedSubmit returns the size refusal of a polecat branch past twice its
-// limit, the push answering pushErr (gt-fkhjrv).
+// limit, the push answering pushErr.
 func refusedSubmit(t *testing.T, pushErr error) (*submitHarness, error) {
 	t.Helper()
 	h := pastLimitHarness(t, backendOpenShell, true, false)
@@ -23,7 +23,7 @@ func refusedSubmit(t *testing.T, pushErr error) (*submitHarness, error) {
 }
 
 // agentWrites records each agent-state write as "exit cleanup", answering with
-// writeErr (gt-fkhjrv).
+// writeErr.
 func agentWrites(r *doneRun, writeErr error) *[]string {
 	var got []string
 	r.agentBeadID = "gt-polecat-agent"
@@ -38,7 +38,7 @@ func agentWrites(r *doneRun, writeErr error) *[]string {
 
 // TestSizeRefusalExitEscalated: a refusal records ESCALATED with its cleanup
 // status and returns the refusal, pushed or not; any other error records none
-// and goes to failRun (gt-fkhjrv).
+// and goes to failRun.
 func TestSizeRefusalExitEscalated(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
@@ -72,7 +72,7 @@ func TestSizeRefusalExitEscalated(t *testing.T) {
 }
 
 // TestSizeRefusalExitReportFails: a failed agent-state write returns the refusal
-// and that failure together (gt-fkhjrv).
+// and that failure together.
 func TestSizeRefusalExitReportFails(t *testing.T) {
 	t.Parallel()
 	h, refusal := refusedSubmit(t, nil)

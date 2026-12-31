@@ -9,7 +9,7 @@ import (
 	"github.com/steveyegge/gastown/internal/beads"
 )
 
-// TestSizeEscalationCalled: the function gets the bead id and the returned refusal once (gt-3odsvc).
+// TestSizeEscalationCalled: the function gets the bead id and the returned refusal once.
 func TestSizeEscalationCalled(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
@@ -39,7 +39,7 @@ func TestSizeEscalationCalled(t *testing.T) {
 	}
 }
 
-// TestSizeEscalationNotRaised: a nil or erroring function prints one line; a crew branch or an unreadable count never calls it (gt-3odsvc).
+// TestSizeEscalationNotRaised: a nil or erroring function prints one line; a crew branch or an unreadable count never calls it.
 func TestSizeEscalationNotRaised(t *testing.T) {
 	t.Parallel()
 	const noRoute = "no escalation was raised: this run has no escalation route; raise it with gt escalate"

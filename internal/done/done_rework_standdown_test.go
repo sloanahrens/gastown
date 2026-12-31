@@ -89,7 +89,7 @@ func TestReworkUnchangedHeadMessageOnlyForAnUnchangedReworkHead(t *testing.T) {
 // TestSubmitStandsDownOnReworkWithTheRejectedHead: gt done on a rework bead
 // still sitting on the head its rejection names does not resubmit. It rebases,
 // gates and pushes nothing, and leaves the ready label off — the run falls
-// through to the close path, which records why (gt-3e1z4).
+// through to the close path, which records why.
 func TestSubmitStandsDownOnReworkWithTheRejectedHead(t *testing.T) {
 	t.Parallel()
 	h := newSubmitHarness(t)

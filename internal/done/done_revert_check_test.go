@@ -65,12 +65,12 @@ func detected(r git.RevertReport, err error) func() (git.RevertReport, error) {
 	return func() (git.RevertReport, error) { return r, err }
 }
 
-// TestReportRevertedMergesRefusesWorkThatUndoesMergedCommits (gt-63sz): the
+// TestReportRevertedMergesRefusesWorkThatUndoesMergedCommits: the
 // refusal names each undone commit and path, gives both causes the diff can
 // have with the remedy for each, and never mentions the override flag, since
 // agents read refusal text and self-bypass. A polecat whose own rewrite of a
 // line was read as a revert is sent to the rewrite remedy, not to rebase a tree
-// that is already current (gt-tceuf).
+// that is already current.
 func TestReportRevertedMergesRefusesWorkThatUndoesMergedCommits(t *testing.T) {
 	t.Parallel()
 	g := fakeRevertGit{stat: " keep.txt | 1 -\n", subjects: map[string]string{"aaaaaaaaaaaa": "merged: other work"}}
@@ -94,7 +94,7 @@ func TestReportRevertedMergesRefusesWorkThatUndoesMergedCommits(t *testing.T) {
 		}
 	}
 	// Detection cannot tell the two shapes apart, so the refusal may not assert
-	// the stale one as the reader's case (gt-tceuf).
+	// the stale one as the reader's case.
 	if strings.Contains(err.Error(), "Your working tree is older than") {
 		t.Errorf("refusal states the tree is stale as fact:\n%s", err)
 	}
@@ -187,7 +187,7 @@ func TestReportRevertedMergesFailsClosedWhenDetectionCannotRun(t *testing.T) {
 
 // TestReportRevertedMergesPassesCleanAndRelocatedWork: a branch that undoes
 // nothing submits, and one that only moves merged code within its package
-// submits too, with the move noted (gt-x748o).
+// submits too, with the move noted.
 func TestReportRevertedMergesPassesCleanAndRelocatedWork(t *testing.T) {
 	t.Parallel()
 	g := fakeRevertGit{subjects: map[string]string{"bbbbbbbbbbbb": "add the summary line"}}
@@ -209,7 +209,7 @@ func TestReportRevertedMergesPassesCleanAndRelocatedWork(t *testing.T) {
 	}
 }
 
-// TestRevertCheckRecordsRefusal (gt-vsct7.6): a revert refusal appends one
+// TestRevertCheckRecordsRefusal: a revert refusal appends one
 // line to the town's attention ledger naming the bead, the worker and the
 // branch, so the refusal reaches the overseer instead of dying with the pane.
 func TestRevertCheckRecordsRefusal(t *testing.T) {
@@ -287,7 +287,7 @@ func TestRevertCheckRecordsNothingElse(t *testing.T) {
 	}
 }
 
-// TestRevertCheckRecordFailureWarnsAndKeepsTheRefusal (gt-vsct7.6): a ledger
+// TestRevertCheckRecordFailureWarnsAndKeepsTheRefusal: a ledger
 // write that fails prints one warning and leaves the refusal exactly as it
 // was, so recording can never change gt done's exit code.
 func TestRevertCheckRecordFailureWarnsAndKeepsTheRefusal(t *testing.T) {
@@ -333,7 +333,7 @@ func waivedRun(town string, issue *beads.Issue, bd beads.Client) *doneRun {
 	}
 }
 
-// TestRevertGuardWaivesLabeledDeletionNamedByTheBead (gt-b8f9z): a bead labeled
+// TestRevertGuardWaivesLabeledDeletionNamedByTheBead: a bead labeled
 // deletes-by-spec whose description names every reverted path is deleting what
 // it says it deletes, so gt done submits and appends one notes line recording
 // the waiver. A path undone by two commits counts once.
@@ -375,7 +375,7 @@ func TestRevertGuardWaivesLabeledDeletionNamedByTheBead(t *testing.T) {
 	}
 }
 
-// TestRevertGuardRefusesLabeledDeletionTheDescriptionMisses (gt-b8f9z): the
+// TestRevertGuardRefusesLabeledDeletionTheDescriptionMisses: the
 // label alone waives nothing. A reverted path the description never names is
 // still a refusal, and the refusal names that path.
 func TestRevertGuardRefusesLabeledDeletionTheDescriptionMisses(t *testing.T) {
@@ -406,7 +406,7 @@ func TestRevertGuardRefusesLabeledDeletionTheDescriptionMisses(t *testing.T) {
 	}
 }
 
-// TestRevertGuardWithoutTheLabelIsUnchanged (gt-b8f9z): a description that
+// TestRevertGuardWithoutTheLabelIsUnchanged: a description that
 // names every reverted path waives nothing without the label, and the refusal
 // does not mention the label.
 func TestRevertGuardWithoutTheLabelIsUnchanged(t *testing.T) {
@@ -430,7 +430,7 @@ func TestRevertGuardWithoutTheLabelIsUnchanged(t *testing.T) {
 	}
 }
 
-// TestRevertGuardRefusesLabeledDeletionWithNoDescription (gt-b8f9z): an empty
+// TestRevertGuardRefusesLabeledDeletionWithNoDescription: an empty
 // description names no path, so every reverted path is refused and listed.
 func TestRevertGuardRefusesLabeledDeletionWithNoDescription(t *testing.T) {
 	t.Parallel()
@@ -455,7 +455,7 @@ func TestRevertGuardRefusesLabeledDeletionWithNoDescription(t *testing.T) {
 	}
 }
 
-// TestRevertGuardWaiverNoteFailureKeepsTheSubmission (gt-b8f9z): the waiver
+// TestRevertGuardWaiverNoteFailureKeepsTheSubmission: the waiver
 // note is best-effort. A write that fails warns and the submission stands;
 // recording can never turn an accepted branch into a refused one.
 func TestRevertGuardWaiverNoteFailureKeepsTheSubmission(t *testing.T) {
@@ -479,7 +479,7 @@ func TestRevertGuardWaiverNoteFailureKeepsTheSubmission(t *testing.T) {
 	}
 }
 
-// TestRevertGuardRefusesAPathNamedOnlyInsideALongerOne (gt-j5q4i): the waiver
+// TestRevertGuardRefusesAPathNamedOnlyInsideALongerOne: the waiver
 // stands down for the paths the description really writes and refuses the ones
 // it only mentions inside a longer path, naming them.
 func TestRevertGuardRefusesAPathNamedOnlyInsideALongerOne(t *testing.T) {
@@ -509,7 +509,7 @@ func TestRevertGuardRefusesAPathNamedOnlyInsideALongerOne(t *testing.T) {
 	}
 }
 
-// TestRevertGuardWaivesALabeledDirectoryDeletion (gt-vpjtk): a description that
+// TestRevertGuardWaivesALabeledDirectoryDeletion: a description that
 // names the directory with a trailing slash waives the deletion of the files
 // under it, and the notes line still lists each file.
 func TestRevertGuardWaivesALabeledDirectoryDeletion(t *testing.T) {
@@ -534,7 +534,7 @@ func TestRevertGuardWaivesALabeledDirectoryDeletion(t *testing.T) {
 	}
 }
 
-// TestRevertGuardRefusesADirectoryNamedOffItsBoundary (gt-vpjtk): docs/ does not
+// TestRevertGuardRefusesADirectoryNamedOffItsBoundary: docs/ does not
 // waive mydocs/x.go or sub/docs/x.go, and a directory named without its slash
 // waives nothing. The refusal names what stayed unnamed and tells the author the
 // directory form is accepted.
@@ -569,7 +569,7 @@ func TestRevertGuardRefusesADirectoryNamedOffItsBoundary(t *testing.T) {
 	}
 }
 
-// TestRevertGuardRefusesATopLevelDirectoryWaiver (gt-vjdkl): a prose mention of
+// TestRevertGuardRefusesATopLevelDirectoryWaiver: a prose mention of
 // a top-level directory names no file under it, so internal/ in a description
 // waives nothing — the bead's real scope is narrower than the whole tree, and
 // the refusal lists every reverted path. A file or a directory of at least two

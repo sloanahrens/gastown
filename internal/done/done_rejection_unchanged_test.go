@@ -231,7 +231,7 @@ func TestReportUnchangedSinceRejection_RefusesTheRejectedDiff(t *testing.T) {
 }
 
 // TestReportUnchangedSinceRejection_AllowsAChangedDiff is the control: any
-// change to the content, a whitespace-only fix included (gt-2colr), submits.
+// change to the content, a whitespace-only fix included, submits.
 func TestReportUnchangedSinceRejection_AllowsAChangedDiff(t *testing.T) {
 	t.Parallel()
 	if err := reportUnchangedSinceRejection(reworkWith("patch-fixed"), rejectionNotes(rejectedBranch, "gt-wisp-v8j9"), "gt-0jzd5", "origin/main", rejectedMR, nil); err != nil {
@@ -293,8 +293,8 @@ func TestReportUnchangedSinceRejection_ReadsLandsHeadLine(t *testing.T) {
 	}
 }
 
-// A rejection the diff did not cause is not a reason to refuse the same diff
-// (gt-ol9r8): the change-set is identical and correct, and nothing in it can be
+// A rejection the diff did not cause is not a reason to refuse the same diff:
+// the change-set is identical and correct, and nothing in it can be
 // edited to answer a push that did not land or a bead-state refusal. Only the
 // classes that judge the content (gate, review, tests, ...) and an unclassified
 // rejection keep the refusal.
@@ -375,7 +375,7 @@ func rejectionNoteAt(kind, targetTip string) string {
 
 // TestRejectionUnchanged_GateRejectionLiftsOnMovedTarget: an identical diff that
 // a gate rejected is resubmittable once the target has moved past the tip the
-// gate ran on, because the gate judges the merged tree (gt-xzu8hp). Every other
+// gate ran on, because the gate judges the merged tree. Every other
 // shape of the same diff still refuses.
 func TestRejectionUnchanged_GateRejectionLiftsOnMovedTarget(t *testing.T) {
 	t.Parallel()
@@ -465,7 +465,7 @@ func reviewRejection(attempt int, head string, findings []land.Finding) string {
 }
 
 // TestUnchangedRejection_SettledReviewRejectionPasses: an identical head after a
-// review rejection passes once every finding it recorded is settled (gt-2ci4n4).
+// review rejection passes once every finding it recorded is settled.
 // A rework whose only answer is a rebuttal then submits.
 func TestUnchangedRejection_SettledReviewRejectionPasses(t *testing.T) {
 	t.Parallel()
@@ -526,7 +526,7 @@ func TestUnchangedRejection_SecondRejectionOfSameContentRefuses(t *testing.T) {
 
 // TestUnchangedRejection_UnreadableFindingLineRefuses: a "- id:" line the guard
 // cannot read is not one the settled check can cover, so a block holding one
-// stays refused even when every id it can read is settled (gt-2ci4n4). The
+// stays refused even when every id it can read is settled. The
 // empty id writes the unreadable line; f-2 is readable and settled.
 func TestUnchangedRejection_UnreadableFindingLineRefuses(t *testing.T) {
 	t.Parallel()
@@ -558,7 +558,7 @@ func (f *fakeCommentsClient) Comments(string) ([]beads.Comment, error) {
 // the bead answers every finding with the overseer's REBUTTAL:, and stays
 // refused for a seat's own answer, a failed comment read or unreadable operator
 // settings; notes with no rejection read no comments. The refusal asks the seat
-// for help (gt-bj73dv).
+// for help.
 func TestUnchangedRejection_SettledByBeadComments(t *testing.T) {
 	t.Parallel()
 	findings := []land.Finding{{ID: "f-1", Severity: "major", Path: "a.go", Line: 3}, {ID: "f-2", Severity: "info", Path: "b.go", Line: 9}}
