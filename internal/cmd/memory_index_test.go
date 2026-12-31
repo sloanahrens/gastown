@@ -565,7 +565,7 @@ func TestParseMemoryKey(t *testing.T) {
 		},
 		{
 			// The index and recall scoring share one resolver, so this row is
-			// also pinned by memrecall's TestKeyType/TestKeySlug (gt-fg4rh).
+			// also pinned by memrecall's TestKeyType/TestKeySlug.
 			name:     "typed user prefs key",
 			kvKey:    "gt.user.prefs",
 			wantType: "user",

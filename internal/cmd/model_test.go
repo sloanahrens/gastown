@@ -15,7 +15,7 @@ import (
 
 // modelEnvFor is a town's files with the agent resolver answered yes to every
 // preset: these tests are about the files, not about which agents the machine
-// running them resolves (gt-jaagc).
+// running them resolves.
 func modelEnvFor(town, om string) modelEnv {
 	return modelEnv{
 		paths:  modelPathsFor(town, om),
@@ -122,7 +122,7 @@ const modelTableFixture = `{
 
 // show prints each role's profile, preset and live setting, and exits 4 while a
 // live setting differs from the table — the check a scheduler runs before it
-// trusts the table (gt-jaagc).
+// trusts the table.
 func TestModelShowPrintsTheTableAndExitsFourOnDrift(t *testing.T) {
 	t.Parallel()
 
@@ -156,7 +156,7 @@ func TestModelShowPrintsTheTableAndExitsFourOnDrift(t *testing.T) {
 }
 
 // show reads and writes nothing: a check that created the file it checks would
-// pass itself (gt-jaagc).
+// pass itself.
 func TestModelShowWritesNothing(t *testing.T) {
 	t.Parallel()
 
@@ -195,7 +195,7 @@ func TestModelShowReportsNoLiveValueItDidNotFind(t *testing.T) {
 }
 
 // A reviewer config nobody can read is drift, not a clean review: the table's
-// claim about the reviewer is unverified (gt-jaagc).
+// claim about the reviewer is unverified.
 func TestModelShowReportsAnUnreadableReviewerConfig(t *testing.T) {
 	t.Parallel()
 
@@ -217,7 +217,7 @@ func TestModelShowReportsAnUnreadableReviewerConfig(t *testing.T) {
 }
 
 // A reviewer profile that names no model cannot be checked against the live
-// backend, and saying so is the drift (gt-jaagc).
+// backend, and saying so is the drift.
 func TestModelShowReportsAReviewerProfileWithNoModel(t *testing.T) {
 	t.Parallel()
 
@@ -236,8 +236,7 @@ func TestModelShowReportsAReviewerProfileWithNoModel(t *testing.T) {
 }
 
 // A table-only role has no live value to match, so its row is what the table
-// labels it, and a town whose only rows are such rows still passes the check
-// (gt-2ih67).
+// labels it, and a town whose only rows are such rows still passes the check.
 func TestModelShowPrintsTableOnlyRolesWithNoDrift(t *testing.T) {
 	t.Parallel()
 
@@ -257,7 +256,7 @@ func TestModelShowPrintsTableOnlyRolesWithNoDrift(t *testing.T) {
 	}
 }
 
-// A null table-only role declares nothing: a matching town shows no row for it (gt-m9akjl).
+// A null table-only role declares nothing: a matching town shows no row for it.
 func TestModelShowDropsANullTableOnlyRole(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -274,8 +273,7 @@ func TestModelShowDropsANullTableOnlyRole(t *testing.T) {
 }
 
 // A role_agents key left behind for a table-only role is a setting nothing reads,
-// so show reports it as drift rather than hiding the value behind the row
-// (gt-2ih67).
+// so show reports it as drift rather than hiding the value behind the row.
 func TestModelShowReportsAStaleTableOnlyRoleKeyAsDrift(t *testing.T) {
 	t.Parallel()
 
@@ -300,7 +298,7 @@ func TestModelShowReportsAStaleTableOnlyRoleKeyAsDrift(t *testing.T) {
 }
 
 // One command switches the reviewer: the table, then the om backend with its
-// model swapped, then the read-back (gt-jaagc).
+// model swapped, then the read-back.
 func TestModelSetRoleSwitchesTheReviewerInOneStep(t *testing.T) {
 	t.Parallel()
 
@@ -347,7 +345,7 @@ func TestModelSetRoleSwitchesTheReviewerInOneStep(t *testing.T) {
 }
 
 // A set-role for one role changes only that role: not another role, not the
-// default agent, not the seat map, and not the reviewer's config (gt-mukgk).
+// default agent, not the seat map, and not the reviewer's config.
 func TestModelSetRoleChangesOnlyThatRole(t *testing.T) {
 	t.Parallel()
 
@@ -402,7 +400,7 @@ func TestModelSetRoleChangesOnlyThatRole(t *testing.T) {
 
 // A table that names the roles role_agents carries no key for still lets a
 // switch for another role through: before this, validating the whole table
-// refused the one row the switch never touched (gt-2ih67).
+// refused the one row the switch never touched.
 func TestModelSetRoleSwitchesTheReviewerOnATableWithTableOnlyRoles(t *testing.T) {
 	t.Parallel()
 
@@ -488,8 +486,7 @@ func TestModelSetRoleRefusesAPresetTheTownCannotResolve(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// The town resolves no preset: a test's resolver, not the machine's agents
-	// (gt-jaagc).
+	// The town resolves no preset: a test's resolver, not the machine's agents.
 	env := modelEnvFor(town, "")
 	env.agents = func(string, string) bool { return false }
 
@@ -584,7 +581,7 @@ func TestModelSetDefaultWritesTheDefaultProfile(t *testing.T) {
 }
 
 // apply writes the whole table in one pass and prints it back with the live
-// values it found, leaving a role the table does not name alone (gt-jaagc).
+// values it found, leaving a role the table does not name alone.
 func TestModelApplyWritesEveryRoleAndTheReviewer(t *testing.T) {
 	t.Parallel()
 
@@ -622,8 +619,7 @@ func TestModelApplyWritesEveryRoleAndTheReviewer(t *testing.T) {
 }
 
 // apply writes no role_agents key for a table-only role: deep review has none to
-// write, and a retired polecat key refuses the settings file it lands in
-// (gt-2ih67).
+// write, and a retired polecat key refuses the settings file it lands in.
 func TestModelApplySkipsTableOnlyRoles(t *testing.T) {
 	t.Parallel()
 
@@ -653,7 +649,7 @@ func TestModelApplySkipsTableOnlyRoles(t *testing.T) {
 }
 
 // apply writes nothing when any part of the table is invalid, so a single bad
-// entry cannot leave the town half-applied (gt-jaagc).
+// entry cannot leave the town half-applied.
 func TestModelApplyValidatesTheWholeTableBeforeWriting(t *testing.T) {
 	t.Parallel()
 
@@ -705,7 +701,7 @@ func TestModelApplyRefusesWithoutATable(t *testing.T) {
 }
 
 // The read-back is what makes the "it is live" claim checkable: a value that did
-// not land is an error naming what was written and what was found (gt-jaagc).
+// not land is an error naming what was written and what was found.
 func TestModelReadBackRefusesAValueThatDidNotLand(t *testing.T) {
 	t.Parallel()
 
@@ -735,7 +731,7 @@ func TestModelReadBackRefusesAValueThatDidNotLand(t *testing.T) {
 }
 
 // modelReadOnly makes dir refuse new files, so the next write under it fails;
-// the permission is put back before the test's cleanup walks the tree (gt-jaagc).
+// the permission is put back before the test's cleanup walks the tree.
 func modelReadOnly(t *testing.T, dir string) {
 	t.Helper()
 	//testpolicy:allow no-exec-files — the target is the fixture directory: a read-only dir needs its search bit to be read
@@ -747,7 +743,7 @@ func modelReadOnly(t *testing.T, dir string) {
 }
 
 // A failure after the first of the two writes puts that file back: a switch
-// either changes both files or neither, never only the table (gt-jaagc).
+// either changes both files or neither, never only the table.
 func TestModelSetRolePutsTheTableBackWhenTheReviewerWriteFails(t *testing.T) {
 	t.Parallel()
 
@@ -774,7 +770,7 @@ func TestModelSetRolePutsTheTableBackWhenTheReviewerWriteFails(t *testing.T) {
 }
 
 // apply is one command over two files too: a failure on the reviewer's config
-// puts the town settings back as it found them (gt-jaagc).
+// puts the town settings back as it found them.
 func TestModelApplyPutsTheSettingsBackWhenTheReviewerWriteFails(t *testing.T) {
 	t.Parallel()
 
@@ -795,7 +791,7 @@ func TestModelApplyPutsTheSettingsBackWhenTheReviewerWriteFails(t *testing.T) {
 }
 
 // The undo itself: a file that was there comes back with its content, one the
-// write created is removed, and the error keeps the cause (gt-jaagc).
+// write created is removed, and the error keeps the cause.
 func TestModelWritesPutBackEveryFileWritten(t *testing.T) {
 	t.Parallel()
 
@@ -830,7 +826,7 @@ func TestModelWritesPutBackEveryFileWritten(t *testing.T) {
 }
 
 // omPathLabel reads a directory name that starts with two dots as a name, not as
-// the parent directory (gt-jaagc).
+// the parent directory.
 func TestModelOMPathLabelKeepsADotDotNameInsideHome(t *testing.T) {
 	t.Parallel()
 
@@ -852,7 +848,7 @@ func TestModelOMPathLabelKeepsADotDotNameInsideHome(t *testing.T) {
 }
 
 // The default_agent read-back refuses a value that did not land, as the role and
-// reviewer read-backs do (gt-jaagc).
+// reviewer read-backs do.
 func TestModelReadBackDefaultRefusesAValueThatDidNotLand(t *testing.T) {
 	t.Parallel()
 
@@ -876,7 +872,7 @@ func TestModelReadBackDefaultRefusesAValueThatDidNotLand(t *testing.T) {
 }
 
 // A failed switch that cannot put a file back says so: the error names the file
-// it could not restore, rather than reporting a clean rollback (gt-jaagc).
+// it could not restore, rather than reporting a clean rollback.
 func TestModelWritesFailNamesAFileItCannotPutBack(t *testing.T) {
 	t.Parallel()
 
@@ -891,7 +887,7 @@ func TestModelWritesFailNamesAFileItCannotPutBack(t *testing.T) {
 }
 
 // A town with no table has nothing to check the live values against, so show's
-// drift check cannot pass: it exits 4, as drift does (gt-jaagc).
+// drift check cannot pass: it exits 4, as drift does.
 func TestModelShowExitsFourWithNoTable(t *testing.T) {
 	t.Parallel()
 
@@ -906,7 +902,7 @@ func TestModelShowExitsFourWithNoTable(t *testing.T) {
 }
 
 // A "roles": null table is a table with no roles, so set-role assigns into it and
-// writes the role, instead of panicking on a nil map (gt-jaagc).
+// writes the role, instead of panicking on a nil map.
 func TestModelSetRoleAcceptsANullRolesKey(t *testing.T) {
 	t.Parallel()
 
@@ -925,7 +921,7 @@ func TestModelSetRoleAcceptsANullRolesKey(t *testing.T) {
 
 // The settings reader is strict: a settings file with a key the config does not
 // know is refused, so set-role refuses to write it and does not drop the key.
-// The file is left as it was (gt-jaagc).
+// The file is left as it was.
 func TestModelSetRoleRefusesASettingsFileWithAnUnknownKey(t *testing.T) {
 	t.Parallel()
 

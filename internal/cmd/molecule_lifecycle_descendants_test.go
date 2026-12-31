@@ -62,7 +62,7 @@ func childOf(t *testing.T, db *beadsfake.Fake, title, parent string) *beads.Issu
 
 // TestCloseDescendantsReadsOneCallPerLevel: a molecule is read one level at a
 // time, one ChildrenOf per level, so the reads a burn makes grow with the
-// depth of the tree and not with its size (gt-p9m39). The per-node Children
+// depth of the tree and not with its size. The per-node Children
 // recursion made 13 reads for the flat molecule.
 func TestCloseDescendantsReadsOneCallPerLevel(t *testing.T) {
 	t.Parallel()
@@ -178,7 +178,7 @@ func newDescendantsResults(t *testing.T) descendantsResults {
 	r.open = childOf(t, db, "open", r.root).ID
 
 	// Closed before its sub-step was poured: the sweep must still descend
-	// into a closed step, since no open step may survive under one (gt-7lx3).
+	// into a closed step, since no open step may survive under one.
 	if err := db.Close(r.closedStep); err != nil {
 		t.Fatalf("close %s: %v", r.closedStep, err)
 	}
@@ -195,7 +195,7 @@ func newDescendantsResults(t *testing.T) descendantsResults {
 // TestCloseDescendantsKeepsItsResults: only the reads change. The returned
 // count, the batches handed to Close per parent, the refused step's
 // PartialCloseError, and the open sub-step under an already-closed step all
-// stay what the recursive walk produced (gt-p9m39, gt-7lx3).
+// stay what the recursive walk produced.
 func TestCloseDescendantsKeepsItsResults(t *testing.T) {
 	t.Parallel()
 

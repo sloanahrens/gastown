@@ -56,7 +56,7 @@ func TestStepWispRetireZeroStepsClosesRootOnce(t *testing.T) {
 // TestStepWispRetireOpenStepKeepsRootOpen: a molecule with one step bd refuses
 // (blocked by an open issue outside the molecule) stays open. The error names
 // the step, closeRoot is never called, and the step is left open. The refusal
-// is what keeps unfinished work visible (gt-7lx3).
+// is what keeps unfinished work visible.
 func TestStepWispRetireOpenStepKeepsRootOpen(t *testing.T) {
 	t.Parallel()
 	fake := beadsfake.New()
@@ -185,7 +185,7 @@ func collectMessages(told *[]string) func(format string, args ...any) {
 
 // TestStepWispRetireStepDoneIsUnknown: the step group no longer has a done
 // child, so a seat handed the retired words stops on the step parent and gets
-// its exit-2 unknown-command refusal instead of closing a step (gt-9q1z6j).
+// its exit-2 unknown-command refusal instead of closing a step.
 func TestStepWispRetireStepDoneIsUnknown(t *testing.T) {
 	t.Parallel()
 

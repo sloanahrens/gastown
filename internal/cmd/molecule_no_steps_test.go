@@ -43,7 +43,7 @@ func rootOnlyMolecule(t *testing.T) (*beadsfake.Fake, *beads.Issue) {
 
 // TestMoleculeNoStepsProgressInfo: a molecule root that poured no step beads
 // reports NoSteps instead of reading as a childless plain issue; a plain task
-// with no children still reads as not a molecule at all (gt-thyafn).
+// with no children still reads as not a molecule at all.
 func TestMoleculeNoStepsProgressInfo(t *testing.T) {
 	t.Parallel()
 
@@ -87,7 +87,7 @@ func TestMoleculeNoStepsProgressInfo(t *testing.T) {
 
 // TestMoleculeNoStepsPinnedCompletion: a pinned bead whose molecule poured no
 // steps is not complete, so it does not pass as done; a molecule whose steps
-// are all closed still does (gt-thyafn).
+// are all closed still does.
 func TestMoleculeNoStepsPinnedCompletion(t *testing.T) {
 	t.Parallel()
 
@@ -129,7 +129,7 @@ func TestMoleculeNoStepsPinnedCompletion(t *testing.T) {
 
 // TestMoleculeNoStepsProgressPrintsTheLine: gt mol progress on a root-only
 // molecule prints the not-tracked line and exits 0, and --json reports
-// no_steps rather than 0% or an error (gt-thyafn).
+// no_steps rather than 0% or an error.
 func TestMoleculeNoStepsProgressPrintsTheLine(t *testing.T) {
 	t.Parallel()
 
@@ -176,7 +176,7 @@ func TestMoleculeNoStepsProgressPrintsTheLine(t *testing.T) {
 
 // TestMoleculeNoStepsDagPrintsTheLine: gt mol dag on a root-only molecule
 // prints the not-tracked line and exits 0 instead of failing with "no steps
-// found"; --json reports no_steps (gt-thyafn).
+// found"; --json reports no_steps.
 func TestMoleculeNoStepsDagPrintsTheLine(t *testing.T) {
 	t.Parallel()
 
@@ -217,7 +217,7 @@ func TestMoleculeNoStepsDagPrintsTheLine(t *testing.T) {
 
 // TestMoleculeNoStepsReadersRejectAChildlessNonMolecule: a bead that is not a
 // molecule root keeps the "no steps found" refusal, so a mistyped id never
-// reads as a root-only molecule (gt-thyafn).
+// reads as a root-only molecule.
 func TestMoleculeNoStepsReadersRejectAChildlessNonMolecule(t *testing.T) {
 	t.Parallel()
 
@@ -246,7 +246,7 @@ func TestMoleculeNoStepsReadersRejectAChildlessNonMolecule(t *testing.T) {
 }
 
 // TestMoleculeNoStepsProgressReadFailure: gt mol progress hands back the failed
-// read of the open steps instead of plotting them from an empty map (gt-thyafn).
+// read of the open steps instead of plotting them from an empty map.
 func TestMoleculeNoStepsProgressReadFailure(t *testing.T) {
 	t.Parallel()
 
@@ -271,7 +271,7 @@ func TestMoleculeNoStepsProgressReadFailure(t *testing.T) {
 
 // TestMoleculeNoStepsStatusPrintsTheLine: gt mol status over a hooked bead
 // whose molecule poured no steps names the formula as the next action and
-// draws no progress bar (gt-thyafn). applyHookAttachment and
+// draws no progress bar. applyHookAttachment and
 // outputMoleculeStatus are the read and the print runMoleculeStatus reaches.
 func TestMoleculeNoStepsStatusPrintsTheLine(t *testing.T) {
 	t.Parallel()
@@ -305,7 +305,7 @@ func TestMoleculeNoStepsStatusPrintsTheLine(t *testing.T) {
 
 // TestMoleculeNoStepsSquashDigest: the squash digest of a molecule that
 // poured no steps carries no execution summary, since it would read 0/0
-// steps, partial; a molecule with steps still carries one (gt-thyafn).
+// steps, partial; a molecule with steps still carries one.
 func TestMoleculeNoStepsSquashDigest(t *testing.T) {
 	t.Parallel()
 
@@ -380,7 +380,7 @@ func digestDescription(t *testing.T, db *beadsfake.Fake, rootID string) string {
 // TestMoleculeNoStepsHookRefusesWithoutForce: a pinned bead attached to a
 // molecule that poured no steps is not complete, so gt hook refuses it without
 // --force (the switch's refusal branch) and replaces it with it; a completed
-// molecule is replaced without --force (gt-thyafn).
+// molecule is replaced without --force.
 func TestMoleculeNoStepsHookRefusesWithoutForce(t *testing.T) {
 	t.Parallel()
 

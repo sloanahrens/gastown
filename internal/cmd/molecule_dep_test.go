@@ -110,7 +110,7 @@ func makeStepIssueWithDepType(id, title, parent, status string, deps []beads.Iss
 
 // TestIsBlockingDepType_MatchesBeads: the molecule scans ask the blocking-type
 // question once, through beads, so a merge-blocks edge and a capitalised type
-// gate a step exactly as they do in bd's ready query (gt-03mac).
+// gate a step exactly as they do in bd's ready query.
 func TestIsBlockingDepType_MatchesBeads(t *testing.T) {
 	t.Parallel()
 
