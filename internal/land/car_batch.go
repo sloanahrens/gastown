@@ -3,6 +3,7 @@ package land
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/steveyegge/gastown/internal/beads"
 )
@@ -32,19 +33,11 @@ type BatchOutcome struct {
 // order, one outcome per work that did not join, and the worktree cleanup.
 func (l *Lander) stackBatch(ctx context.Context, works []Work) (members []batchMember, outcomes []BatchOutcome, cleanup func()) {
 	var (
-		stacked = map[string]bool{}
-		dir     string
-		landing string
-		wt      Repo
-		restore string
-		remove  func()
+		stacked               = map[string]bool{}
+		dir, landing, restore string
+		wt                    Repo
+		remove                func()
 	)
-	dropWorktree := func() {
-		if remove != nil {
-			remove()
-			remove = nil
-		}
-	}
 	// out records a work that did not join and resets the worktree to the last
 	// member's commit.
 	out := func(w Work, left bool, res Result, err error) {
@@ -71,33 +64,28 @@ func (l *Lander) stackBatch(ctx context.Context, works []Work) (members []batchM
 			out(w, false, Result{}, &InfraError{Stage: "batch paths", Err: err})
 			continue
 		}
-		shared := false
-		for _, path := range paths {
-			if stacked[path] {
-				shared = true
-				break
-			}
-		}
+		shared := slices.ContainsFunc(paths, func(path string) bool { return stacked[path] })
 		if shared {
 			out(w, true, Result{}, nil)
 			continue
 		}
 		var c *car
 		if len(members) == 0 {
-			var cl func()
-			c, cl, res, err = l.mergeCar(ctx, p.g, p.issue, w, p.base, p.storedConflict, 0)
+			c, remove, res, err = l.mergeCar(ctx, p.g, p.issue, w, p.base, p.storedConflict, 0)
 			if c == nil {
-				if cl != nil {
-					cl()
+				if remove != nil {
+					remove()
+					remove = nil
 				}
 				out(w, false, res, err)
 				continue
 			}
-			dir, landing, wt, restore, remove = c.dir, c.landingID, c.wt, c.base, cl
+			dir, landing, wt, restore = c.dir, c.landingID, c.wt, c.base
 		} else {
 			prev := members[len(members)-1].car.merged
 			env, envErr := l.landingCommitEnv(p.g, w)
 			if envErr != nil {
+				l.logf("%s: batch: the commit environment failed (%v); left for its own turn", w.BeadID, envErr)
 				out(w, true, Result{}, nil)
 				continue
 			}
@@ -105,13 +93,11 @@ func (l *Lander) stackBatch(ctx context.Context, works []Work) (members []batchM
 			merged, mergeErr := mergeWork(cur, w, prev)
 			if mergeErr != nil || merged.Rejection != nil {
 				// A later member's conflict or error leaves it, writing no rejection.
-				_ = cur.ResetHard(prev)
 				out(w, true, Result{}, nil)
 				continue
 			}
 			patchID, patchErr := cur.PatchID(prev, merged.Commit)
 			if patchErr != nil {
-				_ = cur.ResetHard(prev)
 				out(w, false, Result{}, &InfraError{Stage: "patch-id", Err: patchErr})
 				continue
 			}
@@ -129,7 +115,10 @@ func (l *Lander) stackBatch(ctx context.Context, works []Work) (members []batchM
 				out(w, false, Result{}, reviewErr)
 			}
 			if len(members) == 0 {
-				dropWorktree()
+				if remove != nil {
+					remove()
+					remove = nil
+				}
 				wt, restore, dir, landing = nil, "", "", ""
 			}
 			continue
@@ -147,7 +136,7 @@ func (l *Lander) stackBatch(ctx context.Context, works []Work) (members []batchM
 }
 
 // batchStoredConflict reports a conflict record for w; an unreadable record is
-// no reusable stored review and is left alone.
+// left for its own turn.
 func (l *Lander) batchStoredConflict(w Work) bool {
 	if l.Ahead == nil {
 		return false

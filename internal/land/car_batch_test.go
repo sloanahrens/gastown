@@ -3,13 +3,14 @@ package land
 import (
 	"context"
 	"errors"
-	"github.com/steveyegge/gastown/internal/beads"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/steveyegge/gastown/internal/beads"
 )
 
 // batchWorld is a batch fixture: origin main carries the om config and risk list.
@@ -83,6 +84,36 @@ func (bw *batchWorld) bead(t *testing.T, id string) *beads.Issue {
 	return is
 }
 
+// storeRejection stores a request-changes record for w.
+func (bw *batchWorld) storeRejection(t *testing.T, w Work) {
+	t.Helper()
+	rec := reuseAskRecord(bw.key(t, w), bw.f.base, bw.l.now().Add(-time.Minute))
+	rec.Verdict = storedOnlyRejection()
+	if err := bw.store.Put(rec); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// wtPath is the landing worktree the fixture's first slot uses.
+func (bw *batchWorld) wtPath() string { return filepath.Join(bw.f.workRoot, "wt") }
+
+// hasWorktree fails unless the landing worktree is present.
+func (bw *batchWorld) hasWorktree(t *testing.T) {
+	t.Helper()
+	if _, err := os.Stat(bw.wtPath()); err != nil {
+		t.Fatalf("worktree before cleanup: %v; want it present", err)
+	}
+}
+
+// cleanupRemovesWorktree runs cleanup and fails if the worktree remains.
+func (bw *batchWorld) cleanupRemovesWorktree(t *testing.T, cleanup func()) {
+	t.Helper()
+	cleanup()
+	if _, err := os.Stat(bw.wtPath()); !os.IsNotExist(err) {
+		t.Errorf("worktree still present after cleanup: %v", err)
+	}
+}
+
 // TestStackBatchStacksDisjointBranches: two branches stack, the second on the first, no om.
 func TestStackBatchStacksDisjointBranches(t *testing.T) {
 	t.Parallel()
@@ -101,11 +132,8 @@ func TestStackBatchStacksDisjointBranches(t *testing.T) {
 	if m1 == "" || m2 == "" || m1 == m2 {
 		t.Fatalf("merged commits = %q, %q; want two distinct commits", m1, m2)
 	}
-	if p := bw.f.parents(m2); len(p) != 2 || p[0] != m1 {
-		t.Errorf("second merge parents = %v; want first parent %s", p, m1)
-	}
-	if members[1].car.base != m1 {
-		t.Errorf("second member base = %s; want %s", members[1].car.base, m1)
+	if p := bw.f.parents(m2); len(p) != 2 || p[0] != m1 || members[1].car.base != m1 {
+		t.Errorf("second commit parents = %v, base = %s; want parent and base %s", p, members[1].car.base, m1)
 	}
 	if members[0].reviewed.verdict.Verdict != VerdictApprove || members[1].reviewed.verdict.Verdict != VerdictApprove {
 		t.Errorf("verdicts = %q, %q; want the stored approve",
@@ -114,14 +142,8 @@ func TestStackBatchStacksDisjointBranches(t *testing.T) {
 	if got := bw.f.originMain(); got != bw.f.base {
 		t.Errorf("origin/main moved to %s; want %s", got, bw.f.base)
 	}
-	dir := filepath.Join(bw.f.workRoot, "wt")
-	if _, err := os.Stat(dir); err != nil {
-		t.Fatalf("worktree before cleanup: %v; want it present", err)
-	}
-	cleanup()
-	if _, err := os.Stat(dir); !os.IsNotExist(err) {
-		t.Errorf("worktree still present after cleanup: %v", err)
-	}
+	bw.hasWorktree(t)
+	bw.cleanupRemovesWorktree(t, cleanup)
 }
 
 // TestStackBatchLeaves: every leaving reason sets its work aside and the stack goes on.
@@ -192,11 +214,8 @@ func TestStackBatchLeaves(t *testing.T) {
 			before := bw.bead(t, bad.BeadID)
 			members, outcomes, cleanup := bw.l.stackBatch(context.Background(), works)
 			defer cleanup()
-			if len(members) != 2 {
-				t.Fatalf("members = %d (%+v); want 2", len(members), members)
-			}
-			if members[0].car.w.BeadID != first.BeadID || members[1].car.w.BeadID != last.BeadID {
-				t.Fatalf("members = %s, %s; want first and last", members[0].car.w.BeadID, members[1].car.w.BeadID)
+			if len(members) != 2 || members[0].car.w.BeadID != first.BeadID || members[1].car.w.BeadID != last.BeadID {
+				t.Fatalf("members = %+v; want %s and %s", members, first.BeadID, last.BeadID)
 			}
 			if len(outcomes) != 1 || outcomes[0].Work.BeadID != bad.BeadID || !outcomes[0].Left ||
 				outcomes[0].Err != nil || outcomes[0].Result.LandedCommit != "" {
@@ -230,13 +249,37 @@ func TestStackBatchCleanupRemovesWorktreeOnError(t *testing.T) {
 	if len(members) != 1 || len(outcomes) != 1 || outcomes[0].Err == nil || outcomes[0].Left {
 		t.Fatalf("members = %d, outcomes = %+v; want one member and one error outcome", len(members), outcomes)
 	}
-	dir := filepath.Join(bw.f.workRoot, "wt")
-	if _, err := os.Stat(dir); err != nil {
-		t.Fatalf("worktree before cleanup: %v; want it present", err)
+	bw.hasWorktree(t)
+	bw.cleanupRemovesWorktree(t, cleanup)
+}
+
+// TestStackBatchFirstWorkRejected: a rejected first work leaves a fresh
+// worktree for the next two works, which stack from the target tip.
+func TestStackBatchFirstWorkRejected(t *testing.T) {
+	t.Parallel()
+	bw := newBatchWorld(t)
+	bad := bw.addWork(t, "gt-one", "polecat/one/gt-one+x1", bw.f.base, map[string]string{"g1.txt": "one\n"}, false)
+	bw.storeRejection(t, bad)
+	w2 := bw.addWork(t, "gt-two", "polecat/two/gt-two+x1", bw.f.base, map[string]string{"g2.txt": "two\n"}, true)
+	w3 := bw.addWork(t, "gt-three", "polecat/three/gt-three+x1", bw.f.base, map[string]string{"g3.txt": "three\n"}, true)
+	members, outcomes, cleanup := bw.l.stackBatch(context.Background(), []Work{bad, w2, w3})
+	defer cleanup()
+	if len(members) != 2 || members[0].car.w.BeadID != w2.BeadID || members[1].car.w.BeadID != w3.BeadID {
+		t.Fatalf("members = %d; want the two good works stacked", len(members))
 	}
-	cleanup()
-	if _, err := os.Stat(dir); !os.IsNotExist(err) {
-		t.Errorf("worktree still present after cleanup: %v", err)
+	var rej *Rejection
+	if len(outcomes) != 1 || outcomes[0].Work.BeadID != bad.BeadID || outcomes[0].Left ||
+		!errors.As(outcomes[0].Err, &rej) || rej.Kind != RejectReview {
+		t.Fatalf("outcomes = %+v; want one review rejection for %s", outcomes, bad.BeadID)
+	}
+	if p := bw.f.parents(members[0].car.merged); len(p) != 2 || p[0] != bw.f.base {
+		t.Errorf("first member parents = %v; want first parent %s", p, bw.f.base)
+	}
+	if p := bw.f.parents(members[1].car.merged); len(p) != 2 || p[0] != members[0].car.merged {
+		t.Errorf("second member parents = %v; want first parent %s", p, members[0].car.merged)
+	}
+	if n := len(bw.f.review.calls); n != 0 {
+		t.Errorf("om ran %d time(s); want 0", n)
 	}
 }
 
@@ -246,11 +289,7 @@ func TestStackBatchStoredRequestChangesRejects(t *testing.T) {
 	bw := newBatchWorld(t)
 	first := bw.addWork(t, "gt-one", "polecat/one/gt-one+x1", bw.f.base, map[string]string{"g1.txt": "one\n"}, true)
 	bad := bw.addWork(t, "gt-two", "polecat/two/gt-two+x1", bw.f.base, map[string]string{"g2.txt": "two\n"}, false)
-	rec := reuseAskRecord(bw.key(t, bad), bw.f.base, bw.l.now().Add(-time.Minute))
-	rec.Verdict = storedOnlyRejection()
-	if err := bw.store.Put(rec); err != nil {
-		t.Fatal(err)
-	}
+	bw.storeRejection(t, bad)
 	last := bw.addWork(t, "gt-three", "polecat/three/gt-three+x1", bw.f.base, map[string]string{"g3.txt": "three\n"}, true)
 	members, outcomes, cleanup := bw.l.stackBatch(context.Background(), []Work{first, bad, last})
 	defer cleanup()
@@ -274,11 +313,12 @@ func TestStackBatchStoredRequestChangesRejects(t *testing.T) {
 	}
 }
 
-// batchFailRepo makes the stack's path read or the second PatchID call fail.
+// batchFailRepo makes the stack's path read fail, or PatchID fail for a base
+// other than okBase.
 type batchFailRepo struct {
 	Repo
-	failDiff   bool
-	patchCalls *int
+	failDiff bool
+	okBase   string
 }
 
 func (r batchFailRepo) DiffNameOnly(base, head string) ([]string, error) {
@@ -288,11 +328,8 @@ func (r batchFailRepo) DiffNameOnly(base, head string) ([]string, error) {
 	return r.Repo.DiffNameOnly(base, head)
 }
 func (r batchFailRepo) PatchID(base, head string) (string, error) {
-	if r.patchCalls != nil {
-		*r.patchCalls = *r.patchCalls + 1
-		if *r.patchCalls == 2 {
-			return "", errors.New("git patch-id failed")
-		}
+	if r.okBase != "" && base != r.okBase {
+		return "", errors.New("git patch-id failed")
 	}
 	return r.Repo.PatchID(base, head)
 }
@@ -310,9 +347,8 @@ func TestStackBatchWorkErrors(t *testing.T) {
 			bw.l.openRepo = func(dir string) Repo { return batchFailRepo{Repo: base(dir), failDiff: true} }
 		}},
 		{name: "later member patch-id fails", second: true, wrap: func(bw *batchWorld) {
-			calls := 0
 			base := bw.l.openRepo
-			bw.l.openRepo = func(dir string) Repo { return batchFailRepo{Repo: base(dir), patchCalls: &calls} }
+			bw.l.openRepo = func(dir string) Repo { return batchFailRepo{Repo: base(dir), okBase: bw.f.base} }
 		}},
 	}
 	for _, tc := range tests {
@@ -327,7 +363,6 @@ func TestStackBatchWorkErrors(t *testing.T) {
 			}
 			tc.wrap(bw)
 			members, outcomes, cleanup := bw.l.stackBatch(context.Background(), works)
-			defer cleanup()
 			if len(members) != wantMembers || len(outcomes) != 1 || outcomes[0].Left {
 				t.Fatalf("members = %d, outcomes = %+v; want %d members and one error outcome", len(members), outcomes, wantMembers)
 			}
@@ -335,6 +370,7 @@ func TestStackBatchWorkErrors(t *testing.T) {
 			if !errors.As(outcomes[0].Err, &infra) || infra.Stage != wantStage {
 				t.Fatalf("outcome error = %v; want an *InfraError at stage %q", outcomes[0].Err, wantStage)
 			}
+			bw.cleanupRemovesWorktree(t, cleanup)
 		})
 	}
 }

@@ -20,9 +20,8 @@ type car struct {
 	dir                   string
 	landingID             string
 	base, merged, patchID string
-	// reuseOnly makes the review stage stand only on a stored om verdict: with
-	// none reusable it ends in ErrNoStoredVerdict, runs no om, and keeps the
-	// record for the work's own landing.
+	// reuseOnly requires a reusable stored om verdict: none ends in
+	// ErrNoStoredVerdict, runs no om, and keeps the record for its own landing.
 	reuseOnly bool
 }
 
