@@ -15,7 +15,7 @@ import (
 )
 
 // interimHookMarker identifies the interim host-hygiene PreToolUse hook
-// (gt-nqcy) that 'gt hooks reconcile' removes.
+// that 'gt hooks reconcile' removes.
 const interimHookMarker = "no-root-scan.sh"
 
 var hooksReconcileDryRun bool
@@ -113,7 +113,7 @@ func runHooksReconcile(cmd *cobra.Command, args []string) error {
 // run, would have) changed. A target with no settings.json yet, or one that
 // never carried the interim hook, reports unchanged rather than an error; a
 // PreToolUse entry this cannot inspect is a SettingsIntegrityError, because
-// the interim hook may be inside it (gt-hbjly).
+// the interim hook may be inside it.
 //
 // The file is edited as raw JSON, not through hooks.HooksConfig: that typed
 // struct has no field for events such as Notification or SubagentStop and
@@ -191,7 +191,7 @@ func reconcileTarget(target hooks.Target, dryRun bool) (changed bool, err error)
 // byte-for-byte; a touched entry keeps every key it had, only its "hooks"
 // array shrinking. An entry that cannot be inspected is an error, not a
 // silent pass: the interim hook may be inside it, and reporting the target
-// unchanged would claim a removal that never happened (gt-hbjly).
+// unchanged would claim a removal that never happened.
 func stripInterimHook(entries []json.RawMessage) ([]json.RawMessage, bool, error) {
 	var result []json.RawMessage
 	var removedAny bool
@@ -216,7 +216,7 @@ func stripInterimHook(entries []json.RawMessage) ([]json.RawMessage, bool, error
 // reports whether any hook was dropped; kept is nil when that left the
 // entry with no hooks, so the caller drops it. An entry or hook shaped in a
 // way this cannot read is an error, so a caller never mistakes "could not
-// inspect" for "nothing to remove" (gt-hbjly).
+// inspect" for "nothing to remove".
 func stripInterimFromEntry(entry json.RawMessage) (json.RawMessage, bool, error) {
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(entry, &fields); err != nil {

@@ -15,8 +15,8 @@ import (
 // sources instead of relying on issue-only bd list output.
 //
 // This costs two subprocesses. For a fleet-wide lookup use
-// beads.ListAssignedIssueStatuses, which unions both tables in one query
-// (gt-t8tu); this is left for the per-parent child scan.
+// beads.ListAssignedIssueStatuses, which unions both tables in one query;
+// this is left for the per-parent child scan.
 func listBeadsAcrossTables(b beads.Client, opts beads.ListOptions) ([]*beads.Issue, error) {
 	limit := opts.Limit
 

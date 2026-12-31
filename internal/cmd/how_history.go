@@ -11,7 +11,7 @@ import (
 )
 
 // how_history.go is `gt how --history`: after the listing, the history-man
-// records closest to the job the user looked up (gt-j669b4.7). The query goes
+// records closest to the job the user looked up. The query goes
 // through historyRunner so tests drive the section from fixed lines and no
 // test starts hm. A lookup that cannot run degrades to one line and never
 // fails the command: `gt how` must not hold a session.

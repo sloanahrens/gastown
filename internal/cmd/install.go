@@ -54,7 +54,7 @@ var (
 //
 // Every Dolt step a local install runs is here, startDolt included, so a test
 // can assert that a remote install ran none of them: a local start added back
-// to the remote path calls the recorded step and fails the test (gt-q0ppq).
+// to the remote path calls the recorded step and fails the test.
 type installSteps struct {
 	checkBeads         func() error
 	ensureLocalDolt    func() error
@@ -66,7 +66,7 @@ type installSteps struct {
 	configureTownBeads func(townRoot string)
 	clearTownDoltHost  func(townPath string) error
 	// deployDirectives writes the central directives from the gastown rig's
-	// bare repo (gt-3lvcjz.13).
+	// bare repo.
 	deployDirectives func(townRoot string) ([]string, error)
 }
 
@@ -247,7 +247,7 @@ func runInstallWith(opts installOptions, args []string) error {
 	}
 
 	// --dolt-host names the server the town's Dolt already is, so the install
-	// writes that endpoint and starts no server of its own (gt-i3ywa). Both
+	// writes that endpoint and starts no server of its own. Both
 	// refusals come before anything is written.
 	doltHost := strings.TrimSpace(opts.doltHost)
 	if opts.doltHostSet || doltHost != "" {
@@ -313,7 +313,7 @@ func runInstallWith(opts installOptions, args []string) error {
 	// Ensure beads (bd) is available before proceeding. bd runs on this
 	// machine even when the server is elsewhere: it is what initializes the hq
 	// database's beads on the server. A local Dolt — its binary, identity and
-	// port — belongs to the machine that serves it (gt-q0ppq).
+	// port — belongs to the machine that serves it.
 	if !opts.noBeads {
 		if err := steps.checkBeads(); err != nil {
 			return fmt.Errorf("beads dependency check failed: %w", err)
@@ -334,8 +334,7 @@ func runInstallWith(opts installOptions, args []string) error {
 		// A port conflict would leave a partial install that needs --force to retry.
 		// The port is --dolt-port, else the endpoint of the town being
 		// reinstalled (--force), else DefaultPort. It is written to
-		// mayor/town.json below; nothing reads it from the environment
-		// (gt-y3pgh.3).
+		// mayor/town.json below; nothing reads it from the environment.
 		port := doltserver.DefaultPort
 		if opts.doltPort != 0 {
 			port = opts.doltPort
@@ -431,7 +430,7 @@ func runInstallWith(opts installOptions, args []string) error {
 		return fmt.Errorf("writing the tracker endpoint to town.json: %w", err)
 	}
 	// A local install's Dolt is this machine's: a remote host a town.json
-	// still names would be dialed with the local port (gt-i3ywa). This runs
+	// still names would be dialed with the local port. This runs
 	// after the tracker write, so a torn town.json still reports that first.
 	if !remoteDolt {
 		if err := steps.clearTownDoltHost(townPath); err != nil {
@@ -443,8 +442,7 @@ func runInstallWith(opts installOptions, args []string) error {
 	// Re-running install must NOT clobber existing rig registrations, which
 	// on the two-file layout live in mayor/town.json (config.LoadRigsConfig
 	// finds them there). The create runs under the registry's lock and
-	// leaves a registry another gt process wrote in the meantime alone
-	// (gt-4iobv).
+	// leaves a registry another gt process wrote in the meantime alone.
 	rigsPath := filepath.Join(mayorDir, "rigs.json")
 	created := false
 	if _, err := config.LoadRigsConfig(rigsPath); errors.Is(err, config.ErrNotFound) {
@@ -514,11 +512,11 @@ func runInstallWith(opts installOptions, args []string) error {
 	if remoteDolt {
 		// The hq database lives on the server: create it there over SQL, then
 		// initialize the town's beads against it. Neither step makes a local
-		// Dolt (gt-q0ppq).
+		// Dolt.
 		res, err := steps.initRig(absPath, "hq")
 		if err != nil {
 			// "Preparing", not "creating": the step can fail reading the
-			// server's catalog before any database is created (gt-q0ppq).
+			// server's catalog before any database is created.
 			return fmt.Errorf("preparing the hq database on the remote Dolt at %s:%d: %w", doltHost, installEndpointPort, err)
 		}
 		if res.Created {
@@ -584,7 +582,7 @@ func runInstallWith(opts installOptions, args []string) error {
 	}
 
 	// Escalation config is operator data; ensureEscalationConfig leaves an
-	// existing one alone, --force included (gt-v6ze8).
+	// existing one alone, --force included.
 	escalationPath := config.EscalationConfigPath(absPath)
 	if created, err := ensureEscalationConfig(escalationPath); err != nil {
 		fmt.Printf("   %s Could not create escalation config: %v\n", style.Dim.Render("⚠"), err)
@@ -616,7 +614,7 @@ func runInstallWith(opts installOptions, args []string) error {
 	}
 
 	// The central directives come from the gastown rig's bare repo, after the
-	// town files exist (gt-3lvcjz.13).
+	// town files exist.
 	deployInstallDirectives(absPath, steps.deployDirectives, opts.warn)
 
 	// Configure supervisor (launchd/systemd) for daemon auto-restart
@@ -848,7 +846,7 @@ func isDNSHostName(host string) bool {
 }
 
 // stampTownDoltEndpoint writes endpoint as the town's Dolt endpoint in
-// town.json, keeping the rest of the file (gt-y3pgh.3). An empty host is this
+// town.json, keeping the rest of the file. An empty host is this
 // machine: it leaves a host the town already names alone, so a --force
 // re-install keeps the operator's endpoint.
 // A local install drops that host with clearTownDoltHost instead.
@@ -868,7 +866,7 @@ func stampTownDoltEndpoint(townPath string, endpoint config.DoltEndpoint) error 
 // clearTownDoltHost drops the host town.json names, so the town's Dolt is the
 // one on this machine. Only a local install calls it: stampTownDoltEndpoint
 // keeps a host, so a remote host from an earlier install would otherwise
-// survive a local one (gt-i3ywa).
+// survive a local one.
 func clearTownDoltHost(townPath string) error {
 	return config.UpdateConfigJSON(townPath, 0o600, func(town *config.TownConfig, _ bool) error {
 		if town.Dolt != nil {
@@ -920,7 +918,7 @@ func setTownTrackerHost(townPath, host string) error {
 // town has none, and reports whether it did. One that is already there — the
 // file, or the section settings/config.json holds for it on a two-file town —
 // is left as it is, so a re-run (--force included) keeps the operator's routes,
-// contacts and thresholds (gt-v6ze8).
+// contacts and thresholds.
 func ensureEscalationConfig(path string) (bool, error) {
 	if _, err := config.LoadEscalationConfig(path); err == nil {
 		return false, nil

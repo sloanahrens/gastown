@@ -32,7 +32,7 @@ reading any file and prints the kubectl exec line that runs it in the pod.`
 // jevRequirePod refuses a Jev command that reads the town's log directory when
 // it runs outside the daemon pod. The pod is the only place the logs are
 // written, so a copy anywhere else can be stale and a command that read one
-// would print stale numbers as if they were live (gt-8mjyqc).
+// would print stale numbers as if they were live.
 //
 // getenv is the environment lookup; the commands pass os.Getenv and a test
 // passes a lookup of its own. A nil lookup is unknown, and an unknown

@@ -243,7 +243,7 @@ func diffCommands(hookType, matcher string, current, expected hooks.HookEntry) [
 
 		// Both exist - compare. Type matters because HooksEqual compares it
 		// (an on-disk "type":"" or "shell" is drift sync rewrites). If matters
-		// too: the built-in guards stopped setting If (gt-3mp1), but an
+		// too: the built-in guards stopped setting If, but an
 		// operator-supplied override may carry one, and two hooks on the same
 		// bare-tool matcher can then share an identical Command and differ only
 		// by If, so an If-only drift (a typo'd pattern in an on-disk override)

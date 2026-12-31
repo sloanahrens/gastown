@@ -11,7 +11,7 @@ import (
 // A gt install replaces the binary a fresh sling's session would run, so no
 // sling starts while one is pending: `gt sling` refuses every hand sling, the
 // spec dispatcher refuses its tick and each sling a planned job would make, and
-// the queue dispatch cycle holds before it plans (gt-2rp64, gt-c0nvv).
+// the queue dispatch cycle holds before it plans.
 // installpending.Store.Pending answers whether an install is in flight, so a
 // stale marker or a dead writer never holds a sling. The sentence naming the
 // install is installpending.Marker.Note, so every dispatcher says it the same
@@ -34,7 +34,7 @@ func installPendingRefusal(m *installpending.Marker, err error) error {
 
 // refuseWhileInstallPending is gt sling's refusal for this run, or nil when no
 // install is pending. A run with no reader wired refuses too: it cannot see an
-// install, so it must not start a session beside one (gt-2rp64).
+// install, so it must not start a session beside one.
 func (r *slingRun) refuseWhileInstallPending(townRoot string) error {
 	if r.pendingInstall == nil {
 		return installPendingRefusal(nil, fmt.Errorf("the pending-install reader is not wired"))
