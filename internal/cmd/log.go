@@ -456,7 +456,7 @@ func logCrash(townRoot, crashAgent, crashSession string, crashExitCode int) erro
 	payload["exit_code"] = crashExitCode
 	// LogTo (not the ambient Log) since we already have townRoot: the ambient
 	// variant resolves from cwd and is a hard no-op under go test
-	// (events.writeVia, gt-x9o/gt-lwi), regardless of any chdir here.
+	// (events.writeVia), regardless of any chdir here.
 	return events.LogTo(townRoot, events.TypeSessionDeath, crashAgent, payload, visibility)
 }
 

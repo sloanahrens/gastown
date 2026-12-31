@@ -91,7 +91,7 @@ func (r hooksSyncRun) run() error {
 	roleReports := make(map[string]hooks.SyncReportRole)
 	var canaryReport *hooks.SyncReportCanary
 
-	// Canary-first live-fire gate (claude-41j.1 D7/D8): before fanning a
+	// Canary-first live-fire gate (D7/D8): before fanning a
 	// hooks change out to every target, sync ONE canary settings file and
 	// live-fire the blocked+allowed pair against it. A confirmed failure
 	// aborts before any other target is touched. This is the exact gap that
@@ -204,7 +204,7 @@ func (r hooksSyncRun) run() error {
 	// hook set as rendered, plus the canary's live-fire pair result and a
 	// timestamp. doctor hooks-sync reads it back and reports Skipped when
 	// it's absent — a role count or a role's mail is not proof the hooks
-	// that were written actually work end-to-end (claude-41j.1 D7/D8).
+	// that were written actually work end-to-end (D7/D8).
 	if !r.dryRun && canaryReport != nil {
 		report := &hooks.SyncReport{
 			Timestamp: r.now().UTC(),

@@ -731,7 +731,7 @@ func dashboardHealth(townRoot string) dashboard.Health {
 const dashboardHealthCauseMax = 3
 
 // dashboardHealthCauses is rep's non-green fields and its NEW fields (green,
-// a rig with no landing yet, gt-30ehe8), worst verdict first and capped at
+// a rig with no landing yet), worst verdict first and capped at
 // dashboardHealthCauseMax. One sort orders them together, so a NEW field sorts
 // behind every fault and is capped away before one. Ordering and rank match
 // townhealth.Line, so the pill's first cause is the line's first token for a

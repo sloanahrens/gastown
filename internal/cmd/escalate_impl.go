@@ -136,8 +136,8 @@ func (r escalateRun) escalate(args []string) error {
 	}
 
 	// A seat with no bead access reports its escalation through its outbox
-	// instead of filing a bead; the host raises it from there (plan row F4,
-	// gt-9jrzm7). A marker that is there but unreadable is refused here: such a
+	// instead of filing a bead; the host raises it from there (plan row
+	// F4). A marker that is there but unreadable is refused here: such a
 	// seat cannot tell whether it has a bead route, so the dolt path below is a
 	// door it may not have.
 	fileMode, err := r.inFileMode()

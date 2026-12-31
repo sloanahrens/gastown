@@ -2,8 +2,8 @@ package cmd
 
 // The recurrence report behind `gt land om-stats --recurrence`: per hold-out
 // class, the held-out and filed minor findings and how many of them a later
-// review restated, and the JSON that prints them (gt-5hg00y; the
-// table is the next part).
+// review restated, and the JSON that prints them (the table is
+// the next part).
 
 import (
 	"bytes"

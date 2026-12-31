@@ -31,7 +31,7 @@ func runCrewRename(cmd *cobra.Command, args []string) error {
 	}
 
 	// Kill any running session for the old name, through the supervisor (an
-	// operator stop: logged, not refused by an e-stop; gt-4k3fj.4.1).
+	// operator stop: logged, not refused by an e-stop).
 	stopOld := func() error {
 		t := tmux.NewTmux()
 		oldSessionID := crewSessionName(townRegistry(), r.Name, oldName)

@@ -1322,7 +1322,7 @@ func setLifecycleConfig(townRoot, key, value string) error {
 		patrolConfig.Patrols.DoctorDog.IntervalStr = value
 
 	// Backup (the JSONL git backup; the nightly Dolt backup belongs to
-	// scheduled_maintenance and has no switch of its own, gt-8z769.5)
+	// scheduled_maintenance and has no switch of its own)
 	case "lifecycle.backup.enabled":
 		b, err := parseBool(value)
 		if err != nil {

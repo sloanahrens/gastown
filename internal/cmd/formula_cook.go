@@ -12,8 +12,8 @@ import (
 	"github.com/steveyegge/gastown/internal/style"
 )
 
-// cookedFormula is a formula as bd cooks it. bd is the one formula engine (D6,
-// gt-fd2cu.1): `bd cook <name>` under machine mode returns the step tree pour
+// cookedFormula is a formula as bd cooks it. bd is the one formula engine (D6):
+// `bd cook <name>` under machine mode returns the step tree pour
 // creates, with extends, expansions, aspects, advice and the town overlay
 // applied and the vars substituted. Gastown renders what it returns and parses
 // no formula itself.

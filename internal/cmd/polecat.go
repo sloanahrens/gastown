@@ -484,7 +484,7 @@ type PolecatListItem struct {
 	// by gt done and never re-derived), while git_state_source is "live" when
 	// the worktree was probed, "unknown" (with git_state_reason) when that probe
 	// failed, and "recorded" when no probe was attempted at all and the reuse
-	// verdict fell back to the recorded hint (claude-41j.1 D9).
+	// verdict fell back to the recorded hint (D9).
 	CleanupStatusSource  string   `json:"cleanup_status_source,omitempty"`
 	GitStateSource       string   `json:"git_state_source,omitempty"`
 	GitStateReason       string   `json:"git_state_reason,omitempty"`
@@ -572,7 +572,7 @@ func polecatAgentMRDetails(p PolecatListItem) string {
 // polecatReuseDetailLine renders one polecat's "reuse: ..." detail line, or ""
 // when the polecat has no reuse status to report.
 //
-// The provenance of each cleanup input is marked inline (claude-41j.1 D9):
+// The provenance of each cleanup input is marked inline (D9):
 // cleanup_status is always a recorded self-report, so it is tagged as such
 // rather than left to look like state measured now, and the git facts behind
 // the verdict say whether they were "live", "unknown" (with the reason that
@@ -1686,7 +1686,7 @@ func gitStateOf(worktreeGit gitStateReader, targets []string) (*GitState, error)
 		// CleanExcludingRuntimeAndIndexSkew) is scoped to reuse eligibility
 		// only (see IndexSkewFiles' doc comment); this path stays on
 		// NonRuntimePaths so a genuinely dirty seat still blocks here even if
-		// gt-ui2x's reuse gate has cleared it (gt-ui2x om review).
+		// gt-ui2x's reuse gate has cleared it (om review).
 		state.UncommittedFiles = workStatus.NonRuntimePaths()
 		if len(state.UncommittedFiles) > 0 {
 			state.Clean = false
@@ -1806,10 +1806,10 @@ func runPolecatCheckRecovery(cmd *cobra.Command, args []string) error {
 
 // runPolecatCheckRecoveryBatch answers check-recovery for every polecat in a
 // rig within one process, sharing a single bulk merge-request fetch across all
-// of them (gt-b839, follow-up to gt-ct3) instead of paying for it, per polecat,
+// of them instead of paying for it, per polecat,
 // the way N independent 'gt polecat check-recovery' subprocess invocations
 // would. Each polecat that reaches the full check reads its agent bead by ID;
-// there is no bulk agent-bead read (agent bead retirement, gt-cpoc12). A seat
+// there is no bulk agent-bead read (agent bead retirement). A seat
 // the sweep can settle from its seat record and the one session read pays none
 // of the per-polecat probes.
 func runPolecatCheckRecoveryBatch(cmd *cobra.Command, args []string) error {
@@ -1831,7 +1831,7 @@ func runPolecatCheckRecoveryBatch(cmd *cobra.Command, args []string) error {
 	//
 	// There is no bulk agent-bead read: a polecat that reaches the full check
 	// reads its agent bead by ID, as the single 'gt polecat check-recovery'
-	// invocation does (agent bead retirement, gt-cpoc12).
+	// invocation does (agent bead retirement).
 	if err := bd.PreloadMergeRequests(); err != nil {
 		fmt.Fprintf(os.Stderr, "warning: failed to preload merge requests in %s: %v — falling back to per-polecat bd list\n", rigName, err)
 	}
@@ -2471,7 +2471,7 @@ func applyWorkstateDispositionToRecoveryStatus(status *RecoveryStatus, dispositi
 	status.Blockers = disposition.Blockers
 	// Provenance travels with the verdict everywhere it is reported, so a
 	// consumer of check-recovery output can tell the recorded cleanup hint from
-	// the live git measurement behind a verdict (claude-41j.1 D9).
+	// the live git measurement behind a verdict (D9).
 	status.CleanupStatusSource = disposition.CleanupStatusSource
 	status.GitStateSource = disposition.GitStateSource
 	status.GitStateReason = disposition.GitStateReason
@@ -2538,7 +2538,7 @@ type assignedIssueLookup interface {
 // recoveryHookBead resolves the hook-bead safety signal for check-recovery.
 //
 // gt-14a: agentHookBead only reads the legacy agent-bead hook_bead field,
-// which the direct-tracking model (hq-l6mm5, see loadFromBeads in
+// which the direct-tracking model (see loadFromBeads in
 // manager.go) no longer keeps populated for every polecat. Relying on it
 // alone let a genuinely hooked, actively working polecat (status=hooked
 // work bead, live session) read as unhooked here while mgr.Get's primary
@@ -3740,7 +3740,7 @@ func nukePolecatFullWithOptions(polecatName, rigName string, mgr *polecat.Manage
 		branchToDelete = polecatInfo.Branch
 	}
 
-	// Step 2.75: Self-preserve push before nuke (gt-4vr guardrail, gt-yxys
+	// Step 2.75: Self-preserve push before nuke (guardrail,
 	// fail-closed). The worktree and local branch are about to be destroyed, so
 	// this is the last chance to get unpushed commits onto the remote. A failed
 	// push stops the nuke instead of being reported as "preserved".

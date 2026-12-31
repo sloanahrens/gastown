@@ -45,7 +45,7 @@ const (
 	// usageRowsLimit caps one poll's read of the usage_records rows. A read that
 	// fills it is refused rather than folded: the rows that fell off the cap are
 	// the window's oldest, so a total built from them would be short without
-	// saying so (the claude_plan rows keep the same cap, gt-u9dsir).
+	// saying so (the claude_plan rows keep the same cap).
 	usageRowsLimit = 20000
 	// usageRowsTimeout bounds one poll's read of the usage_records rows, so a bd
 	// that hangs cannot hold a poller. It is dashboardSpendTimeout, the bound the

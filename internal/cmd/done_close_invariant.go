@@ -128,8 +128,8 @@ func closeTimeBranchTarget(g *git.Git, townRoot, rigName string, issue *beads.Is
 	// manager.go:798), so the shared .repo.git's local default branch is
 	// routinely stale, and comparing against it directly overcounts commits
 	// the polecat never authored — refusing no_merge/review_only/report-only
-	// closes that legitimately have zero polecat commits (gt-6hmz
-	// om-editorial finding 1). closeTimeTargetRef falls back to the local
+	// closes that legitimately have zero polecat commits (om-editorial finding 1).
+	// closeTimeTargetRef falls back to the local
 	// default branch only when no origin ref resolves (e.g. no remote).
 	target = closeTimeTargetRef(g, done.BaseBranchOf(issue), defaultBranch)
 	return branch, target, true

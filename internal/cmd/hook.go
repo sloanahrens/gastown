@@ -297,7 +297,7 @@ func runHookStatusWith(deps hookSeatDeps) error {
 // all: the seat may have no route to Dolt, so the display refuses instead of
 // opening the bead store on the guess that it is dolt mode. A file-mode seat
 // whose TASK.md is missing or unreadable has no bead to fall back to. Both
-// errors name the path (the rule gt prime follows, gt-w1mzol).
+// errors name the path (the rule gt prime follows).
 func hookSeatTask(taskPath string) (hookSeatWork, error) {
 	taskDir := filepath.Dir(taskPath)
 	files, err := taskfile.ReadFileMode(taskDir)

@@ -2124,7 +2124,7 @@ func runDoltCleanup(cmd *cobra.Command, args []string) error {
 	}
 	fmt.Printf("\n%s Removed %d/%d orphaned database(s)\n", glyph, removed, len(orphans))
 
-	// Record the forced removal on the authorizing bead (audit trail, gt-61x).
+	// Record the forced removal on the authorizing bead (audit trail).
 	// Runs even when removed == 0 (a failed attempt is audit-worthy) and fails
 	// loud: a recording failure is a non-zero exit, not a warning.
 	if auditor != nil {
