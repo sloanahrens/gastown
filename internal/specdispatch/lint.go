@@ -485,13 +485,27 @@ var (
 // is body text, not structure: a "## " line inside one is an example, not a
 // section.
 func Sections(markdown string) map[string]string {
+	sections, _ := sectionsInOrder(markdown)
+	return sections
+}
+
+// SectionNames returns markdown's "## " section headings as written, in order,
+// once each, reading through Sections' scanner (a fenced "## " line is body).
+func SectionNames(markdown string) []string {
+	_, names := sectionsInOrder(markdown)
+	return names
+}
+
+func sectionsInOrder(markdown string) (map[string]string, []string) {
 	out := map[string]string{}
-	var current string
+	var order []string
+	var current, currentName string
 	var body strings.Builder
 	flush := func() {
 		if current != "" {
 			if _, dup := out[current]; !dup {
 				out[current] = strings.TrimSpace(body.String())
+				order = append(order, currentName)
 			}
 		}
 		body.Reset()
@@ -508,7 +522,8 @@ func Sections(markdown string) map[string]string {
 		} else if strings.HasPrefix(trimmed, "## ") {
 			if m := headingRe.FindStringSubmatch(trimmed); m != nil {
 				flush()
-				current = strings.ToLower(strings.TrimSpace(m[1]))
+				currentName = strings.TrimSpace(m[1])
+				current = strings.ToLower(currentName)
 				continue
 			}
 		}
@@ -518,7 +533,7 @@ func Sections(markdown string) map[string]string {
 		}
 	}
 	flush()
-	return out
+	return out, order
 }
 
 // CountAcceptance counts top-level list items in an acceptance text: "- [ ] x",

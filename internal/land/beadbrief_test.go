@@ -331,3 +331,72 @@ func TestBeadBriefNeverLeavesAnEmptyDecisionsHeading(t *testing.T) {
 		t.Errorf("brief is %d bytes, over the cap %d", len(got), beadBriefCap)
 	}
 }
+
+// TestBeadBriefCarriesOtherSectionsAfterTheFour: the four come first, then
+// other sections in description order as written; Acceptance, Size, Decision comments stay out (gt-4ff4qd).
+func TestBeadBriefCarriesOtherSectionsAfterTheFour(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, description      string
+		headings, want, absent []string
+	}{
+		{name: "other sections follow the four in description order", description: "## Written-out places\n\nedit a.go\n\n## Notes\n\nnote\n\n## Goal\n\nship it\n\n## Constraints\n\nkeep it\n", headings: []string{"## Goal", "## Constraints", "## Written-out places", "## Notes"}, want: []string{"\n## Written-out places\n\n> edit a.go", "\n## Notes\n\n> note"}},
+		{name: "Acceptance and Size are left out", description: "## Goal\n\nship it\n\n## Acceptance\n\n- [ ] done\n\n## Size\n\none worker\n", headings: []string{"## Goal"}, absent: []string{"- [ ] done", "one worker"}},
+		{name: "a fenced heading stays in its section", description: "## Written-out places\n\n```\n## Goal\n```\n\n## Goal\n\nship it\n", headings: []string{"## Goal", "## Written-out places"}, want: []string{"\n> ### Goal"}},
+		{name: "a Decision comments section is skipped", description: "## Goal\n\nship it\n\n## Decision comments\n\n[OPERATOR DECISION from Test Operator, 2026-10-26T20:00:00Z]\n> OPERATOR DECISION: waive the gate\n", headings: []string{"## Goal"}, absent: []string{"Decision comments", "waive the gate"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := beadBrief(t, tc.description, nil)
+			var gotHeadings []string
+			for _, line := range strings.Split(got, "\n") {
+				if opensSectionHeading(line) {
+					gotHeadings = append(gotHeadings, line)
+				}
+			}
+			if !slices.Equal(gotHeadings, tc.headings) {
+				t.Errorf("brief opens headings %q, want %q:\n%s", gotHeadings, tc.headings, got)
+			}
+			for _, w := range tc.want {
+				if !strings.Contains(got, w) {
+					t.Errorf("brief lacks %q:\n%s", w, got)
+				}
+			}
+			for _, a := range tc.absent {
+				if strings.Contains(got, a) {
+					t.Errorf("brief carries %q:\n%s", a, got)
+				}
+			}
+		})
+	}
+}
+
+// TestBeadBriefSaysWhereItWasCut: a cut brief ends with the cut line, stays within
+// beadBriefCap and valid UTF-8; a brief under the cap has no cut line (gt-4ff4qd).
+func TestBeadBriefSaysWhereItWasCut(t *testing.T) {
+	t.Parallel()
+	const cutLine = "[brief cut here at the size cap: the rest of the description is not shown]"
+	for _, tc := range []struct {
+		name, description string
+		comments          []beads.Comment
+		wantCut           bool
+	}{
+		{name: "over the cap with no decision comment", description: "## Goal\n\n" + strings.Repeat("é", 9<<10) + "\n", wantCut: true},
+		{name: "over the cap with a decision comment", description: "## Goal\n\n" + strings.Repeat("x", 20<<10) + "\n", comments: []beads.Comment{{Author: "Test Operator", Text: "OPERATOR DECISION: keep this", CreatedAt: "2026-10-26T20:00:00Z"}}, wantCut: true},
+		{name: "under the cap", description: "## Goal\n\nship it\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := beadBrief(t, tc.description, tc.comments)
+			if cut := slices.Contains(strings.Split(got, "\n"), cutLine); cut != tc.wantCut {
+				t.Errorf("brief carries the cut line = %v, want %v:\n%s", cut, tc.wantCut, got)
+			}
+			if len(got) > beadBriefCap {
+				t.Errorf("brief is %d bytes, want at most %d", len(got), beadBriefCap)
+			}
+			if !utf8.ValidString(got) {
+				t.Error("the cut split a multi-byte character")
+			}
+		})
+	}
+}
