@@ -45,12 +45,12 @@ type SpawnedPolecatInfo struct {
 	// rig's normal target.
 	Branch string // Git branch name actually checked out (for cleanup on rollback; equals ResumeBranch on a resume dispatch)
 
-	// Provenance for rollback (gt-7evi4). A rollback undoes only what this
+	// Provenance for rollback. A rollback undoes only what this
 	// sling created, so both fields default to the safe answer: false means
 	// "not ours", and the sandbox or branch is kept.
 	//
 	// FreshSpawn is true when this sling allocated the polecat's sandbox. A
-	// reused persistent sandbox (gt-4ac) is never removed by a rollback.
+	// reused persistent sandbox is never removed by a rollback.
 	FreshSpawn bool
 	// BranchCreated is true when this sling created Branch. A resumed branch
 	// (--branch / --pr) existed before the sling and is never deleted by it.
@@ -58,7 +58,7 @@ type SpawnedPolecatInfo struct {
 
 	// HookBead is the bead this spawn was made for; empty when unknown. A
 	// failed session start is recorded against it so the automatic
-	// dispatchers back off (gt-wacl).
+	// dispatchers back off.
 	HookBead string
 
 	// Internal fields for deferred session start
@@ -81,13 +81,13 @@ type SpawnedPolecatInfo struct {
 	// in. It travels with the spawn because that is what both ends of the
 	// claim's life have in hand: startSession drops it once the tmux session
 	// exists, and the rollback drops it when no session ever will. Nil when
-	// the spawn did not go through the pool's seat decision (gt-t8q5).
+	// the spawn did not go through the pool's seat decision.
 	seatClaim *poolSeatClaimStore
 
 	// respawnMark is the increment this spawn recorded for HookBead, zero when it
 	// recorded none. A failure the classifier names — an image-drift refusal, a
 	// lock that did not free — hands it back: that failure is the seat's, not a
-	// death of the bead (gt-cjmt5, gt-wsf3ht).
+	// death of the bead.
 	respawnMark polecat.RespawnMark
 
 	// trace times the sandbox phases of this spawn's session start, for the
@@ -95,7 +95,7 @@ type SpawnedPolecatInfo struct {
 	trace *session.SandboxTrace
 
 	// stores are the sling's bead stores, recorded so the session start's own
-	// bd reads are counted on the same trace (gt-h3bka5). The zero value is bd.
+	// bd reads are counted on the same trace. The zero value is bd.
 	stores slingStores
 
 	// startSeam, when non-nil, replaces the polecatSessMgr.Start call in
@@ -150,7 +150,7 @@ func (s *SpawnedPolecatInfo) SessionStarted() bool {
 // SlingSpawnOptions contains options for spawning a polecat via sling.
 type SlingSpawnOptions struct {
 	TownRoot      string // Gas Town workspace root; falls back to cwd when empty
-	Force         bool   // Force spawn even if polecat has uncommitted work, and past merge-queue backpressure (gt-xidg)
+	Force         bool   // Force spawn even if polecat has uncommitted work, and past merge-queue backpressure
 	Account       string // Claude Code account handle to use
 	Create        bool   // Create polecat if it doesn't exist (currently always true for sling)
 	HookBead      string // Bead ID to set as hook_bead at spawn time (atomic assignment)
@@ -166,15 +166,15 @@ type SlingSpawnOptions struct {
 	trace *session.SandboxTrace
 	// rigParked answers the spawn's parked-or-docked guard. The spec dispatcher
 	// sets it to its tick's memo, so a spawn behind a sling the tick already
-	// checked does not read the rig's identity bead again (gt-ze7z5); nil asks
+	// checked does not read the rig's identity bead again; nil asks
 	// bd through IsRigParkedOrDocked.
 	rigParked func(townRoot, rigName string) (bool, string)
 	// Name is the exact polecat a named sling targets (gt sling <bead>
 	// <rig>/<name>). Set, it is reused or — with Create — created by that
 	// name, or the sling is refused; the pool never substitutes another
-	// polecat (gt-2w4f9). Empty lets the pool choose.
+	// polecat. Empty lets the pool choose.
 	Name string
-	// Steps times the spawn path's stages (gt-llg8). Nil falls back to this
+	// Steps times the spawn path's stages. Nil falls back to this
 	// process's timer; the daemon passes its own so the lines reach its log
 	// tagged with what it was feeding.
 	Steps func(name string)
@@ -184,7 +184,7 @@ type SlingSpawnOptions struct {
 	Deliberate bool
 	// staleSeatNames are the pool names this sling must not draw because the
 	// gateway still holds a sandbox of that name in a failure phase; the spec
-	// dispatcher sets them from its one listing (gt-zapy97).
+	// dispatcher sets them from its one listing.
 	staleSeatNames []string
 }
 
@@ -204,7 +204,7 @@ func (o SlingSpawnOptions) step(name string) {
 //
 // Agent rides in the same AddOptions as HookBead because the manager writes
 // both to the agent bead in one write, which is what keeps the seat's agent
-// readable after its session ends (gt-y6cja).
+// readable after its session ends.
 func slingAddOptions(opts SlingSpawnOptions, baseBranch, resumeBranch string, allowRecovery bool) polecat.AddOptions {
 	return polecat.AddOptions{
 		HookBead:      opts.HookBead,
@@ -218,7 +218,7 @@ func slingAddOptions(opts SlingSpawnOptions, baseBranch, resumeBranch string, al
 
 // polecatIntegrationEnabled reports whether a hooked bead's parent epic
 // integration branch should be auto-sourced for a spawning polecat's
-// worktree, resolved across rig-root -> repo -> rig-local (gt-xwt9), the
+// worktree, resolved across rig-root -> repo -> rig-local, the
 // same precedence every gate-command call site must use. Nil-safe: an
 // unresolvable config defaults to enabled, matching the pre-existing
 // behavior of the two call sites this replaces.
@@ -254,14 +254,14 @@ type seatPickLocker interface {
 //
 // The cap counts live seats (env.seatLive), not directories: a finished sandbox
 // seat whose sandbox is gone leaves a directory that holds no seat, and counting
-// it would wedge a rig whose seats have all finished (gt-xlazq).
+// it would wedge a rig whose seats have all finished.
 //
 // A rig whose polecat directories cannot be read is refused rather than
 // allocated into: the cap cannot be checked, so the sling does not proceed.
 //
 // recordRespawn counts one started polecat on the bead and returns the mark of
 // that increment, zero when it recorded none; the spawn keeps it to give back on
-// an image-drift refusal (gt-cjmt5).
+// an image-drift refusal.
 func reuseOrRefuseAtDirCap(
 	polecatMgr idlePolecatReuse,
 	env idleReuseEnv,
@@ -311,15 +311,15 @@ type idleReuseEnv struct {
 	logSpawn          func(rigName, polecatName string)
 	step              func(name string)
 	// reworkSeat names the polecat a rework bead goes back to and the branch
-	// its rejected attempt is on, or ok=false for any other bead (gt-lid6d).
+	// its rejected attempt is on, or ok=false for any other bead.
 	reworkSeat func(beadID string) (*reworkSeat, bool)
 	// releaseReused hands a polecat this path just reused back to the pool: the
 	// work bead goes back to open when this sling had already hooked it, which
-	// is what the reuse decision reads (gt-pa676).
+	// is what the reuse decision reads.
 	releaseReused func(rigName, polecatName, hookBead string)
 	// seatLive answers the directory cap's question about one polecat
 	// directory: does it hold a live seat? Nil counts every directory, which is
-	// the answer a host that cannot classify its seats gives (gt-xlazq). It reads
+	// the answer a host that cannot classify its seats gives. It reads
 	// each seat's agent from its intent record alone.
 	seatLive liveSeatCounter
 }
@@ -347,8 +347,8 @@ func realIdleReuseEnv(stores slingStores, t *tmux.Tmux, r *rig.Rig, townRoot, ri
 
 // releaseReusedPolecatWork gives back a polecat this sling reused but could not
 // go on with: the work bead goes back to open when this sling had already
-// hooked it. It is the release a sling rollback applies to a reused seat
-// (gt-7evi4), minus the rollback's restore-to-original-holder step: this path
+// hooked it. It is the release a sling rollback applies to a reused seat,
+// minus the rollback's restore-to-original-holder step: this path
 // holds no spawn record, so it has no pre-sling hold to restore to. The
 // sandbox predates this sling, so it stays, as a rollback keeps it.
 func releaseReusedPolecatWork(townRoot, rigName, polecatName, hookBead string) {
@@ -361,7 +361,7 @@ func releaseReusedPolecatWork(townRoot, rigName, polecatName, hookBead string) {
 // hooked bead's parent epic, when the rig has integration branches enabled.
 // It returns "" when none applies or detection fails; a failure is warned on
 // stderr, so a rig that lost its bare repo does not turn detection off silently.
-// Its git calls are counted on trace (gt-74tzuk).
+// Its git calls are counted on trace.
 func detectSpawnIntegrationBranch(stores slingStores, townRoot, rigName string, r *rig.Rig, hookBead string, trace *session.SandboxTrace) string {
 	return detectSpawnIntegrationBranchTo(os.Stderr, stores, townRoot, rigName, r, hookBead, trace)
 }
@@ -386,16 +386,16 @@ func detectSpawnIntegrationBranchTo(w io.Writer, stores slingStores, townRoot, r
 	return detected
 }
 
-// reuseIdlePolecatForSlingWith reuses an idle polecat's sandbox for this sling
-// (gt-4ac), returning nil info when the caller should allocate a fresh polecat.
+// reuseIdlePolecatForSlingWith reuses an idle polecat's sandbox for this sling,
+// returning nil info when the caller should allocate a fresh polecat.
 // A refusal to take a branch another worktree holds stops the sling: the
 // fresh-allocation fallback attaches a worktree to that same branch by forcing
 // past git's own check, which builds the two-worktrees-one-ref state the refusal
-// detected (gt-0kk2). With opts.Name set, only that polecat is considered and
-// any refusal stops the sling (gt-2w4f9).
+// detected. With opts.Name set, only that polecat is considered and
+// any refusal stops the sling.
 //
 // An unnamed sling of a rework bead prefers the polecat that built the branch
-// the bead came back on, resuming that branch (gt-lid6d). That preference,
+// the bead came back on, resuming that branch. That preference,
 // unlike opts.Name, never stops the sling: a seat that cannot take it is
 // logged and the pool chooses as usual.
 //
@@ -416,10 +416,10 @@ func reuseIdlePolecatForSlingWith(
 	// allowRecovery is set for the rework preference below: the seat is being
 	// resumed on the branch its rejected attempt is already on, so the reuse
 	// gate's NEEDS_RECOVERY verdict for that attempt's commits is not a reason
-	// to refuse (gt-lid6d).
+	// to refuse.
 	allowRecovery := false
 	if polecatName != "" {
-		// A named sling reuses that polecat or nothing (gt-2w4f9). An absent
+		// A named sling reuses that polecat or nothing. An absent
 		// one returns (nil, nil) only under --create, so the caller creates
 		// it by that name.
 		named, err := namedPolecatExistsForSling(polecatMgr, rigName, opts)
@@ -481,8 +481,7 @@ func reuseIdlePolecatForSlingWith(
 					return ""
 				}
 				// A name whose gateway sandbox is stale cannot take a sling:
-				// its session dies at the start, so the next seat is tried
-				// (gt-zapy97).
+				// its session dies at the start, so the next seat is tried.
 				if !slices.Contains(opts.staleSeatNames, p.Name) {
 					return p.Name
 				}
@@ -501,7 +500,7 @@ func reuseIdlePolecatForSlingWith(
 	// The gate reads opts.ResumeBranch, not the resumeBranch the rework
 	// preference fills in: a rework resumes the rejected attempt's branch, and
 	// where the work sits is not where it lands — it still merges into its
-	// epic's integration branch (gt-9jj8i).
+	// epic's integration branch.
 	baseBranch := opts.BaseBranch
 	if opts.ResumeBranch == "" {
 		if baseBranch == "" && opts.HookBead != "" {
@@ -532,7 +531,7 @@ func reuseIdlePolecatForSlingWith(
 			return nil, namedPolecatRefusal(rigName, polecatName, opts.HookBead, heldIssue, err)
 		}
 		// Only a resume can end up on a branch someone already holds: a fresh
-		// sling names a new branch, so its fallback cannot collide (gt-0kk2).
+		// sling names a new branch, so its fallback cannot collide.
 		// A rework's preference is soft, so a branch another worktree holds
 		// falls through to the pool below like any other failed resume.
 		if errors.Is(err, polecat.ErrBranchHeld) && resumeBranch != "" && !allowRecovery {
@@ -564,8 +563,8 @@ func reuseIdlePolecatForSlingWith(
 	// The reuse above leaves the agent bead alone: the seat's state is its
 	// intent record, which answers what the seat holds, so both failures below
 	// hand back only the work bead, returning it to open. A polecat left slung
-	// here holds a pool seat no sling can take until an operator nukes it
-	// (gt-pa676). The fresh path does the same through Remove, which resets
+	// here holds a pool seat no sling can take until an operator nukes it.
+	// The fresh path does the same through Remove, which resets
 	// the agent bead (readBackCreatedPolecat).
 	polecatObj, err := polecatMgr.Get(polecatName)
 	if err != nil {
@@ -607,7 +606,7 @@ func reuseIdlePolecatForSlingWith(
 }
 
 // reworkPreference is the seat an unnamed sling of a rework bead should try
-// first (gt-lid6d): the polecat its latest submission names, and the branch
+// first: the polecat its latest submission names, and the branch
 // that submission is on. No preference is taken for a named sling — it names
 // its own seat — nor for a sling that already names a branch to resume, nor
 // for a bead that is not rework or names no polecat.
@@ -650,7 +649,7 @@ func reworkSeatUnavailable(polecatMgr idlePolecatReuse, seat *reworkSeat, hookBe
 }
 
 // namedPolecatExistsForSling returns the polecat a named sling targets, or
-// nil when it does not exist (gt-2w4f9). A missing polecat is acceptable only
+// nil when it does not exist. A missing polecat is acceptable only
 // with --create; a lookup that fails refuses, because guessing is how a named
 // sling ends up on another polecat.
 func namedPolecatExistsForSling(polecatMgr idlePolecatReuse, rigName string, opts SlingSpawnOptions) (*polecat.Polecat, error) {
@@ -670,7 +669,7 @@ func namedPolecatExistsForSling(polecatMgr idlePolecatReuse, rigName string, opt
 
 // namedPolecatMissingRefusal is the refusal for a named polecat that does not
 // exist without --create. The live lookup and the dry-run peek both build it
-// here, so a preview prints the refusal the sling would raise (gt-yxc7m).
+// here, so a preview prints the refusal the sling would raise.
 func namedPolecatMissingRefusal(rigName, name, hookBead string) error {
 	return fmt.Errorf("polecat %s/%s does not exist; not substituting another polecat\n"+
 		"Create it by that name: add --create\n"+
@@ -682,7 +681,7 @@ func namedPolecatMissingRefusal(rigName, name, hookBead string) error {
 // effects — the named counterpart of peekPolecatPoolAgent: a preview must
 // print the route a live sling would take, a refusal included, without reusing
 // anything (detach, reset --hard, clean -f, a new branch, hook_bead) and
-// without creating anything (gt-yxc7m). Nothing is admitted, so no seat is
+// without creating anything. Nothing is admitted, so no seat is
 // claimed. The refusal text is the one the live path builds, hint included.
 func peekNamedPolecatSling(townRoot, rigName string, opts SlingSpawnOptions) error {
 	_, _, polecatMgr, err := openSlingRig(townRoot, rigName, opts.trace)
@@ -758,7 +757,7 @@ type polecatAllocator interface {
 
 // allocatePolecatForSling creates the polecat a sling will use. The pool picks
 // the name unless the sling named one, which is created by exactly that name
-// or refused (gt-2w4f9). Both paths reserve the name under the pool lock
+// or refused. Both paths reserve the name under the pool lock
 // before building the worktree (AllocateAndAdd / AddNamedWithOptions), so a
 // concurrent allocation cannot be handed it; a name another process already
 // holds is ErrPolecatExists.
@@ -809,7 +808,7 @@ func readBackCreatedPolecat(polecatMgr createdPolecatReader, rigName, polecatNam
 // For a rig target (opts.Name empty) it reuses an idle polecat from the pool
 // or allocates a fresh one. For a named target (gt sling <bead>
 // <rig>/<name> with no live session) it reuses exactly that polecat, creates
-// it by that name under --create, or refuses (gt-2w4f9).
+// it by that name under --create, or refuses.
 // The caller (sling) handles hook attachment, session start and nudging.
 func SpawnPolecatForSling(stores slingStores, rigName string, opts SlingSpawnOptions) (*SpawnedPolecatInfo, error) {
 	// Find workspace
@@ -869,7 +868,7 @@ func realSlingSeatSpawn(stores slingStores) slingSeatSpawn {
 func realSlingSeatSpawnWith(stores slingStores, occupied func() ([]poolSession, error)) slingSeatSpawn {
 	// One store per spawn, never one per process: the daemon dispatches
 	// concurrently inside a single process, and a shared store would let one
-	// dispatch's release drop a seat another is still standing on (gt-t8q5).
+	// dispatch's release drop a seat another is still standing on.
 	store := newPoolSeatClaimStore()
 	return slingSeatSpawn{
 		backpressure: func(townRoot, rigName string, opts SlingSpawnOptions) error {
@@ -903,7 +902,7 @@ func (s slingSeatSpawn) spawn(townRoot, rigName string, opts SlingSpawnOptions) 
 	// The three steps the spawn runs before it reports any stage of its own —
 	// this check, the pool's seat decision below and the admission inside
 	// prepare — are named on the spec dispatcher's sling trace, which is where
-	// part of a slow sling's untimed time sat (gt-7nctk). A nil trace times
+	// part of a slow sling's untimed time sat. A nil trace times
 	// nothing: a hand-run gt sling keeps its output as it was.
 	opts.trace.Mark("backpressure")
 
@@ -911,7 +910,7 @@ func (s slingSeatSpawn) spawn(townRoot, rigName string, opts SlingSpawnOptions) 
 	// agent (see sling_pool.go). It is consulted on every spawn path, --agent
 	// included: an agent that names the pool's seat is admitted by its cap or
 	// refused, so a requested agent can no longer spawn
-	// past a full pool (gt-4lbz). An agent the pool does not own leaves it with
+	// past a full pool. An agent the pool does not own leaves it with
 	// no opinion and the request stands. The reason line always names the agent
 	// the pool chose, and a pool whose seat is at its cap refuses the sling.
 	//
@@ -923,8 +922,8 @@ func (s slingSeatSpawn) spawn(townRoot, rigName string, opts SlingSpawnOptions) 
 		return nil, labelErr
 	}
 	// The claim this spawn's pool decision writes names the bead it is for, so
-	// the roster counts a running sling and the seat its claim holds once
-	// (gt-75fma5). A spawn with no hook bead names none.
+	// the roster counts a running sling and the seat its claim holds once.
+	// A spawn with no hook bead names none.
 	if s.seatClaims != nil {
 		s.seatClaims.bead = opts.HookBead
 	}
@@ -951,8 +950,8 @@ func (s slingSeatSpawn) spawn(townRoot, rigName string, opts SlingSpawnOptions) 
 	// failed allocation — so the claim is dropped on the way out. A claim a
 	// failed spawn kept stands for a polecat that never existed: every other
 	// sling counts it as a seat taken, and cleanup leaves it alone for
-	// poolSeatClaimTTL (30m) because the process holding it is still alive
-	// (gt-t8q5). The spawn succeeds only by returning the polecat whose
+	// poolSeatClaimTTL (30m) because the process holding it is still alive.
+	// The spawn succeeds only by returning the polecat whose
 	// session the caller will start, so success is the hand-over.
 	info, err := s.prepare(townRoot, rigName, opts, s.stores)
 	if err != nil {
@@ -970,7 +969,7 @@ func (s slingSeatSpawn) spawn(townRoot, rigName string, opts SlingSpawnOptions) 
 // openSlingRig opens a rig and the polecat manager a sling reads it through.
 // The spawn path and the --dry-run peek share it, so a preview inspects
 // exactly the polecats a live spawn would. The git calls it makes are counted
-// on trace (gt-74tzuk); a nil trace counts nothing.
+// on trace; a nil trace counts nothing.
 func openSlingRig(townRoot, rigName string, trace *session.SandboxTrace) (*rig.Rig, *tmux.Tmux, *polecat.Manager, error) {
 	rigsConfigPath := filepath.Join(townRoot, "mayor", "rigs.json")
 	rigsConfig, err := config.LoadRigsConfigOrEmpty(rigsConfigPath)
@@ -986,7 +985,7 @@ func openSlingRig(townRoot, rigName string, trace *session.SandboxTrace) (*rig.R
 	}
 
 	// The polecat manager carries tmux for session-aware allocation. Its
-	// has-session reads go through the sling's census (gt-9qh6wp): the seat
+	// has-session reads go through the sling's census: the seat
 	// listing, the reuse of the seat it picks and the fresh path's create
 	// probes ask each sandboxed seat once. A seat the census answers
 	// ErrSeatNotLive for is not live with no probe; a listing or record that
@@ -1005,7 +1004,7 @@ func prepareSlingPolecat(townRoot, rigName string, opts SlingSpawnOptions, store
 	// than the rig, so it is read before the rig is opened and a refusal has
 	// nothing to undo; the spawn is charged by recordSlingRespawn once a seat
 	// exists, because counting a sling that never reached a polecat spent the
-	// bead's budget on a process someone killed (gt-4lbz).
+	// bead's budget on a process someone killed.
 	if err := admitSlingRespawn(stores, townRoot, rigName, opts); err != nil {
 		return nil, err
 	}
@@ -1018,18 +1017,18 @@ func prepareSlingPolecat(townRoot, rigName string, opts SlingSpawnOptions, store
 	// The reuse path claims the seat at allocation, which replaces the slung
 	// bead the prior turn's TURN END note is found through, so the prior turn
 	// is ingested first, with the same bead reader and warning the session
-	// start's markSlungKeepingPriorTurn uses (gt-5rqwba, gt-wbokd1).
+	// start's markSlungKeepingPriorTurn uses.
 	polecatMgr.PriorTurn = func(seat intent.Seat) {
 		ingestPriorTurn(townRoot, seat, stores.open(r.Path).Show, time.Now(), style.PrintWarning)
 	}
 
-	// Pre-spawn Dolt health check (gt-94llt7): verify Dolt is reachable before
+	// Pre-spawn Dolt health check: verify Dolt is reachable before
 	// allocating a polecat. Prevents orphaned polecats when Dolt is down.
 	if err := polecatMgr.CheckDoltHealth(); err != nil {
 		return nil, fmt.Errorf("pre-spawn health check failed: %w", err)
 	}
 
-	// Pre-spawn admission control (gt-1obzke): verify Dolt server has connection
+	// Pre-spawn admission control: verify Dolt server has connection
 	// capacity before spawning. Prevents connection storms during mass sling.
 	if err := polecatMgr.CheckDoltServerCapacity(); err != nil {
 		return nil, fmt.Errorf("admission control: %w", err)
@@ -1055,12 +1054,12 @@ func prepareSlingPolecat(townRoot, rigName string, opts SlingSpawnOptions, store
 
 	// A count that cannot be recorded is reported, not rolled back: the polecat
 	// is already attached, and admitSlingRespawn has already decided this sling
-	// may proceed (gt-u3hc1).
+	// may proceed.
 	recordRespawn := func() polecat.RespawnMark {
 		return recordSlingRespawn(os.Stderr, townRoot, opts)
 	}
 
-	// Persistent polecat model (gt-4ac): reuse an idle polecat's sandbox before
+	// Persistent polecat model: reuse an idle polecat's sandbox before
 	// paying for a new worktree.
 	reusedIdle, err := reuseOrRefuseAtDirCap(polecatMgr,
 		realIdleReuseEnv(stores, t, r, townRoot, rigName, opts.step, polecatMgr, opts.trace), townRoot, rigName,
@@ -1099,7 +1098,7 @@ func prepareSlingPolecat(townRoot, rigName string, opts SlingSpawnOptions, store
 	// pool lock through directory creation, so no concurrent process can be
 	// handed the same name.
 	//
-	// A pool draw passes over a name whose gateway sandbox is stale (gt-y113l8).
+	// A pool draw passes over a name whose gateway sandbox is stale.
 	// A named sling draws no pool name, so it reads no listing.
 	if opts.Name == "" {
 		stale := newTownSpecStaleSeats(townRoot, &specSlingTraces{}, time.Now, specTownRunsSandboxes(townRoot))
@@ -1137,7 +1136,7 @@ func prepareSlingPolecat(townRoot, rigName string, opts SlingSpawnOptions, store
 // created, and the respawn increment recordRespawn recorded for the sling's bead.
 // A start refused for image drift hands that count back (giveBackClassifiedRespawn),
 // so a spawn that stopped recording it would leave the deferral spending the
-// bead's budget (gt-cjmt5). Kept out of prepareSlingPolecat so the recording
+// bead's budget. Kept out of prepareSlingPolecat so the recording
 // is reachable from a test without a rig and a tmux.
 func freshSpawnInfo(
 	rigName string,
@@ -1185,7 +1184,7 @@ func (s *SpawnedPolecatInfo) finishStart(pane string, startErr error) (string, e
 // of the bead (slingGiveBackReason). The dispatcher defers such a bead and
 // slings it again, so a count per attempt spends the bead's respawn budget on
 // the town's own load: an image rebuild, a busy bond lock, a hook lock, a
-// contended Dolt store (gt-2qdzf, gt-cjmt5, gt-8d38p, gt-wsf3ht). Any other
+// contended Dolt store. Any other
 // failure keeps its count.
 func (s *SpawnedPolecatInfo) giveBackClassifiedRespawn(slingErr error) {
 	s.giveBackClassifiedRespawnWith(workspace.FindFromCwdOrError, os.Stderr, slingErr)
@@ -1211,7 +1210,7 @@ func (s *SpawnedPolecatInfo) giveBackClassifiedRespawnWith(findTown func() (stri
 // townForGiveBack resolves the town a give-back writes to: the one the spawn
 // recorded, or findTown's when it recorded none. A lookup that fails warns and
 // reports false, so the count stays spent with a record of why rather than
-// passing as a give-back that had nothing to do (gt-ymw7d).
+// passing as a give-back that had nothing to do.
 func (s *SpawnedPolecatInfo) townForGiveBack(findTown func() (string, error), warn io.Writer, why string) (string, bool) {
 	if s.townRoot != "" {
 		return s.townRoot, true
@@ -1227,7 +1226,7 @@ func (s *SpawnedPolecatInfo) townForGiveBack(findTown func() (string, error), wa
 // giveBackRespawn removes this spawn's count from its bead, for a failure that
 // is the seat's precondition rather than the bead's death: the dispatcher
 // defers such a bead and slings it again, so the count must come back or a few
-// ticks reach the respawn limit on their own (gt-cjmt5, gt-8d38p). It runs
+// ticks reach the respawn limit on their own. It runs
 // once per spawn: the mark is cleared after the count goes back, so a second
 // delivery gives nothing more.
 func (s *SpawnedPolecatInfo) giveBackRespawn(townRoot, why string) {
@@ -1244,7 +1243,7 @@ func (s *SpawnedPolecatInfo) giveBackRespawn(townRoot, why string) {
 // noteStartOutcome records a failed session start against the bead, and
 // clears the record on a successful one. A sling that fails here leaves the
 // bead open and unassigned — the state automatic dispatch draws from — so
-// without the record it is re-slung on the next tick (gt-wacl).
+// without the record it is re-slung on the next tick.
 func (s *SpawnedPolecatInfo) noteStartOutcome(startErr error) {
 	if s.HookBead == "" {
 		return
@@ -1317,8 +1316,8 @@ func (s *SpawnedPolecatInfo) startSession() (string, error) {
 		return "", fmt.Errorf("resolving account: %w", err)
 	}
 
-	// New work for the seat ends a submitted state left by its last gt done
-	// (gt-obbx2); a stale one would make the supervisor refuse every restart
+	// New work for the seat ends a submitted state left by its last gt done;
+	// a stale one would make the supervisor refuse every restart
 	// of this dispatch. Warn-only: the label on the bead is authoritative.
 	seat := supervisor.IntentSeat(supervisor.SeatFor(s.RigName, constants.RolePolecat, s.PolecatName))
 	if err := intent.ClearSubmitted(townRoot, seat, "gt sling", time.Now()); err != nil {
@@ -1328,16 +1327,16 @@ func (s *SpawnedPolecatInfo) startSession() (string, error) {
 	// The seat's claim: its agent and this session's bead in one write. The
 	// agent is recorded here because the session below carries it as GT_AGENT
 	// and takes it away, leaving the record the only statement of which agent
-	// a sessionless seat runs (gt-2q283); an empty agent is the role default.
+	// a sessionless seat runs; an empty agent is the role default.
 	// The bead lets a reader name a working or escalated seat's bead before
-	// submission (gt-f5rov3). markSlungKeepingPriorTurn ingests the prior turn
+	// submission. markSlungKeepingPriorTurn ingests the prior turn
 	// end first, and says why.
 	markSlungKeepingPriorTurn(townRoot, seat, s.agent, s.HookBead, s.stores.open(r.Path).Show, time.Now(), style.PrintWarning)
 
 	// Start session
 	t := tmux.NewTmux()
 	// A start over a dead session is a Respawn and a failed startup's kill a
-	// Cleanup, both through the supervisor (gt-4k3fj.4.1).
+	// Cleanup, both through the supervisor.
 	sup := operatorSupervisor(filepath.Dir(r.Path))
 	actor := operatorActor("gt sling")
 	polecatSessMgr := polecat.NewSessionManagerWithObserver(t, r, townRegistry(), s.trace.CountGit)
@@ -1376,7 +1375,7 @@ func (s *SpawnedPolecatInfo) startSession() (string, error) {
 	// Wait for runtime to be fully ready before returning.
 	// When an agent override is specified (e.g., --agent claude-haiku), resolve
 	// the runtime config from the override so WaitForRuntimeReady uses that
-	// agent's readiness settings rather than the role default's (gt-1j3m).
+	// agent's readiness settings rather than the role default's.
 	spawnTownRoot := filepath.Dir(r.Path)
 	var runtimeConfig *config.RuntimeConfig
 	if s.agent != "" {
@@ -1411,9 +1410,9 @@ func (s *SpawnedPolecatInfo) startSession() (string, error) {
 	}
 
 	// Get pane — a tmux transport error is retried before the session is read
-	// as dead (gt-mpztwi). If the lookup still fails, the session may have died
+	// as dead. If the lookup still fails, the session may have died
 	// during startup: kill the dead session to prevent "session already running"
-	// on next attempt (gt-jn40ft).
+	// on next attempt.
 	pane, err := paneAfterStart(s.SessionName, getSessionPane, time.Sleep,
 		func() { s.killStartupDeath(sup, actor) },
 		s.startupDeathRollback(session.SandboxDeleter, townRoot, time.Now))
@@ -1428,9 +1427,9 @@ func (s *SpawnedPolecatInfo) startSession() (string, error) {
 // startSessionWithTrace starts the session the spawn asks for and times the
 // agent's launch on trace when the backend is a sandbox, the only backend with
 // phases to time; a tmux start leaves the trace empty and its sling gets no
-// line in the dispatcher's log (gt-0uh64). The launch is marked whether start
+// line in the dispatcher's log. The launch is marked whether start
 // returned or failed: a launch that failed still took that time, and the trace
-// is the only record of it (gt-csltr).
+// is the only record of it.
 func startSessionWithTrace(opts polecat.SessionStartOptions, backend session.Backend, trace *session.SandboxTrace, start func(polecat.SessionStartOptions) error) error {
 	sandboxed := backend != nil && backend.Name() != session.BackendTmux
 	if sandboxed {
@@ -1446,7 +1445,7 @@ func startSessionWithTrace(opts polecat.SessionStartOptions, backend session.Bac
 // paneLookupTries is how many times paneAfterStart looks up the pane when the
 // lookup fails with a tmux transport error, and paneLookupRetryPause is the
 // pause before each retry. A transport error says nothing about the session,
-// so it is not read as a dead seat until the retries are spent (gt-mpztwi).
+// so it is not read as a dead seat until the retries are spent.
 const (
 	paneLookupTries      = 3
 	paneLookupRetryPause = 2 * time.Second
@@ -1454,8 +1453,8 @@ const (
 
 // paneAfterStart returns the session's pane. When the pane cannot be found the
 // session died during startup: killSession ends what is left of it so a
-// re-sling does not hit "session already running" (gt-jn40ft), and dropSandbox
-// removes the sandbox and record it ran in (gt-2awr8). The supervisor's kill
+// re-sling does not hit "session already running", and dropSandbox
+// removes the sandbox and record it ran in. The supervisor's kill
 // alone leaves the sandbox Ready and its record on disk. A transport error is
 // retried through pause, up to paneLookupTries in all, before the session is
 // declared dead.
@@ -1590,9 +1589,9 @@ func getRigGit(rigPath string) (*git.Git, error) {
 }
 
 // setSlingNameAvoider sets the rig pool's name avoider for a sling that draws a
-// pool name (gt-y113l8): a name whose gateway sandbox is stale is passed over,
+// pool name: a name whose gateway sandbox is stale is passed over,
 // so the sling does not land on a seat that dies at session start. The listing
-// is read through stale, the memo the spec dispatcher reads (gt-zapy97). A
+// is read through stale, the memo the spec dispatcher reads. A
 // listing that cannot be read, or a town with no sandbox profile, sets no
 // avoider and prints one line saying the check was skipped.
 func setSlingNameAvoider(out io.Writer, mgr *polecat.Manager, stale *specStaleSeats, rigPrefix string) {

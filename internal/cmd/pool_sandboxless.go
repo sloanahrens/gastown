@@ -10,7 +10,7 @@ import (
 
 // poolSandboxAgentRead answers whether an agent's polecat_pool seat is an
 // openshell seat, the config.Seats read polecat.NewSandboxSeatProbe makes; what
-// it cannot read answers false for every agent with one warning (gt-0hgh5v).
+// it cannot read answers false for every agent with one warning.
 func poolSandboxAgentRead(townRoot string, warnOut io.Writer) func(agent string) bool {
 	agents, err := dashSandboxSeatAgents(townRoot)
 	if err != nil {
@@ -26,16 +26,16 @@ func poolSandboxAgentRead(townRoot string, warnOut io.Writer) func(agent string)
 // nobody working: a measured sessionless disposition (DeadRead), no live work
 // in flight and either an idle agent bead or a submitted one. A sandbox seat's
 // bead still reads AgentWorking after the seat is submitted, because its turn
-// is recorded only at the landing, so DeadSubmitted frees it before the landing
-// (gt-mxsmuv). A read that errored is a seat the pool cannot see, not one it
-// may free, so it answers false (gt-n54w0f).
+// is recorded only at the landing, so DeadSubmitted frees it before the landing.
+// A read that errored is a seat the pool cannot see, not one it
+// may free, so it answers false.
 func seatRunsNothing(state poolSeatState, err error) bool {
 	return err == nil && state.DeadRead && !state.HookHeld &&
 		(!state.AgentWorking || state.DeadSubmitted)
 }
 
 // poolSandboxRecordRead is the hasRecord read withoutSandboxlessSeats takes: it
-// answers whether the town's sandbox registry holds a record for a seat (gt-t9e6g1).
+// answers whether the town's sandbox registry holds a record for a seat.
 // It builds no session name from a rig prefix, whose guess for a rigs.json it cannot
 // read would name another rig's absent record. Every entry it cannot read may be the
 // seat's own, so a failed listing, an unreadable record, a listed name that is no
@@ -78,13 +78,12 @@ func poolSandboxRecordRead(townRoot string) func(rig, polecat string) (bool, err
 // withoutSandboxlessSeats drops the sandbox seats that run no worker. A
 // submitted seat — landing, or dead-hooked and runs nothing with class
 // idle-submitted — waits only for the landing worker, so it holds no cap slot
-// whether or not its sandbox record exists: the cap bounds running agents
-// (gt-nmqgwt). Another dead-hooked seat that runs nothing is dropped only when
+// whether or not its sandbox record exists: the cap bounds running agents.
+// Another dead-hooked seat that runs nothing is dropped only when
 // its record read answers false with no error: a record, a read error (the pool
 // cannot see the seat, not free it), a seat naming no rig or polecat, a host
 // agent, a live session, a claim or a dead-hooked seat that runs something is
-// kept; a nil isSandboxAgent or hasRecord returns all (gt-p1og4z, gt-iew5w4,
-// gt-z276ne).
+// kept; a nil isSandboxAgent or hasRecord returns all.
 func withoutSandboxlessSeats(sessions []poolSession, isSandboxAgent func(agent string) bool, hasRecord func(rig, polecat string) (bool, error)) []poolSession {
 	if isSandboxAgent == nil || hasRecord == nil {
 		return sessions

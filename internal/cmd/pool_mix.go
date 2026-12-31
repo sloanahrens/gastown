@@ -9,7 +9,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// gt pool mix is retired (gt-mukgk): the seat map takes any number of agents,
+// gt pool mix is retired: the seat map takes any number of agents,
 // so there is no pair of seats and no role_agents.polecat left to keep in step.
 // The command stays as a signpost, printing the gt pool set line that replaces
 // the mix it was given and exiting 2.
@@ -55,7 +55,7 @@ func init() {
 }
 
 // poolMixReplacement is the gt pool set line that leaves the seats a mix would
-// have left, carrying the max_total the mix set (gt-mukgk). A --dry-run flag is
+// have left, carrying the max_total the mix set. A --dry-run flag is
 // dropped: gt pool set has none.
 func poolMixReplacement(args []string) string {
 	var pairs []string

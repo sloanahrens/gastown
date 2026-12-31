@@ -19,7 +19,7 @@ import (
 
 // gt pool reads and changes the town's polecat seats. The seat map
 // (polecat_pool.seats) is one entry per agent: a cap, an optional daily closed
-// window and optional polecat names (gt-mukgk). gt pool show prints each seat
+// window and optional polecat names. gt pool show prints each seat
 // with its occupancy and whether it is open; gt pool set changes only the
 // agents it names and validates the whole resulting map before writing; gt pool
 // migrate converts a file that still holds the two-seat keys the map replaced.
@@ -158,7 +158,7 @@ type poolSeatMapView struct {
 
 // poolSeatMapOf validates and sorts the file's seat map through config.Seats,
 // with the known-agent check the town's load gate uses, so show cannot print a
-// seat the next town start would refuse (gt-mukgk).
+// seat the next town start would refuse.
 func poolSeatMapOf(ts *config.TownSettings, now time.Time) (poolSeatMapView, error) {
 	seats, err := config.Seats(ts, config.SeatsKnownTo(ts))
 	if err != nil {
@@ -186,8 +186,7 @@ func runPoolSeatMapShow(w io.Writer, townRoot string, ts *config.TownSettings, n
 // renderPoolSeatMap prints one line per agent: live over cap, then open or
 // closed with the next opening, and the town's total beneath them. A map with
 // no seat says so, since the dispatcher then spawns nothing. A seat or the
-// town's total above its cap lists the seats it holds on the line under it
-// (gt-f4wwm7).
+// town's total above its cap lists the seats it holds on the line under it.
 func renderPoolSeatMap(w io.Writer, townRoot string, v poolSeatMapView, live poolShowLive) {
 	width := len("total")
 	for _, s := range v.seats {
@@ -212,16 +211,16 @@ func renderPoolSeatMap(w io.Writer, townRoot string, v poolSeatMapView, live poo
 	}
 	// The gateway's running sandboxes against the counted seats, in the same
 	// notes the tick line appends: one line each, and nothing for a clean
-	// reading (gt-nsbeg9).
+	// reading.
 	for _, note := range live.reconcile.Lines() {
 		fmt.Fprintf(w, "  %s\n", note)
 	}
 	// A seat's live figure is the counted seats less those with no session, so
-	// it counts seats mid-landing and sling claims: say so before the read line (gt-on6b9b).
+	// it counts seats mid-landing and sling claims: say so before the read line.
 	if live.printedLiveBesideNoSession(v.seats) {
 		fmt.Fprintln(w, "live = counted seats other than those with no session; it includes seats mid-landing and sling claims, so it is not a count of running sessions")
 		// The no-session seats still count toward the cap, and each class says
-		// who acts on it, so the page names the duty and the command (gt-6pip61).
+		// who acts on it, so the page names the duty and the command.
 		fmt.Fprintln(w, "a seat with no session is a finished seat that still counts toward the cap; ending clears itself when the daemon ends its sandbox and nobody acts; waiting for the patrol to judge it means the patrol acts next; needs the overseer names a seat to run gt polecat check-recovery <rig>/<seat> on")
 	}
 	keys := "polecat_pool.seats, max_total"
@@ -233,11 +232,11 @@ func renderPoolSeatMap(w io.Writer, townRoot string, v poolSeatMapView, live poo
 
 // writeHeldSeats prints the seats a count holds under its line when the count
 // is above cap, through the formatter the tick line names its held seats with,
-// so a reading of 9/8 says which nine seats it is (gt-f4wwm7). An above-cap
+// so a reading of 9/8 says which nine seats it is. An above-cap
 // count with no held entries says the list is unavailable, since printing
-// nothing there reads as no overage (gt-1cdpal). At or under the cap it prints
+// nothing there reads as no overage. At or under the cap it prints
 // nothing, so a reading inside every cap keeps the page it had. The list
-// carries the scope it was given, a seat's agent or "total" (gt-e6i442).
+// carries the scope it was given, a seat's agent or "total".
 func writeHeldSeats(w io.Writer, scope string, n, cap int, held []specdispatch.HeldSeat) {
 	if n <= cap {
 		return
@@ -252,7 +251,7 @@ func writeHeldSeats(w io.Writer, scope string, n, cap int, held []specdispatch.H
 
 // heldFor is the seats the count took on agent: the page lists a seat above its
 // cap from the entries counted on its agent, so the list sums to the count
-// printed beside it (gt-f4wwm7).
+// printed beside it.
 func (l poolShowLive) heldFor(agent string) []specdispatch.HeldSeat {
 	var out []specdispatch.HeldSeat
 	for _, s := range l.held {
@@ -264,7 +263,7 @@ func (l poolShowLive) heldFor(agent string) []specdispatch.HeldSeat {
 }
 
 // seatCount is a seat's occupancy. A picture that could not be read is no
-// count, so the line names the cap alone rather than inventing a zero (gt-bc9b6).
+// count, so the line names the cap alone rather than inventing a zero.
 func (l poolShowLive) seatCount(agent string, cap int) string {
 	if !l.ok {
 		return fmt.Sprintf("cap %d", cap)
@@ -272,7 +271,7 @@ func (l poolShowLive) seatCount(agent string, cap int) string {
 	count := fmt.Sprintf("%d/%d", l.live[agent], cap)
 	// This read holds no separate in-flight input, so it passes 0: the count
 	// is the roster's own and the line keeps its wording. The formatter is the
-	// tick line's, so both readers print a seat the same way (gt-la4r78).
+	// tick line's, so both readers print a seat the same way.
 	if n := specdispatch.SplitLiveDead(l.live[agent], 0, l.dead[agent], l.deadClasses[agent]); n != "" {
 		count += " " + n
 	}
@@ -284,7 +283,7 @@ func (l poolShowLive) seatCount(agent string, cap int) string {
 
 // A seat line prints a live figure beside a no-session figure when the read
 // found seats with no session on it and the counts add up; a failed read, or a
-// count that does not add up, prints no live figure (gt-on6b9b).
+// count that does not add up, prints no live figure.
 func (l poolShowLive) printedLiveBesideNoSession(seats []config.Seat) bool {
 	for _, s := range seats {
 		if n := l.dead[s.Agent]; l.ok && n > 0 && n <= l.live[s.Agent] {
@@ -302,7 +301,7 @@ func (l poolShowLive) totalCount(max *int) string {
 	}
 	// The released parked seats are outside the total, so the line names them:
 	// a total that dropped for a seat released and not for a polecat finished
-	// would otherwise read the same (gt-t7k92).
+	// would otherwise read the same.
 	released := ""
 	if n := parkedStaleCount(l.parkedTotal); n != "" {
 		released = " (" + n + ")"
@@ -494,18 +493,18 @@ func printPoolSeatChanges(w io.Writer, before map[string]config.SeatConfig, chan
 
 // poolShowLive is the occupancy show prints beside the caps, read from the same
 // seat picture the dispatcher and the sling decide on (poolSeatSessions →
-// specRosterFrom), so the page cannot disagree with the count a refusal names
-// (gt-bc9b6). A picture that could not be read is no count at all: the page
+// specRosterFrom), so the page cannot disagree with the count a refusal names.
+// A picture that could not be read is no count at all: the page
 // prints the caps without one rather than inventing an occupancy.
 type poolShowLive struct {
 	live map[string]int
 	dead map[string]int
 	// deadClasses splits each agent's dead count by the class its dead seats
-	// were read in, so the seat's line names them as the tick line does
-	// (gt-01svoq). An agent whose dead seat named no class carries no split.
+	// were read in, so the seat's line names them as the tick line does.
+	// An agent whose dead seat named no class carries no split.
 	deadClasses map[string]map[string]int
 	// held is every seat the count took, from the same read: a seat or the town
-	// total above its cap lists its seats from it (gt-f4wwm7).
+	// total above its cap lists its seats from it.
 	held []specdispatch.HeldSeat
 	// parked counts, per agent, the released parked seats, which are not in live.
 	parked map[string]int
@@ -515,7 +514,7 @@ type poolShowLive struct {
 	ok          bool
 	// reconcile is the pool's comparison of the gateway's running sandboxes
 	// with the counted seats, read once for the page, and the notes it prints
-	// under them (gt-nsbeg9). The zero value prints nothing.
+	// under them. The zero value prints nothing.
 	reconcile poolReconcileNotes
 }
 
@@ -526,12 +525,12 @@ func poolLiveFor(townRoot string) poolShowLive {
 // poolLiveForBatch is poolLiveFor with the seat reads batched per rig, the way
 // the dispatcher's tick reads them (specRosterSnapshotWith). The per-seat read
 // spent two bd calls on every polecat directory, so show scaled with the number
-// of polecats (gt-lj299). The count is the same; the calls are a few per rig.
+// of polecats. The count is the same; the calls are a few per rig.
 func poolLiveForBatch(townRoot string, lister sessionLister, storeFor func(dir string) beads.Client) poolShowLive {
 	// A sandboxed seat's GT_ROLE cannot be read through the sandbox (the
 	// dashboard's pod has no openshell gateway), so the lister answers it from
 	// the seat's sandbox record and the seat is counted live rather than left
-	// to the dead-hooked walk (gt-6kt14o).
+	// to the dead-hooked walk.
 	lister = recordRoleLister{sessionLister: lister, townRoot: townRoot}
 	batch := newPoolSeatBatch(townRoot,
 		func(rigName string) beads.Client { return storeFor(filepath.Join(townRoot, rigName)) },
@@ -554,7 +553,7 @@ func poolLiveForWith(townRoot string, readSeats func(pool *config.PolecatPool) (
 
 // poolLiveForWithReconcile is poolLiveForWith with the reconciliation reads
 // passed in too, so the page names the running sandboxes the count does not hold
-// from one census read (gt-nsbeg9).
+// from one census read.
 func poolLiveForWithReconcile(townRoot string, readSeats func(pool *config.PolecatPool) ([]poolSession, error), reconcile poolReconcileReads) poolShowLive {
 	ts, err := config.LoadOrCreateTownSettings(config.TownSettingsPath(townRoot))
 	if err != nil {

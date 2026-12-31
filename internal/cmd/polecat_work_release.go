@@ -42,7 +42,7 @@ type workReleaseOutcome struct {
 }
 
 // releasePolecatWork is the one "give the work back" step shared by
-// `gt polecat nuke` and sling rollback (gt-vm5g4, gt-7evi4).
+// `gt polecat nuke` and sling rollback.
 //
 // Compare-and-release: the bead is returned to open only while it is still
 // hooked/in_progress to agentID. The status is read first; the write is
@@ -87,7 +87,7 @@ func heldByStatus(r polecatWorkReleaser, agentID, beadID string) (held bool, sta
 	}
 	// Work submitted for landing stays with the landing worker: releasing it
 	// would put it back in front of automatic dispatch while its landing is
-	// still in flight (gt-v4ssj.2).
+	// still in flight.
 	if sr, ok := r.(landingSubmissionReader); ok {
 		submitted, err := sr.SubmittedForLanding(beadID)
 		switch {
@@ -184,7 +184,7 @@ func restoreOriginalHoldIfWorkSurvives(r polecatWorkReleaser, townRoot, agentID,
 // A restore that fails reports handled=false with the error, so the caller
 // still releases the bead rather than dropping it from release: the bead is
 // hooked to a polecat that is being removed, and leaving it there is the
-// half-updated state this guards against (gt-34z9v). The failure is also left
+// half-updated state this guards against. The failure is also left
 // on the bead so the next actor can see why it moved.
 func restoreOriginalHoldIfWorkSurvivesWith(r polecatWorkReleaser, survivingWork func(townRoot, beadID string) (string, error), townRoot, agentID, beadID string, orig *beadHold) (bool, error) {
 	if beadID == "" || orig == nil {
