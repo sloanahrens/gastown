@@ -22,7 +22,7 @@ import (
 // which moves HEAD to the current target tip while the index and working tree
 // stay as B0 left them — so the commit encodes (B0 tree) - (tip), a revert of
 // everything merged in between, under a message describing the intended work.
-// Two polecat MRs landed that way in one night (gt-wisp-hrau, gt-wisp-p7nl).
+// Two polecat MRs landed that way in one night.
 //
 // Every scenario also has a legit twin that ends in the same file states
 // WITHOUT the reset. Those are the false-positive controls: the fix must
@@ -278,7 +278,7 @@ func TestIntegrationDetectRevertedMerges_MovingAPureAdditionIsNoRevert(t *testin
 //
 // Real clones of the gastown repo are cut this way, which is what turned the
 // deletion below into a refusal: the fabricated entry's pre-image is the empty
-// blob, so a deletion matched it exactly (gt-zeuip).
+// blob, so a deletion matched it exactly.
 func newShallowBoundaryScenario(t *testing.T) scenarioPaths {
 	t.Helper()
 	dir := t.TempDir()
@@ -441,7 +441,7 @@ func TestIntegrationReportRevertedMerges_RefusesStaleBranch(t *testing.T) {
 		t.Errorf("refusal message advertises the override flag — agents read refusal text and self-bypass:\n%s", msg)
 	}
 	// The rewrite remedy names the files the guard flagged, so the branch that
-	// hit that cause reads which of its lines matched (gt-tceuf).
+	// hit that cause reads which of its lines matched.
 	remedyAt := strings.Index(msg, "beside it in ")
 	if remedyAt < 0 {
 		t.Fatalf("refusal states the rewrite cause without naming a file:\n%s", msg)
@@ -473,7 +473,7 @@ func TestIntegrationReportRevertedMerges_RefusesStaleBranch(t *testing.T) {
 // a comment block and one code line on main, and a polecat checkout cut AFTER
 // that commit. The branch under test is therefore not stale, and the only
 // thing that may explain a revert observation is where the content went —
-// within the package, or out of it and into another (gt-bbk1f).
+// within the package, or out of it and into another.
 const (
 	pkgAdditiveSubject = "add the summary line to the reject record"
 	pkgRefactorSubject = "refactor: extract rejectionRequest (gt-test)"
@@ -502,7 +502,7 @@ func Reject(reason string) request {
 
 	// pkgFooWithSummaryLiteral is main's additive commit: a comment and one
 	// code line inside an existing struct literal, the shape bfbba004 added and
-	// gt-s4f6's refactor relocated (gt-x748o).
+	// gt-s4f6's refactor relocated.
 	pkgFooWithSummaryLiteral = `package pkg
 
 type request struct {
@@ -577,7 +577,7 @@ func rejectionRequest(reason string) request {
 
 	// pkgOtherPackageHelper is the same code landing in a DIFFERENT package,
 	// where the type it builds is named as that package sees it and a comment
-	// joins it: the shape a move across a package boundary leaves (gt-bbk1f).
+	// joins it: the shape a move across a package boundary leaves.
 	pkgOtherPackageHelper = `package other
 
 // rejectionRequest builds the record a rejection is remembered by.
@@ -596,7 +596,7 @@ func rejectionRequest(reason string) pkgRequest {
 
 	// pkgFooWithVerdictLiteral is main's additive commit when the change is a
 	// block: three code lines in the literal, enough for a move to another
-	// package to be read as one (gt-s5eou).
+	// package to be read as one.
 	pkgFooWithVerdictLiteral = `package pkg
 
 type request struct {
@@ -891,7 +891,7 @@ func TestIntegrationDetectRevertedMerges_UndoingAOneLineFixBesideAnUnrelatedFile
 // TestDetectRevertedMerges_OneLineCopiedToAnotherPackageIsARevert is the
 // threshold's edge: main's change is a single code line, and another package
 // holds it — the same code the move test above carries, one line of it. A line
-// that small turns up in any unrelated file, so it excuses nothing (gt-s5eou).
+// that small turns up in any unrelated file, so it excuses nothing.
 func TestIntegrationDetectRevertedMerges_OneLineCopiedToAnotherPackageIsARevert(t *testing.T) {
 	t.Parallel()
 	s := newPackageRelocationScenario(t, "summary-literal", pkgFooWithSummaryLiteral)
@@ -1209,8 +1209,7 @@ func gitOutput(t *testing.T, dir string, args ...string) string {
 // The gt-gas9g shape: main's history folds the two wisps reads into one call,
 // then adds the issues read on its own, and a polecat branch cut after that
 // commit writes one combined call over both. The issues read is a purely
-// additive commit, which is what made deleting its lines read as an inversion
-// (gt-59p7e).
+// additive commit, which is what made deleting its lines read as an inversion.
 const (
 	preloadWispsSubject     = "perf: fold the two wisps reads into one (gt-test)"
 	preloadIssuesSubject    = "perf: answer the issues reads from one query (gt-test)"
@@ -1328,7 +1327,7 @@ func buildSupersededPreloadScenario(t *testing.T, dir string) scenarioPaths {
 // incident: the branch writes the one combined call that does both reads' work
 // over the two calls main merged, which is the change its bead asked for. The
 // call it deletes was added on its own, so gt done refused the branch and an
-// operator had to grant --allow-reverts by hand (gt-59p7e).
+// operator had to grant --allow-reverts by hand.
 func TestIntegrationDetectRevertedMerges_SupersedingThePreloadsIsNoRevert(t *testing.T) {
 	t.Parallel()
 	s := newSupersededPreloadScenario(t)

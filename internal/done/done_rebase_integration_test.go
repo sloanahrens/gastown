@@ -27,7 +27,7 @@ const testRepoEmail = "test@example.com"
 // then a second dispatch reusing the branch and rebasing it onto origin/main
 // (the formula's branch-reuse step) before gt done's plain push fails
 // non-fast-forward. Recovery must land the rebased tip on origin without
-// losing either commit's content. (gt-bf5x)
+// losing either commit's content.
 func TestIntegrationRecoverDivergedPush_RealRepo(t *testing.T) {
 	t.Parallel()
 	tmp := t.TempDir()
@@ -419,7 +419,6 @@ const resolveKeepingOriginLine = "one\ntwo\nthree feature\nthree main\nfour\nfiv
 // divergence: the resolved commit's patch-id changed, but its added line
 // survives in the local file and origin holds nothing local lacks outside the
 // paths main itself moved. Recovery leases local HEAD over origin's tip.
-// (gt-d8rpw0)
 func TestIntegrationRecoverDivergedPush_RealRepoConflictResolvedOverMovedMain(t *testing.T) {
 	t.Parallel()
 	work := conflictResolvedRebaseFixture(t, resolveKeepingOriginLine)
@@ -453,7 +452,7 @@ func TestIntegrationRecoverDivergedPush_RealRepoConflictResolvedOverMovedMain(t 
 // A conflict resolution that drops the line origin's commit added is real
 // divergence: the lease would overwrite origin's work with a rewrite that does
 // not contain it. The commit is the same author, subject and path, so only the
-// line comparison inside the moved path can tell the two apart. (gt-d8rpw0)
+// line comparison inside the moved path can tell the two apart.
 func TestIntegrationRecoverDivergedPush_RealRepoRefusesResolutionDroppingOriginLine(t *testing.T) {
 	t.Parallel()
 	work := conflictResolvedRebaseFixture(t, "one\ntwo\nthree merged\nfour\nfive\n")
@@ -483,7 +482,7 @@ func TestIntegrationRecoverDivergedPush_RealRepoRefusesResolutionDroppingOriginL
 
 // A commit only origin holds is still refused when the rebase resolved a
 // conflict: origin pushed a second commit that edits the same allowlist file,
-// and the local rebase never carries it. (gt-d8rpw0)
+// and the local rebase never carries it.
 func TestIntegrationRecoverDivergedPush_RealRepoRefusesOriginOnlyCommitOnMovedPath(t *testing.T) {
 	t.Parallel()
 	work := conflictResolvedRebaseFixture(t, resolveKeepingOriginLine)
@@ -524,7 +523,6 @@ func TestIntegrationRecoverDivergedPush_RealRepoRefusesOriginOnlyCommitOnMovedPa
 // The same shape with a local commit on the allowlist file in place of the
 // missing one: the counts match, so only the subject and author tell the two
 // apart. A local commit with another subject is not origin's commit rebased.
-// (gt-d8rpw0)
 func TestIntegrationRecoverDivergedPush_RealRepoRefusesOriginCommitWithDifferentLocalCounterpart(t *testing.T) {
 	t.Parallel()
 	work := conflictResolvedRebaseFixture(t, resolveKeepingOriginLine)
@@ -569,7 +567,7 @@ func TestIntegrationRecoverDivergedPush_RealRepoRefusesOriginCommitWithDifferent
 // rejected: the seat rebases its branch onto a main that moved on, then rewrites
 // its commit, so origin's patch-id is absent locally. The origin tip is the
 // rejected head and every origin commit is the seat's, so recovery pushes the
-// rework under a lease pinned to that tip. (gt-dq6p8)
+// rework under a lease pinned to that tip.
 func TestIntegrationRecoverDivergedPush_RealRepoReworkOfRejectedHead(t *testing.T) {
 	t.Parallel()
 	tmp := t.TempDir()
@@ -637,7 +635,7 @@ func TestIntegrationRecoverDivergedPush_RealRepoReworkOfRejectedHead(t *testing.
 
 // The same rework shape, but origin's submission was authored by someone other
 // than the seat. The rework refuses, and origin's tip must be left where it
-// was: the refusal may not reach the lease push. (gt-dq6p8)
+// was: the refusal may not reach the lease push.
 func TestIntegrationRecoverDivergedPush_RealRepoReworkRefusesForeignAuthor(t *testing.T) {
 	t.Parallel()
 	tmp := t.TempDir()
@@ -700,7 +698,7 @@ func TestIntegrationRecoverDivergedPush_RealRepoReworkRefusesForeignAuthor(t *te
 // fails with git's own "couldn't find remote ref" message, and the classifier must
 // recognise THAT error (not a hand-built one) and route it to the no-ref outcome that
 // TestRecoverDivergedPush_OriginMissingBranch already pins: no recovery, no lease push,
-// and an error that says origin has no ref, never a fetch failure (gt-mysaa).
+// and an error that says origin has no ref, never a fetch failure.
 func TestIntegrationRecoverDivergedPush_RealRepoOriginDeletedBranch(t *testing.T) {
 	t.Parallel()
 	tmp := t.TempDir()

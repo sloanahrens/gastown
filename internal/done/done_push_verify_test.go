@@ -227,7 +227,7 @@ func TestLandBranchPushProceedsWhenOriginAlreadyHasTheCommit(t *testing.T) {
 }
 
 // TestLandBranchPushRejectingRemoteStillFails: a remote that refuses every
-// push is never talked into "landed" by the retry (gt-2wqt).
+// push is never talked into "landed" by the retry.
 func TestLandBranchPushRejectingRemoteStillFails(t *testing.T) {
 	t.Parallel()
 	repo := newFakeDoneRepo()

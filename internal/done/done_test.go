@@ -161,7 +161,7 @@ func TestDoneUsesResolveBeadsDir(t *testing.T) {
 }
 
 // TestAutoSaveSquashTitle verifies the descriptive subject built for squashed
-// auto-save/WIP commits (gt-3wf).
+// auto-save/WIP commits.
 func TestAutoSaveSquashTitle(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -462,7 +462,7 @@ func TestNonReviewOnlyReviewGateDoesNotChangeCriteriaHandling(t *testing.T) {
 // TestSourceCloseGateKeepsTheFieldContract: the description's "## Acceptance"
 // section widens the submission refusal, not the close gate: a bead with its
 // only unchecked boxes there is refused at submission and still closes as it
-// did before gt-1mrji (gt-zep4x).
+// did before gt-1mrji.
 func TestSourceCloseGateKeepsTheFieldContract(t *testing.T) {
 	t.Parallel()
 	issue := &beads.Issue{
@@ -698,7 +698,7 @@ func TestDoneCircularRedirectProtection(t *testing.T) {
 }
 
 // TestFindHookedBeadForAgent verifies that findHookedBeadForAgent correctly
-// finds hooked beads by querying status=hooked + assignee (hq-l6mm5).
+// finds hooked beads by querying status=hooked + assignee.
 // This is critical because branch names like "polecat/furiosa-mkb0vq9f" don't
 // contain the actual issue ID (test-845.1), but the status query finds it.
 func TestFindHookedBeadForAgent(t *testing.T) {
@@ -902,7 +902,7 @@ func TestRetirePolecatSessionAfterDoneNoopsWithoutIdentity(t *testing.T) {
 
 // TestFinalExitRetiresSessionThroughExitPath drives the exit path gt done runs as
 // its last action, so the retirement decision and the session kill are asserted
-// together (gt-5g3e). The reverse direction matters too: the exits that still
+// together. The reverse direction matters too: the exits that still
 // leave work recoverable from the live session must keep it.
 func TestFinalExitRetiresSessionThroughExitPath(t *testing.T) {
 	t.Parallel()
@@ -1127,8 +1127,7 @@ func TestResolveCleanupStatusForSelfReportIsTotal(t *testing.T) {
 }
 
 // TestAgentBeadRetireCleanupStatusIntentOnly pins that the cleanup self-report
-// writes the seat's intent record even when the run names an agent bead
-// (gt-lpwul3).
+// writes the seat's intent record even when the run names an agent bead.
 func TestAgentBeadRetireCleanupStatusIntentOnly(t *testing.T) {
 	t.Parallel()
 	r := cleanupStatusRun(t)
@@ -1282,7 +1281,7 @@ func TestMRVerificationSetsMRFailed(t *testing.T) {
 	}
 }
 
-// TestMRBeadCreationUsesRig verifies that MR bead creation specifies the rig (gt-7y7).
+// TestMRBeadCreationUsesRig verifies that MR bead creation specifies the rig.
 // When a polecat works on a cross-rig bead (e.g., hq-xxx on rig "gastown"), the
 // MR bead must be created with Rig set to the polecat's rig so it lands in the
 // rig's database — not the town-level database where the source bead lives.
@@ -1503,7 +1502,7 @@ func (f *fakeSubmodules) PushSubmoduleCommit(path, sha, remote string) error {
 }
 
 // TestPushSubmoduleChanges pushes each changed submodule's new commit to its
-// origin before the parent push (gt-dzs), skips a removed submodule, and
+// origin before the parent push, skips a removed submodule, and
 // treats a repo without submodules or a failed listing as a warning rather
 // than a stop. A refused submodule push stops the submit: the parent would
 // otherwise carry a gitlink to a commit the submodule's remote lacks.
