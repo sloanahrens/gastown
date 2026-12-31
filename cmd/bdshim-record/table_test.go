@@ -97,7 +97,7 @@ func TestTableGoldenNamesAreUniqueAndPathSafe(t *testing.T) {
 
 // TestTableHoldsTheCloseForceRowUnderItsOwnName: bd closes past a blocker with
 // --force, and the shim does not answer the flag, so the table records the
-// row under a golden name the plain close row does not share (gt-jbetd). The
+// row under a golden name the plain close row does not share. The
 // differential test names that stem.
 func TestTableHoldsTheCloseForceRowUnderItsOwnName(t *testing.T) {
 	t.Parallel()
@@ -129,7 +129,7 @@ func TestTableHoldsTheCloseForceRowUnderItsOwnName(t *testing.T) {
 
 // TestTableHoldsAMutatingCommentsAddRow: the write golden for comments add is recorded from a mutating
 // row on the fixture bead, with one text word as the comment, so the shim's comments add answer is
-// compared with bd's rather than rest on a recorded note (gt-0zuvhs).
+// compared with bd's rather than rest on a recorded note.
 func TestTableHoldsAMutatingCommentsAddRow(t *testing.T) {
 	t.Parallel()
 	var added []Row

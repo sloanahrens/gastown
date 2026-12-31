@@ -20,7 +20,7 @@ import (
 // handlers: for every golden row the same argv runs against a fixture tracker
 // store, and the shim must answer with the stdout and exit code bd did. A
 // handler that drifts from bd turns its row red, and the failure names the row
-// and prints the difference (gt-p85pw.118).
+// and prints the difference.
 //
 // The goldens are bd's own answers, so the test never runs bd. A verb the shim
 // has no handler for yet is named in knownUnhandledVerbs; a golden row that is
@@ -57,7 +57,7 @@ type differentialCase struct {
 	// run answers one row's argv through the shim and returns what it wrote as
 	// bd's stdout, what it wrote to stderr, and its exit code. The stderr is
 	// reported beside a differing answer, so the failure says why the shim
-	// answered as it did (gt-wt5pg).
+	// answered as it did.
 	run func(argv []string) (stdout, stderr []byte, exit int, err error)
 }
 
@@ -271,7 +271,7 @@ func lineDiff(want, got []byte) string {
 
 // stderrBlock returns what the shim wrote to stderr, for the failure message of
 // a row whose answer differs. A shim that wrote nothing adds nothing, so the
-// message of a quiet row reads as it did before (gt-wt5pg).
+// message of a quiet row reads as it did before.
 func stderrBlock(stderr []byte) string {
 	text := strings.TrimRight(string(stderr), "\n")
 	if text == "" {
@@ -479,7 +479,7 @@ func TestDifferentialNamesADifferingExit(t *testing.T) {
 
 // TestDifferentialMismatchPrintsTheShimStderr: a row whose answer differs fails
 // with the shim's stderr, and a run that returned an error fails with that too,
-// so a cause the answer does not show is in the log (gt-wt5pg).
+// so a cause the answer does not show is in the log.
 func TestDifferentialMismatchPrintsTheShimStderr(t *testing.T) {
 	t.Parallel()
 	const (
@@ -534,7 +534,7 @@ func TestDifferentialMismatchPrintsTheShimStderr(t *testing.T) {
 
 // TestDifferentialMatchPrintsNoStderrNoise: a shim that writes to stderr but
 // answers as bd did passes with no failure text; the stderr belongs only to a
-// differing row's failure (gt-wt5pg).
+// differing row's failure.
 func TestDifferentialMatchPrintsNoStderrNoise(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -624,7 +624,7 @@ func closeForceCase(t *testing.T, golden bool, answer func(env Env) int, awaitin
 
 // TestDifferentialAssertsTheSeatDivergence: a row listed in knownSeatDivergences
 // must be answered with the listed difference and must still differ from bd's
-// golden; an answer that has become bd's, or any other answer, fails (gt-jbetd).
+// golden; an answer that has become bd's, or any other answer, fails.
 func TestDifferentialAssertsTheSeatDivergence(t *testing.T) {
 	t.Parallel()
 	refuse := func(env Env) int {

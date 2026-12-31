@@ -170,7 +170,7 @@ func TestShowIncludeCommentsPrintsTheComments(t *testing.T) {
 
 // TestShowPrintsDesignAcceptanceNotesAndAssignee: show --json prints a bead's
 // design, acceptance criteria, notes and assignee with their values, in bd's
-// member order (gt-6sv7vz).
+// member order.
 func TestShowPrintsDesignAcceptanceNotesAndAssignee(t *testing.T) {
 	t.Parallel()
 	fields := specTestFields()
@@ -181,7 +181,7 @@ func TestShowPrintsDesignAcceptanceNotesAndAssignee(t *testing.T) {
 }
 
 // TestListPrintsDesignAcceptanceNotesAndAssignee: list --json prints the same
-// four members with their values, in bd's member order (gt-6sv7vz).
+// four members with their values, in bd's member order.
 func TestListPrintsDesignAcceptanceNotesAndAssignee(t *testing.T) {
 	t.Parallel()
 	fields := specTestFields()
@@ -192,8 +192,7 @@ func TestListPrintsDesignAcceptanceNotesAndAssignee(t *testing.T) {
 }
 
 // TestShowAndListOmitEmptyDesignAcceptanceNotesAndAssignee: a bead with none of
-// the four prints none of those keys, in the show row and in the list row
-// (gt-6sv7vz).
+// the four prints none of those keys, in the show row and in the list row.
 func TestShowAndListOmitEmptyDesignAcceptanceNotesAndAssignee(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -299,8 +298,7 @@ func specTestFields() api.Issue {
 
 // wantSpecRowOrder is the contiguous member lines a row prints for the four
 // fields, in bd's order: description first, then design, acceptance criteria
-// and notes, then status, priority, issue_type and assignee, then created_at
-// (gt-6sv7vz).
+// and notes, then status, priority, issue_type and assignee, then created_at.
 func wantSpecRowOrder(fields api.Issue) string {
 	return strings.Join([]string{
 		`"description": "the bead's description",`,
@@ -336,7 +334,7 @@ func runSpecFieldRow(t *testing.T, argv []string, fields api.Issue) string {
 // specFieldStore is the fixture's tracker store with design, acceptance
 // criteria, notes and assignee on every issue it answers. The fixture is seeded
 // through CreateParams, which carries neither design nor notes, so a test that
-// checks show and list print them sets the four here (gt-6sv7vz).
+// checks show and list print them sets the four here.
 type specFieldStore struct {
 	*fixtureStore
 	fields api.Issue
