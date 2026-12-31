@@ -50,3 +50,45 @@ The store adds these rules (`tracker/store/postgres_update.go`, `postgres_assign
 - A seat token whose actor is not a crew address (`<rig>/crew/<name>`) may not change a description, and may change acceptance criteria only by ticking boxes.
 
 The admin routes set configuration and key-value entries, issue and revoke tokens, purge wisps, export a rig and delete issues (`requireAdmin` in `tracker/server`).
+
+## The running service
+
+`trackerd` serves only on a loopback address and refuses any other `-listen` (`RequireLoopback` in `tracker/server`). It reads its database connection string from the environment variable `TRACKER_DSN` and never prints it (`tracker/cmd/trackerd/run.go`).
+
+In the cluster it is the Deployment `trackerd`, and the socat sidecar `tracker-relay` publishes its loopback port to other pods (`deploy/k8s/daemon/daemon.go`). The connection string comes from the key `dsn` of the Secret that the render flag `--tracker-dsn-secret` names.
+
+The Postgres server is the container `tracker-tracker-db-1` on the Mac (`deploy/tracker/docker-compose.yml`).
+
+`tracker.events` is the append-only audit and replay feed of issue events, each with its actor. An issue's events outlive the issue; retention may null a payload and never deletes a row (`tracker/store/schema/0001_core.sql`).
+
+`trackerd` runs the wisp reaper itself, hourly by default (`-reap-every`, where 0 turns it off). A pass closes old open wisps and deletes long-closed ones (`-reap-max-age`, `-reap-purge-age`).
+
+## Schema and versions
+
+The migrations are numbered files in `tracker/store/schema`, built into the binary. A starting `trackerd` applies the ones its database lacks, under an advisory lock, so a new image needs no separate migration step. `trackerd -migrate` applies them and exits.
+
+A database newer than the binary is served only when every version above the binary's is marked additive; otherwise `trackerd` refuses to start.
+
+Every `/v1` request states the client's schema level. The server refuses a request without one, and refuses a level above its own or below the newest migration that is not marked additive. So an additive migration leaves older clients served, and any other migration refuses them.
+
+A migration is marked by the first line `-- additive`. Read the marker rule in `tracker/store/doc.go` before marking one.
+
+## Tests
+
+- `tracker/contract` is the behavior suite every `store.Store` implementation passes. It runs against the fake (`tracker/store/storetest`) and, with the `integration` tag, against Postgres.
+- `beadsfake.RunClientContract` holds `internal/beads/trackerclient` to the same behavior as bd.
+- `tracker/store/pgtest` starts a private PostgreSQL 17 cluster for each test package, on a unix socket, with a clean database for each test.
+- `tracker/loadtest` runs many seats against one real Postgres through the real server and client. It builds only with the `integration` tag.
+
+Because `tracker/` is its own module, the Makefile names it apart from the root: `make gate` lints it and runs its vet and unit tier, and `make test-integration` runs its integration tier.
+
+## Backup and restore
+
+There are two nightly dumps:
+
+- On the Mac, the launchd job `com.gastown.mac-watch-dump-tracker` (the devops repository, `cmd/gt-mac-watch`) writes a `pg_dump` to `~/gt-backups/tracker`.
+- In the cluster, the CronJob `tracker-backup`, rendered with `--tracker-backup`, runs `trackerbackup` and keeps the newest dumps. They go to the `tracker-backup` claim, or to the host directory that `--tracker-backup-host-path` names.
+
+A file ending in `.partial` is unfinished and cannot be restored. `trackerrestorecheck` restores a dump into a scratch database, reads it back and drops the copy.
+
+Before you restore, or to prove a dump, follow [restoring the tracker database from a nightly dump](../tracker-restore.md).
