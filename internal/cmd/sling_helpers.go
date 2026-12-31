@@ -64,23 +64,6 @@ func resolveBeadDirFromTownRoot(townRoot, beadID string) string {
 	return filepath.Dir(resolved)
 }
 
-// resolveBeadDirFromRigsJSON looks up the rig directory from rigs.json using prefix.
-func resolveBeadDirFromRigsJSON(townRoot, prefix string) string {
-	rigsFile, err := config.LoadRigsConfig(constants.MayorRigsPath(townRoot))
-	if err != nil {
-		return ""
-	}
-	// prefix includes trailing hyphen (e.g., "bd-"), rigs.json stores without (e.g., "bd")
-	trimmedPrefix := strings.TrimSuffix(prefix, "-")
-	for rigName, rigConfig := range rigsFile.Rigs {
-		if rigConfig.BeadsConfig != nil && rigConfig.BeadsConfig.Prefix == trimmedPrefix {
-			// Return mayor/rig path within the rig (where .beads/ lives)
-			return townRoot + "/" + rigName + "/mayor/rig"
-		}
-	}
-	return ""
-}
-
 // beadInfo is the dispatch engine's view of a bead, owned by internal/sling so
 // every dispatch path reads and writes the same shape the cobra command does.
 type beadInfo = sling.Bead
