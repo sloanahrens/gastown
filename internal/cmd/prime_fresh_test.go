@@ -228,7 +228,7 @@ func (g *fakeFreshGit) FastForwardMain() error {
 
 // The session-start check only reads: it fetches and counts, and never moves
 // the clone's main, because a prime must not land a ref change the session did
-// not ask for (gt-5dh3y).
+// not ask for.
 func TestPrimeFreshCheckNeverMovesMain(t *testing.T) {
 	t.Parallel()
 	g := &fakeFreshGit{behind: 5}

@@ -115,7 +115,7 @@ func TestNoBeadAccessPrimeFileModePrintsFromTaskFile(t *testing.T) {
 }
 
 // A file-mode seat's hook output may be cut to a preview, so the section that
-// carries the task tells it to read the whole file before the task text (gt-4rhpju).
+// carries the task tells it to read the whole file before the task text.
 func TestNoBeadAccessPrimeFileModeTellsTheSeatToReadTheWholeFile(t *testing.T) {
 	t.Parallel()
 	work := primeWork{fileMode: true, task: "## Goal\n\nRead it.\n", taskPath: filepath.Join(t.TempDir(), "TASK.md")}

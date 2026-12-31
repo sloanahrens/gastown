@@ -29,7 +29,7 @@ import (
 )
 
 // The dispatchable-ready-bead predicate and the pool seat picture outlive the
-// idle-seat dispatch check that introduced them (gt-rwp7z.3): the spec
+// idle-seat dispatch check that introduced them: the spec
 // dispatcher's roster and the pool's admission read the seat helpers, and the
 // ready board reads the predicate.
 
@@ -82,7 +82,7 @@ func TestIsActionableReadyBead(t *testing.T) {
 		},
 		{
 			// The operator's own work is not dispatchable: a sling of it
-			// refuses (gt-21pl0).
+			// refuses.
 			"operator-reserved bead",
 			&beads.Issue{ID: "gt-10", Title: "Hand-run audit", Priority: 1, Labels: []string{"operator"}},
 			false,
@@ -103,7 +103,7 @@ func TestIsActionableReadyBead(t *testing.T) {
 	}
 }
 
-// The ceiling is the operator's, not a constant (gt-h2kyc): the same bead is
+// The ceiling is the operator's, not a constant: the same bead is
 // backlog at the default and dispatchable work at a raised one, and an
 // unscored bead is never dispatchable.
 func TestIsActionableReadyBeadHonorsTheCeiling(t *testing.T) {
@@ -124,7 +124,7 @@ func TestIsActionableReadyBeadHonorsTheCeiling(t *testing.T) {
 // gt-1fiv4: a bead the rig's red-main owner filed is not work to dispatch
 // while that owner is undoing the same breakage. The predicate is
 // specdispatch.RedMainHold's, so the dispatcher and the fold hold the same
-// beads (gt-zkdwt).
+// beads.
 func TestIsActionableReadyBead_HoldsRedMainBeadWhileItsRevertIsInFlight(t *testing.T) {
 	t.Parallel()
 	redMain := &beads.Issue{
@@ -169,7 +169,7 @@ func TestIsActionableReadyBead_AbsentRedMainStateCountsAsToday(t *testing.T) {
 	}
 }
 
-// ── The seat picture's sources (gt-thy6r) ───────────────────────────────────
+// ── The seat picture's sources ───────────────────────────────────
 
 // writeLandingSeat stages a seat mid-landing: the polecat's directory, so the
 // seat exists, and the intent record `gt done` leaves behind — desired
@@ -220,7 +220,7 @@ func writeSeatRecord(townRoot string, seat intent.Seat, rec intent.Record) error
 // recordSlungSeats writes a seat record for every polecat session a fake lister
 // holds, naming the agent its GT_AGENT holds. The fixture's GT_AGENT is what a
 // sling recorded on the seat; production no longer reads it back from the
-// session (gt-5h87d7), so a fixture that stages a slung seat stages its record
+// session, so a fixture that stages a slung seat stages its record
 // too.
 func recordSlungSeats(t *testing.T, townRoot string, lister sessionLister) {
 	t.Helper()
@@ -239,7 +239,7 @@ func recordSlungSeats(t *testing.T, townRoot string, lister sessionLister) {
 		}
 		// A session that stages no GT_AGENT was slung on no agent: its record
 		// names none. The agent is merged into the seat's record, so the facts a
-		// fixture already wrote survive (gt-fqlkmr).
+		// fixture already wrote survive.
 		agent, _ := lister.GetEnvironment(name, "GT_AGENT")
 		seat := intent.Seat{Rig: rigName, Role: constants.RolePolecat, Name: polecatName}
 		if _, err := intent.Update(townRoot, seat, func(r *intent.Record) error {
@@ -291,7 +291,7 @@ func submittedWork(ids ...string) poolSeatWorkFunc {
 // before its session exists, and the seat mid-landing — against the fourth
 // state, a seat that is simply free. The mid-landing case is the one the
 // deleted seat-refill plugin and the first cut of the Go fold both counted as
-// free (gt-thy6r, gt-59o9, gt-t8q5).
+// free.
 func TestPoolSeatSessionsCountsEveryKindOfTakenSeat(t *testing.T) {
 	t.Parallel()
 	pool := seatPool("deepseek-flash", 3)
@@ -420,7 +420,7 @@ func writeSandboxSeat(t *testing.T, town, sessionName, rigName, polecatName, age
 // The roster's dead-seat answer is the verdict the patrol recorded for the
 // seat, so a sandbox the patrol has given up on is not a working seat while
 // one it has not — and a host seat, a seat with no sample, and a record that
-// cannot be read — all keep their session (gt-tj446). The roster runs in its
+// cannot be read — all keep their session. The roster runs in its
 // own process, so it cannot measure the patrol's phase grace itself; reading
 // the recorded verdict is what keeps the two on one answer.
 func TestSandboxSeatDeathsAreThePatrolsRecordedVerdict(t *testing.T) {
@@ -509,7 +509,7 @@ func TestSandboxSeatDeathsAreThePatrolsRecordedVerdict(t *testing.T) {
 // its tmux still answers for it: the roster counts it dead-hooked while its
 // bead is hooked, so a full pool says why it is full and no sling reads the
 // seat free. A seat it holds no work on is free, and a seat the patrol has not
-// judged dead is working (gt-tj446).
+// judged dead is working.
 func TestPoolSeatSessionsCountsADeadSandboxSeatAsDeadHooked(t *testing.T) {
 	t.Parallel()
 	pool := seatPool("deepseek-flash", 3)
@@ -692,7 +692,7 @@ func TestPoolSeatAgentWarnsOnceOnAnUnreadableRecord(t *testing.T) {
 // live session, the session's created time (which arms the spec dispatcher's
 // spawn stagger) and the session's own GT_AGENT. The roster reads the same
 // configured count, so a town that sets dead_samples to 1 confirms on the first
-// sample in both processes (gt-4rxdi).
+// sample in both processes.
 func TestPoolSeatSessionsKeepsASandboxSeatShortOfTheDeadThreshold(t *testing.T) {
 	t.Parallel()
 	pool := seatPool("deepseek-flash", 3)
@@ -766,7 +766,7 @@ func TestPoolSeatSessionsKeepsASandboxSeatShortOfTheDeadThreshold(t *testing.T) 
 // A patrol config that does not parse leaves the roster on the compiled
 // default, and the patrol itself falls back to the same count when its loader
 // hands it no config: the two processes have to confirm a death at one count,
-// or the roster calls a seat dead the patrol still holds (gt-4rxdi).
+// or the roster calls a seat dead the patrol still holds.
 func TestSandboxDeadSamplesReadsTheCompiledDefaultWhenTheConfigIsUnreadable(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -841,7 +841,7 @@ func writeTownPolecatDir(t *testing.T, townRoot, rigName, polecatName string) {
 // TestPoolLandingSeatEndsWithTheLabel pins that the intent record is only the
 // cheap half of the signal: the bead decides. A submission pulled back for
 // rework, or already landed, leaves a record the patrol scan has not corrected
-// yet (gt-xs1ni); its bead no longer carries gt:ready-to-land, so the seat is
+// yet; its bead no longer carries gt:ready-to-land, so the seat is
 // free rather than held for a wait that is over.
 func TestPoolLandingSeatEndsWithTheLabel(t *testing.T) {
 	t.Parallel()
@@ -1064,7 +1064,7 @@ func TestSessionlessSeatsCountOnTheAgentTheyWereSlung(t *testing.T) {
 
 			seat := intent.Seat{Rig: "gastown", Role: constants.RolePolecat, Name: "jade"}
 			rec := intent.Record{Agent: c.slungAgent}
-			// The seat's directory is read either way (gt-v5n2be); the landing
+			// The seat's directory is read either way; the landing
 			// rows read it as a measured free seat and the dead row holds it.
 			disposition := polecatDispositionFunc(freeDeadSeats)
 			var work poolSeatWorkFunc
@@ -1310,7 +1310,7 @@ func TestPoolSeatSessionsDropsAnOverrunStoppedSeatOnceItsAgentBeadIsReset(t *tes
 // stageCleanProbeSeat leaves the seat a probeable worktree and returns the
 // probe that answers it clean. A sessionless read that never probes — the
 // recorded cleanup_status standing in — counts a seat the list frees; the
-// worktree is what makes the two reads agree (gt-v5n2be).
+// worktree is what makes the two reads agree.
 func stageCleanProbeSeat(t *testing.T, town, rig, name string) func(string) polecat.LiveGitState {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Join(town, rig, "polecats", name, rig), 0o755); err != nil {
@@ -1431,8 +1431,7 @@ func TestPoolDeadHookedSessions_ParkedSeatReleasesAfterThirtyMinutes(t *testing.
 // TestPoolDeadHookedSessions_SupervisorFreezeHoldsSeatPastThirtyMinutes: a
 // seat the supervisor froze on an exhausted restart budget has no session and
 // still holds its hooked bead. An hour-old freeze is not a stale park: it stays
-// dead-hooked and counted, so the pool does not admit a polecat over the cap
-// (gt-0rvkw).
+// dead-hooked and counted, so the pool does not admit a polecat over the cap.
 func TestPoolDeadHookedSessions_SupervisorFreezeHoldsSeatPastThirtyMinutes(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -1484,7 +1483,7 @@ func TestPoolDeadHookedSessions_SupervisorFreezeHoldsSeatPastThirtyMinutes(t *te
 
 // TestPoolCounts_SkipParkedStaleSeat: the pool's own tallies skip a released
 // seat, the per-agent count and the max_total one alike, so no admission path
-// has to filter the sessions first (gt-t7k92).
+// has to filter the sessions first.
 func TestPoolCounts_SkipParkedStaleSeat(t *testing.T) {
 	t.Parallel()
 	total := 1
@@ -1567,7 +1566,7 @@ func TestPoolDeadHookedCountsTheMeasuredDeadRead(t *testing.T) {
 }
 
 // TestPoolDeadHookedSeatCarriesItsDispositionClass pins that a counted
-// dead-hooked seat names the class its measured disposition reads (gt-fp32o8):
+// dead-hooked seat names the class its measured disposition reads:
 // the ReuseStatus when it has one, the verdict when it has none, and unread for
 // a measured read with no verdict to name.
 func TestPoolDeadHookedSeatCarriesItsDispositionClass(t *testing.T) {
@@ -1601,7 +1600,7 @@ func TestPoolDeadHookedSeatCarriesItsDispositionClass(t *testing.T) {
 }
 
 // TestPoolDeadHookedSeatCarriesWhetherItRunsNothing pins the runsNothing mark
-// the walk gives a counted dead-hooked seat (gt-p1og4z): a measured seat with
+// the walk gives a counted dead-hooked seat: a measured seat with
 // nothing held and an idle agent bead carries it, while held work, a working
 // agent bead, a failed read and an unmeasured seat do not. A seat the walk does
 // not count carries no mark at all.
@@ -1747,7 +1746,7 @@ func TestPoolDeadHookedProbesEachDeadSeatOnce(t *testing.T) {
 }
 
 // TestPoolHookRetireWalkCounts is the walk after the separate hook read was
-// retired (gt-j8elkb): every sessionless seat is read once through its
+// retired: every sessionless seat is read once through its
 // disposition, and that disposition alone decides whether the seat counts. An
 // unhooked seat whose measured read does not count toward capacity is not a
 // seat; a held seat whose read counts is. The walk takes no hook seam at all,
@@ -1792,8 +1791,8 @@ func TestPoolHookRetireWalkCounts(t *testing.T) {
 	}
 }
 
-// TestPoolHookRetireWalkFailed is the fail-closed half of the retired hook read
-// (gt-j8elkb): a disposition that fails keeps its seat counted as unread with
+// TestPoolHookRetireWalkFailed is the fail-closed half of the retired hook read:
+// a disposition that fails keeps its seat counted as unread with
 // the error returned beside the seats, and a nil disposition is a seam not
 // wired, named by the error rather than walked to an empty result.
 func TestPoolHookRetireWalkFailed(t *testing.T) {
@@ -1829,7 +1828,7 @@ func TestPoolHookRetireWalkFailed(t *testing.T) {
 }
 
 // TestPoolDeadHookedLeavesOtherCallersAlone pins that the split stays inside
-// the dead-hooked walk (gt-gg9hv.73): the live-session occupancy read through
+// the dead-hooked walk: the live-session occupancy read through
 // polecatSeatOccupied and the `gt polecat list` inventory still measure the
 // worktree, because for them CountsTowardCapacity decides whatever the hook
 // says.
@@ -1878,7 +1877,7 @@ func (s agentBeadFailsStore) ShowMultiple([]string) (map[string]*beads.Issue, er
 func (s agentBeadFailsStore) Show(string) (*beads.Issue, error) { return nil, s.err }
 
 // TestPoolDeadHookedReadFailuresAreReturned is the fail-closed half of the
-// split (gt-gg9hv.73): each read the seat picture can fail on returns its
+// split: each read the seat picture can fail on returns its
 // error rather than a smaller count. An unreadable read is an unknown count,
 // not an empty one.
 func TestPoolDeadHookedReadFailuresAreReturned(t *testing.T) {
@@ -2031,7 +2030,7 @@ func TestRosterLogsTheProbedWorktreeCount(t *testing.T) {
 
 // TestPoolSandboxlessCount pins the switch-on: a submitted sandbox seat holds
 // no pool slot, whether or not its sandbox record exists, because the cap
-// bounds running agents (gt-z276ne, gt-nmqgwt). It reads through the production
+// bounds running agents. It reads through the production
 // count, so the filter has to be wired into that count, not merely exist beside
 // it.
 func TestPoolSandboxlessCount(t *testing.T) {
@@ -2072,11 +2071,11 @@ func TestPoolSandboxlessCount(t *testing.T) {
 	}
 }
 
-// TestPoolSandboxlessKeeps pins which seats the production count keeps
-// (gt-yoyiio): a finished dead sandbox seat that runs nothing with no record is
+// TestPoolSandboxlessKeeps pins which seats the production count keeps:
+// a finished dead sandbox seat that runs nothing with no record is
 // dropped; held work, a failed state read and a dead seat that did not submit
 // count even when the registry record cannot be read. A seat that did submit is
-// dropped without reading its record (gt-nmqgwt).
+// dropped without reading its record.
 func TestPoolSandboxlessKeeps(t *testing.T) {
 	t.Parallel()
 	const settings = `{"type":"town-settings","version":1,"sandboxes":{"p":{"image":"i","policy":"p"}},"polecat_pool":{"seats":{"sandbox":{"cap":1,"backend":"openshell","sandbox":"p"}}}}`

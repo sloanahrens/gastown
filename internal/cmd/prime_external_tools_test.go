@@ -18,7 +18,7 @@ import (
 // runner, a fake clock and a buffer for output. They used to put shell-script
 // stubs for bd, gt and git on PATH: every test then paid a fork+exec of a
 // freshly written executable, which on a loaded host could outlast the
-// deadlines around it (gt-5clb, gt-v2a5), and needed t.Setenv, a stdout swap
+// deadlines around it, and needed t.Setenv, a stdout swap
 // and a package-level deadline hook, so none could run in parallel. The
 // subprocess half — killing a tool at its deadline and not waiting on an
 // escaped child — is execPrimeExternalCommand's, covered in the integration
@@ -274,8 +274,8 @@ func waitOutWedgedTool(t *testing.T, f *fakePrimeRunner, clk *clockwork.FakeCloc
 // The bound is asserted on the fake clock: the wedged mail check is handed a
 // deadline exactly primeExternalToolTimeout away, and prime returns when that
 // much fake time passes. The earlier elapsed<N assertions measured the host,
-// not the code: a correctly bounded prime measured 2.687s under gate load
-// (gt-v2a5), and the 10s safety net that replaced it still timed a freshly
+// not the code: a correctly bounded prime measured 2.687s under gate load,
+// and the 10s safety net that replaced it still timed a freshly
 // written shell stub's exec.
 func TestRunPrimeExternalTools_BoundsSlowMailCheck(t *testing.T) {
 	t.Parallel()

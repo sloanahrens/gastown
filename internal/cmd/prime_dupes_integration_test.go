@@ -43,7 +43,7 @@ func buildGitRootFixture(t *testing.T, root string) string {
 }
 
 // TestIntegrationHookedPathDupesReadsRealGit runs the pre-work duplicate
-// check (gt-csng) against a real repository: it warns on a fresh origin/main
+// check against a real repository: it warns on a fresh origin/main
 // commit naming the bead's path, and fails closed to silence without
 // origin/main or outside a repository. The prime clock is fake and never
 // advanced, so the external-tool deadline cannot fire on a slow host.
