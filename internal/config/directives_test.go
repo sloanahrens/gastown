@@ -187,7 +187,7 @@ func TestLoadRoleDirectiveShared(t *testing.T) {
 
 // TestLoadRoleDirectiveSkipsNamesForNoKnownRole pins the contract the design
 // doc and gt directive list state: only a name a role has renders, so a typo
-// or a retired role loads the shared files and nothing else (gt-r3jbi).
+// or a retired role loads the shared files and nothing else.
 func TestLoadRoleDirectiveSkipsNamesForNoKnownRole(t *testing.T) {
 	t.Parallel()
 

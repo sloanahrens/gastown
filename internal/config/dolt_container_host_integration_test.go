@@ -15,7 +15,7 @@ import (
 // read on the Dolt endpoint path end to end: the real GT_DAEMON_SUPERVISOR
 // decides the mode through config.InContainerMode, and the exported entry
 // points resolve dolt.container_host for a daemon the compose file started and
-// dolt.host for every other process (gt-qpeei.17). The unit tier cannot set the
+// dolt.host for every other process. The unit tier cannot set the
 // environment (docs/testing.md, `no-env`), so the read itself is tested here;
 // the branch table for the same substitution is TestDoltEndpointContainerHost.
 func TestIntegrationDoltContainerHostFromEnvironment(t *testing.T) {

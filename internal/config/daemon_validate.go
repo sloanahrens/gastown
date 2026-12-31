@@ -21,8 +21,7 @@ const (
 // interval, grace and four duty limits, the disk maintenance cadences and
 // percent, and the update patrol's window, min_interval and max_runtime.
 // The writer paths and the command that edits settings/config.json call it
-// before a document is saved, so neither can save one the other refuses
-// (gt-yjzepk.4).
+// before a document is saved, so neither can save one the other refuses.
 func ValidateDaemonPatrolConfig(c *DaemonPatrolConfig) error {
 	if c == nil {
 		return nil
