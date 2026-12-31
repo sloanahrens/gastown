@@ -14,7 +14,7 @@ import (
 )
 
 // omHelpWithRoundFlags is the help an om that takes the context flags prints: the
-// brief, policy, rounds and round flags beside the bead flag (gt-3l5qy).
+// brief, policy, rounds and round flags beside the bead flag.
 const omHelpWithRoundFlags = `Usage:
   om review [flags]
 
@@ -80,7 +80,7 @@ func argvFlagValue(argv []string, flag string) (string, bool) {
 // The landing's review hands om the work-item file, the policy, the rounds
 // ledger and the round number, read back here as om reads them. This runs the
 // real landing path with a fake om, so it covers the call site that builds the
-// review input (gt-3l5qy).
+// review input.
 func TestLandHandsOMTheBriefPolicyRoundsAndRound(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -111,7 +111,7 @@ func TestLandHandsOMTheBriefPolicyRoundsAndRound(t *testing.T) {
 }
 
 // An om whose help lacks the flags is run with today's argv, and a warning names
-// each flag it does not take (gt-3l5qy).
+// each flag it does not take.
 func TestReviewBeadWarnsNamingEachFlagAnOlderOMLacks(t *testing.T) {
 	t.Parallel()
 	stub := &contextOM{t: t, help: omHelpWithBead}
@@ -136,14 +136,14 @@ func TestReviewBeadWarnsNamingEachFlagAnOlderOMLacks(t *testing.T) {
 }
 
 // omHelpWithFollowup is the help of an om that takes --followup beside the bead
-// flag (gt-iaum4k).
+// flag.
 const omHelpWithFollowup = omHelpWithBead + "  --followup      the diff is a follow-up fix\n"
 
 // TestOMReviewFollowupFlag runs a review through ReviewBead with a fake om and
 // reads back the argv and the warnings. --followup rides the argv when the bead
 // is a follow-up fix and the installed om's help lists the flag, probed the way
 // --round is. Each row's input carries no other optional input, so FollowUp is
-// the only reason the help is read (gt-iaum4k).
+// the only reason the help is read.
 func TestOMReviewFollowupFlag(t *testing.T) {
 	t.Parallel()
 	const lacks = "om does not take --followup; review runs without it"

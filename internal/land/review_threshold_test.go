@@ -12,7 +12,7 @@ import (
 
 // TestOMThresholdAtReadsTheBaseCommit: the bar is the .om.json at base. An
 // absent file or key is no bar, and a read or parse failure is an error, never
-// a bar of 0 (gt-uhuw9).
+// a bar of 0.
 func TestOMThresholdAtReadsTheBaseCommit(t *testing.T) {
 	t.Parallel()
 	readErr := errors.New("object unreadable")
@@ -111,7 +111,7 @@ func TestReviewThresholdBaseIsGivenToOM(t *testing.T) {
 
 // TestLandHandsTheReviewTheBaseBar: Land gives the reviewer the landing's own
 // repository, so the bar the review reads is the one at the base the landing
-// merged onto, not the tree it reviews (gt-uhuw9). The base here carries 0.75
+// merged onto, not the tree it reviews. The base here carries 0.75
 // and the merged tree is left to its own .om.json.
 func TestLandHandsTheReviewTheBaseBar(t *testing.T) {
 	t.Parallel()

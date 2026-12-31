@@ -81,7 +81,7 @@ func (l *Lander) reviewAhead(ctx context.Context, w Work) (AheadOutcome, aheadBu
 		return AheadSkipped, aheadBuilt{}, nil
 	}
 	// The overseer's review of this head waives om only where the landing will
-	// honor it (gt-r8b8x7): on a crew/ branch. A waiver on any other branch is
+	// honor it: on a crew/ branch. A waiver on any other branch is
 	// not honored, so the landing runs om, and the pool makes that review too.
 	if WaiverHonoured(issue, w.Branch, w.Head) {
 		return AheadSkipped, aheadBuilt{}, nil
@@ -149,7 +149,7 @@ func (l *Lander) reviewAhead(ctx context.Context, w Work) (AheadOutcome, aheadBu
 		return AheadSkipped, aheadBuilt{}, nil
 	}
 	// A landing that edits the root .om.json changes the bar om judges it
-	// against, so it waits for the overseer rather than om (gt-93hf4): the
+	// against, so it waits for the overseer rather than om: the
 	// pool makes no verdict for it. The paths are read here rather than through
 	// land.go's omConfigRejection because its fail-closed refusal suits the
 	// landing and not the pool: a diff that cannot be read has to surface as an
@@ -186,7 +186,7 @@ func (l *Lander) reviewAhead(ctx context.Context, w Work) (AheadOutcome, aheadBu
 	reviewed := l.aheadNow()
 	// A review that ran is told to the usage sink once, before any check or
 	// store that can return, so a failed run and a degraded one the checks below
-	// refuse are still attributed (gt-fz846s). aheadReview reports a failed run
+	// refuse are still attributed. aheadReview reports a failed run
 	// as an error with no ran, so an error counts as a run. A submission skipped
 	// before om ran reports no usage.
 	if l.UsageSink != nil && (ran || err != nil) {
@@ -216,7 +216,7 @@ func (l *Lander) reviewAhead(ctx context.Context, w Work) (AheadOutcome, aheadBu
 	// trimmed, or one carrying a flag in does not name, judged a different
 	// input than that key digests, so storing it under the key would reuse a
 	// verdict for an input om never saw: the pool refuses it and the landing
-	// reviews inline (gt-jf7ewt).
+	// reviews inline.
 	bar, err := OMThresholdAt(g, base)
 	if err != nil {
 		return "", aheadBuilt{}, &InfraError{Stage: "review bar", Err: err}

@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-// The three om outcomes a landing must route (gt-v4ssj.2): approve lands with
+// The three om outcomes a landing must route: approve lands with
 // the real verdict recorded (TestLandMergesGatesPushesAndRecords),
 // request_changes is rework carrying om's text
 // (TestLandRequestChangesRejectsWithFindings), and an om execution error
@@ -45,7 +45,7 @@ func TestLandOMExecutionErrorLandsWithErrorVerdict(t *testing.T) {
 	}
 }
 
-// omStderr is the shape om's own output had in the incident (gt-hhid7): a long
+// omStderr is the shape om's own output had in the incident: a long
 // config warning about the ignored .om.json backend first, the reason it gave
 // no verdict last. omError wraps it the way OMReviewer reports an execution
 // error.
@@ -61,7 +61,7 @@ func omError(stderr string) error {
 // TestReviewErrorReasonKeepsBothEnds: the bound still applies, but it now cuts
 // the middle, so the reason keeps the command that failed and the backend's own
 // stderr. The head-only cut it replaces kept the config warning and threw the
-// cause away (gt-hhid7).
+// cause away.
 func TestReviewErrorReasonKeepsBothEnds(t *testing.T) {
 	t.Parallel()
 	stderr := strings.Repeat("warning: filler path segment/", 40) + "the reviewer backend claude-deepseek-flash exited 1 in 0 seconds"
@@ -102,7 +102,7 @@ func TestLandRejectionKeepsTheTailOfALongOMError(t *testing.T) {
 // merged tree past the stated line bound is reported as the diff being too
 // large for om. The reader's next move (an overseer review) is not the rework a
 // bare execution error asks for, and the size was the part of the incident only
-// a hand-run of om revealed (gt-hhid7).
+// a hand-run of om revealed.
 func TestLandExecutionErrorOnAHugeDiffNamesTheSize(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -158,8 +158,7 @@ func omFailsThenApprove(f *landFixture) {
 // TestLandRetriesOMReviewOnceAfterAnExecutionError: one malformed om generation
 // must not cost an escalation and a hand review. The retry runs on the same
 // merged tree, the landing succeeds on the second verdict, and both the log and
-// the stages line say it was a retry so a flaky reviewer stays visible
-// (gt-q241r).
+// the stages line say it was a retry so a flaky reviewer stays visible.
 func TestLandRetriesOMReviewOnceAfterAnExecutionError(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -211,7 +210,7 @@ func TestLandRetriesOMReviewOnceThenRejects(t *testing.T) {
 }
 
 // TestLandNoVerdictReplyOnTheBead: each no-verdict om attempt's reply lands on
-// the work bead, so it outlives the pod's temp files (gt-w6jjxh).
+// the work bead, so it outlives the pod's temp files.
 func TestLandNoVerdictReplyOnTheBead(t *testing.T) {
 	t.Parallel()
 	const first = ": raw reply: the diff was read, then the reply stops mid-file"
@@ -256,7 +255,7 @@ func TestLandNoVerdictReplyOnTheBead(t *testing.T) {
 	}
 }
 
-// omReplyError is an execution error shaped like one OMReviewer builds (gt-jrprii).
+// omReplyError is an execution error shaped like one OMReviewer builds.
 func omReplyError(reply string) error {
 	return &omExecutionError{msg: ErrOMExecution.Error() + ": exited 2" + reply, reply: reply}
 }

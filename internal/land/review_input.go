@@ -7,7 +7,7 @@ import (
 )
 
 // BuildReviewInput assembles every input one landing review of a bead's diff
-// gets (gt-8af9s7): the single place a landing review's inputs are assembled,
+// gets: the single place a landing review's inputs are assembled,
 // called by the landing worker. TestReviewInputGuard fails any other
 // construction of ReviewInput in the package's non-test files, except the
 // legacy OMReviewer.Review path, which passes no bead material.
@@ -18,8 +18,7 @@ import (
 // (Lander.roundsText) and the operator identities (operator.names) the
 // decision comments are entitled by. BuildReviewInput reads none of them
 // itself: it does no I/O, so what it assembles is exactly what the caller
-// passed in. branch is the work's branch: the round is numbered in its lane
-// (gt-df37yo).
+// passed in. branch is the work's branch: the round is numbered in its lane.
 func BuildReviewInput(issue *beads.Issue, comments []beads.Comment, op *config.OperatorConfig, accepted, roundsText, base, head, branch, dir string, repo Repo) ReviewInput {
 	return ReviewInput{
 		Dir: dir, Base: base, Head: head, Repo: repo,

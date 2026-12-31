@@ -33,12 +33,12 @@ const (
 	// review could not run and that landed anyway (Lander.ReviewErrorLands).
 	VerdictErrorPrefix = "error:"
 	// VerdictOverseerPrefix opens the recorded verdict of a landing whose
-	// head the overseer reviewed in place of om (gt-g8t3m), followed by the
+	// head the overseer reviewed in place of om, followed by the
 	// short head sha the review covered.
 	VerdictOverseerPrefix = "overseer:"
 	// VerdictUnrecorded is recorded for a landing this lander merged but never
 	// wrote a record for: the merge on the target is the evidence, and the
-	// verdict om reached was not kept (gt-mdet3).
+	// verdict om reached was not kept.
 	VerdictUnrecorded = "unrecorded"
 )
 
@@ -90,24 +90,23 @@ type Verdict struct {
 	Summary string  `json:"summary,omitempty"`
 	// Bead is the work bead om echoed back when it was told which bead the
 	// diff belongs to (OMReviewer.ReviewBead). It is read for the mismatch
-	// check and stored nowhere (gt-pwvv4).
+	// check and stored nowhere.
 	Bead     string    `json:"bead,omitempty"`
 	Findings []Finding `json:"findings"`
 	// PriorFindings is om's classification of the previous round's findings.
-	// openPriors carries an open blocking one into Findings (gt-4r42bd).
+	// openPriors carries an open blocking one into Findings.
 	PriorFindings *PriorClassification `json:"prior_findings,omitempty"`
 	// Rework says the review's om argv carried --prior-findings, so the round
-	// is a rework round (gt-fez0de). It is the landing's own record, set from
+	// is a rework round. It is the landing's own record, set from
 	// the flag's file rather than from om's JSON, so om cannot set it and a
 	// stored verdict keeps whether its own run was a rework round.
 	Rework bool `json:"rework,omitempty"`
 	// Version is the om that reached the verdict, read from `om version` and
 	// never from om's verdict file. A landing records it on the work bead
-	// beside the verdict, so a bead names the reviewer that judged it
-	// (gt-uebmq).
+	// beside the verdict, so a bead names the reviewer that judged it.
 	Version string `json:"-"`
 	// Rescore is set when a borderline rejection was re-scored, and nil on
-	// every verdict om reached in one run (gt-cz07b). It is the landing's own
+	// every verdict om reached in one run. It is the landing's own
 	// record, not a field om wrote.
 	Rescore *Rescore `json:"-"`
 	// Flags is the sorted names of the flags on the argv the review ran with,
@@ -118,8 +117,7 @@ type Verdict struct {
 }
 
 // Rescore is the two om scores of a borderline rejection that was re-scored
-// once: the score the landing first stood on and the score the rerun reached
-// (gt-cz07b).
+// once: the score the landing first stood on and the score the rerun reached.
 //
 // It rides the verdict the landing decides on, which is the higher-scoring of
 // the two, so the verdict comment names both and a reader can see the review
@@ -140,16 +138,16 @@ type Finding struct {
 	Path     string `json:"path,omitempty"`
 	Line     int    `json:"line,omitempty"`
 	Title    string `json:"title,omitempty"`
-	// Detail is om's longer account of the finding (gt-q52sv).
+	// Detail is om's longer account of the finding.
 	Detail string `json:"detail,omitempty"`
-	// Class is what om decided the finding is about; an older om writes none (gt-617dce).
+	// Class is what om decided the finding is about; an older om writes none.
 	Class string `json:"class,omitempty"`
-	// OpenSince is the attempt that first raised a carried finding; not om's JSON (gt-hz4n3j).
+	// OpenSince is the attempt that first raised a carried finding; not om's JSON.
 	OpenSince int `json:"-"`
 }
 
 // The classes a Finding's Class carries, spelled as om's verdict package spells
-// them; gastown does not import om (gt-617dce).
+// them; gastown does not import om.
 const (
 	FindingClassBehaviour   = "behaviour" //nolint:misspell // om's own spelling of the class
 	FindingClassDesign      = "design"
@@ -160,7 +158,7 @@ const (
 )
 
 // The severities a Finding's Severity carries, as the review reads them. A
-// severity outside this list blocks nothing and counts as nothing (gt-oi4je).
+// severity outside this list blocks nothing and counts as nothing.
 const (
 	omSeverityCritical = "critical"
 	omSeverityMajor    = "major"
@@ -169,7 +167,7 @@ const (
 
 // omSeverityInfo is the severity om gives a finding it decided not to fix. It
 // blocks and counts as nothing, but a below-bar follow-up approval may carry it
-// beside the minors (gt-rta88o).
+// beside the minors.
 const omSeverityInfo = "info"
 
 // omSeverity is a finding's severity as every reader of it compares the field:
@@ -192,59 +190,59 @@ type ReviewInput struct {
 	// Repo is the landing's repository, which holds Base. The review bar is the
 	// threshold in the .om.json at Base, read through it (OMThresholdAt), never
 	// from the tree under review: a diff that edits .om.json cannot set the bar
-	// it is judged against (gt-uhuw9). Nil fails the review closed.
+	// it is judged against. Nil fails the review closed.
 	Repo Repo
 	// BeadID is the work bead the landed diff belongs to.
 	BeadID string
 	// CriteriaText is the work bead's acceptance text (CriteriaText), which om
 	// is given through --criteria-file when it accepts the flag. Empty means
-	// the bead carries none and the flag is omitted (gt-yl7n4).
+	// the bead carries none and the flag is omitted.
 	CriteriaText string
 	// AcceptedRisksText is the accepted-risk record the bead's comments carry
 	// (AcceptedRisksText), which om is given through --context-file when it
 	// accepts the flag: a finding that only restates one is info, so the review
 	// stops re-raising what an overseer or a human already decided. Empty means
-	// the bead records none and the flag is omitted (gt-lauly).
+	// the bead records none and the flag is omitted.
 	AcceptedRisksText string
 	// PriorFindings are the findings of the previous round's refusal, which om
 	// is given through --prior-findings so it classifies each as resolved,
 	// unresolved or regressed instead of raising a fresh set of minors on a
-	// diff that has not changed since the refusal (gt-cz07b). Empty means this
+	// diff that has not changed since the refusal. Empty means this
 	// is the landing's first review, or the round before it refused on
 	// something other than findings.
 	PriorFindings []Finding
 	// BriefText is the work-item file (BeadBrief), which om reads through
-	// --bead-file when it accepts the flag (gt-3l5qy). Empty means the flag is
+	// --bead-file when it accepts the flag. Empty means the flag is
 	// omitted.
 	BriefText string
 	// PolicyText is the fixed town-policy block (policy.PolicyBlock), which om
-	// reads through --policy-file when it accepts the flag (gt-3l5qy). Empty
+	// reads through --policy-file when it accepts the flag. Empty
 	// means the flag is omitted.
 	PolicyText string
 	// Round is the landing attempt this review belongs to (reviewAttempt), passed
 	// as --round when the installed om accepts it. Zero means no round.
 	Round int
 	// RoundsText is the rounds ledger as the JSON array om reads through
-	// --rounds-file when it accepts the flag (gt-3l5qy). Empty means the flag is
+	// --rounds-file when it accepts the flag. Empty means the flag is
 	// omitted: no history, or a ledger that could not be read.
 	RoundsText string
 	// FollowUp is true when the work bead wears FollowUpLabel, so the diff is a
 	// follow-up fix (BuildReviewInput). It is passed to om as --followup when the
-	// installed om's help lists the flag (gt-iaum4k); the input digest and the
+	// installed om's help lists the flag; the input digest and the
 	// expected flags read it too.
 	FollowUp bool
 	// Logf receives the reviewer's warning lines; nil drops them.
 	Logf func(format string, args ...any)
 
 	// omVer is the om ReviewBead read before the run, for the verdict store's
-	// record (gt-uxqb9).
+	// record.
 	omVer string
 }
 
 // BeadReviewer is a Reviewer that can be told which work bead the diff belongs
 // to, so om can echo the id back in its verdict. Land calls it when its
 // Reviewer implements it and Reviewer.Review otherwise, so SkipReviewer and
-// test fakes need no change (gt-pwvv4).
+// test fakes need no change.
 type BeadReviewer interface {
 	ReviewBead(ctx context.Context, in ReviewInput) (Verdict, error)
 }
@@ -262,7 +260,7 @@ func (SkipReviewer) Review(context.Context, string, string, string) (Verdict, er
 // attempt so a hung om never holds a landing. A normal review takes 2-4 min; a
 // model request the provider queues and never answers (DeepSeek under load
 // sends keep-alives for up to 10 min) took 13 min under the old 20m bound and
-// held the serial queue the whole time (gt-b4w3y).
+// held the serial queue the whole time.
 const DefaultOMTimeout = 5 * time.Minute
 
 // omUnsetEnv is removed from om's environment. om drops CLAUDE_CONFIG_DIR
@@ -277,7 +275,7 @@ const omConfigFile = ".om.json"
 // dispatcher's overrun band reads. It returns 0 when the file or the key is
 // absent. It is not the bar a landing is reviewed against: that is read at the
 // base commit (OMThresholdAt), because a diff under review can edit the tree's
-// .om.json (gt-uhuw9).
+// .om.json.
 func OMThreshold(dir string) (float64, error) {
 	data, err := os.ReadFile(filepath.Join(dir, omConfigFile)) //nolint:gosec // G304: the rig checkout's own config
 	if errors.Is(err, os.ErrNotExist) {
@@ -292,7 +290,7 @@ func OMThreshold(dir string) (float64, error) {
 // OMThresholdAt reads "threshold" from the .om.json at base, the commit a
 // landing is judged against, through g. It returns 0 when the file or the key
 // is absent at base. Any other read failure is an error, never 0: an
-// unreadable base must not read as no bar (gt-uhuw9).
+// unreadable base must not read as no bar.
 func OMThresholdAt(g Repo, base string) (float64, error) {
 	if g == nil {
 		return 0, fmt.Errorf("reading .om.json at %s: no repository to read it from", base)
@@ -326,12 +324,12 @@ var ErrOMTimeout = errors.New("om review timed out")
 
 // ErrOMExecution is an om run that exited with neither verdict om can write (0
 // approve, 1 request_changes): it never judged the diff. Land reports the
-// merged tree's size alongside it, the one cause a reader can act on (gt-hhid7);
-// the error also carries the head of om's saved raw reply (gt-v8ontb).
+// merged tree's size alongside it, the one cause a reader can act on;
+// the error also carries the head of om's saved raw reply.
 var ErrOMExecution = errors.New("om review execution error")
 
 // omExecutionError is ErrOMExecution's error for one run: the message it always
-// carried, and the raw reply that run saved (gt-jrprii).
+// carried, and the raw reply that run saved.
 type omExecutionError struct {
 	msg   string
 	reply string
@@ -342,7 +340,7 @@ func (e *omExecutionError) Error() string { return e.msg }
 func (e *omExecutionError) Unwrap() error { return ErrOMExecution }
 
 // OMRawReply is the raw reply text the execution error appended for err's run,
-// found through any wrapping; "" for another error, a nil error, or no saved reply (gt-jrprii).
+// found through any wrapping; "" for another error, a nil error, or no saved reply.
 func OMRawReply(err error) string {
 	var e *omExecutionError
 	if errors.As(err, &e) {
@@ -361,7 +359,7 @@ var omRawDir = os.TempDir
 var controlRun = regexp.MustCompile(`\p{Cc}+`)
 
 // rawReplyText is om's saved head of a reply that failed to parse, by attempt;
-// it rides the error because the pod wipes its temp dir at every roll (gt-v8ontb).
+// it rides the error because the pod wipes its temp dir at every roll.
 func rawReplyText(dir string, start time.Time) string {
 	var b strings.Builder
 	if head := rawReplyHead(dir, "raw-stdout.txt", rawReplyHeadMax, start); head != "" {
@@ -374,7 +372,7 @@ func rawReplyText(dir string, start time.Time) string {
 }
 
 // rawReplyHead is the first max bytes of dir/name, controls collapsed and
-// token-shaped runs scrubbed so no credential reaches a bead note (gt-v8ontb);
+// token-shaped runs scrubbed so no credential reaches a bead note;
 // a missing, unreadable or non-regular file (a symlink is not followed), or one
 // older than start, yields "".
 func rawReplyHead(dir, name string, max int, start time.Time) string {
@@ -436,12 +434,12 @@ type OMReviewer struct {
 	Timeout time.Duration
 	// Verdicts, when set, keeps the raw JSON of every verdict the review
 	// reaches, where the summary and finding details the bead notes drop
-	// survive a landing (gt-uxqb9). Nil means off.
+	// survive a landing. Nil means off.
 	Verdicts *VerdictStore
 	// StoreFailed, when set, is called once for a verdict the store could not
 	// write, with the work bead, the reviewed head and the write's error, so a
-	// wiring can raise it beyond the log line (gt-c789n9). The store never gates
-	// the landing: the review still returns its verdict (gt-uxqb9), and nil
+	// wiring can raise it beyond the log line. The store never gates
+	// the landing: the review still returns its verdict, and nil
 	// changes nothing.
 	StoreFailed func(bead, head string, err error)
 	// RawDir is where om saves an unparseable reply; nil means omRawDir. A
@@ -450,29 +448,29 @@ type OMReviewer struct {
 
 	run runFunc // nil means realRun
 	// now is the attempt's clock; nil means time.Now. A test sets it so the raw
-	// reply boundary is pinned without the wall clock (gt-tjuc75).
+	// reply boundary is pinned without the wall clock.
 	now func() time.Time
 	// attemptCtx builds the attempt's context; nil means context.WithTimeout. A
-	// test sets it so the deadline waits on a signal, not the wall clock (gt-6n3amo).
+	// test sets it so the deadline waits on a signal, not the wall clock.
 	attemptCtx func(parent context.Context, timeout time.Duration) (context.Context, context.CancelFunc)
 	// criteriaWriter writes the acceptance text and returns its path; nil
 	// means writeCriteria. The verdict directory's permissions cannot fail this
 	// write and not the verdict file's, so this is the seam a test reaching the
-	// fail-soft path uses (gt-yl7n4).
+	// fail-soft path uses.
 	criteriaWriter func(in ReviewInput) (string, error)
 	// acceptedRisksWriter is the same seam for the context file; nil means
-	// writeAcceptedRisks (gt-lauly).
+	// writeAcceptedRisks.
 	acceptedRisksWriter func(in ReviewInput) (string, error)
 	// priorFindingsWriter is the same seam for the previous round's findings
-	// file; nil means writePriorFindings (gt-fez0de). A write that fails leaves
+	// file; nil means writePriorFindings. A write that fails leaves
 	// the round cold: no --prior-findings and Rework false.
 	priorFindingsWriter func(in ReviewInput) (string, error)
 }
 
 // Review runs om once and returns its verdict. A run that produces none
 // (timeout, execution error, missing or malformed verdict) is not retried here:
-// it fails, and Land decides (gt-is0ep). Land retries an execution error once
-// on a tree under the size bound (gt-q241r); every other failure goes to a
+// it fails, and Land decides. Land retries an execution error once
+// on a tree under the size bound; every other failure goes to a
 // human who reviews instead.
 //
 // Review carries no repository, so it cannot read the review bar at base and
@@ -484,9 +482,9 @@ func (r OMReviewer) Review(ctx context.Context, dir, base, head string) (Verdict
 // ReviewBead runs om once with the work bead named, and checks the id om echoes
 // back. A verdict naming another bead, or none at all, is logged and otherwise
 // ignored: the landing's bead is the one the queue dispatched, and a reviewer
-// that doubts it does not decide a landing (gt-pwvv4).
+// that doubts it does not decide a landing.
 //
-// Every review names its work bead (gt-r3fg9): `--bead <id>` is what makes om
+// Every review names its work bead: `--bead <id>` is what makes om
 // put "This change is tracked as bead <id>" in the review prompt, the line
 // usage attribution matches to tie a review to the work it judged. It rides the
 // argv whatever the installed om's help says, because a review that carries no
@@ -494,21 +492,21 @@ func (r OMReviewer) Review(ctx context.Context, dir, base, head string) (Verdict
 //
 // A bead carrying acceptance text has it written to a temp file in OutDir and
 // named on the argv as --criteria-file when the installed om takes the flag, so
-// om reads the criteria the bead was dispatched with rather than inferring them
-// (gt-yl7n4). A bead recording accepted risks has them written the same way and
+// om reads the criteria the bead was dispatched with rather than inferring them.
+// A bead recording accepted risks has them written the same way and
 // named as --context-file, so a finding that only restates a settled decision
-// does not refuse the landing a second time (gt-lauly).
+// does not refuse the landing a second time.
 //
 // A rework round — one a refusal sent back to the author — carries that
 // refusal's findings, written to a temp file in OutDir and named on the argv as
 // --prior-findings, so om scores the round on what is still unresolved rather
-// than on a fresh set of minors (gt-cz07b).
+// than on a fresh set of minors.
 func (r OMReviewer) ReviewBead(ctx context.Context, in ReviewInput) (Verdict, error) {
 	// The verdict names the om behind it, and a review that produced none is
 	// exactly when the binary is worth naming, so this is read whatever the
-	// review does (gt-uebmq). It is read before the review runs: an install
+	// review does. It is read before the review runs: an install
 	// that renames a new om over the path mid-review would otherwise have the
-	// verdict name a binary that did not reach it (gt-f3da3).
+	// verdict name a binary that did not reach it.
 	version := r.omVersion(ctx, in)
 	in.omVer = version
 	v, err := r.reviewOnce(ctx, in)
@@ -534,7 +532,7 @@ func (r OMReviewer) reviewOnce(ctx context.Context, in ReviewInput) (Verdict, er
 		return Verdict{}, fmt.Errorf("om review: no verdict directory configured")
 	}
 	// The bar is the base commit's, read before om runs: om is given it on the
-	// argv, and the verdict below is held to it (gt-uhuw9). A bar that cannot
+	// argv, and the verdict below is held to it. A bar that cannot
 	// be read fails the review, not the landing's reading of it as 0.
 	bar, err := OMThresholdAt(in.Repo, base)
 	if err != nil {
@@ -558,11 +556,11 @@ func (r OMReviewer) reviewOnce(ctx context.Context, in ReviewInput) (Verdict, er
 	}
 	// --criteria-file and --context-file are the flag questions the help probe
 	// answers, bounded by its own timeout, before the attempt clock starts: an
-	// om that cannot describe its own flags must not spend the review's
-	// (gt-yl7n4). One probe answers both, so a bead carrying both texts pays for
+	// om that cannot describe its own flags must not spend the review's.
+	// One probe answers both, so a bead carrying both texts pays for
 	// one help read.
-	// The brief, policy and rounds flags (gt-3l5qy) ride the same one probe, and
-	// so do --threshold (gt-uhuw9) and --followup (gt-iaum4k): a review whose
+	// The brief, policy and rounds flags ride the same one probe, and
+	// so do --threshold and --followup: a review whose
 	// only optional input is a follow-up fix still probes.
 	newFlags := in.BriefText != "" || in.PolicyText != "" || in.RoundsText != "" || in.Round > 0
 	criteriaPath, contextPath := "", ""
@@ -595,7 +593,7 @@ func (r OMReviewer) reviewOnce(ctx context.Context, in ReviewInput) (Verdict, er
 	if in.Round > 0 && probed && !roundFlag {
 		r.warnf(in, "om does not take --round; review runs without the round number")
 	}
-	// --followup tells om the diff is a follow-up fix (gt-iaum4k). It takes no
+	// --followup tells om the diff is a follow-up fix. It takes no
 	// value. An om whose help does not list it runs the review without it, and
 	// the landing logs one warning for the review.
 	followupFlag := in.FollowUp && probed && omHelpListsFlag(help, "--followup")
@@ -636,7 +634,7 @@ func (r OMReviewer) reviewOnce(ctx context.Context, in ReviewInput) (Verdict, er
 	rctx, cancel := attempt(ctx, timeout)
 	defer cancel()
 	argv := []string{path, "review", "-C", dir, "--base", base, "--head", head, "--out", outPath}
-	// The bead is named unconditionally, never through a help probe (gt-r3fg9):
+	// The bead is named unconditionally, never through a help probe:
 	// a review om runs without the id is one usage attribution cannot match,
 	// and an om too old to take the flag answers with an execution error the
 	// landing already handles — a loud failure, where a review that silently
@@ -646,7 +644,7 @@ func (r OMReviewer) reviewOnce(ctx context.Context, in ReviewInput) (Verdict, er
 		argv = append(argv, "--bead", in.BeadID)
 	}
 	// om decides against the base commit's bar, not the threshold in the tree
-	// it reviews (gt-uhuw9). A base with no bar adds no flag, and an om whose
+	// it reviews. A base with no bar adds no flag, and an om whose
 	// help does not list --threshold gets none: the landing's own check below
 	// holds the verdict to the bar either way.
 	thresholdFlag := bar > 0 && probed && omHelpListsFlag(help, "--threshold")
@@ -663,13 +661,12 @@ func (r OMReviewer) reviewOnce(ctx context.Context, in ReviewInput) (Verdict, er
 		argv = append(argv, "--context-file", contextPath)
 	}
 	// --prior-findings rides the argv whatever the installed om's help says,
-	// as --bead does (gt-r3fg9): the classification is what makes a rework
+	// as --bead does: the classification is what makes a rework
 	// round converge, and an om too old for the flag fails loudly where a
 	// review that quietly carried no findings would be indistinguishable from
 	// a round om had nothing to classify. It rides alone: --prior-head names
 	// the last APPROVED review, and the round these findings come from was
-	// refused, so naming it as approved would tell om the diff already passed
-	// (gt-cz07b).
+	// refused, so naming it as approved would tell om the diff already passed.
 	if priorPath != "" {
 		argv = append(argv, "--prior-findings", priorPath)
 	}
@@ -699,7 +696,7 @@ func (r OMReviewer) reviewOnce(ctx context.Context, in ReviewInput) (Verdict, er
 	code, runErr := run(rctx, dir, omUnsetEnv, argv, w)
 	if runErr != nil && errors.Is(rctx.Err(), context.DeadlineExceeded) && ctx.Err() == nil {
 		// The last lines om printed say where the hung review stopped, the same
-		// tail the execution error beside it carries (gt-6n3amo).
+		// tail the execution error beside it carries.
 		tail := strings.TrimSpace(lastLines(buf.String(), 10))
 		if tail == "" {
 			tail = "om printed nothing"
@@ -727,7 +724,7 @@ func (r OMReviewer) reviewOnce(ctx context.Context, in ReviewInput) (Verdict, er
 	}
 	// A rework round is one whose om argv carried --prior-findings, and only
 	// that: a round whose findings file could not be written was reviewed cold.
-	// The assignment follows the parse, so om cannot set the field (gt-fez0de).
+	// The assignment follows the parse, so om cannot set the field.
 	v.Rework = priorPath != ""
 	want := VerdictApprove
 	if code == 1 {
@@ -743,8 +740,8 @@ func (r OMReviewer) reviewOnce(ctx context.Context, in ReviewInput) (Verdict, er
 	// The rig's own threshold at base decides too: an approve scored below it is
 	// a request for changes, whatever om's exit code said, unless the review
 	// was a follow-up or a rework round and om found nothing above minor or
-	// info. The rule is applyBar's, which a reused verdict takes too
-	// (gt-rta88o, gt-fez0de). An open prior of blocking severity is carried
+	// info. The rule is applyBar's, which a reused verdict takes too.
+	// An open prior of blocking severity is carried
 	// after it (openPriors).
 	v = applyBar(v, bar, followupFlag)
 	v = openPriors(v, in.PriorFindings)
@@ -759,8 +756,7 @@ const omHelpTimeout = 10 * time.Second
 // path, read once per binary identity per process, and whether the probe
 // produced any help. It answers whether the installed om takes --criteria-file
 // and --context-file; --bead is not asked here, because a review names its bead
-// whatever the help says (gt-r3fg9), so one read answers both flag questions
-// (gt-yl7n4, gt-lauly).
+// whatever the help says, so one read answers both flag questions.
 //
 // A failed probe — a run error, a timeout, or an exit with no help text —
 // reports no help and is retried on the next review rather than cached, so a
@@ -805,7 +801,7 @@ const omVersionUnknown = "unknown"
 
 // omVersion returns the version of the om at path, the sha `om version`
 // prints, read once per binary identity per process from the same cache the
-// help probe fills: both are properties of one installed binary (gt-uebmq).
+// help probe fills: both are properties of one installed binary.
 //
 // A probe that fails — a run error, a timeout, an exit with no version line —
 // reports omVersionUnknown and is not cached, so a transient failure never
@@ -873,7 +869,7 @@ const (
 //
 // The om execs are where it lands: a landing that probes a just-written or
 // just-installed om reads no version and no help without it, and the review's
-// own probes are what a landing is judged on (gt-0pt32). The bound is what
+// own probes are what a landing is judged on. The bound is what
 // keeps a genuinely unstoppable om from holding a review: past it the error is
 // the answer, as it was before. The pause is a timered select rather than a
 // sleep, like every other wait in this package, so a canceled attempt stops
@@ -959,17 +955,17 @@ func (r OMReviewer) priorFindingsFile(in ReviewInput) (string, error) {
 // after the run; a text that cannot be written is not a reason to skip the
 // review.
 // briefFile writes the work-item file to a 0600 temp file in OutDir and returns
-// its path; the caller removes it after the run (gt-3l5qy).
+// its path; the caller removes it after the run.
 func (r OMReviewer) briefFile(in ReviewInput) (string, error) {
 	return writeTemp(r.OutDir, "om-brief-*.txt", []byte(in.BriefText))
 }
 
-// policyFile writes the town-policy block to a temp file in OutDir (gt-3l5qy).
+// policyFile writes the town-policy block to a temp file in OutDir.
 func (r OMReviewer) policyFile(in ReviewInput) (string, error) {
 	return writeTemp(r.OutDir, "om-policy-*.txt", []byte(in.PolicyText))
 }
 
-// roundsFile writes the rounds ledger to a temp file in OutDir (gt-3l5qy).
+// roundsFile writes the rounds ledger to a temp file in OutDir.
 func (r OMReviewer) roundsFile(in ReviewInput) (string, error) {
 	return writeTemp(r.OutDir, "om-rounds-*.json", []byte(in.RoundsText))
 }
@@ -981,7 +977,7 @@ func (r OMReviewer) writeCriteria(in ReviewInput) (string, error) {
 // writeAcceptedRisks writes the review's accepted-risk record to a 0600 temp
 // file in OutDir, beside the criteria file, and returns its path. The caller
 // removes it after the run; a text that cannot be written is not a reason to
-// skip the review (gt-lauly).
+// skip the review.
 func (r OMReviewer) writeAcceptedRisks(in ReviewInput) (string, error) {
 	return writeTemp(r.OutDir, "om-context-*.txt", []byte(in.AcceptedRisksText))
 }
@@ -1044,8 +1040,7 @@ func omHelpListsFlag(help, flag string) bool {
 // storeVerdict keeps om's raw JSON for this review, when one is configured and
 // the review names its work bead. The store is a record for a later reader,
 // never a precondition of the landing: a write that fails is a warning line,
-// reported through StoreFailed when one is set, and the verdict stands
-// (gt-uxqb9, gt-c789n9).
+// reported through StoreFailed when one is set, and the verdict stands.
 func (r OMReviewer) storeVerdict(in ReviewInput, raw []byte, argv []string) {
 	if r.Verdicts == nil || in.BeadID == "" {
 		return
