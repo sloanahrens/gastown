@@ -7,7 +7,7 @@ import (
 
 // ValidateDaemonPatrolConfig accepts a document the daemon can run, and refuses
 // each kind of value the daemon's schema or patrol validators reject, with the
-// validator's own text (gt-yjzepk.4).
+// validator's own text.
 func TestValidateDaemonPatrolConfig(t *testing.T) {
 	t.Parallel()
 
@@ -96,7 +96,7 @@ func TestValidateDaemonPatrolConfig(t *testing.T) {
 
 // ValidateDaemonPatrolConfig refuses an update min_interval the update patrol
 // would refuse at run time, naming the key and the allowed range, so the
-// config write is refused and nothing is saved (gt-wv6e29).
+// config write is refused and nothing is saved.
 func TestValidateDaemonPatrolConfigUpdateMinIntervalRange(t *testing.T) {
 	t.Parallel()
 
@@ -143,7 +143,7 @@ func TestValidateDaemonPatrolConfigUpdateMinIntervalRange(t *testing.T) {
 
 // ValidateDaemonPatrolConfig passes an update block with no min_interval, since
 // the default applies, and refuses a min_interval that is not a duration,
-// naming the key (gt-wv6e29).
+// naming the key.
 func TestValidateDaemonPatrolConfigUpdateMinIntervalUnset(t *testing.T) {
 	t.Parallel()
 
@@ -207,7 +207,7 @@ func checkPatrolConfig(t *testing.T, doc *DaemonPatrolConfig, what, want string)
 
 // TestValidateDaemonPatrolConfigRetiredUpdateWindow: the update window is
 // retired, so the config write accepts the key whatever its value; a window
-// nothing reads is no longer refused (gt-38wd6c).
+// nothing reads is no longer refused.
 func TestValidateDaemonPatrolConfigRetiredUpdateWindow(t *testing.T) {
 	t.Parallel()
 
@@ -229,8 +229,7 @@ func TestValidateDaemonPatrolConfigRetiredUpdateWindow(t *testing.T) {
 
 // TestValidateDaemonPatrolConfigUpdateMaxRuntime: the config write refuses an
 // update max_runtime the daemon's Settings parse refuses, naming the
-// settings/config.json key, and accepts an in-range duration or none
-// (gt-j6249n).
+// settings/config.json key, and accepts an in-range duration or none.
 func TestValidateDaemonPatrolConfigUpdateMaxRuntime(t *testing.T) {
 	t.Parallel()
 
@@ -253,8 +252,7 @@ func TestValidateDaemonPatrolConfigUpdateMaxRuntime(t *testing.T) {
 
 // TestValidateDaemonPatrolConfigTierSweepIntervals: the config write refuses a
 // tier_sweep interval or restart_stale_after the sweep's run-time parse would
-// silently ignore, naming its key, and accepts a positive duration or none
-// (gt-j6249n).
+// silently ignore, naming its key, and accepts a positive duration or none.
 func TestValidateDaemonPatrolConfigTierSweepIntervals(t *testing.T) {
 	t.Parallel()
 

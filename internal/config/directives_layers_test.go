@@ -40,7 +40,7 @@ func directiveTexts(t *testing.T, role, town, rig string) []string {
 // The central and rig layers resolve the same way, each from its own directories:
 // the new file, or the legacy file where the new one is absent. Each row is one
 // of the four states, and each asserts the text read and whether the legacy
-// path is named in the warning (gt-oz73l, gt-3lvcjz.11). The warning goes to the
+// path is named in the warning. The warning goes to the
 // standard log, which this test captures; the log output is process-wide, so the
 // test is not parallel.
 //
@@ -124,7 +124,7 @@ func TestDirectiveLayerResolution(t *testing.T) {
 
 // The two layer directories are the locations the reader and the editor agree
 // on: <town>/directives for the central layer, <rig>/.gastown/directives for the
-// rig's own (gt-3lvcjz.11).
+// rig's own.
 func TestDirectiveLayerLocations(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -138,8 +138,7 @@ func TestDirectiveLayerLocations(t *testing.T) {
 
 // The town-level layer is the deployed copy of the gastown repo's directives/, so
 // its edit path refuses: the error names the repo file and the install step, and
-// no path is returned to write to. The rig's own layer is edited in place
-// (gt-3lvcjz.11).
+// no path is returned to write to. The rig's own layer is edited in place.
 func TestDirectiveEditPathRefusesTheTownLayer(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -195,7 +194,7 @@ func TestDirectiveEditPathRefusesTheTownLayer(t *testing.T) {
 }
 
 // A legacy file is read and warned about once per file per process, however many
-// times it is read (gt-oz73l). The warning goes to the standard log, which this
+// times it is read. The warning goes to the standard log, which this
 // test captures; the log output is process-wide, so the test is not parallel.
 //
 //testpolicy:allow parallel — captures the process-wide standard log output that the warning is written to
@@ -220,7 +219,7 @@ func TestDirectiveLegacyReadWarnsOncePerFile(t *testing.T) {
 // A rig's old directive directory, <rig>/mayor/rig/.gastown/directives, is no
 // longer read. When it is there and the rig's own directory is not, its files are
 // dropped and the reader logs one line naming both paths, however many reads
-// happen. Once the rig's own directory exists, nothing is logged (gt-3lvcjz.11).
+// happen. Once the rig's own directory exists, nothing is logged.
 // The warning goes to the standard log, which this test captures; the log output
 // is process-wide, so the test is not parallel.
 //
@@ -320,8 +319,7 @@ func TestReadRoleDirectiveFromReportsAbsenceAndUnreadable(t *testing.T) {
 }
 
 // The central layer applies to every rig, and it is read once even for the
-// gastown rig. A rig's own layer comes from <rig>/.gastown/directives (gt-oz73l,
-// gt-3lvcjz.11).
+// gastown rig. A rig's own layer comes from <rig>/.gastown/directives.
 func TestDirectiveCentralAppliesToEveryRig(t *testing.T) {
 	t.Parallel()
 	for _, rig := range []string{"alpha", "gastown"} {
@@ -361,7 +359,7 @@ func TestDirectiveCentralAppliesToEveryRig(t *testing.T) {
 
 // A rig's directive files at the legacy path are not read for another rig, and
 // the other rig's layer is not read for this one: each rig reads only its own
-// checkout plus the central layer (gt-oz73l).
+// checkout plus the central layer.
 func TestDirectiveRigReadsOnlyItsOwnLayer(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -379,9 +377,8 @@ func TestDirectiveRigReadsOnlyItsOwnLayer(t *testing.T) {
 
 // A content file's leading "## Changelog" block is the editors' record, not
 // directive text: it stays out of the text ReadRoleDirectives returns, and the
-// rules after it come through (gt-80rnu). The block ends at the next heading of
-// any level, so a single-'#' heading terminates it and its body survives
-// (gt-vg9sl3).
+// rules after it come through. The block ends at the next heading of
+// any level, so a single-'#' heading terminates it and its body survives.
 func TestDirectiveChangelogBlockIsLeftOut(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -424,7 +421,7 @@ func TestDirectiveChangelogBlockIsLeftOut(t *testing.T) {
 }
 
 // A directive layer that cannot be listed is an error the scan returns, not an
-// empty layer: a directory that is a file fails for each layer (gt-80rnu).
+// empty layer: a directory that is a file fails for each layer.
 func TestScanDirectiveFilesReportsAnUnlistableLayer(t *testing.T) {
 	t.Parallel()
 	for _, layer := range []string{"central", "legacy"} {

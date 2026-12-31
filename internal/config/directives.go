@@ -30,7 +30,7 @@ func IsKnownRole(name string) bool {
 // LoadRoleDirective returns the directive content that renders for role: every
 // matching file's text minus its leading Changelog block, joined with newlines
 // in the order directivePaths resolves them. A name that is no known role
-// (IsKnownRole) renders nothing (gt-r3jbi), and invalid or unreadable paths
+// (IsKnownRole) renders nothing, and invalid or unreadable paths
 // count as absent, so the result is "" rather than an error.
 func LoadRoleDirective(role, townRoot, rigName string) string {
 	sources := RoleDirectiveSources(role, townRoot, rigName)
@@ -176,8 +176,8 @@ func readDirectiveFile(path string) (string, error) {
 // directivePaths returns the directive files that render for role, broadest
 // first: for each name (_common, then the role), the central layer and then the
 // rig layer. A layer's file is the new path when that file exists, and otherwise
-// the legacy path when that exists, which is warned about once per process
-// (gt-oz73l). Asking for the shared file yields it once rather than twice.
+// the legacy path when that exists, which is warned about once per process.
+// Asking for the shared file yields it once rather than twice.
 func directivePaths(role, townRoot, rigName string) []string {
 	if rigName != "" {
 		warnOldRigDirectory(townRoot, rigName)
@@ -209,7 +209,7 @@ func directiveFileNames(role string) []string {
 // cannot be read is an error, as ReadRoleDirectives returns it, where
 // LoadRoleDirective treats it as absent: a caller that hashes the text must not
 // name a directive whose policy it silently dropped. The metrics snapshot uses
-// it to hash the polecat directive through its Env seam (gt-16efl).
+// it to hash the polecat directive through its Env seam.
 func ReadRoleDirectiveFrom(role, townRoot, rigName string, read func(string) ([]byte, error)) (text string, found bool, err error) {
 	parts := make([]string, 0, 2*len(directiveFileNames(role)))
 	for _, name := range directiveFileNames(role) {
@@ -260,7 +260,7 @@ func readDirectiveSources(read func(string) ([]byte, error), name, townRoot, rig
 // DirectivePaths returns the directive files that render for role, broadest
 // first, as the reader resolves each layer: the new path when that file exists,
 // the legacy path otherwise. Callers that name the files a prompt draws from use
-// it, so none of them builds a path of its own (gt-80rnu).
+// it, so none of them builds a path of its own.
 func DirectivePaths(role, townRoot, rigName string) []string {
 	return directivePaths(role, townRoot, rigName)
 }
@@ -278,7 +278,7 @@ func DirectiveLayerPath(role, townRoot, rigName string, townLevel bool) string {
 // DirectiveEditPath is the file gt directive edit writes for a layer. The central
 // layer is the deployed copy of the gastown repo's directives/, so it is never
 // edited here: the town-level layer refuses, naming the repo file to edit and the
-// install step that deploys it, and writes nothing (gt-3lvcjz.11). The rig's own
+// install step that deploys it, and writes nothing. The rig's own
 // layer is written at <rig>/.gastown/directives.
 func DirectiveEditPath(role, townRoot, rigName string, townLevel bool) (string, error) {
 	if townLevel || rigName == "" {
@@ -288,7 +288,7 @@ func DirectiveEditPath(role, townRoot, rigName string, townLevel bool) (string, 
 }
 
 // IsTownDirective reports whether path is a file of the town-level layer: the
-// central directory or its legacy directory (gt-80rnu, gt-3lvcjz.11).
+// central directory or its legacy directory.
 func IsTownDirective(path, townRoot string) bool {
 	sep := string(filepath.Separator)
 	return strings.HasPrefix(path, CentralDirectiveDir(townRoot)+sep) ||
@@ -297,7 +297,7 @@ func IsTownDirective(path, townRoot string) bool {
 
 // DirectiveTreeRels lists, relative to the town root, the directive trees a
 // sandbox copies for rig: the central and rig layers, and the legacy directories
-// the reader still falls back to until they are removed (gt-80rnu, gt-3lvcjz.11).
+// the reader still falls back to until they are removed.
 func DirectiveTreeRels(rig string) []string {
 	rels := []string{
 		filepath.ToSlash(filepath.Join("gastown", "mayor", "rig", "directives")),
@@ -312,39 +312,38 @@ func DirectiveTreeRels(rig string) []string {
 
 // CentralDirectiveDir is the central directive layer: <town>/directives, the
 // deployed copy of the gastown repo's directives/ that every rig reads. The repo
-// file is the source; the install writes this copy (gt-3lvcjz.13).
+// file is the source; the install writes this copy.
 func CentralDirectiveDir(townRoot string) string {
 	return filepath.Join(townRoot, "directives")
 }
 
 // RigDirectiveDir is a rig's own directive layer, <rig>/.gastown/directives, in
-// the rig's own repo (gt-3lvcjz.11).
+// the rig's own repo.
 func RigDirectiveDir(townRoot, rig string) string {
 	return filepath.Join(townRoot, rig, ".gastown", "directives")
 }
 
 // centralLegacyDirectiveDir is the central layer's legacy directory: the gastown
-// repo's old mayor/rig checkout, read where the new central file is not there
-// (gt-3lvcjz.11).
+// repo's old mayor/rig checkout, read where the new central file is not there.
 func centralLegacyDirectiveDir(townRoot string) string {
 	return filepath.Join(townRoot, "gastown", "mayor", "rig", "directives")
 }
 
 // rigLegacyDirectiveDir is a rig's legacy directory, <rig>/directives, read where
-// the rig's new file is not there (gt-oz73l).
+// the rig's new file is not there.
 func rigLegacyDirectiveDir(townRoot, rig string) string {
 	return filepath.Join(townRoot, rig, "directives")
 }
 
 // oldRigDirectiveDir is a rig's first directive home, inside its old mayor/rig
-// checkout. No layer reads it any more, so its files are dropped (gt-3lvcjz.11).
+// checkout. No layer reads it any more, so its files are dropped.
 func oldRigDirectiveDir(townRoot, rig string) string {
 	return filepath.Join(townRoot, rig, "mayor", "rig", ".gastown", "directives")
 }
 
 // warnOldRigDirectory logs once per process when a rig's old directive directory
 // is there and the rig's own directory is not. The old files are not read, so
-// the line names both paths, and says where the files belong (gt-3lvcjz.11).
+// the line names both paths, and says where the files belong.
 func warnOldRigDirectory(townRoot, rig string) {
 	oldDir, newDir := oldRigDirectiveDir(townRoot, rig), RigDirectiveDir(townRoot, rig)
 	if !directiveFileExists(oldDir) || directiveFileExists(newDir) {
@@ -442,7 +441,7 @@ func ScanDirectiveFiles(townRoot, rigName string) ([]DirectiveFile, error) {
 
 // scanDirectiveLayer lists one layer the way the reader resolves it: the files in
 // the new directory, and the legacy files whose name the new directory does not
-// have (gt-80rnu).
+// have.
 func scanDirectiveLayer(newDir, legacyDir, scope string) ([]DirectiveFile, error) {
 	newFiles, err := readDirectiveDir(newDir, scope)
 	if err != nil {

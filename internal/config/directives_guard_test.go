@@ -14,11 +14,11 @@ import (
 )
 
 // A stat error that is not absence on a legacy directive file is an error the
-// read reports, not an absent file (gt-80rnu). Here the new directory is absent
+// read reports, not an absent file. Here the new directory is absent
 // and the legacy directory is a regular file, so stat of a file beneath it fails
 // with ENOTDIR, not ErrNotExist; a reader that treated that as absence would
 // render no directive and pass. The error must name the legacy file, which shows
-// the read reached the legacy branch (gt-3lvcjz.11).
+// the read reached the legacy branch.
 func TestDirectiveLegacyStatErrorFailsClosed(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -63,7 +63,7 @@ func TestDirectiveLegacyStatErrorFailsClosed(t *testing.T) {
 // path.Join with a string literal argument that is "directives", ends in
 // "/directives" or starts with "directives/", or a "+" concatenation with such a
 // literal. Arguments can be calls, so the match is on the syntax tree, not on
-// the text of a line (gt-80rnu).
+// the text of a line.
 func directoryPathOffences(src string) ([]int, error) {
 	fset := token.NewFileSet()
 	file, err := parser.ParseFile(fset, "src.go", src, 0)
@@ -143,7 +143,7 @@ func TestDirectoryPathMatcher(t *testing.T) {
 // TestNoDirectivePathBuiltOutsideConfig: every directive path is built by the
 // config package (directivePaths, CentralDirectiveDir, RigDirectiveDir and the
 // helpers beside them), so a Go file outside it that joins a path ending in
-// "directives" fails here. The allowlist starts empty (gt-80rnu).
+// "directives" fails here. The allowlist starts empty.
 func TestNoDirectivePathBuiltOutsideConfig(t *testing.T) {
 	t.Parallel()
 	root := filepath.Join("..", "..")

@@ -7,7 +7,7 @@ import (
 
 // TestDaemonStepsHostOnlyRowsSayWhy: the audit's host-side rows the pod
 // replaced keep their class and name their replacement or its condition; the
-// hm-sync plugin's Why cites the pod run that observed it (gt-lb2fnf).
+// hm-sync plugin's Why cites the pod run that observed it.
 func TestDaemonStepsHostOnlyRowsSayWhy(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

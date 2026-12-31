@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// TestEveryPatrolKeyIsClassified is the audit table's guard (gt-01lcq2): every
+// TestEveryPatrolKeyIsClassified is the audit table's guard: every
 // patrol key PatrolsConfig declares is a row of daemonSteps, so a patrol cannot
 // register without the table classifying where it runs. A retired key is
 // skipped: it is raw JSON kept only so an old file decodes.
@@ -33,7 +33,7 @@ func TestEveryPatrolKeyIsClassified(t *testing.T) {
 	}
 }
 
-// TestDaemonStepsHMSync is the audit's hm-sync plugin row (gt-emcaqo): the pod
+// TestDaemonStepsHMSync is the audit's hm-sync plugin row: the pod
 // runs the plugin, so the row is runs-in-container and names the programs the
 // plugin execs, each of which the daemon image carries.
 func TestDaemonStepsHMSync(t *testing.T) {
