@@ -201,7 +201,7 @@ type Config struct {
 	User string
 
 	// Password is the MySQL password, resolved from the town's
-	// operational.dolt.password reference (gt-y3pgh.2.4).
+	// operational.dolt.password reference.
 	// Empty means no password (backward-compatible default for local access).
 	Password string
 
@@ -2353,8 +2353,7 @@ func (h *host) Start(townRoot string) error {
 		// fresh. Only a local PID is gt's to stop: a server reached over TCP
 		// alone (a container port forward, a remote host) is the town's live
 		// endpoint, and a stop that did not take leaves it holding that
-		// endpoint — neither may fall through to a second server (gt-8oc5pa,
-		// gt-rfxs85).
+		// endpoint — neither may fall through to a second server.
 		if _, statErr := os.Stat(config.DataDir); os.IsNotExist(statErr) {
 			if pid <= 0 {
 				h.warnf("Warning: the Dolt endpoint answers at port %d but data directory %s does not exist and gt owns no local process to stop; keeping it\n", config.Port, config.DataDir)
@@ -2656,7 +2655,7 @@ func Start(townRoot string) error {
 
 // StartWithEnv is Start with env added to the environment of the sql-server it
 // starts, without writing the process environment. The server's config comes
-// from town settings, not from env (gt-y3pgh.2.4).
+// from town settings, not from env.
 func StartWithEnv(townRoot string, env map[string]string) error {
 	return std.withEnv(env).Start(townRoot)
 }
