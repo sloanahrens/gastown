@@ -26,6 +26,9 @@ func isLockFile(p string) bool {
 	return lockFileNames[path.Base(p)]
 }
 
+// IsLockFile is isLockFile, for gitfake.
+func IsLockFile(p string) bool { return isLockFile(p) }
+
 // AddedLinesSince returns the number of lines the working tree adds over the
 // merge base of base and HEAD: the added column of `git diff --numstat -z -M
 // --merge-base base` (a binary file's "-" counts 0) plus the line count of

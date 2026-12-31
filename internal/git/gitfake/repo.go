@@ -376,60 +376,42 @@ func (h *handle) DiffNumstat(base, head string) (string, error) {
 // removes adds nothing, and each removed path matches once; git's partial
 // similarity renames count in full here.
 func (h *handle) AddedLinesBetween(base, head string) (int, error) {
-	mb, err := h.MergeBase(base, head)
-	if err != nil {
-		return 0, err
-	}
-	out, err := h.DiffNumstat(mb, head)
-	if err != nil {
-		return 0, err
-	}
 	h.f.mu.Lock()
 	defer h.f.mu.Unlock()
-	args := []string{"diff", "--numstat", "--no-renames", mb + ".." + head}
-	b, hd, err := h.resolveRange(mb, head, args...)
+	args := []string{"diff", "--numstat", "-z", "-M", "--merge-base", "--end-of-options", base, head}
+	b, hd, err := h.resolveRange(base, head, args...)
 	if err != nil {
 		return 0, err
 	}
-	from, to := h.f.treeOf(b), h.f.treeOf(hd)
-	var removed []string
+	mb := h.f.mergeBase(b, hd)
+	if mb == "" {
+		return 0, fmt.Errorf("git %s: no merge base found", strings.Join(args, " "))
+	}
+	return addedBetweenTrees(h.f.treeOf(mb), h.f.treeOf(hd)), nil
+}
+
+// addedBetweenTrees is the lines to adds over from; lock files and exact moves add none.
+func addedBetweenTrees(from, to map[string]string) int {
+	removed := map[string]int{}
 	for p, c := range from {
 		if _, ok := to[p]; !ok {
-			removed = append(removed, c)
+			removed[c]++
 		}
 	}
-	var kept []string
-	for _, line := range strings.Split(out, "\n") {
-		if line == "" {
+	added := 0
+	for _, p := range changedPaths(from, to) {
+		content, present := to[p]
+		if _, existed := from[p]; present && !existed && removed[content] > 0 {
+			removed[content]--
 			continue
 		}
-		f := strings.SplitN(line, "\t", 3)
-		if len(f) != 3 {
-			return 0, fmt.Errorf("numstat line %q: want 3 tab-separated fields", line)
+		if git.IsLockFile(p) {
+			continue
 		}
-		p := f[2]
-		if _, existed := from[p]; !existed {
-			if content, ok := to[p]; ok {
-				moved := false
-				for i, rc := range removed {
-					if rc == content {
-						removed = append(removed[:i], removed[i+1:]...)
-						moved = true
-						break
-					}
-				}
-				if moved {
-					continue
-				}
-			}
-		}
-		kept = append(kept, line)
+		_, lines := lineDiff(from[p], to[p])
+		added += len(lines)
 	}
-	added, _, err := git.NumstatSize(strings.Join(kept, "\n"))
-	if err != nil {
-		return 0, err
-	}
-	return added, nil
+	return added
 }
 
 // DiffPathsNameOnly is *git.Git's direct two-ref diff restricted to paths:

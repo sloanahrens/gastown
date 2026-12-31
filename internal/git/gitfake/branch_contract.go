@@ -846,6 +846,13 @@ func RunBranchContract(t *testing.T, newEnv func(t *testing.T) BranchEnv) {
 		if got != 1 {
 			t.Errorf("AddedLinesBetween = %d, want 1: a lock file and an exact move add no line", got)
 		}
+		if _, err := g.AddedLinesBetween("no-such-rev", next); err == nil {
+			t.Error("AddedLinesBetween(no-such-rev, next) succeeded; want an unknown revision error")
+		}
+		env.Commit(t, fx.clone, "orphan", "orphan", map[string]string{"o.txt": "o\n"})
+		if _, err := g.AddedLinesBetween(fx.base, "refs/heads/orphan"); err == nil {
+			t.Error("AddedLinesBetween(fx.base, refs/heads/orphan) succeeded; want a no merge base error")
+		}
 	})
 }
 

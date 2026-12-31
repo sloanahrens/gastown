@@ -62,8 +62,9 @@ type RejectionNote struct {
 	// done lifts a refusal of an identical gate rejection once the target has
 	// moved past it. Empty on a note written before the line existed.
 	TargetTip string
-	// AddedLines is how many lines the rejected branch adds over its target
-	// tip, for the size gate to judge a rework; zero means unrecorded.
+	// AddedLines is how many lines the rejected branch adds over its merge base
+	// with the target tip (origin/<target> when the refusal has none), for the
+	// size gate to judge a rework; zero means unrecorded.
 	AddedLines  int
 	Conflicting []string
 	GateTail    string
