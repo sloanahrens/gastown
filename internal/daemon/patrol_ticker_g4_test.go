@@ -39,7 +39,7 @@ func TestPatrolTickerGroup4(t *testing.T) {
 }
 
 // A reload to on logs the next-tick line and the next tick runs the pass; a reload
-// to off then does nothing on the next tick, and a reload on again runs it (gt-2xzsts).
+// to off then does nothing on the next tick, and a reload on again runs it.
 func TestPatrolTickerReloadGroup4(t *testing.T) {
 	t.Parallel()
 	t.Run("disk_maintenance", func(t *testing.T) {

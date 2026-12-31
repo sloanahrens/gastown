@@ -47,7 +47,7 @@ func TestPatrolTickerGroup6(t *testing.T) {
 
 // A reload that switches bird_reports on logs the next-tick line and the next
 // tick runs the check; a reload back to off stops it, and a reload on again
-// runs it again (gt-2yp01m). Each run logs one check line, which counts it.
+// runs it again. Each run logs one check line, which counts it.
 func TestPatrolTickerReloadGroup6(t *testing.T) {
 	t.Parallel()
 	const onLine = "patrol bird_reports is switched on by this reload: its ticker exists, so it runs from the next tick"

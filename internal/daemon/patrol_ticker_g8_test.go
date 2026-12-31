@@ -19,7 +19,7 @@ import (
 
 // With people_eater, reconciler and om_lessons off at start, each helper still
 // makes the patrol's ticker, so a reload that switches the patrol on runs it
-// from the next tick (gt-9866my). Each row uses the production ticker, with no
+// from the next tick. Each row uses the production ticker, with no
 // seam, and stops the channel's ticker without waiting on it.
 func TestPatrolTickerGroup8(t *testing.T) {
 	t.Parallel()
@@ -51,7 +51,7 @@ func TestPatrolTickerGroup8(t *testing.T) {
 	}
 }
 
-// A reload to on logs the next-tick line and runs the patrol; off stops it; on again runs it (gt-lxw0mc).
+// A reload to on logs the next-tick line and runs the patrol; off stops it; on again runs it.
 func TestPatrolTickerReloadGroup8(t *testing.T) {
 	t.Parallel()
 	t.Run("people_eater", func(t *testing.T) {

@@ -71,7 +71,7 @@ func TestPatrolScanReadyToLandLabelMatchesLand(t *testing.T) {
 // The patrol scan repeats the DEFERRED exit type to stay out of the done
 // package's dependency tree; this pins the copy to the original. It is the
 // one exit type the tick restarts on, so a drift here would silently stop or
-// start restarting finished turns (gt-ks62m).
+// start restarting finished turns.
 func TestPatrolScanExitDeferredMatchesDone(t *testing.T) {
 	t.Parallel()
 	if patrolscan.ExitDeferred != done.ExitDeferred {
@@ -81,7 +81,7 @@ func TestPatrolScanExitDeferredMatchesDone(t *testing.T) {
 
 // The patrol scan repeats the ESCALATED exit type because it is the record it
 // reads to recognize a seat whose blocker is spent; a drift here would
-// silently stop clearing them (gt-fn9e6.33).
+// silently stop clearing them.
 func TestPatrolScanExitEscalatedMatchesDone(t *testing.T) {
 	t.Parallel()
 	if patrolscan.ExitEscalated != done.ExitEscalated {
@@ -93,7 +93,7 @@ func TestPatrolScanExitEscalatedMatchesDone(t *testing.T) {
 // turns on to stay out of the polecat package's dependency tree; this pins
 // both to the originals, on every state and age the two can be asked about.
 // A drift here would read a crashed polecat as spawning — or a spawning one
-// as crashed — at whichever site kept its own copy (gt-6hby3).
+// as crashed — at whichever site kept its own copy.
 func TestPatrolScanSpawnGraceMatchesPolecat(t *testing.T) {
 	t.Parallel()
 	if patrolscan.SpawningAgentState != string(beads.AgentStateSpawning) {
@@ -120,7 +120,7 @@ func TestPatrolScanSpawnGraceMatchesPolecat(t *testing.T) {
 // the cleanup status, the source issue the turn ran on and its own work bead as
 // the hook. A seat with no recorded turn answers the empty record with a nil
 // error and reads no agent bead: the record is the source of truth, and an
-// empty State is unknown (gt-a58nn4).
+// empty State is unknown.
 func TestPatrolScanAgentRecordReadsTheRecord(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -158,7 +158,7 @@ func TestPatrolScanAgentRecordReadsTheRecord(t *testing.T) {
 // The probe must be handed the seat's git worktree, not the polecats/<name>
 // container the nested layout puts it inside: the container is not a worktree,
 // so probing it never answered and a seat whose escalation had been resolved
-// could not reach the clean verdict (gt-okk50). A seat with no worktree at
+// could not reach the clean verdict. A seat with no worktree at
 // all is an error naming what was tried, never a silent clean.
 func TestPatrolScanGitState(t *testing.T) {
 	t.Parallel()
@@ -231,7 +231,7 @@ func TestPatrolScanGitState(t *testing.T) {
 // database, open and closed: the tie the tick matches a stopped seat's turn
 // against is escalated_by, so a record another role raised is not one of the
 // seat's, and a mail carrier routed for an escalation is not an escalation at
-// all (gt-4hduq).
+// all.
 func TestPatrolScanPolecatEscalations(t *testing.T) {
 	t.Parallel()
 	bd := newWorkBD(t)
@@ -320,7 +320,7 @@ func TestPatrolScanClearStuckExit(t *testing.T) {
 	}
 }
 
-// A DEFERRED exit is cleared the same way (gt-oa6du), and only as the exit the
+// A DEFERRED exit is cleared the same way, and only as the exit the
 // tick decided on: a record that reads DEFERRED is not cleared by a tick that
 // measured an ESCALATED one.
 func TestPatrolScanClearStuckExitDeferred(t *testing.T) {
@@ -387,7 +387,7 @@ func TestPatrolScanOptionsUseDispatchHoldRule(t *testing.T) {
 // TestPatrolHoldUnreadableSettingsFailsClosedAndLogs: when the town settings
 // cannot be read, the hold rule fails closed — an assigned bead is held rather
 // than possibly restarted as an agent's — and the read is logged once, naming
-// the file and why it did not parse (gt-ywuip).
+// the file and why it did not parse.
 func TestPatrolHoldUnreadableSettingsFailsClosedAndLogs(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -453,7 +453,7 @@ func TestRestartPolecatDeclinedOutsidePatrolScan(t *testing.T) {
 // gt done writes gt:ready-to-land before the intent record, and the record
 // write is best-effort: a seat whose write was lost reads as run for the whole
 // of the landing, and townhealth reports it dead on the samples the scan
-// records while it is mid-landing (gt-2z8k1). Bringing the record up to the
+// records while it is mid-landing. Bringing the record up to the
 // label ends both.
 func TestMarkSubmittedBringsTheRecordUpToTheLabel(t *testing.T) {
 	t.Parallel()
@@ -531,7 +531,7 @@ func (c *patrolScanPanicClock) Now() time.Time {
 }
 
 // TestPatrolGuardPatrolScanSurvivesAPanic: a panic in the tick ends the pass,
-// not the daemon, and is recorded under patrol:patrol_scan (gt-5s29no). The clock panics once, at the pass's first read, before any tmux, bd or gh call.
+// not the daemon, and is recorded under patrol:patrol_scan. The clock panics once, at the pass's first read, before any tmux, bd or gh call.
 func TestPatrolGuardPatrolScanSurvivesAPanic(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -604,7 +604,7 @@ func TestPatrolScanGHGatesRecordsARunThatAnswered(t *testing.T) {
 
 // The patrol logs the line the seam reported and nothing when the seam
 // reported nothing: bd's null and its no-gates notice are normalized inside
-// the seam, so a check that resolved nothing leaves no line (gt-p85pw.8).
+// the seam, so a check that resolved nothing leaves no line.
 func TestPatrolScanGateCheckLogsTheReportedLine(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -638,7 +638,7 @@ func TestPatrolScanGateCheckLogsTheReportedLine(t *testing.T) {
 
 // bd reads one database per call, so a database whose gate check failed has
 // had no gh gate evaluated even when the others answered. Recording its run
-// would hold its gates for the hour (gt-kp9fo); the databases that did answer
+// would hold its gates for the hour; the databases that did answer
 // spend theirs, and the failure is in the log for the operator to see.
 func TestPatrolScanGHGates_PartialFailure(t *testing.T) {
 	t.Parallel()
@@ -682,7 +682,7 @@ func TestPatrolScanGHGates_PartialFailure(t *testing.T) {
 
 // A database that stays down is retried every tick, but only that database:
 // the others spent their hour, and re-running their `gh` checks each two
-// minutes would defeat the cadence (gt-96bsu).
+// minutes would defeat the cadence.
 func TestPatrolScanGHGates_PersistentFailureRetriesOnlyTheFailedDatabase(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -710,7 +710,7 @@ func TestPatrolScanGHGates_PersistentFailureRetriesOnlyTheFailedDatabase(t *test
 
 // The patrolscan.Env contract reads "" with no error as a molecule root that
 // is gone; a root bd says is not found, or a null show, is that case and not
-// an unreadable status (gt-kp9fo).
+// an unreadable status.
 func TestPatrolScanMoleculeStatus_NotFound(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -741,7 +741,7 @@ func TestPatrolScanMoleculeStatus_NotFound(t *testing.T) {
 
 // A bead bd says does not exist is gone, not unknown: the seat's submitted
 // record outlived it and nothing is waiting to land. Any other read failure
-// is unknown, and the tick leaves the seat alone on it (gt-xs1ni).
+// is unknown, and the tick leaves the seat alone on it.
 func TestPatrolScanWorkBeadTellsGoneFromUnreadable(t *testing.T) {
 	t.Parallel()
 	bd := newWorkBD(t)
@@ -837,7 +837,7 @@ func TestPatrolScanActiveWorkReadsAnOpenAssignedBead(t *testing.T) {
 // daemon's bd fake and fixes everything else: the seat is gone by default (no
 // directory, no session, no intent hold), so the recovery branch is the one
 // under test. It exists because a host test on ActiveWork alone shows the
-// read, not what the orphan and held-wisp passes make of it (gt-1291v).
+// read, not what the orphan and held-wisp passes make of it.
 type passEnv struct {
 	host     *patrolScanHost
 	wisps    []patrolscan.Wisp
@@ -958,7 +958,7 @@ func TestPatrolScanPassesTreatAnOpenAssignedBeadAsHeldWork(t *testing.T) {
 
 // ClearSubmission ends the seat's wait for the landing worker. It is the
 // action half of the stale-record fix: without it the supervisor's own
-// submitted guard refuses every restart (gt-xs1ni).
+// submitted guard refuses every restart.
 func TestPatrolScanClearSubmissionEndsTheWait(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -993,8 +993,7 @@ func TestPatrolScanClearSubmissionEndsTheWait(t *testing.T) {
 
 // deadHolderBranch is the ported origin listing: the newest polecat branch
 // generated for the bead, "" when origin has none, and the listing's error
-// otherwise so the caller fails closed rather than releasing on a guess
-// (gt-gzhin.2).
+// otherwise so the caller fails closed rather than releasing on a guess.
 func TestPatrolScanDeadHolderBranch(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -1041,10 +1040,10 @@ func TestPatrolScanDeadHolderBranch(t *testing.T) {
 }
 
 // The recovery writes go through one client: the resume_branch line lands in
-// the bead's notes, where the spec dispatcher reads it back (gt-gzhin.3), and
+// the bead's notes, where the spec dispatcher reads it back, and
 // the release fires only while the dead holder still owns the bead — bd's
 // --if-assignee guard is what keeps a bead re-slung to a live polecat out of
-// it (gt-vm5g4).
+// it.
 func TestPatrolScanRecoveryWrites(t *testing.T) {
 	t.Parallel()
 	db := beadsfake.New()
@@ -1209,7 +1208,7 @@ func TestPatrolScanRootWork(t *testing.T) {
 
 // The tick waits out a DEFERRED seat's done on the same window and the same
 // event-log read as the crash detector, so the two cannot disagree on a turn
-// whose bead has not closed yet (gt-iwgbd).
+// whose bead has not closed yet.
 func TestPatrolScanDoneCloseGraceMatchesCrashDetector(t *testing.T) {
 	t.Parallel()
 	if got := patrolScanOptions(nil, nil, nil, time.Now).DoneCloseGrace; got != polecatDoneCloseGrace {
@@ -1240,7 +1239,7 @@ func TestPatrolScanDoneCloseGraceMatchesCrashDetector(t *testing.T) {
 
 // The tick's Kill adapter is the supervisor's automatic-path kill, not a raw
 // tmux kill: it stops the seat's live session and records the verb, and a town
-// e-stop refuses it, so a stall can never outrun an operator (gt-9p99w).
+// e-stop refuses it, so a stall can never outrun an operator.
 func TestPatrolScanKillStopsTheSessionAndAnswersToTheEstop(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()

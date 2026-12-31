@@ -43,7 +43,7 @@ func TestPatrolTickerGroup2(t *testing.T) {
 }
 
 // A reload that switches each group-2 patrol on logs the next-tick line and its
-// next trigger reaches the effect once; a reload to off leaves no effect (gt-19bwy3).
+// next trigger reaches the effect once; a reload to off leaves no effect.
 func TestPatrolTickerReloadGroup2(t *testing.T) {
 	t.Parallel()
 	t.Run("doctor_dog", func(t *testing.T) {

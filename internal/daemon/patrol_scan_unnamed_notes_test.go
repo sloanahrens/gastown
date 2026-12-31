@@ -27,7 +27,7 @@ func (n *notesReader) List(beads.ListOptions) ([]*beads.Issue, error) { return n
 // TestPatrolScanUnnamedNotesTail: the escalation filed for a seat that stopped on ESCALATED
 // carries the last 300 characters of the bead's notes, which is where the 2x size refusal says
 // what it refused; a notes read that fails is named in the message and the filing still goes out;
-// a second call for the same bead repeats the key and sends its own message (gt-exlzz1).
+// a second call for the same bead repeats the key and sends its own message.
 func TestPatrolScanUnnamedNotesTail(t *testing.T) {
 	t.Parallel()
 	t.Run("the last 300 characters", func(t *testing.T) {

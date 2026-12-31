@@ -11,7 +11,7 @@ import (
 )
 
 // With findings_filer off at start its ticker still exists; a tick does nothing
-// while it is off and opens each rig once after a reload switches it on (gt-7ve1ld).
+// while it is off and opens each rig once after a reload switches it on.
 func TestPatrolTickerFindingsFiler(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -58,7 +58,7 @@ func TestPatrolTickerFindingsFiler(t *testing.T) {
 
 // A reload that switches findings_filer on runs its pass at the next tick, one
 // that switches it off stops the pass, and the log says so while rebuild_gt,
-// which is not converted, keeps the restart wording (gt-772emq).
+// which is not converted, keeps the restart wording.
 func TestPatrolTickerReloadFindingsFiler(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {

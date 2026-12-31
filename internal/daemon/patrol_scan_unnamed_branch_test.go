@@ -12,7 +12,7 @@ import (
 // TestPatrolScanUnnamedBranchRef: the escalation filed for a seat that stopped
 // on ESCALATED names the branch and short sha this run pushed, says no pushed
 // branch when origin holds nothing newer than the sling, and names a failed
-// read in place of the clause while the filing still goes out (gt-t4wvy4).
+// read in place of the clause while the filing still goes out.
 func TestPatrolScanUnnamedBranchRef(t *testing.T) {
 	t.Parallel()
 	slung := time.Date(2026, 11, 18, 12, 0, 0, 0, time.UTC)
