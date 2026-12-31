@@ -32,7 +32,7 @@ type sandboxSeatEnv struct {
 	// encodes issueID, most recently generated first; nil means the shared
 	// reader over the rig's repo. It answers a sandbox seat that recorded no
 	// branch, whose issue landed, whether a branch for the seat and issue
-	// survives (gt-xhnn3).
+	// survives.
 	survivingBranches func(rigPath, issueID string) ([]string, error)
 	// seatFields answers a seat's agent fields from the town's records, given
 	// the fields parsed from its agent bead; nil means townSeatAgentFields
@@ -42,7 +42,7 @@ type sandboxSeatEnv struct {
 	// means getGitState reads it for real.
 	gitState func(worktreePath string) (*GitState, error)
 	// intentRead and now serve the sling claim check; nil means intent.Read and
-	// time.Now (gt-gfxvut).
+	// time.Now.
 	intentRead func(townRoot string, s intent.Seat) (intent.Record, error)
 	now        func() time.Time
 }
@@ -74,7 +74,7 @@ func (e sandboxSeatEnv) readSeatFields(townRoot, rigName, polecatName string, be
 
 // judgeGoneSeat measures a gone sandbox seat from what survives on the host:
 // its worktree, or the branch refs the shared repository still holds once the
-// worktree directory is gone (gt-zgoo3). A test's modeled answer runs instead
+// worktree directory is gone. A test's modeled answer runs instead
 // of the measurement, or its git opener runs the measurement itself.
 func (e sandboxSeatEnv) judgeGoneSeat(gone polecat.LiveGitState, worktreePath, rigRoot, pushedBranch string) polecat.LiveGitState {
 	if e.hostGitState != nil {
@@ -87,10 +87,10 @@ func (e sandboxSeatEnv) judgeGoneSeat(gone polecat.LiveGitState, worktreePath, r
 // from a finished seat when the sandbox is gone: the bead the seat was working
 // (its hook, else its source issue) and whether anything survives to continue
 // from, a resume_branch on that bead or the branch itself on origin, read from
-// the remote and never from the stale host worktree (gt-qq6rg.3). A remote that
+// the remote and never from the stale host worktree. A remote that
 // cannot be asked leaves the git state unknown rather than claiming either.
 // seatName is the polecat's name, under which a seat that recorded no branch is
-// matched (gt-xhnn3).
+// matched.
 func applySandboxLostWorkFacts(facts *polecat.WorkstateFacts, env sandboxSeatEnv, bd issueShower, rigPath string, fields *beads.AgentFields, hookBead, sourceHint, seatName string) {
 	workBead := hookBead
 	if workBead == "" {
@@ -118,12 +118,12 @@ func applySandboxLostWorkFacts(facts *polecat.WorkstateFacts, env sandboxSeatEnv
 	} else {
 		// The shared rule trims the recorded branch, so a whitespace-only
 		// record asks origin nothing and fails closed as unknown, the same
-		// answer the manager reaches for the same bead (gt-cu66c).
+		// answer the manager reaches for the same bead.
 		branch, unknownReason := polecat.SandboxSeatOriginBranch(fields)
 		switch {
 		case unknownReason != "":
 			// A seat that recorded no branch is judged by its issue instead,
-			// with the manager's rule and its answer (gt-xhnn3).
+			// with the manager's rule and its answer.
 			if reason := polecat.SandboxSeatLandedWithoutBranch(seatName, issue, workBead, func(issueID string) ([]string, error) {
 				return env.branchesForIssue(rigPath, issueID)
 			}); reason != "" {
@@ -144,7 +144,7 @@ func applySandboxLostWorkFacts(facts *polecat.WorkstateFacts, env sandboxSeatEnv
 	facts.SandboxWorkBead = workBead
 	// Preserved means nothing here is at risk: the branch is on origin, a bead
 	// names a resume_branch, or — with no branch recorded at all — the issue
-	// landed and no branch for it survives (gt-xhnn3).
+	// landed and no branch for it survives.
 	facts.SandboxBranchPreserved = preserved
 }
 
@@ -153,7 +153,7 @@ func applySandboxLostWorkFacts(facts *polecat.WorkstateFacts, env sandboxSeatEnv
 // the host worktree's dirt, stashes and unique commits, which keep the seat
 // blocked; a gone sandbox with nothing left on the host reads clean. A running
 // sandbox, or a gateway that could not be asked, is an error, which every
-// caller already treats as "cannot check" and fails closed on (gt-qq6rg.2).
+// caller already treats as "cannot check" and fails closed on.
 func sandboxSeatGitState(live polecat.LiveGitState) (*GitState, error) {
 	if live.Source != polecat.GitStateSourceLive {
 		reason := live.FailedReason
@@ -179,8 +179,7 @@ func sandboxSeatGitSafe(live polecat.LiveGitState) bool {
 // sandboxLostWork asks the lost-work question the nuke gate needs, with the
 // same facts and rule check-recovery uses: it returns the bead whose work is
 // lost, or "" when nothing is, and an error when the answer is unknown (origin
-// or the work bead could not be read), which the caller fails closed on
-// (gt-qq6rg.3).
+// or the work bead could not be read), which the caller fails closed on.
 func sandboxLostWork(env sandboxSeatEnv, bd issueShower, rigPath string, fields *beads.AgentFields, hookBead, sourceHint, seatName string, hook polecat.HookBeadDisposition, workTerminal bool) (string, error) {
 	facts := polecat.WorkstateFacts{HookBeadSafe: true, AssignedBeadTerminal: workTerminal}
 	applyHookDispositionToWorkstateFacts(&facts, hookBead, hook)

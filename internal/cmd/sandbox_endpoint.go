@@ -17,7 +17,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// `gt sandbox endpoint` (gt-ek39n) prints the Forgejo endpoint that a gateway's
+// `gt sandbox endpoint` prints the Forgejo endpoint that a gateway's
 // forgejo-polecat provider profile must bind. A sandbox reaches Forgejo at the
 // host its profile's control_plane_host names, on the port and allowed_ips its
 // policy file lists for that host, so all three come from those two places and

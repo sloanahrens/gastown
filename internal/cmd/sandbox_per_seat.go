@@ -13,8 +13,8 @@ import (
 )
 
 // `gt sandbox per-seat <profile> on|off` switches the per-seat Forgejo push.
-// off (gt-dmeph9) reads no gateway, so it works while the gateway is down. on
-// (gt-oatim0) writes only when every seat name the town may hand out has its
+// off reads no gateway, so it works while the gateway is down. on
+// writes only when every seat name the town may hand out has its
 // provider on the profile's gateway.
 
 var sandboxPerSeatCmd = &cobra.Command{
