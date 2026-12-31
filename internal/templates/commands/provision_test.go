@@ -125,11 +125,11 @@ func TestDoneBodyCarriesTheSlotLoopRule(t *testing.T) {
 }
 
 // A file-mode seat holds no bead access: `gt bead comment` appends to the
-// seat's outbox and the host applies it to the bead when the seat ends
-// (gt-jqo63z). The /done body tells a polecat whose gate failure it did not
+// seat's outbox and the host applies it to the bead when the seat ends.
+// The /done body tells a polecat whose gate failure it did not
 // cause to comment on the bead and then wait, so its gate-failure paragraph has
 // to say where the comment goes. Without that the paragraph reads as a write the
-// bead shows while the seat still runs (gt-cpz4kn).
+// bead shows while the seat still runs.
 func TestDoneBodySaysWhenAFileModeCommentReachesTheBead(t *testing.T) {
 	t.Parallel()
 	body, err := bodiesFS.ReadFile("bodies/done.md")
@@ -190,7 +190,7 @@ func TestProvisionAndMissing(t *testing.T) {
 
 // A command file written from an older template must not outlive the template
 // edit: the embedded body is canonical, and a stale copy is what turned the
-// workspace-local command-tree lint red (gt-4czhp). Re-provisioning an
+// workspace-local command-tree lint red. Re-provisioning an
 // up-to-date copy rewrites nothing.
 func TestProvisionRefreshesStaleCommand(t *testing.T) {
 	t.Parallel()
@@ -244,7 +244,7 @@ func TestProvisionRefreshesStaleCommand(t *testing.T) {
 }
 
 // A copy written from an older template is drift, not coverage: Missing counts
-// it as provisioned and nothing refreshes it (gt-w9afa).
+// it as provisioned and nothing refreshes it.
 func TestStale(t *testing.T) {
 	t.Parallel()
 	ws := t.TempDir()
@@ -322,7 +322,7 @@ func TestUnknownCommand(t *testing.T) {
 }
 
 // The /done body is read while the polecat writes its last commit; it must
-// carry the no-attribution rule (gt-v4ssj.10).
+// carry the no-attribution rule.
 func TestDoneBodyForbidsAIAttribution(t *testing.T) {
 	t.Parallel()
 	body, err := bodiesFS.ReadFile("bodies/done.md")
@@ -337,7 +337,7 @@ func TestDoneBodyForbidsAIAttribution(t *testing.T) {
 
 // Claude Code reads each command's frontmatter as YAML. A value that YAML
 // misreads (done's argument-hint opens with a bracketed group and carries text
-// after it) must be quoted so every shipped command still parses (gt-239x6).
+// after it) must be quoted so every shipped command still parses.
 func TestProvisionedFrontmatterParsesAsYAML(t *testing.T) {
 	t.Parallel()
 	for _, cmd := range Commands {

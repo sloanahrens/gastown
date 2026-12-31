@@ -292,7 +292,7 @@ func TestRenderDaemonCompose_ScratchForgeRunnerNamesOnlyTheScratchForgejo(t *tes
 	t.Parallel()
 	out, f := render(t, forgeSpec())
 	// The daemon's own engine image is a registry address, not a forge host: it
-	// names the town's mirror at forgejo:3000 (gt-1mhhh8). Only that exact line is
+	// names the town's mirror at forgejo:3000. Only that exact line is
 	// left out; every other image line is still scanned.
 	var text []string
 	for _, line := range strings.Split(out, "\n") {
@@ -351,7 +351,7 @@ func TestRenderDaemonCompose_ScratchForgeImagesAreThePinnedOnes(t *testing.T) {
 
 // The daemon's own engine runs DindImage in every render; only the scratch
 // forge's engine runs ScratchForgeDindImage, so the mirror stays off the stack
-// that must name only the scratch forge (gt-1mhhh8).
+// that must name only the scratch forge.
 func TestRenderDaemonCompose_ScratchForgeKeepsTheDaemonEngineOnDindImage(t *testing.T) {
 	t.Parallel()
 	_, f := render(t, forgeSpec())

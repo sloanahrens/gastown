@@ -27,7 +27,7 @@ func liveForgeSpec() templates.ComposeSpec {
 // The live spec with the pair renders the entrypoint flags and a read-only
 // mount of the host's token file at the fixed in-container path, and adds no
 // scratch service. With neither, the file is the golden the live render always
-// had. Removing the mount or the command line turns this red (gt-rpx80).
+// had. Removing the mount or the command line turns this red.
 func TestRenderDaemonCompose_LiveForgeCredential(t *testing.T) {
 	t.Parallel()
 
@@ -98,7 +98,7 @@ func TestRenderDaemonCompose_LiveForgeCredential(t *testing.T) {
 
 // A live spec carrying both credentials renders one command line with both
 // pairs and one read-only mount for each, at their own fixed paths: two
-// credentials in one daemon, not one replacing the other (gt-yaqct, gt-rpx80).
+// credentials in one daemon, not one replacing the other.
 func TestRenderDaemonCompose_LiveCredentialsTogether(t *testing.T) {
 	t.Parallel()
 	spec := liveForgeSpec()
@@ -132,7 +132,7 @@ func TestRenderDaemonCompose_LiveCredentialsTogether(t *testing.T) {
 }
 
 // Each row is a live spec whose forge credential the renderer must refuse.
-// Removing the check a row names turns that row red (gt-rpx80).
+// Removing the check a row names turns that row red.
 func TestComposeSpecValidateLiveForge(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

@@ -6,7 +6,7 @@ import (
 )
 
 // Claude Code appends a Co-Authored-By trailer unless told not to, and landing
-// refuses a branch that carries one (gt-v4ssj.10). Both texts a polecat reads
+// refuses a branch that carries one. Both texts a polecat reads
 // while writing commits must say so in the literal words the bead asked for.
 const noAttributionRule = "NO\nCo-Authored-By trailer, no AI attribution anywhere."
 

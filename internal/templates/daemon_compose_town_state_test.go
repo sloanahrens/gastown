@@ -28,8 +28,7 @@ func townStateSpec() templates.ComposeSpec {
 
 // The town-state render is a contract with the rehearsal's compose project, so
 // it is compared byte for byte to its own golden: the volume is mounted at the
-// town root, declared external, and no bind of the Mac's town root is left
-// (gt-yjzepk.6).
+// town root, declared external, and no bind of the Mac's town root is left.
 func TestDaemonComposeTownStateVolumeGolden(t *testing.T) {
 	t.Parallel()
 	out, f := render(t, townStateSpec())
@@ -74,7 +73,7 @@ func TestDaemonComposeTownStateVolumeGolden(t *testing.T) {
 }
 
 // Without the flag the render is today's file, byte for byte: that is the
-// rollback to the Mac's bind mount (gt-yjzepk.6).
+// rollback to the Mac's bind mount.
 func TestDaemonComposeWithoutTheFlagIsUnchanged(t *testing.T) {
 	t.Parallel()
 	out, _ := render(t, liveSpec())
@@ -90,7 +89,7 @@ func TestDaemonComposeWithoutTheFlagIsUnchanged(t *testing.T) {
 
 // The volume name is the file's top-level key, so a name docker or compose
 // would refuse, a scratch spec, and the engine's own volume are refused before
-// anything is written (gt-yjzepk.6).
+// anything is written.
 func TestDaemonComposeTownStateRefusesTheVolume(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -165,7 +164,7 @@ func TestDaemonComposeTownStateRefusesTheVolume(t *testing.T) {
 
 // A bind under the town root is kept when the manifest gives its path to the
 // daemon: the daemon's own state lives in the volume, and a daemon-owned mount
-// beside it is still the daemon's (gt-yjzepk.6).
+// beside it is still the daemon's.
 func TestDaemonComposeTownStateKeepsDaemonOwnedMounts(t *testing.T) {
 	t.Parallel()
 	s := townStateSpec()
@@ -187,8 +186,7 @@ func TestDaemonComposeTownStateKeepsDaemonOwnedMounts(t *testing.T) {
 
 // A bind under a session-owned entry is a refusal, not a silent mount over the
 // volume. The check runs on resolved paths, so a link whose target is a
-// session's directory is refused even when its own name looks daemon-owned
-// (gt-yjzepk.6).
+// session's directory is refused even when its own name looks daemon-owned.
 func TestDaemonComposeTownStateRefusesSessionOwnedMounts(t *testing.T) {
 	t.Parallel()
 	t.Run("a rig's polecats tree", func(t *testing.T) {
@@ -207,7 +205,7 @@ func TestDaemonComposeTownStateRefusesSessionOwnedMounts(t *testing.T) {
 
 // A town root or a mount that cannot be resolved is refused: the check never
 // reads "cannot compare" as "outside the town", because the path a link hides
-// could be a session's (gt-yjzepk.6).
+// could be a session's.
 func TestDaemonComposeTownStateRefusesAnUnresolvablePath(t *testing.T) {
 	t.Parallel()
 	link := filepath.Join(t.TempDir(), "dangling")
@@ -251,7 +249,7 @@ func TestDaemonComposeTownStateRefusesAnUnresolvablePath(t *testing.T) {
 }
 
 // A link whose target is a session's directory is refused even when its own
-// name looks daemon-owned (gt-yjzepk.6).
+// name looks daemon-owned.
 func TestDaemonComposeTownStateRefusesASessionLink(t *testing.T) {
 	t.Parallel()
 	t.Run("a link into a session's directory", func(t *testing.T) {
@@ -277,7 +275,7 @@ func TestDaemonComposeTownStateRefusesASessionLink(t *testing.T) {
 
 // A mount that resolves to the town root is refused: the volume is mounted
 // there, so a bind of the same path would mount over it. The check runs on
-// resolved paths, so a link to the town root is refused too (gt-i0h1x6).
+// resolved paths, so a link to the town root is refused too.
 func TestDaemonComposeTownStateRefusesAMountAtTheTownRoot(t *testing.T) {
 	t.Parallel()
 	t.Run("the town root itself", func(t *testing.T) {
@@ -313,7 +311,7 @@ func TestDaemonComposeTownStateRefusesAMountAtTheTownRoot(t *testing.T) {
 
 // A volume name that is a bare YAML number or bool is still written as the
 // string the host's volume has: the file names it quoted, in the mount and in
-// the volumes section, and it reads back as that name (gt-i0h1x6).
+// the volumes section, and it reads back as that name.
 func TestDaemonComposeTownStateQuotesTheVolumeName(t *testing.T) {
 	t.Parallel()
 	for _, name := range []string{"123", "true"} {

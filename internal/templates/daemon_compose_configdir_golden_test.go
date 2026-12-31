@@ -10,7 +10,7 @@ import (
 // config directory and no secrets manifest. The golden file is the output of the
 // unmodified writer on main, generated and committed before the secrets manifest
 // existed, so a future change to the no-manifest render shows up here rather than
-// being compared against output the change itself produced (gt-gg9hv.66).
+// being compared against output the change itself produced.
 func TestDaemonComposeWithoutTheFlagEqualsMainsOutput(t *testing.T) {
 	t.Parallel()
 	s := liveSpec()
