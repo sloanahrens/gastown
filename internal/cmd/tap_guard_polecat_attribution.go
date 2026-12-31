@@ -11,7 +11,7 @@ import (
 // The accepted-risk gate (internal/land/criteria.go) trusts a comment's
 // free-text author, so the tool layer keeps a polecat from naming that author,
 // setting the acting identity, or recording an accepted risk at all: the
-// overseer or the operator records one (gt-z71j0). A polecat's ordinary comment is
+// overseer or the operator records one. A polecat's ordinary comment is
 // untouched.
 const (
 	polecatAttributionReason = "polecat may not set a comment author or actor"
@@ -120,7 +120,7 @@ var execValueFlags = map[string]bool{"-a": true}
 // and leaves NAME as the command word. So those prefixes are peeled here first,
 // and the walk repeats until neither pass moves, so `exec -a x command bd` is
 // read through too. Without this, `command bd comments add --author X` was
-// judged as a command named "command" and allowed (gt-v0u69).
+// judged as a command named "command" and allowed.
 func polecatCommandWords(segment []string) []string {
 	words := segment
 	for {

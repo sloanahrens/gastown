@@ -13,7 +13,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// tap_guard_polecat_paths.go implements `gt tap guard polecat-paths` (gt-hmaf).
+// tap_guard_polecat_paths.go implements `gt tap guard polecat-paths`.
 //
 // The incident: on 2026-09-16 a polecat (obsidian, gt-8yx2) edited
 // internal/cmd/rig_config.go inside CORAL's worktree instead of its own. A
@@ -196,7 +196,7 @@ type polecatPathScope struct {
 	cwd          string   // canonical directory relative targets resolve against
 	dirs         []string // canonical directories the shell may stand in while the command line runs (see walkDirs); empty means just cwd
 	scratch      []string
-	protectedBin []string // shared host binary dirs no polecat may write to (gt-tnts5)
+	protectedBin []string // shared host binary dirs no polecat may write to
 	vars         commandVars
 	proc         guardProcess
 	// read is the tokenizer this scope judges commands with; nil means
@@ -323,7 +323,7 @@ func (s polecatPathScope) evaluate(hook polecatPathsInput) string {
 		// tool_input.command) as a background/streaming watch, and was
 		// invisible to this guard until this case existed — the matcher
 		// alone (shellExecutingToolMatcher) only routes the call here, it
-		// doesn't teach the guard the tool's shape (gt-vx2mm).
+		// doesn't teach the guard the tool's shape.
 		return s.checkBashCommand(hook.ToolInput.Command, 0)
 	default:
 		// Anything else that can write (an MCP filesystem tool, a future
@@ -394,7 +394,7 @@ func (s polecatPathScope) checkBashCommand(command string, depth int) string {
 		// A reading is an alternative the shell may take, not a step in the
 		// sequence: each starts where the segment starts, and the directories of
 		// every reading carry into the next segment because the guard cannot tell
-		// which one ran (gt-8lv66).
+		// which one ran.
 		entry := s
 		carried := s
 		for _, segment := range readings {
@@ -402,8 +402,7 @@ func (s polecatPathScope) checkBashCommand(command string, depth int) string {
 			cmdline := trimShellKeywords(segment)
 			// A redirection ahead of the command is setup the shell performs
 			// before it runs the command, so the command behind it is the one
-			// judged: "2>/dev/null rm -rf X" removes X as the plain line does
-			// (gt-cwi1q).
+			// judged: "2>/dev/null rm -rf X" removes X as the plain line does.
 			word, args := segmentCommandWordPastRedirections(cmdline)
 			// A launcher can carry a construct rather than a command — `time ( rm
 			// -rf X )`, `! { rm -rf X; }` — so what it carried is re-read until the
@@ -414,14 +413,13 @@ func (s polecatPathScope) checkBashCommand(command string, depth int) string {
 			}
 			// A launcher's -S payload is a command line the shell runs, as the
 			// body of sh -c is, so it is judged here. The command-word scan
-			// leaves it out, and with nothing after the -S word is empty
-			// (gt-j21h4).
+			// leaves it out, and with nothing after the -S word is empty.
 			_, payloads, _ := prWorkflowCommand(cmdline)
 			// A launcher that changes directory ahead of what it runs (env
 			// -C/--chdir, sudo -D/--chdir) runs it in that directory, so its
 			// relative words are judged from there too — env -C
 			// ../<sibling> rm -rf internal.go deletes the sibling's file, not
-			// the worktree's (gt-l18zp). A launcher that runs nothing changes
+			// the worktree's. A launcher that runs nothing changes
 			// no write's directory, so a bare one is not judged. Only this
 			// command runs there, so the scope is restored before the next
 			// segment inherits it.
@@ -440,7 +438,7 @@ func (s polecatPathScope) checkBashCommand(command string, depth int) string {
 			}
 			// With no command here, the scope set above is dropped with this
 			// reading and nothing is carried on from it, so this exit needs no
-			// restore (gt-l18zp).
+			// restore.
 			if word == "" {
 				continue
 			}
@@ -451,14 +449,14 @@ func (s polecatPathScope) checkBashCommand(command string, depth int) string {
 					return "a script fed to " + base + " on stdin (heredoc) cannot be inspected — write the script inside your worktree and run that file instead"
 				}
 				// A payload is code, and code writes, so its words are judged
-				// destructively like a write command's (gt-tt8sg).
+				// destructively like a write command's.
 				if reason := s.checkBashArgs(args, base, true); reason != "" {
 					return reason
 				}
 				// A shell's -c payload is a command line of its own, and a cd inside
 				// it moves the directory its later words resolve from. The words
 				// were judged above from where this shell stands; the payload is
-				// walked again so that cd is followed (gt-g2zd6).
+				// walked again so that cd is followed.
 				if payload, ok := shellPayload(base, args); ok {
 					if reason := s.checkBashCommand(payload, depth+1); reason != "" {
 						return reason
@@ -479,7 +477,7 @@ func (s polecatPathScope) checkBashCommand(command string, depth int) string {
 				// town-level tree such as mayor/) is one careless relative write
 				// away from corrupting them. The destination is judged from every
 				// directory the shell may already be in, and each later word is then
-				// judged from the directory it lands in too (gt-g2zd6).
+				// judged from the directory it lands in too.
 				if reason := s.checkBashArgs(args, base, false); reason != "" {
 					return reason
 				}
@@ -504,8 +502,7 @@ func (s polecatPathScope) checkBashCommand(command string, depth int) string {
 			if !isInterpreterCommand(base) {
 				// The wrapper is read from the command word on, the same
 				// reading word and args came from, so a leading redirection
-				// cannot hide the shell a wrapper such as find -exec carries
-				// (gt-cwi1q).
+				// cannot hide the shell a wrapper such as find -exec carries.
 				if shell, shellArgs, ok := wrappedShell(word, args); ok {
 					if payload, ok := shellPayload(shell, shellArgs); ok {
 						if reason := s.checkBashArgs(shellArgs, shell, true); reason != "" {
@@ -606,7 +603,7 @@ const maxWalkDirs = 256
 
 // walkDirs returns the directories a relative path in the command being walked
 // may resolve from: the session cwd until a cd has been seen, then every
-// directory a cd could have left the shell in (gt-g2zd6).
+// directory a cd could have left the shell in.
 func (s polecatPathScope) walkDirs() []string {
 	if len(s.dirs) == 0 {
 		return []string{s.cwd}
@@ -624,7 +621,7 @@ func (s polecatPathScope) walkDirs() []string {
 // from every directory already in it. A word is then judged from each of them,
 // so `cd .. && rm -rf ../coral` is judged from polecats/<own>/ as well as from
 // the worktree, where it used to read as a path inside the polecat's own
-// directory (gt-g2zd6). The price is that a relative path which climbs out of a
+// directory. The price is that a relative path which climbs out of a
 // subdirectory (`cd internal/cmd && rm -rf ../../x`) is also judged from the
 // worktree, and is refused when that reading leaves the polecat's own tree.
 //
@@ -679,7 +676,7 @@ func (s polecatPathScope) followCd(command string, args []string) (polecatPathSc
 // launcherChdirScope returns the scope the command behind a launcher runs in.
 // Each launcher directory is judged as a target and every resolution of it is
 // added to the directories a relative word may resolve from, as followCd does
-// for a cd: the guard cannot tell which reading the shell takes (gt-l18zp).
+// for a cd: the guard cannot tell which reading the shell takes.
 func (s polecatPathScope) launcherChdirScope(dirs []string) (polecatPathScope, string) {
 	walked := append([]string(nil), s.walkDirs()...)
 	seen := make(map[string]bool, len(walked))
@@ -793,7 +790,7 @@ var shellWrappers = map[string]bool{
 // wrappedShell returns the shell a wrapper command runs, with the words after
 // it: `timeout 5 bash -c '...'` gives ("bash", ["-c", "..."]). It reads from
 // the command word the caller already found — leading assignments, launchers
-// and redirections are stepped over there (gt-cwi1q) — so word is the wrapper
+// and redirections are stepped over there — so word is the wrapper
 // itself. The wrapper's own options are not told apart from its operands: the
 // first shell's name after the wrapper starts the shell's command line.
 func wrappedShell(word string, args []string) (string, []string, bool) {
@@ -905,7 +902,7 @@ func (s polecatPathScope) checkBashPathFrom(candidate, base, context string) str
 
 // checkSymlinkText judges the link text of "ln -s TEXT... LINK" where the kernel
 // will read it: relative to the directory the link is created in, not the
-// session cwd (gt-22hdp.41). checkBashArgs already judged every operand against
+// session cwd. checkBashArgs already judged every operand against
 // the cwd; a link planted in scratch whose relative text climbs into the town
 // passes that check, and then any later write through the link (by a script
 // the guard never sees) lands in the town. Each text is therefore also judged
@@ -932,8 +929,8 @@ func (s polecatPathScope) checkSymlinkText(args []string) string {
 // inside it); else, with a single operand, the cwd.
 func (s polecatPathScope) symlinkDirs(ln lnArgs) []string {
 	var dirs []string
-	// A cd earlier in the line moves the directory these operands resolve from
-	// (gt-g2zd6), so each is resolved from every directory the shell may be in.
+	// A cd earlier in the line moves the directory these operands resolve from,
+	// so each is resolved from every directory the shell may be in.
 	for _, from := range s.walkDirs() {
 		var raws []string
 		switch {
@@ -1137,7 +1134,7 @@ func (s polecatPathScope) isRepoGitPath(target string) bool {
 // town's parent) is scratch only outside the town: honoring it inside would
 // exempt every town path from the rules this guard exists for. On Linux
 // t.TempDir() is under /tmp, which is how every polecat-paths test passed on
-// macOS and failed on the CI runner (gt-22hdp.39). A root inside the town
+// macOS and failed on the CI runner. A root inside the town
 // (the town's .claude-town/projects) is unaffected.
 func (s polecatPathScope) isScratchPath(target string) bool {
 	for _, root := range s.scratch {
@@ -1335,7 +1332,7 @@ func canonicalizeToolPath(proc guardProcess, raw, cwd string) (string, bool) {
 // turns a link cycle into ELOOP instead of a hang.
 const maxSymlinkFollows = 40
 
-// resolveLikeKernel resolves an absolute path the way namei does (gt-22hdp.41).
+// resolveLikeKernel resolves an absolute path the way namei does.
 // The previous implementation cleaned the path lexically and then resolved its
 // longest existing prefix with filepath.EvalSymlinks, which disagreed with the
 // kernel three ways, each a way to write into the town from a path that looked
@@ -1457,7 +1454,7 @@ var configScratchSubdirs = []string{"plans", "projects", "todos"}
 // CLAUDE_CONFIG_DIR at the town's config tree (~/gt/.claude-town), which holds
 // .claude.json (permissions, trust, MCP servers), settings.json (hooks) and
 // session-env/ beside those state dirs — so allowlisting the whole tree let a
-// guarded session rewrite the very harness config that governs it (gt-ovo1).
+// guarded session rewrite the very harness config that governs it.
 // Only the enumerated subdirectories are handed over.
 //
 // Fail closed on a config dir that cannot be a session's own: unset, relative,
@@ -1529,7 +1526,7 @@ func scratchRoots(proc guardProcess, townRoot string) []string {
 }
 
 // protectedBinDirs lists shared host binary directories a polecat must never
-// write to, independent of town membership (gt-tnts5). $HOME/.local/bin is the
+// write to, independent of town membership. $HOME/.local/bin is the
 // Makefile's INSTALL_DIR for both gt and bd — every agent on the host resolves
 // them off PATH there — and it sits outside the town tree, so isTownPath alone
 // never covers it. An unresolvable $HOME yields no roots rather than guessing:
@@ -1763,7 +1760,7 @@ func isWriteCapableCommand(base string, args []string) bool {
 		return true
 	}
 	// find deletes or runs a command on what it finds, and xargs runs one on
-	// its input; either one naming a sibling path writes there (gt-pb77k).
+	// its input; either one naming a sibling path writes there.
 	if base == "xargs" {
 		return true
 	}
@@ -2001,12 +1998,12 @@ func gitDashCDirs(args []string) []string {
 // start a new command (; / & / && / || / |), so each sub-command is judged on
 // its own command word — "cd x && cp a /elsewhere/b" must be checked at cp, not
 // at cd. A background & belongs here with the others: it runs the following
-// command just as ; does (gt-wwwht).
+// command just as ; does.
 func splitShellSegments(tokens []string) [][]string {
 	segments := splitAtShellSegments(tokens)
 	// A separator inside a command substitution does not start a command: the
 	// substitution's text runs first, and the command after its close runs
-	// with it (gt-bdct5). The split reading above stays, so a ";" that does
+	// with it. The split reading above stays, so a ";" that does
 	// end a command is still judged. Only the joined segments the split reading
 	// lacks are added, so a segment both readings share is judged once.
 	if joined := joinSubstitutionSeparators(tokens); len(joined) != len(tokens) {
@@ -2069,7 +2066,7 @@ func joinSubstitutionSeparators(tokens []string) []string {
 // token, given the depth and backtick state before it. Each "$(" adds a level
 // and each ")" takes one away. A backtick opens a substitution when none is
 // open and closes the one that is, so a token that carries one toggles the
-// state (gt-bdct5).
+// state.
 func substitutionStep(token string, depth int, ticked bool) (int, bool) {
 	depth += strings.Count(token, "$(") - strings.Count(token, ")")
 	if strings.Count(token, "`")%2 == 1 {
@@ -2087,7 +2084,7 @@ func substitutionStep(token string, depth int, ticked bool) (int, bool) {
 // one, instead of being one themselves. A segment that opens with one reports
 // the keyword as its command word, which hides what follows: `do rm -rf X`,
 // `( rm -rf X )`, `{ rm -rf X; }` and a `case` body's `a) rm -rf X ;;` all
-// named no write-capable command (gt-tt8sg).
+// named no write-capable command.
 var shellCommandKeywords = map[string]bool{
 	"do": true, "then": true, "else": true, "elif": true,
 	"if": true, "while": true, "until": true,
@@ -2135,7 +2132,7 @@ func trimShellKeywords(segment []string) []string {
 		}
 		// "{fd}>log" leads with a brace but allocates a file descriptor: it is
 		// a redirection, and left whole redirectionSkip steps over it to the
-		// command behind it (gt-l18zp).
+		// command behind it.
 		if redirectionWidth(head) != 0 {
 			break
 		}
@@ -2153,9 +2150,9 @@ func trimShellKeywords(segment []string) []string {
 // command behind them (env VAR=x cmd, time cmd, sudo cmd, exec cmd — gt-tt8sg:
 // `exec rm -rf X` named exec and the rm went unseen). Every launcher in
 // prWorkflowLaunchers is one of them except xargs; see skipsToCommand. A leading
-// "(" opens a subshell whose first command is the command word (gt-erfxm). A
+// "(" opens a subshell whose first command is the command word. A
 // launcher's own flags are stepped over too, so `env -i bash` and `nice -n 5
-// bash` name bash (gt-48buu).
+// bash` name bash.
 func segmentCommandWord(segment []string) (string, []string) {
 	for i := 0; i < len(segment); i++ {
 		token := segment[i]
@@ -2165,7 +2162,7 @@ func segmentCommandWord(segment []string) (string, []string) {
 			}
 			i = next - 1
 			// shlex drops the quotes around a ")" inside a substitution, so the
-			// stray ")" right after the assignment is not the command (gt-bdct5).
+			// stray ")" right after the assignment is not the command.
 			for i+1 < len(segment) && segment[i+1] == ")" {
 				i++
 			}
@@ -2189,7 +2186,7 @@ func segmentCommandWord(segment []string) (string, []string) {
 // launcherChdirDirs returns the directories the launchers ahead of a segment's
 // command word change into: env -C/--chdir and sudo -D/--chdir run the command
 // behind them in that directory, so its relative words resolve there and not
-// from the session cwd (gt-l18zp).
+// from the session cwd.
 func launcherChdirDirs(segment []string) []string {
 	var dirs []string
 	for i := 0; i < len(segment); i++ {
@@ -2227,7 +2224,7 @@ func launcherChdirDirs(segment []string) []string {
 // the command word sits behind, so the scan goes past it. Every launcher in
 // prWorkflowLaunchers counts, so timeout, doas and the rest are stepped over
 // the way env, sudo and nice are, by base name, so /usr/bin/env is stepped over
-// like env (gt-257j9). xargs is the exception: the done-slot loop guard reads it
+// like env. xargs is the exception: the done-slot loop guard reads it
 // as a repeater by its command word, and the path guard already judges the
 // command it runs.
 func skipsToCommand(token string) bool {
@@ -2251,7 +2248,7 @@ func launcherName(token string) string {
 
 // maxSegmentReadings bounds the readings of one segment. Each leading
 // assignment with a substitution adds readings and they multiply, so a line
-// with many of them is refused rather than walked (gt-lhn14).
+// with many of them is refused rather than walked.
 const maxSegmentReadings = 64
 
 // segmentReadings returns each command line a segment may run. shlex drops the
@@ -2271,10 +2268,10 @@ func segmentReadings(segment []string) (readings [][]string, ok bool) {
 // segmentReadingsWithin is segmentReadings with a budget and a start position:
 // it returns at most budget readings and refuses a variant that would not fit
 // in what is left, so a segment with more readings than the cap is refused as
-// soon as it overflows instead of after the recursion has built them
-// (gt-lhn14). It scans from start, so a variant resumes after the tokens its
+// soon as it overflows instead of after the recursion has built them.
+// It scans from start, so a variant resumes after the tokens its
 // caller already branched on; rescanning from 0 rebuilt readings the caller
-// had produced, and six plain assignments multiplied past the cap (gt-9q6sf).
+// had produced, and six plain assignments multiplied past the cap.
 func segmentReadingsWithin(segment []string, budget, start int) (readings [][]string, ok bool) {
 	if budget < 1 {
 		return nil, false
@@ -2325,7 +2322,7 @@ func withoutTokens(segment []string, from, to int) []string {
 // gives, at which the assignment at the head of segment may end. shlex drops
 // the quotes around a ")" inside a token, so a quoted ")" closes the
 // substitution early and the real close is a later ")" token: each ")" after
-// the first close is a candidate (gt-lhn14). When the substitution never
+// the first close is a candidate. When the substitution never
 // closes, every ")" token is one. An assignment with no substitution has none.
 func envAssignmentCloses(segment []string) []int {
 	if !strings.Contains(segment[0], "$(") {
@@ -2348,8 +2345,8 @@ func envAssignmentCloses(segment []string) []int {
 // envAssignmentWidth returns how many leading tokens of segment make up the
 // assignment at its head. A substitution's words spread over tokens
 // ("y=$(echo" "a)" "bash" is the assignment "y=$(echo a)" and then bash), so
-// the width runs through the token that closes it (gt-erfxm). A backtick
-// substitution closes on its next backtick (gt-bdct5).
+// the width runs through the token that closes it. A backtick
+// substitution closes on its next backtick.
 //
 // A substitution that does not close in this segment, because a `;` split it
 // off, runs its first word as the command: that word is returned as opened and
@@ -2377,7 +2374,7 @@ func envAssignmentWidth(segment []string) (width int, opened string) {
 // envAssignmentSkip is the single reading of a leading NAME=value assignment
 // that every command-word walk shares: ok reports that segment[i] starts one,
 // and next is the index just past it, the whole substitution included, so no
-// walk reads the substitution's first word as the command (gt-pnly6). The
+// walk reads the substitution's first word as the command. The
 // slice must end where the segment does: a substitution that never closes
 // inside it is read as opened rather than swallowing the command behind it.
 func envAssignmentSkip(segment []string, i int) (next int, opened string, ok bool) {
