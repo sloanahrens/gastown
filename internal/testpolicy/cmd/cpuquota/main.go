@@ -1,6 +1,6 @@
 // Command cpuquota prints the CPUs the gate may use: testpolicy.CPUQuota over
 // the real cgroup files, environment and runtime.NumCPU, as an integer and a
-// newline (gt-035jct). The unit tier's wiring to it is a later bead.
+// newline. The unit tier's wiring to it is a later bead.
 package main
 
 import (

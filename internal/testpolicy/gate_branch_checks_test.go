@@ -10,7 +10,7 @@ import (
 	"github.com/steveyegge/gastown/internal/testutil/modroot"
 )
 
-// gateBranchChecks are gate-lint's three presubmit checks (gt-y1z02o), in
+// gateBranchChecks are gate-lint's three presubmit checks, in
 // recipe order, and whether a failure fails the target (unwired is advisory,
 // as in presubmit).
 var gateBranchChecks = []struct {
@@ -65,7 +65,7 @@ func gateBranchChecksProblem(makefile string) string {
 }
 
 // TestGateBranchChecks pins the real Makefile, then checks that each mutation
-// of it is rejected (gt-y1z02o): the test is red when either failure exit goes
+// of it is rejected: the test is red when either failure exit goes
 // unguarded, changes code or is removed, when the advisory check exits, or when
 // a seconds line, -base or the prerequisite order goes.
 func TestGateBranchChecks(t *testing.T) {

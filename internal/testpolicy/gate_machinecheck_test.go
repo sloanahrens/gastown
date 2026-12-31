@@ -41,7 +41,7 @@ func gateMachinecheckLines(recipe string) []string {
 // gateMachinecheck returns why the gate-test recipe does not build gt into a
 // temp dir and run machinecheck on it before the unit tier, or "".
 // It holds the line to umask 022, to removing the dir on every path, and to
-// exiting 1 with the FAILED line at each refusal (gt-fmaalx).
+// exiting 1 with the FAILED line at each refusal.
 func gateMachinecheck(makefile string) string {
 	m := gateRecipe.FindStringSubmatch(makefile)
 	if m == nil {
@@ -102,7 +102,7 @@ func gateMachinecheck(makefile string) string {
 	return ""
 }
 
-// TestGateMachinecheck holds the Makefile's gate-test recipe to gateMachinecheck's rule (gt-fmaalx).
+// TestGateMachinecheck holds the Makefile's gate-test recipe to gateMachinecheck's rule.
 func TestGateMachinecheck(t *testing.T) {
 	t.Parallel()
 	data, err := os.ReadFile(filepath.Join(modroot.Root(t), "Makefile"))
@@ -133,7 +133,7 @@ const (
 )
 
 // TestGateMachinecheckRejects edits the real Makefile text one way per row and
-// asserts the checker reaches that row's own refusal (gt-fmaalx).
+// asserts the checker reaches that row's own refusal.
 func TestGateMachinecheckRejects(t *testing.T) {
 	t.Parallel()
 	data, err := os.ReadFile(filepath.Join(modroot.Root(t), "Makefile"))

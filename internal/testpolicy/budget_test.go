@@ -176,7 +176,7 @@ func TestWatchBudgetFailWholePackageInterleaved(t *testing.T) {
 }
 
 // TestIdleJudged is the gate's "packages mostly waiting, not computing"
-// check (gt-2ycne.1): the landing gates of 2026-10-01 ran 483-920 s with
+// check: the landing gates of 2026-10-01 ran 483-920 s with
 // packages at 41 s of wall for 5 ms of CPU, which no per-package budget line
 // says.
 func TestIdleJudged(t *testing.T) {
@@ -253,7 +253,7 @@ func idleF(v float64) *float64 { return &v }
 
 // TestEnforceBudget pins the enforcement boundary on the CPU idle reading:
 // the budget is enforced at or above one core's worth of idle CPU (100/ncpu)
-// and reported only below it, holding the host's own idle share (gt-6rieh).
+// and reported only below it, holding the host's own idle share.
 func TestEnforceBudget(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -286,7 +286,7 @@ func TestEnforceBudget(t *testing.T) {
 }
 
 // The reason names the reading that decided, so a reported-only run says what
-// the host looked like rather than leaving the operator to guess (gt-6rieh).
+// the host looked like rather than leaving the operator to guess.
 func TestEnforceBudgetReasonNamesTheIdleReading(t *testing.T) {
 	t.Parallel()
 	_, why := EnforceBudget(idleF(3.1), 24, false)
