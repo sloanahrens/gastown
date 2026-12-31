@@ -176,7 +176,7 @@ func TestDuplicateDetailCacheBoundsMissesPerTick(t *testing.T) {
 
 // A restarted daemon continues the cache its predecessor filled: the file
 // another owner wrote is taken over, its entries answered, and the tick's first
-// save rewrites it under the daemon that found it (gt-aaa5a). A file that does
+// save rewrites it under the daemon that found it. A file that does
 // not parse holds nothing and is reported rather than read as cold.
 func TestDuplicateDetailCacheTakesOverADeadDaemonsFile(t *testing.T) {
 	t.Parallel()
@@ -212,8 +212,7 @@ func TestDuplicateDetailCacheTakesOverADeadDaemonsFile(t *testing.T) {
 }
 
 // A file the cache cannot read holds nothing and is reported, not read as a
-// cold cache: the tick says the file was lost and shows the pool again
-// (gt-aaa5a).
+// cold cache: the tick says the file was lost and shows the pool again.
 func TestDuplicateDetailCacheReportsAFileItCannotRead(t *testing.T) {
 	t.Parallel()
 	db := duplicateGuardFixture(t)
@@ -242,7 +241,7 @@ func TestDuplicateDetailCacheReportsAFileItCannotRead(t *testing.T) {
 
 // A child reads only the file the tick that planned its sling wrote. A file a
 // different daemon has since written is not served: the child names the writer
-// and shows the pool from bd, as a child with no file does (gt-aaa5a). The
+// and shows the pool from bd, as a child with no file does. The
 // mutation this pins is the child serving the file whatever its owner: the
 // eight beads are then all answered from the file and none is shown.
 //
@@ -700,7 +699,7 @@ func assertPerm(t *testing.T, path string, want os.FileMode) {
 // has no close reason to read, and a merge-blocks edge resolves only on one
 // starting "Merged in ". It stays unresolved rather than reading as resolved
 // and clearing the peer to be dispatched; a plain blocker the pool dropped
-// still reads as resolved (gt-idly3).
+// still reads as resolved.
 func TestOpenBlockersInKeepsAnAbsentMergeBlocksEdgeUnresolved(t *testing.T) {
 	t.Parallel()
 	deps := []beads.IssueDep{
@@ -723,7 +722,7 @@ func TestOpenBlockersInKeepsAnAbsentMergeBlocksEdgeUnresolved(t *testing.T) {
 // A merge-blocks target that showed its merge while the pool listed it keeps
 // the edge resolved after the pool drops it: the cache records the merge on the
 // edge, since the close reason leaves with the bead. An edge whose merge was
-// never seen stays unresolved (gt-p0595).
+// never seen stays unresolved.
 func TestDuplicateDetailCacheKeepsAMergedMergeBlocksEdgeResolvedAfterThePoolDropsIt(t *testing.T) {
 	t.Parallel()
 	db := duplicateGuardFixture(t)
@@ -792,8 +791,7 @@ func TestCachedDepsOfRecordsAMergedMergeBlocksTarget(t *testing.T) {
 }
 
 // A blocker in a custom status such as staged_ready is open work, not a closed
-// bead the pool dropped: the cached read keeps the edge, as a fresh read does
-// (gt-rhr2t).
+// bead the pool dropped: the cached read keeps the edge, as a fresh read does.
 func TestOpenBlockersInKeepsACustomStatusBlockerUnresolved(t *testing.T) {
 	t.Parallel()
 	deps := []beads.IssueDep{{ID: "gt-staged", DependencyType: "blocks"}, {ID: "gt-warned", DependencyType: "blocks"}}
@@ -855,7 +853,7 @@ func (s customListFailsStore) ConfigGet(key string) (string, error) {
 
 // The custom-status lookup only refines the cached blocker read: when it fails
 // the pool still comes back from the lists that matter, and the failure is
-// reported (gt-1w1ig).
+// reported.
 func TestFetchDuplicatePoolSurvivesACustomStatusListFailure(t *testing.T) {
 	t.Parallel()
 	db := duplicateGuardFixture(t)
@@ -873,7 +871,7 @@ func TestFetchDuplicatePoolSurvivesACustomStatusListFailure(t *testing.T) {
 // A daemon's first ticks start with no file: each spends its limit on the
 // pool's first unread beads, and the file it saves is what lets the next tick
 // continue past them. 633 beads at a limit of 40 are all read by the sixteenth
-// tick, and each tick's file holds every bead read so far (gt-aaa5a).
+// tick, and each tick's file holds every bead read so far.
 func TestDuplicateDetailColdCacheDrainsAcrossTicks(t *testing.T) {
 	t.Parallel()
 	const poolSize = 633
@@ -926,7 +924,7 @@ func TestDuplicateDetailColdCacheDrainsAcrossTicks(t *testing.T) {
 
 // A write that fails is reported on the tick, naming the path and the cause:
 // the tick's stderr is dropped, so a silent failure leaves every later tick
-// cold with nothing in the log to say why (gt-aaa5a). The entries the failed
+// cold with nothing in the log to say why. The entries the failed
 // write could not keep still answer the tick, and the file on disk is the last
 // one that did land, not a partial one.
 func TestDuplicateDetailCacheReportsASaveItCouldNotWrite(t *testing.T) {
@@ -1019,7 +1017,7 @@ func bdJSONStore(t *testing.T, ids []string) *beads.Beads {
 			return []byte("bd version 1.2.2\n"), nil, nil
 		case "config":
 			// No custom status is registered in this store, so the pool asks
-			// for none (gt-f6gv4k).
+			// for none.
 			return []byte("status.custom (not set)\n"), nil, nil
 		case "list":
 			// The pool's live list carries the beads; the closed list and the
@@ -1052,7 +1050,7 @@ func bdJSONStore(t *testing.T, ids []string) *beads.Beads {
 }
 
 // A tick's fetched beads are answered from the cache by the next tick, over
-// bd's own JSON (gt-l40eg): with the pool at 90 beads and the limit at 40, the
+// bd's own JSON: with the pool at 90 beads and the limit at 40, the
 // second tick answers the first tick's 40 from the cache, the file holds the
 // two ticks' 80, and unread falls by the limit until it reaches zero.
 func TestDuplicateDetailCacheDrainsOverBdJSONWithObjectMetadata(t *testing.T) {

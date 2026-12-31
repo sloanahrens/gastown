@@ -21,8 +21,7 @@ func blockedEdge(id, status, kind string) beads.IssueDep {
 }
 
 // blockedBeadInfo is an open bead whose blocking edges are still open: work
-// bd's ready board leaves off, so no dispatch should spend a seat on it
-// (gt-e3hl2).
+// bd's ready board leaves off, so no dispatch should spend a seat on it.
 func blockedBeadInfo(deps ...beads.IssueDep) beadInfo {
 	return beadInfo{Status: "open", Dependencies: deps}
 }
@@ -240,7 +239,7 @@ func batchPreview(t *testing.T, beads map[string]beadInfo, opts func(*batchSling
 
 // TestBatchSlingPreviewNamesABeadTheDispatchWouldRefuse: a batch dry run
 // promises a polecat per bead, so it must say when the real dispatch would
-// refuse one instead of spawning it (gt-e3hl2).
+// refuse one instead of spawning it.
 func TestBatchSlingPreviewNamesABeadTheDispatchWouldRefuse(t *testing.T) {
 	t.Parallel()
 	out, executed := batchPreview(t, map[string]beadInfo{
@@ -293,7 +292,7 @@ func TestBatchSlingPreviewReportsABeadItCouldNotRead(t *testing.T) {
 // TestScheduleBeadCarriesTheBlockersOverride: a sling a town defers to the
 // capacity scheduler is dispatched later by the engine, so the flag has to be
 // written into the sling context — an override the queue drops is an override
-// the dispatch never had (gt-e3hl2).
+// the dispatch never had.
 func TestScheduleBeadCarriesTheBlockersOverride(t *testing.T) {
 	t.Parallel()
 	h := newSlingHarness(t)
@@ -314,7 +313,7 @@ func TestScheduleBeadCarriesTheBlockersOverride(t *testing.T) {
 	}
 	// The queue dispatches as the daemon, so the context carries the operator
 	// who took the override, or the comment the dispatch leaves would name the
-	// wrong actor (gt-e3hl2).
+	// wrong actor.
 	if fields.BlockerOverrideActor != slingTestSeat {
 		t.Errorf("sling context BlockerOverrideActor = %q, want the slinging actor", fields.BlockerOverrideActor)
 	}
@@ -371,8 +370,7 @@ func TestSlingDispatchesABeadWhoseBlockersClosed(t *testing.T) {
 // info.Dependencies, which is bd show --json's dependency list decoded into
 // beads.Issue and copied by beadInfoOf. The decode is where the relation and
 // the target's status could go missing, and an edge that loses its status
-// reads as non-blocking, so the payload bd prints is the test's input
-// (gt-e3hl2).
+// reads as non-blocking, so the payload bd prints is the test's input.
 func TestAdmissionSeesTheDependencyStatusBdShowPrints(t *testing.T) {
 	t.Parallel()
 	// bd show --json: an issue array. Both dependency shapes bd prints are

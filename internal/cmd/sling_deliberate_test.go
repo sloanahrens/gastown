@@ -65,7 +65,7 @@ func spendRespawnBudget(t *testing.T, townRoot, beadID string) {
 // process carries in its environment; an identity the rule does not recognise
 // is automated, so a dispatcher added later is held to the limit until it is
 // classified here on purpose, and no identity makes a process the daemon
-// started a hand dispatch (gt-jogkx).
+// started a hand dispatch.
 func TestSlingDeliberate(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
@@ -95,7 +95,7 @@ func TestSlingDeliberate(t *testing.T) {
 		{
 			// The daemon strips the identity it inherited and publishes
 			// BD_ACTOR=daemon, so a child it starts is automated even when it
-			// carries a crew identity (GH#3006, gt-jogkx).
+			// carries a crew identity.
 			name:        "the daemon's process, whatever identity it carries",
 			identity:    "town/crew/overseer",
 			underDaemon: true,
@@ -121,7 +121,7 @@ func TestSlingDeliberate(t *testing.T) {
 // TestSlingDeliberatePassesTheBudgetAndLeavesTheCountAtZero is the case the
 // bead is about: a hand sling of a bead at its respawn budget launches a
 // polecat, and the count is zero afterwards, so the next round starts with a
-// full budget (gt-jogkx).
+// full budget.
 func TestSlingDeliberatePassesTheBudgetAndLeavesTheCountAtZero(t *testing.T) {
 	t.Parallel()
 	townRoot, _ := rigTown(t)
@@ -142,7 +142,7 @@ func TestSlingDeliberatePassesTheBudgetAndLeavesTheCountAtZero(t *testing.T) {
 // memory, and a hand sling is the person's decision, so a state file this
 // process cannot parse does not stand between them and the work. The clear is
 // attempted at the spawn and reported there; the bead keeps the count the next
-// respawn-reset can move aside (gt-jogkx).
+// respawn-reset can move aside.
 func TestSlingDeliberateAdmitsAnUnreadableCount(t *testing.T) {
 	t.Parallel()
 	townRoot, _ := rigTown(t)
@@ -190,7 +190,7 @@ func TestSlingDeliberateReportsAClearItCannotWrite(t *testing.T) {
 
 // TestSlingAutomatedSpendsTheBudgetAndRefusesAtIt: the automated redispatch
 // path the limit exists for still refuses at the budget, and each spawn below
-// it costs one increment (gt-jogkx).
+// it costs one increment.
 func TestSlingAutomatedSpendsTheBudgetAndRefusesAtIt(t *testing.T) {
 	t.Parallel()
 	townRoot, _ := rigTown(t)
@@ -225,7 +225,7 @@ func TestSlingAutomatedSpendsTheBudgetAndRefusesAtIt(t *testing.T) {
 
 // TestPrepareSlingRefusesAtTheRespawnBudget: the spawn path itself refuses a
 // bead at its automated budget, before a rig is opened or a polecat allocated,
-// so the limit holds however the dispatch reached the spawn (gt-jogkx).
+// so the limit holds however the dispatch reached the spawn.
 func TestPrepareSlingRefusesAtTheRespawnBudget(t *testing.T) {
 	t.Parallel()
 	townRoot, _ := rigTown(t)
@@ -243,7 +243,7 @@ func TestPrepareSlingRefusesAtTheRespawnBudget(t *testing.T) {
 
 // TestSlingForcePassesWithoutTouchingTheCount: --force is the documented
 // override, and it neither spends an increment nor clears the count — a forced
-// sling leaves the bead exactly as it found it (gt-jogkx).
+// sling leaves the bead exactly as it found it.
 func TestSlingForcePassesWithoutTouchingTheCount(t *testing.T) {
 	t.Parallel()
 	townRoot, _ := rigTown(t)
@@ -261,7 +261,7 @@ func TestSlingForcePassesWithoutTouchingTheCount(t *testing.T) {
 }
 
 // TestSlingRespawnResetClearsACount: the escape hatch the refusal names still
-// clears a spent budget (gt-jogkx).
+// clears a spent budget.
 func TestSlingRespawnResetClearsACount(t *testing.T) {
 	t.Parallel()
 	townRoot, _ := rigTown(t)
@@ -292,7 +292,7 @@ func slingRunForClassification(actor string, identity func() string, daemon daem
 
 // TestSlingRigTargetParamsCarryDeliberate: `gt sling <bead> <rig>` builds the
 // engine request with the classification of the process running it, which is
-// what the respawn gate reads inside the spawn (gt-jogkx).
+// what the respawn gate reads inside the spawn.
 func TestSlingRigTargetParamsCarryDeliberate(t *testing.T) {
 	t.Parallel()
 	crew := func() string { return "gastown/crew/seagull" }
@@ -340,8 +340,7 @@ func TestSlingDeliberateIgnoresTheRecordedActor(t *testing.T) {
 
 // TestSlingResolveTargetOptionsCarryDeliberate: a named-polecat target spawns
 // from the resolution options, so the classification has to reach them (and
-// through them the spawn) or a named hand sling is held to the budget
-// (gt-jogkx).
+// through them the spawn) or a named hand sling is held to the budget.
 func TestSlingResolveTargetOptionsCarryDeliberate(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
@@ -367,7 +366,7 @@ func TestSlingResolveTargetOptionsCarryDeliberate(t *testing.T) {
 
 // TestSlingBatchParamsCarryDeliberate: every bead of a batch is dispatched with
 // the batch's own classification of its process, and a batch wired with none of
-// the facts is automated — the safe direction for the budget (gt-jogkx).
+// the facts is automated — the safe direction for the budget.
 func TestSlingBatchParamsCarryDeliberate(t *testing.T) {
 	t.Parallel()
 	crew := func() string { return "gastown/crew/seagull" }
@@ -400,7 +399,7 @@ func TestSlingBatchParamsCarryDeliberate(t *testing.T) {
 // TestSlingEngineSpawnCarriesDeliberate: the engine's spawn options are mapped
 // onto this package's spawn options field for field, and the classification is
 // one of them — without it the spawn can no longer tell a hand sling from an
-// automated one (gt-jogkx).
+// automated one.
 func TestSlingEngineSpawnCarriesDeliberate(t *testing.T) {
 	t.Parallel()
 	var got SlingSpawnOptions
@@ -419,7 +418,7 @@ func TestSlingEngineSpawnCarriesDeliberate(t *testing.T) {
 
 // TestSlingDeliberateClearWaitsForTheSeat: the count is cleared by the spawn
 // that happens, not by the gate that admits it, so a deliberate sling that
-// never reaches a polecat leaves the bead's count where it found it (gt-jogkx).
+// never reaches a polecat leaves the bead's count where it found it.
 func TestSlingDeliberateClearWaitsForTheSeat(t *testing.T) {
 	t.Parallel()
 	townRoot, _ := rigTown(t)

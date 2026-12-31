@@ -65,7 +65,7 @@ func backpressureGuard(lister *fakeDispatchMRLister, labels ...string) slingBack
 	}
 }
 
-// TestLandingCeiling pins the ceiling read (gt-p0fst1): a set limit returns
+// TestLandingCeiling pins the ceiling read: a set limit returns
 // the ready count and the limit, a zero limit reads no queue, and a failing
 // settings or queue read returns its error.
 func TestLandingCeiling(t *testing.T) {
@@ -105,7 +105,7 @@ func TestLandingCeiling(t *testing.T) {
 	}
 }
 
-// TestLandingHold pins the dispatcher's hold reason (gt-2jr9t0).
+// TestLandingHold pins the dispatcher's hold reason.
 func TestLandingHold(t *testing.T) {
 	t.Parallel()
 	queueErr := errors.New("landing queue unavailable")
@@ -294,7 +294,7 @@ func TestCheckSlingBackpressureNoSettingsIsOff(t *testing.T) {
 // TestCountReadyToLand pins the count itself: open and in-flight beads carry
 // the ready-to-land label until the landing worker lands them; a closed bead
 // has already landed and a parked bead (deferred or pinned) is what the worker
-// will not drain, so neither is queue depth (gt-y7n1u).
+// will not drain, so neither is queue depth.
 func TestCountReadyToLand(t *testing.T) {
 	t.Parallel()
 	lister := &fakeDispatchMRLister{mrs: []*beads.Issue{

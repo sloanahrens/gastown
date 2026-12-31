@@ -77,7 +77,7 @@ func TestSlingBondLockTimeoutGivesBackTheRespawn(t *testing.T) {
 // never pass through runRigTarget: the spec dispatcher (slingSpec) and the
 // scheduler's capacity dispatch both call executeSling directly with
 // FormulaFailFatal. The give-back lives on that shared method, so their spawn
-// is charged and given back the same way gt sling's rig target is (gt-8d38p).
+// is charged and given back the same way gt sling's rig target is.
 // Every other formula failure keeps its count.
 func TestExecuteSlingBondLockTimeoutGivesBackTheRespawn(t *testing.T) {
 	t.Parallel()

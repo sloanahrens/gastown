@@ -11,8 +11,7 @@ import (
 
 // The duplicate pool reads design and notes for the active beads and the beads
 // closed within duplicateRecentlyClosed; a bead closed earlier is compared on
-// its list row and is read only for a candidate whose refs overlap that row
-// (gt-ebags).
+// its list row and is read only for a candidate whose refs overlap that row.
 
 // closedPoolFixture seeds one active bead, one bead closed two hours ago and
 // three closed two days ago: one naming internal/shared/target.go in its

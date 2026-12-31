@@ -316,7 +316,7 @@ func TestBatchSling_SliceAliasingInCrossRigGuard(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// Partial failure and cause preservation (gt-u4x82)
+// Partial failure and cause preservation
 // ---------------------------------------------------------------------------
 
 // batchSlingTownDir is a town root whose .beads dir exists, so the batch's
@@ -402,7 +402,7 @@ func TestBatchSling_VerifyBeadCausePreserved(t *testing.T) {
 
 // TestRunBatchSlingWith_VerifyCauseReachesCaller drives the entry point the CLI
 // calls: a verify failure that is not a missing bead reaches the caller with
-// the refused bead named and the cause wrapped (gt-u4x82).
+// the refused bead named and the cause wrapped.
 func TestRunBatchSlingWith_VerifyCauseReachesCaller(t *testing.T) {
 	t.Parallel()
 	cause := errors.New("dolt: connection refused")

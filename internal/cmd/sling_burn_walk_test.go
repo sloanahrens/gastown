@@ -27,7 +27,7 @@ func burnFixture(t *testing.T, count, steps int) (*beadsfake.Fake, *beads.Issue,
 
 // TestBurnMoleculesWalksEachMoleculeOnce: a burn reads each molecule's tree
 // once, in its step 1 walk, instead of walking it a second time in step 4;
-// only a molecule whose first walk failed is walked again (gt-p9m39).
+// only a molecule whose first walk failed is walked again.
 func TestBurnMoleculesWalksEachMoleculeOnce(t *testing.T) {
 	t.Parallel()
 

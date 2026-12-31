@@ -21,7 +21,7 @@ import (
 	"github.com/steveyegge/gastown/internal/session"
 )
 
-// The sling bd-call counter (gt-h3bka5): a spec sling's trace charges each bd
+// The sling bd-call counter: a spec sling's trace charges each bd
 // call to the step that spends it, and the note line prints the counts. The
 // tests below drive a real sling through the engine with the production bd
 // call sites kept and only the mechanisms that reach outside the process
