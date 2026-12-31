@@ -22,8 +22,7 @@ func TestMatchesPRWorkflowCommand(t *testing.T) {
 		{"gh pr create", "gh pr create --title foo", true},
 		{"git checkout -b", "git checkout -b feature/x", true},
 		{"git switch -c", "git switch -c feature/x", true},
-		// The capitals create or reset the branch the lowercase flags spell
-		// (gt-5wtmz).
+		// The capitals create or reset the branch the lowercase flags spell.
 		{"git checkout -B", "git checkout -B feature/x", true},
 		{"git switch -C", "git switch -C feature/x", true},
 		{"git checkout -qB clustered", "git checkout -qB feature/x", true},
@@ -39,7 +38,7 @@ func TestMatchesPRWorkflowCommand(t *testing.T) {
 
 		// A redirection ahead of the command is setup the shell performs before
 		// it runs the command, so the blocked shape behind it is judged exactly
-		// as the plain line is (gt-cwi1q).
+		// as the plain line is.
 		{"gh pr create behind a redirection", "2>/dev/null gh pr create --title foo", true},
 		{"gh pr create behind a separate-target redirection", "2> /dev/null gh pr create --title foo", true},
 		{"branch creation behind a redirection", "2>/dev/null git checkout -b feature/x", true},
@@ -75,7 +74,7 @@ func TestMatchesPRWorkflowCommand(t *testing.T) {
 		// gt-q91m: a heredoc body fed to a shell invoker is not data, it's a
 		// script the shell will run — the same distinction
 		// the distinction the dangerous-command guard draws for its shell-fed
-		// heredocs (gt-9g0y). "bash <<EOF ... gh pr create ... EOF" must be caught the
+		// heredocs. "bash <<EOF ... gh pr create ... EOF" must be caught the
 		// same as the equivalent compound command.
 		{"gh pr create inside a bash-fed heredoc", "bash <<'EOF'\ngh pr create --title foo\nEOF", true},
 		{"git checkout -b inside a sh-fed heredoc", "sh <<EOF\ngit checkout -b feature/x\nEOF", true},
@@ -99,8 +98,8 @@ func TestMatchesPRWorkflowCommand(t *testing.T) {
 
 // TestIsBranchCreation pins the spellings the guard reads as a branch
 // creation, switch's long forms --create (-c) and --force-create (-C)
-// included: the hook carries no If glob to catch them (gt-3mp1), so this
-// reader is the only thing that sees them (gt-g27m7).
+// included: the hook carries no If glob to catch them, so this
+// reader is the only thing that sees them.
 func TestIsBranchCreation(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -147,7 +146,7 @@ func polecatBranchPayload(dir, command string) string {
 // TestIsPolecatSession pins the GT_ROLE-first rule. GT_POLECAT alone is not
 // evidence of a polecat session: coordinators carry a stale GT_POLECAT from
 // having spawned polecats, and inheriting an exemption from it is exactly how
-// the live-fire probe mis-read a refinery session (gt-xy4b).
+// the live-fire probe mis-read a refinery session.
 func TestIsPolecatSession(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -197,7 +196,7 @@ func TestRunTapGuardPRWorkflow_PolecatSessionBranchAllowed(t *testing.T) {
 		{"checkout -b with an extra flag", town.worktree, `git checkout -q -b polecat/ruby/gt-da2x+mu6jwe92`},
 		{"checkout -b from a subdirectory of the worktree", filepath.Join(town.worktree, "internal"), `git checkout -b polecat/ruby/gt-da2x+mu6jwe92`},
 		// The long spellings and the clustered flags are the same creation,
-		// so they carry the same exemption (gt-g27m7).
+		// so they carry the same exemption.
 		{"switch --create a fresh session branch", town.worktree, `git switch --create polecat/ruby/gt-da2x+mu6jwe92`},
 		{"switch -q --create a fresh session branch", town.worktree, `git switch -q --create polecat/ruby/gt-da2x+mu6jwe92`},
 		{"switch --force-create a fresh session branch", town.worktree, `git switch --force-create polecat/ruby/gt-da2x+mu6jwe92`},
@@ -255,7 +254,7 @@ func TestEvaluatePRWorkflowGuard_PolecatBranchCreationStillBlocked(t *testing.T)
 			command: "git switch --create feature/x",
 		},
 		{
-			// The judge reads --force-create (gt-g27m7), so the exemption's
+			// The judge reads --force-create, so the exemption's
 			// narrow scope is what keeps this blocked, not a missed spelling.
 			name:    "switch --force-create at the rig root",
 			env:     []string{"GT_ROLE", "gastown/polecats/" + town.name},
@@ -302,7 +301,7 @@ func TestEvaluatePRWorkflowGuard_PolecatBranchCreationStillBlocked(t *testing.T)
 			command: "git checkout -b " + branch,
 		},
 		{
-			// The doctor's live-fire probe (gt-xy4b): GT_POLECAT is set but
+			// The doctor's live-fire probe: GT_POLECAT is set but
 			// the session has no worktree — GT_POLECAT_PATH is stripped and
 			// the cwd is a disposable sandbox. The probe reads a successful
 			// 'git checkout -b' here as broken matcher wiring, so the
@@ -329,7 +328,7 @@ func TestEvaluatePRWorkflowGuard_PolecatBranchCreationStillBlocked(t *testing.T)
 
 // A git global option is not a creation flag, so a leading segment that only
 // switches branches behind one exempts nothing: the branch creation glued
-// after it stays blocked (gt-oyvpp). The option is skipped rather than stopped
+// after it stays blocked. The option is skipped rather than stopped
 // at, so a real creation behind one keeps its exemption.
 func TestEvaluatePRWorkflowGuard_GlobalOptionIsNotACreationFlag(t *testing.T) {
 	t.Parallel()
@@ -385,7 +384,7 @@ func TestRunTapGuardPRWorkflow_PolecatBlockedShapeShowsBanner(t *testing.T) {
 
 // TestPRWorkflowGuard_WrappedShapes: a launcher, assignment, group opener,
 // path-qualified binary or gh flag in front of the command does not hide it
-// from the guard (gt-zf2vy). The commands are only tokenized, never run.
+// from the guard. The commands are only tokenized, never run.
 func TestPRWorkflowGuard_WrappedShapes(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -485,7 +484,7 @@ func TestPRWorkflowGuard_WrappedVariants(t *testing.T) {
 		{"git checkout -b behind setsid", "setsid git checkout -b feature/x", true},
 		{"setsid of an unrelated command", "setsid make build", false},
 		// The parser reads a coproc and a function body as the commands they
-		// run, which the text scan missed (gt-mru91l). A function body is judged
+		// run, which the text scan missed. A function body is judged
 		// where it is defined, so the definition is blocked even before it is
 		// called.
 		{"gh pr create under coproc", "coproc gh pr create", true},
@@ -525,15 +524,14 @@ func TestPRWorkflowGuard_WrappedVariants(t *testing.T) {
 
 		// The words behind a substitution's ")" are the shell's next words:
 		// "x=$(echo hi) gh pr create" assigns x and then runs gh pr create, so
-		// the assignment must not swallow the command (gt-4t56h).
+		// the assignment must not swallow the command.
 		{"command after a substitution on the same line", "x=$(echo hi) gh pr create", true},
 		{"branch creation after a substitution on the same line", "x=$(echo hi) git checkout -b feature/x", true},
 		{"unrelated gh after a substitution", "x=$(echo hi) gh pr view 12", false},
 		{"unrelated command after a substitution", "x=$(date) ls -la", false},
 		// The substitution stands in one word's place wherever it lands, so the
 		// words behind it are judged as a command line in each position the
-		// shell runs them from, and words that are not a command stay unread
-		// (gt-qgya2).
+		// shell runs them from, and words that are not a command stay unread.
 		{"substitution as the command word", "$(echo hi) gh pr create", true},
 		{"branch creation behind a substitution command word", "$(echo hi) git checkout -b feature/x", true},
 		{"unrelated gh behind a substitution command word", "$(echo hi) gh pr view 12", false},
@@ -572,8 +570,8 @@ func TestPRWorkflowGuard_WrappedVariants(t *testing.T) {
 		{"unterminated backtick substitution", "x=`gh pr create --fill", true},
 		// A body that runs to the end of the text hands its ")" over as a word
 		// of its own, so the word the ")" touched is judged whole and the gh
-		// behind it is seen (gt-4t56h). Each ")" of a trailing run hides a word
-		// of its own, so every one of them is handed over that way (gt-qgya2).
+		// behind it is seen. Each ")" of a trailing run hides a word
+		// of its own, so every one of them is handed over that way.
 		{"body running to the end of the text keeps its last word whole", "x=$(echo `gh pr create)", true},
 		{"body running to the end of the text on two closing parens", "x=$(echo `gh pr create))", true},
 		{"body running to the end of the text on three closing parens", "x=$(echo `gh pr create)))", true},
@@ -587,7 +585,7 @@ func TestPRWorkflowGuard_WrappedVariants(t *testing.T) {
 		{"substitution past the nesting cap naming gh", `x=$(bash -c "bash -c \"bash -c \\\"x=\$(gh pr create)\\\"\"")`, true},
 
 		// A substitution past the nesting cap is unread too; the words it holds
-		// are read for gh or git, the same as a payload string (gt-mru91l).
+		// are read for gh or git, the same as a payload string.
 		{"substitution past the cap naming gh", "$(echo $(echo $(echo $(gh pr create))))", true},
 		{"substitution past the cap naming neither", "$(echo $(echo $(echo $(ls -la))))", false},
 
@@ -676,7 +674,7 @@ func TestPRWorkflowGuard_WrappedBlockedInAgentContext(t *testing.T) {
 // An apostrophe in a "#" comment is plain text and a "\'" inside $'...' does not
 // close the string, so neither hides a live "$(gh pr create)" behind it. Quotes
 // elsewhere read as before: a "$(" in a comment is still judged, and a quoted
-// one stays data (gt-4vj8j).
+// one stays data.
 func TestPRWorkflowSubstitutionCommentAndANSIQuote(t *testing.T) {
 	t.Parallel()
 	town := newPolecatTestTown(t)
@@ -710,7 +708,7 @@ func TestPRWorkflowSubstitutionCommentAndANSIQuote(t *testing.T) {
 		// A heredoc body in a double-quoted substitution ends at its terminator,
 		// so the ")" that closes the substitution is read and the line after it
 		// is live. Its apostrophe used to open a quote that swallowed the rest
-		// of the line (gt-lx8i8).
+		// of the line.
 		{"gh pr create after a heredoc body in a double-quoted substitution", "x=\"$(cat <<'EOF'\nit's a note\nEOF\n)\"; gh pr create --fill", true},
 		{"quoted gh pr create after a heredoc body in a double-quoted substitution is text", "x=\"$(cat <<'EOF'\nit's a note\nEOF\n)\"; echo \"run gh pr create later\"", false},
 		{"gh pr create in a heredoc body in a double-quoted substitution is data", "x=\"$(cat <<'EOF'\nit's gh pr create --fill\nEOF\n)\"", false},
@@ -734,13 +732,13 @@ func TestPRWorkflowSubstitutionCommentAndANSIQuote(t *testing.T) {
 }
 
 // TestPRWorkflowGuard_SwitchAbbreviatedCreate pins the abbreviations of
-// switch's --create and --force-create (gt-osc72). git's option parser takes
+// switch's --create and --force-create. git's option parser takes
 // any unambiguous prefix, so "git switch --cre x" creates a branch (verified on
 // git 2.42.0) and the guard blocks it for a non-polecat agent. The guard reads
 // every prefix of the option as the creation, the prefixes one version refuses
 // as ambiguous included — on git 2.42.0 "--c" is ambiguous with --conflict and
 // "--f" and "--fo" with --force, so that version creates no branch from them
-// while a version whose option set leaves them unambiguous does (gt-19s3v).
+// while a version whose option set leaves them unambiguous does.
 // "--force" exact-matches its own option, and --orphan, --detach and
 // --discard-changes are not creations.
 func TestPRWorkflowGuard_SwitchAbbreviatedCreate(t *testing.T) {
@@ -789,7 +787,7 @@ func TestPRWorkflowGuard_SwitchAbbreviatedCreate(t *testing.T) {
 
 // A polecat's exemption reads the same abbreviations the judge does, so it can
 // open its own worktree's session branch with "git switch --cre" and is still
-// blocked at the rig root (gt-osc72).
+// blocked at the rig root.
 func TestPRWorkflowGuard_SwitchAbbreviatedCreatePolecat(t *testing.T) {
 	t.Parallel()
 	town := newPolecatTestTown(t)
@@ -808,7 +806,7 @@ func TestPRWorkflowGuard_SwitchAbbreviatedCreatePolecat(t *testing.T) {
 }
 
 // A command substitution that expands to gh or git, or sits where an argument
-// goes, is judged as the command it may expand to (gt-n2gt8). An empty
+// goes, is judged as the command it may expand to. An empty
 // expansion vanishes ("gh pr $(echo) create" is gh pr create); one that names
 // gh or git leaves the words behind it as that command's arguments; one in a
 // subcommand slot may be the subcommand ("gh pr $(echo create)").

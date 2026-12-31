@@ -88,7 +88,7 @@ func TestPolecatMainPushInsideSubshell(t *testing.T) {
 // child process whose change is not this shell's — the glued spelling once
 // looked invisible only because "(cd" was not the word "cd", and the spaced
 // spelling was misread as a carried change. A brace group keeps carrying, as
-// it does today (gt-ajyw8).
+// it does today.
 func TestSubshellCdDoesNotCarry(t *testing.T) {
 	t.Parallel()
 	outside := t.TempDir()
@@ -120,7 +120,7 @@ func TestSubshellCdDoesNotCarry(t *testing.T) {
 // with no group open — a `case` pattern's — is left glued to its pattern
 // word, which is what trimShellKeywords reads, and a parenthesized group
 // inside a command substitution stays inside the substitution's quoting
-// scope (gt-n8ir) rather than being split out of it.
+// scope rather than being split out of it.
 func TestSubshellParensAreTokensOfTheirOwn(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

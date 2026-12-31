@@ -10,7 +10,7 @@ import (
 // shellparse cannot read. The guard refuses such a command when its text could
 // spell a blocked command (prWorkflowSpelled) and allows it otherwise, so these
 // rows hold that reading's verdicts; a change to either path must leave each
-// row as it is (gt-mru91l).
+// row as it is.
 func TestPRWorkflowUnreadableVerdicts(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -38,9 +38,9 @@ func TestPRWorkflowUnreadableVerdicts(t *testing.T) {
 		// Refused on the text they spell, not on what they run. Each names gh pr
 		// create or a branch creation only inside an echo, a quote or a payload
 		// the shell never runs, and the scanner allowed each one. The overseer
-		// ruling (gt-mru91l, 11-08 23:36) accepts these flips, the same
+		// ruling accepts these flips, the same
 		// fail-closed reading the bd-create-store guard gives an unreadable bd
-		// create (gt-j41yim): a command the parser cannot read is not guessed at.
+		// create: a command the parser cannot read is not guessed at.
 		// The echo of a quoted "gh" is the tenth such row: its letters spell gh
 		// pr create just as g\h pr create would, and the shell runs that as gh.
 		{"unterminated quote naming gh only in a quote", `echo "unterminated gh pr create`, true},
@@ -68,7 +68,7 @@ func TestPRWorkflowUnreadableVerdicts(t *testing.T) {
 
 // TestLeadingBranchCreationUnreadable pins that a command shellparse cannot read
 // never gets the polecat branch-creation exemption, even when its text starts
-// with a branch creation (gt-mru91l).
+// with a branch creation.
 func TestLeadingBranchCreationUnreadable(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

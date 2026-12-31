@@ -44,7 +44,7 @@ func TestUsageActor(t *testing.T) {
 
 // gt daemon run logs as the daemon even though its entry is written before
 // runDaemonRun sets BD_ACTOR, and even when launched from an agent session
-// whose identity runDaemonRun then clears (gt-dswsc).
+// whose identity runDaemonRun then clears.
 func TestCommandActorDaemonRun(t *testing.T) {
 	t.Parallel()
 	for _, env := range []map[string]string{nil, {"GT_ROLE": "gastown/crew/operator"}} {

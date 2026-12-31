@@ -399,7 +399,7 @@ func TestPolecatStopVerificationArgv(t *testing.T) {
 }
 
 // TestPolecatStopParsedReading pins the block-or-allow outcome of the Stop
-// guard's argv read through parsedTokens and shellTokenize (gt-crn9gu). Each row
+// guard's argv read through parsedTokens and shellTokenize. Each row
 // gives the outcome the guard had before the move in old, and the test computes
 // that outcome from shellTokenize rather than trusting the row. A row where old
 // and block differ is a changed outcome: an argv that now blocks a stop it used
@@ -481,7 +481,7 @@ func TestPolecatStopParsedReading(t *testing.T) {
 }
 
 // TestUnreadableCommandFailsClosedInPolecatStop pins the fail-closed reading of
-// an argv the parser cannot read (gt-bowsdz): the Stop guard blocks the stop and
+// an argv the parser cannot read: the Stop guard blocks the stop and
 // says the command could not be read. Each row is one the text split alone
 // would allow, since its text holds no gate, so a fallback back to shellTokenize
 // turns the rows red. The verdict flips these rows make are listed, with their
@@ -525,7 +525,7 @@ func TestUnreadableCommandFailsClosedInPolecatStop(t *testing.T) {
 }
 
 // TestPolecatStopReadableVerdictsUnchanged pins the verdicts of commands the
-// parser reads (gt-bowsdz): the fail-closed reading for an unreadable argv must
+// parser reads: the fail-closed reading for an unreadable argv must
 // not loosen or tighten a readable one. The expected outcome is the one the
 // shellTokenize reading gives, computed here rather than trusted from the row,
 // which is the outcome the guard gave before gt-crn9gu (see

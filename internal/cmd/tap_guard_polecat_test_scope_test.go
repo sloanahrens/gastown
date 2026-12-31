@@ -32,7 +32,7 @@ func TestEvaluatePolecatTestScope(t *testing.T) {
 		{"module-prefixed whole repo wildcard", "go test github.com/steveyegge/gastown/...", true},
 		{"module-prefixed heavy package", "go test github.com/steveyegge/gastown/internal/cmd/", true},
 		// make test is `go test ./...` by another name; the wrapper and an env
-		// prefix change nothing about the host CPU it burns (gt-v6se).
+		// prefix change nothing about the host CPU it burns.
 		{"make test", "make test", true},
 		{"make test with env prefix", "GOFLAGS=-p=8 make test", true},
 		{"make test wrapped in slot run", "gt slot run --role gastown/zircon -- GOFLAGS=-p=8 make test", true},
@@ -44,7 +44,7 @@ func TestEvaluatePolecatTestScope(t *testing.T) {
 		{"make test with spaced jobs value", "make -j 4 test", true},
 		{"make test with keep-going and load flags", "make -k -l test", true},
 		{"make test with long directory option and spaced value", "make --directory . test", true},
-		// The other goals that run the whole suite on the host (gt-gl3jb).
+		// The other goals that run the whole suite on the host.
 		{"make gate", "make gate", true},
 		{"make gate with jobs flag", "make -j4 gate", true},
 		{"make gate wrapped in slot run", "gt slot run --role gastown/zircon -- make gate", true},
@@ -99,7 +99,7 @@ func TestEvaluatePolecatTestScope(t *testing.T) {
 
 // A bare or "." target is judged in the directory the invocation's own -C dir
 // flag names, not in the one the hook runs in: Go chdirs on -C before it runs
-// the command (gt-tzdpe), the reading the container rule gives the same
+// the command, the reading the container rule gives the same
 // spellings (TestContainerSuiteGoTestTargetFollowsTheCDirFlag). An explicit
 // package argument carries its own path and keeps its reading, and a -C
 // directory the guard cannot place is refused rather than read as a light one.
@@ -128,7 +128,7 @@ func TestEvaluatePolecatTestScope_TargetFollowsTheCDirFlag(t *testing.T) {
 
 		// The next three rows pin a verdict the guard already gave: they were
 		// added with no guard change, so they pass on the code before them and
-		// guard against a later edit moving the -C dir back under the cd (gt-mbbhf).
+		// guard against a later edit moving the -C dir back under the cd.
 		{"-C into a heavy package after a cd to an unrelated dir", light, "cd /tmp && go -C " + heavy + " test .", true},
 		{"-C= into a heavy package after a cd to an unrelated dir", light, "cd /tmp && go -C=" + heavy + " test .", true},
 		{"-C= into a heavy package after a cd away", heavy, "cd " + light + " && go -C=" + heavy + " test .", true},
@@ -154,7 +154,7 @@ func TestEvaluatePolecatTestScope_TargetFollowsTheCDirFlag(t *testing.T) {
 		// one under a heavy -C dir also names internal/cmd/internal/style, a
 		// path inside the heavy package. Go finds no such package, but the
 		// guard cannot tell which reading the spelling was written for and
-		// refuses on either, as the container rule does (gt-q82x1).
+		// refuses on either, as the container rule does.
 		{"light ./ argument under a heavy -C dir is refused", light, "go -C " + heavy + " test ./internal/style/", true},
 
 		// A -C dir the guard places only lexically (go itself fails on a
@@ -176,7 +176,7 @@ func TestEvaluatePolecatTestScope_TargetFollowsTheCDirFlag(t *testing.T) {
 }
 
 // A relative -C under a hook cwd the guard cannot read names nothing it can
-// place, so a cwd-relative target is refused there (gt-tzdpe).
+// place, so a cwd-relative target is refused there.
 func TestEvaluatePolecatTestScope_RelativeCDirUnderUnplacedCwd(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -199,7 +199,7 @@ func TestEvaluatePolecatTestScope_RelativeCDirUnderUnplacedCwd(t *testing.T) {
 // A -C directory the shell expands is unplaced, not a literal path under the
 // cwd: 'go -C "$PWD/internal/cmd" test .' runs the heavy package whatever the
 // text joins to, so it is refused like any other directory the guard cannot
-// place, while a literal -C keeps its verdicts (gt-8a1pa).
+// place, while a literal -C keeps its verdicts.
 func TestPolecatTestScopeShellExpandedCDir(t *testing.T) {
 	t.Parallel()
 	root := fakeModule(t, "gastown/refinery/rig")
@@ -258,7 +258,7 @@ func TestPolecatTestScopeShellExpandedCDir(t *testing.T) {
 // as a path under the run directory ("./cmd" under internal/) also names the
 // package go resolves it to, and an absolute directory names the
 // module-relative package it lies in. Read only as written, each blocked row
-// below names internal/cmd and would pass (gt-q82x1).
+// below names internal/cmd and would pass.
 func TestPolecatTestScopeRunDirRelativePackageArgs(t *testing.T) {
 	t.Parallel()
 	root := fakeModule(t, "gastown/refinery/rig")
@@ -313,7 +313,7 @@ func TestPolecatTestScopeRunDirRelativePackageArgs(t *testing.T) {
 // A package argument with a wildcard in a path element, or one the shell
 // rewrites, names a set of packages the hook cannot see into: it used to read
 // as literal text that matches no heavy package, so an unfiltered run of
-// internal/cmd went through. A -run filter bounds it (gt-ff2l8).
+// internal/cmd went through. A -run filter bounds it.
 func TestPolecatTestScopeWildcardPackageArgs(t *testing.T) {
 	t.Parallel()
 	root := fakeModule(t, "gastown/refinery/rig")
@@ -351,7 +351,7 @@ func TestPolecatTestScopeWildcardPackageArgs(t *testing.T) {
 // ("cd \"$(git rev-parse --show-toplevel)/internal\" && go test ./cmd") read as
 // the module-root package "cmd", which is not heavy, though go runs
 // internal/cmd. Without a -run filter it is refused; a cd the walk can place
-// keeps its own verdicts (gt-ff2l8).
+// keeps its own verdicts.
 func TestPolecatTestScopeRelativeArgUnderUnplacedCwd(t *testing.T) {
 	t.Parallel()
 	root := fakeModule(t, "gastown/refinery/rig")
@@ -384,7 +384,7 @@ func TestPolecatTestScopeRelativeArgUnderUnplacedCwd(t *testing.T) {
 
 // A -run whose pattern selects every test bounds nothing: the run costs what
 // the unfiltered one does. A pattern that leaves tests out still bounds it, and
-// the last -run on the line is the one go uses (gt-ff2l8).
+// the last -run on the line is the one go uses.
 func TestPolecatTestScopeMatchAllRunFilter(t *testing.T) {
 	t.Parallel()
 	root := fakeModule(t, "gastown/refinery/rig")
@@ -446,7 +446,7 @@ func TestPolecatTestScopeMatchAllRunFilter(t *testing.T) {
 }
 
 // The goals gt-gl3jb listed were not the whole set: the integration wall tier
-// and the tier check each start `go test` over ./... in a Go tree (gt-9udxk).
+// and the tier check each start `go test` over ./... in a Go tree.
 func TestPolecatTestScopeBlocksRemainingWholeSuiteGoals(t *testing.T) {
 	t.Parallel()
 	root := fakeModule(t, "gastown/refinery/rig")
@@ -551,7 +551,7 @@ func runContainerSuiteGuard(input string, proc guardProcess) (string, error) {
 // A polecat that runs the suite gets the scope rule's answer (iterate with
 // -run), never the container-suite rule's "run it wrapped" line: that advice
 // is what sent zircon, coral and lapis into full 77-package runs beside the
-// refinery's gate, doubling its wall time (gt-v6se). The wrapped form is then
+// refinery's gate, doubling its wall time. The wrapped form is then
 // blocked too.
 func TestRunTapGuardContainerSuite_PolecatMakeTest(t *testing.T) {
 	t.Parallel()
@@ -574,8 +574,8 @@ func TestRunTapGuardContainerSuite_PolecatMakeTest(t *testing.T) {
 	}
 }
 
-// A polecat in a non-Go rig runs its own rig's `make test` through the hook
-// (gt-dieu9): the tree is outside every Go module, so neither the scope rule
+// A polecat in a non-Go rig runs its own rig's `make test` through the hook:
+// the tree is outside every Go module, so neither the scope rule
 // nor the container-suite rule has anything to refuse — the fractals rig's
 // test target is `npm test` into vitest.
 func TestRunTapGuardContainerSuite_NonGoRigMakeTest(t *testing.T) {
@@ -612,7 +612,7 @@ func TestRunTapGuardContainerSuite_NonGoRigMakeTestDashC(t *testing.T) {
 // judges a command by where its work happens, and "cd <go tree> && make test"
 // is the other way to put the work there. The rig's own tree is where the
 // segment starts, so without the cd carry it reads as the rig's harmless make
-// target (gt-5mc21).
+// target.
 func TestRunTapGuardContainerSuite_NonGoRigMakeTestAfterCd(t *testing.T) {
 	t.Parallel()
 	tree := nonGoTree(t)
@@ -639,7 +639,7 @@ func TestRunTapGuardContainerSuite_NonGoRigMakeTestAfterCd(t *testing.T) {
 
 // The goals gt-gl3jb added read the same premise as make test: a rig outside
 // every Go module has nothing to refuse, a Go tree keeps the refusal, and a
-// directory the guard cannot place keeps it too (gt-dieu9, gt-ofj05).
+// directory the guard cannot place keeps it too.
 func TestPolecatTestScopeWholeSuiteGoalsFollowTheTree(t *testing.T) {
 	t.Parallel()
 	nonGo := nonGoTree(t)
@@ -687,9 +687,9 @@ func TestRunTapGuardContainerSuite_PolecatTestScope(t *testing.T) {
 		t.Errorf("block message must name the rule and the -run alternative, got: %s", stderr)
 	}
 
-	// The refinery must be allowed regardless of where the suite is run from
-	// (gt-tmde); its cwd here is neutral so the guard's cwd-based polecat
-	// fallback (isPolecatContext) does not decide it (gt-3008).
+	// The refinery must be allowed regardless of where the suite is run from;
+	// its cwd here is neutral so the guard's cwd-based polecat
+	// fallback (isPolecatContext) does not decide it.
 	refinery := fakeGuardProcess(map[string]string{"GT_REFINERY": "1", "GT_ROLE": "gastown/refinery"}, "/tmp/neutral")
 	if _, err := runContainerSuiteGuard(cmd, refinery); err != nil {
 		t.Errorf("refinery whole-package run must be allowed, got %v", err)
@@ -702,7 +702,7 @@ func TestRunTapGuardContainerSuite_PolecatTestScope(t *testing.T) {
 }
 
 // A command the parser cannot read is left unjudged by the scope hint: the
-// operator ruled it open (11-05, gt-flnd7m), because the container-suite rule
+// operator ruled it open, because the container-suite rule
 // that runs after it in the hook fails closed on the same line. The hint
 // answers no reason, and the hook's scope branch therefore prints nothing.
 func TestPolecatTestScopeOpenOnUnparseable(t *testing.T) {
@@ -774,7 +774,7 @@ func TestIsPolecatContext(t *testing.T) {
 
 // A bash -c or sh -c payload is a command line of its own. The segment judge
 // saw it as one quoted word, so a polecat ran the whole suite through a
-// shell it started (gt-y1zks). The payload is judged in the segment's
+// shell it started. The payload is judged in the segment's
 // directory, and one that runs no go or make test stays allowed.
 func TestPolecatTestScopeBlocksShellCPayload(t *testing.T) {
 	t.Parallel()
@@ -817,7 +817,7 @@ func TestPolecatTestScopeBlocksShellCPayload(t *testing.T) {
 
 // An eval string and a script piped into a shell are command lines the segment
 // judges read as quoted words and an echo, so both evaluators judge them as the
-// scripts they are (gt-1daus).
+// scripts they are.
 func TestPolecatTestScopeEvalPayload(t *testing.T) {
 	t.Parallel()
 	root := fakeModule(t, "gastown/polecats/dag")
@@ -872,8 +872,8 @@ func TestPolecatTestScopeEvalPayload(t *testing.T) {
 
 // A -run value the shell rewrites before go sees it bounds nothing: brace
 // expansion turns -run={x,.} into -run=x -run=. (the last one wins), and a $@
-// or $! that expands to nothing leaves -run= , which matches every test
-// (gt-1daus). The "$" that closes a pattern is the regexp anchor.
+// or $! that expands to nothing leaves -run= , which matches every test.
+// The "$" that closes a pattern is the regexp anchor.
 func TestPolecatTestScopeRefusesExpandedRunValue(t *testing.T) {
 	t.Parallel()
 	root := fakeModule(t, "gastown/polecats/dag")
@@ -915,7 +915,7 @@ func TestPolecatTestScopeRefusesExpandedRunValue(t *testing.T) {
 
 // A cd inside "(" … ")" moves the command that follows it in the same group,
 // as it does without the parentheses; a group already closed leaves the
-// directory alone (gt-y1zks).
+// directory alone.
 func TestPolecatTestScopePlacesCdInsideParens(t *testing.T) {
 	t.Parallel()
 	root := fakeModule(t, "gastown/polecats/dag")
@@ -979,8 +979,8 @@ func TestGoTestPackageArgsSkipsFlagValues(t *testing.T) {
 // A -c payload whose segment directory the walk cannot place is judged as
 // unplaced, not read against the hook's directory: from a rig outside every Go
 // module the base says nothing about where the shell went, and a payload that
-// runs the suite there is refused like the unplaceable make -C it is
-// (gt-rws47). One that runs no suite stays allowed, and a placed directory is
+// runs the suite there is refused like the unplaceable make -C it is.
+// One that runs no suite stays allowed, and a placed directory is
 // still what decides.
 func TestPolecatTestScopeJudgesUnplacedShellCPayload(t *testing.T) {
 	t.Parallel()
@@ -1017,7 +1017,7 @@ func TestPolecatTestScopeJudgesUnplacedShellCPayload(t *testing.T) {
 // A go test or make goal inside a command substitution, backticks or eval is a
 // command line of its own: the segment judge read "out=$(go" as a word that is
 // no go binary, "$(make" as no make, and eval's quoted string as one opaque
-// token, so a whole-suite run started on the host unblocked (gt-t1pct). The
+// token, so a whole-suite run started on the host unblocked. The
 // bodies are judged in the directory the cds ahead of them leave the shell in,
 // and a body that runs no suite, or a "$(" the shell leaves literal, stays
 // allowed.
@@ -1154,7 +1154,7 @@ func TestPolecatTestScopeJudgesShellFedHeredocBody(t *testing.T) {
 
 // Every leading-letter probe has one character after "Test", so a pattern
 // that needs two matched none of them and was judged bounded while it selects
-// every real test (gt-uh7hy).
+// every real test.
 func TestRunPatternBoundsRun_TwoCharTestPattern(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -1166,7 +1166,7 @@ func TestRunPatternBoundsRun_TwoCharTestPattern(t *testing.T) {
 		{"Test.{2,}", false},
 		{"Test[A-Za-z]{2}", false},
 		// A pattern that needs a longer or differently shaped name than the
-		// first probe tail still matches a probe that fits it (gt-ylkm2).
+		// first probe tail still matches a probe that fits it.
 		{"Test.{30,}", false},
 		{"Test[A-Za-z]+_", false},
 		{"Test[A-Za-z_]+[0-9]", false},
