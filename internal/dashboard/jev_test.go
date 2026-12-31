@@ -2,6 +2,7 @@ package dashboard
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -113,11 +114,11 @@ func TestFailedJevSpendReadKeepsTheRowAndLeavesDeepSeekAlone(t *testing.T) {
 	h := NewHub(Config{
 		Now:   func() time.Time { return now },
 		Spend: func() json.RawMessage { return json.RawMessage(`{"balance":12}`) },
-		JevSpend: func() *JevSpend {
+		JevSpend: func() (*JevSpend, error) {
 			if !jevOK {
-				return nil
+				return nil, errors.New("exit status 3")
 			}
-			return &JevSpend{Calls: 3, USD: 0.5}
+			return &JevSpend{Calls: 3, USD: 0.5}, nil
 		},
 	})
 
@@ -159,13 +160,13 @@ func TestFailedJevSpendReadKeepsTheRowAndLeavesDeepSeekAlone(t *testing.T) {
 func TestJevSpendNeverReadCarriesOnlyTheFailure(t *testing.T) {
 	t.Parallel()
 
-	h := NewHub(Config{JevSpend: func() *JevSpend { return nil }})
+	h := NewHub(Config{JevSpend: func() (*JevSpend, error) { return nil, errors.New("exit status 3") }})
 	h.pollJevSpend()
 	st := h.State()
 	if st.JevSpend != nil {
 		t.Errorf("a read that failed from the start has a row: %+v", st.JevSpend)
 	}
-	if r := st.Reads[SourceJevSpend]; !r.Error {
-		t.Errorf("the failed read is not flagged: %+v", r)
+	if r := st.Reads[SourceJevSpend]; !r.Error || r.Why != "exit status 3" {
+		t.Errorf("the failed read is not flagged with its reason: %+v", r)
 	}
 }

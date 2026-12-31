@@ -2,6 +2,7 @@ package dashboard
 
 import (
 	"encoding/json"
+	"errors"
 	"math"
 	"slices"
 	"strconv"
@@ -751,7 +752,7 @@ func TestCostProviderRowsAreKeptUntilACostInputChanges(t *testing.T) {
 	h := NewHub(Config{
 		Now:      func() time.Time { return now },
 		Spend:    func() json.RawMessage { return raw },
-		JevSpend: func() *JevSpend { return &JevSpend{Calls: 1, USD: 1} },
+		JevSpend: func() (*JevSpend, error) { return &JevSpend{Calls: 1, USD: 1}, nil },
 	})
 	built := 0
 	h.costProviders = []costProviderBuilder{
@@ -924,7 +925,7 @@ func TestCostRowsSayNotReadUntilTheFirstRead(t *testing.T) {
 
 	h := NewHub(Config{
 		Spend:    func() json.RawMessage { return nil },
-		JevSpend: func() *JevSpend { return nil },
+		JevSpend: func() (*JevSpend, error) { return nil, errors.New("exit status 3") },
 	})
 	st := h.State()
 	if p := costProviderRow(t, st.CostProviders, costProviderJev); p.Why != "the Jev spend has not been read yet" {
@@ -937,11 +938,38 @@ func TestCostRowsSayNotReadUntilTheFirstRead(t *testing.T) {
 	h.pollSpend()
 	h.pollJevSpend()
 	st = h.State()
-	if p := costProviderRow(t, st.CostProviders, costProviderJev); p.Why != "the Jev spend could not be read" {
+	if p := costProviderRow(t, st.CostProviders, costProviderJev); p.Why != "the Jev spend could not be read: exit status 3" {
 		t.Errorf("after a failed first read the Jev row says %q", p.Why)
 	}
 	if p := costProviderRow(t, st.CostProviders, costProviderDeepSeek); p.Why != "the spend report could not be read" {
 		t.Errorf("after a failed first read the DeepSeek row says %q", p.Why)
+	}
+}
+
+// A failed Jev read names its reason on the Cost row, and the next good read
+// clears it.
+func TestCostJevRowNamesWhyTheReadFailed(t *testing.T) {
+	t.Parallel()
+
+	fail := true
+	h := NewHub(Config{
+		Now: func() time.Time { return costProvidersNow },
+		JevSpend: func() (*JevSpend, error) {
+			if fail {
+				return nil, errors.New("exit status 3")
+			}
+			return &JevSpend{Calls: 1, USD: 1, Window: "24h"}, nil
+		},
+	})
+	h.pollJevSpend()
+	if p := costProviderRow(t, h.State().CostProviders, costProviderJev); p.Why != "the Jev spend could not be read: exit status 3" {
+		t.Errorf("a failed Jev read's row says %q", p.Why)
+	}
+
+	fail = false
+	h.pollJevSpend()
+	if p := costProviderRow(t, h.State().CostProviders, costProviderJev); p.Why != "" {
+		t.Errorf("a good Jev read's row still says %q", p.Why)
 	}
 }
 
@@ -961,7 +989,7 @@ func TestCostProvidersJevRowSaysWhyWhenItsReadIsNotCurrent(t *testing.T) {
 		age  time.Duration
 		want string
 	}{
-		{name: "failed", fail: true, want: "the read failed"},
+		{name: "failed", fail: true, want: "the read failed: exit status 3"},
 		{name: "stale", age: staleAge, want: "the read went stale"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -973,11 +1001,11 @@ func TestCostProvidersJevRowSaysWhyWhenItsReadIsNotCurrent(t *testing.T) {
 			h := NewHub(Config{
 				Now:   func() time.Time { return now },
 				Spend: func() json.RawMessage { return raw },
-				JevSpend: func() *JevSpend {
+				JevSpend: func() (*JevSpend, error) {
 					if fail {
-						return nil
+						return nil, errors.New("exit status 3")
 					}
-					return &JevSpend{Calls: 12, USD: 3.6, Window: "24h", TopCaller: "placeholder-caller", TopCallerCalls: 5, TopCallerUSD: 1.5}
+					return &JevSpend{Calls: 12, USD: 3.6, Window: "24h", TopCaller: "placeholder-caller", TopCallerCalls: 5, TopCallerUSD: 1.5}, nil
 				},
 			})
 			h.pollSpend()
@@ -1054,7 +1082,7 @@ func TestCostProvidersStateCarriesTheRowsInOrder(t *testing.T) {
 		Now:        func() time.Time { return costProvidersNow },
 		Spend:      func() json.RawMessage { return raw },
 		ClaudePlan: func() *ClaudePlan { return plan },
-		JevSpend:   func() *JevSpend { return jev },
+		JevSpend:   func() (*JevSpend, error) { return jev, nil },
 	})
 	h.costProviders = append(slices.Clip(costProviderBuilders), fake)
 	h.pollSpend()

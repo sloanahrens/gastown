@@ -109,6 +109,20 @@ func costFirstReadRow(p CostProvider, reads map[string]ReadStatus) CostProvider 
 	return p
 }
 
+// costFailedReadRow is p with the reason its failed read gave added to its own:
+// the Jev row says why the read failed, not only that it did. A row that is not
+// the Jev row, a row with no reason, and a Jev read that did not fail or gave no
+// reason are returned unchanged.
+func costFailedReadRow(p CostProvider, reads map[string]ReadStatus) CostProvider {
+	if p.ID != costProviderJev || p.Why == "" {
+		return p
+	}
+	if r := reads[SourceJevSpend]; r.Error && r.Why != "" {
+		p.Why += ": " + r.Why
+	}
+	return p
+}
+
 // deepSeekSpend is the fields of the spend report the DeepSeek row reads.
 type deepSeekSpend struct {
 	Balance      *float64         `json:"balance"`
