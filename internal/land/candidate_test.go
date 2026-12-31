@@ -76,7 +76,7 @@ type fakeForgejo struct {
 	logErr    error
 	// statusErrs is the error of the first len(statusErrs) status reads, in
 	// order; reads past it fall back to err. It stands in for a Forgejo that
-	// blips a few times before it answers (gt-394h5).
+	// blips a few times before it answers.
 	statusErrs []error
 }
 
@@ -260,8 +260,7 @@ func TestParseGateWorkflowUsesJobNameContext(t *testing.T) {
 // is the single source of the required context "ci / gate (push)". The job
 // reports under its `name:` when it sets one, else its key, so this fails if the
 // workflow name, the job key or a job `name:` moves without the branch-protection rule moving too, the landing
-// waits on a context nobody posts and every candidate goes silently red
-// (gt-fn9e6.10).
+// waits on a context nobody posts and every candidate goes silently red.
 func TestGateWorkflowContext(t *testing.T) {
 	t.Parallel()
 	root, err := filepath.Abs(filepath.Join("..", ".."))
@@ -284,7 +283,7 @@ func TestGateWorkflowContext(t *testing.T) {
 // targets the rig's merge_queue.gate names, so the local gate and the CI job
 // cannot drift into testing different things (design: "the same targets").
 // lint-tools runs first because the runner image carries no lint tools: without
-// it the gate's lint stage is red with "golangci-lint missing" (gt-fn9e6.17).
+// it the gate's lint stage is red with "golangci-lint missing".
 func TestGastownGateWorkflowRunsTheMergeQueueGate(t *testing.T) {
 	t.Parallel()
 	root, err := filepath.Abs(filepath.Join("..", ".."))
@@ -306,7 +305,7 @@ func TestGastownGateWorkflowRunsTheMergeQueueGate(t *testing.T) {
 		t.Fatalf("parsing this repo's gate workflow: %v", err)
 	}
 	// The make invocations are the targets this test is about; the job's
-	// fetch step runs git, not the gate (gt-ebco0).
+	// fetch step runs git, not the gate.
 	var runs []string
 	for _, step := range doc.Jobs["gate"].Steps {
 		if strings.HasPrefix(step.Run, "make ") {
@@ -516,7 +515,7 @@ func TestCandidateGateRedCarriesTheJobLogTail(t *testing.T) {
 
 // TestCandidateGateDiscardDeletesTheBranchTheRunPushed: a landing that ends red
 // or infra leaves no land/<bead> behind — the gate deletes the branch its own
-// run pushed (gt-k796q).
+// run pushed.
 func TestCandidateGateDiscardDeletesTheBranchTheRunPushed(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -541,7 +540,7 @@ func TestCandidateGateDiscardDeletesTheBranchTheRunPushed(t *testing.T) {
 // TestCandidateGateDiscardLeavesABranchTheRunDidNotPush: a run that never got
 // the candidate onto the remote — here the gate workflow is not in the tree it
 // reads — deletes nothing, because a branch already there is some other
-// landing's (gt-k796q).
+// landing's.
 func TestCandidateGateDiscardLeavesABranchTheRunDidNotPush(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -560,7 +559,7 @@ func TestCandidateGateDiscardLeavesABranchTheRunDidNotPush(t *testing.T) {
 
 // TestCandidateGateDiscardLogsAFailedDelete: the delete is best-effort. A
 // failure is logged and nothing else changes — the landing's outcome is
-// already decided when it runs (gt-k796q).
+// already decided when it runs.
 func TestCandidateGateDiscardLogsAFailedDelete(t *testing.T) {
 	t.Parallel()
 	client := &fakeForgejo{deleteErr: errors.New("forgejo: DELETE returned 500")}
@@ -610,7 +609,7 @@ func TestCandidateGateCancelRunNamesTheRunWhenTheClientCannotCancel(t *testing.T
 // TestCandidateGateNoteNamesAFailurePastTheTailCap: the failure goes in the
 // note even when it sits far enough from the end that the excerpt's tail cap
 // cuts it out. go test prints its packages in order, so a 16 KiB tail is
-// passing packages and the note would name no failure at all (gt-fn9e6.25).
+// passing packages and the note would name no failure at all.
 func TestCandidateGateNoteNamesAFailurePastTheTailCap(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -677,7 +676,7 @@ func TestCandidateGateNoteNamesAFailurePastTheTailCap(t *testing.T) {
 // TestCandidateGateCappedLogCannotSayTheRunnerNeverStarted: the step marker is
 // at the log's head, so only a read that reached the log's start may report the
 // runner-never-started signature. A read cut at candidateFullLogBytes is a
-// verdict on the work (gt-fn9e6.30, gt-zua7o).
+// verdict on the work.
 func TestCandidateGateCappedLogCannotSayTheRunnerNeverStarted(t *testing.T) {
 	t.Parallel()
 	// A job log past the full cap with no step marker: the gate cannot see its
@@ -728,7 +727,7 @@ func gateJobLog(lines ...string) string {
 // TestFailureExcerptShowsTheFailureNotTheEndOfTheLog is the be-bl8 trial
 // landing: the red was TestRunSync_KillsDescendants in internal/hooks, but the
 // note carried only the passing packages go test printed after it, so the
-// polecat reading it could not see what failed (gt-fn9e6.25).
+// polecat reading it could not see what failed.
 func TestFailureExcerptShowsTheFailureNotTheEndOfTheLog(t *testing.T) {
 	t.Parallel()
 	log := gateJobLog(
@@ -773,8 +772,7 @@ func TestFailureExcerptShowsTheFailureNotTheEndOfTheLog(t *testing.T) {
 // the same summary -- the gate's own FAILED line, make's Error 1, the runner's
 // exit code -- so a tail holding only those names no failing test, and the
 // test that did fail can sit far above the tail. The excerpt must read the
-// whole log then, or the note carries the summary and hides the cause
-// (gt-8bpwpx).
+// whole log then, or the note carries the summary and hides the cause.
 func TestFailureExcerptReadsTheWholeLogForASummaryOnlyTail(t *testing.T) {
 	t.Parallel()
 	log := gateJobLog(
@@ -824,7 +822,7 @@ func TestFailureExcerptReadsTheWholeLogForASummaryOnlyTail(t *testing.T) {
 // put the summary's make Error out of failureContextLines reach of the row, so
 // the excerpt names it only if the row is a failure marker itself. An older
 // "--- FAIL" block above the tail must stay out of the note: the excerpt is
-// read from the shell row's tail, not the whole log (gt-t2amjn).
+// read from the shell row's tail, not the whole log.
 func TestFailureExcerptNamesAShellTestRow(t *testing.T) {
 	t.Parallel()
 	log := gateJobLog(
@@ -873,7 +871,7 @@ func TestFailureExcerptNamesAShellTestRow(t *testing.T) {
 // starts with FAIL after its indent, or a STALE: pin line, is a failing row. A
 // PASS row, a summary line whose word is FAILED, and prose that merely contains
 // FAIL name no failure, so a red whose tail holds only them does not stand as
-// the source (gt-t2amjn).
+// the source.
 func TestFailureExcerptReadsShellPassAndProseAsNoFailure(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -902,7 +900,7 @@ func TestFailureExcerptReadsShellPassAndProseAsNoFailure(t *testing.T) {
 }
 
 // TestFailureExcerptKeepsTheStalePinLines: the STALE lines are the digests a
-// rework copies, kept whole whether the tail is capped or not (gt-93f5n1).
+// rework copies, kept whole whether the tail is capped or not.
 func TestFailureExcerptKeepsTheStalePinLines(t *testing.T) {
 	t.Parallel()
 	stale := []string{
@@ -941,7 +939,7 @@ func TestFailureExcerptKeepsTheStalePinLines(t *testing.T) {
 // from the capped tail while that tail names a failing test -- a "--- FAIL"
 // block, a bare panic, a FAIL package line, or a unit-tier rule report -- so an
 // earlier failure this red already answered stays out of the excerpt, though
-// the raw log's first failure opens the tail ahead of it (gt-8bpwpx).
+// the raw log's first failure opens the tail ahead of it.
 func TestFailureExcerptKeepsATailThatHoldsATestFailure(t *testing.T) {
 	t.Parallel()
 	rule := strings.Repeat("=", 72)
@@ -1008,7 +1006,7 @@ func TestFailureExcerptKeepsATailThatHoldsATestFailure(t *testing.T) {
 }
 
 // TestFailureExcerptCarriesEveryShapeOfRed: each marker a gate log can go red
-// on keeps the output that explains it (gt-fn9e6.25).
+// on keeps the output that explains it.
 func TestFailureExcerptCarriesEveryShapeOfRed(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -1043,7 +1041,7 @@ func TestFailureExcerptCarriesEveryShapeOfRed(t *testing.T) {
 		},
 		{
 			// The finding sits more than failureContextLines above make's
-			// Error, so the summary's own context cannot carry it (gt-b8mpxb).
+			// Error, so the summary's own context cannot carry it.
 			name: "a golangci finding followed by the lint step's make error",
 			log: gateJobLog(
 				"lint: golangci-lint run --timeout=5m",
@@ -1111,7 +1109,7 @@ func TestFailureExcerptCarriesEveryShapeOfRed(t *testing.T) {
 // TestFailureExcerptKeepsTheLinesAboveAGateVerdict: the gate's verdict closes
 // the log, and the failing stage's report ends just above it in lines like
 // tierwall's that name no file and line. The verdict keeps the 15 lines before
-// it, each once, with the earlier failure's block still in the note (gt-b8mpxb).
+// it, each once, with the earlier failure's block still in the note.
 func TestFailureExcerptKeepsTheLinesAboveAGateVerdict(t *testing.T) {
 	t.Parallel()
 	got := failureExcerpt(gateJobLog(
@@ -1145,7 +1143,7 @@ func TestFailureExcerptKeepsTheLinesAboveAGateVerdict(t *testing.T) {
 // start no earlier than the line after an earlier "--- FAIL" block, so the note
 // carries that block once, with its own output, and does not reach back to
 // lines the block left out. The report lines between the block and the verdict
-// stay in the note (gt-b8mpxb).
+// stay in the note.
 func TestFailureExcerptVerdictWindowStopsAtAFailureBlock(t *testing.T) {
 	t.Parallel()
 	got := failureExcerpt(gateJobLog(
@@ -1180,8 +1178,7 @@ func TestFailureExcerptVerdictWindowStopsAtAFailureBlock(t *testing.T) {
 // the summary lines -- the gate's verdict, make's Error, the runner's exit code
 // -- and none of them names a failure, so a tail holding just those is no
 // source. The lint finding above it has to reach the note from the whole log;
-// counting the verdict as a test failure would read the tail alone and hide it
-// (gt-b8mpxb, gt-8bpwpx).
+// counting the verdict as a test failure would read the tail alone and hide it.
 func TestFailureExcerptReadsTheWholeLogForAVerdictOnlyTail(t *testing.T) {
 	t.Parallel()
 	finding := "internal/land/candidate.go:739:12: unused variable kept (unused)"
@@ -1205,8 +1202,7 @@ func TestFailureExcerptReadsTheWholeLogForAVerdictOnlyTail(t *testing.T) {
 
 // TestFailureExcerptNamesAUnitTierRuleReport: a package that fails only on a
 // unit-tier rule prints no failing test, only the report between its rule
-// lines, so the report has to reach the note from wherever it sits in the log
-// (gt-sz2rp).
+// lines, so the report has to reach the note from wherever it sits in the log.
 func TestFailureExcerptNamesAUnitTierRuleReport(t *testing.T) {
 	t.Parallel()
 	rule := strings.Repeat("=", 72)
@@ -1294,7 +1290,7 @@ func passingGatePackages() []string {
 // cut a unit-tier report below its header, so the tail holds the report's
 // guidance text and its closing rule line and no word of what failed. A rule
 // line names no failure by itself, so the note is read from the whole log and
-// carries the report's own line (gt-hqw8m).
+// carries the report's own line.
 func TestCandidateGateNoteNamesAReportCutBelowItsHeader(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -1343,7 +1339,7 @@ func TestCandidateGateNoteNamesAReportCutBelowItsHeader(t *testing.T) {
 
 // TestCandidateGateNoteNamesAHermeticReport: a run that fails only on a report
 // the unit tier's test main prints names no failing test, so the report's own
-// header is what has to reach the note (gt-mypuq).
+// header is what has to reach the note.
 func TestCandidateGateNoteNamesAHermeticReport(t *testing.T) {
 	t.Parallel()
 	rule := strings.Repeat("=", 72)
@@ -1395,7 +1391,7 @@ func TestCandidateGateNoteNamesAHermeticReport(t *testing.T) {
 
 // TestCandidateGateNoteKeepsACutReportToTheLogEnd: the runner can die with a
 // report still printing, leaving no rule line to close it. The note keeps the
-// report to the log's last line, where the entries it names are (gt-hqw8m).
+// report to the log's last line, where the entries it names are.
 func TestCandidateGateNoteKeepsACutReportToTheLogEnd(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -1473,7 +1469,7 @@ func TestFailureExcerptStaysInBudget(t *testing.T) {
 // whether the red reaches the polecat. Only a run that ran and failed is the
 // work's; a run an operator cancelled — or a runner restart, or a dind recreate,
 // which Forgejo reports the same way — never judged the work, so it takes the
-// infra backoff instead of a rework (gt-fn9e6.16).
+// infra backoff instead of a rework.
 func TestCandidateGateRunStatusDecidesTheRed(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -1531,7 +1527,7 @@ func TestCandidateGateRunStatusDecidesTheRed(t *testing.T) {
 
 // TestCandidateGateInfraRedEndsTheWaitAtTheFirstRead: a red whose canceled run
 // an infrastructure signature claims is ErrCISilence on the first read, never a
-// status-read blip retried up to the tolerance (gt-3dy73o).
+// status-read blip retried up to the tolerance.
 func TestCandidateGateInfraRedEndsTheWaitAtTheFirstRead(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -1573,8 +1569,8 @@ func TestCandidateGateSilenceIsNoVerdict(t *testing.T) {
 
 // TestCandidateGateWaitIs20Minutes: the CI wait is 20 minutes, a gate with no
 // wait of its own takes it, and a context that never reports inside the window
-// is ErrCISilence — the infrastructure outcome — never a verdict on the work
-// (gt-fn9e6.26). The fake client and a millisecond-scale window stand in for
+// is ErrCISilence — the infrastructure outcome — never a verdict on the work.
+// The fake client and a millisecond-scale window stand in for
 // the 20 minutes the constant names.
 func TestCandidateGateWaitIs20Minutes(t *testing.T) {
 	t.Parallel()
@@ -1598,7 +1594,7 @@ func TestCandidateGateWaitIs20Minutes(t *testing.T) {
 }
 
 // TestCandidateWaitedOutNamesARunningGate: a run still running when the CI wait
-// window closes is progress, not silence (gt-bvnowt), not the other endings.
+// window closes is progress, not silence, not the other endings.
 func TestCandidateWaitedOutNamesARunningGate(t *testing.T) {
 	t.Parallel()
 	pending := status(forgejo.StatePending, "ci / gate (push)")
@@ -1772,7 +1768,7 @@ func TestCandidateGateAPIFailureIsNotAVerdict(t *testing.T) {
 // TestCandidateGateAbsorbsTransientStatusErrors: a status read that comes back
 // an error is not a verdict. Two blips in a row, then the required context
 // reporting success, must still take the verdict without touching the
-// candidate (gt-394h5).
+// candidate.
 func TestCandidateGateAbsorbsTransientStatusErrors(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -1874,7 +1870,7 @@ func pollLines(t *testing.T, client CandidateStatus) int {
 
 // pollReadLog is the gate's log writer for a position check: each poll line
 // records the status read count at the moment it is written, so a test reads
-// the cadence by which silent read wrote the line (gt-72qo4k).
+// the cadence by which silent read wrote the line.
 type pollReadLog struct {
 	client *fakeForgejo
 	reads  []int
@@ -1891,8 +1887,7 @@ func (p *pollReadLog) Write(b []byte) (int, error) {
 
 // TestCandidateGatePollLogsEveryFifthRead: ten silent reads then a pass. The
 // poll line is written on silent reads 1 and 6 and on no other: a fourth-read
-// cadence would also write it on 5 and 9, which a line count cannot tell apart
-// (gt-72qo4k).
+// cadence would also write it on 5 and 9, which a line count cannot tell apart.
 func TestCandidateGatePollLogsEveryFifthRead(t *testing.T) {
 	t.Parallel()
 	pending := status(forgejo.StatePending, "ci / gate (push)")
@@ -1916,7 +1911,7 @@ func TestCandidateGatePollLogsEveryFifthRead(t *testing.T) {
 }
 
 // TestCandidateGatePollLogsResetOnError: an error between silent reads makes the
-// next silent read write the line again (gt-72qo4k).
+// next silent read write the line again.
 func TestCandidateGatePollLogsResetOnError(t *testing.T) {
 	t.Parallel()
 	pending := status(forgejo.StatePending, "ci / gate (push)")
@@ -1929,7 +1924,7 @@ func TestCandidateGatePollLogsResetOnError(t *testing.T) {
 
 // TestCandidateGatePollIntervals: a read with no verdict is followed by the 3 s
 // poll interval, a read error by the 15 s error interval, and a set
-// PollInterval overrides both (gt-ecez9b).
+// PollInterval overrides both.
 func TestCandidateGatePollIntervals(t *testing.T) {
 	t.Parallel()
 	if DefaultCandidatePollInterval != 3*time.Second || DefaultCandidateErrorPollInterval != 15*time.Second {
@@ -2168,7 +2163,7 @@ func TestLandLandsThroughTheCandidateGate(t *testing.T) {
 
 // TestLandCandidateRedNoteRecordsTheTargetItBuiltOn: a red gate's rejection note
 // names the target tip the merged tree was built on, so gt done can tell later
-// whether the target has moved past the tip the gate ran on (gt-xzu8hp).
+// whether the target has moved past the tip the gate ran on.
 func TestLandCandidateRedNoteRecordsTheTargetItBuiltOn(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -2185,8 +2180,7 @@ func TestLandCandidateRedNoteRecordsTheTargetItBuiltOn(t *testing.T) {
 
 // TestLandCandidateRedIsReworkWithTheLogTail: a red CI verdict comes back as
 // a gate rework the polecat resumes from, carrying the job log, and the
-// candidate branch it pushed is deleted: the landing ended without merging it
-// (gt-k796q).
+// candidate branch it pushed is deleted: the landing ended without merging it.
 func TestLandCandidateRedIsReworkWithTheLogTail(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -2210,8 +2204,7 @@ func TestLandCandidateRedIsReworkWithTheLogTail(t *testing.T) {
 
 // TestLandReportsTheCIGateFailure: a red candidate verdict is handed to the
 // CI-failure watch as the gate reads it — the bead, the job log tail, and the
-// tests parsed out of the tail — and a green verdict reports nothing
-// (gt-xvw20).
+// tests parsed out of the tail — and a green verdict reports nothing.
 func TestLandReportsTheCIGateFailure(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -2237,7 +2230,7 @@ func TestLandReportsTheCIGateFailure(t *testing.T) {
 }
 
 // TestLandReportsNoCIGateFailureForAGreenCandidate: only a red verdict is a
-// failure to watch; a green one reports nothing (gt-xvw20).
+// failure to watch; a green one reports nothing.
 func TestLandReportsNoCIGateFailureForAGreenCandidate(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -2257,7 +2250,7 @@ func TestLandReportsNoCIGateFailureForAGreenCandidate(t *testing.T) {
 
 // TestLandCandidateSilenceIsInfrastructure: CI reporting nothing is the infra
 // retry, not a rejection the polecat would be sent back to fix — and the
-// candidate branch it pushed goes with the infra outcome (gt-k796q).
+// candidate branch it pushed goes with the infra outcome.
 func TestLandCandidateSilenceIsInfrastructure(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -2333,7 +2326,7 @@ func TestCandidateGateRecordsAPass(t *testing.T) {
 }
 
 // TestCandidateGateRecordsAPassWithFailedLogRead: a passing gate whose job log
-// cannot be read still records Passed: the verdict is the gate's (gt-r0fnmo).
+// cannot be read still records Passed: the verdict is the gate's.
 func TestCandidateGateRecordsAPassWithFailedLogRead(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -2363,7 +2356,7 @@ func TestCandidateGateRecordsAPassWithFailedLogRead(t *testing.T) {
 
 // TestCandidateGateRecordsAPassWithFailedRunRead: a passing gate whose run cannot
 // be read still records Passed, with queue_s and run_s of -1, unmeasured and
-// never 0. The verdict is the gate's, and the failed read is logged (gt-pjdykg).
+// never 0. The verdict is the gate's, and the failed read is logged.
 func TestCandidateGateRecordsAPassWithFailedRunRead(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -2396,7 +2389,7 @@ func TestCandidateGateRecordsAPassWithFailedRunRead(t *testing.T) {
 // TestCandidateGateRecordsARed: a red gate records its row whichever read
 // fails, and the verdict stays failed with no error. A log that cannot be read
 // leaves its stage times zero; a run that cannot be read is covered by
-// TestCandidateGateRecordsFailedRunRead (gt-r0fnmo).
+// TestCandidateGateRecordsFailedRunRead.
 func TestCandidateGateRecordsARed(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -2459,7 +2452,7 @@ func TestCandidateGateRecordsARed(t *testing.T) {
 // TestCandidateGateRecordsFailedRunRead: a red gate whose run cannot be read
 // records queue_s and run_s as -1, unmeasured, never 0: a zero would read as a
 // run that started and stopped at once. The failed read is logged and the
-// verdict stays failed (gt-pjdykg).
+// verdict stays failed.
 func TestCandidateGateRecordsFailedRunRead(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -2524,7 +2517,7 @@ func TestGateRunRecordFailedCheck(t *testing.T) {
 }
 
 // TestCandidateGateRecordsRunningRuns: the row carries how many of the
-// repository's runs were running when the gate run was recorded (gt-cwr9n9).
+// repository's runs were running when the gate run was recorded.
 func TestCandidateGateRecordsRunningRuns(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -2550,8 +2543,7 @@ func TestCandidateGateRecordsRunningRuns(t *testing.T) {
 }
 
 // TestCandidateGateRecordsRunningRunsFails: a running-runs list that fails
-// records running_runs -1 and logs the failure, and the verdict stands
-// (gt-cwr9n9).
+// records running_runs -1 and logs the failure, and the verdict stands.
 func TestCandidateGateRecordsRunningRunsFails(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -2601,9 +2593,9 @@ func TestCandidateGateRecordsNoSilence(t *testing.T) {
 }
 
 // TestCandidateEarlierRun: a candidate's verdict is read by SHA after the
-// landing that pushed it deleted the branch (gt-q6okcx). A red the run judged
+// landing that pushed it deleted the branch. A red the run judged
 // is adopted with its job log tail and no push. A pending or absent status is
-// held only for a young running run (gt-aguy3b); a stale or queued run, no run,
+// held only for a young running run; a stale or queued run, no run,
 // an unreadable run, a pass, a failed read, an infrastructure red and a red
 // whose run cannot be read are no verdict, so the caller gates afresh.
 func TestCandidateEarlierRun(t *testing.T) {
@@ -2704,7 +2696,7 @@ func (r *pushCountingRepo) Push(remote, refspec string, force bool) error {
 }
 
 // TestCandidateRunReadsAnEarlierRun: Run reads a previous attempt's gate from
-// Work.PendingGate before pushing (gt-bvnowt): a red or a still-running run is
+// Work.PendingGate before pushing: a red or a still-running run is
 // returned with no push, and every form earlier() cannot hold pushes afresh.
 func TestCandidateRunReadsAnEarlierRun(t *testing.T) {
 	t.Parallel()

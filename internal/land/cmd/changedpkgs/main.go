@@ -1,20 +1,20 @@
 // Command changedpkgs prints the Go packages a branch changed, one "./dir"
-// per line, for `make presubmit` (gt-ssyxd). It reads
+// per line, for `make presubmit`. It reads
 // `git diff --name-status -z -M <base>...HEAD`, so a branch is judged by its
 // own commits, never by what landed on the base after it branched.
 //
 // -guards prints instead the arguments for a second `go test` run over the
 // tree-wide guard tests the branch's changed paths trigger and the guards that
-// always run (gt-ydzwb, gt-t4rchq), "-run <union of test names> ./pkg ...",
+// always run, "-run <union of test names> ./pkg ...",
 // and nothing for an empty diff.
 // The guard tests run under -run so presubmit does not pay for the whole
 // suite of the package that hosts one: internal/cmd and internal/polecat take
 // minutes each, and the guard test inside them takes a second.
 //
 // The internal/cmd guard judges a non-cmd Go change by the gt and bd
-// invocations the file holds at the base and at HEAD, read from git (gt-jvv5qb).
+// invocations the file holds at the base and at HEAD, read from git.
 //
-// The pod-engine inventory (gt-tk6l7k) lists call lines from files in
+// The pod-engine inventory lists call lines from files in
 // docs/design/pod-engine.md, and internal/podengine's tests fail when a listed
 // call moves. A file is pinned when the doc's inventory File column names it,
 // or when the doc cites a Go file with a line anywhere (a prose line ref or an
@@ -25,8 +25,8 @@
 // the one-line recovery. presubmit calls it once, after its changed-package
 // tests fail, so the hint prints once.
 //
-// The list also names the direct importers of the changed packages
-// (gt-cwkzxk): a change to internal/rig tests internal/townstate, whose test
+// The list also names the direct importers of the changed packages:
+// a change to internal/rig tests internal/townstate, whose test
 // imports it, so a break in an importer fails presubmit rather than the
 // landing gate.
 // A heavy package among them (land.SelectImporters) is left out and named on
@@ -37,7 +37,7 @@
 // internal/session/backend_openshell.go selected no package and presubmit
 // passed while that package's tests failed. Every mode therefore refuses when
 // git status lists an uncommitted or untracked .go file, go.mod, go.sum or the
-// pod-engine document, naming the files and saying to commit first (gt-7ks0qo).
+// pod-engine document, naming the files and saying to commit first.
 // A status that cannot be read fails the run.
 package main
 
@@ -188,7 +188,7 @@ func run(o options, nameStatus string, s seams, stdout, stderr io.Writer) int {
 	if err != nil {
 		return fail(err)
 	}
-	// The direct importers of the changed packages are tested too (gt-cwkzxk).
+	// The direct importers of the changed packages are tested too.
 	// A graph that cannot be read fails the run: the changed packages alone
 	// would let a change to a widely imported package pass presubmit.
 	sel, err := s.importers(dirs)

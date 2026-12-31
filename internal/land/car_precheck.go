@@ -49,7 +49,7 @@ func (l *Lander) precheckCar(ctx context.Context, w Work) (p *prechecked, res Re
 		return nil, *repaired, nil
 	}
 	// IsActionable, not IsTerminal: a defer applied while the gate ran parks
-	// the bead under a worker that has already read it (gt-y7n1u).
+	// the bead under a worker that has already read it.
 	if !beads.IssueStatus(strings.TrimSpace(issue.Status)).IsActionable() {
 		return nil, Result{}, fmt.Errorf("%w: %s is %s", ErrNotReady, w.BeadID, issue.Status)
 	}
@@ -64,7 +64,7 @@ func (l *Lander) precheckCar(ctx context.Context, w Work) (p *prechecked, res Re
 	// conflict that cannot answer for this landing — another head, an undated
 	// record, or one dated after now — is deleted here, before the target fetch
 	// and the merge, and the pass ends; only a conflict for this head goes on to
-	// the merge, which decides whether it is still there (gt-1yvte7).
+	// the merge, which decides whether it is still there.
 	storedConflict, err := l.storedOnlyConflictBeforeMerge(w)
 	if err != nil {
 		return nil, Result{}, err
@@ -78,7 +78,7 @@ func (l *Lander) precheckCar(ctx context.Context, w Work) (p *prechecked, res Re
 		return nil, Result{}, &InfraError{Stage: "resolve target", Err: err}
 	}
 	// The town deletes a branch once it merges its landing, so a retry over a
-	// merge that lost its record finds no branch left to check (gt-4av3vd).
+	// merge that lost its record finds no branch left to check.
 	if rej, err := l.checkHeadPushed(g, w); err != nil || rej != nil {
 		if rej != nil {
 			if rej.BranchGone {
@@ -113,9 +113,9 @@ func (l *Lander) precheckCar(ctx context.Context, w Work) (p *prechecked, res Re
 	// the pass would otherwise end on, and each one asks the recovery before
 	// it gives up. A landing that reaches none of them is a landing to make,
 	// and never walks the target's history for a land merge naming a head
-	// nothing merged (gt-064oh). A fourth shape — a retry whose merge
+	// nothing merged. A fourth shape — a retry whose merge
 	// conflicts with a later landing that edited the head's own lines — still
-	// ends as a conflict rejection with rework (gt-01yt6).
+	// ends as a conflict rejection with rework.
 	if already {
 		if res, handled, err := l.finishedUnrecordedLanding(g, issue, w); handled {
 			return nil, res, err
@@ -123,7 +123,7 @@ func (l *Lander) precheckCar(ctx context.Context, w Work) (p *prechecked, res Re
 		// The head is on the target with no land merge of this lander's to
 		// account for it: it reached the target by a route that left no
 		// landing record (an operator push), which is not the author's to
-		// rework (gt-mdet3).
+		// rework.
 		return nil, Result{}, l.reject(ctx, issue, w, &Rejection{Kind: RejectEmpty, Rework: false,
 			Reason: fmt.Sprintf("empty merge: head %s is already reachable from %s/%s (%s) with no landing record; nothing to land", shortSHA(w.Head), remote, w.Target, shortSHA(base))}, nil)
 	}
@@ -141,14 +141,14 @@ func (l *Lander) precheckCar(ctx context.Context, w Work) (p *prechecked, res Re
 	}
 	// Risk paths are the label this landing carries, never a hold: a read
 	// that fails leaves the landing unlabelled rather than stopping it, so a
-	// broken globs file can never wedge the queue (gt-vsct7.4).
+	// broken globs file can never wedge the queue.
 	riskPaths, err := RiskPaths(g, base, w.Head)
 	if err != nil {
 		l.logf("%s: reading risk paths: %v; landing unlabelled", w.BeadID, err)
 		riskPaths = nil
 	}
 	// A bead the review machinery filed records no risk path, so its landing
-	// asks for no risk-path review of the review's own output (gt-g349w).
+	// asks for no risk-path review of the review's own output.
 	riskPaths, skippedBy := RiskPathsRecorded(issue, riskPaths)
 	if skippedBy != "" {
 		l.logf("%s: risk-path review skipped: the review machinery filed this bead (%s); recording no risk path", w.BeadID, skippedBy)
@@ -160,7 +160,7 @@ func (l *Lander) precheckCar(ctx context.Context, w Work) (p *prechecked, res Re
 		// record rather than an empty range: the squash of a head that forked
 		// at the target writes exactly the head's tree, so the target and the
 		// head compare equal and the author would be sent to rework work that
-		// already landed (gt-064oh). The range checks above already ran; they
+		// already landed. The range checks above already ran; they
 		// read the base..head the head's own first pass read and passed, so
 		// they do not stand between a lost record and its recovery here.
 		if res, handled, err := l.finishedUnrecordedLanding(g, issue, w); handled {

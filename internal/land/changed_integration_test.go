@@ -14,7 +14,7 @@ import (
 // name-status command the producers run, against a real branch whose only
 // changes are a non-ASCII file and a file with quotes in its name. Without -z
 // git octal-quotes such a name and drops the .go suffix, so the package went
-// unselected (gt-fz8xk); with -z both packages are named.
+// unselected; with -z both packages are named.
 func TestIntegrationChangedPackagesNamesNonASCIIAndQuotedFiles(t *testing.T) {
 	dir := t.TempDir()
 	gitT(t, dir, "init", "-q", "-b", "main")
