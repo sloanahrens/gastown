@@ -10,7 +10,7 @@ import (
 
 // TestDoneSizeEscalationRaisesMediumRequest: a size refusal reaches raise as a
 // medium escalation on its bead, with the refusal as the reason and a
-// fingerprint naming the seat, whatever flags the run carries (gt-35xgjt).
+// fingerprint naming the seat, whatever flags the run carries.
 func TestDoneSizeEscalationRaisesMediumRequest(t *testing.T) {
 	t.Parallel()
 	fx := newEscalateFixture(t)
@@ -34,7 +34,7 @@ func TestDoneSizeEscalationRaisesMediumRequest(t *testing.T) {
 }
 
 // TestDoneSizeEscalationReturnsRaiseError: a raise that fails is returned
-// unchanged, so gt done can say why no overseer was told (gt-35xgjt).
+// unchanged, so gt done can say why no overseer was told.
 func TestDoneSizeEscalationReturnsRaiseError(t *testing.T) {
 	t.Parallel()
 	fx := newEscalateFixture(t)

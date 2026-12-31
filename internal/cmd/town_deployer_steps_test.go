@@ -199,7 +199,7 @@ func TestTownDeployerStepsCalls(t *testing.T) {
 
 // TestTownDeployerStepsPlanRefusals: a render error that is a plan's refusal by
 // design answers refused with its sentence through Plan and Handle; any other
-// render error answers failed (gt-s641uc).
+// render error answers failed.
 func TestTownDeployerStepsPlanRefusals(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

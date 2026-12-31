@@ -15,7 +15,7 @@ import (
 )
 
 // noBeadAccessOpener records every open of the bead store. A file-mode seat has
-// no route to Dolt, so the opens it makes must be none (gt-w1mzol).
+// no route to Dolt, so the opens it makes must be none.
 type noBeadAccessOpener struct {
 	t      *testing.T
 	opened []string
@@ -45,7 +45,7 @@ func (c noBeadAccessClient) ListAssignedIssueStatuses(assignee string, _ ...bead
 
 // A seat in file mode prints its task from TASK.md and opens no bead store; a
 // dolt-mode seat still reads its hooked bead through the same door, which is
-// what makes the zero opens above mean something (gt-w1mzol).
+// what makes the zero opens above mean something.
 func TestNoBeadAccessPrimeFileModePrintsFromTaskFile(t *testing.T) {
 	t.Parallel()
 	const task = "# TASK gt-w1mzol: file mode\n\n## Goal\n\nPrint this from TASK.md.\n"
@@ -134,7 +134,7 @@ func TestNoBeadAccessPrimeFileModeTellsTheSeatToReadTheWholeFile(t *testing.T) {
 }
 
 // A file-mode seat whose TASK.md is missing or unreadable is an error naming
-// the path, never a fall back to the bead store (gt-w1mzol).
+// the path, never a fall back to the bead store.
 func TestNoBeadAccessPrimeFileModeMissingTaskNamesThePath(t *testing.T) {
 	t.Parallel()
 	ctx := RoleContext{Role: RolePolecat, Rig: "gastown", Polecat: "dag"}
@@ -184,7 +184,7 @@ func TestNoBeadAccessPrimeFileModeMissingTaskNamesThePath(t *testing.T) {
 
 // A marker that is there but cannot be read leaves the mode unknown: the seat
 // may have no route to Dolt, so prime refuses instead of opening the bead store
-// on the guess that it is dolt mode (gt-w1mzol).
+// on the guess that it is dolt mode.
 func TestNoBeadAccessPrimeUnknownModeRefusesTheBeadStore(t *testing.T) {
 	t.Parallel()
 	ctx := RoleContext{Role: RolePolecat, Rig: "gastown", Polecat: "dag"}
@@ -215,7 +215,7 @@ func TestNoBeadAccessPrimeUnknownModeRefusesTheBeadStore(t *testing.T) {
 
 // A host or dolt-mode run whose task directory cannot be reached at all (a
 // parent that is a file, so ENOTDIR) is not a seat with an unreadable marker: it
-// reads its hooked bead exactly as before the marker existed (gt-w1mzol).
+// reads its hooked bead exactly as before the marker existed.
 func TestNoBeadAccessPrimeUnreachableTaskDirectoryIsDoltMode(t *testing.T) {
 	t.Parallel()
 	ctx := RoleContext{Role: RolePolecat, Rig: "gastown", Polecat: "dag"}
@@ -249,7 +249,7 @@ func fakeSeatClock() *sleepRecorder {
 
 // A file-mode run that cannot read the role directives fails before printing,
 // as a dolt-mode run does: the seat must not start without a policy it was
-// meant to have (gt-w1mzol).
+// meant to have.
 func TestNoBeadAccessPrimeFileModeUnreadableRoleDirectives(t *testing.T) {
 	t.Parallel()
 	ctx := RoleContext{Role: RolePolecat, Rig: "gastown", Polecat: "dag", TownRoot: t.TempDir()}
@@ -266,7 +266,7 @@ func TestNoBeadAccessPrimeFileModeUnreadableRoleDirectives(t *testing.T) {
 }
 
 // A write failure while printing a file-mode task is returned, never swallowed:
-// a run that printed nothing must not read as success (gt-w1mzol).
+// a run that printed nothing must not read as success.
 func TestNoBeadAccessPrimeFileModeReturnsTheWriteFailure(t *testing.T) {
 	t.Parallel()
 	ctx := RoleContext{Role: RolePolecat, Rig: "gastown", Polecat: "dag", TownRoot: t.TempDir()}

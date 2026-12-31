@@ -293,7 +293,7 @@ func newPatrolRestartDaemonOn(t *testing.T, rec *notifyfake.Recorder, budget int
 // A patrol restart leaves the seat's recorded agent where it was: the restart
 // carries the seat's identity forward, so the executor that starts the session
 // finds the agent the seat was slung on, and the intent record names the same
-// agent once the executor has run (gt-gl6o0v).
+// agent once the executor has run.
 //
 // The production executor is `gt session restart`, a subprocess a unit test
 // cannot run. Its start reads the agent from this same record

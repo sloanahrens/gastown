@@ -25,7 +25,7 @@ func hookSeatFixture(t *testing.T, task string) string {
 
 // hookSeatDepsFor is the display's deps over a test writer and a bead status
 // that records every run, so a file-mode display that reached the bead read is
-// caught (gt-5d9lft).
+// caught.
 func hookSeatDepsFor(t *testing.T, taskPath string) (hookSeatDeps, *strings.Builder, *int) {
 	t.Helper()
 	var out strings.Builder
@@ -43,7 +43,7 @@ func hookSeatDepsFor(t *testing.T, taskPath string) (hookSeatDeps, *strings.Buil
 
 // A seat in file mode prints its task from TASK.md and runs no bead status; a
 // dolt-mode seat still runs it, which is what makes the zero runs above mean
-// something (gt-5d9lft).
+// something.
 func TestNoBeadAccessHookFileModePrintsFromTaskFile(t *testing.T) {
 	t.Parallel()
 	const task = "# TASK gt-5d9lft: file mode\n\n## Goal\n\nPrint this from TASK.md.\n"
@@ -98,7 +98,7 @@ func TestNoBeadAccessHookFileModePrintsFromTaskFile(t *testing.T) {
 }
 
 // A file-mode seat whose TASK.md is missing or unreadable is an error naming
-// the path, never a fall back to the bead status (gt-5d9lft).
+// the path, never a fall back to the bead status.
 func TestNoBeadAccessHookFileModeMissingTaskNamesThePath(t *testing.T) {
 	t.Parallel()
 
@@ -143,7 +143,7 @@ func TestNoBeadAccessHookFileModeMissingTaskNamesThePath(t *testing.T) {
 
 // A marker that is there but cannot be read leaves the mode unknown: the seat
 // may have no route to Dolt, so the hook display refuses instead of reading a
-// bead on the guess that it is dolt mode (gt-5d9lft).
+// bead on the guess that it is dolt mode.
 func TestNoBeadAccessHookUnknownModeRefusesTheBeadStore(t *testing.T) {
 	t.Parallel()
 	taskDir := t.TempDir()
@@ -172,7 +172,7 @@ func TestNoBeadAccessHookUnknownModeRefusesTheBeadStore(t *testing.T) {
 // A task directory that cannot be reached at all (a parent that is a file) is
 // a marker that cannot be read, not a seat the display may guess is in dolt
 // mode: the mode is unknown, so the display refuses instead of opening the bead
-// store (gt-5d9lft).
+// store.
 func TestNoBeadAccessHookUnreachableTaskDirectoryRefusesTheBeadStore(t *testing.T) {
 	t.Parallel()
 	parent := filepath.Join(t.TempDir(), "not-a-directory")
@@ -201,7 +201,7 @@ func TestNoBeadAccessHookUnreachableTaskDirectoryRefusesTheBeadStore(t *testing.
 
 // A file-mode seat cannot answer a request for another agent's hook or for
 // JSON: both need the bead store, so each is refused with the path named,
-// never answered with the seat's own task (gt-5d9lft).
+// never answered with the seat's own task.
 func TestNoBeadAccessHookFileModeRefusesRequestsItCannotAnswer(t *testing.T) {
 	t.Parallel()
 	const task = "# TASK gt-5d9lft: file mode\n"
@@ -242,7 +242,7 @@ func TestNoBeadAccessHookFileModeRefusesRequestsItCannotAnswer(t *testing.T) {
 }
 
 // A write failure while printing a file-mode task is returned, never swallowed:
-// a run that printed nothing must not read as success (gt-5d9lft).
+// a run that printed nothing must not read as success.
 func TestNoBeadAccessHookFileModeReturnsTheWriteFailure(t *testing.T) {
 	t.Parallel()
 	taskPath := hookSeatFixture(t, "# TASK gt-5d9lft: file mode\n")
@@ -264,7 +264,7 @@ func TestNoBeadAccessHookFileModeReturnsTheWriteFailure(t *testing.T) {
 // Each case drives the production deps builder over a test seat and a bead
 // status that records every run, then the display, so a builder that dropped
 // the target, the JSON flag or the bead status wires the display to the wrong
-// seat and turns a row red (gt-5d9lft).
+// seat and turns a row red.
 func TestNoBeadAccessHookSeatDepsDriveTheDisplay(t *testing.T) {
 	t.Parallel()
 	const task = "# TASK gt-5d9lft: file mode\n"
