@@ -8,10 +8,10 @@ import (
 
 // SlingRefusalMarker is the leading text of every refusal `gt sling` prints for
 // a bead that is fine and simply not the sling's to take: the merge queue over
-// merge_queue.max_ready_for_dispatch (internal/cmd/sling_backpressure.go,
-// gt-xidg), the polecat pool with every seat at its cap
-// (internal/cmd/sling_pool.go, gt-jzr1), and a bead reserved for the human
-// operator (dispatch.OperatorReservation, gt-21pl0). None of them is a broken
+// merge_queue.max_ready_for_dispatch (internal/cmd/sling_backpressure.go), the
+// polecat pool with every seat at its cap
+// (internal/cmd/sling_pool.go), and a bead reserved for the human
+// operator (dispatch.OperatorReservation). None of them is a broken
 // sling: capacity refusals wait for the town to drain, and an
 // operator-reserved bead is never an automatic dispatcher's to take at all.
 //
@@ -36,7 +36,7 @@ func SlingRefusalReason(stderr string) (string, bool) {
 
 // ReslingRefusalMarker leads sling's refusal to re-sling a bead whose dead
 // holder's work survives on a branch, or whose survival cannot be verified
-// (internal/cmd reslingSurvivingWorkGuard, gt-vm5g4). Unlike
+// (internal/cmd reslingSurvivingWorkGuard). Unlike
 // SlingRefusalMarker it is not the town at capacity: the work is preserved,
 // and an operator resumes it with --branch or discards it with --force. For
 // an automatic dispatcher it is still a deferral, never a failed attempt.

@@ -286,7 +286,7 @@ func mergeRepoReads(reads []repoRead) (*ForgejoFeed, error) {
 
 // invisibleToViewer reports the answer Forgejo gives for a repository the token
 // is not allowed to see. Forgejo hides the repository's existence rather than
-// admitting it is there, so this is a 404 (verified against 16.0.5, gt-faml5).
+// admitting it is there, so this is a 404 (verified against 16.0.5).
 func invisibleToViewer(err error) bool {
 	var api *forgejo.APIError
 	if !errors.As(err, &api) {

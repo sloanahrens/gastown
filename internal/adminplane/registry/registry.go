@@ -1,5 +1,5 @@
 // Package registry is the workspace state machine of the admin plane (plan row
-// V1, gt-76jjj): the states a hosted workspace moves through, the moves the
+// V1): the states a hosted workspace moves through, the moves the
 // rules allow between them, and the Event each allowed move produces.
 //
 // Nothing calls it yet. Its callers are the console's read views and state

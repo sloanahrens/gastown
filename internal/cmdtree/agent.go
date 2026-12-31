@@ -15,7 +15,7 @@ import (
 )
 
 // AgentBdAllowed is the bd surface agent prose may name (deep review D1 rule
-// 6, gt-7iwy0.6): query, search and bd remember. Every read goes through
+// 6): query, search and bd remember. Every read goes through
 // gt bead, and every mutation through a gt verb, so gt can hold the invariants
 // bd alone cannot (the landing worker closes landed work, and gt owns the
 // hook).

@@ -598,7 +598,7 @@ func (p *candidateContent) packageRetired(filePath string) bool {
 // Within a package the lines arrive as they were (at most re-indented, which
 // squashLine already forgives), so they are counted against the merge base: a
 // copy the package already held before the candidate touched it was never
-// carried, and accounts for nothing (survivesInPackage, gt-m0v8xb). Across a
+// carried, and accounts for nothing (survivesInPackage). Across a
 // package boundary the move rewrites the qualifiers around the code —
 // params.BeadID leaves as opts.BeadID — so the lines are compared with
 // those gone (moveLine), and must be found together in ONE file: a line that

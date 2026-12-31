@@ -338,7 +338,7 @@ func (g BdGateway) refusal(resp *http.Response) error {
 }
 
 // refused is the one-line error for a refusal carrying the gateway's payload.
-// beads reads two substrings of it (allowStaleAnswer, gt-d3v0iu), so the local
+// beads reads two substrings of it (allowStaleAnswer), so the local
 // --allow-stale answer and the gateway's own refusal are both built here.
 func (g BdGateway) refused(status int, payload bdgateway.ErrorPayload) error {
 	return fmt.Errorf("gtwrap: the bd gateway at %s refused the call with HTTP %d: %s: %s", g.URL, status, payload.Code, payload.Message)

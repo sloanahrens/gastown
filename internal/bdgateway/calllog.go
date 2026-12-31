@@ -401,7 +401,7 @@ var (
 	// letter, without the hyphen it is joined to the id with.
 	prefixRe = regexp.MustCompile(`^[a-z][a-z0-9]{0,15}$`)
 	// beadSuffixRe is what follows the prefix and hyphen: lowercase alphanumerics
-	// with hyphen or dot segments (gt-s3rec.7, hq-cv-abc).
+	// with hyphen or dot segments (hq-cv-abc).
 	beadSuffixRe = regexp.MustCompile(`^[a-z0-9]+(?:[-.][a-z0-9]+){0,3}$`)
 	// originRe is the form an X-Gt-Origin value must match to reach the line.
 	originRe = regexp.MustCompile(`^[a-z][a-z-]{0,23}$`)

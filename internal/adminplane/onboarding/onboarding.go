@@ -1,5 +1,5 @@
 // Package onboarding is the hosted platform's onboarding order as a state
-// machine (plan row O5, gt-yx24m): the steps a new customer takes, the one order
+// machine (plan row O5): the steps a new customer takes, the one order
 // they may be taken in, and the small state that records how far they got.
 //
 // Nothing calls it yet. Its caller is the onboarding console, a later bead. The

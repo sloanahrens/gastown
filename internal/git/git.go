@@ -3654,7 +3654,7 @@ func (g *Git) HasObject(sha string) (bool, error) {
 // unlike VerifyPushedCommitReachableFromPushTarget: that signal is equally
 // true of a commit that never contributed anything to target to begin with,
 // which is a different question (an empty or superseded submission, not a
-// landed one — see the refinery's own empty-merge checks, gt-j5cc). Reusing
+// landed one — see the refinery's own empty-merge checks). Reusing
 // the broader check here would misreport that case as already landed
 // instead of merge-ineligible, so this checks strictly: literal
 // reachability, or every one of commit's own commits individually already
@@ -4845,8 +4845,8 @@ type UncommittedWorkStatus struct {
 	// here because classifying them costs several extra git subprocesses
 	// (classifyIndexSkew); every CheckUncommittedWork caller gets this slice
 	// for free, but only a caller that actually asks via IndexSkewFiles pays
-	// for the classification (gt-8q0s: gt done and the other non-reuse
-	// consumers never do).
+	// for the classification (gt done and the other non-reuse consumers
+	// never do).
 	StagedOnly []string
 
 	// beside lists the coverage/ and .cache/ directories (as

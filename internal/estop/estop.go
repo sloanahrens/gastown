@@ -156,7 +156,7 @@ func parse(content string) *Info {
 // town-level seat): the town sentinel, or the rig's own. Unlike IsActive it
 // fails CLOSED: a sentinel whose presence cannot be determined (a stat error
 // other than absence) reads as active, with the error, because its only
-// caller is the supervisor's refusal check (gt-4k3fj.3, G1-07).
+// caller is the supervisor's refusal check (G1-07).
 func ActiveFor(townRoot, rig string) (bool, error) {
 	paths := []string{FilePath(townRoot)}
 	if rig != "" {

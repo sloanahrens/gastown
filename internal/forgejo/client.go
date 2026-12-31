@@ -29,7 +29,7 @@ type Client struct {
 	token      string
 	tokenFile  string
 	// noToken marks a client that sends no Authorization header, for the
-	// calls that need no account (the version probe, gt-fn9e6.11).
+	// calls that need no account (the version probe).
 	noToken bool
 	// requestGuard, when set, checks every request's URL before the request is
 	// sent, so a request it refuses never reaches the network. A caller whose
@@ -116,7 +116,7 @@ func (e *APIError) IsConflict() bool { return e.StatusCode == http.StatusConflic
 // not mergeable for a reason other than a moved base: a required status that
 // is missing or red, the case a renamed workflow or a rejected status leaves
 // behind. It is not the outdated-branch race, and retrying it as one would
-// never converge (Forgejo 16.0.5, verified live; gt-fn9e6.5 review note).
+// never converge (Forgejo 16.0.5, verified live).
 func (e *APIError) IsNotReadyToMerge() bool {
 	return e.StatusCode == http.StatusMethodNotAllowed
 }

@@ -32,7 +32,7 @@ const (
 	jobsStateOff = "off"
 )
 
-// The outcomes a run records (beads gt-6zvcd2, gt-zxwd3h). An empty outcome is
+// The outcomes a run records. An empty outcome is
 // a run that neither failed nor did its work: a no-op run.
 const (
 	jobsOutcomeOK       = "ok"
@@ -43,7 +43,7 @@ const (
 
 // jobsHeadlineStats is the order a row's one headline stat is picked in: the
 // first of them the row holds. used_percent is the node disk figure the
-// node_disk rows carry (bead gt-wufb42).
+// node_disk rows carry.
 var jobsHeadlineStats = []string{"used_percent", "reclaimed_bytes", "build_cache_bytes", "bytes_freed", "duration_ms"}
 
 // Jobs is the Maintenance jobs section: one row per job `gt jobs --json`

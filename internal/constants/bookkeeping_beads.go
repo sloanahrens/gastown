@@ -6,10 +6,9 @@ package constants
 // families are defined once here, and a consumer
 // that needs one of the two halves can ask for it — the durable issue types
 // and labels for bd filters and client-side checks — without keeping its own
-// drifting copy (gt-b9wq: the callers asked the same question and drifted
-// while the lists were separate; gt-0q80: moved here so the store's ready
-// query can carry the same exclusions server-side that the CLI path already
-// sends).
+// drifting copy (the callers asked the same question and drifted while
+// the lists were separate; moved here so the store's ready query can carry the
+// same exclusions server-side that the CLI path already sends).
 //
 // The durable types and the labels are the same families expressed in two
 // bead kinds: a bead's issue_type and its label both carry the family

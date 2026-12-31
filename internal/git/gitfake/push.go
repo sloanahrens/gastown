@@ -72,7 +72,7 @@ func (h *handle) Push(remote, refspec string, force bool) error {
 // refusal names the same file every time. A push sends the objects reachable
 // from id that rr does not already hold, which is why a blob living only in an
 // unpushed commit blocks a push whose own tree no longer holds it (the shape
-// of the failure the JSONL backup recovers from, gt-q30zx). ok is false when
+// of the failure the JSONL backup recovers from). ok is false when
 // the world sets no limit, or when every file being sent fits.
 func (f *Fake) oversizePushBlob(rr *repo, cur, id string) (path string, size int64, ok bool) {
 	if f.pushFileLimit <= 0 {

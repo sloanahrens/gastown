@@ -1,6 +1,6 @@
 // Package formula owns gastown's shipped formula files, not their format.
 //
-// bd is the one formula engine (D6, gt-fd2cu): it parses, resolves and cooks
+// bd is the one formula engine (D6): it parses, resolves and cooks
 // every formula, and gastown reads what `bd cook` returns. This package holds
 // what gastown itself owns:
 //
