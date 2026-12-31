@@ -34,11 +34,11 @@ type SpendHour struct {
 	Samples int       `json:"samples"`
 }
 
-// balanceSample is one ledger row: when the watcher took the balance and what it
-// was.
-type balanceSample struct {
-	at      time.Time
-	balance float64
+// BalancePoint is one balance reading in a series ordered oldest first: when it
+// was taken and what the balance was.
+type BalancePoint struct {
+	At      time.Time
+	Balance float64
 }
 
 // ReadSpendHours reads the balance ledger at path and returns the last
@@ -46,32 +46,34 @@ type balanceSample struct {
 // malformed lines it skipped. A missing ledger is no samples, so every hour is a
 // gap; a row that does not parse is skipped and counted, as the spend tool skips
 // it.
-//
-// The hours are local-time hours, so a half-hour or a DST-shifted zone still
-// draws each hour where the ledger's own naive local times put it. Spend is the
-// fall of the balance between two consecutive samples, counted in the hour of
-// the later one. A rise is money added (a top-up or a grant), so it is not spend
-// and it is not netted against a later fall.
 func ReadSpendHours(path string, now time.Time) ([]SpendHour, int, error) {
 	samples, skipped, err := readBalanceSamples(path)
 	if err != nil {
 		return nil, 0, err
 	}
+	return SpendHoursOf(samples, now), skipped, nil
+}
+
+// SpendHoursOf buckets the oldest-first points into the last spendHours
+// local-time hours ending with now's hour, counting a balance fall in the later
+// point's hour, adding no spend for a rise and netting it against no later fall,
+// and leaving an hour with no point at zero samples.
+func SpendHoursOf(points []BalancePoint, now time.Time) []SpendHour {
 	hours := spendHourBuckets(now.In(time.Local))
-	for i, s := range samples {
-		b := hourBucket(hours, s.at)
+	for i, s := range points {
+		b := hourBucket(hours, s.At)
 		if b >= 0 {
 			hours[b].Samples++
 		}
 		if i == 0 {
 			continue
 		}
-		fall := samples[i-1].balance - s.balance
+		fall := points[i-1].Balance - s.Balance
 		if b >= 0 && fall > 0 {
 			hours[b].Spent += fall
 		}
 	}
-	return hours, skipped, nil
+	return hours
 }
 
 // spendHourBuckets is the last spendHours local hours ending with now's hour, each
@@ -106,7 +108,7 @@ func hourBucket(hours []SpendHour, at time.Time) int {
 
 // readBalanceSamples parses the ledger's rows in file order and counts the
 // malformed ones. A missing file is no rows.
-func readBalanceSamples(path string) ([]balanceSample, int, error) {
+func readBalanceSamples(path string) ([]BalancePoint, int, error) {
 	f, err := os.Open(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, 0, nil
@@ -119,7 +121,7 @@ func readBalanceSamples(path string) ([]balanceSample, int, error) {
 	// than the buffer is malformed here, and the rest of it is discarded.
 	r := bufio.NewReaderSize(f, spendLedgerLineMax)
 	skipped := 0
-	var out []balanceSample
+	var out []BalancePoint
 	for {
 		line, err := r.ReadSlice('\n')
 		if errors.Is(err, bufio.ErrBufferFull) {
@@ -157,22 +159,22 @@ func discardLine(r *bufio.Reader) error {
 // parseBalanceSample reads one ledger row: a local timestamp, then
 // balance=<amount> and the optional grant tail. A row without a balance is not
 // a sample.
-func parseBalanceSample(line string) (balanceSample, bool) {
+func parseBalanceSample(line string) (BalancePoint, bool) {
 	ts, rest, ok := strings.Cut(line, " balance=")
 	if !ok {
-		return balanceSample{}, false
+		return BalancePoint{}, false
 	}
 	at, err := time.ParseInLocation(spendLedgerLayout, strings.TrimSpace(ts), time.Local)
 	if err != nil {
-		return balanceSample{}, false
+		return BalancePoint{}, false
 	}
 	fields := strings.Fields(rest)
 	if len(fields) == 0 {
-		return balanceSample{}, false
+		return BalancePoint{}, false
 	}
 	bal, err := strconv.ParseFloat(fields[0], 64)
 	if err != nil {
-		return balanceSample{}, false
+		return BalancePoint{}, false
 	}
-	return balanceSample{at: at, balance: bal}, true
+	return BalancePoint{At: at, Balance: bal}, true
 }

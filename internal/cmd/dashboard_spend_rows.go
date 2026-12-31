@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/dashboard"
 	"github.com/steveyegge/gastown/internal/deepseekspend"
 )
 
@@ -209,6 +210,43 @@ func samplesIn(read costSamplesRead, loc *time.Location) costSamplesRead {
 			out[i] = row
 		}
 		return out, nil
+	}
+}
+
+// spendHoursRowsFirst answers the hourly spend read from the town's
+// deepseek_balance rows while usable rows are in the last 26 hours, else the
+// ledger; a failed or capped read is logged and never answered as the cluster's absence.
+func spendHoursRowsFirst(rows costSamplesRead, ledger func() dashboard.SpendRead, now func() time.Time, whyLog *dashWhyLog) func() dashboard.SpendRead {
+	if rows == nil {
+		return ledger
+	}
+	return func() dashboard.SpendRead {
+		cur := now()
+		samples, err := rows(beads.SampleKindDeepSeekBalance, cur.Add(-26*time.Hour), deepSeekRowScanLimit)
+		switch {
+		case err != nil:
+			whyLog.note("spend hours", "reading the deepseek_balance rows: "+dashWhy(err))
+		case len(samples) >= deepSeekRowScanLimit:
+			whyLog.note("spend hours", "the deepseek_balance rows filled the read cap")
+		default:
+			points := make([]dashboard.BalancePoint, 0, len(samples))
+			for i := len(samples) - 1; i >= 0; i-- {
+				if samples[i].Total == nil {
+					continue
+				}
+				points = append(points, dashboard.BalancePoint{At: samples[i].At, Balance: *samples[i].Total})
+			}
+			if len(points) > 0 {
+				whyLog.note("spend hours", "")
+				return dashboard.SpendRead{Hours: dashboard.SpendHoursOf(points, cur)}
+			}
+			return ledger()
+		}
+		l := ledger()
+		if l.Reason != "" {
+			return dashboard.SpendRead{}
+		}
+		return l
 	}
 }
 
