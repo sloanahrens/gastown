@@ -15,7 +15,7 @@ import (
 
 // With outbox_poll, rework_numbers and image_pin_layers off at start, each
 // helper still makes the patrol's ticker, so a reload that switches the patrol
-// on runs it from the next tick (gt-7j5ueq). Each row makes the ticker with the
+// on runs it from the next tick. Each row makes the ticker with the
 // patrol off and stops it without waiting on it.
 func TestPatrolTickerGroup9(t *testing.T) {
 	t.Parallel()
@@ -49,7 +49,7 @@ func TestPatrolTickerGroup9(t *testing.T) {
 	}
 }
 
-// TestPatrolTickerReloadGroup9: a reload switches outbox_poll, rework_numbers and image_pin_layers on, off and on again, and the next tick reaches its effect only while it is on (gt-3kvf8q, gt-77l73b).
+// TestPatrolTickerReloadGroup9: a reload switches outbox_poll, rework_numbers and image_pin_layers on, off and on again, and the next tick reaches its effect only while it is on.
 func TestPatrolTickerReloadGroup9(t *testing.T) {
 	t.Parallel()
 	const onLine = " is switched on by this reload: its ticker exists, so it runs from the next tick"

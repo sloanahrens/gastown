@@ -32,8 +32,7 @@ func unnamedHost(t *testing.T) (*patrolScanHost, *notifyfake.Recorder) {
 // TestPatrolScanUnnamedFilesOneEscalation: the host files the missing escalation of a seat that
 // stopped on ESCALATED under one key per bead, naming the seat and the bead and what to do; a
 // second call for the same bead sends the same key, so gt escalate records it onto the
-// escalation that exists, and a delivery error is returned wrapped with the seat and the bead
-// (gt-xtx6sl).
+// escalation that exists, and a delivery error is returned wrapped with the seat and the bead.
 func TestPatrolScanUnnamedFilesOneEscalation(t *testing.T) {
 	t.Parallel()
 	h, rec := unnamedHost(t)
@@ -84,7 +83,7 @@ func TestPatrolScanUnnamedDeliveryError(t *testing.T) {
 // TestPatrolScanMemoryLedgerOutlivesTheTick: the scanner is rebuilt every tick, so the in-memory
 // stand-in for an unreadable ledger file must be the daemon's, the same one in every tick's
 // options: a mark made in one tick is read in the next, and the unnamed-escalation filing is
-// made once per exit per daemon run instead of once per tick (gt-5wmwv4).
+// made once per exit per daemon run instead of once per tick.
 func TestPatrolScanMemoryLedgerOutlivesTheTick(t *testing.T) {
 	t.Parallel()
 	h, _ := unnamedHost(t)

@@ -17,7 +17,7 @@ import (
 
 // With image_pins, sandbox_sampler and deepseek_balance off at start, each
 // helper still makes the patrol's ticker, so a reload that switches the patrol
-// on runs it from the next tick (gt-1swg7k). Each row uses the production
+// on runs it from the next tick. Each row uses the production
 // ticker, with no seam, and stops the channel's ticker without waiting on it.
 func TestPatrolTickerGroup7(t *testing.T) {
 	t.Parallel()
@@ -51,7 +51,7 @@ func TestPatrolTickerGroup7(t *testing.T) {
 
 // TestPatrolTickerReloadGroup7: a reload to on logs the next-tick line and the next
 // trigger reaches the patrol; a reload back to off leaves it with no effect; a
-// reload to on again reaches it (gt-a7dfly). Later group-7 patrols sit beside image_pins.
+// reload to on again reaches it. Later group-7 patrols sit beside image_pins.
 func TestPatrolTickerReloadGroup7(t *testing.T) {
 	t.Parallel()
 	const onLine = " is switched on by this reload: its ticker exists, so it runs from the next tick"

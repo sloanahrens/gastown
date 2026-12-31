@@ -17,7 +17,7 @@ import (
 
 // With each of jsonl_git_backup, town_state_backup and wisp_reaper off at start,
 // startTickerGroup1 still makes its ticker, so a reload that switches the patrol
-// on runs it from the next tick (gt-gd7bhe). Each row reads only its own channel
+// on runs it from the next tick. Each row reads only its own channel
 // and waits on none of them.
 func TestPatrolTickerGroup1(t *testing.T) {
 	t.Parallel()
@@ -49,7 +49,7 @@ func TestPatrolTickerGroup1(t *testing.T) {
 
 // A reload that switches one of the three patrols on logs the next-tick line and
 // the next tick reaches its effect; a reload back to off leaves the next tick with
-// no effect (gt-u2gmz1). Each daemon is built as its TestTickWhileOffT1 row builds it.
+// no effect. Each daemon is built as its TestTickWhileOffT1 row builds it.
 func TestPatrolTickerReloadGroup1(t *testing.T) {
 	t.Parallel()
 	rows := []struct {

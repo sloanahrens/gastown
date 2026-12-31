@@ -42,7 +42,7 @@ func TestPatrolTickerGroup5(t *testing.T) {
 	}
 }
 
-// A reload that switches spec_dispatch or overseer_report on runs its pass at the next tick, off stops it, and on again runs it again (gt-7ir1w8).
+// A reload that switches spec_dispatch or overseer_report on runs its pass at the next tick, off stops it, and on again runs it again.
 func TestPatrolTickerReloadGroup5(t *testing.T) {
 	t.Parallel()
 	t.Run("spec_dispatch", func(t *testing.T) {

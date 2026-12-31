@@ -71,7 +71,7 @@ func writeReloadSettings(t *testing.T, path string, cfg *DaemonPatrolConfig) {
 	writeJSONFile(t, path, map[string]any{"type": "town-settings", "version": 1, "daemon": doc})
 }
 
-// group3Reload's file is one the town's settings readers accept (gt-fhucey).
+// group3Reload's file is one the town's settings readers accept.
 func TestGroup3ReloadWritesATownSettingsDocument(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -101,7 +101,7 @@ func TestGroup3ReloadWritesATownSettingsDocument(t *testing.T) {
 	})
 }
 
-// Each row starts with its patrol off. A reload to on logs the next-tick line, the next tick reaches the patrol once, and a reload back to off leaves the next tick with no effect (gt-6pctls).
+// Each row starts with its patrol off. A reload to on logs the next-tick line, the next tick reaches the patrol once, and a reload back to off leaves the next tick with no effect.
 func TestPatrolTickerReloadGroup3(t *testing.T) {
 	t.Parallel()
 	const onLine = " is switched on by this reload: its ticker exists, so it runs from the next tick"
