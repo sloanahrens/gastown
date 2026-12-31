@@ -151,9 +151,6 @@ type (
 	PatrolScanConfig           = agentconfig.PatrolScanConfig
 	EventsPruneConfig          = agentconfig.EventsPruneConfig
 	TownStateBackupConfig      = agentconfig.TownStateBackupConfig
-	JevProgressConfig          = agentconfig.JevProgressConfig
-	JevScorecardConfig         = agentconfig.JevScorecardConfig
-	JevScrub                   = agentconfig.JevScrub
 	LandingWorkerConfig        = agentconfig.LandingWorkerConfig
 	LandingInfraConfig         = agentconfig.LandingInfraConfig
 	TierSweepConfig            = agentconfig.TierSweepConfig
@@ -389,16 +386,6 @@ func IsPatrolEnabled(config *DaemonPatrolConfig, patrol string) bool {
 			return true
 		}
 		return config.Patrols.EventsPrune.Enabled
-	}
-	// jev_progress is retired: nothing runs it. The case stays because a name
-	// with no case reads as enabled, and the config field still exists.
-	if patrol == "jev_progress" {
-		return false
-	}
-	// jev_scorecard is retired: nothing runs it. The case stays because a name
-	// with no case reads as enabled, and the config field still exists.
-	if patrol == "jev_scorecard" {
-		return false
 	}
 	// rebuild_om is opt-in: it swaps the om binary the landing worker execs,
 	// so only an explicit enabled:true turns it on (gt-0f228).

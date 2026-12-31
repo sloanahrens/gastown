@@ -25,8 +25,7 @@ import (
 // The patrols that decide due-ness with a persisted last-run time keep an
 // in-memory one as well, so a save that fails cannot make the patrol due on
 // every heartbeat (gt-th2am, gt-cekkh). Each test makes the record unwritable
-// and triggers the patrol twice inside its interval, then once after it. The
-// jev patrols' tests are in jev_failed_save_test.go.
+// and triggers the patrol twice inside its interval, then once after it.
 
 // unwritableLastRun makes the town's last-run record unwritable: a directory
 // stands where the file belongs, so the rest of the daemon directory (the

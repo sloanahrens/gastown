@@ -785,17 +785,6 @@ func TestContainerRehearsalPluginsCheckNamesAMissingProgram(t *testing.T) {
 	}
 }
 
-// The config still declares Jev patrol keys; the prefix rule classifies them without a row each.
-func TestContainerRehearsalClassifiesJevPatrols(t *testing.T) {
-	t.Parallel()
-	if !stepNamed("jev_progress", kindPatrol) || slices.Contains(containerOffNames(), "jev_progress") {
-		t.Error("jev_progress must be known and run in the container")
-	}
-	if stepNamed("jevish", kindPatrol) || stepNamed("jev_progress", kindPlugin) {
-		t.Error("a name that only resembles the prefix was classified")
-	}
-}
-
 // checkRowOf returns one check's row of the rehearsal table and the indented
 // lines under it, up to the next row.
 func checkRowOf(table, name string) []string {
@@ -1017,7 +1006,7 @@ func settingsWithOff(off []string, patrols string) []byte {
 // from the settings, is still checked against the table.
 func TestContainerRehearsalPluginsCheckKnowsPatrolsTheSettingsOmit(t *testing.T) {
 	t.Parallel()
-	if got := unclassifiedNames([]string{"landing_worker", "brand_new_default_on_patrol", "jev_x"}); !slices.Equal(got, []string{"brand_new_default_on_patrol"}) {
+	if got := unclassifiedNames([]string{"landing_worker", "brand_new_default_on_patrol", "jev_x"}); !slices.Equal(got, []string{"brand_new_default_on_patrol", "jev_x"}) {
 		t.Errorf("unclassifiedNames = %v", got)
 	}
 	// Every patrol the real type declares is classified, so a patrol added to

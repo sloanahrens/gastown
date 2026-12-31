@@ -50,8 +50,8 @@ const (
 // settings validator classify a name the same way.
 var daemonSteps = config.DaemonSteps()
 
-// stepNamed reports whether the audit table, or the jev_ prefix rule for
-// patrols, classifies name as a step of the given kind.
+// stepNamed reports whether the audit table classifies name as a step of
+// the given kind.
 func stepNamed(name string, kind stepKind) bool { return config.DaemonStepNamed(name, kind) }
 
 // stepKnown reports whether name is a classified step of either kind, which is
