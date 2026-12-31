@@ -14,7 +14,7 @@ import (
 // command, the explicit INSTALL_DIR, and --force only when FORCE=1. make -n
 // prints the recipe and executes none of it, so nothing is removed or built.
 // make runs in a clean environment (PATH only), so an inherited FORCE or
-// MAKEFLAGS cannot change the line (gt-tpg0p.63).
+// MAKEFLAGS cannot change the line.
 func TestIntegrationMakeUninstallRecipe(t *testing.T) {
 	dir := t.TempDir()
 	tests := []struct {

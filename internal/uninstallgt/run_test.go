@@ -93,7 +93,7 @@ func TestFailureExitsOneAndSaysNothingElseWasTouched(t *testing.T) {
 	}
 }
 
-// TestRunRefusesTheLiveInstall is the incident (gt-acdfp): the run stops dead
+// TestRunRefusesTheLiveInstall is the incident: the run stops dead
 // before touching a binary a town resolves off PATH.
 func TestRunRefusesTheLiveInstall(t *testing.T) {
 	t.Parallel()
@@ -127,8 +127,8 @@ func TestRunRefusesTheLiveInstall(t *testing.T) {
 	}
 }
 
-// TestRunRefusalRemovesNothing pins the check the whole command exists for
-// (gt-acdfp): a refused run makes no filesystem call at all, so it cannot have
+// TestRunRefusalRemovesNothing pins the check the whole command exists for:
+// a refused run makes no filesystem call at all, so it cannot have
 // removed anything before the check answered.
 func TestRunRefusalRemovesNothing(t *testing.T) {
 	t.Parallel()

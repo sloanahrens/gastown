@@ -371,7 +371,7 @@ func TestHomeSubdirectoryPasses(t *testing.T) {
 }
 
 // TestNeverResolvesFromPATH pins the property the package exists for: no run
-// takes its target from what gt resolves to on PATH (gt-acdfp). A lookup would
+// takes its target from what gt resolves to on PATH. A lookup would
 // have to ask the environment seam for PATH, so the seam records every name
 // Resolve asks for, and a PATH holding gt and bd must change neither the
 // directory nor the source. The two files are plain files, not executables: a

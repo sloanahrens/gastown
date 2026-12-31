@@ -28,7 +28,7 @@ type Env struct {
 func OSEnv() Env {
 	env := Env{Getenv: os.Getenv, Files: OSFiles{}, Exec: OSExec, Signal0: Signal0}
 	// A binary whose own path cannot be read has no directory to offer the
-	// town check; $GT_TOWN_ROOT and $HOME/gt still name that town (gt-bqzoq).
+	// town check; $GT_TOWN_ROOT and $HOME/gt still name that town.
 	if exe, err := os.Executable(); err == nil {
 		env.SelfDir = filepath.Dir(exe)
 	}

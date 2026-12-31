@@ -157,7 +157,7 @@ func (h runHost) env(rec *recorder, extra map[string]string) Env {
 }
 
 // TestRemoveTouchesExactlyGtAndBd pins the contract that makes the recipe safe
-// after the incident (gt-acdfp): a run removes <dir>/gt and <dir>/bd and
+// after the incident: a run removes <dir>/gt and <dir>/bd and
 // nothing else, so a file beside them and the directory itself survive.
 func TestRemoveTouchesExactlyGtAndBd(t *testing.T) {
 	t.Parallel()
@@ -186,7 +186,7 @@ func TestRemoveTouchesExactlyGtAndBd(t *testing.T) {
 }
 
 // TestImmutableFlagClearedBeforeRemoval pins the order the installer's
-// OS-immutable flag needs (gt-vya0s): the flag comes off each path before the
+// OS-immutable flag needs: the flag comes off each path before the
 // removal is attempted, or the kernel refuses the unlink.
 func TestImmutableFlagClearedBeforeRemoval(t *testing.T) {
 	t.Parallel()

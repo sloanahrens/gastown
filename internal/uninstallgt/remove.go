@@ -81,7 +81,7 @@ func Remove(files Files, run Exec, path string) error {
 }
 
 // clearImmutable takes the OS-immutable flag off path, which the installer
-// leaves set and the kernel refuses to unlink through (gt-vya0s). The commands
+// leaves set and the kernel refuses to unlink through. The commands
 // are tried in turn and every failure is ignored: a host without the tool, or a
 // filesystem without the flag, still has a file to remove.
 //

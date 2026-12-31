@@ -19,7 +19,7 @@ func noFlagTools(string, ...string) error { return errors.New("no such tool") }
 // TestIntegrationSymlinkedBdLeavesItsTargetAlone runs a real removal: a
 // directory holds gt, a bd symlink pointing at a file outside it, and two
 // unrelated files. Only gt and the link go — the link's target, the unrelated
-// files and the directory itself remain (gt-tpg0p.62).
+// files and the directory itself remain.
 func TestIntegrationSymlinkedBdLeavesItsTargetAlone(t *testing.T) {
 	base := t.TempDir()
 	bin := filepath.Join(base, "bin")
