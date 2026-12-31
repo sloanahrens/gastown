@@ -10,8 +10,7 @@ import (
 
 // TestSecretFSProbe: the fake the secrets render is tested through reaches the
 // host for metadata, records every call, returns an injected failure for the one
-// named file, and refuses a content read rather than returning bytes
-// (gt-gg9hv.66).
+// named file, and refuses a content read rather than returning bytes.
 func TestSecretFSProbe(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

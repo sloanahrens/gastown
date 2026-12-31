@@ -6,7 +6,7 @@ import (
 )
 
 // Both harness entry points must point test-spawned bd at their OWN circuit
-// directory (gt-tkz7): StartHermetic at the suite sandbox, HermeticTest at
+// directory: StartHermetic at the suite sandbox, HermeticTest at
 // the per-test sandbox — not at an outer suite path its scrub left behind.
 // CleanGTEnv passes BEADS_* through unchanged, so subprocesses need nothing
 // more.

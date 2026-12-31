@@ -14,7 +14,7 @@ import (
 
 // TestIntegrationRefusedGitFailsTheRunWhenSwallowed runs the refusing git the
 // way production code would, ignores its failure the way tolerant code does,
-// and shows the run still fails with the call named (gt-et9zp).
+// and shows the run still fails with the call named.
 func TestIntegrationRefusedGitFailsTheRunWhenSwallowed(t *testing.T) {
 	bin := filepath.Join(t.TempDir(), "it's nogit") // a quote in the path must survive the script
 	log, err := writeRefusingGit(bin)

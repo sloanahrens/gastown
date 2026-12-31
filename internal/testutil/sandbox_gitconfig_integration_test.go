@@ -12,7 +12,7 @@ import (
 
 // Real git reads the sandbox gitconfig as meant. The sandbox gitconfig turns off git's fsync for every package under the
 // hermetic harness: nothing a test writes outlives the test binary, and the
-// flushes serialise parallel git-heavy tests (gt-22hdp.33).
+// flushes serialise parallel git-heavy tests.
 func TestIntegrationSandboxGitConfigDisablesFsync(t *testing.T) {
 	t.Parallel()
 	home := t.TempDir()

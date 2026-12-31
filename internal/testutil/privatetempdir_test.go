@@ -7,8 +7,7 @@ import (
 
 // TestPrivateTempDirIsPrivate: the helper's directory is 0700 whatever the
 // process umask left t.TempDir, so a test that refuses a group- or
-// world-writable path can use it without chmodding its own directory
-// (gt-aq8dej).
+// world-writable path can use it without chmodding its own directory.
 func TestPrivateTempDirIsPrivate(t *testing.T) {
 	t.Parallel()
 	dir := PrivateTempDir(t)
@@ -25,7 +24,7 @@ func TestPrivateTempDirIsPrivate(t *testing.T) {
 }
 
 // TestPrivateTempDirGivesTwoDirectories: two calls return two directories, so
-// one test's private files never land in another's (gt-aq8dej).
+// one test's private files never land in another's.
 func TestPrivateTempDirGivesTwoDirectories(t *testing.T) {
 	t.Parallel()
 	first, second := PrivateTempDir(t), PrivateTempDir(t)

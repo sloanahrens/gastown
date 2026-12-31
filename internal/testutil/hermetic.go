@@ -1,4 +1,4 @@
-// Hermetic test harness (gt-lwi).
+// Hermetic test harness.
 //
 // gastown's tests frequently run from a worktree INSIDE a live Gas Town
 // (~/gt): every polecat runs `go test ./...` from its own worktree. Three
@@ -6,10 +6,9 @@
 //
 //  1. Dolt: tests (or gt/bd subprocesses they spawn) connect to the
 //     production Dolt server on :3307 and create testdb_*/beads_t* orphan
-//     databases (hq-det, hq-4zrq).
+//     databases.
 //  2. Events: path resolution via workspace.FindFromCwd walks up out of the
-//     sandbox and appends fixture events to the live ~/gt/.events.jsonl
-//     (gt-x9o).
+//     sandbox and appends fixture events to the live ~/gt/.events.jsonl.
 //  3. Ambient env: the polecat session exports GT_*/BD_* variables that
 //     tests and their subprocesses silently inherit.
 //
@@ -28,11 +27,11 @@
 //     cwd-resolved event writes (see internal/events);
 //   - forbids workspace resolution from reaching the live town the binary
 //     runs inside, and refuses to start when an in-process resolver still
-//     reaches it (gt-dr664).
+//     reaches it.
 //
 // The harness never reads the live town's state: whether tests leaked into it
 // is `gt doctor`'s test-leaks check, so a run's verdict never depends on what
-// the town is doing while it runs (gt-ik4a1.3).
+// the town is doing while it runs.
 package testutil
 
 import (
@@ -62,8 +61,7 @@ type liveTownResolver struct {
 
 // liveTownResolvers are the in-process town-root resolvers the harness probes
 // at setup. A resolver reachable from a test binary that is NOT listed here
-// still has to route its refusal through workspace.RefuseForbiddenRoot
-// (gt-dr664).
+// still has to route its refusal through workspace.RefuseForbiddenRoot.
 var liveTownResolvers = []liveTownResolver{
 	{"workspace.Find", func(dir string) string {
 		root, _ := workspace.Find(dir)
@@ -76,8 +74,7 @@ var liveTownResolvers = []liveTownResolver{
 // reaches the live town after the scrub and redirect. Refusing loudly (a panic
 // from workspace.RefuseForbiddenRoot) is the pass condition here — it is the
 // guard working — so anything that returns a root inside the live town is a
-// leak and fails the whole run at TestMain, before a test body can write
-// (gt-dr664).
+// leak and fails the whole run at TestMain, before a test body can write.
 func (h *harnessHost) assertLiveTownRefused(dir string) error {
 	var leaks []string
 	for _, r := range h.resolvers {
@@ -459,7 +456,7 @@ func (host *harnessHost) startHermetic(opts ...HermeticOption) (*Hermetic, error
 	}
 
 	// gt reads the Dolt endpoint from the town's config, never from
-	// GT_DOLT_PORT (gt-y3pgh.3), so the sandbox town carries the port the
+	// GT_DOLT_PORT, so the sandbox town carries the port the
 	// harness chose: the container's, or the poisoned one.
 	if err := stampSandboxDoltPort(h.TownRoot, getenv(host.env, "GT_DOLT_PORT")); err != nil {
 		return nil, err
@@ -522,7 +519,7 @@ func (h *Hermetic) Finish(code int) int {
 	// First, before the teardown below starts or stops anything.
 	code = h.unitTier.Check(code, host.stderr)
 	// Before the container goes: a later bd call that finds it gone leaves no
-	// word of how it ended (gt-5bbmmm). The report waits for the final code.
+	// word of how it ended. The report waits for the final code.
 	state, logTail := snapshotContainerAtFinish(host.containerReads())
 	// No-op when no container was started; also covers containers started
 	// lazily by tests via RequireDoltContainer.
@@ -569,8 +566,7 @@ func fileExists(path string) bool {
 // BeadsCircuitDirEnv is bd's override for the directory its Dolt
 // circuit-breaker state files live in (beads internal/storage/dolt/circuit.go,
 // testCircuitBreakerDirEnv). Test-spawned bd must not write the real
-// $TMPDIR/beads-circuit, which every production bd start reads in full
-// (gt-tkz7, be-0v4).
+// $TMPDIR/beads-circuit, which every production bd start reads in full.
 const BeadsCircuitDirEnv = "BEADS_TEST_CIRCUIT_DIR"
 
 // sandboxCircuitDir is where a sandbox's bd keeps circuit-breaker state. The
@@ -619,7 +615,7 @@ var liveTmuxVars = []string{"TMUX", "TMUX_PANE", "TMUX_TMPDIR"}
 
 // scrubTmuxVars drops the invoking agent's tmux identity from env, so a bare
 // `tmux` in a test or its subprocess cannot reach the live town server. No
-// socket-scoped wrapper covers a shell-out; the scrub does (gt-2bj).
+// socket-scoped wrapper covers a shell-out; the scrub does.
 func scrubTmuxVars(env environment) {
 	for _, v := range liveTmuxVars {
 		_ = env.Unsetenv(v)
@@ -635,7 +631,7 @@ func scrubTmuxVars(env environment) {
 // *.sample hooks and description. Every repo a test inits or clones would
 // otherwise carry those fifteen inert files, and creating, copying and
 // deleting them is a large share of the filesystem work git-heavy packages
-// do (gt-22hdp.13).
+// do.
 func writeSandboxGitConfig(home string) error {
 	template := filepath.Join(home, ".git-template")
 	if err := os.MkdirAll(filepath.Join(template, "hooks"), 0o755); err != nil {
@@ -681,7 +677,7 @@ var goEnvCarryVars = []string{"GOPATH", "GOCACHE", "GOMODCACHE"}
 // keg-only icu4c, CGO_CPPFLAGS/CGO_LDFLAGS live in the go env FILE ($GOENV,
 // itself under $HOME), not the process environment, and the redirect would
 // otherwise point `go env` at an empty file under the sandbox HOME, losing
-// them from every `go` subprocess a test spawns (gt-mjll). Pinning the file
+// them from every `go` subprocess a test spawns. Pinning the file
 // pointer, rather than exporting the flags themselves, leaves the process
 // environment untouched, so a caller like buildGTBinary's brew-icu4c
 // fallback still runs on a host whose env file lacks them.

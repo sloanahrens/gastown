@@ -217,7 +217,7 @@ func TestStartHermetic_WithoutGitPutsRefusingGitFirst(t *testing.T) {
 
 // Started inside a live town, the harness forbids resolving it, never reads
 // it, and refuses to start when an in-process resolver still
-// reaches it (gt-dr664).
+// reaches it.
 func TestStartHermetic_LiveTown(t *testing.T) {
 	t.Parallel()
 	town, inner := liveTownFixture(t)
@@ -241,7 +241,7 @@ func TestStartHermetic_LiveTown(t *testing.T) {
 		t.Errorf("%s = %q, want the live town", workspace.EnvForbiddenTownRoot, got)
 	}
 	// What the town does while tests run is gt doctor's to judge, not the
-	// run's (gt-ik4a1.3): a new database there does not fail it.
+	// run's: a new database there does not fail it.
 	writeFile(t, filepath.Join(town, ".dolt-data", "testdb_leak"), "")
 	if code := h.Finish(0); code != 0 {
 		t.Errorf("Finish after a town change = %d, stderr %q; want the run's own verdict", code, f.stderr.String())
