@@ -560,8 +560,7 @@ func TestIsRigOperational_FailSafeOnDoltUnavailable(t *testing.T) {
 
 // A rig with no config.json whose registry (rigs.json) exists but does not
 // decode has no known prefix: queryRigBead must report that instead of reading
-// a rig bead id built from the gt fallback, which belongs to another rig
-// (gt-71dgi).
+// a rig bead id built from the gt fallback, which belongs to another rig.
 func TestQueryRigBead_CorruptRigsJSONReadsNoBead(t *testing.T) {
 	t.Parallel()
 	tmpDir := t.TempDir()
@@ -825,7 +824,7 @@ func ownerEnv(kv map[string]string) func(string) string {
 }
 
 // TestDetectSelf pins the owner a daemon names for itself from the environment
-// that started it (gt-qpeei.12), in the order the design ranks them.
+// that started it, in the order the design ranks them.
 func TestDetectSelf(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -839,7 +838,7 @@ func TestDetectSelf(t *testing.T) {
 			want: Owner{Kind: "container", ID: "scratch-town-daemon-1"},
 		},
 		{
-			// The town's launchd label is no owner kind any more (gt-o17leb):
+			// The town's launchd label is no owner kind any more:
 			// a daemon carrying it is a hand-run daemon.
 			name: "the town's launchd label is not an owner",
 			env:  map[string]string{"XPC_SERVICE_NAME": "com.gastown.daemon"},
@@ -847,8 +846,7 @@ func TestDetectSelf(t *testing.T) {
 		},
 		{
 			// An app-launched process carries its own XPC service name, which
-			// is not the town's job, so it is recorded as a hand-run daemon
-			// (gt-qpeei.27).
+			// is not the town's job, so it is recorded as a hand-run daemon.
 			name: "an app-launched process is not the launchd job",
 			env:  map[string]string{"XPC_SERVICE_NAME": "application.x.y"},
 			want: Owner{Kind: "manual", ID: fmt.Sprintf("fixture-host:%d", os.Getpid())},
@@ -905,7 +903,7 @@ func TestDetectSelf(t *testing.T) {
 
 	// Only the manual owner's id carries the host name, so only that path may
 	// read it: a systemd or container start that failed here would be refused
-	// for an id it never writes (gt-qpeei.12).
+	// for an id it never writes.
 	t.Run("the service managers never read the hostname", func(t *testing.T) {
 		t.Parallel()
 		unreadable := func() (string, error) {
@@ -1042,7 +1040,7 @@ func startParkedRunWith(t *testing.T, town string, env map[string]string, probe 
 
 // TestDaemonStartLogsItsCommit: each start names the commit it runs in one
 // "daemon-start: running <commit>" line, the line the deploy tracker reads as
-// the install a pod image roll made (gt-6qc3nw.17).
+// the install a pod image roll made.
 func TestDaemonStartLogsItsCommit(t *testing.T) {
 	t.Parallel()
 	var logs lockedBuffer
@@ -1068,7 +1066,7 @@ func TestDaemonStartLogsItsCommit(t *testing.T) {
 
 // TestDaemonStartWithoutBuildCommitSaysSo: a daemon with no build commit logs
 // one warning before its start line, so the empty "daemon-start: running" line
-// that follows is not an unmatched line with no signal (gt-jym69z).
+// that follows is not an unmatched line with no signal.
 func TestDaemonStartWithoutBuildCommitSaysSo(t *testing.T) {
 	t.Parallel()
 	var logs lockedBuffer
@@ -1094,7 +1092,7 @@ func TestDaemonStartWithoutBuildCommitSaysSo(t *testing.T) {
 
 // The owner reaches the writers that save a state they did not build: the
 // heartbeat ticks the state it was handed. Naming the owner only in
-// startState would leave them free to drop it (gt-qpeei.12).
+// startState would leave them free to drop it.
 func TestHeartbeatSaveKeepsTheOwner(t *testing.T) {
 	t.Parallel()
 	cfg := DefaultConfig(t.TempDir())
@@ -1119,7 +1117,7 @@ func TestHeartbeatSaveKeepsTheOwner(t *testing.T) {
 
 // TestRunInContainerModeWritesNoPidFile pins container mode at Run: no pid
 // file, because a pid from the container's namespace means nothing on the
-// host, and an owner naming the container (gt-qpeei.12).
+// host, and an owner naming the container.
 func TestRunInContainerModeWritesNoPidFile(t *testing.T) {
 	t.Parallel()
 	cfg, _ := startParkedRun(t, map[string]string{
@@ -1152,7 +1150,7 @@ func TestRunOutsideContainerModeWritesPidFile(t *testing.T) {
 
 // A container-mode start that cannot name its container never touches the
 // town: no lock, no pid file, no state, and the error names the variable the
-// compose file failed to set (gt-qpeei.12).
+// compose file failed to set.
 func TestRunRefusesContainerModeWithoutAContainerName(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -1186,8 +1184,7 @@ func TestRunRefusesContainerModeWithoutAContainerName(t *testing.T) {
 }
 
 // A start that cannot read its hostname cannot name a manual owner, so it
-// refuses before touching the town rather than record a guessed id
-// (gt-qpeei.12).
+// refuses before touching the town rather than record a guessed id.
 func TestRunRefusesWhenItCannotNameItsHost(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -1217,8 +1214,7 @@ func TestRunRefusesWhenItCannotNameItsHost(t *testing.T) {
 }
 
 // A pid file the daemon cannot write fails the start: a daemon no host reader
-// can find by pid would take the town without leaving the one mark it has
-// (gt-qpeei.12).
+// can find by pid would take the town without leaving the one mark it has.
 func TestRunRefusesWhenThePidFileCannotBeWritten(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()

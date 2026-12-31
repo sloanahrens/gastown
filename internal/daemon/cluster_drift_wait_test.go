@@ -11,7 +11,7 @@ import (
 )
 
 // clusterDriftStartedAt is a drift daemon whose clock is at start and whose
-// start is recorded as New records it (gt-myyr6e).
+// start is recorded as New records it.
 func clusterDriftStartedAt(t *testing.T, start time.Time) (*Daemon, *clockwork.FakeClock) {
 	t.Helper()
 	d, fc := clusterDriftDaemon(t, start)
@@ -33,7 +33,7 @@ func clusterDriftAtOffset(t *testing.T, d *Daemon, fc *clockwork.FakeClock, star
 // TestClusterDriftPatrolWaitsThreeMinutesAfterStart is the first box: inside
 // the start delay the heartbeats call no compare and raise nothing, though a
 // difference is waiting, and the heartbeat at three minutes makes the first
-// run and raises the difference (gt-myyr6e).
+// run and raises the difference.
 func TestClusterDriftPatrolWaitsThreeMinutesAfterStart(t *testing.T) {
 	t.Parallel()
 	start := time.Date(2026, 11, 27, 6, 0, 0, 0, time.UTC)
@@ -63,7 +63,7 @@ func TestClusterDriftPatrolWaitsThreeMinutesAfterStart(t *testing.T) {
 // TestClusterDriftPatrolFailureAfterTheDelayRaisesAtOnce is the second box: a
 // read that fails at four minutes raises cluster.drift_unreadable on that
 // heartbeat, and the next compare call is at 19 minutes, the 15 minute cadence
-// from the failed run, not sooner (gt-myyr6e).
+// from the failed run, not sooner.
 func TestClusterDriftPatrolFailureAfterTheDelayRaisesAtOnce(t *testing.T) {
 	t.Parallel()
 	start := time.Date(2026, 11, 27, 6, 0, 0, 0, time.UTC)
@@ -94,7 +94,7 @@ func TestClusterDriftPatrolFailureAfterTheDelayRaisesAtOnce(t *testing.T) {
 // TestClusterDriftPatrolHoldsThePreviousItemsDuringTheDelay is the third box:
 // inside the start delay the heartbeat returns the previous drift and
 // unreadable items unchanged and calls no compare, so a roll neither raises
-// nor clears anything (gt-myyr6e).
+// nor clears anything.
 func TestClusterDriftPatrolHoldsThePreviousItemsDuringTheDelay(t *testing.T) {
 	t.Parallel()
 	start := time.Date(2026, 11, 27, 6, 0, 0, 0, time.UTC)
@@ -123,8 +123,7 @@ func TestClusterDriftPatrolHoldsThePreviousItemsDuringTheDelay(t *testing.T) {
 }
 
 // TestClusterDriftPatrolWaitIsOffWithoutAFunc: a sources value that carries no
-// start check waits for nothing, so its first heartbeat calls the compare
-// (gt-myyr6e).
+// start check waits for nothing, so its first heartbeat calls the compare.
 func TestClusterDriftPatrolWaitIsOffWithoutAFunc(t *testing.T) {
 	t.Parallel()
 	calls := 0

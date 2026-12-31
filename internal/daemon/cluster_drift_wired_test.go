@@ -7,7 +7,7 @@ import "testing"
 // setting on calls the real run instead of the unreadable answer a nil field
 // stands for. The unit tier drives that step on a daemon it builds because New's
 // success path starts tmux and writes the process environment; nothing here
-// starts a process (gt-v49mtr).
+// starts a process.
 func TestClusterDriftWiredTheDaemonCarriesTheRealCompare(t *testing.T) {
 	t.Parallel()
 	d := &Daemon{}

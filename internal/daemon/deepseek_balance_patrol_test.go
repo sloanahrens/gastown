@@ -83,7 +83,7 @@ func TestDeepSeekPatrolTicker(t *testing.T) {
 	}
 
 	// The ticker exists with the patrol off, so a reload that switches it on
-	// runs from the next tick (gt-1swg7k).
+	// runs from the next tick.
 	if channel, stop := d.startDeepSeekBalanceTicker(); channel == nil || stop == nil {
 		t.Error("a town that names no deepseek_balance started no ticker")
 	}
@@ -509,7 +509,7 @@ func TestDeepSeekPatrolFailedFetchWritesNoRow(t *testing.T) {
 
 // TestTriggerDeepSeekBalanceRecordsTheLastRun: a tick that took a good reading
 // records deepseek_balance as the last run at the reading's time; an unconfigured
-// town and a failed fetch took no reading and record nothing (gt-a4xsxs).
+// town and a failed fetch took no reading and record nothing.
 func TestTriggerDeepSeekBalanceRecordsTheLastRun(t *testing.T) {
 	t.Parallel()
 	const key = "sk-last-run-3f6d"
@@ -897,7 +897,7 @@ func TestDeepSeekPatrolUnknownAlertLineIsReported(t *testing.T) {
 // but whose filing the tick could not make is reported as a failed tick, not
 // passed as one that raised its alerts. The pass's context is over, which is
 // how a send nobody is waiting for is refused: without a retry, and by the
-// error the tick returns (gt-qxok9x).
+// error the tick returns.
 func TestDeepSeekPatrolFailedEscalationIsReported(t *testing.T) {
 	t.Parallel()
 	const key = "sk-escalation-refused-5d7a"
@@ -1026,7 +1026,7 @@ func TestDeepSeekPatrolTickSingleFlight(t *testing.T) {
 
 // TestPatrolGuardDeepSeekBalanceSurvivesAPanic: a panic in the pass ends the
 // pass, not the daemon: it is recorded under patrol:deepseek_balance and the
-// running flag resets (gt-5s29no). synctest.Wait lets the goroutine's defers
+// running flag resets. synctest.Wait lets the goroutine's defers
 // finish.
 func TestPatrolGuardDeepSeekBalanceSurvivesAPanic(t *testing.T) {
 	t.Parallel()

@@ -6,7 +6,7 @@ import (
 )
 
 // TestClusterDriftStartDelayIsThreeMinutes pins the start delay the drift
-// patrol waits after the daemon starts (gt-myyr6e).
+// patrol waits after the daemon starts.
 func TestClusterDriftStartDelayIsThreeMinutes(t *testing.T) {
 	t.Parallel()
 
@@ -17,7 +17,7 @@ func TestClusterDriftStartDelayIsThreeMinutes(t *testing.T) {
 
 // TestClusterDriftStartingFollowsTheRecordedStart: the patrol is starting
 // just before three minutes after the recorded start, and is no longer starting
-// from three minutes on (gt-myyr6e).
+// from three minutes on.
 func TestClusterDriftStartingFollowsTheRecordedStart(t *testing.T) {
 	t.Parallel()
 
@@ -44,7 +44,7 @@ func TestClusterDriftStartingFollowsTheRecordedStart(t *testing.T) {
 // TestClusterDriftStartingIsFalseWithNoRecordedStart: a daemon that recorded no
 // start is not starting, so a zero start never holds the patrol back. The now
 // is the zero time too, where the subtraction alone is inside the delay, so
-// only the zero-start guard makes the answer false (gt-myyr6e).
+// only the zero-start guard makes the answer false.
 func TestClusterDriftStartingIsFalseWithNoRecordedStart(t *testing.T) {
 	t.Parallel()
 

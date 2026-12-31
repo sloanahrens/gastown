@@ -59,7 +59,7 @@ func advanceFakeClock(t *testing.T, clk *clockwork.FakeClock, d time.Duration) b
 }
 
 // Two probes of daemon.lock must not see each other as a daemon: an exclusive
-// probe would, and the town would report a daemon that is not there (gt-fsgb1).
+// probe would, and the town would report a daemon that is not there.
 func TestDaemonLockProbesDoNotBlockEachOther(t *testing.T) {
 	t.Parallel()
 	townRoot := lockTown(t)
@@ -83,7 +83,7 @@ func TestDaemonLockProbesDoNotBlockEachOther(t *testing.T) {
 
 // Everything a probe does to a town's pid file happens under the lock it read
 // that file under, so a daemon cannot take the lock and write a pid file the
-// probe then deletes (gt-fsgb1).
+// probe then deletes.
 func TestDaemonCannotTakeTheLockUnderAProbe(t *testing.T) {
 	t.Parallel()
 	townRoot := lockTown(t)
@@ -112,7 +112,7 @@ func TestDaemonCannotTakeTheLockUnderAProbe(t *testing.T) {
 }
 
 // A probe in flight is not a rival daemon: a start that loses the race to one
-// waits it out (gt-fsgb1).
+// waits it out.
 func TestDaemonStartWaitsOutAProbe(t *testing.T) {
 	t.Parallel()
 	townRoot := lockTown(t)
@@ -158,7 +158,7 @@ func TestDaemonStartWaitsOutAProbe(t *testing.T) {
 }
 
 // A daemon that holds the lock for its whole life is still refused: the wait
-// accommodates probes, not rivals (gt-fsgb1).
+// accommodates probes, not rivals.
 func TestDaemonStartRefusesALiveDaemon(t *testing.T) {
 	t.Parallel()
 	townRoot := lockTown(t)

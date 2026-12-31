@@ -18,7 +18,7 @@ import (
 // discards its output or buffers it, and never writes to the process fd. Those
 // loggers stream subprocess output, and fd 2 goes straight to whatever captured
 // the parent `go test ./...`, so fixture text logged through one reads as a
-// real result for a package the tree has never contained (gt-tw45, gt-uqjn).
+// real result for a package the tree has never contained.
 //
 // It matches on the AST, not on text: the comments explaining this invariant
 // quote log.New(os.Stderr, ...) in prose.
