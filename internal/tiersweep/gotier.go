@@ -46,8 +46,8 @@ const excerptLines = 5
 
 // SlowTest is the shortest test a -json run writes to timings.jsonl: below it a
 // test is noise beside the package's wall, and a per-test cap is slowcheck's
-// job, not the sweep's (gt-juo5e). tierwall lists the same tests in the gate
-// log (gt-vijwck), so both read this one threshold.
+// job, not the sweep's. tierwall lists the same tests in the gate
+// log, so both read this one threshold.
 const SlowTest = 5 * time.Second
 
 // SlowTests returns the tests that took SlowTest or longer, in stream order.
@@ -100,10 +100,10 @@ type Runner struct {
 	// value covers the whole container, since the jobs share it.
 	Peak func() (stop func() (int64, error))
 	// Jobs is how many packages run at once. Zero or one runs them one at a
-	// time in list order; more runs them on that many workers (gt-0rtgc).
+	// time in list order; more runs them on that many workers.
 	Jobs int
 	// Pooled starts every package on the pool, serial.txt packages included, so
-	// a tier that can run them beside others runs nothing alone (gt-edl2yv); a
+	// a tier that can run them beside others runs nothing alone; a
 	// run of one job already starts every package one at a time.
 	Pooled bool
 	// Walls is the previous run's wall time per tier and package, keyed by
@@ -117,19 +117,19 @@ type Runner struct {
 	Began func(pkg string)
 	// Resume, when not nil, is the record of the packages already passed at this
 	// commit and skip list: a package it names counts as passed and is not run,
-	// and each package that passes is appended to it (gt-loqew).
+	// and each package that passes is appended to it.
 	Resume *Resume
 	// JSON makes each package's command print go test's -json stream: the log
 	// holds the plain text the same run would print, and every top-level test
-	// that took SlowTest or longer is written to Timings as a test line
-	// (gt-juo5e). False keeps the command's own output as it comes.
+	// that took SlowTest or longer is written to Timings as a test line.
+	// False keeps the command's own output as it comes.
 	JSON bool
 	// Stream, when not nil, makes the pipe a -json command writes into, as
 	// io.Pipe does by default. A test injects a stream whose read fails, the way
-	// a capture that breaks does (gt-juo5e).
+	// a capture that breaks does.
 	Stream func() (io.ReadCloser, io.WriteCloser)
 	// Shards is the package names (as printed) that run as K shards of one test
-	// binary, from shard.txt (gt-rw118). A package with no entry runs as one
+	// binary, from shard.txt. A package with no entry runs as one
 	// go test, as it always has.
 	Shards map[string]int
 	// TestWalls is the previous run's wall time per listed test, in seconds,
@@ -137,7 +137,7 @@ type Runner struct {
 	TestWalls map[string]float64
 	// cgroup is the run's one cgroup sampling note: the first failure to read the
 	// counters is named on Stderr, and later ones are silent. Shared by every
-	// package, so the note is spent once per run (gt-3wb27k).
+	// package, so the note is spent once per run.
 	cgroup cgroupNote
 	// stderr keeps the progress lines and the reports whole while a run of more
 	// than one job writes them from the dispatcher and the collector at once.
@@ -171,7 +171,7 @@ func (r *Runner) Tier(tier, dir string, prefix, args, pkgs []string) Counts {
 
 // TierJSON is Tier with the -json choice named by the call instead of read from
 // r.JSON, so one Runner runs a tier with the stream and the next without it and
-// no caller toggles the shared field (gt-juo5e).
+// no caller toggles the shared field.
 func (r *Runner) TierJSON(json bool, tier, dir string, prefix, args, pkgs []string) Counts {
 	tasks := r.tasks(tier, dir, pkgs, r.passed())
 	for _, t := range tasks {
@@ -275,7 +275,7 @@ func (r *Runner) tasks(tier, dir string, pkgs []string, passed map[string]bool) 
 			t.pattern = pattern
 			// A package with a partial skip runs whole: its -skip pattern is go
 			// test's to apply, and a shard could not tell a skipped test from one
-			// that never ran (gt-rw118).
+			// that never ran.
 			if pattern == "" && r.Shards[t.name] > 0 {
 				t.group = &shardGroup{k: r.Shards[t.name]}
 			}
@@ -292,7 +292,7 @@ func (r *Runner) runTasks(tier, dir string, prefix, args []string, tasks []*task
 	if r.jobs() <= 1 {
 		// The serial run keeps the sweep's original lines byte for byte: a
 		// package is announced, skipped or refused where it is listed, and the
-		// previous run's walls never reorder it (gt-0rtgc).
+		// previous run's walls never reorder it.
 		for _, t := range tasks {
 			if !r.announce(tier, t) {
 				continue
@@ -325,8 +325,8 @@ func (r *Runner) runTasks(tier, dir string, prefix, args []string, tasks []*task
 		run = append(run, t.group.children...)
 	}
 	// A serial package runs after the pool has drained, so nothing of another
-	// package runs beside it (gt-0rtgc).
-	// A Pooled run starts it on the pool too (gt-edl2yv).
+	// package runs beside it.
+	// A Pooled run starts it on the pool too.
 	ordered := startOrder(run, r.Walls, tier)
 	parallel, serial := splitSerial(ordered)
 	if r.Pooled {
@@ -334,7 +334,7 @@ func (r *Runner) runTasks(tier, dir string, prefix, args []string, tasks []*task
 	}
 	r.pool(tier, dir, prefix, args, parallel)
 	// A run-alone package's shards run beside each other: a unit of shards takes
-	// the pool, and a unit of one still runs alone (gt-0kestr).
+	// the pool, and a unit of one still runs alone.
 	for _, unit := range serialUnits(serial) {
 		if len(unit) == 1 {
 			r.runOne(tier, dir, prefix, args, unit[0])
@@ -394,7 +394,7 @@ func (r *Runner) start(tier string, t *task) {
 // never left waiting on a command that never runs.
 func (r *Runner) runPackage(tier, dir string, prefix, args []string, t *task, begin func()) packageResult {
 	// A shard is one command of a sharded package, run in its own directory, and
-	// its command is built by the group (gt-rw118).
+	// its command is built by the group.
 	if t.shard != nil {
 		return r.runShard(t, begin)
 	}
@@ -455,7 +455,7 @@ func (r *Runner) createLog(path string) (io.WriteCloser, error) {
 // the plain text the same run would print, and returns the stream's terminal
 // events for the slow-test lines. A stream that cannot be read or captured
 // leaves the command's exit code alone and returns that error, so the caller can
-// fail a package whose log does not vouch for what ran (gt-juo5e).
+// fail a package whose log does not vouch for what ran.
 func (r *Runner) execLogged(json bool, dir string, argv []string, w io.Writer) (int, []TestTime, error) {
 	if !json {
 		return r.Exec(dir, r.Env, argv, w), nil, nil
@@ -466,7 +466,7 @@ func (r *Runner) execLogged(json bool, dir string, argv []string, w io.Writer) (
 // execJSON runs one command whose output is a go test -json stream (or a test
 // binary run with -test.v=test2json): w gets the plain text the stream carries,
 // and the terminal events of its top-level tests come back. A shard always reads
-// its stream this way, whatever JSON the runner is set to (gt-rw118).
+// its stream this way, whatever JSON the runner is set to.
 func (r *Runner) execJSON(dir string, argv []string, w io.Writer) (int, []TestTime, error) {
 	pr, pw := r.pipe()
 	type parsed struct {
@@ -577,7 +577,7 @@ func tally(tasks []*task) Counts {
 }
 
 // recordPass appends a package that passed to the resume record, so a sweep a
-// restart cuts after it does not run it again (gt-loqew).
+// restart cuts after it does not run it again.
 func (r *Runner) recordPass(tier, name string) {
 	if r.Resume == nil {
 		return
@@ -633,8 +633,8 @@ func (r *Runner) testElapsed(log string) int64 {
 }
 
 // addSlowTests writes one test line per top-level test that took SlowTest or
-// longer, so the next sweep can name the tests inside a slow package
-// (gt-juo5e). A test's time is recorded even when the package failed: the test
+// longer, so the next sweep can name the tests inside a slow package.
+// A test's time is recorded even when the package failed: the test
 // that took the minutes is the one to look at. Only integration records them.
 func (r *Runner) addSlowTests(tier, name string, tests []TestTime) {
 	if r.Timings == nil || tier != TierIntegration {
@@ -646,7 +646,7 @@ func (r *Runner) addSlowTests(tier, name string, tests []TestTime) {
 }
 
 // noteSkipped writes one line naming a package's skipped top-level tests, sorted,
-// the first five and a count of the rest (gt-q2wk7h), and keeps every skip it
+// the first five and a count of the rest, and keeps every skip it
 // saw, subtests included, with its reason. A skip is not a failure: the counts
 // and the verdict stay as they are. The caller holds stderrMu.
 func (r *Runner) noteSkipped(tier, name string, tests []TestTime) {
@@ -718,7 +718,7 @@ func (r *Runner) SkipLines(tier string) []string {
 }
 
 // TestTimingOf is the timings line of one slow test of a package in tier, the
-// line the sweep and tierwall both write (gt-vijwck).
+// line the sweep and tierwall both write.
 func TestTimingOf(tier, pkg string, tt TestTime) TestTiming {
 	return TestTiming{
 		Kind:      kindTest,

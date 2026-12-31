@@ -175,7 +175,7 @@ const (
 	// "2026/11/20".
 	tokenIsProse placement = iota
 	// tokenIsRoot marks a listed root package ".", which a bullet refuses: only
-	// a box's go test command may place the root (gt-uuk62t).
+	// a box's go test command may place the root.
 	tokenIsRoot
 	// tokenIsPackage marks a token that names one of the spec's Dirs.
 	tokenIsPackage
@@ -313,7 +313,7 @@ func (d *dirIndex) boxPackage(run string) (pkg, reason string) {
 	root := false
 	for _, target := range targets {
 		// An unlisted root token is absent from the index, so recognize it
-		// before resolve reads it as prose: only a box can place it (gt-uuk62t).
+		// before resolve reads it as prose: only a box can place it.
 		if rootToken(target) {
 			root = true
 			continue

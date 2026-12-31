@@ -1,8 +1,7 @@
 // Package sweeprunner renders one tier-sweep run as the steps that start it off
 // the host: a Spec of the run, and a Backend that turns it into argv (Docker) or
 // a Job manifest (Kubernetes). Rendering only: nothing here runs a step, so the
-// gate proves what a run would execute without Docker, a cluster or a sweep
-// (gt-74ix9).
+// gate proves what a run would execute without Docker, a cluster or a sweep.
 package sweeprunner
 
 import (
@@ -37,28 +36,28 @@ type Spec struct {
 	// DindCPUs is the dind sidecar's CPU share on the Kubernetes backend: at
 	// least 1 and below CPUs, so the runner keeps at least one of the pod's.
 	// Zero means the default, config.SweepDindCPUs. A value set with Dind off is
-	// refused, because no sidecar would read it (gt-h7497c).
+	// refused, because no sidecar would read it.
 	DindCPUs int
 	// RunnerCPURequest is the runner container's CPU request in whole cores on
 	// the Kubernetes backend: 1 to the runner's share (CPUs less the dind
 	// sidecar's share when Dind is on). Zero asks for the whole share, so a
-	// contended cluster may place the run on less CPU and it still runs (gt-13dre6.12).
+	// contended cluster may place the run on less CPU and it still runs.
 	RunnerCPURequest int
 	// RunnerCPURequestMillis is the runner container's CPU request in
 	// millicores: zero asks for the runner's whole share, and a positive value
 	// is at most the runner's share in millicores. A value set together with
 	// RunnerCPURequest is refused, because the two name one request in two
-	// units (gt-9ji7v9).
+	// units.
 	RunnerCPURequestMillis int
 	// DindCPURequestMillis is the dind sidecar's CPU request in millicores:
 	// zero leaves it unset, and a positive value is at most the sidecar's share
 	// in millicores. A value set with Dind off is refused, because no sidecar
-	// would read it (gt-9ji7v9).
+	// would read it.
 	DindCPURequestMillis int
 	// GoCacheProgMaxBytes runs the run's Go builds through the cache program,
 	// its store capped at this many bytes. Zero is off and renders the runner
 	// as before; a positive value is the cap, and the store sits on the sweep
-	// cache claim outside the gocache and gomodcache trees (gt-7gezj1).
+	// cache claim outside the gocache and gomodcache trees.
 	GoCacheProgMaxBytes int
 	// Tiers are the tiers to run, in the order given. Empty runs the tiers a
 	// tier-sweep command line naming none runs (TiersOrDefault).
@@ -73,7 +72,7 @@ type Spec struct {
 	RepoDir string
 	// Snapshot is the rig's persistent mirror of RepoDir that the Kubernetes
 	// backend copies into the sync pod, not RepoDir itself, which a landing
-	// writes while a tar of it reads (gt-4dx0su). It must be absolute; the
+	// writes while a tar of it reads. It must be absolute; the
 	// Docker backend mounts RepoDir and ignores it.
 	Snapshot string
 	// Dind starts a Docker-in-Docker sidecar for the packages whose tests need a
@@ -82,8 +81,7 @@ type Spec struct {
 	Dind bool
 	// RunID names this launch and must be unique to it. Every container, network
 	// and volume the run makes carries it, so two runs of one rig and sha never
-	// name the same object and one run's teardown cannot remove another's
-	// (gt-74ix9).
+	// name the same object and one run's teardown cannot remove another's.
 	RunID string
 	// Context is the context the steps run against on the backend's engine: the
 	// Docker CLI context (desktop-linux, colima-gt-sbx) or the kubectl context.
@@ -106,7 +104,7 @@ type Spec struct {
 	// kubectl call names it with -n. The daemon fills it from
 	// tier_sweep.runner.namespace. Empty leaves both to the kubeconfig context,
 	// which is only right where that context names the namespace; a pod's does
-	// not (gt-42xdun).
+	// not.
 	Namespace string
 }
 
@@ -240,7 +238,7 @@ func (s Spec) dindCPUShare() int {
 // defaultTiers are the tiers a run naming none tests: the same two, in the
 // same order, that a tier-sweep command line naming none runs, so a sweep
 // through the runner tests what a host sweep tests. A test resolves the sweep's
-// own default and holds the two lists equal (gt-74ix9).
+// own default and holds the two lists equal.
 var defaultTiers = []string{tiersweep.TierIntegration, tiersweep.TierRace}
 
 // TiersOrDefault returns the tiers to run, in order: the Spec's own, or

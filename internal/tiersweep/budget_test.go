@@ -69,7 +69,7 @@ func TestBudgetTier(t *testing.T) {
 
 // TestBudgetTierKnown: a command line may name the budget tier, and a run
 // naming it reaches Budget; a run naming no tier runs only integration and
-// race, so it does not (gt-lomzfp).
+// race, so it does not.
 func TestBudgetTierKnown(t *testing.T) {
 	t.Parallel()
 	t.Run("KnownTier accepts budget", func(t *testing.T) {
@@ -109,7 +109,7 @@ func TestBudgetTierKnown(t *testing.T) {
 
 // TestBudgetLog: Budget writes its output to budget.log in the log directory
 // as well as to stderr; a directory that cannot be created leaves the check,
-// verdict and summary unchanged and names the error on stderr (gt-iwhtwv).
+// verdict and summary unchanged and names the error on stderr.
 func TestBudgetLog(t *testing.T) {
 	t.Parallel()
 	const out = "BUDGET: ./internal/a 8.2s\nTIER: unit wall budget GREEN\n"

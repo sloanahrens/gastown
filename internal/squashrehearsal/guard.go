@@ -1,4 +1,4 @@
-// Package squashrehearsal rehearses the Dolt squash on a scratch copy of the data (gt-b1iwpa).
+// Package squashrehearsal rehearses the Dolt squash on a scratch copy of the data.
 package squashrehearsal
 
 import (
