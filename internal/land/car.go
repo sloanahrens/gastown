@@ -20,6 +20,9 @@ type car struct {
 	dir                   string
 	landingID             string
 	base, merged, patchID string
+	// reuseOnly requires a reusable stored om verdict: none ends in
+	// ErrNoStoredVerdict, runs no om, and keeps the record for its own landing.
+	reuseOnly bool
 }
 
 // landedResult returns res naming the commit the landing merges and its

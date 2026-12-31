@@ -49,10 +49,10 @@ func (l *Lander) reviewCar(ctx context.Context, c *car) (reviewed, error) {
 		}
 		waived = err == nil && ok
 	}
-	if w.StoredOnly && (waived || l.Ahead == nil) {
-		// A stored-only pass consumes a stored verdict and nothing else: a waived
-		// head needs no review and no store leaves nothing to consume, so both end
-		// it here, before the om config refusal and the reuse lookup.
+	if (w.StoredOnly || c.reuseOnly) && (waived || l.Ahead == nil) {
+		// A stored-only or reuse-only pass consumes a stored verdict and nothing
+		// else: a waived head or no store ends it here, before the om config
+		// refusal and the reuse lookup.
 		return reviewed{}, ErrNoStoredVerdict
 	}
 	// A landing that changes a held .forgejo/ path waits for the overseer before
@@ -102,6 +102,12 @@ func (l *Lander) reviewCar(ctx context.Context, c *car) (reviewed, error) {
 		// miss, or an answer reuseAhead could not give, runs om as it does with no
 		// store; reuseAhead has logged why. An unknown answer is never a hit.
 		rec, key, reused, reuseErr := l.reuseAhead(omCtx, g, wt, w, in, base, merged)
+		if c.reuseOnly && (reuseErr != nil || !reused) {
+			// A batch member stands only on a reusable stored verdict; any other
+			// answer leaves it for its own landing and keeps the record.
+			omDone()
+			return reviewed{}, ErrNoStoredVerdict
+		}
 		if w.StoredOnly {
 			// A stored-only pass runs nothing itself: it consumes a stored
 			// rejection and nothing else, falling through to the reject path
