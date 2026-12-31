@@ -7,7 +7,7 @@ import (
 
 // TestPodAppendArgv: an absolute path becomes the kubectl exec argv that
 // appends to it, and a path that is not absolute or that sh cannot quote is
-// refused (gt-deyva8).
+// refused.
 func TestPodAppendArgv(t *testing.T) {
 	t.Parallel()
 	const path = "/Users/sloan/gt/.runtime/metrics/resources/2026-11-25.jsonl"

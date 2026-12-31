@@ -39,7 +39,7 @@ func noFeed([]string, []byte) error { return nil }
 func errHome() (string, error) { return "", errors.New("home must not be read") }
 
 // TestRunAppendsOneRowForGtDolt: the read's line becomes one row under --dir,
-// and a clean run returns 0 (gt-362cts).
+// and a clean run returns 0.
 func TestRunAppendsOneRowForGtDolt(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -66,7 +66,7 @@ func TestRunAppendsOneRowForGtDolt(t *testing.T) {
 
 // TestRunNamesFailingStep: a failing read, a parser-refused line and an append
 // the directory refuses each return 1, print one stderr line naming the step and
-// leave no row (gt-n3byrd).
+// leave no row.
 func TestRunNamesFailingStep(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -112,7 +112,7 @@ func TestRunNamesFailingStep(t *testing.T) {
 }
 
 // TestRunRefusesWithoutRow: a bad flag and a failing read each return 1 and
-// append nothing (gt-362cts).
+// append nothing.
 func TestRunRefusesWithoutRow(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -143,7 +143,7 @@ func TestRunRefusesWithoutRow(t *testing.T) {
 	}
 }
 
-// TestRunBoundsTheStatsRead: a read that waits for its context ends at readTimeout, and run returns 1 naming the stats read (gt-r8sgrc).
+// TestRunBoundsTheStatsRead: a read that waits for its context ends at readTimeout, and run returns 1 naming the stats read.
 
 //testpolicy:allow parallel — it assigns the package's readTimeout, which no parallel test may see
 func TestRunBoundsTheStatsRead(t *testing.T) {
@@ -173,8 +173,7 @@ func TestRunBoundsTheStatsRead(t *testing.T) {
 }
 
 // TestRunDefaults: with no -dir the row goes under the home's
-// gt/.runtime/metrics, and -container changes which container is read
-// (gt-mmyalw).
+// gt/.runtime/metrics, and -container changes which container is read.
 func TestRunDefaults(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
@@ -207,7 +206,7 @@ func TestRunDefaults(t *testing.T) {
 }
 
 // TestRunRefusesWithoutHome: an unreadable home with no -dir returns 1, names
-// the home step and appends nothing (gt-mmyalw).
+// the home step and appends nothing.
 func TestRunRefusesWithoutHome(t *testing.T) {
 	t.Parallel()
 	read := func(context.Context, string) ([]byte, error) { return nil, errors.New("must not be read") }
@@ -222,7 +221,7 @@ func TestRunRefusesWithoutHome(t *testing.T) {
 }
 
 // TestRunFeedsThePod: the row reaches the pod as one line on stdin; a feed error
-// exits 1 naming pod feed and keeps the local row; a failing read feeds nothing (gt-r31xgm).
+// exits 1 naming pod feed and keeps the local row; a failing read feeds nothing.
 func TestRunFeedsThePod(t *testing.T) {
 	t.Parallel()
 	wantArgv := []string{"kubectl", "--context", "colima-gt-control", "-n", "gt", "exec", "-i", "deploy/daemon", "-c", "daemon", "--", "sh", "-c", "cat >> '" + podFile + "'"}
@@ -265,7 +264,7 @@ func TestRunFeedsThePod(t *testing.T) {
 }
 
 // TestRunContextFlag: --context names the feed's kubectl context, and an empty
-// or "-" value exits 1 before the read or the feed (gt-yjhnyb).
+// or "-" value exits 1 before the read or the feed.
 func TestRunContextFlag(t *testing.T) {
 	t.Parallel()
 	feedArgv := func(ctx string) []string {
@@ -299,7 +298,7 @@ func TestRunContextFlag(t *testing.T) {
 	}
 }
 
-// TestPodFeedRefuses: an unencodable row and a path podAppendArgv refuses both return an error and leave feed unfed (gt-r31xgm).
+// TestPodFeedRefuses: an unencodable row and a path podAppendArgv refuses both return an error and leave feed unfed.
 func TestPodFeedRefuses(t *testing.T) {
 	t.Parallel()
 	nan := math.NaN()
@@ -311,7 +310,7 @@ func TestPodFeedRefuses(t *testing.T) {
 	}
 }
 
-// TestFeedWithin: the runner sees a context bounded to feedTimeout; a run after the parent ended reports that error instead (gt-r31xgm).
+// TestFeedWithin: the runner sees a context bounded to feedTimeout; a run after the parent ended reports that error instead.
 func TestFeedWithin(t *testing.T) {
 	t.Parallel()
 	runErr := errors.New("kubectl: exit status 1")
