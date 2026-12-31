@@ -25,7 +25,7 @@ import (
 )
 
 // absenceFakeTmux is fakeTmux answering AbsenceReason with reason, so a test
-// can say why the daemon read the session absent (gt-s76jzi). The dead decision
+// can say why the daemon read the session absent. The dead decision
 // still comes from the session the fake holds or lacks, so a test can say the
 // session reads present on re-ask without reviving it.
 type absenceFakeTmux struct {
@@ -40,8 +40,7 @@ func (f *absenceFakeTmux) AbsenceReason(string) string { return f.reason }
 // This ensures the spawning guard in issue #1752 does not accidentally suppress
 // legitimate crash detection for polecats that were running normally. The
 // CRASH DETECTED line carries the absence reason, including the one that says
-// the session reads present on re-ask: the reason never suppresses the crash
-// (gt-s76jzi).
+// the session reads present on re-ask: the reason never suppresses the crash.
 func TestCheckPolecatHealth_DetectsCrashedPolecat(t *testing.T) {
 	t.Parallel()
 	absent := "tmux server up, session absent; 0 other session(s)"
@@ -69,7 +68,7 @@ func TestCheckPolecatHealth_DetectsCrashedPolecat(t *testing.T) {
 	}
 
 	// The session_death event must land in the daemon's configured TownRoot,
-	// not in a town root resolved from the test process's cwd (gt-x9o).
+	// not in a town root resolved from the test process's cwd.
 	eventsData, err := os.ReadFile(filepath.Join(townRoot, events.EventsFile))
 	if err != nil {
 		t.Fatalf("expected session_death event in configured TownRoot: %v", err)
@@ -100,7 +99,7 @@ func TestCheckPolecatHealth_DetectsCrashedPolecat(t *testing.T) {
 // gt-fojqs. A dead session with an open hook is the crash signature, but on a
 // polecat the operator deliberately stopped (gt session stop) or parked
 // (gt agent pause) it is the state they asked for. The pause marker is the
-// choke point every scanner honors (gt-ahik); without this gate the daemon
+// choke point every scanner honors; without this gate the daemon
 // raises CRASH DETECTED and a session_death event for an intentional stop.
 // TestCheckPolecatHealth_DetectsCrashedPolecat is the control: same fakes,
 // no marker, crash reported.
@@ -241,7 +240,7 @@ func TestCheckPolecatHealth_DoneEventIsAFinishedTurn(t *testing.T) {
 // ESCALATED or DEFERRED exit ended the turn (gt-0p9pv's incident was a DEFERRED
 // exit), so a dead session over the bead the seat still holds is a finished
 // turn within the close grace, not a crash. Reading the exit status as a
-// condition here would restart a seat that stopped on purpose (gt-qqmae).
+// condition here would restart a seat that stopped on purpose.
 func TestCheckPolecatHealth_NonSubmissionDoneIsStillAFinishedTurn(t *testing.T) {
 	t.Parallel()
 	const seat = "myr/polecats/mycat"
@@ -314,7 +313,7 @@ func TestCheckPolecatHealth_SpawningGuardExpires(t *testing.T) {
 	}
 }
 
-// Held only while the record and the work bead are both fresh (gt-uc58f9).
+// Held only while the record and the work bead are both fresh.
 func TestCheckPolecatHealth_HoldsASlungSeatInsideTheSpawnGrace(t *testing.T) {
 	t.Parallel()
 	rows := []struct {
@@ -426,7 +425,7 @@ func TestCheckPolecatHealth_NoActiveWorkIsNotACrash(t *testing.T) {
 
 // TestCheckPolecatHealth_CrashSendsNoMail verifies that a detected polecat
 // crash is logged and left to patrol_scan: no CRASHED_POLECAT mail goes out,
-// because the witness that read it is gone (gt-4k3fj.6.1).
+// because the witness that read it is gone.
 func TestCheckPolecatHealth_CrashSendsNoMail(t *testing.T) {
 	t.Parallel()
 	bd := hookedWorkBD(t, "gt-xyz", time.Hour)
@@ -480,7 +479,7 @@ func stoppedOnEscalationBD(t *testing.T, townRoot, bead, escalation, raisedBy st
 // A polecat that stopped on purpose to raise a decision is not a crash: its
 // dead session with the bead still hooked is the state gt done's ESCALATED
 // exit leaves, and the patrol scan owns the seat until the escalation that
-// turn raised for the bead closes (gt-4hduq). The daemon says so once — the
+// turn raised for the bead closes. The daemon says so once — the
 // measured case logged CRASH DETECTED every three minutes for fourteen hours —
 // and emits no session_death event.
 func TestCheckPolecatHealth_HoldsASeatWaitingOnItsEscalation(t *testing.T) {
@@ -907,7 +906,7 @@ func TestReapIdlePolecat_SkipsPolecatHoldingWork(t *testing.T) {
 
 // The control for the test above: the same stale exiting or idle heartbeat with
 // no work assigned is still reclaimed, so the hold cannot be satisfied by "never
-// reap a polecat in state=exiting" (gt-azmw).
+// reap a polecat in state=exiting".
 func TestReapIdlePolecat_ReapsPolecatWithoutWork(t *testing.T) {
 	t.Parallel()
 
@@ -1195,7 +1194,7 @@ func TestCheckPolecatHealth_StaleParkIsLoggedAsReleased(t *testing.T) {
 		"polecat seat paused 31m ago (parked: overrun (20 minute rule))",
 		"seat released",
 		"gt polecat check-recovery myr/mycat",
-		// A paused seat read as the rig being parked once (gt-q66sz); the
+		// A paused seat read as the rig being parked once; the
 		// line now names the rig's own state and where to read it.
 		"this is the seat, not the rig (gt rig status myr: 🅿️ parked, ⚫ nothing running)",
 	} {

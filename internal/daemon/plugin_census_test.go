@@ -13,7 +13,7 @@ import (
 
 // TestPluginCensusLine: rows log as one line and are removed, an unreadable
 // file is named with its path and kept, no file logs nothing, and an
-// unremovable one still logs its line once (gt-jgs2hc).
+// unremovable one still logs its line once.
 func TestPluginCensusLine(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()

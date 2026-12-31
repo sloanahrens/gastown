@@ -17,13 +17,13 @@ func TestIsAgentSession(t *testing.T) {
 		name string
 		want bool
 	}{
-		{"hq-mayor", false}, // mayor role retired (gt-rwp7z.17)
+		{"hq-mayor", false}, // mayor role retired
 		{"rig-crew-max", true},
-		{"rig-refinery", false}, // refinery role removed (gt-v4ssj.6)
-		{"rig-witness", false},  // witness role retired (gt-4k3fj.6.1)
+		{"rig-refinery", false}, // refinery role removed
+		{"rig-witness", false},  // witness role retired
 		{"rig-polecat-abc", true},
 		{"hq-deacon", false},
-		{"hq-dog-fido", false}, // dog role retired (gt-29q6g)
+		{"hq-dog-fido", false}, // dog role retired
 		{"my-personal-session", false},
 		{"", false},
 	}
@@ -69,7 +69,7 @@ func pressureDaemon(t *testing.T, threshold float64, idle float64, readErr error
 
 // The CPU tier judges the host by its idle CPU, not its load average: a
 // 24-core macOS host at load 29.6 with 48.6% of its CPU idle is not
-// CPU-pressured, and one with 4% idle is (gt-kc8v1).
+// CPU-pressured, and one with 4% idle is.
 func TestCheckPressureCPUTierJudgesHostByCPUIdle(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -108,7 +108,7 @@ func TestCheckPressureCPUTierJudgesHostByCPUIdle(t *testing.T) {
 
 // A top that cannot be read is no evidence of a busy host, so the spawn goes
 // ahead, but the gate says in the daemon log that it is blind: a fail-open
-// gate that stays quiet looks the same as a host that is fine (gt-kc8v1).
+// gate that stays quiet looks the same as a host that is fine.
 func TestCheckPressureCPUTierUnreadableTopSpawnsAndSaysSo(t *testing.T) {
 	t.Parallel()
 	d, logs := pressureDaemon(t, 0.9, 0, errors.New("top did not finish within 8s: context deadline exceeded"))
@@ -128,7 +128,7 @@ func TestCheckPressureCPUTierUnreadableTopSpawnsAndSaysSo(t *testing.T) {
 
 // A threshold tuned for the old load-per-core scale (3.0) can never trip on a
 // busy share, which tops out at 1.0; the daemon says so once rather than let
-// the gate go quietly dead (gt-kc8v1).
+// the gate go quietly dead.
 func TestCheckPressureCPUTierWarnsOnceOfAThresholdPastOne(t *testing.T) {
 	t.Parallel()
 	d, logs := pressureDaemon(t, 3.0, 0.5, nil)
@@ -148,7 +148,7 @@ func TestCheckPressureCPUTierWarnsOnceOfAThresholdPastOne(t *testing.T) {
 }
 
 // The daemon warns of a threshold past 1.0 when it starts, before any spawn
-// check, and the first check does not repeat it (gt-kc8v1).
+// check, and the first check does not repeat it.
 func TestWarnPressureScaleSpeaksAtStartOnce(t *testing.T) {
 	t.Parallel()
 	d, logs := pressureDaemon(t, 3.0, 50, nil)
@@ -164,8 +164,7 @@ func TestWarnPressureScaleSpeaksAtStartOnce(t *testing.T) {
 
 // With no cpuIdleFn the tier reads the idle share off top's own output, and a
 // top that cannot be run is an error rather than an idle host. The top is a
-// canned sample: a real read costs the host's load, not this test's time
-// (gt-kc8v1, gt-fbf5n).
+// canned sample: a real read costs the host's load, not this test's time.
 func TestHostCPUIdleProductionReadIsAPercent(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

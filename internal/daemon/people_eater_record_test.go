@@ -14,7 +14,7 @@ import (
 	"github.com/steveyegge/gastown/internal/peopleeater"
 )
 
-// TestRecordingWeeklyWritesTheReport: the record carries the daemon clock's now and the report it was given (gt-ym0s0a).
+// TestRecordingWeeklyWritesTheReport: the record carries the daemon clock's now and the report it was given.
 func TestRecordingWeeklyWritesTheReport(t *testing.T) {
 	t.Parallel()
 	town, now := t.TempDir(), time.Date(2026, 12, 26, 9, 0, 0, 0, time.UTC)
@@ -25,7 +25,7 @@ func TestRecordingWeeklyWritesTheReport(t *testing.T) {
 	}
 }
 
-// TestRecordingWeeklyLogsAWriteItCannotMake: a regular file at <town>/.runtime/people-eater makes the write fail, which is logged (gt-ym0s0a).
+// TestRecordingWeeklyLogsAWriteItCannotMake: a regular file at <town>/.runtime/people-eater makes the write fail, which is logged.
 func TestRecordingWeeklyLogsAWriteItCannotMake(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()

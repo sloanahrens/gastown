@@ -56,7 +56,7 @@ func seatTown(t *testing.T, rigs map[string][]string, delay map[string]time.Dura
 }
 
 // A seat whose check takes a second or more logs a line of its own with the
-// tmux and bd split; fast seats log nothing (gt-2a5z6).
+// tmux and bd split; fast seats log nothing.
 func TestPolecatHealthLogsSlowSeats(t *testing.T) {
 	t.Parallel()
 	d, logs, _ := seatTown(t, map[string][]string{"myr": {"amber", "birch", "cedar"}},

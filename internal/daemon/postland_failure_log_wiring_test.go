@@ -8,7 +8,7 @@ import (
 )
 
 // TestNewPostLandRunnerCarriesFailureLog: the runner keeps its wiring's
-// failure-log read, and has none when the wiring has none (gt-kvztwr).
+// failure-log read, and has none when the wiring has none.
 func TestNewPostLandRunnerCarriesFailureLog(t *testing.T) {
 	t.Parallel()
 	t.Run("set", func(t *testing.T) {
