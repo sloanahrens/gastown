@@ -61,7 +61,7 @@ A single `apt-get install` adds the tooling Gas Town uses at runtime: `build-ess
 
 ### Language runtimes and gt dependencies
 
-Go installs from the official tarball because the Debian-packaged version lags. The Go version is controlled by `ARG GO_VERSION` (currently `1.26.2`). The Dockerfile detects the host architecture at build time, which lets the same Dockerfile produce working images on amd64 and arm64. The architecture-detection change came from commit `ac4b65d1`.
+Go installs from the official tarball because the Debian-packaged version lags. The Go version is controlled by `ARG GO_VERSION` (currently `1.26.2`). The Dockerfile detects the host architecture at build time, which lets the same Dockerfile produce working images on amd64 and arm64.
 
 `bd` and `dolt` install via the upstream `curl | bash` install scripts. In this image, the scripts place binaries in `/usr/local/bin`, which remains on `$PATH` for the `agent` user.
 
@@ -69,7 +69,7 @@ The image-level `ENV PATH` prepends `/app/gastown` (where the freshly built `gt`
 
 ### Building gt from source
 
-The Dockerfile copies the repository into `/app/gastown` with `--chown=agent:agent` so the build runs as the `agent` user (commit `480f00f0`). `make build` then produces a `gt` binary at `/app/gastown/gt`. The `PATH` ordering exposes that binary as the default `gt` for any user inside the container.
+The Dockerfile copies the repository into `/app/gastown` with `--chown=agent:agent` so the build runs as the `agent` user. `make build` then produces a `gt` binary at `/app/gastown/gt`. The `PATH` ordering exposes that binary as the default `gt` for any user inside the container.
 
 `.dockerignore` keeps local state out of the build context. The ignore list excludes source-control metadata, Beads and Dolt runtime state, Compose `.env` files, local databases, logs, agent state directories, build artifacts, and editor/runtime caches. The exclusion list keeps the image lean and prevents accidental local-state or credential leaks.
 
@@ -80,7 +80,7 @@ ENTRYPOINT ["tini", "--", "/app/docker-entrypoint.sh"]
 CMD ["sleep", "infinity"]
 ```
 
-`tini` is the init process. `tini` runs `/app/docker-entrypoint.sh` and reaps zombie processes that would otherwise accumulate from gt's many subprocesses (commit `9c2f0d06`). The default `CMD` is `sleep infinity` because the container is designed to live as a long-running service that you exec into.
+`tini` is the init process. `tini` runs `/app/docker-entrypoint.sh` and reaps zombie processes that would otherwise accumulate from gt's many subprocesses. The default `CMD` is `sleep infinity` because the container is designed to live as a long-running service that you exec into.
 
 ## Service configuration (docker-compose.yml)
 
@@ -114,7 +114,7 @@ The compose file declares three volume mounts on the `gastown` service.
 | `${FOLDER}:/gt` | Host bind mount | The bind mount exposes the Gas Town HQ to the host so you can read and edit workspace state from outside the container. The bind mount is required. |
 | `dolt-data:/gt/.dolt-data` | Named volume nested in the bind mount | The `dolt-data` volume keeps Dolt's data on a real ext4 (or equivalent) volume rather than the bind mount. |
 
-The third mount is intentional layering. The named volume overrides the bind mount at `/gt/.dolt-data` only. Dolt journaling on macOS bind mounts uses VirtioFS, which can corrupt under certain `fsync` patterns. The `dolt-data` volume sidesteps that path entirely (commit `a84977c0`). Linux hosts have a lower corruption risk, but the same layout runs everywhere for consistency.
+The third mount is intentional layering. The named volume overrides the bind mount at `/gt/.dolt-data` only. Dolt journaling on macOS bind mounts uses VirtioFS, which can corrupt under certain `fsync` patterns. The `dolt-data` volume sidesteps that path entirely. Linux hosts have a lower corruption risk, but the same layout runs everywhere for consistency.
 
 `agent-home` and `dolt-data` are created on first `docker compose up` and survive `docker compose down`. Only `docker compose down -v` removes them. The `${FOLDER}` host directory is never touched by `down`. The host directory lives on your filesystem and is your responsibility to clean up.
 
@@ -258,12 +258,13 @@ gt doctor fix claude-settings
 
 **Do not run a host `gt` and a container `gt` against the same workspace.** A docker container running against a `${FOLDER}` host path will spin up its own Dolt server and daemon. A native `gt` running against the same path will spin up a separate Dolt server. The two will write to the same workspace and clobber each other. Use distinct host paths if you need both installations.
 
+**The image does not carry the town's beads.** The root `Dockerfile` installs upstream beads with its install script, not the fork https://github.com/sloanahrens/beads, and this runtime is not part of CI.
+
 ## CI integration
 
-The repository has two CI setups. No workflow builds the root `Dockerfile`, the production runtime image.
+CI runs on the town's Forgejo host from `.forgejo/workflows/`. No workflow builds the root `Dockerfile`, the runtime image this page describes.
 
-- `.github/workflows/ci.yml` runs on pushes and pull requests to `main`. On pull requests it rejects a committed `.beads/issues.jsonl`. Its `gate` job installs Dolt and bd, then runs `make gate`, which needs no Docker.
-- `.forgejo/workflows/` runs the town's own CI on the Forgejo host:
-  - `gate.yml` runs `make gate` on pushes to `land/**`.
-  - `images.yml` builds the daemon and polecat images from `deploy/daemon/Dockerfile` and `deploy/polecat/Dockerfile` on pushes to `green/**`.
-  - `post-land.yml` runs `go run ./cmd/tier-sweep shell` with `GT_TEST_DOCKER=0` on pushes to `main`.
+- `gate.yml` runs `make gate` on pushes to `land/**`.
+- `images.yml` builds the mango, daemon, polecat and bd images from the Dockerfiles under `deploy/` on pushes to `green/**`.
+- `post-land.yml` runs `GT_TEST_DOCKER=0 go run ./cmd/tier-sweep shell` on pushes to `main`.
+- `post-land-integration.yml` runs `GT_TEST_DOCKER=1 go run ./internal/presubmit/cmd/landedintegration -base HEAD^1` on pushes to `main`.
