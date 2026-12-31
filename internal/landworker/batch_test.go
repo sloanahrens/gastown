@@ -7,7 +7,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/land"
 )
 
@@ -138,16 +140,56 @@ func runBatchPass(t *testing.T, max int, ids []string, fn func([]land.Work) ([]l
 	return h, bl, h.w.Pass(context.Background()), logs
 }
 
-// cancelRemote cancels the pass's context on its second BranchTip read.
-type cancelRemote struct {
-	*fakeRemote
-	cancel context.CancelFunc
-	calls  int
+// batchBranch is the branch a batch test's bead id is seeded on, so a test can
+// name one bead's BranchTip read rather than count reads.
+func batchBranch(id string) string { return "polecat/opal/" + id + "+x1" }
+
+// newBatchDrainHarness returns a harness over ids seeded on their own branches
+// oldest first, with BatchMax 3, a record lander, and setDrain to turn the
+// drain flag on or off.
+func newBatchDrainHarness(t *testing.T, ids ...string) (*harness, *recordLander, func(bool)) {
+	t.Helper()
+	h := newHarness(t)
+	bl := &recordLander{fakeLander: h.lander}
+	h.w.Lander, h.w.BatchMax = bl, func() int { return 3 }
+	draining := false
+	h.w.Draining = func() bool { return draining || h.drainGuard() }
+	for i, id := range ids {
+		br := batchBranch(id)
+		w := land.Work{Branch: br, Head: noteHead, Target: "main", Worker: "opal", Submitted: time.Date(2026, 9, 30, 10, i, 0, 0, time.UTC)}
+		h.bd.Seed(beads.Issue{ID: id, Title: "work", Status: "hooked", Type: "task", Assignee: "gastown/polecats/opal",
+			Priority: 2, Labels: []string{land.LabelReadyToLand}, Notes: land.FormatReadyNote(w), UpdatedAt: seededRowAt})
+		h.remote.tips[br] = tipHead
+	}
+	return h, bl, func(on bool) { draining = on }
 }
 
-func (r *cancelRemote) BranchTip(branch string) (string, error) {
-	if r.calls++; r.calls == 2 {
-		r.cancel()
+// droppedWorksWait checks each id kept its ready label and got no comment.
+func droppedWorksWait(t *testing.T, h *harness, ids ...string) {
+	t.Helper()
+	for _, id := range ids {
+		if !h.readyToLand(t, id) {
+			t.Errorf("%s lost its ready label; a dropped work keeps waiting", id)
+		}
+		if cs := h.comments(t, id); len(cs) != 0 {
+			t.Errorf("%s comments %q; a dropped work gets no comment", id, cs)
+		}
+	}
+}
+
+// triggerOnBranch runs fn once, the first time BranchTip reads branch's tip,
+// so a test keys its trigger on a named bead's branch, not on a call count.
+type triggerOnBranch struct {
+	*fakeRemote
+	branch string
+	fired  bool
+	fn     func()
+}
+
+func (r *triggerOnBranch) BranchTip(branch string) (string, error) {
+	if !r.fired && branch == r.branch {
+		r.fired = true
+		r.fn()
 	}
 	return r.fakeRemote.BranchTip(branch)
 }
@@ -249,18 +291,52 @@ func TestBatchPass(t *testing.T) {
 	})
 	t.Run("a canceled pass lands no collected batch", func(t *testing.T) {
 		t.Parallel()
-		h := newHarness(t)
-		bl := &recordLander{fakeLander: h.lander}
-		h.w.Lander, h.w.BatchMax = bl, func() int { return 3 }
+		h, bl, _ := newBatchDrainHarness(t, "gt-a", "gt-b", "gt-c")
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
-		h.w.Remote = &cancelRemote{fakeRemote: h.remote, cancel: cancel}
-		for i, id := range []string{"gt-a", "gt-b", "gt-c"} {
-			h.seedReadyAt(t, id, 2, fmt.Sprintf("2026-09-30T10:%02d:00Z", i))
-		}
+		h.w.Remote = &triggerOnBranch{fakeRemote: h.remote, branch: batchBranch("gt-b"), fn: cancel}
 		h.w.Pass(ctx)
 		if len(bl.batches) != 0 || len(h.lander.calls) != 0 {
 			t.Fatalf("batches=%d Land=%d; want nothing landed after the pass was canceled", len(bl.batches), len(h.lander.calls))
+		}
+		droppedWorksWait(t, h, "gt-a", "gt-b", "gt-c")
+	})
+	t.Run("a drain that begins while works are collected lands none and they land next pass", func(t *testing.T) {
+		t.Parallel()
+		h, bl, setDrain := newBatchDrainHarness(t, "gt-a", "gt-b")
+		h.w.Remote = &triggerOnBranch{fakeRemote: h.remote, branch: batchBranch("gt-b"), fn: func() { setDrain(true) }}
+		rep := h.w.Pass(context.Background())
+		if len(bl.batches) != 0 || len(h.lander.calls) != 0 || rep.Landed != 0 {
+			t.Fatalf("batches=%s Land=%d landed=%d; want nothing landed once the drain began", batchIDs(bl.batches), len(h.lander.calls), rep.Landed)
+		}
+		droppedWorksWait(t, h, "gt-a", "gt-b")
+		setDrain(false)
+		rep = h.w.Pass(context.Background())
+		if got := batchIDs(bl.batches); got != "gt-a+gt-b" || len(h.lander.calls) != 0 || rep.Landed != 2 {
+			t.Fatalf("next pass batches=%s Land=%d landed=%d; want each dropped work landed once", got, len(h.lander.calls), rep.Landed)
+		}
+	})
+	t.Run("a drain inside a batch that leaves every member starts no Land", func(t *testing.T) {
+		t.Parallel()
+		h, bl, setDrain := newBatchDrainHarness(t, "gt-a", "gt-b")
+		bl.fn = func(ws []land.Work) ([]land.BatchOutcome, error) {
+			setDrain(true)
+			out := make([]land.BatchOutcome, len(ws))
+			for i, w := range ws {
+				out[i] = land.BatchOutcome{Work: w, Left: true}
+			}
+			return out, nil
+		}
+		rep := h.w.Pass(context.Background())
+		if batchIDs(bl.batches) != "gt-a+gt-b" || len(h.lander.calls) != 0 || rep.Landed != 0 {
+			t.Fatalf("batches=%s Land=%d landed=%d; want one Left batch and no Land after the drain", batchIDs(bl.batches), len(h.lander.calls), rep.Landed)
+		}
+		droppedWorksWait(t, h, "gt-a", "gt-b")
+		setDrain(false)
+		bl.fn = nil
+		rep = h.w.Pass(context.Background())
+		if got := batchIDs(bl.batches); got != "gt-a+gt-b|gt-a+gt-b" || len(h.lander.calls) != 0 || rep.Landed != 2 {
+			t.Fatalf("next pass batches=%s Land=%d landed=%d; want each dropped work landed once", got, len(h.lander.calls), rep.Landed)
 		}
 	})
 	t.Run("a draining worker starts no batch", func(t *testing.T) {

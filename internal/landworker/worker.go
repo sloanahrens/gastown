@@ -334,10 +334,10 @@ type Worker struct {
 	// pendingRepair holds landings whose record was left incomplete; the
 	// next pass finishes them before landing anything new.
 	pendingRepair map[string]land.Work
+	startupDone   bool
 	// batch holds the works the current pass collected for one batch landing,
 	// oldest first, with the listed row each was resolved from.
-	batch       []batchItem
-	startupDone bool
+	batch []batchItem
 	// revertChecked is whether this run's check for a revert completion a
 	// restart dropped has answered: either the call was made or none is owed.
 	// A check that could not read leaves it false, and the next pass asks

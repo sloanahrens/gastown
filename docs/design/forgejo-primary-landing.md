@@ -52,7 +52,9 @@ Change these only with the operator.
 
 ## The path today
 
-One worker per rig, serial within the rig and parallel across rigs. No refinery
+One worker per rig, serial within the rig and parallel across rigs. With
+`BatchMax` above 1 a pass lands its collected branches together in a batch of
+up to `BatchMax`, and a drain drops the ones not yet started. No refinery
 and no `gt mq` exist any more ([ADR 0004](../adr/0004-daemon-lands-work.md));
 the landing worker is the only writer of `main`.
 
