@@ -42,6 +42,7 @@ import (
 	"github.com/steveyegge/gastown/internal/cloudledger"
 	agentconfig "github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/constants"
+	"github.com/steveyegge/gastown/internal/land"
 )
 
 const (
@@ -96,14 +97,16 @@ const (
 	cloudCheckLedgerAlertKey = "cloud_check:ledger_stale"
 
 	// cloudCheckWorkflowDriftAlertKey is raised while the status section
-	// cloudCheckWorkflowDriftSection holds a warn or fail item.
-	cloudCheckWorkflowDriftSection  = "The app workflows (does each match the reviewed template)"
+	// cloudCheckWorkflowDriftSection holds a warn or fail item. The status writer
+	// cuts a section header at its first " (", so the section is the short form.
+	cloudCheckWorkflowDriftSection  = "The app workflows"
 	cloudCheckWorkflowDriftAlertKey = "cloud_check:workflow_drift"
 	cloudCheckWorkflowDriftMax      = 10 // drifted workflows a raise names
 	// cloudCheckWorkflowDriftTextMax bounds one status text the raise repeats:
 	// the status file is another program's output.
 	cloudCheckWorkflowDriftTextMax = 240
-	// cloudCheckStatusItemCutoff is how many items the status writer lists.
+	// cloudCheckStatusItemCutoff is how many items the status writer lists; a
+	// status listing this many was cut, so the section may be missing.
 	cloudCheckStatusItemCutoff = 60
 )
 
@@ -455,56 +458,71 @@ type cloudCheckStatusItem struct {
 }
 
 // cloudCheckStatusReport is the part of the status file the drift alert reads.
+// Items stays raw so a missing or null list is told from an empty one.
 type cloudCheckStatusReport struct {
-	Items []cloudCheckStatusItem `json:"items"`
+	Items json.RawMessage `json:"items"`
 }
 
 // cloudCheckWorkflowDrift raises cloud_check:workflow_drift for warn or fail
 // items in the status file's app workflow section, naming at most
-// cloudCheckWorkflowDriftMax texts cut to cloudCheckWorkflowDriftTextMax
-// characters and counting the rest. A section without warn or fail items
-// clears it. An off item, a cut list without the section and a file that does
-// not parse leave it as it is; a failed raise or clear logs one line, and a
-// non-JSON file logs only its path.
+// cloudCheckWorkflowDriftMax texts, each redacted and cut to
+// cloudCheckWorkflowDriftTextMax characters, and counting the rest. The key
+// fails toward keeping the alert: a file that does not parse, has no items
+// list, holds an off item of the section, or lists the writer's full cutoff
+// without a warn or fail item shown keeps it, each logging why. Only a list
+// under the cutoff without warn, fail or off items of the section clears it. A
+// failed raise or clear logs one line.
 func (d *Daemon) cloudCheckWorkflowDrift(s cloudCheckSeams, path, body string) {
 	var rep cloudCheckStatusReport
 	if err := json.Unmarshal([]byte(body), &rep); err != nil {
 		d.logger.Printf("cloud_check: %s: status is not valid JSON", path)
 		return
 	}
-	seen, off := false, false
+	raw := strings.TrimSpace(string(rep.Items))
+	if raw == "" || raw == "null" {
+		d.logger.Printf("cloud_check: %s: status has no items list; keeping %s", path, cloudCheckWorkflowDriftAlertKey)
+		return
+	}
+	var items []cloudCheckStatusItem
+	if err := json.Unmarshal(rep.Items, &items); err != nil {
+		d.logger.Printf("cloud_check: %s: status items is not a list; keeping %s", path, cloudCheckWorkflowDriftAlertKey)
+		return
+	}
+	off := false
 	var texts []string
-	for _, item := range rep.Items {
+	for _, item := range items {
 		if item.Section != cloudCheckWorkflowDriftSection {
 			continue
 		}
-		seen = true
 		switch strings.TrimSpace(item.Level) {
 		case "off":
 			off = true
 		case "warn", "fail":
-			texts = append(texts, cloudCheckCutText(item.Text, cloudCheckWorkflowDriftTextMax))
+			text := land.ScrubText(tierSweepRedactURLs(item.Text))
+			texts = append(texts, cloudCheckCutText(text, cloudCheckWorkflowDriftTextMax))
 		}
 	}
 	if off {
+		d.logger.Printf("cloud_check: %s: app workflow check is off; keeping %s", path, cloudCheckWorkflowDriftAlertKey)
 		return
 	}
-	if len(texts) == 0 {
-		if !seen && len(rep.Items) >= cloudCheckStatusItemCutoff {
-			return
+	if len(texts) > 0 {
+		shown := min(len(texts), cloudCheckWorkflowDriftMax)
+		message := "cloud_check: an app workflow differs from the reviewed template: " + strings.Join(texts[:shown], "; ")
+		if more := len(texts) - shown; more > 0 {
+			message += fmt.Sprintf(" and %d more", more)
 		}
-		if clearErr := s.clear(cloudCheckWorkflowDriftAlertKey); clearErr != nil {
-			d.logger.Printf("cloud_check: clearing %s: %v", cloudCheckWorkflowDriftAlertKey, clearErr)
+		if raiseErr := s.escalate(cloudCheckWorkflowDriftAlertKey, message); raiseErr != nil {
+			d.logger.Printf("cloud_check: escalating %s: %v", cloudCheckWorkflowDriftAlertKey, raiseErr)
 		}
 		return
 	}
-	shown := min(len(texts), cloudCheckWorkflowDriftMax)
-	message := "cloud_check: an app workflow differs from the reviewed template: " + strings.Join(texts[:shown], "; ")
-	if more := len(texts) - shown; more > 0 {
-		message += fmt.Sprintf(" and %d more", more)
+	if len(items) >= cloudCheckStatusItemCutoff {
+		d.logger.Printf("cloud_check: %s: status lists %d items, cut at %d; keeping %s", path, len(items), cloudCheckStatusItemCutoff, cloudCheckWorkflowDriftAlertKey)
+		return
 	}
-	if raiseErr := s.escalate(cloudCheckWorkflowDriftAlertKey, message); raiseErr != nil {
-		d.logger.Printf("cloud_check: escalating %s: %v", cloudCheckWorkflowDriftAlertKey, raiseErr)
+	if clearErr := s.clear(cloudCheckWorkflowDriftAlertKey); clearErr != nil {
+		d.logger.Printf("cloud_check: clearing %s: %v", cloudCheckWorkflowDriftAlertKey, clearErr)
 	}
 }
 
