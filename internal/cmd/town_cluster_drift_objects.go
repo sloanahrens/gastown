@@ -11,7 +11,7 @@ import (
 // namespace, and the object the render produced. The read and the compare are
 // driftTarget's, so the kind's fields are walked the way a Deployment's are, and
 // a field the render never names, such as a Service's clusterIP or a claim's
-// volumeName, is not drift (gt-03u02a).
+// volumeName, is not drift.
 func namespacedDriftTarget(kind, name, namespace string, object any) driftTarget {
 	return driftTarget{kind: kind, resource: strings.ToLower(kind) + "/" + name, namespace: namespace, object: object}
 }
@@ -21,7 +21,7 @@ func namespacedDriftTarget(kind, name, namespace string, object any) driftTarget
 // backup CronJob. Build leaves an object zero unless the flags render it, so a
 // cluster with no tracker, no backup and no bd gateway is never asked for their
 // objects, and a host path that replaces the dolt-backup claim renders no claim
-// to compare (gt-03u02a).
+// to compare.
 func renderedNamespacedTargets(m k8sdaemon.Manifests) []driftTarget {
 	var targets []driftTarget
 	services := []k8sdaemon.Service{

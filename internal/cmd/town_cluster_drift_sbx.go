@@ -29,9 +29,9 @@ type sbxDriftGroup struct {
 // control compare's field walk, reports a set object the cluster lacks, and
 // reports a live object the set does not name unless set.IsRuntimeObject names it
 // as one the cluster creates itself. Exit 1 is a difference, exit 2 an input it
-// could not read (gt-82a9fz). Only a list read, not a get by name, tells a
+// could not read. Only a list read, not a get by name, tells a
 // missing object from an unreadable read. Every Secret the set names that the
-// cluster does not hold is reported first, by name (gt-eq3891).
+// cluster does not hold is reported first, by name.
 func compareSbxDrift(ctx context.Context, d clusterDriftDeps, set sbx.Set, kubectl update.RunFunc) error {
 	if kubectl == nil {
 		return sbxDriftUnreadable(errors.New("no kubectl read runner is wired, so the sandbox cluster was not compared"))
@@ -159,12 +159,11 @@ func (e *sbxSecretExit) ExitCode() int { return e.code }
 // readSbxLive lists the group's kind through the guarded runner and returns the
 // objects by name. Every refusal names the set objects the read stood for, so an
 // unreadable read says which objects were not compared. A non-List answer or an
-// item with no printable name is unreadable rather than clean (gt-82a9fz,
-// gt-fl4i45).
+// item with no printable name is unreadable rather than clean.
 func readSbxLive(ctx context.Context, kubectl update.RunFunc, group sbxDriftGroup, names []string) (map[string]map[string]any, error) {
 	resource := strings.ToLower(group.kind)
 	// No name means no object to read; refuse before the list joined below
-	// collapses to an empty phrase and the refusal names nothing (gt-fl4i45).
+	// collapses to an empty phrase and the refusal names nothing.
 	if len(names) == 0 {
 		return nil, fmt.Errorf("no %s object was named to read, so none was compared", resource)
 	}

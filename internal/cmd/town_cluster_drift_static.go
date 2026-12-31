@@ -22,7 +22,7 @@ const (
 	// secretKind is the one static kind the compare never reads: the cluster
 	// fills a Secret's data, so the object is named as not compared instead.
 	secretKind = "Secret"
-	// customResourceDefinitionKind is compared on its spec, never its status (gt-g3uzwd).
+	// customResourceDefinitionKind is compared on its spec, never its status.
 	customResourceDefinitionKind = "CustomResourceDefinition"
 )
 
@@ -53,8 +53,7 @@ var staticTargetKinds = map[string]bool{
 // documents are and read by its kind's scope. covered reports the objects
 // policyTargetSpecs holds, since the compare reads those by their files. A
 // Secret builds no target and yields one line saying it is not compared, since
-// the cluster fills its data and the compare never reads it (gt-cd1iso,
-// gt-w6g6ok).
+// the cluster fills its data and the compare never reads it.
 func staticObjectTargets(objects []k8s.StaticObject, covered func(kind, name, namespace string) bool) ([]driftTarget, []string, error) {
 	if covered == nil {
 		return nil, nil, errors.New("the static objects need a report of the objects the policy rows hold, so none were compared")
@@ -117,7 +116,7 @@ func staticObjectTarget(object k8s.StaticObject) (driftTarget, error) {
 	}
 	// A hand-applied static object the cluster does not hold is drift, not an
 	// unreadable input: the compare exists to notice that the apply never made
-	// it, so every field the document names is reported absent (gt-w6g6ok).
+	// it, so every field the document names is reported absent.
 	target.absentIsDrift = true
 	return target, nil
 }

@@ -9,18 +9,18 @@ import (
 // pruneKeepDigestArgsPath is the registry prune container's args list in a
 // hand-applied CronJob. Its element after --keep-digest is the live digest a
 // roll writes, where the manifest holds a placeholder, so only that element is
-// not compared (gt-wattsi).
+// not compared.
 const pruneKeepDigestArgsPath = "spec.jobTemplate.spec.template.spec.containers[name=" + registryPruneContainer + "].args"
 
 // keepDigestArgIgnored reports whether entry i of the rendered args list at path
-// is the value after --keep-digest in the registry prune CronJob (gt-wattsi).
+// is the value after --keep-digest in the registry prune CronJob.
 func keepDigestArgIgnored(path string, rendered []any, i int) bool {
 	return path == pruneKeepDigestArgsPath && i > 0 && rendered[i-1] == pruneKeepDigestFlag
 }
 
 // cronJobDriftTargetsFrom builds each hand-applied CronJob target from its whole
 // embedded document, whose container images the compare skips, except the
-// registry prune arg after --keep-digest that a roll writes (gt-bx9c02, gt-wattsi).
+// registry prune arg after --keep-digest that a roll writes.
 func cronJobDriftTargetsFrom(docs map[string][]byte) ([]driftTarget, error) {
 	var targets []driftTarget
 	for _, file := range slices.Sorted(maps.Keys(docs)) {

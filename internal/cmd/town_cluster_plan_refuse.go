@@ -219,7 +219,7 @@ const planSecretContext = "apply"
 
 // planGrantedSecretNames returns, sorted, the Secret names the plan's own
 // deployer-secret-names Role grants get on in namespace, and none without such a
-// Role. An unreadable document is an error (gt-gcr0j8).
+// Role. An unreadable document is an error.
 func planGrantedSecretNames(bodies [][]byte, namespace string) ([]string, error) {
 	var granted []string
 	for _, body := range bodies {
@@ -449,13 +449,13 @@ func planImageRollDiffers(rendered, live map[string]any) (bool, error) {
 // planImageRollRefusal refuses a plan whose only differences are an image roll.
 // The roll belongs to the update Job, whose waits and record an operator's
 // apply would not reach. The refusal is a stopgap: revisit it after the first
-// five deployer applies (gt-s3vqzy).
+// five deployer applies.
 func planImageRollRefusal() error {
 	return &deployerinbox.RefusalError{Text: fmt.Sprintf("gt town cluster plan: the plan's only differences are container image digests and the %s annotation, so it is an image roll; roll an image with the %s Job (Role %s), not a plan apply, and no plan.json was written", k8sdaemon.PolecatImageAnnotation, updatejob.Name, updateRoleName)}
 }
 
 // planUnreviewedSecretRefusal refuses a plan holding the unreviewed Secret
-// unreviewed (gt-s641uc). The CLI sentence names its carried keys; the answer keeps
+// unreviewed. The CLI sentence names its carried keys; the answer keeps
 // only the text before " carrying ", the document's kind and name.
 func planUnreviewedSecretRefusal(unreviewed string) error {
 	document, _, _ := strings.Cut(unreviewed, " carrying ")
@@ -465,7 +465,7 @@ func planUnreviewedSecretRefusal(unreviewed string) error {
 	return &planSecretRefusal{sentence(unreviewed), &deployerinbox.RefusalError{Text: sentence(document)}}
 }
 
-// planSecretRefusal is the CLI sentence wrapping the answer's RefusalError (gt-s641uc).
+// planSecretRefusal is the CLI sentence wrapping the answer's RefusalError.
 type planSecretRefusal struct {
 	cli    string
 	answer *deployerinbox.RefusalError
