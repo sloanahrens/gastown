@@ -177,7 +177,7 @@ Examples:
 
 // beadUpdateOptions maps the update verb's flags to the store options. A flag
 // that was not given stays nil, so an omitted --acceptance leaves the
-// criteria alone while an explicitly blank one is refused (gt-9smgr).
+// criteria alone while an explicitly blank one is refused.
 func beadUpdateOptions(f *pflag.FlagSet) beads.UpdateOptions {
 	var opts beads.UpdateOptions
 	if f.Changed("title") {
@@ -386,8 +386,8 @@ type beadVerbs struct {
 	recordClosed func(ids []string)
 	// seatDir returns the directory the caller's commands run in. A sandbox
 	// seat in file mode is found by walking up from it to the runtime archive's
-	// marker, and that seat's writes go to its outbox instead of a bead
-	// (gt-w9male). nil means no seat: dolt mode.
+	// marker, and that seat's writes go to its outbox instead of a bead.
+	// nil means no seat: dolt mode.
 	seatDir func() string
 	// outboxFS is the filesystem a file-mode write runs on. nil is the real one.
 	outboxFS outboxFS
@@ -480,7 +480,7 @@ func (v *beadVerbs) create(r beadCreateRequest) error {
 	// The other gt verb that writes acceptance is update, which refuses a
 	// blank block the same way. Here a blank block would leave the store
 	// field empty, so the criteria would look absent rather than deliberately
-	// unset (gt-aht2p).
+	// unset.
 	if r.acceptanceSet && strings.TrimSpace(r.acceptance) == "" {
 		return fmt.Errorf("--acceptance is empty: the new bead would carry no acceptance criteria")
 	}
@@ -530,7 +530,7 @@ func (v *beadVerbs) note(id, text string) error {
 // noteToOutbox appends a note to a file-mode seat's outbox rather than to a
 // bead. The seat writes only the bead its TASK.md names for it, and the write
 // is one atomic append, so a seat killed partway through loses the note it was
-// writing and never the notes before it (gt-w9male).
+// writing and never the notes before it.
 func (v *beadVerbs) noteToOutbox(seat *seatOutbox, id, text string) error {
 	if err := ownBeadWrite(seat, "noting", id); err != nil {
 		return err
@@ -545,7 +545,7 @@ func (v *beadVerbs) noteToOutbox(seat *seatOutbox, id, text string) error {
 // commentToOutbox appends a comment to a file-mode seat's outbox rather than to
 // a bead. The outbox carries one text stream, notes.md, which the host applies
 // as the bead's notes, so a comment arrives as a note and a seat's killed run
-// loses only the comment it was writing (gt-jqo63z).
+// loses only the comment it was writing.
 func (v *beadVerbs) commentToOutbox(seat *seatOutbox, id, text string) error {
 	if err := ownBeadWrite(seat, "commenting", id); err != nil {
 		return err
@@ -592,7 +592,7 @@ type seatOutbox struct {
 // taskfile.FindSeatRoot. A refusal from that walk is prefixed so it reads as
 // the outbox refusals the verbs in this package make: file mode forbids a
 // fall-through to a bead write, so the caller must not take a refusal here for
-// "not a seat" (gt-w9male).
+// "not a seat".
 func seatRoot(dir string) (string, error) {
 	root, err := taskfile.FindSeatRoot(dir)
 	if err != nil {
@@ -604,7 +604,7 @@ func seatRoot(dir string) (string, error) {
 // fileOutbox returns the outbox the caller's seat writes, or nil when the
 // caller is not in a file-mode seat. The seat's own bead is the id TASK.md's
 // heading names, and a TASK.md it cannot read or that names no id is an error:
-// without that id the seat cannot tell which bead it may write (gt-w9male).
+// without that id the seat cannot tell which bead it may write.
 func (v *beadVerbs) fileOutbox() (*seatOutbox, error) {
 	if v.seatDir == nil {
 		return nil, nil
@@ -630,7 +630,7 @@ func (v *beadVerbs) fileOutbox() (*seatOutbox, error) {
 // taskBeadID reads the bead id from TASK.md's first line, which
 // taskfile.Assemble writes as "# TASK <id>" or "# TASK <id>: <title>". A first
 // line of any other shape names no bead, and the seat refuses rather than guess
-// which bead it may write (gt-w9male).
+// which bead it may write.
 func taskBeadID(text string) (string, error) {
 	noBead := fmt.Errorf("not writing the outbox: TASK.md's heading names no bead, so the seat cannot tell which bead it may write")
 	line, _, _ := strings.Cut(text, "\n")
@@ -775,7 +775,7 @@ func (v *beadVerbs) update(id string, opts beads.UpdateOptions) error {
 		return fmt.Errorf("--title is empty")
 	}
 	// A blank block would replace the criteria with nothing, and gt done
-	// reads zero unchecked boxes as satisfied (gt-9smgr).
+	// reads zero unchecked boxes as satisfied.
 	if opts.Acceptance != nil && strings.TrimSpace(*opts.Acceptance) == "" {
 		return fmt.Errorf("--acceptance is empty: the acceptance criteria were not changed")
 	}
@@ -797,8 +797,7 @@ func (v *beadVerbs) update(id string, opts beads.UpdateOptions) error {
 // to its bead. The outbox carries two of update's fields, the title and the
 // acceptance block; a call reads result.json as it stands, sets what it named
 // and rewrites the file under the outbox lock, so a call keeps what an earlier
-// one recorded and a killed seat loses only the update it was writing
-// (gt-pm55bt).
+// one recorded and a killed seat loses only the update it was writing.
 func (v *beadVerbs) updateToOutbox(seat *seatOutbox, id string, opts beads.UpdateOptions) error {
 	if err := ownBeadWrite(seat, "updating", id); err != nil {
 		return err
@@ -952,7 +951,7 @@ func readSeatOutboxFile(fsys outboxFS, path string) ([]byte, error) {
 
 // tickAttempts bounds the guarded write of tick: a block amended between the
 // read and the write is re-read and re-ticked, up to this many writes in all,
-// then the conflict is reported (gt-xmogc2).
+// then the conflict is reported.
 const tickAttempts = 3
 
 // tick flips the one unchecked acceptance box whose text is box. A file-mode
@@ -1126,12 +1125,11 @@ func (v *beadVerbs) close(reason string, ids ...string) error {
 	// ends the bead for a session that closes its own to report no-changes and
 	// then exits without a landing (`gt bead close --reason="no-changes: ..."`),
 	// and nothing after it ends the molecule: gt done's close block needs a
-	// COMPLETED or ESCALATED exit, and a landed bead's molecule is the landing's
-	// (gt-x1d8s).
+	// COMPLETED or ESCALATED exit, and a landed bead's molecule is the landing's.
 	closed := beads.ClosedIDs(ids, err)
 	v.endMoleculesOf(closed)
 	// The close also ends the bead's run on the town's clock, so the dispatch
-	// that follows a reopen is policed from its own start (gt-tzbtf).
+	// that follows a reopen is policed from its own start.
 	if v.recordClosed != nil {
 		v.recordClosed(closed)
 	}
