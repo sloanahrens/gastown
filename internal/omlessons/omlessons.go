@@ -2,14 +2,15 @@
 // the weekly lessons pass counts the same classes every week (gt-tsetu).
 //
 // A class is a row of the table below: an id, a name, the directive rule that
-// covers it, and the keywords a finding is matched by. A finding joins the
-// first row whose title or claim keyword it carries. One that matches no row
-// is unclassified, and the report lists its title, so a class the table is
-// missing is named before it is added.
+// covers it, the keywords a finding is matched by, and the om classes it can
+// mean. A finding joins the first row matching its words whose om classes hold
+// its class (any row when it has none); one matching no row is unclassified,
+// and its title is listed so a missing class is named before it is added.
 package omlessons
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -48,6 +49,10 @@ type Class struct {
 	// against its title and its claim: one hit in either is a match.
 	Title []string `json:"-"`
 	Claim []string `json:"-"`
+	// OmClasses are the om classes a finding of this kind can carry, as the
+	// land.FindingClass* constants. A finding whose Class is none of them passes
+	// this row over; an empty set takes no finding that carries a class.
+	OmClasses []string `json:"-"`
 }
 
 // classes is the table, most specific first: a finding joins the first row it
@@ -57,67 +62,67 @@ type Class struct {
 // shows the same title week after week.
 var classes = []Class{
 	{
-		ID: "fail-open", Name: "an error reads as success", Rule: 1,
+		ID: "fail-open", Name: "an error reads as success", Rule: 1, OmClasses: []string{land.FindingClassBehaviour, land.FindingClassDesign, land.FindingClassMissingTest},
 		Title: []string{"fail-open", "fail open", "reads as clean", "as clean", "reads as success", "as success", "as approval", "does not apply", "treated as absent", "as if it succeeded", "suppresses escalation"},
 		Claim: []string{"fail-open", "fail open", "reads the error", "reads a failed", "treats the error", "cannot tell a failed", "suppresses the escalation"},
 	},
 	{
-		ID: "silent-drop", Name: "a bad input is dropped without a word", Rule: 1,
+		ID: "silent-drop", Name: "a bad input is dropped without a word", Rule: 1, OmClasses: []string{land.FindingClassBehaviour, land.FindingClassDesign, land.FindingClassMissingTest},
 		Title: []string{"silently", "swallows", "discards", "drops the input", "ignores the error", "no error is returned"},
 		Claim: []string{"silently", "swallowed", "discarded", "no error is returned", "drops the"},
 	},
 	{
-		ID: "missing-refusal-test", Name: "a refusal branch has no test", Rule: 3,
+		ID: "missing-refusal-test", Name: "a refusal branch has no test", Rule: 3, OmClasses: []string{land.FindingClassMissingTest, land.FindingClassBehaviour},
 		Title: []string{"refusal branch", "failing branch", "no assertion", "lacks a test", "lacks tests", "untested", "error path has no"},
 		Claim: []string{"no test drives", "only the success path", "is not tested", "no assertion", "the refusal branch"},
 	},
 	{
-		ID: ClassNoRedWhenRemoved, Name: "no test goes red when the code is removed", Rule: 2,
+		ID: ClassNoRedWhenRemoved, Name: "no test goes red when the code is removed", Rule: 2, OmClasses: []string{land.FindingClassMissingTest, land.FindingClassTestStyle},
 		Title: []string{"passes with the", "passed with the", "passes without", "would still pass", "goes red", "fails without the", "test always passes"},
 		Claim: []string{"would still pass", "still passes", "went red", "goes red", "fails when removed", "would pass with"},
 	},
 	{
-		ID: "wall-clock-wait", Name: "a wait or sleep on the wall clock", Rule: 0,
+		ID: "wall-clock-wait", Name: "a wait or sleep on the wall clock", Rule: 0, OmClasses: []string{land.FindingClassTestStyle, land.FindingClassMissingTest, land.FindingClassDesign, land.FindingClassBehaviour},
 		Title: []string{"sleeps", "a sleep", "time.sleep", "sleeping", "wall clock", "wall-clock", "polls until", "busy-wait", "a wait of"},
 		Claim: []string{"sleeps", "a sleep", "time.sleep", "sleeping", "wall clock", "wall-clock", "the real clock", "waits for the clock", "real time"},
 	},
 	{
-		ID: "non-hermetic-test", Name: "package state or a test on the host", Rule: 7,
+		ID: "non-hermetic-test", Name: "package state or a test on the host", Rule: 7, OmClasses: []string{land.FindingClassTestStyle, land.FindingClassMissingTest, land.FindingClassDesign, land.FindingClassBehaviour},
 		Title: []string{"non-hermetic", "not hermetic", "hermetic", "host's", "hosts", "environment variable", "package-level", "global state", "live town", "tempdir"},
 		Claim: []string{"hermetic", "os.getenv", "the host's", "package-level", "global state", "developer's environment"},
 	},
 	{
-		ID: "doc-contradicts-code", Name: "a doc says what the code does not do", Rule: 14,
+		ID: "doc-contradicts-code", Name: "a doc says what the code does not do", Rule: 14, OmClasses: []string{land.FindingClassComment, land.FindingClassBehaviour},
 		Title: []string{"contradicts", "stale doc", "documentation says", "the doc says"},
 		Claim: []string{"contradicts", "documentation says", "the doc says", "no longer true"},
 	},
 	{
-		ID: "comment-claim", Name: "a comment carries a line number or an untrue claim", Rule: 14,
+		ID: "comment-claim", Name: "a comment carries a line number or an untrue claim", Rule: 14, OmClasses: []string{land.FindingClassComment},
 		Title: []string{"comment", "line number", "misleading", "misstates"},
 		Claim: []string{"the comment", "comment says", "comment describes", "comment claims", "the code does not", "misstates", "line number"},
 	},
 	{
-		ID: "scope-widened", Name: "the change reaches past its scope", Rule: 9,
+		ID: "scope-widened", Name: "the change reaches past its scope", Rule: 9, OmClasses: []string{land.FindingClassProcess, land.FindingClassDesign, land.FindingClassBehaviour},
 		Title: []string{"outside the scope", "outside the stated scope", "outside the bead's", "unrelated", "unexplained"},
 		Claim: []string{"unrelated", "outside the stated scope", "widens the", "not part of the bead"},
 	},
 	{
-		ID: "secret-in-output", Name: "a secret reaches output", Rule: 11,
+		ID: "secret-in-output", Name: "a secret reaches output", Rule: 11, OmClasses: []string{land.FindingClassBehaviour, land.FindingClassDesign},
 		Title: []string{"a secret", "a password", "a credential", "credential on", "credentials in", "token in the", "token printed", "token on the command line", "captured output", "captured command output", "echoes", "echoed"},
 		Claim: []string{"a secret", "a password", "a credential", "credential on", "credentials in", "token in the", "token printed", "token on the command line", "captured output", "captured command output", "echoes", "echoed"},
 	},
 	{
-		ID: "script-holds-logic", Name: "a new script holds the logic", Rule: 8,
+		ID: "script-holds-logic", Name: "a new script holds the logic", Rule: 8, OmClasses: []string{land.FindingClassBehaviour, land.FindingClassDesign},
 		Title: []string{"shell script", "new script", "python script", "bash script", ".sh file", ".py file"},
 		Claim: []string{"shell script", "new script", "python script", "bash script", "adds a script"},
 	},
 	{
-		ID: "unverified-claim", Name: "a verification claim shows no output", Rule: 6,
+		ID: "unverified-claim", Name: "a verification claim shows no output", Rule: 6, OmClasses: []string{land.FindingClassProcess},
 		Title: []string{"no shown output", "without output", "no output", "unfalsifiable", "verification claim", "says it passed"},
 		Claim: []string{"no output", "not shown", "without showing", "did not show", "unfalsifiable"},
 	},
 	{
-		ID: "reviewer-did-not-run", Name: "om could not run the gate or check test-first order", Rule: 0, NoSeatAction: true,
+		ID: "reviewer-did-not-run", Name: "om could not run the gate or check test-first order", Rule: 0, NoSeatAction: true, OmClasses: []string{land.FindingClassProcess, land.FindingClassMissingTest},
 		Title: []string{"gate not run", "gate not executed", "gate commands not executed", "test not run here", "test-first order", "integration-tagged tests not checked", "red-first order", "red-before-fix", "gate commands not run", "integration-tagged tests in the package are not", "integration-tagged files in the package are not"},
 		Claim: []string{"not run during this review", "not executed during this review", "not re-run here"},
 	},
@@ -378,9 +383,25 @@ func (w *windowTally) window(b Bounds) Window {
 	}
 }
 
-// Classify returns the id of the first class f matches, or Unclassified.
+// Classify returns the id of the first class f matches by keyword and by its om
+// class, or Unclassified. A finding with no om class matches by its words
+// alone; one whose class is not in a row's OmClasses passes that row over, so a
+// later row may still take it. A class matching no row's set is never treated
+// as an empty class.
 func Classify(f land.ReviewFindingText) string {
-	return ClassifyWords(f)
+	if f.Class == "" {
+		return ClassifyWords(f)
+	}
+	title, claim := strings.ToLower(f.Title), strings.ToLower(f.Claim)
+	for _, c := range classes {
+		if !slices.Contains(c.OmClasses, f.Class) {
+			continue
+		}
+		if matchesAny(c.Title, title) || matchesAny(c.Claim, claim) {
+			return c.ID
+		}
+	}
+	return Unclassified
 }
 
 // ClassifyWords returns the id of the first class f's title or claim matches by
