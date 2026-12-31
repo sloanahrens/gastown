@@ -87,6 +87,9 @@ type Repo interface {
 	// change's size: one line per changed path, "-" counts for a binary file.
 	// The landing records its sum.
 	DiffNumstat(base, head string) (string, error)
+	// AddedLinesBetween is the lines head adds over the merge base of base and
+	// head, lock files excluded; the rejection note records it.
+	AddedLinesBetween(base, head string) (int, error)
 	ShowFileAtRev(ref, path string) (string, error)
 	// GrepFilesAtRev lists the tracked files of rev holding any needle as a
 	// fixed string, which the named-test check reads.
@@ -2352,14 +2355,16 @@ func (l *Lander) rejectionAlreadyRecorded(issue *beads.Issue, w Work, rej *Rejec
 
 // noteRecordKey is the queue key of a rejection note: its head, its kind, and
 // the first eight bytes of a sha256 of the note's fixed text. The
-// attempt number and the gate log path (its file name carries the time the gate
-// ran) differ between two passes of one refusal, so both are left out: a repeat
-// pass keys the same, and a second, different refusal of the same kind on the
-// same head keys apart. reason is the refusal's own reason, before the attempt
-// ceiling decorates it.
+// attempt number, the gate log path (its file name carries the time the gate
+// ran), and the added-line count (a pass whose read fails writes 0 and the
+// next writes N, which would key one refusal twice and append the queued
+// note twice) differ between two passes of one refusal, so all three are
+// left out: a repeat pass keys the same, and a second, different refusal of
+// the same kind on the same head keys apart. reason is the refusal's own
+// reason, before the attempt ceiling decorates it.
 func noteRecordKey(head string, note RejectionNote, reason string) string {
 	fixed := note
-	fixed.Attempt, fixed.GateLog, fixed.Reason = 0, "", reason
+	fixed.Attempt, fixed.GateLog, fixed.AddedLines, fixed.Reason = 0, "", 0, reason
 	sum := sha256.Sum256([]byte(FormatRejectionNote(fixed)))
 	return head + " " + note.Kind + " " + hex.EncodeToString(sum[:8])
 }
@@ -2458,6 +2463,20 @@ func (l *Lander) reject(_ context.Context, issue *beads.Issue, w Work, rej *Reje
 		l.Rejected(w, cp)
 	}
 	if !repeat {
+		// The size gate judges a rework by the rejected branch's added lines;
+		// an unreadable count is logged and left out, and a repeat pass writes
+		// no note so it reads nothing.
+		base := rej.TargetTip
+		if base == "" {
+			base = "origin/" + w.Target
+		}
+		if l.Repo == "" {
+			l.logf("%s: reading the rejected branch's added lines: no landing clone", w.BeadID)
+		} else if n, err := l.open(l.Repo).AddedLinesBetween(base, w.Head); err != nil {
+			l.logf("%s: reading the rejected branch's added lines: %v", w.BeadID, err)
+		} else {
+			note.AddedLines = n
+		}
 		// A refused write fails at once, not retried; the queue keeps it for a
 		// later pass.
 		text := FormatRejectionNote(note)
