@@ -7,7 +7,7 @@ import (
 
 // TestStepMissingSource holds the one tolerance the plan has: a step that names
 // a source tolerates only a failure whose output says that source is not there,
-// and a step that names none tolerates nothing (gt-4lj2q).
+// and a step that names none tolerates nothing.
 func TestStepMissingSource(t *testing.T) {
 	t.Parallel()
 	const logs = "/out/logs"
@@ -72,7 +72,7 @@ func TestStepMissingSource(t *testing.T) {
 // TestGuardFirstLineStripsFormatting holds the first line a failed read quotes
 // to one line of printable text: control, format and line or paragraph
 // separator runes become spaces, so a log line cannot be split or reordered by
-// the stderr of a read (gt-av8o36). It drives NewGuardUnreadable, the
+// the stderr of a read. It drives NewGuardUnreadable, the
 // production constructor, and asserts the quoted FirstLine.
 func TestGuardFirstLineStripsFormatting(t *testing.T) {
 	t.Parallel()

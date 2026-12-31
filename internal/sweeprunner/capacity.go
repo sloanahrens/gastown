@@ -10,7 +10,7 @@ import (
 )
 
 // The room a launch must leave on its node beside itself: a Forgejo pod
-// replacement and the registry forwarder (gt-gg9hv.38).
+// replacement and the registry forwarder.
 const (
 	sweepHeadroomCPU    = int64(2 * 1000) // milli-CPU
 	sweepHeadroomMemory = int64(2 << 30)  // bytes
@@ -42,7 +42,7 @@ func (a Amount) String() string {
 }
 
 // Taint is a node taint with the NoSchedule or NoExecute effect: a pod the node
-// does not tolerate is kept off it (gt-gg9hv.38). PreferNoSchedule only
+// does not tolerate is kept off it. PreferNoSchedule only
 // discourages placement and is not read.
 type Taint struct {
 	Key    string
@@ -115,7 +115,7 @@ func (e *NoRoomError) Error() string { return e.Reason }
 // Preflight is the capacity check a caller runs before a Plan applies anything:
 // the program that lists the engine's nodes and pods, and how its listing is
 // read into a decision. A caller declines on any error Read returns: a check
-// that did not answer is not a pass (gt-gg9hv.38).
+// that did not answer is not a pass.
 type Preflight struct {
 	// Step is the program that reads the engine's capacity, run directly like
 	// any step. The Kubernetes backend's is one kubectl call for every node and
@@ -229,7 +229,7 @@ func ParseCapacity(stdout []byte) ([]NodeCapacity, error) {
 // The check judges placement; it does not pin the Job to the node it names. The
 // scheduler may still choose another eligible node, which had room when it
 // placed the pod; this check promises only that one eligible node had room at
-// the read (gt-gg9hv.38).
+// the read.
 func DecideCapacity(nodes []NodeCapacity, job Amount, tolerations []Toleration) (CapacityReport, error) {
 	if len(nodes) == 0 {
 		return CapacityReport{}, errors.New("cannot read the node's capacity: the listing names no node")
@@ -518,7 +518,7 @@ func PodRequestTotal(pod PodSpec) (Amount, error) {
 
 // amountOf reads a rendered container's two request quantities into an Amount.
 // It is the same reader the preflight uses, so a figure the renderer writes and
-// the figure the preflight counts cannot take different forms (gt-gg9hv.38).
+// the figure the preflight counts cannot take different forms.
 func amountOf(cpu, memory string) (Amount, error) {
 	cpuMilliAmount, err := parseQuantity(cpu, cpuMilli)
 	if err != nil {

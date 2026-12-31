@@ -381,7 +381,7 @@ func TestK8sPreflightJobMatchesTheRenderedPods(t *testing.T) {
 // a sign, a base prefix, an underscore, a second decimal point, an exponent
 // with no digits, a value too large for int64) is refused with the input in the
 // error, so a request the preflight cannot read never counts as a node with
-// room (gt-gg9hv.49).
+// room.
 func TestParseQuantity(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -592,7 +592,7 @@ func TestCapacityEligibleNodes(t *testing.T) {
 // the code applies: the launch goes ahead when at least one eligible node fits,
 // an eligible node that does not fit does not block one that does, and a
 // decline names the best-fitting eligible node. The doc is read from the source
-// so a sentence about the wrong rule fails here, not in a review (gt-gg9hv.38).
+// so a sentence about the wrong rule fails here, not in a review.
 func TestCapacityDocMatchesTheRule(t *testing.T) {
 	t.Parallel()
 	file, err := parser.ParseFile(token.NewFileSet(), "capacity.go", nil, parser.ParseComments)

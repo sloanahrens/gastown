@@ -35,7 +35,7 @@ func ReadCacheTrimStats(logDir string) (map[string]int64, bool, error) {
 	case !info.Mode().IsRegular():
 		return nil, false, fmt.Errorf("sweeprunner: read cache trim stats %s: not a regular file; refusing to read it", path)
 	}
-	// The open takes the same guards ReadCacheTrim does (gt-u00wo).
+	// The open takes the same guards ReadCacheTrim does.
 	open := func(p string) (io.ReadCloser, error) {
 		return os.OpenFile(p, os.O_RDONLY|oNoFollow|oNonBlock, 0) //nolint:gosec // G304: the caller's log directory plus CacheTrimStatsFileName
 	}

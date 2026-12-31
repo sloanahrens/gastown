@@ -16,7 +16,7 @@ const envInClusterHost = "KUBERNETES_SERVICE_HOST"
 // service account instead of a named context: the process runs in a cluster
 // (environ holds KUBERNETES_SERVICE_HOST) and no kubeconfig names context. A
 // kubeconfig that does name it wins, so the Mac, and a pod given a kubeconfig,
-// keep the context they were told to use (gt-2by0ke). The caller sets
+// keep the context they were told to use. The caller sets
 // Spec.InCluster from it once, when it builds the Spec.
 func InClusterWithoutContext(environ []string, context string, hasContext func(name string) bool) bool {
 	host := ""

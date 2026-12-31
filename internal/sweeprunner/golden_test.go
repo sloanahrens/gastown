@@ -18,7 +18,7 @@ import (
 // namespaces hold two Succeeded restore pods at priority 0. Each fixture is
 // named by one constant below and opened through loadGoldenFixture, which
 // records it: TestMain fails the run for a file in the directory that no test
-// opened (gt-gg9hv.52).
+// opened.
 const goldenDir = "testdata/live-cluster"
 
 const (
@@ -28,12 +28,11 @@ const (
 
 // TestGoldenFixturesAreAllRead was replaced by TestMain's coverage check in
 // main_test.go, which judges the files the tests opened rather than a list of
-// names the tests were expected to open (gt-gg9hv.52).
+// names the tests were expected to open.
 
 // openedGoldenFixtures holds every name loadGoldenFixture opened in this run,
 // which TestMain's coverage check reads once the tests returned. The mutex
-// guards the writes the parallel golden tests make while they run
-// (gt-gg9hv.52).
+// guards the writes the parallel golden tests make while they run.
 var (
 	openedGoldenFixturesMu sync.Mutex
 	openedGoldenFixtures   = map[string]bool{}
@@ -76,7 +75,7 @@ func openedGoldenFixtureNames() map[string]bool {
 // needs 4000m beside the control plane's 2000m headroom and the node leaves
 // 5790m, so it is declined by 210m; a 3 CPU / 5 GiB Job launches. Today's code
 // refuses to read the Ki quantity at all, so the listing never reaches a
-// decision (gt-gg9hv.49).
+// decision.
 func TestGoldenCapacityListing(t *testing.T) {
 	t.Parallel()
 	nodes, err := ParseCapacity(loadGoldenFixture(t, capacityGolden))
@@ -120,7 +119,7 @@ func TestGoldenCapacityListing(t *testing.T) {
 // the two Succeeded restore pods at priority 0 hold nothing the sweep could
 // displace, so the listing passes. The same listing with one Forgejo pod moved
 // to priority 0 declines naming that pod, so the pass is not the guard's
-// default (gt-gg9hv.49).
+// default.
 func TestGoldenPriorityGuard(t *testing.T) {
 	t.Parallel()
 	listing := loadGoldenFixture(t, priorityGolden)
@@ -141,7 +140,7 @@ func TestGoldenPriorityGuard(t *testing.T) {
 // owners are the ReplicaSet in metadata.ownerReferences, and that ReplicaSet is
 // the forgejo Deployment's rather than the forgejo-runner Deployment's whose
 // name it also starts with. A pod with the old placement, owners under spec,
-// is a shape the API never prints and parses no owner (gt-gg9hv.49).
+// is a shape the API never prints and parses no owner.
 func TestPriorityOwnersComeFromMetadata(t *testing.T) {
 	t.Parallel()
 	listing, err := readPriorityListing(loadGoldenFixture(t, priorityGolden))
@@ -185,7 +184,7 @@ func TestPriorityOwnersComeFromMetadata(t *testing.T) {
 // for each resource a pod's own spec.resources.requests names, that figure plus
 // the pod's overhead replaces the container arithmetic; a resource it does not
 // name is counted as the containers ask. The live listing's pods name none, so
-// they count as before (gt-gg9hv.49). The hand-built pod below is the shape the
+// they count as before. The hand-built pod below is the shape the
 // live listing has no example of.
 func TestPodRequestHonoursPodLevelResources(t *testing.T) {
 	t.Parallel()
@@ -248,8 +247,7 @@ func TestPodRequestRefusesAnUnreadablePodLevelQuantity(t *testing.T) {
 // restore pod leave the node's requested amount at the golden figures. Without
 // the skip the copy lands on colima-gt-control and the figures grow by it, so
 // the row is red for the guard rather than for the copy. Verified in a scratch
-// copy: removing the podTerminated skip from capacity.go turned this row red
-// (gt-gg9hv.52).
+// copy: removing the podTerminated skip from capacity.go turned this row red.
 func TestGoldenSucceededPodWithRequestsIsNotCounted(t *testing.T) {
 	t.Parallel()
 	altered := goldenListingWithEndedPodRequests(t, loadGoldenFixture(t, capacityGolden),
@@ -274,7 +272,7 @@ func TestGoldenSucceededPodWithRequestsIsNotCounted(t *testing.T) {
 // goldenListingWithEndedPodRequests returns the live listing with one Running
 // pod's container requests copied onto one Succeeded pod's container by a json
 // round trip, faulting the test when either pod is not what the copy needs so
-// the row cannot pass vacuously (gt-gg9hv.52).
+// the row cannot pass vacuously.
 func goldenListingWithEndedPodRequests(t *testing.T, listing []byte, runningNamespace, runningName, endedNamespace, endedName string) []byte {
 	t.Helper()
 	dec := json.NewDecoder(bytes.NewReader(listing))
@@ -402,8 +400,7 @@ func goldenListingWithPodPriority(t *testing.T, listing []byte, namespace, name 
 
 // TestPodRequestRefusesAnUnreadablePodLevelMemory is the memory twin of the
 // cpu test above: the pod-level memory is read by its own branch, and a
-// quantity it cannot read is an error that names the pod-level memory
-// (gt-gg9hv.49).
+// quantity it cannot read is an error that names the pod-level memory.
 func TestPodRequestRefusesAnUnreadablePodLevelMemory(t *testing.T) {
 	t.Parallel()
 	const listing = `{"items": [
@@ -422,8 +419,7 @@ func TestPodRequestRefusesAnUnreadablePodLevelMemory(t *testing.T) {
 
 // TestParseQuantityRefusesAMalformedOrOversizedExponent drives the exponent
 // refusals one at a time: each names the value it refused and the reason, so a
-// reader of the preflight's decline can tell a typo from an overflow
-// (gt-gg9hv.49).
+// reader of the preflight's decline can tell a typo from an overflow.
 func TestParseQuantityRefusesAMalformedOrOversizedExponent(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -454,7 +450,7 @@ func TestParseQuantityRefusesAMalformedOrOversizedExponent(t *testing.T) {
 // the number parseQuantity passes on never ends in e and the split's own guard
 // cannot be reached through parseQuantity (the value "1e" is refused there as an
 // unknown suffix instead). The guard stays as the split's own contract, and
-// this is the only place it is exercised (gt-gg9hv.49).
+// this is the only place it is exercised.
 func TestSplitExponentRefusesAnExponentWithNoDigits(t *testing.T) {
 	t.Parallel()
 	_, _, err := splitExponent("1e", "1e")
