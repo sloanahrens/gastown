@@ -8,7 +8,7 @@ import (
 )
 
 // The seat map is the one place a town says which agents run, how many of each
-// and when (gt-mukgk): the loader returns them sorted and refuses a map no
+// and when: the loader returns them sorted and refuses a map no
 // reader could act on.
 func TestSeatsSortedAndValidated(t *testing.T) {
 	t.Parallel()
@@ -180,7 +180,7 @@ func TestSeatsAbsent(t *testing.T) {
 }
 
 // The resolver reads a PATH and environment like the launcher's; a scripted
-// host keeps this test from depending on where it runs (gt-nkedc).
+// host keeps this test from depending on where it runs.
 func TestAgentResolverKnowsWhatTheLauncherKnows(t *testing.T) {
 	t.Parallel()
 	ts := NewTownSettings()
@@ -401,8 +401,7 @@ func TestSeatsBackendAndSandbox(t *testing.T) {
 
 // A profile no seat runs on is still a profile in the town's settings, so it
 // must name its gateway: nothing else validates it, and no defaults apply. A
-// profile a seat runs on takes the k8s gateway default when it names none
-// (gt-rb4sf4).
+// profile a seat runs on takes the k8s gateway default when it names none.
 func TestSeatsSandboxProfileGateway(t *testing.T) {
 	t.Parallel()
 
@@ -449,7 +448,7 @@ func TestSeatsSandboxProfileGateway(t *testing.T) {
 }
 
 // With no polecat pool there are no seats, but a profile still must name its
-// gateway: the refusal reaches the nil-pool path too (gt-rb4sf4).
+// gateway: the refusal reaches the nil-pool path too.
 func TestSeatsNoPoolSandboxProfileGateway(t *testing.T) {
 	t.Parallel()
 
@@ -490,7 +489,7 @@ func TestSeatsNoPoolSandboxProfileGateway(t *testing.T) {
 }
 
 // pinned_only decodes from a seat entry as a boolean and defaults to false, so
-// a seat map without it reads as it did before the key existed (gt-zor86).
+// a seat map without it reads as it did before the key existed.
 func TestSeatsPinnedOnlyFromSettingsFile(t *testing.T) {
 	t.Parallel()
 
@@ -771,7 +770,7 @@ func TestSandboxProfileValidate(t *testing.T) {
 }
 
 // A quantity outside the patterns Validate checks must not compare as zero:
-// the comparison reports the parse failure instead (gt-wgfku).
+// the comparison reports the parse failure instead.
 func TestSandboxQuantityValueRejectsUnparsable(t *testing.T) {
 	t.Parallel()
 
@@ -788,7 +787,7 @@ func TestSandboxQuantityValueRejectsUnparsable(t *testing.T) {
 
 // A seat may drop DWARF from the packages it compiles, cutting the build cache
 // it writes; the one accepted spelling is -gcflags=all=-dwarf=false, and every
-// other compiler, linker or tool flag is still refused by name (gt-h5ksj7).
+// other compiler, linker or tool flag is still refused by name.
 func TestSeatGoFlagsAcceptsOnlyTheDwarfFlag(t *testing.T) {
 	t.Parallel()
 

@@ -135,7 +135,7 @@ func TestDeleteRigEntry_MissingRegistryWritesNothing(t *testing.T) {
 // TestLoadRigsConfigOrEmpty: the helper every command reads a town's registry
 // through. A missing file is an empty town (not an error); a file that does
 // not parse is damage and must surface, never be swapped for an empty
-// registry (gt-52mgl).
+// registry.
 func TestLoadRigsConfigOrEmpty(t *testing.T) {
 	t.Parallel()
 

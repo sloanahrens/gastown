@@ -7,7 +7,7 @@ import (
 
 // A kubernetes profile may name a shared cache claim the driver mounts at
 // /tmp/gt-cache; a docker or unset-driver profile may not, since the Docker
-// cache path is closed (gt-jofne).
+// cache path is closed.
 func TestSandboxProfileKubernetesCacheClaim(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

@@ -104,7 +104,7 @@ func TestSaveRigsConfig_AtomicAgainstConcurrentReaders(t *testing.T) {
 
 // TestSaveRigsConfigRefusesAnEmptyFile: every rigs.json writer is atomic
 // now, so a zero-byte rigs.json is damage, not a write in flight. The writer
-// refuses to replace it (gt-y3pgh.1) and the file stays for the operator.
+// refuses to replace it and the file stays for the operator.
 func TestSaveRigsConfigRefusesAnEmptyFile(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "rigs.json")

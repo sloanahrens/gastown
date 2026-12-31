@@ -8,8 +8,7 @@ var errNothingToDelete = errors.New("nothing to delete")
 
 // SetRigEntry adds or replaces one rig's entry in the registry at path. The
 // entry is applied to the file's own contents under its lock, so a rig
-// another gt process registered, removed or parked in the meantime is kept
-// (gt-4iobv).
+// another gt process registered, removed or parked in the meantime is kept.
 func SetRigEntry(path, rigName string, entry RigEntry) error {
 	return UpdateConfigJSON(path, 0o600, func(rc *RigsConfig, exists bool) error {
 		if !exists {
@@ -25,7 +24,7 @@ func SetRigEntry(path, rigName string, entry RigEntry) error {
 
 // DeleteRigEntry removes one rig's entry from the registry at path, keeping
 // the other entries as they are on disk. A rig that is not registered there
-// is not an error and writes nothing (gt-4iobv).
+// is not an error and writes nothing.
 func DeleteRigEntry(path, rigName string) error {
 	err := UpdateConfigJSON(path, 0o600, func(rc *RigsConfig, exists bool) error {
 		if !exists {

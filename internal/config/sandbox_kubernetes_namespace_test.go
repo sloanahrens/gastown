@@ -7,7 +7,7 @@ import (
 
 // A kubernetes profile names the namespace its sandbox pods run in, defaulting
 // to the OpenShell chart's namespace; a docker profile names none, and the
-// value must be a DNS-1123 label (gt-1gtq5g).
+// value must be a DNS-1123 label.
 func TestSandboxProfileKubernetesNamespace(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

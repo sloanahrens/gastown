@@ -10,7 +10,7 @@ import (
 // TestScheduledMaintenanceArchiveDir: archive_dir survives strict decoding into
 // the field the daemon reads, parses to a clean absolute path, and is empty when
 // unset. A relative path is refused rather than resolved against the daemon's
-// working directory, which is not the operator's (gt-7nxj4).
+// working directory, which is not the operator's.
 func TestScheduledMaintenanceArchiveDir(t *testing.T) {
 	t.Parallel()
 	if MaintenanceArchiveDirKey != "patrols.scheduled_maintenance.archive_dir" {
@@ -79,7 +79,7 @@ func TestScheduledMaintenanceArchiveDir(t *testing.T) {
 
 // TestScheduledMaintenanceArchiveLimitsDecodeAndDefault: both batch bounds
 // survive strict decoding into the fields the daemon reads, and an absent
-// section or zero setting reads the 5000-row default (gt-s6srv).
+// section or zero setting reads the 5000-row default.
 func TestScheduledMaintenanceArchiveLimitsDecodeAndDefault(t *testing.T) {
 	t.Parallel()
 	if DefaultArchiveCommitLimit != 5000 || DefaultArchiveEventsLimit != 5000 {
@@ -127,7 +127,7 @@ func TestScheduledMaintenanceArchiveLimitsDecodeAndDefault(t *testing.T) {
 // decoding into the field the daemon reads; an empty setting or an absent
 // section reads the 10-minute default; and a value below a minute, above the
 // step's 30-minute timeout, or one that does not parse is refused with the key
-// named (gt-o4sk8.1).
+// named.
 func TestScheduledMaintenanceArchiveBudget(t *testing.T) {
 	t.Parallel()
 	if MaintenanceArchiveBudgetKey != "patrols.scheduled_maintenance.archive_budget" {
@@ -179,7 +179,7 @@ func TestScheduledMaintenanceArchiveBudget(t *testing.T) {
 
 // TestArchiveLimitSettingsRejectBadValues: a negative bound and one above the
 // maximum are refused for both settings, and the error names the daemon.json
-// key to fix (gt-s6srv).
+// key to fix.
 func TestArchiveLimitSettingsRejectBadValues(t *testing.T) {
 	t.Parallel()
 	for _, n := range []int{-1, MaxArchiveLimit + 1} {

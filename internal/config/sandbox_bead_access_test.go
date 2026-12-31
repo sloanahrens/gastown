@@ -5,7 +5,7 @@ import (
 )
 
 // bead_access: files is the only value a profile may state, and unset loads
-// too. Any other value, dolt included, is refused naming the profile (gt-v25tch).
+// too. Any other value, dolt included, is refused naming the profile.
 func TestSandboxProfileBeadAccess(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

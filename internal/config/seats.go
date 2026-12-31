@@ -20,7 +20,7 @@ func HasSeat(seats []Seat, agent string) bool {
 	return slices.ContainsFunc(seats, func(s Seat) bool { return s.Agent == agent })
 }
 
-// SeatConfig is one entry of polecat_pool.seats (gt-mukgk).
+// SeatConfig is one entry of polecat_pool.seats.
 type SeatConfig struct {
 	Cap     int      `json:"cap"`
 	Closed  string   `json:"closed,omitempty"` // "HH:MM-HH:MM" in polecat_pool.timezone
@@ -32,7 +32,7 @@ type SeatConfig struct {
 	PinnedOnly bool `json:"pinned_only,omitempty"`
 	// GoFlags are extra go flags for this seat's GOFLAGS, space-separated.
 	// Only the flags seatGoFlags accepts; a flag that can override the
-	// toolchain or linker is refused at load (gt-gg9hv.42).
+	// toolchain or linker is refused at load.
 	GoFlags string `json:"go_flags,omitempty"`
 }
 
@@ -110,7 +110,7 @@ func Seats(ts *TownSettings, known func(agent string) bool) ([]Seat, error) {
 				return nil, fmt.Errorf("polecat_pool.seats.%s.sandbox %q: no such entry in sandboxes", a, c.Sandbox)
 			}
 			// Validated as the seat runs it, defaults included, so a seat
-			// profile that names no gateway keeps the one it had (gt-rb4sf4).
+			// profile that names no gateway keeps the one it had.
 			if err := p.WithDefaults().Validate(c.Sandbox); err != nil {
 				return nil, err
 			}
@@ -148,7 +148,7 @@ func Seats(ts *TownSettings, known func(agent string) bool) ([]Seat, error) {
 	}
 	// A profile no seat runs on must name its gateway: nothing else validates
 	// it, and no defaults apply, so one that names none would be left pointing
-	// at the retired Mac gateway (gt-rb4sf4). The seats are checked first so a
+	// at the retired Mac gateway. The seats are checked first so a
 	// seat's own refusal still comes first.
 	if err := validateUnseatedSandboxProfiles(ts); err != nil {
 		return nil, err
@@ -157,8 +157,8 @@ func Seats(ts *TownSettings, known func(agent string) bool) ([]Seat, error) {
 }
 
 // validateUnseatedSandboxProfiles refuses the first profile no seat runs on
-// that Validate rejects, so a profile outside every seat names its gateway
-// (gt-rb4sf4). Seats checks a seat's profile itself, defaults applied.
+// that Validate rejects, so a profile outside every seat names its gateway.
+// Seats checks a seat's profile itself, defaults applied.
 func validateUnseatedSandboxProfiles(ts *TownSettings) error {
 	seated := map[string]bool{}
 	if ts.PolecatPool != nil {
@@ -220,9 +220,9 @@ func ParseWindow(s string, loc *time.Location) (*Window, error) {
 // -gcflags=all=-dwarf=false and -p=<n> are accepted; every other flag is
 // refused by name, so a seat's go_flags can change build modes but cannot
 // replace the toolchain, linker or compiler a flag such as -toolexec or
-// -ldflags would retarget (gt-gg9hv.42). The -gcflags entry turns DWARF
+// -ldflags would retarget. The -gcflags entry turns DWARF
 // generation off for every package the seat builds, keeping its cache archives
-// small, and names no replacement tool the way -toolexec could (gt-h5ksj7).
+// small, and names no replacement tool the way -toolexec could.
 func seatGoFlags(agent, value string) (string, error) {
 	value = strings.TrimSpace(value)
 	if value == "" {
@@ -243,7 +243,7 @@ func seatGoFlags(agent, value string) (string, error) {
 
 // seatGoFlagAccepted reports whether f is one of the go flags a seat may add.
 // The -gcflags entry is the exact string: any other compiler flag, including
-// another -dwarf=false spelling, is still refused (gt-h5ksj7).
+// another -dwarf=false spelling, is still refused.
 func seatGoFlagAccepted(f string) bool {
 	switch f {
 	case "-trimpath", "-mod=readonly", "-race", "-gcflags=all=-dwarf=false":
@@ -333,7 +333,7 @@ const UnknownSeatAgent = "(unrecorded)"
 // UnrecordedAgent is the agent a polecat that records none is counted on: the
 // seat map's only seat, UnknownSeatAgent when the map has several, and none
 // for a pool with no seats. A count under another agent's name would read as
-// that agent's seat taken (gt-2q283), so the ambiguous case gets a key of its
+// that agent's seat taken, so the ambiguous case gets a key of its
 // own for the caller to report.
 func (p *PolecatPool) UnrecordedAgent() string {
 	if p == nil {
