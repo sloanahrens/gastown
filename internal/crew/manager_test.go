@@ -436,7 +436,7 @@ func TestManagerAddSyncsRemotesFromRig(t *testing.T) {
 
 // A rig with no mayor clone still provisions crew clones with the rig's
 // remotes: they come from the shared bare .repo.git, which carries what AddRig
-// configured on the clone it did not make (gt-jmqc5).
+// configured on the clone it did not make.
 func TestManagerAddSyncsRemotesFromBareRepoWithoutMayorClone(t *testing.T) {
 	t.Parallel()
 	f := gitfake.New()
@@ -506,7 +506,7 @@ func rigBareRepo(t *testing.T, f *gitfake.Fake, rigPath, origin string) string {
 
 // rigRepo is the git base crew clones copy remotes from: the rig's shared
 // .repo.git only. A rig with a legacy mayor/rig clone and no .repo.git is an
-// error naming the bare path (gt-3lvcjz.4).
+// error naming the bare path.
 func TestRigRepoRefusesAMayorCloneWithoutBareRepo(t *testing.T) {
 	t.Parallel()
 	f := gitfake.New()
@@ -1015,7 +1015,7 @@ func TestGitAtDefaultsToRealGit(t *testing.T) {
 }
 
 // replaceReason decides which starts replace a session, which the cmd layer
-// routes through the supervisor's Respawn (gt-4k3fj.4.1).
+// routes through the supervisor's Respawn.
 func TestReplaceReason(t *testing.T) {
 	t.Parallel()
 	alive := func(ok bool, err error) func() (bool, error) { return func() (bool, error) { return ok, err } }

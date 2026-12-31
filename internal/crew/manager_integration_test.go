@@ -79,8 +79,8 @@ func TestIntegrationManagerAddUsesLocalRepoReference(t *testing.T) {
 }
 
 // A rig whose repository is its shared bare .repo.git, with no mayor/rig clone
-// on disk, still provisions a crew clone carrying that repository's remotes
-// (gt-jmqc5). The unit tier models the bare repo; this checks real git reads it.
+// on disk, still provisions a crew clone carrying that repository's remotes.
+// The unit tier models the bare repo; this checks real git reads it.
 func TestIntegrationManagerAddSyncsRemotesFromTheBareRepo(t *testing.T) {
 	tmpDir, err := os.MkdirTemp("", "crew-test-bare-*")
 	if err != nil {

@@ -84,7 +84,7 @@ func validateSessionID(id string) error {
 
 // harnessAgentName returns the preset name of the harness a crew worker runs:
 // the --agent override or the worker's configured agent, resolved through
-// custom town/rig agents (claude-9a8). Keying on rc.Provider misread
+// custom town/rig agents. Keying on rc.Provider misread
 // provider=deepseek command=claude as a non-Claude harness. Defaults to claude.
 func harnessAgentName(override, workerName, townRoot, rigPath string) string {
 	if override != "" {
@@ -221,7 +221,7 @@ type Manager struct {
 
 	// Respawn, when set, runs the replacement of a crew member's existing
 	// session (a restart, or a start over a session whose agent exited) so
-	// the supervisor can refuse and log it (gt-4k3fj.4.1). nil runs it
+	// the supervisor can refuse and log it. nil runs it
 	// directly.
 	Respawn func(name, reason string, run func() error) error
 
@@ -319,7 +319,7 @@ func (m *Manager) addLocked(name string, createBranch bool) (*CrewWorker, error)
 
 	// Clone the rig repo on the configured default branch, with full history
 	// and every branch: a crew session reads merge bases and other agents'
-	// branches, which a shallow single-branch clone cannot (gt-zyow0).
+	// branches, which a shallow single-branch clone cannot.
 	// CloneBranchFull ensures the crew lands on the rig's default_branch even when
 	// it differs from the remote's HEAD. Falls back gracefully for new/empty repos.
 	defaultBranch := m.rig.DefaultBranch()
@@ -878,7 +878,7 @@ func (m *Manager) Start(name string, opts StartOptions) error {
 	townRoot := filepath.Dir(m.rig.Path)
 	runtimeConfig := config.ResolveWorkerAgentConfig(name, townRoot, m.rig.Path)
 	// Every start syncs the managed settings and reports hooks:present or
-	// hooks:absent for the session (gt-4k3fj.8.3).
+	// hooks:absent for the session.
 	crewSettingsDir := config.RoleSettingsDir("crew", m.rig.Path)
 	hooksStatus, err := runtime.SyncSessionSettings(crewSettingsDir, worker.ClonePath, "crew")
 	runtime.ReportHooks(townRoot, fmt.Sprintf("%s/crew/%s", m.rig.Name, name), m.SessionName(name), hooksStatus)
@@ -887,7 +887,7 @@ func (m *Manager) Start(name string, opts StartOptions) error {
 	}
 
 	// Pre-seed Claude's folder-trust entry so a never-before-trusted crew
-	// clone doesn't stall on the trust dialog (gt-yy9).
+	// clone doesn't stall on the trust dialog.
 	runtime.SeedWorkspaceTrust(worker.ClonePath, opts.ClaudeConfigDir, runtimeConfig)
 
 	// Compute environment variables BEFORE creating the session.
@@ -1001,7 +1001,7 @@ func (m *Manager) Start(name string, opts StartOptions) error {
 // why: a restart (KillExisting) replaces whatever runs, a plain start only
 // a session whose agent has exited. "" means there is nothing to replace. A
 // failed liveness query is UNKNOWN: refuse instead of killing a session that
-// may be working (gt-fcxe9.1).
+// may be working.
 func replaceReason(running bool, opts StartOptions, alive func() (bool, error)) (string, error) {
 	if !running {
 		return "", nil
@@ -1025,7 +1025,7 @@ func replaceReason(running bool, opts StartOptions, alive func() (bool, error)) 
 
 // respawn runs a replacement of the crew member's session through the
 // Respawn hook, so the supervisor can refuse it (an e-stop, a park) and log
-// it (gt-4k3fj.4.1); without a hook it runs directly.
+// it; without a hook it runs directly.
 func (m *Manager) respawn(name, reason string, run func() error) error {
 	if m.Respawn == nil {
 		return run()
@@ -1049,7 +1049,7 @@ func (m *Manager) launchSession(t *tmux.Tmux, name, sessionID string, worker *Cr
 		return fmt.Errorf("creating session: %w", err)
 	}
 
-	// Record agent's pane_id for ZFC-compliant liveness checks (gt-qmsx).
+	// Record agent's pane_id for ZFC-compliant liveness checks.
 	if paneID, err := t.GetPaneID(sessionID); err == nil {
 		_ = t.SetEnvironment(sessionID, "GT_PANE_ID", paneID)
 	}
@@ -1088,7 +1088,7 @@ func (m *Manager) launchSession(t *tmux.Tmux, name, sessionID string, worker *Cr
 			_ = t.AcceptStartupDialogs(sessionID)
 		}
 
-		// Start background nudge-queue poller for ALL agents (gt-dgf).
+		// Start background nudge-queue poller for ALL agents.
 		// Claude drains its queue via UserPromptSubmit hook, but that hook only
 		// fires when the agent submits a prompt. Idle agents (waiting at prompt
 		// for work) never submit, so queued nudges deadlock: agent waits for
