@@ -70,7 +70,7 @@ func TestCacheTrimClaimJobWaitZeroIsRefused(t *testing.T) {
 }
 
 // TestPatrolGuardCacheTrimWaitSurvivesAPanic: a panic in the complete leg's run
-// is recorded as patrol:cache_trim, and the wait answers its caller as failed (gt-q72pdr).
+// is recorded as patrol:cache_trim, and the wait answers its caller as failed.
 func TestPatrolGuardCacheTrimWaitSurvivesAPanic(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {

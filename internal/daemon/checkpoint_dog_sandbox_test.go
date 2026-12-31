@@ -41,7 +41,7 @@ func (s *revertGuardSandboxScript) run(dir string, args ...string) ([]byte, erro
 
 // TestCheckpointRevertGuardSandboxRunsOnlyAllowedVerbs pins the in-sandbox
 // allowlist against every verb the checkpoint revert guard issues through a
-// sandbox seat's handle (gt-fzuvn5).
+// sandbox seat's handle.
 //
 // The guard fails closed, so a verb the allowlist lacks refuses every
 // checkpoint of the seat's work: the daemon log of 2026-11-18 21:23:47 CST

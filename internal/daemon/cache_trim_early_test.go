@@ -59,7 +59,7 @@ func TestCacheTrimEarlyRunsWhenTheDiskIsOverThePercent(t *testing.T) {
 // fifteen minutes does nothing either, since the gap is more than fifteen. A
 // trim whose run concluded without a verdict records the full interval and
 // leaves no retry, so once the gap has passed a hot disk runs it early like any
-// other trim (gt-wkjdql). A trim already holding the guard is never joined.
+// other trim. A trim already holding the guard is never joined.
 func TestCacheTrimEarlyRespectsTheGapAndTheRunningJob(t *testing.T) {
 	t.Parallel()
 

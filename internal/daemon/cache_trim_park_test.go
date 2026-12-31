@@ -174,7 +174,7 @@ func TestCacheTrimUnparkReleasesAParkedClaim(t *testing.T) {
 // TestCacheTrimUnparkReadsTheRequestTheCommandWrites pins that the command and
 // the daemon share one path: `gt daemon trim-release` writes its empty request
 // at CacheTrimUnparkPath, and a request left there with the command's own
-// permissions frees a parked claim (gt-i65tt0).
+// permissions frees a parked claim.
 func TestCacheTrimUnparkReadsTheRequestTheCommandWrites(t *testing.T) {
 	t.Parallel()
 	var logs strings.Builder

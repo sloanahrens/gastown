@@ -55,7 +55,7 @@ const (
 
 	// cacheTrimApplyVerb is the verb every document of a trim is applied with,
 	// the argv cacheTrimApplyArgs builds: server-side, under the trim's field
-	// manager, so no last-applied annotation is written (gt-gg9hv.40).
+	// manager, so no last-applied annotation is written.
 	cacheTrimApplyVerb = "apply --server-side --field-manager=gt-cache-trim --force-conflicts -f - -n " + cacheTrimNamespace
 
 	// cacheTrimListVerb is the pass's listing read through the pod that mounts
@@ -70,7 +70,7 @@ const (
 	// cacheTrimFreeVerb is the pass's read of the claim's free space, made only
 	// when the trim takes the claim route: df in the pod the listing came from,
 	// not a helper subcommand, since an older image sends an unknown subcommand
-	// to a full plugin run (gt-gg9hv.41).
+	// to a full plugin run.
 	cacheTrimFreeVerb = "exec -n " + cacheTrimNamespace + " sbx-a -c agent -- df -Pk " + cacheTrimMountPath
 
 	// cacheTrimWaitVerb is the wait for the trim Job this pass applied to
@@ -224,7 +224,7 @@ func newCacheTrimFixture(t *testing.T, mode string, overrides map[string]cliRepl
 // hold more than the metadata limit: client-side apply writes the whole object
 // into that annotation, so an object over the limit is refused before it is
 // stored. A server-side apply writes no annotation and is never refused for the
-// object's size (gt-gg9hv.40).
+// object's size.
 func cacheTrimClientSideApplyRefusal(c cliCall) (cliReply, bool) {
 	if !strings.HasPrefix(cacheTrimVerb(c.args), "apply ") ||
 		slices.Contains(c.args, "--server-side") ||
@@ -374,7 +374,7 @@ func (f *cacheTrimFixture) writeValuesFile(t *testing.T, v imagevalues.Values) {
 const cacheTrimMirror = "localhost:5001"
 
 // cacheTrimForgejoPolecat is the CI copy of the polecat image a values file
-// names, the reference the sandbox nodes cannot pull (gt-yduowj).
+// names, the reference the sandbox nodes cannot pull.
 var cacheTrimForgejoPolecat = "forgejo:3000/bot-registry/gastown-polecat@sha256:" + strings.Repeat("b", 64)
 
 // cacheTrimMirrorPolecat is the sandbox mirror's copy of that digest, the image
@@ -447,7 +447,7 @@ func TestCacheTrimImageFromTheValuesFile(t *testing.T) {
 // names a CI image and image_registry is unset. The pass does not stop: the Job
 // runs the claim's own profile image, as it did before the values file, and one
 // alert names the unset setting. Setting image_registry clears that alert on a
-// later pass (gt-yduowj).
+// later pass.
 func TestCacheTrimValuesFileWithNoMirrorFallsBack(t *testing.T) {
 	t.Parallel()
 	f := newCacheTrimFixture(t, agentconfig.DiskMaintenanceModeApply, nil)
@@ -975,7 +975,7 @@ func TestCacheTrimMalformedValuesFile(t *testing.T) {
 // TestCacheTrimMalformedValuesFileWithNoClaims: a malformed values file is named
 // and the pass records the full interval even when no profile mounts a claim.
 // The file read once there was a claim to trim made the fault silent in a pass
-// with nothing to trim (gt-714vqw).
+// with nothing to trim.
 func TestCacheTrimMalformedValuesFileWithNoClaims(t *testing.T) {
 	t.Parallel()
 	f := newCacheTrimFixture(t, agentconfig.DiskMaintenanceModeApply, nil)
@@ -1513,7 +1513,7 @@ func TestCacheTrimClaimsPicksTheClaimsWithAManifest(t *testing.T) {
 // TestDiskMaintenancePlacesTheTrimJobOnTheClaimsPool pins the placement wiring
 // end to end: the node labels and tolerations of the profile that mounts the
 // claim reach the trim Job's applied pod spec, so the pod runs where the
-// claim's storage binds and not on a node that cannot mount it (gt-5paez).
+// claim's storage binds and not on a node that cannot mount it.
 func TestDiskMaintenancePlacesTheTrimJobOnTheClaimsPool(t *testing.T) {
 	t.Parallel()
 	profile := agentconfig.SandboxProfile{
@@ -1785,8 +1785,8 @@ func TestCacheTrimUsesTheHelpersKubeconfig(t *testing.T) {
 
 // TestCacheTrimNamesTheContextOnEveryCall pins the prefix every cluster call
 // carries: the kubeconfig the helper picks and the sandbox context, from the
-// one shared helper, so no call relies on the kubeconfig's current-context
-// (gt-gg9hv.24.6). It walks a full apply pass, so every verb the trim issues is
+// one shared helper, so no call relies on the kubeconfig's current-context.
+// It walks a full apply pass, so every verb the trim issues is
 // in the table.
 func TestCacheTrimNamesTheContextOnEveryCall(t *testing.T) {
 	t.Parallel()
@@ -1868,7 +1868,7 @@ func TestDiskMaintSandboxContextEndToEnd(t *testing.T) {
 // TestCacheTrimFailedRunRecordsTheIntervalAndLogsOnce pins the schedule: a run
 // that cannot start records its conclusion at the full two hours like a verdict
 // rather than asking to be retried in fifteen minutes, and the same refusal is
-// said once in the hour however often the trim runs in it (gt-wkjdql).
+// said once in the hour however often the trim runs in it.
 func TestCacheTrimFailedRunRecordsTheIntervalAndLogsOnce(t *testing.T) {
 	t.Parallel()
 	overrides := map[string]cliReply{cacheTrimPreflightVerb: {stdout: ""}}
@@ -1942,7 +1942,7 @@ func TestCacheTrimFailedRunRecordsTheIntervalAndLogsOnce(t *testing.T) {
 // TestCacheTrimRefusesAnUnreadableKubeconfig pins the preflight's other
 // refusal: a kubeconfig kubectl cannot read stops the pass after that one call
 // with a line naming the read, and trims nothing. It is a failure, not a
-// verdict, and the schedule still records the full interval for it (gt-wkjdql).
+// verdict, and the schedule still records the full interval for it.
 func TestCacheTrimRefusesAnUnreadableKubeconfig(t *testing.T) {
 	t.Parallel()
 	f := newCacheTrimFixture(t, agentconfig.DiskMaintenanceModeApply, map[string]cliReply{
@@ -1989,7 +1989,7 @@ func (f *cacheTrimFixture) listReads() int {
 // cacheTrimLargeListingJSON is a listing of paths, each long enough that its
 // shard ConfigMap document exceeds the 262144-byte metadata limit on its own:
 // one path per shard, every shard over the limit a client-side apply's
-// last-applied annotation would break (gt-gg9hv.40).
+// last-applied annotation would break.
 func cacheTrimLargeListingJSON(shards int) string {
 	// One byte past the shard bound in the path text, so the encoded entry
 	// takes a shard of its own and its ConfigMap carries the file list past
@@ -2062,7 +2062,7 @@ func cacheTrimManifestWithLargeShards(t *testing.T, shards int) *cachevol.TrimMa
 // TestCacheTrimApplyDocumentLabel pins the object an apply failure names: the
 // document's kind and name, and nothing when the document names no object. The
 // manifest builder renders every document as an object, so the empty form costs
-// a message detail, never the report of the failure itself (gt-gg9hv.40).
+// a message detail, never the report of the failure itself.
 func TestCacheTrimApplyDocumentLabel(t *testing.T) {
 	t.Parallel()
 	tests := map[string]struct {
@@ -2086,7 +2086,7 @@ func TestCacheTrimApplyDocumentLabel(t *testing.T) {
 
 // cacheTrimDfReply is df -Pk's reply for a claim with free bytes of room: the
 // header df -Pk prints and one data row, its Available column in KiB. The room
-// is a whole number of KiB, as df reports it (gt-gg9hv.41).
+// is a whole number of KiB, as df reports it.
 func cacheTrimDfReply(t *testing.T, free int64) string {
 	t.Helper()
 	if free%1024 != 0 {
@@ -2132,7 +2132,7 @@ func cacheTrimRemovalListBytes(t *testing.T, listing string) int {
 // cacheTrimCeilingListing is the ceiling listing and the writer room it names.
 // searched is set when the 0..1023 search ran, because the formula's pad did not
 // make the room a whole KiB, so a test can tell a formula pad from a searched
-// one (gt-ofb67x).
+// one.
 type cacheTrimCeilingListing struct {
 	listing  string
 	room     int64
@@ -2140,8 +2140,7 @@ type cacheTrimCeilingListing struct {
 }
 
 // cacheTrimCeilingOnce memoizes the builder. The listing is a string no caller
-// mutates, and the room is a number, so the tests can share the one pair
-// (gt-t89628).
+// mutates, and the room is a number, so the tests can share the one pair.
 var cacheTrimCeilingOnce = sync.OnceValues(buildCacheTrimCeilingListing)
 
 // buildCacheTrimCeilingListing is a listing whose removal list packs past the
@@ -2160,14 +2159,14 @@ type cacheTrimCeilingBuild func(pad int) (string, int64, error)
 // findCacheTrimCeilingPad returns the listing whose room is a whole KiB. It
 // builds at pad 0, computes the pad from that room, and builds once more at the
 // pad to check it. Only when the pad misses, or the formula gives pad 0 with a
-// room that is not a whole KiB, does the old 0..1023 search run (gt-8c49k6).
+// room that is not a whole KiB, does the old 0..1023 search run.
 func findCacheTrimCeilingPad(build cacheTrimCeilingBuild) (cacheTrimCeilingListing, error) {
 	listing, room, err := build(0)
 	if err != nil {
 		return cacheTrimCeilingListing{}, err
 	}
 	// built is the pad the check built, 0 when no check ran. Pad 0 is always
-	// built above, so the search starts at 1 and skips built (gt-ofb67x).
+	// built above, so the search starts at 1 and skips built.
 	built := 0
 	if pad := cacheTrimCeilingPad(room); pad != 0 {
 		listing, room, err = build(pad)
@@ -2223,7 +2222,7 @@ func cacheTrimCeilingPad(room int64) int {
 // TestCacheTrimCeilingPadIsFoundByTheFormula: the production ceiling listing's
 // pad comes from the formula, so the 1024-build search never runs on it. A
 // formula that misses would make the suite slow without a word, so this fails
-// instead (gt-ofb67x). The name starts with TestCacheTrim, so -run TestCacheTrim
+// instead. The name starts with TestCacheTrim, so -run TestCacheTrim
 // runs it.
 func TestCacheTrimCeilingPadIsFoundByTheFormula(t *testing.T) {
 	t.Parallel()
@@ -2237,7 +2236,7 @@ func TestCacheTrimCeilingPadIsFoundByTheFormula(t *testing.T) {
 }
 
 // cacheTrimListingAcrossTheCeilingOnAKiBGrid returns the ceiling listing and its
-// writer room, built once per test binary (gt-t89628).
+// writer room, built once per test binary.
 func cacheTrimListingAcrossTheCeilingOnAKiBGrid(t *testing.T) (string, int64) {
 	t.Helper()
 	c, err := cacheTrimCeilingOnce()
@@ -2250,8 +2249,8 @@ func cacheTrimListingAcrossTheCeilingOnAKiBGrid(t *testing.T) (string, int64) {
 // TestCacheTrimCeilingListingIsBuiltOnce: the callers share one build of the
 // ceiling listing. Two calls return the same listing and room, and both listings
 // are the one allocation: a second build would hold its own bytes at another
-// address, so the shared backing array is the proof of a single build
-// (gt-t89628). The name starts with TestCacheTrim, so -run TestCacheTrim runs it.
+// address, so the shared backing array is the proof of a single build.
+// The name starts with TestCacheTrim, so -run TestCacheTrim runs it.
 func TestCacheTrimCeilingListingIsBuiltOnce(t *testing.T) {
 	t.Parallel()
 	listing, room := cacheTrimListingAcrossTheCeilingOnAKiBGrid(t)
@@ -2267,7 +2266,7 @@ func TestCacheTrimCeilingListingIsBuiltOnce(t *testing.T) {
 // cacheTrimPadListing is a listing of entries entries, each past the 1 KiB cap
 // so each is removed. The first path is base bytes plus pad more and the others
 // are base bytes, so the removal list grows by exactly pad bytes, as the
-// ceiling's first path does (gt-8c49k6). The paths carry their index, so they
+// ceiling's first path does. The paths carry their index, so they
 // stay distinct.
 func cacheTrimPadListing(entries, base, pad int) string {
 	var b strings.Builder
@@ -2292,8 +2291,8 @@ func cacheTrimPadListing(entries, base, pad int) string {
 // pad the old 0..1023 search finds, and the listing and room at that pad are the
 // same. The search runs here only, on small listings: a search over the
 // ceiling's 16 MB listings runs hundreds of builds, seconds of CPU a test run
-// cannot spend (gt-8c49k6). The entry counts go up to the ceiling's own count,
-// so the multi-entry shape is covered with small paths (gt-ofb67x).
+// cannot spend. The entry counts go up to the ceiling's own count,
+// so the multi-entry shape is covered with small paths.
 func TestCeilingListingPadMatchesTheLoop(t *testing.T) {
 	t.Parallel()
 	for _, entries := range []int{1, 3, cachevol.TrimMaxShards + 1} {
@@ -2334,7 +2333,7 @@ func TestCeilingListingPadMatchesTheLoop(t *testing.T) {
 // TestCeilingPadFallsBackToTheSearch: when the room is not linear in the pad,
 // the one check fails and findCacheTrimCeilingPad searches pad by pad, returning
 // the first pad that makes the room a whole KiB. A room that is never a whole
-// KiB is refused (gt-8c49k6).
+// KiB is refused.
 func TestCeilingPadFallsBackToTheSearch(t *testing.T) {
 	t.Parallel()
 	nonLinear := func(room func(pad int) int64) cacheTrimCeilingBuild {
@@ -2430,7 +2429,7 @@ func cacheTrimArgList(ancestors []ast.Node) []ast.Expr {
 // cacheTrimSmallApplies are the client-side kubectl applies in the daemon and
 // the sweep runner whose object cannot grow with a file list, named by the
 // package, the file and the expression whose document the call applies. The
-// trim's own applies carry --server-side and are not listed (gt-gg9hv.40).
+// trim's own applies carry --server-side and are not listed.
 var cacheTrimSmallApplies = map[string]string{
 	"internal/daemon/node_image_prune.go: <no document>": "ledger stat key, not a kubectl verb",
 	"internal/sweeprunner/k8s.go: repoClaim.JSON()":      "a PersistentVolumeClaim: an access mode and a storage request",
@@ -2444,7 +2443,7 @@ var cacheTrimSmallApplies = map[string]string{
 // daemon and the sweep runner: each is server-side, or one of the reviewed
 // small objects, which hold no file list and so cannot grow past the
 // 262144-byte last-applied annotation limit. A new apply fails this test until
-// its object is reviewed and named in cacheTrimSmallApplies (gt-gg9hv.40). The
+// its object is reviewed and named in cacheTrimSmallApplies. The
 // walk covers every directory under each package, so a .go file in a nested
 // directory is audited like a top-level one.
 func TestCacheTrimNoOtherLargeClientSideApply(t *testing.T) {

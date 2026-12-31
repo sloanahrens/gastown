@@ -334,7 +334,7 @@ func TestCheckpointWorktreeExcludesNestedRuntimeArtifacts(t *testing.T) {
 // A fixture under a coverage/ directory that holds tracked, unchanged source is
 // work: the staged list names only the fixture, so the runtime reset must learn
 // of the source from the checkout, while generated output elsewhere still
-// stays out (gt-za3u1).
+// stays out.
 func TestCheckpointWorktreeKeepsFixtureBesideTrackedSource(t *testing.T) {
 	t.Parallel()
 	d := &Daemon{logger: log.New(io.Discard, "", 0)}
@@ -359,8 +359,7 @@ func TestCheckpointWorktreeKeepsFixtureBesideTrackedSource(t *testing.T) {
 
 // A new source file and a new fixture beside it, with nothing committed: HEAD
 // vouches for neither, but a golden file is hand-written work, so the
-// checkpoint commits both while the generated output beside them stays out
-// (gt-v90u4).
+// checkpoint commits both while the generated output beside them stays out.
 func TestCheckpointWorktreeKeepsNewFixtureBesideNewSource(t *testing.T) {
 	t.Parallel()
 	d := &Daemon{logger: log.New(io.Discard, "", 0)}
@@ -391,7 +390,7 @@ func TestCheckpointWorktreeKeepsNewFixtureBesideNewSource(t *testing.T) {
 
 // An edited source file under a coverage/ directory does not make the output
 // written beside it work: the checkpoint commits the edit and a modified
-// fixture HEAD tracks, and leaves the generated files out (gt-qdvp2).
+// fixture HEAD tracks, and leaves the generated files out.
 func TestCheckpointWorktreeResetsOutputBesideEditedSourceButKeepsTrackedFixture(t *testing.T) {
 	t.Parallel()
 	d := &Daemon{logger: log.New(io.Discard, "", 0)}
@@ -426,7 +425,7 @@ func TestCheckpointWorktreeResetsOutputBesideEditedSourceButKeepsTrackedFixture(
 // A committed report under coverage/, with no source file beside it, is no
 // more an artifact directory than one holding source: the checkpoint commits
 // the polecat's edit to the report, while generated output written under the
-// same directory stays out of the commit (gt-42qp3).
+// same directory stays out of the commit.
 func TestCheckpointWorktreeKeepsEditToCommittedReportUnderCoverage(t *testing.T) {
 	t.Parallel()
 	d := &Daemon{logger: log.New(io.Discard, "", 0)}
@@ -679,7 +678,7 @@ func TestCheckpointWorktreeSkipsUnmergedIndexEntries(t *testing.T) {
 	}
 }
 
-// A deleted tracked file is never committed as a deletion (gt-pvx): the
+// A deleted tracked file is never committed as a deletion: the
 // checkpoint keeps the file and records the rest of the work.
 func TestCheckpointWorktreeNeverCommitsADeletion(t *testing.T) {
 	t.Parallel()
@@ -712,7 +711,7 @@ func (unstagingFailsGit) ResetFiles(pathspecs ...string) error {
 // A failure to unstage a deletion must abort the checkpoint, not fall through
 // to the commit: the commit at the end of the run records whatever is still
 // staged, so a deletion left staged by a failed reset would land on the
-// polecat's branch (gt-2czgm).
+// polecat's branch.
 func TestCheckpointWorktreeRefusesWhenUnstagingADeletionFails(t *testing.T) {
 	t.Parallel()
 	d := &Daemon{logger: log.New(io.Discard, "", 0)}
@@ -890,7 +889,7 @@ func TestCheckpointRevertTarget_UsesRigConfigDefaultBranch(t *testing.T) {
 	if err := os.MkdirAll(rigPath, 0o755); err != nil {
 		t.Fatalf("mkdir rig path: %v", err)
 	}
-	// Identity keys too: one strict loader owns rig config.json (gt-y3pgh.2.5),
+	// Identity keys too: one strict loader owns rig config.json,
 	// and a file without them does not decode, so the branch read would
 	// silently fall back to "main".
 	if err := os.WriteFile(filepath.Join(rigPath, "config.json"), []byte(`{"type":"rig","version":1,"name":"rig","default_branch":"trunk"}`), 0o644); err != nil {
@@ -1090,7 +1089,7 @@ func TestTriggerCheckpointDog_SkipsWhenNotDue(t *testing.T) {
 	}
 }
 
-// panicTmux panics at the checkpoint pass's first probe, the session check (gt-ocpn7i).
+// panicTmux panics at the checkpoint pass's first probe, the session check.
 type panicTmux struct{ sessionTmux }
 
 func (panicTmux) HasSession(string) (bool, error) { panic("checkpoint_dog probe boom") }
@@ -1117,7 +1116,7 @@ func TestPatrolGuard1CheckpointDogSurvivesPanic(t *testing.T) {
 
 // A refusal ends the checkpoint with the files as the polecat left them and
 // the index as HEAD has it: the content the revert guard refused must not wait
-// in the index for the polecat's next `git commit` (gt-u3gph).
+// in the index for the polecat's next `git commit`.
 func TestCheckpointRefusalLeavesIndexClean(t *testing.T) {
 	t.Parallel()
 	d := &Daemon{
@@ -1175,7 +1174,7 @@ func TestCheckpointRefusalKeepsThePolecatsOwnStaging(t *testing.T) {
 }
 
 // TestCheckpointWorktreeDeletesBySpec covers the revert guard against a seat
-// whose hooked bead may direct the deletion (gt-p8k4i): the staged tree reverts
+// whose hooked bead may direct the deletion: the staged tree reverts
 // keep.txt, and only a deletes-by-spec bead whose description names that path
 // lets the checkpoint through, the same waiver gt done applies.
 func TestCheckpointWorktreeDeletesBySpec(t *testing.T) {
@@ -1248,7 +1247,7 @@ func (g secondWriteTreeFails) WriteTree() (string, error) {
 	return g.daemonGit.WriteTree()
 }
 
-// commitCountFails fails the revert scan's commit count, so the scan returns a Note (gt-nsdfjq).
+// commitCountFails fails the revert scan's commit count, so the scan returns a Note.
 type commitCountFails struct {
 	daemonGit
 }
@@ -1271,7 +1270,7 @@ func revertNoteFixture(t *testing.T) (*Daemon, *bytes.Buffer, daemonGit, string)
 	return d, &logs, g, d.checkpointRevertTarget(g, "rig")
 }
 
-// TestCheckpointRevertGuardRevertNote (gt-nsdfjq): the Note is logged and blocks what a full read blocks.
+// TestCheckpointRevertGuardRevertNote: the Note is logged and blocks what a full read blocks.
 func TestCheckpointRevertGuardRevertNote(t *testing.T) {
 	t.Parallel()
 	d, logs, g, target := revertNoteFixture(t)
@@ -1285,7 +1284,7 @@ func TestCheckpointRevertGuardRevertNote(t *testing.T) {
 	}
 }
 
-// TestRevertsNowRevertNote (gt-nsdfjq): revertsNow logs a bounded scan's Note.
+// TestRevertsNowRevertNote: revertsNow logs a bounded scan's Note.
 func TestRevertsNowRevertNote(t *testing.T) {
 	t.Parallel()
 	d, logs, g, target := revertNoteFixture(t)
@@ -1414,7 +1413,7 @@ func TestCheckpointRevertGuardJudgesTheWaiverAgainstTheTreeAfterTheBeadRead(t *t
 // TestCheckpointWaiverBeadFailsClosed covers every lookup the deletes-by-spec
 // waiver makes: a missing config, an unreadable work-bead store and a bead that
 // cannot be read all name no bead, so no waiver can be read from them and the
-// refusal and its escalation stand (gt-rp83g).
+// refusal and its escalation stand.
 func TestCheckpointWaiverBeadFailsClosed(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -1499,7 +1498,7 @@ func townConfig(t *testing.T) *Config {
 // source: the waiver is read from the issue the checkpointed branch names, not
 // from the first active bead the seat also holds. A stale assignment labeled
 // deletes-by-spec must not waive a deletion the branch's own bead did not
-// direct (gt-rp83g).
+// direct.
 func TestCheckpointDeletesBySpecReadsTheBeadTheBranchCarries(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -1559,8 +1558,7 @@ func TestCheckpointDeletesBySpecReadsTheBeadTheBranchCarries(t *testing.T) {
 // redispatched seat hooked to gt-new but checked out on its old gt-old branch.
 // gt done submits that tree under the hooked bead, so the dog reads the
 // deletes-by-spec waiver from the hooked bead too: a label on only the old
-// bead waives nothing, and a label on only the hooked bead waives the deletion
-// (gt-aupx1).
+// bead waives nothing, and a label on only the hooked bead waives the deletion.
 func TestCheckpointDeletesBySpecUsesTheHookedBeadOnStaleBranchReuse(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -1684,7 +1682,7 @@ func (r statusFailReader) List(opts beads.ListOptions) ([]*beads.Issue, error) {
 	return r.workBeadReader.List(opts)
 }
 
-// TestTickWhileOffT1CheckpointDog: a tick while checkpoint_dog is off starts no cycle; the same tick with the patrol on starts one (gt-d1v12f).
+// TestTickWhileOffT1CheckpointDog: a tick while checkpoint_dog is off starts no cycle; the same tick with the patrol on starts one.
 func TestTickWhileOffT1CheckpointDog(t *testing.T) {
 	t.Parallel()
 	for _, on := range []bool{false, true} {

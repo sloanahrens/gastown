@@ -195,20 +195,19 @@ func newCICacheFixture(t *testing.T, mode string) *ciCacheFixture {
 	d.diskMaint.readDisks = func(context.Context) []disks.Reading { return nil }
 	d.diskMaintSchedule.record(diskMaintCacheTrimName, ciCacheTestStart)
 	// The daily pass ran at the start too, so these tests count the CI trim's
-	// calls alone: a daily pass due on their first tick would dispatch beside it
-	// (gt-lkucfk).
+	// calls alone: a daily pass due on their first tick would dispatch beside it.
 	d.diskMaintenanceRun.record(ciCacheTestStart)
 	// The engine prune runs on the same patrol with a kubernetes runner, and these
 	// tests count the CI cache trim's kubectl calls and log lines alone. Its
 	// interval is held past their span, with its last run recorded at the start, as
-	// the trim above is (gt-i02983).
+	// the trim above is.
 	patrol.Patrols.DiskMaintenance.CIEnginePruneInterval = "1000h"
 	d.diskMaintSchedule.record(ciEnginePruneName, ciCacheTestStart)
-	// The aux runner's engine prune has its own schedule key (gt-a7aijx); hold it
+	// The aux runner's engine prune has its own schedule key; hold it
 	// past these tests' span so only their own duties are due. A test that wants
 	// the aux pass records the key never run.
 	d.diskMaintSchedule.record(ciCacheAuxRunner.pruneName(), ciCacheTestStart.Add(1000*time.Hour))
-	// The sweep-runs prune is held the same way (gt-hhxczt).
+	// The sweep-runs prune is held the same way.
 	patrol.Patrols.DiskMaintenance.SweepRunsPruneInterval = "1000h"
 	d.diskMaintSchedule.record(sweepRunsPruneName, ciCacheTestStart)
 	// The aux runner's volumes are held not due, recorded a thousand hours past
@@ -320,7 +319,7 @@ func volumeExecs(f *ciCacheFixture, name string) int {
 }
 
 // TestCICacheTrimRunnersMatchTheirRenders holds each runner's entry to the render of its
-// values: the gate runner's to ControlValues, the aux runner's to AuxValues (gt-juwsv6).
+// values: the gate runner's to ControlValues, the aux runner's to AuxValues.
 func TestCICacheTrimRunnersMatchTheirRenders(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -1147,7 +1146,7 @@ func TestCICacheTrimSchedule(t *testing.T) {
 // TestCICacheTrimFailureRaisesOncePerVolume: a failed trim of one volume records
 // that volume's full interval and raises one item keyed to that volume; another
 // volume's cadence is not moved, and a success at the full interval clears the
-// item (gt-76cz9d).
+// item.
 func TestCICacheTrimFailureRaisesOncePerVolume(t *testing.T) {
 	t.Parallel()
 	f := newCICacheFixture(t, agentconfig.DiskMaintenanceModeApply)
@@ -2721,8 +2720,7 @@ func TestCICacheTrimLRUArgv(t *testing.T) {
 // path its find reads and removes under, so the argv builder accepts only a
 // volume's own data path and refuses every other root, naming the rule. The
 // refusal includes the dind data root and its volumes directory, a relative
-// path, a name that is not plain, and paths that only look like a volume root
-// (gt-vbtu0m).
+// path, a name that is not plain, and paths that only look like a volume root.
 func TestCICacheLRUArgvRefusesAnyRootButAVolumeRoot(t *testing.T) {
 	t.Parallel()
 	root := ciCacheVolumeRoot(ciCacheGocacheVolume)
@@ -2969,7 +2967,7 @@ func TestCICacheLedgerRefusedLedgerChangesNothing(t *testing.T) {
 	}
 }
 
-// ciCacheProgStatsPath is the cache program's stats file in its volume (gt-0lo0iw).
+// ciCacheProgStatsPath is the cache program's stats file in its volume.
 var ciCacheProgStatsPath = ciCacheVolumeRoot(ciGocacheprogVolume) + "/stats.jsonl"
 
 // ciCacheProgCollects returns the execs that read the cache program's stats file.

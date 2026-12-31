@@ -11,7 +11,7 @@ package daemon
 // the text each case writes for it, so a case shows that the parser reads that
 // text, not that docker prints it. The shapes are held by the captures in
 // TestCIEngineRemovedReadsDockersOutput and TestCIEnginePresentReadsInspectOutput,
-// taken from the runner's dind (gt-i02983).
+// taken from the runner's dind.
 
 import (
 	"bytes"

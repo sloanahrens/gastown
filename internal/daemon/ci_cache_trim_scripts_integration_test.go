@@ -6,7 +6,7 @@ package daemon
 // shell text, not Go, so the only proof of what they select and delete is
 // running the text. This is the integration tier because each case starts sh,
 // which the unit tier forbids; the temporary tree each case builds stands in
-// for the ci-gocache volume (gt-by8lm5).
+// for the ci-gocache volume.
 
 import (
 	"bytes"
@@ -163,10 +163,10 @@ func ciCacheScriptRun(t *testing.T, script, root, minutes string, extra ...strin
 // bead: flipping the age test from older-than to newer-than (-mmin +age to
 // -mmin -age, so the newest files go), dropping the depth floor (-mindepth 2 to
 // -mindepth 0, so the root's own files go), and moving the missing-path exit
-// away from ciCacheMissingPathExit (gt-by8lm5); restoring the depth-1
+// away from ciCacheMissingPathExit; restoring the depth-1
 // empty-directory sweep (-mindepth 2 to -mindepth 1, so the cache's shard
-// directory goes) (gt-qaqvf4); and comparing the capped script's size with -lt
-// instead of -le, so a volume exactly at its cap is trimmed (gt-lbtul0).
+// directory goes); and comparing the capped script's size with -lt
+// instead of -le, so a volume exactly at its cap is trimmed.
 func TestIntegrationCICacheTrimScripts(t *testing.T) {
 	t.Parallel()
 
@@ -352,7 +352,7 @@ func TestIntegrationCICacheTrimScripts(t *testing.T) {
 	})
 }
 
-// TestIntegrationCICacheTrimNpmIndex proves the npm program's rule (gt-6ap3x1):
+// TestIntegrationCICacheTrimNpmIndex proves the npm program's rule:
 // a pass that deletes a content file empties the index in the same pass, so no
 // index entry names content that is gone; the other rows guard that rule.
 func TestIntegrationCICacheTrimNpmIndex(t *testing.T) {
@@ -1117,7 +1117,7 @@ func TestIntegrationCICacheTrimLRUApplyEmptySelection(t *testing.T) {
 
 // TestIntegrationCICacheTrimLRUApplyKeepsAFileUsedSinceTheListing: the apply
 // removes a selected file only if it is still past the floor at the moment it
-// removes it (gt-s6vs9e), so a file a gate read in the window between the
+// removes it, so a file a gate read in the window between the
 // listing and the removal survives with what the gate wrote. The program has no
 // seam for that window, so each case drives it from outside: its PATH puts a
 // fixture find first, which acts on the path the program rechecks — the one
@@ -1227,7 +1227,7 @@ func TestIntegrationCICacheTrimLRUApplyKeepsAFileUsedSinceTheListing(t *testing.
 // depth-2 directory and both shard directories, while the root's own file and
 // the files inside the floor stay. The directory the removal emptied below the
 // top level goes; every top-level shard directory stays, empty or not, since Go
-// creates them once and does not recreate them (gt-qaqvf4); and after_kib is the
+// creates them once and does not recreate them; and after_kib is the
 // volume read once both steps are done.
 //
 // Dropping the empty-directory sweep leaves 00/deep present and turns this test
@@ -2057,7 +2057,7 @@ func TestIntegrationCICacheTrimLRUContract(t *testing.T) {
 // build makes a directory and writes into it a moment later, so the apply must
 // not remove an empty directory younger than the age. Each apply program removes
 // the directory its removal emptied and an empty directory past the age, and
-// keeps a fresh empty one below the top level (gt-m01xle).
+// keeps a fresh empty one below the top level.
 func TestIntegrationCICacheTrimSweepsOnlyWhatItEmptiedOrWhatIsOld(t *testing.T) {
 	t.Parallel()
 	runs := map[string]func(t *testing.T, root string) (string, int){
