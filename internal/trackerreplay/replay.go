@@ -192,7 +192,7 @@ func belongsTo(ev api.Event, prefix string) bool {
 
 // isWispID reports whether id is a wisp of the rig whose beads prefix is
 // prefix: that prefix, "-wisp-" and the store's random characters, the form its
-// newWispID builds (gt-wisp-c3w9x1). A normal issue id is the prefix and its
+// newWispID builds. A normal issue id is the prefix and its
 // own characters, so it never has "wisp-" after the prefix.
 func isWispID(id, prefix string) bool {
 	p := strings.TrimSuffix(prefix, "-")
@@ -210,9 +210,9 @@ func isWispID(id, prefix string) bool {
 // Every update and close ends with --force and --actor=tracker-replay: a replay
 // runs as the caller (town/crew/<name>), and the gateway's held-edit check and
 // bd's hooked-seat guard both refuse a crew actor's edit of a held bead, while a
-// name without "/crew/" passes them (gt-ia808y). bd's close also refuses a bead
+// name without "/crew/" passes them. bd's close also refuses a bead
 // assigned to another actor unless --force is set, and the tracker already
-// accepted that close, so the replay must reproduce it (gt-whwkd8).
+// accepted that close, so the replay must reproduce it.
 //
 // The feed carries an issue's title at creation, not its type, priority or
 // description, so a creation replays with bd's defaults for those unless a
