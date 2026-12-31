@@ -3,7 +3,6 @@ package daemon
 import (
 	"errors"
 	"fmt"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -84,9 +83,9 @@ func updateAlertsFor(now time.Time, st update.State, maxRuntime time.Duration) [
 		alerts = append(alerts, updateAlert{
 			Key: updateAlertKeyOverrun,
 			Message: fmt.Sprintf("update run %s (%s) has been running at step %s for %s, past the max_runtime of %s; "+
-				"if the job is stuck, read %s",
+				"if the job is stuck, check its output: %s",
 				st.RunID, updateSourceName(st.Source), updateStepName(st.Current),
-				formatUpdateAge(elapsed), maxRuntime, updateRunLogPath(st.RunID)),
+				formatUpdateAge(elapsed), maxRuntime, updateRunOutputHint(st.Source)),
 		})
 	}
 	return alerts
@@ -135,8 +134,8 @@ func updateStaleMessage(st update.State, heartbeat string) string {
 	if st.Hold.Owned {
 		fmt.Fprintf(&b, "; it owns the dispatch hold (%s)", updateHoldNote(st.Hold.Note))
 	}
-	fmt.Fprintf(&b, ". If the job died, remove the dispatch hold file it set and read %s",
-		updateRunLogPath(st.RunID))
+	fmt.Fprintf(&b, ". If the job died, remove the dispatch hold file it set; %s",
+		updateRunOutputHint(st.Source))
 	return b.String()
 }
 
@@ -195,10 +194,14 @@ func updateHoldNote(note string) string {
 	return note
 }
 
-// updateRunLogPath is the run's log, relative to the town root, named in the
-// alert so the operator knows where the job's output went.
-func updateRunLogPath(runID string) string {
-	return filepath.Join(".runtime", "update", "run-"+runID+".log")
+// updateRunOutputHint says where the run's output went, from its source alone:
+// a daemon-started run logs in a pod's Job and otherwise to a launch file, and
+// a hand run writes to its terminal.
+func updateRunOutputHint(source string) string {
+	if source == update.SourceDaemon {
+		return "its output is in the gt-update Job's log in a pod (find the Job with kubectl -n gt get jobs -l app.kubernetes.io/name=gt-update), and otherwise in the newest .runtime/update/launch-*.log"
+	}
+	return "its output went to the terminal that ran gt update"
 }
 
 // formatUpdateAge renders a wait as a duration rounded to the second, and
