@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// TestReserveForNuke_RefusesReuseUntilRelease: reserved means refused by ReuseIdlePolecat until release (gt-4j4wj6).
+// TestReserveForNuke_RefusesReuseUntilRelease: reserved means refused by ReuseIdlePolecat until release.
 func TestReserveForNuke_RefusesReuseUntilRelease(t *testing.T) {
 	t.Parallel()
 	mgr, _, _, _, _ := canonicalWithPolecats(t, true, "alpha")
@@ -28,7 +28,7 @@ func TestReserveForNuke_RefusesReuseUntilRelease(t *testing.T) {
 	}
 }
 
-// TestReserveForNuke_RefuseReasonLeavesSeatUnparked: a refuse reason errors and leaves the seat unparked (gt-4j4wj6).
+// TestReserveForNuke_RefuseReasonLeavesSeatUnparked: a refuse reason errors and leaves the seat unparked.
 func TestReserveForNuke_RefuseReasonLeavesSeatUnparked(t *testing.T) {
 	t.Parallel()
 	mgr, _, _, _, _ := canonicalWithPolecats(t, true, "alpha")
@@ -42,8 +42,7 @@ func TestReserveForNuke_RefuseReasonLeavesSeatUnparked(t *testing.T) {
 }
 
 // TestReserveForNuke_ParkedSeatRefusedLeavesPark: a parked seat still asks the
-// refuse function first, so a claim on it errors and the park is left
-// (gt-hbcl4d).
+// refuse function first, so a claim on it errors and the park is left.
 func TestReserveForNuke_ParkedSeatRefusedLeavesPark(t *testing.T) {
 	t.Parallel()
 	mgr, _, _, _, _ := canonicalWithPolecats(t, true, "alpha")
@@ -60,7 +59,7 @@ func TestReserveForNuke_ParkedSeatRefusedLeavesPark(t *testing.T) {
 	}
 }
 
-// TestReserveForNuke_OperatorParkSurvivesRelease: an operator's park and reason survive release (gt-4j4wj6).
+// TestReserveForNuke_OperatorParkSurvivesRelease: an operator's park and reason survive release.
 func TestReserveForNuke_OperatorParkSurvivesRelease(t *testing.T) {
 	t.Parallel()
 	mgr, _, _, _, _ := canonicalWithPolecats(t, true, "alpha")
@@ -77,7 +76,7 @@ func TestReserveForNuke_OperatorParkSurvivesRelease(t *testing.T) {
 	}
 }
 
-// TestReserveForNuke_FailedParkOrUnparkIsReturned: a failed lock, park or unpark is an error (gt-4j4wj6).
+// TestReserveForNuke_FailedParkOrUnparkIsReturned: a failed lock, park or unpark is an error.
 func TestReserveForNuke_FailedParkOrUnparkIsReturned(t *testing.T) {
 	t.Parallel()
 	t.Run("lock", func(t *testing.T) {

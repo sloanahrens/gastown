@@ -75,7 +75,7 @@ func TestSandboxRepoURL(t *testing.T) {
 
 // A forgejo_host a profile may set must survive the whole clone path: this
 // package writes it into the sandbox clone URL, and session's git credential
-// helper takes the host back out of that URL (gt-qhxm6).
+// helper takes the host back out of that URL.
 func TestForgejoHostAgrees(t *testing.T) {
 	t.Parallel()
 	remotes := []struct{ remote, port string }{
@@ -108,7 +108,7 @@ func TestSandboxRepoURLRejectsUserinfoInTheError(t *testing.T) {
 }
 
 // A remote url.Parse refuses still must not echo its userinfo: there is no
-// parsed URL to Redact, so the raw string is redacted by hand (gt-gfp7a).
+// parsed URL to Redact, so the raw string is redacted by hand.
 func TestSandboxRepoURLRejectsUserinfoInTheParseError(t *testing.T) {
 	t.Parallel()
 	for _, remote := range []string{
@@ -195,7 +195,7 @@ func launchOnSandboxWith(t *testing.T, remote, forgejoHost string, extra Session
 }
 
 // The sandbox backend's Prepare needs a clone URL; the session start must
-// derive it from the rig's Forgejo remote (gt-mjwwp).
+// derive it from the rig's Forgejo remote.
 func TestLaunchGivesSandboxPrepareTheRigsCloneURL(t *testing.T) {
 	t.Parallel()
 	b, err := launchOnSandbox(t, "http://forgejo:3000/owner/gastown.git")
@@ -214,7 +214,7 @@ func TestLaunchGivesSandboxPrepareTheRigsCloneURL(t *testing.T) {
 }
 
 // The clone URL follows the backend's Forgejo host, so a profile that names a
-// separate forgejo_host clones from it (gt-k42fg).
+// separate forgejo_host clones from it.
 func TestLaunchClonesFromTheBackendsForgejoHost(t *testing.T) {
 	t.Parallel()
 	b, err := launchOnSandboxAt(t, "http://forgejo:3000/owner/gastown.git", "forgejo.internal")
@@ -230,7 +230,7 @@ func TestLaunchClonesFromTheBackendsForgejoHost(t *testing.T) {
 }
 
 // The bead the polecat was slung reaches the sandbox backend, which stamps the
-// stored prompt's hash on it (gt-2lu00).
+// stored prompt's hash on it.
 func TestLaunchGivesSandboxPrepareTheWorkBead(t *testing.T) {
 	t.Parallel()
 	db := beadsfake.New()
@@ -252,7 +252,7 @@ func TestLaunchGivesSandboxPrepareTheWorkBead(t *testing.T) {
 
 // The seat clone writes the same local exclude patterns a host polecat worktree
 // gets, so .runtime/, .claude/ and .beads/ stay untracked without the repo's
-// .gitignore (gt-nzzisj).
+// .gitignore.
 func TestLaunchGivesSandboxPrepareTheLocalExcludePatterns(t *testing.T) {
 	t.Parallel()
 	b, err := launchOnSandbox(t, "http://forgejo:3000/owner/gastown.git")

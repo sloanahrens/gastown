@@ -16,10 +16,10 @@ import (
 // A sandbox seat's git answer comes from the gateway. While the sandbox runs
 // (or when the gateway cannot be asked) the host clone is not measured and the
 // answer is unknown, never clean, because a commit only the sandbox pushed
-// would read as unpushed work (gt-qq6rg.1). Once the gateway affirms the
+// would read as unpushed work. Once the gateway affirms the
 // sandbox gone, the seat is judged from what survives in the host worktree —
 // HEAD's commits against the pushed branch on origin — so work already pushed
-// reads clean and host-only work blocks (gt-zgoo3). A host seat is measured
+// reads clean and host-only work blocks. A host seat is measured
 // either way.
 func TestWorkstateDispositionForASandboxSeat(t *testing.T) {
 	t.Parallel()
@@ -155,7 +155,7 @@ func TestNewSandboxSeatProbe(t *testing.T) {
 
 	// A sandbox the existence read finds is judged by its phase. A phase read
 	// that answers not-found means it went in between, so it is gone; any other
-	// phase error, or a Stopped phase, stays unknown (gt-0lxz9v).
+	// phase error, or a Stopped phase, stays unknown.
 	notFound := `Error:   × code: 'Some requested entity was not found', message: "sandbox not found"`
 	for _, tt := range []struct {
 		name        string
@@ -307,7 +307,7 @@ func TestManagerDefaultSandboxSeatProbeFailsClosed(t *testing.T) {
 }
 
 // The reuse gate tells lost work from a finished seat the way check-recovery and
-// the nuke gate do (gt-qq6rg.4): with the sandbox gone, a bead the seat left
+// the nuke gate do: with the sandbox gone, a bead the seat left
 // unfinished with no branch on origin and no resume_branch is lost work
 // (NEEDS_RECOVERY, sandbox-work-lost, not reusable); a branch on origin, a
 // resume_branch, a finished bead or no bead is not. (A bead or an origin that
@@ -394,7 +394,7 @@ func TestSandboxSeatLandedWithoutBranchNeedsASeatName(t *testing.T) {
 	}
 }
 
-// An unlanded issue with no seat name is a refusal; origin is never asked (gt-pgg20y).
+// An unlanded issue with no seat name is a refusal; origin is never asked.
 func TestSandboxSeatUnlandedBranchNeedsASeatName(t *testing.T) {
 	t.Parallel()
 	asked := false
@@ -438,7 +438,7 @@ func (m missingBeads) Show(id string) (*beads.Issue, error) {
 // With the sandbox gone, anything the lost-work check cannot establish leaves the
 // git state unknown instead of claiming the work lost or clean: a work bead that
 // cannot be read, an origin that cannot be asked, an agent bead that records no
-// branch. A work bead that no longer exists leaves nothing at risk (gt-qq6rg.4).
+// branch. A work bead that no longer exists leaves nothing at risk.
 func TestSandboxLostWorkFactsFailClosedWhenTheAnswerIsUnknown(t *testing.T) {
 	t.Parallel()
 	const branch = "polecat/toast/gt-a+x"
@@ -499,7 +499,7 @@ func TestSandboxLostWorkFactsFailClosedWhenTheAnswerIsUnknown(t *testing.T) {
 // on origin is finished, with nothing at risk, and the seat is reusable; an
 // open issue, a no-changes close (closed with no landing record), a branch for
 // the seat and issue still on origin, an unreadable issue and an origin that
-// cannot be asked each keep today's unknown git state (gt-xhnn3). A branch for
+// cannot be asked each keep today's unknown git state. A branch for
 // the issue naming another seat is not this seat's and does not refuse it.
 //
 // Mutation: dropping the landing-record check from SandboxSeatLandedWithoutBranch
@@ -582,7 +582,7 @@ func TestWorkstateDispositionOfASandboxSeatWithNoBranchTellsItsLanding(t *testin
 
 // A sandbox seat that recorded no branch is safe when its own generated branch
 // for its open or unlanded issue survives on origin; every other unlanded case
-// keeps its refusal, and a landed issue is unchanged (gt-pgg20y).
+// keeps its refusal, and a landed issue is unchanged.
 func TestSandboxSeatUnlandedBranchOnOrigin(t *testing.T) {
 	t.Parallel()
 	const landingRecord = "LANDING RECORD\nlanded_commit: 0123456789abcdef\npatch_id: p1\n"
@@ -636,8 +636,7 @@ func TestSandboxSeatUnlandedBranchOnOrigin(t *testing.T) {
 // A gone sandbox seat is judged from what survives on the host: the host
 // worktree's commits are compared with the pushed branch on origin by patch
 // identity, so work the sandbox already pushed is not reported as a git check
-// failure, while a commit only the host holds still blocks and names its count
-// (gt-zgoo3).
+// failure, while a commit only the host holds still blocks and names its count.
 func TestSandboxGoneWithEveryCommitOnOriginIsNotGitCheckFailed(t *testing.T) {
 	t.Parallel()
 	mgr, _, _, added, w := canonicalWithPolecats(t, true, "toast")
@@ -703,8 +702,7 @@ func TestSandboxGoneWithAUniqueCommitStillBlocks(t *testing.T) {
 // A gone sandbox seat whose host worktree directory is missing is judged from
 // the branch ref that worktree left in the rig's shared repository: a commit
 // only that ref holds blocks and names its count, work already pushed and a
-// ref the repo never held read safe, and a comparison that cannot run blocks
-// (gt-zgoo3).
+// ref the repo never held read safe, and a comparison that cannot run blocks.
 func TestGoneSandboxMissingWorktreeWithUnpushedLocalBranchBlocks(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -779,7 +777,7 @@ func TestGoneSandboxMissingWorktreeWithUnpushedLocalBranchBlocks(t *testing.T) {
 }
 
 // A gone sandbox seat whose host worktree still exists keeps its dirt and
-// stashes as blockers, not only its unique commits (gt-zgoo3).
+// stashes as blockers, not only its unique commits.
 func TestGoneSandboxWithHostWorktreeDirtOrStashBlocks(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -831,8 +829,8 @@ func TestGoneSandboxWithHostWorktreeDirtOrStashBlocks(t *testing.T) {
 }
 
 // managerGoneSeatJudgedBranch drives the reuse gate for a gone sandbox seat
-// whose agent bead recorded no branch and whose host judgement names judgedBranch
-// (gt-kc7nt2). onOrigin puts that branch on the rig's origin.
+// whose agent bead recorded no branch and whose host judgement names judgedBranch.
+// onOrigin puts that branch on the rig's origin.
 func managerGoneSeatJudgedBranch(t *testing.T, judgedBranch string, onOrigin bool) WorkstateDisposition {
 	t.Helper()
 	mgr, mayorRig, bd, _, w := canonicalWithPolecats(t, true, "toast")
@@ -854,7 +852,7 @@ func managerGoneSeatJudgedBranch(t *testing.T, judgedBranch string, onOrigin boo
 }
 
 // The manager's reuse check treats a gone seat's judged branch on origin as
-// preserved work even though the agent bead recorded no branch (gt-kc7nt2).
+// preserved work even though the agent bead recorded no branch.
 func TestManagerGoneSeatBranchOnOrigin(t *testing.T) {
 	t.Parallel()
 	d := managerGoneSeatJudgedBranch(t, "polecat/toast/gt-work+j2", true)
@@ -869,7 +867,7 @@ func TestManagerGoneSeatBranchOnOrigin(t *testing.T) {
 }
 
 // A judged branch absent from origin is lost work; a blank judged branch keeps
-// the unknown answer the blank record always got (gt-kc7nt2).
+// the unknown answer the blank record always got.
 func TestManagerGoneSeatBranchOtherRows(t *testing.T) {
 	t.Parallel()
 	absent := managerGoneSeatJudgedBranch(t, "polecat/toast/gt-work+j2", false)

@@ -41,8 +41,8 @@ func TestValidateIssueRefusesMissingAndTerminal(t *testing.T) {
 // the database each issue ID routes to, addressed by path rather than left to
 // whatever workspace bd would resolve from the directory and the environment it
 // inherits. That is what stops a BEADS_DIR in the session manager's own process
-// from retargeting the validateIssue read and the hookIssue write at once
-// (gt-9hou3); the stripping itself is pinned in internal/beads by
+// from retargeting the validateIssue read and the hookIssue write at once;
+// the stripping itself is pinned in internal/beads by
 // BuildPinnedBDEnv's tests.
 func TestBeadsForNamesTheDatabaseEachIDRoutesTo(t *testing.T) {
 	t.Parallel()
