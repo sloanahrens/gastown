@@ -15,7 +15,7 @@ import (
 // runs TestPluginRunShTree over a tree staged in t.TempDir instead, and
 // docs/testing.md keeps the two apart. The integration tier is where the
 // checkout's own three scripts are held, so the allowlist cannot drift from the
-// tree without this test failing (gt-tpg0p.2).
+// tree without this test failing.
 func TestIntegrationPluginRunShTree(t *testing.T) {
 	t.Parallel()
 	root := repoRoot(t)

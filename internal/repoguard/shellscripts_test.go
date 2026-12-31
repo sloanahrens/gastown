@@ -256,7 +256,7 @@ func TestParseAllowlistRows(t *testing.T) {
 // TestReasonsBoundToTheirPaths drives every reason that names no porting bead:
 // each admits the paths it is bound to and refuses every other one, and each
 // refusal is a finding that names the binding. Loosening a binding to admit
-// any path turns this red (gt-tpg0p.25).
+// any path turns this red.
 func TestReasonsBoundToTheirPaths(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -334,7 +334,7 @@ func TestReasonsBoundToTheirPaths(t *testing.T) {
 
 // TestUnknownReasonStillRefused: a reason outside the closed list admits
 // nothing, and its finding lists every reason the guard accepts, so a menu
-// that lost one fails here (gt-tpg0p.25).
+// that lost one fails here.
 func TestUnknownReasonStillRefused(t *testing.T) {
 	t.Parallel()
 	const path = "scripts/a.sh"

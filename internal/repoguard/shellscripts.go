@@ -71,14 +71,14 @@ func ReadAllowlist(path string) (Allowlist, error) {
 // tracked .sh file, with blank lines and lines starting with # skipped. A line
 // that carries no reason the guard accepts admits nothing and yields a
 // finding, so a line that lost its reason in a merge fails the guard instead
-// of reading as fine (gt-tpg0p.15).
+// of reading as fine.
 //
 // The reasons are closed. "port: <bead id>" names the bead that deletes the
 // line; every other reason says the file stays because the platform, the
 // Makefile, a neighboring project or a pre-Go bootstrap step dictates it, and
 // each is bound to the paths it may exempt in boundReasons, so letting a new
 // file stay without a port is a change a reviewer sees rather than a free-text
-// line (gt-tpg0p.15, gt-tpg0p.25). The port id is judged by shape only: the
+// line. The port id is judged by shape only: the
 // guard runs with no bead database, so whether the id exists is the landing's
 // business, not this parser's.
 //
@@ -169,7 +169,7 @@ var boundReasons = map[string]func(path string) bool{
 		return ok && rest != ""
 	},
 	// The scripts that build and remove the gt-sbx kind cluster are pre-Go
-	// bootstrap; kind_test.sh is left with its port (gt-dti348).
+	// bootstrap; kind_test.sh is left with its port.
 	bootstrapKindReason: func(path string) bool {
 		return path == "deploy/k8s/kind/common.sh" || path == "deploy/k8s/kind/down.sh" || path == "deploy/k8s/kind/up.sh"
 	},

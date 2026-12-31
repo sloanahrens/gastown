@@ -9,7 +9,7 @@ import (
 )
 
 // guardSuffixes are the file kinds a .repoguard-allowlist holds. Python is
-// absent on purpose: it stays allowed when it is the right tool (gt-b43ra).
+// absent on purpose: it stays allowed when it is the right tool.
 var guardSuffixes = []string{".sh", ".bash", ".zsh", ".pl", ".rb"}
 
 // Entry is one .repoguard-allowlist line: a repo-relative path and the reason

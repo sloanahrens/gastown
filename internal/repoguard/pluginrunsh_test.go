@@ -42,7 +42,7 @@ var (
 // naming what broke fails here. The bypass forms are cases of their own: an
 // interpreter reached by absolute path, by another case, or by a version
 // suffix is the same bypass, and so is a target with no declared binary behind
-// it (gt-tpg0p.2).
+// it.
 func TestExecShimProblem(t *testing.T) {
 	t.Parallel()
 	twentyLines := strings.Repeat("# a comment\n", 19) + "exec \"$(dirname \"$0\")/" + declaredBinaryID + "\"\n"

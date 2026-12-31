@@ -39,7 +39,7 @@ func makeLintRecipe(dir string) ([]byte, error) {
 // repository guards: the Go command, and no shell script. make -n prints the
 // recipe and executes none of it, so nothing is linted or built. make runs in a
 // clean environment (PATH only), so an inherited MAKEFLAGS cannot change the
-// recipe (gt-tpg0p.108).
+// recipe.
 func TestIntegrationMakeLintRunsRepoGuards(t *testing.T) {
 	out, err := makeLintRecipe(filepath.Join("..", ".."))
 	if err != nil {
