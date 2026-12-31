@@ -6,16 +6,20 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"time"
 
 	"github.com/steveyegge/gastown/internal/presubmit"
 )
 
 func main() {
-	if err := presubmit.StableTimes(gitOutput, os.Chtimes); err != nil {
+	if err := presubmit.StableTimes(gitOutput, setTimes); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
+
+// setTimes sets both of path's times to t.
+func setTimes(path string, t time.Time) error { return os.Chtimes(path, t, t) }
 
 // gitOutput runs git in the working directory. Standard error reaches the terminal; only standard
 // output is returned, never echoed into an error, since captured output can hold a secret.

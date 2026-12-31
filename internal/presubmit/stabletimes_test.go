@@ -3,15 +3,14 @@ package presubmit
 import (
 	"errors"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
 )
 
 const (
-	stableRootID = "8000000000000000000000000000000000000000"
-	stableAID    = "0000000a00000000000000000000000000000000"
+	stableRootID = "0000000000000000000000000000000000000000"
+	stableAID    = "0000000100000000000000000000000000000000"
 	stableBID    = "17d7840000000000000000000000000000000000"
 	stableDirID  = "ffffffff00000000000000000000000000000000"
 )
@@ -33,22 +32,12 @@ func (g stableGit) run(args []string) ([]byte, error) {
 	return nil, errors.New("unexpected git command " + strings.Join(args, " "))
 }
 
-// stableWant recomputes the stated time formula from an object id.
-func stableWant(t *testing.T, id string) time.Time {
-	t.Helper()
-	n, err := strconv.ParseUint(id[:8], 16, 32)
-	if err != nil {
-		t.Fatalf("parse object id %q: %v", id, err)
-	}
-	return time.Unix(946684800+int64(n%400000000), 0) //nolint:gosec // G115: a 32-bit value modulo 400000000 fits in int64
-}
-
 func TestStableTimesSetsTimesFromObjectIds(t *testing.T) {
 	t.Parallel()
 	g := stableGit{tree: stableRootID + "\n", listing: "100644 blob " + stableAID + "\ta.go\x00" +
 		"100755 blob " + stableBID + "\tbin/tool\x00" + "040000 tree " + stableDirID + "\tinternal\x00"}
-	want := map[string]time.Time{".": stableWant(t, stableRootID), "a.go": stableWant(t, stableAID),
-		"bin/tool": stableWant(t, stableBID), "internal": stableWant(t, stableDirID)}
+	want := map[string]time.Time{".": time.Unix(946684800, 0), "a.go": time.Unix(946684801, 0),
+		"bin/tool": time.Unix(946684800, 0), "internal": time.Unix(1241652095, 0)}
 	runs := []map[string]time.Time{{}, {}}
 	for i, got := range runs {
 		if err := StableTimes(g.run, func(path string, at time.Time) error { got[path] = at; return nil }); err != nil {
