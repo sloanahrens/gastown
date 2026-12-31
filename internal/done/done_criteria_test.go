@@ -43,8 +43,8 @@ func TestSubmitRefusesUncheckedCriteriaNamingEach(t *testing.T) {
 	if err == nil {
 		t.Fatal("submit succeeded with unchecked acceptance criteria")
 	}
-	// A refusal an agent cannot act on sends it back to bd for the write
-	// (gt-n623a): the tick command has to be one it can run as printed.
+	// A refusal an agent cannot act on sends it back to bd for the write:
+	// the tick command has to be one it can run as printed.
 	for _, want := range []string{
 		"bd-source has 2 unchecked acceptance criteria",
 		"- [ ] tests for refuse and pass paths",
@@ -159,7 +159,7 @@ func TestRefuseUncheckedCriteriaReadsDescriptionSection(t *testing.T) {
 
 // TestRefuseUncheckedCriteriaReadsAPrefixedAcceptanceHeading: the spec lint
 // accepts "## Acceptance criteria" and dispatches the bead, so the refusal
-// reads that heading too; otherwise unticked boxes submit and land (gt-a4ay1).
+// reads that heading too; otherwise unticked boxes submit and land.
 func TestRefuseUncheckedCriteriaReadsAPrefixedAcceptanceHeading(t *testing.T) {
 	t.Parallel()
 	issue := &beads.Issue{Description: "## Goal\nx\n## Acceptance criteria\n- [ ] a\n- [x] b\n"}

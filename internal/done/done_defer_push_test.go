@@ -12,7 +12,7 @@ import (
 
 // A sandbox seat's DEFERRED or ESCALATED exit pushes the branch first, because
 // the sandbox clone is the only copy of its commits and the Stop hook keeps a
-// sandbox with unpushed commits alive (gt-oq8lc). Nothing else of a submission
+// sandbox with unpushed commits alive. Nothing else of a submission
 // runs: no gate, no ready-to-land label. A host seat, an exit with nothing
 // unpushed, and a failed push leave cleanup_status as they found it.
 //

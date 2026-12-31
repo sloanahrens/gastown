@@ -17,7 +17,7 @@ import (
 // push, against real repositories.
 
 // TestAutoCommitSafetyNet verifies that the gt done auto-commit safety net
-// (gt-pvx) correctly detects uncommitted implementation work and auto-commits it.
+// correctly detects uncommitted implementation work and auto-commits it.
 // This tests the git-level operations that underpin the safety net in done.go.
 func TestIntegrationAutoCommitSafetyNet(t *testing.T) {
 	t.Parallel()
@@ -185,7 +185,7 @@ func TestIntegrationAutoCommitSafetyNet(t *testing.T) {
 }
 
 // TestPushSubmoduleChanges_Integration verifies that pushSubmoduleChanges detects
-// modified submodules and pushes their commits before the parent repo push (gt-dzs).
+// modified submodules and pushes their commits before the parent repo push.
 func TestIntegrationPushSubmoduleChanges(t *testing.T) {
 	t.Parallel()
 	tmp := t.TempDir()
@@ -275,8 +275,8 @@ func TestIntegrationPushSubmoduleChanges(t *testing.T) {
 
 // markerRepo is the submit harness's fake repo with one method of the real
 // git: CheckUncommittedWork reads the real worktree, so the marker rule that
-// classifies the rig-written CLAUDE.md as runtime is what the submit consults
-// (gt-iv92k). The fake alone returns a status it is handed and never reaches it.
+// classifies the rig-written CLAUDE.md as runtime is what the submit consults.
+// The fake alone returns a status it is handed and never reaches it.
 type markerRepo struct {
 	*fakeDoneRepo
 	g *gitpkg.Git
@@ -289,7 +289,7 @@ func (m markerRepo) CheckUncommittedWork() (*gitpkg.UncommittedWorkStatus, error
 // TestIntegrationSubmitReadsTheMarkerBearingCLAUDEmd: a worktree whose only
 // uncommitted path is the marker-bearing CLAUDE.md overlay submits, and the
 // same worktree with a project CLAUDE.md (no marker) is refused before any
-// push (gt-263mt).
+// push.
 func TestIntegrationSubmitReadsTheMarkerBearingCLAUDEmd(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

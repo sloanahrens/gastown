@@ -16,8 +16,7 @@ import (
 
 // TestGateFailureRecord drives every outcome that decides whether the bead
 // gets a GATE RUN comment: a failed gate, an unavailable gate or slot, a
-// passing or pre-verified gate, and a record that cannot be written
-// (gt-13dre6.17).
+// passing or pre-verified gate, and a record that cannot be written.
 func TestGateFailureRecord(t *testing.T) {
 	t.Parallel()
 	const output = "FAIL: never copy this gate output"

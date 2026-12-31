@@ -15,7 +15,7 @@ import (
 // TestLineLimitWiringRefusesAPolecatPastTwiceTheLimit pins the wiring: a
 // polecat's submission reaches the added-line check after the throwaway-file
 // check, and a branch past twice the declared limit is refused there before
-// reportUnchangedSinceRejection runs (gt-r160a1).
+// reportUnchangedSinceRejection runs.
 func TestLineLimitWiringRefusesAPolecatPastTwiceTheLimit(t *testing.T) {
 	t.Parallel()
 	const baseRef = "origin/main"
@@ -136,9 +136,9 @@ func TestLineLimitRefusalPushesASandboxSeatsBranch(t *testing.T) {
 
 // TestLineLimitRefusalNamesThePushedSha: a sandbox polecat past twice the
 // declared limit ends its refusal with the short sha its push left on origin and
-// the branch; a failed push ends it with the line saying the work is not pushed
-// (gt-96m2m0), and a bead that already landed (its push does not run) adds no
-// such line, so the refusal ends with the over-limit line (gt-s0kxmj).
+// the branch; a failed push ends it with the line saying the work is not pushed,
+// and a bead that already landed (its push does not run) adds no
+// such line, so the refusal ends with the over-limit line.
 func TestLineLimitRefusalNamesThePushedSha(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -189,8 +189,8 @@ func TestLineLimitRefusalNamesThePushedSha(t *testing.T) {
 }
 
 // TestLineLimitWiringCrewContinues pins the crew path: past twice the declared
-// limit a crew submission is warned on stderr and carries on, never refused
-// (gt-dinxpm). Not parallel: it swaps os.Stderr.
+// limit a crew submission is warned on stderr and carries on, never refused.
+// Not parallel: it swaps os.Stderr.
 //
 //testpolicy:allow parallel — captures the process-wide stderr the crew warning is written to
 func TestLineLimitWiringCrewContinues(t *testing.T) {
@@ -214,7 +214,7 @@ func TestLineLimitWiringCrewContinues(t *testing.T) {
 
 // TestLineLimitWiringNoLimitContinues pins the no-limit path: a bead declaring
 // no limit prints the no-limit line and carries on without reading the
-// added-line count (gt-dinxpm).
+// added-line count.
 func TestLineLimitWiringNoLimitContinues(t *testing.T) {
 	t.Parallel()
 	h := pastLimitHarness(t, backendOpenShell, true, true)
@@ -230,7 +230,7 @@ func TestLineLimitWiringNoLimitContinues(t *testing.T) {
 // TestLineLimitWiringReadsTheBandFloor pins the labels wiring: the source
 // bead's sp-minutes:9.5 label lifts the limit to its 99-line band median, so
 // 190 added lines against 70 declared pass; a check that never sees the labels
-// refuses past twice 70 (gt-3mcn7b).
+// refuses past twice 70.
 func TestLineLimitWiringReadsTheBandFloor(t *testing.T) {
 	t.Parallel()
 	h := newSubmitHarness(t)

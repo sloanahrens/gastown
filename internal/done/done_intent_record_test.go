@@ -60,7 +60,7 @@ func seededAgentBead() beads.Issue {
 // A gt done exit leaves the turn's end on the seat's intent record: the state
 // it ended as, its exit type, the cleanup status the session reported and the
 // bead it was working on. Before this bead the record could say a seat was
-// still running a turn that gt done had already ended (gt-ijldj7).
+// still running a turn that gt done had already ended.
 func TestAgentBeadRetireTurnEndReachesTheIntentRecord(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -110,7 +110,7 @@ func TestAgentBeadRetireTurnEndReachesTheIntentRecord(t *testing.T) {
 
 // A completion whose state callback took nothing records the turn's end on the
 // seat's intent record and warns about nothing: the record is the only write
-// this path makes, so the agent bead is left as it was (gt-hb7m62).
+// this path makes, so the agent bead is left as it was.
 func TestAgentBeadRetireCompletionWritesNoAgentBead(t *testing.T) {
 	t.Parallel()
 	db := beadsfake.New(beadsfake.WithPrefix("gt"))
@@ -136,7 +136,7 @@ func TestAgentBeadRetireCompletionWritesNoAgentBead(t *testing.T) {
 }
 
 // An intent record that cannot be written is reported, and the run still
-// completes (gt-ijldj7).
+// completes.
 func TestAgentBeadRetireFailedTurnEndWriteIsReported(t *testing.T) {
 	t.Parallel()
 	db := beadsfake.New(beadsfake.WithPrefix("gt"))
@@ -164,7 +164,7 @@ func TestAgentBeadRetireFailedTurnEndWriteIsReported(t *testing.T) {
 
 // A crew run has no seat: gt done submits its branch and retires no session, so
 // the turn-end write must name none rather than write a polecat seat under a
-// crew member's name (gt-ijldj7).
+// crew member's name.
 func TestAgentBeadRetireTurnEndNamesNoSeatForCrew(t *testing.T) {
 	t.Parallel()
 	db := beadsfake.New(beadsfake.WithPrefix("gt"))
@@ -204,7 +204,7 @@ func TestAgentBeadRetireCleanupStatusLandsWithoutAnAgentBead(t *testing.T) {
 // A run that cannot name its seat refuses the record write and says so. The
 // rig and polecat are known here and only the town root is missing, which is
 // the case that would otherwise write the record at a path relative to the
-// process's own directory, where no supervisor reads it (gt-ijldj7).
+// process's own directory, where no supervisor reads it.
 func TestAgentBeadRetireTurnEndRefusesASeatItCannotName(t *testing.T) {
 	t.Parallel()
 	var warned []string
