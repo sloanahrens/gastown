@@ -1,7 +1,7 @@
 package manifestdata
 
-// The daemon pod's paths on the Mac host. The pod town root moves at the rename
-// (gt-ipp4uy), so its one spelling is here: TestNoLiteralPodTownRootOutsideTheConstant
+// The daemon pod's paths on the Mac host. The pod town root moves at the rename,
+// so its one spelling is here: TestNoLiteralPodTownRootOutsideTheConstant
 // fails any other non-test Go file that spells it.
 
 const (

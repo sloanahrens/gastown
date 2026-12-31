@@ -134,7 +134,7 @@ unclaimed:
 
 // TestOpenShellEntryIsGuarded holds the openshell entry to the same guard as a
 // listed file: its consumer citation is present, and the guard refuses the entry
-// once the citation is removed, naming it (gt-nr548n).
+// once the citation is removed, naming it.
 func TestOpenShellEntryIsGuarded(t *testing.T) {
 	t.Parallel()
 	if err := ValidateSecretsManifest(SecretsManifest{Files: []SecretFile{OpenShellEntry}}); err != nil {
@@ -151,7 +151,7 @@ func TestOpenShellEntryIsGuarded(t *testing.T) {
 // TestLedgerReaderEntryIsGuarded holds the cloud ledger reader's DSN entry to the
 // guard every listed file meets: the manifest lists it with its consumer, the
 // guard accepts it, and the guard refuses it once the citation is removed,
-// naming it (gt-nlf1i6).
+// naming it.
 func TestLedgerReaderEntryIsGuarded(t *testing.T) {
 	t.Parallel()
 	data, err := os.ReadFile(filepath.Join("..", "..", "deploy", "daemon", "secrets.yaml"))
@@ -180,7 +180,7 @@ func TestLedgerReaderEntryIsGuarded(t *testing.T) {
 
 // TestPeopleEaterTokenEntry holds the people-eater patrol's token entry in
 // deploy/daemon/secrets.yaml: listed once, optional, mode 0600, with a consumer
-// that names people_eater, and every other entry unchanged (gt-35h54w).
+// that names people_eater, and every other entry unchanged.
 func TestPeopleEaterTokenEntry(t *testing.T) {
 	t.Parallel()
 	data, err := os.ReadFile(filepath.Join("..", "..", "deploy", "daemon", "secrets.yaml"))

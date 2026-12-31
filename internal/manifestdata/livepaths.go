@@ -7,9 +7,9 @@ package manifestdata
 // runs with, and LiveOpenShellConfigPath is where the host's openshell config
 // directory (gateway metadata and the mTLS client certificates) is mounted
 // read-only beneath it, so the container's openshell finds the gateways the way
-// the host's does (gt-yj0vh). LiveConfigDirPath is where the town's config
+// the host's does. LiveConfigDirPath is where the town's config
 // directory is mounted beneath it, so ~/.config/gt resolves inside the
-// container (gt-gg9hv.3).
+// container.
 const (
 	LiveOpenShellConfigHome = "/run/gt/xdg"
 	LiveOpenShellConfigPath = LiveOpenShellConfigHome + "/openshell"
@@ -27,13 +27,12 @@ const LiveOMTokenPath = "/run/secrets/om-token" //nolint:gosec // a mount path, 
 
 // LiveOMConfigPath is where om reads the derived config beneath the container's
 // XDG home, so its backend is the container's claude-exec and not a bare claude
-// with no credential (gt-gg9hv.13).
+// with no credential.
 const LiveOMConfigPath = LiveOpenShellConfigHome + "/om/config.json"
 
 // LiveForgeTokenPath is the same fixed path for the forge token file the live
 // render mounts read-only, and the path its command line passes to the
 // entrypoint as --forge-token-file. One fixed path, so the entrypoint's own
 // check on the path (a shell reads it in git's helper line) passes whatever the
-// host path is, and the host path is never spelled on the command line
-// (gt-rpx80).
+// host path is, and the host path is never spelled on the command line.
 const LiveForgeTokenPath = "/run/secrets/forge-token" //nolint:gosec // a mount path, not a credential
