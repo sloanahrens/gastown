@@ -1,22 +1,20 @@
 package icuprobe
 
 import (
-	"bytes"
 	"errors"
 	"strings"
 	"testing"
 )
 
 // fakeProbe wires probeEnv to canned answers: programs in found resolve on
-// PATH, goEnv returns the value keyed by its arguments (or goEnvErr), compile
-// returns compileOut and compileErr, and stderr records skip notices.
+// PATH, goEnv returns the value keyed by its arguments (or goEnvErr), and
+// compile returns compileOut and compileErr.
 type fakeProbe struct {
 	found      map[string]bool
 	goEnvOut   map[string]string
 	goEnvErr   error
 	compileOut string
 	compileErr error
-	stderr     bytes.Buffer
 }
 
 func (f *fakeProbe) seams() probeEnv {
@@ -27,7 +25,7 @@ func (f *fakeProbe) seams() probeEnv {
 			}
 			return "", errors.New("not on PATH: " + file)
 		},
-		goEnv: func(_ string, args ...string) ([]byte, error) {
+		goEnv: func(args ...string) ([]byte, error) {
 			if f.goEnvErr != nil {
 				return nil, f.goEnvErr
 			}
@@ -36,7 +34,6 @@ func (f *fakeProbe) seams() probeEnv {
 		compile: func(string, string, ...string) ([]byte, error) {
 			return []byte(f.compileOut), f.compileErr
 		},
-		stderr: &f.stderr,
 	}
 }
 
@@ -115,39 +112,31 @@ func TestVerify_ReportsUnrecognizedCompilerError(t *testing.T) {
 	}
 }
 
-// TestVerify_SkipsWithNoticeWithoutGo drives the no-tool skip: it returns nil
-// and announces the skip on stderr, so it is distinguishable from a pass.
-func TestVerify_SkipsWithNoticeWithoutGo(t *testing.T) {
+// TestVerify_ReportsNotProbedWithoutGo drives the no-go-tool path: verify must
+// return an error wrapping ErrNotProbed.
+func TestVerify_ReportsNotProbedWithoutGo(t *testing.T) {
 	t.Parallel()
 	f := &fakeProbe{found: map[string]bool{}}
-	if err := verify(f.seams()); err != nil {
-		t.Fatalf("verify without the go tool = %v, want nil", err)
-	}
-	if !strings.Contains(f.stderr.String(), "skipping the icu4c include-path probe") {
-		t.Errorf("stderr = %q, want the skip notice so a missing go tool is not a silent pass", f.stderr.String())
+	err := verify(f.seams())
+	if !errors.Is(err, ErrNotProbed) {
+		t.Errorf("verify without the go tool = %v, want errors.Is(err, ErrNotProbed)", err)
 	}
 }
 
-// TestVerify_SkipsWithNoticeWithoutCompiler drives the no-compiler skip: it
-// returns nil and announces the skip on stderr, so a missing compiler is not a
-// silent pass.
-func TestVerify_SkipsWithNoticeWithoutCompiler(t *testing.T) {
+// TestVerify_ReportsNotProbedWithoutCompiler drives the no-compiler path with
+// an include directory set: verify must return an error wrapping ErrNotProbed.
+func TestVerify_ReportsNotProbedWithoutCompiler(t *testing.T) {
 	t.Parallel()
 	f := &fakeProbe{
 		found: map[string]bool{"go": true},
 		goEnvOut: map[string]string{
-			"-json CGO_CPPFLAGS CGO_CXXFLAGS": `{"CGO_CPPFLAGS":"-I/somewhere","CGO_CXXFLAGS":""}`,
+			"-json CGO_CPPFLAGS CGO_CXXFLAGS": `{"CGO_CPPFLAGS":"-I/x","CGO_CXXFLAGS":""}`,
 			"CXX":                             "missing-cxx",
 		},
 	}
-	if err := verify(f.seams()); err != nil {
-		t.Fatalf("verify without a C++ compiler = %v, want nil", err)
-	}
-	notice := f.stderr.String()
-	for _, want := range []string{"no C++ compiler at", "skipping the icu4c include-path probe"} {
-		if !strings.Contains(notice, want) {
-			t.Errorf("stderr = %q, want it to mention %q so a missing compiler is not a silent pass", notice, want)
-		}
+	err := verify(f.seams())
+	if !errors.Is(err, ErrNotProbed) {
+		t.Errorf("verify without a C++ compiler = %v, want errors.Is(err, ErrNotProbed)", err)
 	}
 }
 

@@ -2,35 +2,37 @@ package icuprobe
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
-	"io"
-	"os"
 	"os/exec"
 	"strings"
 )
 
+// ErrNotProbed reports that Verify could not run its include-path probe — the
+// go tool is not on PATH or no C++ compiler is reachable — so the cgo flags
+// were not checked. A caller may report it and continue instead of treating
+// the build as blocked.
+var ErrNotProbed = errors.New("icu4c include-path probe not run")
+
 // probeEnv is the seam Verify and probeCompiler run through: PATH lookups, the
-// go tool's env query, the compiler probe that compiles the header, and the
-// stderr notice stream. Verify wires the host's; unit tests wire fakes so each
-// failure path is driven without starting a process.
+// go tool's env query, and the compiler probe that compiles the header.
+// Verify wires the host's; unit tests wire fakes so each failure path is
+// driven without starting a process.
 type probeEnv struct {
 	lookPath func(file string) (string, error)
-	goEnv    func(goBin string, args ...string) ([]byte, error)
+	goEnv    func(args ...string) ([]byte, error)
 	compile  func(program, stdin string, args ...string) ([]byte, error)
-	stderr   io.Writer
 }
 
 // hostProbeEnv wires probeEnv to the host: the go tool and C++ compiler are
-// resolved on PATH, the probe's notices go to standard error, and the compile
-// runs the compiler it is given.
+// resolved on PATH, and the compile runs the compiler it is given.
 func hostProbeEnv() probeEnv {
 	return probeEnv{
 		lookPath: exec.LookPath,
-		goEnv: func(goBin string, args ...string) ([]byte, error) {
-			return exec.Command(goBin, append([]string{"env"}, args...)...).Output()
+		goEnv: func(args ...string) ([]byte, error) {
+			return exec.Command("go", append([]string{"env"}, args...)...).Output()
 		},
 		compile: compileProbe,
-		stderr:  os.Stderr,
 	}
 }
 
@@ -54,23 +56,22 @@ func compileProbe(program, stdin string, args ...string) ([]byte, error) {
 //
 // It returns nil when no include directory is configured: CGO_CFLAGS defaults
 // to "-O2 -g" on every host, so gating on any cgo flag would fire everywhere.
-// It also returns nil, writing a stderr notice that names the skip, when the
-// go tool is not on PATH or no C++ compiler is reachable, so a skip is never
-// mistaken for a passed probe. A compiler failure that is not a missing-header
-// diagnosis is returned as an error — it is not evidence the header resolves,
-// and the build a moment later would hit the same failure with a worse message.
+// When the probe cannot run — the go tool is not on PATH or no C++ compiler is
+// reachable — it returns an error wrapping ErrNotProbed, so a caller can tell
+// an unrun probe from a passed one and choose to report it and go on. A
+// compiler failure that is not a missing-header diagnosis is returned as an
+// error — it is not evidence the header resolves, and the build a moment later
+// would hit the same failure with a worse message.
 func Verify(overrides ...string) error {
 	return verify(hostProbeEnv(), overrides...)
 }
 
 // verify is Verify with its seams supplied.
 func verify(env probeEnv, overrides ...string) error {
-	goBin, err := env.lookPath("go")
-	if err != nil {
-		fmt.Fprintf(env.stderr, "buildGT: go tool not on PATH (%v); skipping the icu4c include-path probe\n", err)
-		return nil
+	if _, err := env.lookPath("go"); err != nil {
+		return fmt.Errorf("%w: no go tool on PATH: %v", ErrNotProbed, err)
 	}
-	out, err := env.goEnv(goBin, "-json", "CGO_CPPFLAGS", "CGO_CXXFLAGS")
+	out, err := env.goEnv("-json", "CGO_CPPFLAGS", "CGO_CXXFLAGS")
 	if err != nil {
 		return fmt.Errorf("asking the go tool for the effective cgo flags: %w", err)
 	}
@@ -91,8 +92,7 @@ func verify(env probeEnv, overrides ...string) error {
 
 	cxxParts, err := probeCompiler(env)
 	if err != nil {
-		fmt.Fprintf(env.stderr, "buildGT: %v; skipping the icu4c include-path probe\n", err)
-		return nil
+		return fmt.Errorf("%w: %v", ErrNotProbed, err)
 	}
 
 	// -x c++ -std=c++17: go-icu-regex's own #cgo CXXFLAGS pragma (internal/icu/icu.go)
@@ -134,8 +134,8 @@ with:
 // compiler is being exercised.
 func probeCompiler(env probeEnv) ([]string, error) {
 	cxx := ""
-	if goBin, err := env.lookPath("go"); err == nil {
-		if out, err := env.goEnv(goBin, "CXX"); err == nil {
+	if _, err := env.lookPath("go"); err == nil {
+		if out, err := env.goEnv("CXX"); err == nil {
 			cxx = strings.TrimSpace(string(out))
 		}
 	}

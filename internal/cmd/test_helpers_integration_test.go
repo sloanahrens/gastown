@@ -4,6 +4,7 @@ package cmd
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -157,7 +158,12 @@ var moduleRoot = func() (string, error) {
 // the go env file, a C++ compiler).
 var buildEnv = func() ([]string, error) {
 	icuEnv := buildflags.ICUCgoEnv(os.Environ())
-	return icuEnv, icuprobe.Verify(icuEnv...)
+	err := icuprobe.Verify(icuEnv...)
+	if errors.Is(err, icuprobe.ErrNotProbed) {
+		fmt.Fprintf(os.Stderr, "buildGT: %v\n", err)
+		err = nil
+	}
+	return icuEnv, err
 }
 
 func buildGTBinary() (string, error) {

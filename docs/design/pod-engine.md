@@ -206,7 +206,6 @@ These unresolved programs are in packages the daemon does not reach, so the daem
 - `internal/testpolicy/cmd/integrationvet/main.go` `command`
 - `internal/testutil/harness_host.go` `processHost`
 - `internal/testutil/icuprobe/probe.go` `compileProbe`
-- `internal/testutil/icuprobe/probe.go` `hostProbeEnv`
 - `internal/uninstallgt/remove.go` `OSExec`
 
 ## Named, not a call site
