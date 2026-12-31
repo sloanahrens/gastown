@@ -100,7 +100,7 @@ func writeEventsRetentionState(t *testing.T, townRoot, body string) {
 
 // TestWispReaperEventsRetentionStepFailsOnACorruptStateFile: a state file that
 // exists but cannot be parsed is refused, so the database is counted as failed
-// and the step fails rather than passing as skipped (gt-2i850).
+// and the step fails rather than passing as skipped.
 func TestWispReaperEventsRetentionStepFailsOnACorruptStateFile(t *testing.T) {
 	t.Parallel()
 	p := newTrackerPass(t, trackerPassRoutes)
@@ -126,7 +126,7 @@ func TestWispReaperEventsRetentionStepFailsOnACorruptStateFile(t *testing.T) {
 
 // TestWispReaperEventsRetentionStepFailsOnACorruptWatermark: a watermark with
 // a created_at and no ids fails Validate, so the database is counted as failed
-// and the step fails rather than passing as skipped (gt-2i850).
+// and the step fails rather than passing as skipped.
 func TestWispReaperEventsRetentionStepFailsOnACorruptWatermark(t *testing.T) {
 	t.Parallel()
 	p := newTrackerPass(t, trackerPassRoutes)
@@ -154,7 +154,7 @@ func TestWispReaperEventsRetentionStepFailsOnACorruptWatermark(t *testing.T) {
 // TestEventsRetentionWindowStartMatchesTheArchiveSince pins reaper's copy of
 // the events archive lookback to the archive's own Since: retention must bound
 // its delete exactly where the archive's next read starts, so changing the
-// window in either place turns this test red (gt-2i850).
+// window in either place turns this test red.
 func TestEventsRetentionWindowStartMatchesTheArchiveSince(t *testing.T) {
 	t.Parallel()
 	for _, createdAt := range []string{
@@ -186,7 +186,7 @@ func TestEventsRetentionWindowStartMatchesTheArchiveSince(t *testing.T) {
 
 // TestWispReaperEventsRetentionStepSkipsWhileWaitingForTheArchive: a database
 // whose events archive has no watermark deletes nothing, is logged as waiting
-// for the archive, and makes the step skipped rather than passed (gt-2i850).
+// for the archive, and makes the step skipped rather than passed.
 func TestWispReaperEventsRetentionStepSkipsWhileWaitingForTheArchive(t *testing.T) {
 	t.Parallel()
 	p := newTrackerPass(t, trackerPassRoutes)

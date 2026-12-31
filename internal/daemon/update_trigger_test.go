@@ -558,7 +558,7 @@ func (f *updateRemoteFake) run(ctx context.Context, _ string, _ []string, name s
 
 // A checkout whose origin/main ref lags main reads the remote tip for a failed
 // or aborted run, so the hold compares the run's target with main's real tip
-// and the same failed run does not restart (gt-tb5vx).
+// and the same failed run does not restart.
 func TestUpdateFactsRemoteMainSHAForAFailedRun(t *testing.T) {
 	t.Parallel()
 
@@ -733,8 +733,7 @@ func newFailedUpdateRunTriggerDaemon(t *testing.T) (*Daemon, *clockwork.FakeCloc
 }
 
 // The failed-run hold's ls-remote is bounded by updateRemoteTimeout, so an
-// origin that does not answer cannot hold the update check past that bound
-// (gt-jhep9).
+// origin that does not answer cannot hold the update check past that bound.
 func TestUpdateFactsRemoteTimeout(t *testing.T) {
 	t.Parallel()
 
@@ -755,7 +754,7 @@ func TestUpdateFactsRemoteTimeout(t *testing.T) {
 
 // A failed main-tip read starts updateRemoteBackoff: reads inside it make no
 // ls-remote call and leave main unknown, and the first read at the end asks
-// origin again (gt-jhep9).
+// origin again.
 func TestUpdateFactsRemoteBackoff(t *testing.T) {
 	t.Parallel()
 
@@ -790,7 +789,7 @@ func TestUpdateFactsRemoteBackoff(t *testing.T) {
 }
 
 // An unreachable origin logs once when the outage starts and once when a read
-// recovers it, not on every heartbeat (gt-jhep9).
+// recovers it, not on every heartbeat.
 func TestUpdateFactsRemoteFailureLogsOnTransitions(t *testing.T) {
 	t.Parallel()
 

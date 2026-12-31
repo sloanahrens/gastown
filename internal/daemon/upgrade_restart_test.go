@@ -517,7 +517,7 @@ func TestUpgradeSweepAloneDoesNotDrainLandings(t *testing.T) {
 
 // gt-u1fzb: a spec dispatch tick in flight is soft work with no landing pass to
 // protect, so a tick that began before the marker holds the restart without
-// draining landings for its whole bound, as a tier sweep does (gt-du6xl). A tick
+// draining landings for its whole bound, as a tier sweep does. A tick
 // that began after the marker keeps the drain, as a late sweep does.
 func TestUpgradeDispatchTickAloneDoesNotDrainLandings(t *testing.T) {
 	t.Parallel()
@@ -931,8 +931,7 @@ func TestUpgradeWaitsForAMaintenanceGCUpToItsOwnBound(t *testing.T) {
 }
 
 // The gc hold's bound is the gc's own: one call is cut off at
-// maintenanceGCTimeout and its pause marker outlives it by maintenancePauseSlack
-// (gt-oucgn).
+// maintenanceGCTimeout and its pause marker outlives it by maintenancePauseSlack.
 func TestMaintenanceGCRestartCapMatchesTheGCsOwnBound(t *testing.T) {
 	t.Parallel()
 	if want := maintenanceGCTimeout + maintenancePauseSlack; maintenanceGCRestartCap != want {
@@ -944,7 +943,7 @@ func TestMaintenanceGCRestartCapMatchesTheGCsOwnBound(t *testing.T) {
 }
 
 // The sweep hold is a quarter hour: long enough for a normal cycle, short
-// enough that an install is not stuck behind a hung one (gt-ccyw0).
+// enough that an install is not stuck behind a hung one.
 func TestTierSweepRestartCapIsAQuarterHour(t *testing.T) {
 	t.Parallel()
 	if tierSweepRestartCap != 15*time.Minute {
@@ -1188,7 +1187,7 @@ func TestUpgradeWaitIsNamedEachHeartbeat(t *testing.T) {
 }
 
 // The housekeeping cap is short on purpose: it must not cost a heartbeat after
-// the landing work it trails (gt-rtbbr).
+// the landing work it trails.
 func TestHousekeepingRestartCapIsTwoMinutes(t *testing.T) {
 	t.Parallel()
 	if housekeepingRestartCap != 2*time.Minute {
@@ -1233,7 +1232,7 @@ func TestUpgradeWaitsForASpecDispatchTickToItsBound(t *testing.T) {
 
 // A max_per_tick cut while a tick runs, or a patrol block that stops reading,
 // must not shorten the wait for that tick: the restart waits on the bound the
-// tick was started under, not on a fresh read of the config (gt-cbaoy).
+// tick was started under, not on a fresh read of the config.
 func TestUpgradeWaitsForTheSpecDispatchBoundTheTickStartedWith(t *testing.T) {
 	t.Parallel()
 	d := upgradeTestDaemon(t)
@@ -1322,7 +1321,7 @@ func TestUpgradeHoldWaitsForYoungestSlingBound(t *testing.T) {
 
 // The wait is frozen when the drain begins, so a sling that starts afterwards
 // cannot move its end: a dispatch that kept handing back slings would otherwise
-// hold the restart for ever (gt-nosod).
+// hold the restart for ever.
 func TestUpgradeSlingWaitIsNotExtendedByASlingStartedAfterTheDrain(t *testing.T) {
 	t.Parallel()
 	d := upgradeTestDaemon(t)
@@ -1908,8 +1907,7 @@ func TestResolveOwnCommitWidensThroughTheGastownBareRepo(t *testing.T) {
 
 // TestResolveOwnCommitLogsWhenTheBuildCommitCannotBeResolved: a bare repo that
 // holds other commits but not this build's returns the commit as built and
-// logs one message naming the repo and the commit it could not resolve
-// (gt-3wj5wq).
+// logs one message naming the repo and the commit it could not resolve.
 func TestResolveOwnCommitLogsWhenTheBuildCommitCannotBeResolved(t *testing.T) {
 	t.Parallel()
 	var logs bytes.Buffer

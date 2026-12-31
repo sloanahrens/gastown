@@ -41,7 +41,7 @@ func TestWispAlertBaselineRoundTrip(t *testing.T) {
 
 // A corrupt baseline is replaced by the cycle that finds it, not compared
 // against: an unreadable reading is the thing the alert would otherwise judge
-// the town by (gt-11kyy).
+// the town by.
 func TestWispAlertBaselineCorruptFileIsAnErrorAndIsReplaced(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -72,7 +72,7 @@ func TestWispAlertBaselineCorruptFileIsAnErrorAndIsReplaced(t *testing.T) {
 
 // The patrol and a hand-run `gt reaper run` sample on schedules that have
 // nothing to do with each other, so one series would read the other's idle gap
-// as growth (gt-11kyy).
+// as growth.
 func TestWispAlertSeriesAreSeparatePerProducer(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -168,7 +168,7 @@ func TestReportOpenWispAlert(t *testing.T) {
 }
 
 // A cycle that lost databases to reap errors counts fewer wisps than the town
-// has, so it is not a reading of the town (gt-11kyy). Recording it would anchor
+// has, so it is not a reading of the town. Recording it would anchor
 // the series on the undercount, and the growth it hid would never be reported.
 func TestRecordCycleOpenWispsSkipsACycleThatLostDatabases(t *testing.T) {
 	t.Parallel()
@@ -233,8 +233,8 @@ func TestReportOpenWispAlertWarnsWhenTheBaselineCannotBeRead(t *testing.T) {
 }
 
 // A series that cannot be written leaves the next cycle with nothing to
-// compare against, so the cycle reports it rather than passing over it
-// (gt-11kyy). The seeded file blocks the read as well, but the record warning
+// compare against, so the cycle reports it rather than passing over it.
+// The seeded file blocks the read as well, but the record warning
 // is only reachable through a write that failed.
 func TestReportOpenWispAlertWarnsWhenTheBaselineCannotBeRecorded(t *testing.T) {
 	t.Parallel()

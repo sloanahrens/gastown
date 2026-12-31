@@ -25,7 +25,7 @@ import (
 // the no-beads-directory error loud — it is how unexpected databases such as
 // probe, rdp and zz were noticed — so the line is logged on every cycle rather
 // than latched or skipped, the unresolved database is never given a writer, and
-// the other database in the same cycle is still reaped (gt-33etw).
+// the other database in the same cycle is still reaped.
 func TestWispReaperUnresolvedDatabaseStaysLoud(t *testing.T) {
 	t.Parallel()
 	p := newTrackerPass(t, trackerPassRoutes)
@@ -82,7 +82,7 @@ func TestWispReaperUnresolvedDatabaseStaysLoud(t *testing.T) {
 // TestWispReaperRefusesAnUnusableExtraBeadsRoot: a set but relative
 // extra_beads_roots fails the scan step and sweeps nothing, rather than being
 // read as "search the town only" and silently leaving the databases the
-// setting was added for unresolved (gt-33etw).
+// setting was added for unresolved.
 func TestWispReaperRefusesAnUnusableExtraBeadsRoot(t *testing.T) {
 	t.Parallel()
 	p := newTrackerPass(t, trackerPassRoutes)
@@ -111,7 +111,7 @@ func TestWispReaperRefusesAnUnusableExtraBeadsRoot(t *testing.T) {
 // TestWispReaperSkipsMissingExtraRoot: an absolute extra_beads_roots entry whose
 // directory is absent on this host does not fail the scan step, and the database
 // the town names is still reaped without an error. A pod that does not mount the
-// host's claude beads directory relies on this (gt-nr548n).
+// host's claude beads directory relies on this.
 func TestWispReaperSkipsMissingExtraRoot(t *testing.T) {
 	t.Parallel()
 	p := newTrackerPass(t, trackerPassRoutes)
@@ -158,7 +158,7 @@ func writeTownBeadsDB(t *testing.T, townRoot string) {
 // does not mount the host's ~/.claude, so claude has no beads directory there.
 // The cycle ends ok, logs one skip line naming the database, opens it once (for
 // the reap that finds it unresolved) and never again, and the open-wisp alert is
-// still evaluated over the database that was reaped (gt-b3ar38).
+// still evaluated over the database that was reaped.
 func TestWispReaperSkipsDatabaseNoConfiguredRootHolds(t *testing.T) {
 	t.Parallel()
 	p := newTrackerPass(t, trackerPassRoutes)
@@ -196,7 +196,7 @@ func TestWispReaperSkipsDatabaseNoConfiguredRootHolds(t *testing.T) {
 // TestWispReaperResolvedDatabaseThatFailsStaysAFailure: a database a beads
 // directory names is not skipped when its reap fails. Its bd writer fails here,
 // so the reap step fails, the cycle fails, and the open-wisp alert is skipped as
-// before (gt-b3ar38).
+// before.
 func TestWispReaperResolvedDatabaseThatFailsStaysAFailure(t *testing.T) {
 	t.Parallel()
 	p := newTrackerPass(t, trackerPassRoutes)
@@ -230,7 +230,7 @@ func TestWispReaperResolvedDatabaseThatFailsStaysAFailure(t *testing.T) {
 // TestWispReaperUnreadableTownMetadataFailsCycle: the town's own metadata.json
 // is present but corrupt, and an extra root is configured. The database it
 // should name is not skipped as absent: the cycle fails, the log names the file,
-// and no skip line is logged (gt-b3ar38).
+// and no skip line is logged.
 func TestWispReaperUnreadableTownMetadataFailsCycle(t *testing.T) {
 	t.Parallel()
 	p := newTrackerPass(t, trackerPassRoutes)
@@ -266,7 +266,7 @@ func TestWispReaperUnreadableTownMetadataFailsCycle(t *testing.T) {
 // database is reported apart. Here claude is skipped, beads_db is reaped, and
 // ghost_db's writer fails; "bad db" is not a database name, so it is never
 // attempted and is left out of the count. The summary reads databases=2
-// skipped=1 (gt-b3ar38).
+// skipped=1.
 func TestWispReaperSummaryCountsAttemptedAndSkipped(t *testing.T) {
 	t.Parallel()
 	p := newTrackerPass(t, trackerPassRoutes)
