@@ -2110,7 +2110,7 @@ func tierSweepAllGreen(results map[string]tierSweepTierResult, stages []tierSwee
 // tierSweepRedCycles is the record's consecutive-red count after one cycle: a
 // fully green cycle resets it, a cycle that judged any tier RED adds one, and a
 // cycle that judged no RED tier leaves it, since a partial cycle says nothing
-// about the tiers it skipped (gt-9duu8b).
+// about the tiers it skipped.
 func tierSweepRedCycles(prior int, results map[string]tierSweepTierResult, green bool) int {
 	if green {
 		return 0
@@ -2200,7 +2200,7 @@ func (d *Daemon) tierSweepWorkDir(rig string) (string, error) {
 // tierSweepFetchBudget is the bound the origin/main fetch runs under: what is
 // left of ctx's deadline, or git.RemoteQueryTimeout when the cycle set none. An
 // exhausted budget is an error rather than a zero timeout, which git reads as
-// "no timeout" (gt-gg9hv.37).
+// "no timeout".
 func tierSweepFetchBudget(ctx context.Context) (time.Duration, error) {
 	deadline, ok := ctx.Deadline()
 	if !ok {
@@ -2223,7 +2223,7 @@ func tierSweepCheckout(ctx context.Context, repo, dir, sha string) (func(), erro
 
 // tierSweepGitOps is the git surface tierSweepCheckout drives. It is a value
 // rather than direct calls so the unit tier, which runs no git, can drive the
-// recovery below (gt-9yfgm).
+// recovery below.
 type tierSweepGitOps struct {
 	moveTo func(dir, sha string) error
 	clean  func(dir string) error
@@ -2248,7 +2248,7 @@ func tierSweepCheckoutWith(ctx context.Context, g tierSweepGitOps, repo, dir, sh
 	// The calls below take no bound of their own: a checkout or worktree add
 	// that waits inside git cannot be ended from here, so a check runs before
 	// the calls with somewhere to stop, and a checkout that already spent the
-	// cycle's budget starts no further step (gt-gg9hv.37).
+	// cycle's budget starts no further step.
 	check := func() error { return ctx.Err() }
 	if err := check(); err != nil {
 		return nil, err
@@ -2260,7 +2260,7 @@ func tierSweepCheckoutWith(ctx context.Context, g tierSweepGitOps, repo, dir, sh
 			// ignored leftover (a stale binary, a build cache) can decide the
 			// verdict the sweep is about to take. Clean it before the sweep
 			// reads anything, and fail the cycle rather than sweep a tree that
-			// could not be cleaned (gt-oyrav).
+			// could not be cleaned.
 			if err := check(); err != nil {
 				return nil, err
 			}
@@ -2272,7 +2272,7 @@ func tierSweepCheckoutWith(ctx context.Context, g tierSweepGitOps, repo, dir, sh
 		// WorktreeRemove drops only a registered worktree, so a directory left
 		// at the path by an unclean shutdown survives it and then wedges every
 		// add with "already exists". Remove exactly this path - never its
-		// parent or a sibling - and re-add the worktree (gt-9yfgm).
+		// parent or a sibling - and re-add the worktree.
 		if err := check(); err != nil {
 			return nil, err
 		}
@@ -2313,7 +2313,7 @@ func tierSweepLocalMainSHA(repo string) (string, error) {
 // The fetch is bounded by what is left of the cycle's context:
 // git.FetchBranch takes no bound and ignores the context, so a remote that
 // accepts the connection and then goes silent would hold the cycle — and the
-// guard — for good (gt-gg9hv.37). tierSweepFetchBudget reads that bound.
+// guard — for good. tierSweepFetchBudget reads that bound.
 func tierSweepMainSHA(ctx context.Context, repo string) (string, error) {
 	budget, err := tierSweepFetchBudget(ctx)
 	if err != nil {
@@ -2345,7 +2345,7 @@ func (d *Daemon) tierSweepRunStage(ctx context.Context, dir string, st tierSweep
 	case err != nil:
 		// A runner the config names but no backend can render is RED: falling
 		// back to the host would answer the sweep for a machine the operator
-		// moved it off (gt-z4ppb).
+		// moved it off.
 		return tierSweepStageResult{output: err.Error() + "\n", exitCode: -1, ran: true, reason: err.Error()}
 	case offHost:
 		return d.tierSweepRunRunner(ctx, st, spec)
@@ -2370,8 +2370,8 @@ func (d *Daemon) tierSweepRunStage(ctx context.Context, dir string, st tierSweep
 // tierSweepRunnerRunID names the run a stage starts: the rig, the commit it
 // tests and the tiers it runs, and nothing else. A cycle that defers, or a
 // daemon that restarts while a run is going, names the same output directory
-// again and adopts the run there instead of starting a second engine beside it
-// (gt-z4ppb). Every container, network and volume the run makes carries this
+// again and adopts the run there instead of starting a second engine beside it.
+// Every container, network and volume the run makes carries this
 // name, so two stages that ran different tiers never remove each other's
 // objects.
 func tierSweepRunnerRunID(rig, sha string, tiers []string) string {
@@ -2396,9 +2396,9 @@ func (d *Daemon) tierSweepRunnerSpec(st tierSweepStage) (sweeprunner.Spec, bool,
 	runID := tierSweepRunnerRunID(st.rig, st.tested, st.tiers)
 	// The runner block's fields come from sweeprunner.ConfigSpec, the one builder
 	// the capacity preflight reads too, so the real sweep and its preflight
-	// cannot drift (gt-zo7z6e), the CPU request included: the Job asks for the
-	// cores the config names, and for the whole share when it names none
-	// (gt-o9gx83). Only the stage's own fields are set below.
+	// cannot drift, the CPU request included: the Job asks for the
+	// cores the config names, and for the whole share when it names none.
+	// Only the stage's own fields are set below.
 	spec := sweeprunner.ConfigSpec(cfg)
 	// The rig whose sweep runs, and the commit it tests.
 	spec.Rig = st.rig
@@ -2418,7 +2418,7 @@ func (d *Daemon) tierSweepRunnerSpec(st tierSweepStage) (sweeprunner.Spec, bool,
 	// adopts the same output directory instead of starting a second run.
 	spec.RunID = runID
 	// In a pod with no kubeconfig naming the context, the kubectl steps use the
-	// service account (gt-2by0ke).
+	// service account.
 	spec.InCluster = d.sweepInCluster(cfg.Context)
 	if err := spec.Validate(); err != nil {
 		return sweeprunner.Spec{}, false, err
@@ -2450,13 +2450,13 @@ func tierSweepRunnerConfig(patrols *DaemonPatrolConfig) *config.TierSweepRunnerC
 }
 
 // polecatImageTrimContextEnv names the engine the polecat-image plugin trims
-// beside the default one (gt-bxp17).
+// beside the default one.
 const polecatImageTrimContextEnv = "POLECAT_IMAGE_TRIM_CONTEXT"
 
 // polecatImageTrimContext is the Docker context the polecat-image plugin trims
 // beside the default engine: the sweep runner's context when the sweep runs on
 // an engine of its own, so the images the sweep loads are trimmed where they
-// land (gt-bxp17). Empty when the tiers run on the host; the caller also
+// land. Empty when the tiers run on the host; the caller also
 // checks that the sweep is on.
 func polecatImageTrimContext(patrols *DaemonPatrolConfig) string {
 	runner := tierSweepRunnerConfig(patrols)
@@ -2500,7 +2500,7 @@ func PolecatImageTrimEnv(cfg *DaemonPatrolConfig) ([]string, error) {
 // withPolecatImageTrimContext names the engine the polecat-image plugin trims
 // beside the default engine in the installer's environment, and nowhere else:
 // the installer passes its environment to the plugin, so the value reaches
-// that run without every session the daemon spawns inheriting it (gt-bxp17).
+// that run without every session the daemon spawns inheriting it.
 // A refused context keeps every tag rather than reaching docker's argv, and is
 // named in the log.
 func (d *Daemon) withPolecatImageTrimContext(env []string) []string {
@@ -2528,9 +2528,9 @@ func (d *Daemon) withPolecatImageTrimContext(env []string) []string {
 // none or asks for the installed build, the polecat image make polecat-image
 // publishes at the installed gt's build revision. With image_registry set, that
 // installed image is named inside the registry, and a pin is always used as
-// named, never inside the registry (gt-gg9hv.26). An installed build the binary
+// named, never inside the registry. An installed build the binary
 // records no usable revision for cannot name an image, and an unnameable image
-// is an error: guessing one would run a tree no build produced (gt-c3sue).
+// is an error: guessing one would run a tree no build produced.
 func (d *Daemon) tierSweepRunnerImage(cfg *config.TierSweepRunnerConfig) (string, error) {
 	if image, follows := d.tierSweepResolveRunnerImage(cfg); !follows {
 		return image, nil
@@ -2545,7 +2545,7 @@ func (d *Daemon) tierSweepRunnerImage(cfg *config.TierSweepRunnerConfig) (string
 	// The recorded revision is the tag verbatim: make embeds the stamp in the
 	// installed gt (COMMIT) and names the image with the same stamp (POLE_TAG),
 	// both the first buildstamp.Len characters of the full sha, so the length is
-	// already fixed in both and does not depend on git's object count (gt-ian66).
+	// already fixed in both and does not depend on git's object count.
 	if registry := cfg.ImageRegistry; registry != "" {
 		return registry + "/" + tierSweepPolecatImage + ":" + rev, nil
 	}
@@ -2555,7 +2555,7 @@ func (d *Daemon) tierSweepRunnerImage(cfg *config.TierSweepRunnerConfig) (string
 // tierSweepRunnerImageFollowsInstalled reports whether image asks the sweep to
 // follow the installed gt's build rather than pin one: empty is what a config
 // that never named an image carries, and installed is the word that asks for
-// it (gt-c3sue).
+// it.
 func tierSweepRunnerImageFollowsInstalled(image string) bool {
 	return image == "" || image == config.TierSweepRunnerInstalledImage
 }
@@ -2576,7 +2576,7 @@ func (d *Daemon) tierSweepResolveRunnerImage(cfg *config.TierSweepRunnerConfig) 
 // reference it holds. A missing file is silent. A file that cannot be read, is
 // empty, or does not hold a digest reference is not used, and the run falls back
 // to the settings. The reason is logged once per path, until the file is valid
-// or gone again (gt-6u0k8x).
+// or gone again.
 func (d *Daemon) tierSweepRunnerImageFile() (string, bool) {
 	path := d.tierSweepSeams.runnerImageFile
 	if path == "" {
@@ -2628,16 +2628,16 @@ func tierSweepIsDigestRef(ref string) bool {
 // ensured: an explicit pin is the operator's and is used as it always was.
 // A missing image is loaded from the default engine, where make polecat-image
 // publishes it, because the sweep engine is another Docker engine that no
-// build writes to (gt-c3sue).
+// build writes to.
 //
 // The engine is the one the run's context names, on both backends: a
 // Kubernetes cluster on the Docker runtime runs its pods from that engine's
 // images, so it gets the same presence check and the same save-and-load the
-// Docker backend does (gt-uv611).
+// Docker backend does.
 //
 // With an image_registry set, the installed image is checked in the registry
 // instead (see tierSweepRunnerImage). A valid runner image file is a pin, so
-// the image it names is neither checked nor loaded (gt-6u0k8x).
+// the image it names is neither checked nor loaded.
 //
 // It returns the commands' combined output for the stage log, and an error
 // when the image could not be confirmed or loaded. An image the daemon cannot
@@ -2658,7 +2658,7 @@ func (d *Daemon) tierSweepEnsureRunnerImage(ctx context.Context, spec sweeprunne
 	ensureCtx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
 
-	// The registry is asked instead of the engine (gt-gg9hv.26).
+	// The registry is asked instead of the engine.
 	if cfg.ImageRegistry != "" {
 		return "", d.tierSweepRegistryImageCheck(ensureCtx, cfg.ImageRegistry, spec.Image)
 	}
@@ -2669,7 +2669,7 @@ func (d *Daemon) tierSweepEnsureRunnerImage(ctx context.Context, spec sweeprunne
 	}
 	// Only the load is serialized: a second sweep, or the daemon an install
 	// restarted, waits here instead of starting a second save|load beside the
-	// one already going (gt-c3sue).
+	// one already going.
 	release, err := d.tierSweepRunnerImageLock(ensureCtx)
 	if err != nil {
 		return out, err
@@ -2690,7 +2690,7 @@ func (d *Daemon) tierSweepEnsureRunnerImage(ctx context.Context, spec sweeprunne
 // tierSweepRunnerImagePresent reports whether image is in the sweep engine, and
 // returns the failing command's output when the engine cannot be asked. An
 // engine that cannot be read is an error, never "missing" or "present": both
-// answers would start a run on a guess (gt-c3sue).
+// answers would start a run on a guess.
 func (d *Daemon) tierSweepRunnerImagePresent(ctx context.Context, spec sweeprunner.Spec) (bool, string, error) {
 	cmd := exec.CommandContext(ctx, "docker", "--context", spec.Context, "image", "ls", "--quiet", spec.Image) //nolint:gosec // G204: fixed program, argv built from a validated Spec, run directly and never through a shell
 	stdout, stderr, err := d.runCmd(cmd)
@@ -2717,7 +2717,7 @@ var (
 // tierSweepRunnerImage names it. 200 is present and 404 is missing, which is an
 // error: the sweep cannot publish a tag, so the error names the image and the
 // publish step. Any other answer, and a call that fails, are errors too, never
-// present or missing (gt-gg9hv.26).
+// present or missing.
 func (d *Daemon) tierSweepRegistryImageCheck(ctx context.Context, registry, image string) error {
 	repo, tag, ok := tierSweepSplitRegistryImage(registry, image)
 	if !ok {
@@ -2881,7 +2881,7 @@ func (d *Daemon) tierSweepLoadRunnerImage(ctx context.Context, spec sweeprunner.
 // tierSweepRunnerRecordName is the launch record's name in the run's output
 // directory, beside result.json. A launch writes it once the run is going, and
 // its teardown removes it; the next cycle reads it to tell a run that is still
-// going from a directory nothing is writing (gt-z4ppb).
+// going from a directory nothing is writing.
 const tierSweepRunnerRecordName = "launch.json"
 
 // tierSweepRunnerRecord is what a launch leaves in the run's output directory:
@@ -2893,7 +2893,7 @@ type tierSweepRunnerRecord struct {
 }
 
 // tierSweepWriteRunnerRecord records a started run in dir. It is written whole
-// by rename, so a reader sees a record or none (gt-z4ppb).
+// by rename, so a reader sees a record or none.
 func tierSweepWriteRunnerRecord(dir string, rec tierSweepRunnerRecord) error {
 	if rec.RunID == "" || rec.Started.IsZero() {
 		return errors.New("the launch record names no run")
@@ -2908,7 +2908,7 @@ func tierSweepWriteRunnerRecord(dir string, rec tierSweepRunnerRecord) error {
 // tierSweepReadRunnerRecord reads dir's launch record. A missing one is
 // fs.ErrNotExist, which the stage reads as "nothing was launched here"; one it
 // cannot decode is an error, because an unreadable record must not read as "no
-// run": that would start a second engine beside a live one (gt-z4ppb).
+// run": that would start a second engine beside a live one.
 func tierSweepReadRunnerRecord(dir string) (tierSweepRunnerRecord, error) {
 	path := filepath.Join(dir, tierSweepRunnerRecordName)
 	data, err := os.ReadFile(path) //nolint:gosec // G304: the daemon's own run output directory
@@ -2936,7 +2936,7 @@ type tierSweepLaunch struct {
 	err      error
 	// declined is true for a launch the capacity preflight refused: nothing was
 	// created and the launcher has logged why, so the stage does not run and the
-	// cycle defers rather than judging the tree RED (gt-gg9hv.38).
+	// cycle defers rather than judging the tree RED.
 	declined bool
 }
 
@@ -2956,23 +2956,22 @@ type tierSweepLaunch struct {
 // deferral or a daemon restart arrives at the same one: a result there is
 // folded without a launch, a launch record younger than the stage budget is
 // waited on, and one older than it is a run that died with its daemon, removed
-// and replaced (gt-z4ppb).
+// and replaced.
 //
 // A launch that failed, a budget that passed with no result, and a result the
 // daemon cannot read are all RED with tierSweepRunnerNoResult, never GREEN. An
 // adopted run whose ended Job leaves no result is dropped and launched once
-// more, so a restart does not record RED for a run nothing tested (gt-23heja).
+// more, so a restart does not record RED for a run nothing tested.
 // The run starts its own engine, so the stage takes no container-gate slot:
 // this path builds no gate and no step, and the stage handed to it has its slot
 // flag cleared.
 func (d *Daemon) tierSweepRunRunner(ctx context.Context, st tierSweepStage, spec sweeprunner.Spec) tierSweepStageResult {
 	st.slot = false
 	// The stage budget is measured from here: the image load and the first
-	// launch spend part of it before a foreign Job's wait begins (gt-pihhr4).
+	// launch spend part of it before a foreign Job's wait begins.
 	stageStart := d.clk().Now()
 	// A stage that asked for no tier can fold nothing, and a run started for
-	// it would write a result refusing to convert: RED before anything runs
-	// (gt-z4ppb).
+	// it would write a result refusing to convert: RED before anything runs.
 	if len(st.tiers) == 0 {
 		return tierSweepRunnerNoResultStage(tierSweepLaunch{exitCode: -1}, errors.New("no tiers asked for"), false)
 	}
@@ -2983,14 +2982,14 @@ func (d *Daemon) tierSweepRunRunner(ctx context.Context, st tierSweepStage, spec
 	}
 	// stop takes the run down once this stage has a verdict about it, and only
 	// then: a cycle that ends the wait early leaves the run going in its
-	// containers, which is what the next cycle adopts (gt-z4ppb).
+	// containers, which is what the next cycle adopts.
 	stop := func() { d.tierSweepRunnerStop(ctx, spec) }
 	var started tierSweepLaunch
 
 	// A result already in the run's directory answers this stage with no
 	// launch, unless it finished at or before the stage's freshAfter: then the
 	// run that left it is taken down, its directory is reset, and this stage
-	// launches a fresh run (gt-fmlzbk).
+	// launches a fresh run.
 	if res, err := sweeprunner.Read(spec.OutDir, spec.Rig, spec.SHA); err == nil {
 		if !tierSweepResultStale(res.Finished, st.freshAfter) {
 			stop()
@@ -3033,13 +3032,13 @@ func (d *Daemon) tierSweepRunRunner(ctx context.Context, st tierSweepStage, spec
 	}
 
 	// A wait above zero came from the run's launch record, so this cycle
-	// adopted a run another started (gt-23heja).
+	// adopted a run another started.
 	adopted := wait > 0
 	if wait == 0 {
 		// An image that follows the installed build is put in the sweep engine
 		// before anything starts: a run whose image is not there fails in its
 		// first seconds, and a load that fails is the stage's verdict, never a
-		// run against an older image (gt-c3sue).
+		// run against an older image.
 		if out, err := d.tierSweepEnsureRunnerImage(ctx, spec); err != nil {
 			if ctx.Err() != nil {
 				return tierSweepStageResult{exitCode: -1, err: ctx.Err()}
@@ -3056,11 +3055,11 @@ func (d *Daemon) tierSweepRunRunner(ctx context.Context, st tierSweepStage, spec
 		}
 		// The wait for a foreign Job ends at the stage budget measured from
 		// stageStart, so what the image load and the first launch spent is not
-		// granted again (gt-pihhr4).
+		// granted again.
 		started = d.tierSweepWaitForActiveJob(ctx, st, spec, launch, started, st.budget-d.clk().Now().Sub(stageStart))
 		// A running Job of the rig that outlived the stage budget is not this
 		// run's to take down, and nothing was applied: the stage defers with no
-		// verdict, so the cycle is retried rather than recorded RED (gt-pihhr4).
+		// verdict, so the cycle is retried rather than recorded RED.
 		// A cycle canceled while it waited defers the same way. A launch that
 		// went ahead is not judged here, so its record is still written below.
 		var busy *sweeprunner.ActiveJob
@@ -3074,12 +3073,12 @@ func (d *Daemon) tierSweepRunRunner(ctx context.Context, st tierSweepStage, spec
 			return tierSweepStageResult{exitCode: -1, err: busy}
 		}
 		// The launch got past the foreign Job, so the escalation raised for one
-		// that held the rig before is closed (gt-pihhr4).
+		// that held the rig before is closed.
 		d.tierSweepBusyClear(spec.Rig)
 		// A guard whose read failed answered nothing: no decline stands, no
 		// verdict is taken, and nothing was applied, so there is nothing to
 		// take down. The cycle defers, one line an hour while the reason
-		// stands, and the rig's attention item stands with it (gt-gg9hv.56).
+		// stands, and the rig's attention item stands with it.
 		var unreadable *sweeprunner.GuardUnreadable
 		if errors.As(started.err, &unreadable) {
 			d.tierSweepGuardReads.set(spec.Rig, unreadable)
@@ -3093,7 +3092,7 @@ func (d *Daemon) tierSweepRunRunner(ctx context.Context, st tierSweepStage, spec
 			// Nothing was created and nothing was learned about the tree, so
 			// the cycle defers instead of recording a RED verdict and a bead.
 			// The launcher logged the figures; this line stays short so they
-			// are one an hour, not one a heartbeat (gt-gg9hv.38).
+			// are one an hour, not one a heartbeat.
 			return tierSweepStageResult{exitCode: -1, err: errors.New("the capacity preflight declined the launch")}
 		}
 		if started.err != nil {
@@ -3101,7 +3100,7 @@ func (d *Daemon) tierSweepRunRunner(ctx context.Context, st tierSweepStage, spec
 			// A preflight that declined the launch learned nothing about the
 			// tree and attempted nothing: the cycle defers and retries, and the
 			// line naming the cause is logged at most once an hour while it
-			// stands (gt-gg9hv.39).
+			// stands.
 			var decline *sweeprunner.PriorityDecline
 			if errors.As(started.err, &decline) {
 				if d.tierSweepPriorityLog.Report(d.clk().Now(), decline.Line()) {
@@ -3194,7 +3193,7 @@ func (d *Daemon) tierSweepRunRunner(ctx context.Context, st tierSweepStage, spec
 				return d.tierSweepRunnerStageResult(st, spec, res, started, stageStart)
 			}
 			// An adopted run whose ended Job leaves no result was lost with the
-			// daemon that started it: drop it and launch it once more (gt-23heja).
+			// daemon that started it: drop it and launch it once more.
 			if tierSweepRunLost(adopted, err) {
 				if derr := d.tierSweepDropLostRun(spec, stop); derr != nil {
 					return tierSweepRunnerNoResultStage(started, derr, false)
@@ -3296,7 +3295,7 @@ type tierSweepBusyAlerts struct {
 	byRig map[string]string
 	// swept holds the rigs whose first launch since this daemon started has
 	// sent a clear: a previous daemon's open escalation has no record here, so
-	// that first launch closes it once (gt-pihhr4).
+	// that first launch closes it once.
 	swept map[string]bool
 }
 
@@ -3352,7 +3351,7 @@ func (a *tierSweepBusyAlerts) forget(rig string) {
 // holding a rig's sweep. The key names the rig and the message names the Job: a
 // Job that replaces the one the rig waited on is a clear and a new escalation
 // under the same key, and a daemon that starts with no record can still close
-// the escalation its predecessor left open for the rig (gt-pihhr4).
+// the escalation its predecessor left open for the rig.
 func tierSweepBusyAlertKey(rig string) string {
 	return "tier_sweep:busy:" + rig
 }
@@ -3361,7 +3360,7 @@ func tierSweepBusyAlertKey(rig string) string {
 // rig's cycle past the stage budget. The cycle asks on every heartbeat, so the
 // same Job raises it once: a repeat with the record already open is no change.
 // A Job that replaces the one open for the rig closes that escalation first. A
-// failed delivery leaves no record, so the next cycle raises it again (gt-pihhr4).
+// failed delivery leaves no record, so the next cycle raises it again.
 func (d *Daemon) tierSweepBusyEscalate(rig, job string, budget time.Duration) {
 	prev, open := d.tierSweepBusy.openFor(rig)
 	if open && prev == job {
@@ -3490,13 +3489,13 @@ func tierSweepRunnerNoResultStage(started tierSweepLaunch, why error, timedOut b
 // stage's order, and an exit code that says whether any of them was RED. A
 // result that names a tier the stage did not ask for, or names none of them, is
 // refused as a whole: a partial fold would record a wrong verdict, not a
-// smaller one (gt-z4ppb).
+// smaller one.
 //
 // stageStart is when tierSweepRunRunner began the stage; the fold splits its
-// wall time from there with the result's own stamps (gt-qc72jj).
+// wall time from there with the result's own stamps.
 func (d *Daemon) tierSweepRunnerStageResult(st tierSweepStage, spec sweeprunner.Spec, res sweeprunner.Result, started tierSweepLaunch, stageStart time.Time) tierSweepStageResult {
 	// A stage that asked for no tier folds nothing, and an empty fold reads to
-	// the cycle as a clean sweep of nothing: it is RED (gt-z4ppb).
+	// the cycle as a clean sweep of nothing: it is RED.
 	if len(st.tiers) == 0 {
 		return tierSweepRunnerNoResultStage(started, errors.New("no tiers asked for"), false)
 	}
@@ -3537,7 +3536,7 @@ func (d *Daemon) tierSweepRunnerStageResult(st tierSweepStage, spec sweeprunner.
 	if anyRed {
 		// The sweep's own RED exit, so a RED line beside a GREEN one stands:
 		// tierSweepExitStands reads the pair exactly as it reads the host
-		// command's (gt-z4ppb).
+		// command's.
 		exitCode = tierSweepRedExit
 	}
 	d.tierSweepCacheAttention(spec.Rig, spec.OutDir)
@@ -3554,7 +3553,7 @@ func (d *Daemon) tierSweepRunnerStageResult(st tierSweepStage, spec sweeprunner.
 // OutputDir, while the same tree lives on the host at Spec.OutDir: the Docker
 // backend mounts it there, and the Kubernetes backend copies it out before the
 // teardown removes the output claim, so a path left as printed names nothing
-// once the run is taken down (gt-4lj2q). A line with no group, one naming a
+// once the run is taken down. A line with no group, one naming a
 // directory outside OutputDir, or one whose path walks up out of it with a ".."
 // element, is returned as printed: the daemon has no host path for it.
 func tierSweepRunnerHostSummary(summary, outDir string) string {
@@ -3572,7 +3571,7 @@ func tierSweepRunnerHostSummary(summary, outDir string) string {
 // tierSweepRunnerRelEscapes reports whether a logs path relative to the engine's
 // OutputDir walks up out of it. The engine prints a slash path from the
 // container, so the elements are split on "/"; a ".." element would put the host
-// path outside the run directory the daemon copied home (gt-s7idr).
+// path outside the run directory the daemon copied home.
 func tierSweepRunnerRelEscapes(rel string) bool {
 	for _, elem := range strings.Split(rel, "/") {
 		if elem == ".." {
@@ -3584,8 +3583,7 @@ func tierSweepRunnerRelEscapes(rel string) bool {
 
 // tierSweepRunnerBackend builds the backend the config names. A backend the
 // daemon cannot launch is refused rather than replaced: running the tiers on
-// the host instead would answer for a machine the operator took the sweep off
-// (gt-z4ppb).
+// the host instead would answer for a machine the operator took the sweep off.
 func tierSweepRunnerBackend(name string) (sweeprunner.Backend, error) {
 	switch name {
 	case sweeprunner.Docker{}.Name():
@@ -3602,7 +3600,7 @@ func tierSweepRunnerBackend(name string) (sweeprunner.Backend, error) {
 // instead of waiting on the Job. Any exit code ends the run: renderJob sets the
 // Job's backoffLimit to 0 and the pod's restartPolicy to Never, so a terminated
 // runner never restarts. A read that fails leaves this false, since the Job's
-// own read is the authority (gt-hz5et9).
+// own read is the authority.
 func (d *Daemon) tierSweepRunnerExited(ctx context.Context, spec sweeprunner.Spec, poll *sweeprunner.Poll) bool {
 	if poll.RunnerStatus == nil || poll.RunnerEnded == nil {
 		return false
@@ -3648,7 +3646,7 @@ func (d *Daemon) tierSweepLaunchRunner(ctx context.Context, st tierSweepStage, s
 	// to apply: the run would share an engine object with a run still using it.
 	guardOut, code, guardErr := d.tierSweepRunnerGuards(ctx, plan.Guards)
 	// Guards that answered, as a pass or a refusal, end any read failure
-	// standing for the rig; only a read that failed keeps it (gt-gg9hv.56).
+	// standing for the rig; only a read that failed keeps it.
 	var unreadable *sweeprunner.GuardUnreadable
 	if !errors.As(guardErr, &unreadable) {
 		d.tierSweepGuardReads.clear(spec.Rig)
@@ -3670,7 +3668,7 @@ func (d *Daemon) tierSweepLaunchRunner(ctx context.Context, st tierSweepStage, s
 	// applied; both only read. A Job the node
 	// cannot hold beside the control plane's pods is never created, a preflight
 	// that cannot answer declines, and a Kubernetes plan that carries no
-	// preflight at all is refused rather than launched blind (gt-gg9hv.38).
+	// preflight at all is refused rather than launched blind.
 	if d.tierSweepPreflightDeclines(ctx, cfg.Backend, spec.Context, plan) {
 		return tierSweepLaunch{exitCode: -1, declined: true}
 	}
@@ -3678,7 +3676,7 @@ func (d *Daemon) tierSweepLaunchRunner(ctx context.Context, st tierSweepStage, s
 	// a sync pod that fills it, then the output claim and the Job) and run
 	// before its start steps. Only those run here: the teardown steps in the
 	// same plan run once the caller has read the result, and running them at
-	// launch would take the run down the moment it started (gt-z4ppb).
+	// launch would take the run down the moment it started.
 	start := make([]sweeprunner.Step, 0, len(plan.Apply)+len(plan.Steps))
 	start = append(start, plan.Apply...)
 	for _, step := range plan.Steps {
@@ -3749,7 +3747,7 @@ func tierSweepMirrorPath(town, rig string) (string, error) {
 // plan's clone build it again: no repair in place and no retry. It returns the marker
 // to remove once the steps succeed, "" when the spec carries no mirror (the Docker
 // backend), and an error, with nothing removed, for a rig name or a Snapshot that is
-// not the built path (gt-kx3plk).
+// not the built path.
 func (d *Daemon) tierSweepMirrorPrepare(spec sweeprunner.Spec) (string, error) {
 	if spec.Snapshot == "" {
 		return "", nil
@@ -3766,7 +3764,7 @@ func (d *Daemon) tierSweepMirrorPrepare(spec sweeprunner.Spec) (string, error) {
 	// ancestor of the path: with sweep-repo a link to another directory it would
 	// delete that directory's mirror. Each ancestor the daemon owns must be a real
 	// directory or missing (it is created below); the town root may be a link, as
-	// /var is on a Mac (gt-6bv58o). The check assumes no concurrent writer replaces
+	// /var is on a Mac. The check assumes no concurrent writer replaces
 	// an ancestor between it and the removal: the daemon owns .runtime, and launches
 	// run one at a time.
 	for _, dir := range []string{filepath.Join(d.config.TownRoot, ".runtime"), filepath.Dir(mirror)} {
@@ -3784,7 +3782,7 @@ func (d *Daemon) tierSweepMirrorPrepare(spec sweeprunner.Spec) (string, error) {
 	// an Lstat that fails for any reason but absence must not read as "no marker"
 	// (a mirror an interrupted update broke would skip its rebuild), and a marker
 	// that is not a regular file (a directory) would fail its own removal after the
-	// mirror was already gone, wedging every later launch (gt-art4s6).
+	// mirror was already gone, wedging every later launch.
 	info, err := fsys.lstat(marker)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
@@ -3813,15 +3811,14 @@ func (d *Daemon) tierSweepMirrorPrepare(spec sweeprunner.Spec) (string, error) {
 
 // errSweepPreflightUnwired is the reason a Kubernetes plan with no capacity
 // check declines: that backend's nodes are shared with the control plane, so a
-// launch whose capacity nobody read is not one the daemon may start
-// (gt-gg9hv.38).
+// launch whose capacity nobody read is not one the daemon may start.
 var errSweepPreflightUnwired = errors.New("no capacity preflight is wired for the kubernetes backend")
 
 // tierSweepPreflightDeclines runs the plan's capacity preflight and reports
 // whether the launch is declined, logging the reason. A Kubernetes plan always
 // carries a preflight: one without it is refused and logged, never skipped. A
 // backend whose engine is the run's own (Docker) renders no preflight, and its
-// launch is not declined for it (gt-gg9hv.38).
+// launch is not declined for it.
 func (d *Daemon) tierSweepPreflightDeclines(ctx context.Context, backend, engineContext string, plan sweeprunner.Plan) bool {
 	if plan.Preflight == nil {
 		if backend != (sweeprunner.Kubernetes{}).Name() {
@@ -3857,8 +3854,7 @@ func (d *Daemon) tierSweepLogUnwiredPreflight() {
 
 // tierSweepRunnerPreflight runs a plan's capacity preflight and returns what it
 // read. Every failure is the preflight's decline: a command that did not run or
-// an answer that cannot be read says nothing about the node's free capacity
-// (gt-gg9hv.38).
+// an answer that cannot be read says nothing about the node's free capacity.
 func (d *Daemon) tierSweepRunnerPreflight(ctx context.Context, preflight *sweeprunner.Preflight) (sweeprunner.CapacityReport, error) {
 	step := preflight.Step
 	// A preflight that was not rendered has not passed: an unset command or
@@ -3876,7 +3872,7 @@ func (d *Daemon) tierSweepRunnerPreflight(ctx context.Context, preflight *sweepr
 	stdout, _, err := d.runCmd(cmd)
 	if err != nil {
 		// The error names the command; its captured output is never quoted,
-		// since it can carry a credential (gt-tpg0p.35).
+		// since it can carry a credential.
 		return sweeprunner.CapacityReport{}, fmt.Errorf("cannot read the node's capacity: %w", err)
 	}
 	return preflight.Read(stdout)
@@ -3906,7 +3902,7 @@ func (d *Daemon) tierSweepLogPreflightDecline(context string, reason error) {
 // refusal as an error; the caller then applies nothing. A guard command that
 // cannot run, or exits non-zero, returns a *sweeprunner.GuardUnreadable: a
 // check that did not answer is not a pass, and the caller defers the cycle
-// rather than recording a verdict (gt-gg9hv.56).
+// rather than recording a verdict.
 func (d *Daemon) tierSweepRunnerGuards(ctx context.Context, guards []sweeprunner.Guard) (string, int, error) {
 	var b strings.Builder
 	for _, guard := range guards {
@@ -3938,7 +3934,7 @@ func (d *Daemon) tierSweepRunnerGuards(ctx context.Context, guards []sweeprunner
 			}
 			fmt.Fprintf(&b, "sweep-run: %s failed (exit %d): %v\n", strings.Join(step.Argv, " "), code, err)
 			// A read that did not answer is not a refusal and not a pass: the
-			// cycle defers rather than going RED (gt-gg9hv.56).
+			// cycle defers rather than going RED.
 			return b.String(), code, sweeprunner.NewGuardUnreadable(step.Argv, code, stderr)
 		}
 		if err := guard.Refuse(stdout); err != nil {
@@ -3950,7 +3946,7 @@ func (d *Daemon) tierSweepRunnerGuards(ctx context.Context, guards []sweeprunner
 }
 
 // tierSweepGuardReads is the guard read that failed for each rig, the state the
-// attention tick raises one item per rig from (gt-gg9hv.56). The cycle writes
+// attention tick raises one item per rig from. The cycle writes
 // it and the tick reads it from another goroutine, so it is locked.
 type tierSweepGuardReads struct {
 	mu    sync.Mutex
@@ -3990,8 +3986,7 @@ const tierSweepProgressStderrBytes = 200
 // not written yet. The read runs while the Job is up, so the first poll of a
 // run reaches it before sweep-run writes progress.json and cat reports the
 // absence. A line must name the record as well as the phrase, so a missing
-// kubeconfig, or any other absent file, is still the read's failure
-// (gt-u1gd0r).
+// kubeconfig, or any other absent file, is still the read's failure.
 func tierSweepProgressMissing(stderr []byte) bool {
 	const phrase = "no such file or directory"
 	for _, line := range strings.Split(strings.ToLower(string(stderr)), "\n") {
@@ -4007,11 +4002,11 @@ func tierSweepProgressMissing(stderr []byte) bool {
 // Progress step, and writes that step's stdout as progress.json in spec.OutDir.
 // A plan with no Progress step, which is every plan the Docker backend renders,
 // has nothing to copy: it returns nil and writes nothing. So does a step that
-// failed because the run has not written progress.json yet (gt-u1gd0r), because
-// its pod is not yet scheduled onto a host (gt-oqdxd5), because its runner
-// container is not started yet (gt-pxiy82) or has stopped since (gt-tujo6s): the
+// failed because the run has not written progress.json yet, because
+// its pod is not yet scheduled onto a host, because its runner
+// container is not started yet or has stopped since: the
 // next poll reads it. So does a step that failed because its pod already
-// completed successfully (gt-95haa0): the status read that follows takes the
+// completed successfully: the status read that follows takes the
 // verdict. A failed
 // step for any other reason, or stdout that is not a JSON object, is returned
 // wrapped and leaves the record the last poll stored as it was. A failed step's
@@ -4039,30 +4034,29 @@ func (d *Daemon) tierSweepRunnerProgress(ctx context.Context, spec sweeprunner.S
 	stdout, stderr, err := d.runCmd(exec.CommandContext(stepCtx, step.Argv[0], step.Argv[1:]...)) //nolint:gosec // G204: the argv a Backend rendered from a validated Spec, run directly and never through a shell
 	if err != nil {
 		// A run that has not written its first progress record yet is early,
-		// not failed: nothing is stored and the next poll reads it (gt-u1gd0r).
+		// not failed: nothing is stored and the next poll reads it.
 		if tierSweepProgressMissing(stderr) {
 			return nil
 		}
 		// A pod the engine has not scheduled onto a host yet cannot answer the
 		// exec, which is also early: nothing is stored and the next poll reads
-		// it (gt-oqdxd5).
+		// it.
 		if tierSweepProgressUnscheduled(stderr) {
 			return nil
 		}
 		// A pod whose runner container has not started yet refuses the exec the
-		// same way: nothing is stored and the next poll reads it (gt-pxiy82).
+		// same way: nothing is stored and the next poll reads it.
 		if tierSweepProgressNoContainer(stderr) {
 			return nil
 		}
 		// A run whose runner container has stopped since it finished refuses the
-		// exec the same way: nothing is stored and the next poll reads it
-		// (gt-tujo6s).
+		// exec the same way: nothing is stored and the next poll reads it.
 		if tierSweepProgressContainerStopped(stderr) {
 			return nil
 		}
 		// A short run can succeed between the status read and this one, leaving
 		// a pod that is done and answers no exec: nothing is stored and the
-		// status read that follows takes the verdict (gt-95haa0).
+		// status read that follows takes the verdict.
 		if tierSweepProgressPodSucceeded(stderr) {
 			return nil
 		}
@@ -4088,7 +4082,7 @@ func (d *Daemon) tierSweepRunnerProgress(ctx context.Context, spec sweeprunner.S
 // tierSweepProgressUnscheduled reports whether a failed progress read's stderr
 // says the pod it reads is not scheduled onto a host yet. One stderr line must
 // hold both phrases, compared without regard to case, so an upgrade that failed
-// for another reason is still the read's failure (gt-oqdxd5).
+// for another reason is still the read's failure.
 func tierSweepProgressUnscheduled(stderr []byte) bool {
 	const (
 		upgrade     = "unable to upgrade connection"
@@ -4106,7 +4100,7 @@ func tierSweepProgressUnscheduled(stderr []byte) bool {
 // says the runner container of the pod it reads is not started yet. One stderr
 // line must hold both the upgrade phrase and the runner's container name,
 // compared without regard to case, so a missing container of another name is
-// still the read's failure (gt-pxiy82).
+// still the read's failure.
 func tierSweepProgressNoContainer(stderr []byte) bool {
 	const (
 		upgrade   = "unable to upgrade connection"
@@ -4124,7 +4118,7 @@ func tierSweepProgressNoContainer(stderr []byte) bool {
 // stderr says the runner container of the pod it reads has stopped. One stderr
 // line must hold both the upgrade phrase and the stopped-container phrase,
 // compared without regard to case, so an upgrade that failed for another reason
-// is still the read's failure (gt-tujo6s).
+// is still the read's failure.
 func tierSweepProgressContainerStopped(stderr []byte) bool {
 	const (
 		upgrade = "unable to upgrade connection"
@@ -4142,7 +4136,7 @@ func tierSweepProgressContainerStopped(stderr []byte) bool {
 // says the pod it reads has already completed successfully. One stderr line must
 // hold both the completed-pod phrase and the succeeded phase, compared without
 // regard to case, so a pod that completed in another phase is still the read's
-// failure (gt-95haa0).
+// failure.
 func tierSweepProgressPodSucceeded(stderr []byte) bool {
 	const (
 		completed = "cannot exec into a container in a completed pod"
@@ -4161,7 +4155,7 @@ func tierSweepProgressPodSucceeded(stderr []byte) bool {
 // removes the launch record so no later cycle adopts a run that is gone. It
 // reports nothing: the verdict it is called for is already taken, so a
 // teardown that fails is logged with its last lines and retried by the next
-// cycle, which still finds the record (gt-z4ppb).
+// cycle, which still finds the record.
 func (d *Daemon) tierSweepRunnerStop(ctx context.Context, spec sweeprunner.Spec) {
 	cfg := tierSweepRunnerConfig(d.patrol())
 	if cfg == nil {
@@ -4206,16 +4200,16 @@ func (d *Daemon) tierSweepRunnerTeardown(ctx context.Context, spec sweeprunner.S
 // that step's status. A step that could not be started at all reports -1: it
 // never ran, which is a different thing to investigate than a command that ran
 // and failed. The step loop, its retry and its failure message are
-// sweeprunner.RunSteps's (gt-d6hfcc).
+// sweeprunner.RunSteps's.
 func tierSweepRunSteps(ctx context.Context, d *Daemon, steps []sweeprunner.Step) (string, int) {
 	return sweeprunner.RunSteps(ctx, d.clk(), d.timedMirrorCmd, steps)
 }
 
 // timedMirrorCmd is runCmd, and for the sweep mirror's clone and fetch it logs one
 // line each naming the rig and the seconds the command took, so the cost of a
-// delta fetch is read from the daemon log (gt-4dx0su). A clone of an existing
+// delta fetch is read from the daemon log. A clone of an existing
 // mirror, which the clone step skips rather than fails, logs the skip, so a
-// real failure stays visible (gt-te7hd1).
+// real failure stays visible.
 func (d *Daemon) timedMirrorCmd(cmd *exec.Cmd) ([]byte, []byte, error) {
 	kind, mirror := tierSweepMirrorStep(cmd.Args)
 	if kind == "" {
@@ -4236,7 +4230,7 @@ func (d *Daemon) timedMirrorCmd(cmd *exec.Cmd) ([]byte, []byte, error) {
 
 // mirrorCloneSkipped reports whether a failed clone's stderr holds the text the
 // clone step's SkipWhen declares is an existing mirror. It asks the step itself,
-// so the log line and the step's skip decision share one comparison (gt-te7hd1).
+// so the log line and the step's skip decision share one comparison.
 func mirrorCloneSkipped(stderr []byte) bool {
 	return sweeprunner.Step{SkipWhen: sweeprunner.MirrorCloneSkipText}.SkippedFailure(stderr)
 }
@@ -4371,7 +4365,7 @@ func (d *Daemon) tierSweepWriteLog(rig, tier, output string) string {
 var tierSweepSummaryRE = regexp.MustCompile(`^tier-sweep: (\S+) (GREEN|RED) passed=(\d+) failed=(\d+) skipped=(\d+)(?: failed:(.*?))?(?: \(logs ([^)]*)\))?(?: in (\S+))?\s*$`)
 
 // tierSweepUnknownTierRE matches the line cmd/tier-sweep prints for a
-// tier it does not offer, before exiting 2 without a summary for it (gt-qgrdy).
+// tier it does not offer, before exiting 2 without a summary for it.
 var tierSweepUnknownTierRE = regexp.MustCompile(`^tier-sweep: unknown tier (\S+)`)
 
 // parseTierSweepUnknownTiers reads the tiers a stage's output names as tiers
@@ -4390,13 +4384,13 @@ func parseTierSweepUnknownTiers(output string) map[string]bool {
 // remaining tiers: its own budget killed it, a signal ended it, or it stopped at
 // a tier that came back RED. A stage that exits 0, or exits at a tier it does
 // not offer, ran to its own end, so a tier it never reached is a contract
-// failure to judge RED rather than a starvation (gt-34r68).
+// failure to judge RED rather than a starvation.
 //
 // A RED exit is cut-off evidence only while the output names a tier. Exit 1 is
 // the contract for a tier that came back RED and printed its line, so a stage
 // of more than one tier that exits 1 naming none of them has broken that
 // contract: the stage itself failed, and each tier it was to run takes the RED
-// the missing summary line earns, not a starvation (gt-9qpxa). A timeout or a
+// the missing summary line earns, not a starvation. A timeout or a
 // signal still cut the stage off, and a single tier has nowhere else to be.
 func tierSweepStageCutOff(tiers []string, res tierSweepStageResult) bool {
 	switch {
@@ -4427,13 +4421,13 @@ func tierSweepOutputNamesTier(tiers []string, output string) bool {
 // tierSweepStageProgress reads a cut-off stage's output and returns the tier the
 // stage ended in and the tiers of the stage it never named. The ended tier is
 // the last one a line names, in the order printed: the sweep command runs its
-// tiers in an order of its own, so the stage's list cannot place them
-// (gt-zlcl6). In a stage of two or more tiers a RED exit that named no tier is
+// tiers in an order of its own, so the stage's list cannot place them.
+// In a stage of two or more tiers a RED exit that named no tier is
 // not a cut-off and never reaches here (tierSweepStageCutOff); a stage of one
 // tier has nowhere else to be, so its exit 1 is a cut-off whatever it printed,
 // and a cut-off that printed nothing still ended in that tier. Any other tier
 // no line names never started, so its silence is starvation rather than a
-// verdict (gt-34r68).
+// verdict.
 func tierSweepStageProgress(tiers []string, output string) (ended string, never map[string]bool) {
 	named := map[string]bool{}
 	for _, line := range strings.Split(output, "\n") {
@@ -4483,13 +4477,13 @@ func tierSweepLineNamesTier(line, tier string) bool {
 // by tier. The summary's "(logs <dir>)" group is the sweep command's log
 // directory, kept in LogDir as well as Log: the caller replaces Log with the
 // path of the stage log it writes, and the unit logs are only findable through
-// the directory (gt-j6vlz).
+// the directory.
 //
 // The failed group is a space-separated list of units, or a runner-written
 // reason such as "no summary line in the log". When its first word is not a
 // unit (tierSweepBeadUnit refuses it), the reason is kept whole as one name
-// rather than one name per word (gt-q07xgn); the same reading tierSweepBeadNames
-// files by (gt-d6zc1s).
+// rather than one name per word; the same reading tierSweepBeadNames
+// files by.
 func parseTierSweepSummaries(output string) map[string]tierSweepTierResult {
 	out := map[string]tierSweepTierResult{}
 	for _, line := range strings.Split(output, "\n") {
@@ -4536,7 +4530,7 @@ func tierSweepFailedNames(group string) []string {
 //
 // The RED exit (tierSweepRedExit) beside a RED line stands: the command exits
 // 1 when any tier it ran was RED, so that RED is what the exit reports and the
-// GREEN line beside it is the other tier's verdict (gt-xyigz). Any other exit
+// GREEN line beside it is the other tier's verdict. Any other exit
 // withholds GREEN, and so does an unknown-tier line under exit 0
 // (tierSweepExitStands).
 func tierSweepStageReported(res tierSweepStageResult) map[string]tierSweepTierResult {
@@ -4559,10 +4553,10 @@ const tierSweepRedExit = 1
 // tierSweepExitStands reports whether a stage's exit leaves its GREEN
 // verdicts standing. The RED exit stands when the output accounts for it with a
 // RED line: the stage is one command for two tiers, so tierSweepRedExit over a
-// RED integration says nothing about the race tier that reported GREEN beside it
-// (gt-xyigz). Only that status counts as the RED exit; 2 and a signal's -1
-// withhold GREEN whatever the output printed, a declined tier included
-// (gt-hu2axj). With no RED line to account for it, only exit 0 stands, and only
+// RED integration says nothing about the race tier that reported GREEN beside it.
+// Only that status counts as the RED exit; 2 and a signal's -1
+// withhold GREEN whatever the output printed, a declined tier included.
+// With no RED line to account for it, only exit 0 stands, and only
 // when the output names no unknown tier: a stage that names a tier it does not
 // offer cannot leave its GREEN verdicts standing.
 func tierSweepExitStands(res tierSweepStageResult, reported map[string]tierSweepTierResult) bool {
@@ -4637,7 +4631,7 @@ func (d *Daemon) tierSweepRecordBeads(rig, sha string, results map[string]tierSw
 			// No run reported on this tier, so there is no failing unit for a
 			// polecat to fix. The record keeps the tier RED and raises its
 			// attention item; the next sweep re-runs the tip and files a bead
-			// only if a run actually fails (gt-856oaq).
+			// only if a run actually fails.
 			tierSweepCloseNoRunBead(d, bd, rig, tier, sha, existing)
 			d.logger.Printf("tier_sweep: %s: %s %s: no run result, no bead filed; the attention item stands until the next sweep%s", rig, tier, tierSweepRed, tierSweepCauseNote(ts.Cause))
 			continue
@@ -4658,10 +4652,10 @@ func tierSweepNoRunResult(ts tierSweepTierResult) bool {
 	return len(ts.FailedNames) == 1 && ts.FailedNames[0] == tierSweepRunnerNoResult
 }
 
-// tierSweepNoResultCause names the step that stopped a no-result stage, without the runner's prefix (gt-jie24r).
+// tierSweepNoResultCause names the step that stopped a no-result stage, without the runner's prefix.
 // With no failed step in the output it falls back to the stage's own error, the first sweep-run line, so a
 // no-result stage never names no cause. Every caller takes the cause from here, scrubbed, so a credential a step
-// printed reaches neither the stage record, the RED item nor the log (gt-v90ftl).
+// printed reaches neither the stage record, the RED item nor the log.
 func tierSweepNoResultCause(output string) string {
 	lines := strings.Split(strings.TrimRight(output, "\n"), "\n")
 	for i := len(lines) - 1; i >= 0; i-- {
@@ -4686,7 +4680,7 @@ const tierSweepCauseLimit = 240
 // tierSweepScrubCause removes the cause's credentials, then cuts it to tierSweepCauseLimit runes with a trailing
 // "...": a '://' word loses its userinfo to util.RedactURL (config.LooksLikeSecret refuses any value holding
 // "://", so the content scrub alone misses it), then land.ScrubText takes a bare token. The cut is last because
-// cutting first could slice a token past the detector (gt-v90ftl).
+// cutting first could slice a token past the detector.
 func tierSweepScrubCause(cause string) string {
 	cause = land.ScrubText(tierSweepRedactURLs(cause))
 	if r := []rune(cause); len(r) > tierSweepCauseLimit {
@@ -4739,7 +4733,7 @@ type tierSweepUnitBead struct {
 }
 
 // tierSweepOpenBeads maps the failing unit each unlanded sweep bead for rig and
-// tier was filed for to its bead, by unit label first, else by its title (gt-8aqws8).
+// tier was filed for to its bead, by unit label first, else by its title.
 // A bead a polecat has claimed is in progress
 // or hooked, not open, and still stands for the same failure
 // (tierSweepRedBeadsOpen counts the same five statuses). When one unit has
@@ -4805,7 +4799,7 @@ func tierSweepFileRed(d *Daemon, bd tierSweepBeadStore, rig, tier, name, sha str
 		Acceptance:  acceptance,
 	}); err != nil {
 		// bd puts the refusal after the command line, so only the tail is
-		// carried; cutting on a rune boundary keeps it valid UTF-8 (gt-i5026t).
+		// carried; cutting on a rune boundary keeps it valid UTF-8.
 		tail := err.Error()
 		if len(tail) > tierSweepErrorTailLimit {
 			tail = tail[len(tail)-tierSweepErrorTailLimit:]
@@ -4822,7 +4816,7 @@ func tierSweepFileRed(d *Daemon, bd tierSweepBeadStore, rig, tier, name, sha str
 }
 
 // tierSweepErrorTailLimit bounds the error text a refused filing carries, since
-// bd writes the refusal last, after the command line (gt-i5026t).
+// bd writes the refusal last, after the command line.
 const tierSweepErrorTailLimit = 500
 
 // tierSweepCloseGreen closes the open beads a GREEN tier no longer needs. A
@@ -4890,7 +4884,7 @@ func tierSweepSweepSpan(cycleStart, end time.Time, workStarts []time.Time) time.
 }
 
 // tierSweepCacheNote is the finished line's note for the cache trim record the
-// run left beside its result (gt-fa3pkl): how far the sweep cache ended over
+// run left beside its result: how far the sweep cache ended over
 // its cap, and the cap itself, so a trim that could not reach the cap says so
 // on the sweep's own line. A run with no record, or one that ended within its
 // cap, gets the empty note; a record the daemon cannot read gets a note saying
@@ -4914,11 +4908,11 @@ func tierSweepCacheNote(dir string) string {
 }
 
 // tierSweepCacheAttention raises the low attention item for a finished sweep
-// run whose cache claim ended over its cap after every removal the rules allow
-// (gt-ym0o68), so the reading reaches the operator beyond the sweep's own line.
+// run whose cache claim ended over its cap after every removal the rules allow,
+// so the reading reaches the operator beyond the sweep's own line.
 // It is keyed by rig, so a repeat fold of the same run, or a later run over the
 // cap, replaces the item rather than adding one. A zero or missing record clears
-// it (gt-gi6o1j). sweep-run writes the record after the result, so a run folded
+// it. sweep-run writes the record after the result, so a run folded
 // in that window clears an earlier item until its own record lands. A record the
 // daemon cannot read raises an item that says the figure is unknown, never the
 // clean case.
@@ -4952,7 +4946,7 @@ func (d *Daemon) tierSweepCacheAttention(rig, dir string) {
 	})
 }
 
-// tierSweepRunnerOutput returns the stage output with each tier's note written as its own line (gt-nl4xwr).
+// tierSweepRunnerOutput returns the stage output with each tier's note written as its own line.
 func tierSweepRunnerOutput(b *strings.Builder, res sweeprunner.Result) string {
 	for _, tier := range res.Tiers {
 		if tier.Note != "" {
