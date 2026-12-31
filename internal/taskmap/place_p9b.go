@@ -1,6 +1,6 @@
 package taskmap
 
-// Placements for batch P9, half B (gt-j669b4.20): the rest of gt mail, from
+// Placements for batch P9, half B: the rest of gt mail, from
 // group delete through thread. Sending a message and attaching one to a hook
 // give work to an agent, so they sit in dispatch beside nudge and hook attach,
 // and so do the group and queue commands a sender uses to choose recipients

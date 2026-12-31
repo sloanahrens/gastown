@@ -1,6 +1,6 @@
 package taskmap
 
-// The entry for gt sandbox logs (gt-fldibt), which reads the log lines a
+// The entry for gt sandbox logs, which reads the log lines a
 // sandbox seat's gateway keeps for it.
 func init() {
 	Register(

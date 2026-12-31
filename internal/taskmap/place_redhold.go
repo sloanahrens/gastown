@@ -1,7 +1,7 @@
 package taskmap
 
 // The placements for gt red-hold, which reads the red hold that parks automatic
-// dispatch and asks the daemon to lift it (gt-p5kok4).
+// dispatch and asks the daemon to lift it.
 func init() {
 	Register(
 		Entry{Path: "red-hold", Group: "dispatch", Use: "Use this to inspect the red hold that parks automatic dispatch, and the beads that cure it."},

@@ -4,7 +4,7 @@ package taskmap
 // situation an agent or an operator is in, not what the command does inside.
 //
 // The batch's bead listed seventeen daemon paths, four of them the gt daemon
-// scratch commands deleted before this batch landed (gt-b2rxeg); the thirteen
+// scratch commands deleted before this batch landed; the thirteen
 // that remain are the entries below.
 //
 // Every entry here is in group host, because each one inspects or changes the
@@ -12,7 +12,7 @@ package taskmap
 // or rendering and checking the container it runs in. None of them is a step an
 // agent takes to place itself (orient) or to hand work to someone (dispatch).
 // daemon status is the one that reads like orient; it stays in host because it
-// reports a process, not where the agent is or what to do next (gt-j669b4.12).
+// reports a process, not where the agent is or what to do next.
 func init() {
 	Register(
 		Entry{Path: "daemon", Group: "host", Use: "Use this to manage the town's background daemon, which pokes agents, restarts their sessions and runs their lifecycle requests."},
