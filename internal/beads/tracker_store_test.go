@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -714,7 +715,12 @@ func (s trackerNoteStore) note(name string) error {
 	return s.refuse
 }
 
-func (s trackerNoteStore) AddComment(string, string) error { return s.note("AddComment") }
+func (s trackerNoteStore) AddComment(_, text string) error {
+	if s.texts != nil {
+		*s.texts = append(*s.texts, text)
+	}
+	return s.note("AddComment")
+}
 
 func (s trackerNoteStore) AddCommentAs(_, author, text string) error {
 	if s.texts != nil {
@@ -759,17 +765,18 @@ func TestTrackerStoreNotesAndLinksGoToStore(t *testing.T) {
 		{name: "store error is returned", backend: BackendTracker, refuse: errTrackerWrite, wantStore: true, wantErr: errTrackerWrite},
 	}
 	writes := []struct {
-		method string
-		store  string
-		run    func(*Beads) error
+		method        string
+		store         string
+		fromTownStore string // the store call a fromTown case expects; empty means store
+		run           func(*Beads) error
 	}{
-		{"AddComment", "AddComment", func(b *Beads) error { return b.AddComment("gt-abc", "note") }},
-		{"AddCommentAs", "AddCommentAs gastown/witness", func(b *Beads) error { return b.AddCommentAs("gt-abc", "gastown/witness", "note") }},
-		{"AddDependency", "AddDependency", func(b *Beads) error { return b.AddDependency("gt-abc", "gt-def") }},
-		{"AddTypedDependency", "AddTypedDependency", func(b *Beads) error { return b.AddTypedDependency("gt-abc", "gt-def", "blocks") }},
-		{"RemoveDependency", "RemoveDependency", func(b *Beads) error { return b.RemoveDependency("gt-abc", "gt-def") }},
-		{"AppendNotes", "AppendNotes", func(b *Beads) error { return b.AppendNotes("gt-abc", "note") }},
-		{"GateCheck", "GateCheck", func(b *Beads) error { _, err := b.GateCheck("human"); return err }},
+		{"AddComment", "AddComment", "", func(b *Beads) error { return b.AddComment("gt-abc", "note") }},
+		{"AddCommentAs", "AddCommentAs gastown/witness", "AddComment", func(b *Beads) error { return b.AddCommentAs("gt-abc", "gastown/witness", "note") }},
+		{"AddDependency", "AddDependency", "", func(b *Beads) error { return b.AddDependency("gt-abc", "gt-def") }},
+		{"AddTypedDependency", "AddTypedDependency", "", func(b *Beads) error { return b.AddTypedDependency("gt-abc", "gt-def", "blocks") }},
+		{"RemoveDependency", "RemoveDependency", "", func(b *Beads) error { return b.RemoveDependency("gt-abc", "gt-def") }},
+		{"AppendNotes", "AppendNotes", "", func(b *Beads) error { return b.AppendNotes("gt-abc", "note") }},
+		{"GateCheck", "GateCheck", "", func(b *Beads) error { _, err := b.GateCheck("human"); return err }},
 	}
 	for _, w := range writes {
 		for _, tc := range cases {
@@ -795,13 +802,23 @@ func TestTrackerStoreNotesAndLinksGoToStore(t *testing.T) {
 				}
 				var wantCalls []string
 				if tc.wantStore {
-					wantCalls = []string{w.store}
+					wantStore := w.store
+					if tc.fromTown && w.fromTownStore != "" {
+						wantStore = w.fromTownStore
+					}
+					wantCalls = []string{wantStore}
 				}
 				if !slices.Equal(calls, wantCalls) {
 					t.Fatalf("%s() reached the store %v, want %v", w.method, calls, wantCalls)
 				}
-				if bdCalls := r.argvs(); (len(bdCalls) > 0) != tc.wantBD {
+				bdCalls := r.argvs()
+				if (len(bdCalls) > 0) != tc.wantBD {
 					t.Fatalf("%s() ran bd %d time(s), want bd %t:\n%s", w.method, len(bdCalls), tc.wantBD, strings.Join(bdCalls, "\n"))
+				}
+				if w.method == "AddCommentAs" && tc.wantBD && !slices.ContainsFunc(bdCalls, func(c string) bool {
+					return strings.Contains(c, "comments add gt-abc --author gastown/witness")
+				}) {
+					t.Fatalf("AddCommentAs() ran bd %q, want comments add gt-abc --author gastown/witness", bdCalls)
 				}
 			})
 		}
@@ -1666,20 +1683,22 @@ func TestOnTrackerRouteMatchesARigRootStore(t *testing.T) {
 
 // TestPlainAddCommentAsOnATrackerRig: a plain wrapper with BEADS_DIR on the town
 // routes AddCommentAs by bead id; a tracker rig writes through its store as the
-// wrapper's actor, a Dolt rig runs bd, and an unreadable route table errors.
+// wrapper's actor, or as AddComment when it has none, a Dolt rig runs bd, and an
+// unreadable route table errors.
 func TestPlainAddCommentAsOnATrackerRig(t *testing.T) {
 	t.Parallel()
 	const own, seat, text = "daemon/patrol", "agentlab/polecats/beaker", "first line\nsecond line"
 	cases := []struct {
-		name             string
-		backend, author  string
-		wantText         string
-		wantBD, badRoute bool
+		name                      string
+		backend, author           string
+		wantText, wantStore       string
+		wantBD, badRoute, noActor bool
 	}{
-		{"tracker rig names a different author", BackendTracker, seat, text + "\n\n(written for " + seat + ")", false, false},
-		{"tracker rig with its own author keeps the text", BackendTracker, own, text, false, false},
-		{"Dolt rig runs bd with --author", "", seat, text, true, false},
-		{"unreadable route table is returned", BackendTracker, seat, "", false, true},
+		{"tracker rig names a different author", BackendTracker, seat, text + "\n\n(written for " + seat + ")", "AddCommentAs " + own, false, false, false},
+		{"tracker rig with its own author keeps the text", BackendTracker, own, text, "AddCommentAs " + own, false, false, false},
+		{"tracker rig with no actor writes as AddComment", BackendTracker, seat, text + "\n\n(written for " + seat + ")", "AddComment", false, false, true},
+		{"Dolt rig runs bd with --author", "", seat, text, "", true, false, false},
+		{"unreadable route table is returned", BackendTracker, seat, "", "", false, true, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1694,16 +1713,20 @@ func TestPlainAddCommentAsOnATrackerRig(t *testing.T) {
 			var calls, texts []string
 			open := func(string, string) (TrackerStore, error) { return trackerNoteStore{calls: &calls, texts: &texts}, nil }
 			r := newRecorder(func([]string) reply { return reply{stdout: bdCreateJSON} })
-			b := NewPlain(townRoot, []string{"PATH=/usr/bin:/bin", "BEADS_DIR=" + filepath.Join(townRoot, ".beads")}, WithActor(own), WithTrackerOpener(open))
+			opts := []Option{WithTrackerOpener(open)}
+			if !tc.noActor {
+				opts = append(opts, WithActor(own))
+			}
+			b := NewPlain(townRoot, []string{"PATH=/usr/bin:/bin", "BEADS_DIR=" + filepath.Join(townRoot, ".beads")}, opts...)
 			b.exec = r.exec
 			err := b.AddCommentAs("gt-abc", tc.author, text)
 			if tc.badRoute {
-				if err == nil || !strings.Contains(err.Error(), "reading the route table") || len(r.argvs()) != 0 {
-					t.Fatalf("AddCommentAs() error = %v, bd %q; want the route table read's error and no bd", err, r.argvs())
+				if !errors.Is(err, syscall.EISDIR) || len(r.argvs()) != 0 {
+					t.Fatalf("AddCommentAs() error = %v, bd %q; want EISDIR and no bd", err, r.argvs())
 				}
 				return
 			}
-			wantCalls, wantTexts := []string{"AddCommentAs " + own}, []string{tc.wantText}
+			wantCalls, wantTexts := []string{tc.wantStore}, []string{tc.wantText}
 			wantBD := []string{"comments add gt-abc --author " + tc.author + " " + text}
 			if tc.wantBD {
 				wantCalls, wantTexts = nil, nil
