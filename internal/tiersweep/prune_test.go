@@ -262,6 +262,7 @@ func TestMakeWritable(t *testing.T) {
 		os.Mkdir(ro, 0o755), os.Mkdir(target, 0o755),
 		os.WriteFile(filepath.Join(ro, "file"), []byte("x"), 0o644),
 		os.Symlink(target, filepath.Join(ro, "link")),
+		//testpolicy:allow no-exec-files — the targets are fixture directories: a read-only dir needs its search bit
 		os.Chmod(ro, 0o555), os.Chmod(target, 0o555),
 	} {
 		if err != nil {
@@ -331,6 +332,7 @@ func TestChmodDirUnder(t *testing.T) {
 	roDir := func(t *testing.T, dir string) {
 		t.Helper()
 		must(t, os.Mkdir(dir, 0o755))
+		//testpolicy:allow no-exec-files — the target is the fixture directory: a read-only dir needs its search bit
 		must(t, os.Chmod(dir, 0o555))
 	}
 	tests := []struct {
