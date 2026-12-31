@@ -14,9 +14,9 @@ import (
 // extract runs over the real town's ledgers, and every ledger line it read is
 // accounted for as a row or as a logged drop. It reads the live town and writes
 // nothing into it — the extract's files and both caches go to temporary
-// directories — so a sweep never changes the town it measures. It belongs to
-// the integration tier, which the hourly sweep runs and the gate does not, and
-// it skips where the sweep names no town.
+// directories — so a sweep never changes the town it measures. It skips
+// unless TOWN_METRICS_TOWN names a town, which no automated tier sets
+// (docs/testing.md, proofs that run only by hand).
 //
 // Cost: one git show per landing the diff cache does not hold, one bd list per
 // bead directory, and at most 150 capped bd show calls. Every command carries a

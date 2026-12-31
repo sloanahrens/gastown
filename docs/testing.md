@@ -542,3 +542,19 @@ Coverage: <before>% (old suite) -> <after>% (unit tier), <after>% (both tiers)
 Timing: unit tier <n> s, integration <n> s
 Flakes resolved: <test>: <cause> -> <fix>
 ```
+
+## Proofs that run only by hand
+
+No automated tier sets these variables, so these tests skip in the gate, the
+tier sweep and post-land. A green sweep says nothing about them. Commands run
+from the repository root.
+
+| Proof | Command | Last run on record |
+|-------|---------|--------------------|
+| bd gateway reads a real bd workspace (`internal/bdgateway`) | `BD_PROOF_BEAD=<bead> BEADS_DOLT_SERVER_HOST=<host> BEADS_DOLT_SERVER_PORT=<port> BD_PROOF_REQUIRE=1 go test -tags integration ./internal/bdgateway -count=1 -v` | 2026-11-13, the workspace proof only, passed |
+| tracker reads the same real data as bd (`internal/beads/trackerclient`) | `TRACKER_DIFF_BEADS_DIR=<dir> TRACKER_DIFF_URL=<url> TRACKER_DIFF_TOKEN_FILE=<file> go test -tags integration ./internal/beads/trackerclient -count=1 -v` | none found |
+| wrapper runs gt in the daemon pod (`cmd/gt-wrap`) | `WRAP_TEST_CLUSTER=1 KUBECONFIG=<kubeconfig> go test -tags integration ./cmd/gt-wrap -count=1 -v` | none found |
+| kubernetes target reaches the daemon pod (`internal/gtwrap`) | `GT_TEST_K8S=1 KUBECONFIG=<kubeconfig> go test -tags integration ./internal/gtwrap -count=1 -v` | none found |
+| town metrics extract over a live town (`internal/metrics`) | `TOWN_METRICS_TOWN=<town root> go test -tags integration ./internal/metrics -count=1 -v` | none found |
+
+A person who runs one writes the date and result into its row.
