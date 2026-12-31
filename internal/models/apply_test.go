@@ -62,7 +62,7 @@ func TestApplyRolesWritesTheTablesRolesAndKeepsTheRest(t *testing.T) {
 }
 
 // A table-only role gets no role_agents key: deep review has none to write, and a
-// retired polecat key would refuse the settings file it landed in (gt-2ih67).
+// retired polecat key would refuse the settings file it landed in.
 func TestModelApplyRolesSkipsTableOnlyRoles(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -122,7 +122,7 @@ func TestWrittenFailNamesAFileItCannotPutBack(t *testing.T) {
 
 // A second write in the same switch really fails: its file sits in a read-only
 // directory, so config.ReplaceFile errors, and the rollback puts the first file
-// back as it was (gt-jaagc).
+// back as it was.
 func TestApplyRollsBackWhenASecondWriteReallyFails(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -165,7 +165,7 @@ func TestApplyRollsBackWhenASecondWriteReallyFails(t *testing.T) {
 }
 
 // A rollback that cannot put one file back still puts back the rest, and names
-// every file it could not restore (gt-mgixx).
+// every file it could not restore.
 func TestWrittenFailRestoresTheRestAndNamesEveryStuckFile(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -198,7 +198,7 @@ func TestWrittenFailRestoresTheRestAndNamesEveryStuckFile(t *testing.T) {
 
 // Two writes to one path are put back last written first, so the earliest
 // backup — the file as it was before the switch — is the one the path is left
-// holding after the rollback (gt-gep5e).
+// holding after the rollback.
 func TestWrittenFailPutsOnePathBackToItsEarliestBackup(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -228,7 +228,7 @@ func TestWrittenFailPutsOnePathBackToItsEarliestBackup(t *testing.T) {
 }
 
 // The stamp becomes part of the backup's name, so one that is not a file name
-// element is refused before anything is written (gt-mgixx).
+// element is refused before anything is written.
 func TestApplyRolesRefusesAStampThatIsNotOneFileNameElement(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

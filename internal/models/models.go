@@ -1,5 +1,5 @@
 // Package models is the town's model table, settings/models.json: the profile
-// each role runs and what a profile is. gt model reads and writes it (gt-jaagc).
+// each role runs and what a profile is. gt model reads and writes it.
 package models
 
 import (
@@ -25,11 +25,11 @@ func TablePath(townRoot string) string { return filepath.Join(townRoot, "setting
 const OMReview = "om-review"
 
 // DeepReview is the scheduled deep review's role. It runs on the pool seat its
-// scheduled sling draws, so no role_agents key carries it (gt-2ih67).
+// scheduled sling draws, so no role_agents key carries it.
 const DeepReview = "deep-review"
 
 // Polecat is the retired per-role polecat seat name; a polecat's agent is its
-// seat in polecat_pool.seats (gt-mukgk).
+// seat in polecat_pool.seats.
 const Polecat = "polecat"
 
 // Roles are the roles a table may name, in gt model show's order: the reviewer,
@@ -89,10 +89,10 @@ type Table struct {
 // Load reads the table at path, with builtin as the profiles that ship under the
 // file's own. A missing file is an empty table, not an error: a town that never
 // wrote one declares nothing. A file that does not parse is an error, because a
-// table nobody can read must not pass for an empty one (gt-jaagc).
+// table nobody can read must not pass for an empty one.
 //
 // builtin is the caller's: which profiles ship names the caller's agents, and
-// this package is only the table's format (gt-jaagc).
+// this package is only the table's format.
 func Load(path string, builtin map[string]Profile) (*Table, error) {
 	t := &Table{Profiles: make(map[string]Profile, len(builtin)), Roles: map[string]string{}}
 	for name, p := range builtin {
@@ -130,11 +130,11 @@ func Load(path string, builtin map[string]Profile) (*Table, error) {
 		}
 	}
 	// A "roles": null decodes to a nil map, and set-role assigns into it: the
-	// table always holds a map (gt-jaagc).
+	// table always holds a map.
 	if t.Roles == nil {
 		t.Roles = map[string]string{}
 	}
-	// A table-only role null or "" declares nothing: drop it (gt-m9akjl).
+	// A table-only role null or "" declares nothing: drop it.
 	for role, name := range t.Roles {
 		if _, only := TableOnlyOf(role); only && name == "" {
 			delete(t.Roles, role)
@@ -192,10 +192,10 @@ func (t *Table) ProfileNames() string {
 
 // Save writes the table to path. Every key and profile it did not change is
 // kept as it was read, so a field a newer gt writes is not dropped by this one;
-// a new file carries the version its reader expects (gt-jaagc).
+// a new file carries the version its reader expects.
 func (t *Table) Save(path string) error {
 	// A table no write may carry is not written, so the file never holds a table
-	// apply would refuse (gt-jaagc).
+	// apply would refuse.
 	if err := t.Validate(); err != nil {
 		return err
 	}
@@ -307,7 +307,7 @@ func RoleKnown(role string) bool {
 // names an om_backend, that backend is what runs, so its model is the answer. A
 // profile that names both a model and a backend that runs another is refused by
 // ValidateRole before anything is written, so the answer here is never a model
-// the reviewer does not run (gt-477ut).
+// the reviewer does not run.
 func (p Profile) ReviewerModel() string {
 	if len(p.OMBackend) > 0 {
 		return ModelName(p.OMBackend)
@@ -330,13 +330,13 @@ func reviewerDisagreement(role, name string, p Profile) error {
 
 // ReviewerBackend is the backend argv this profile gives the reviewer: its own
 // om_backend when it names one, else the live backend with the model swapped,
-// so a switch keeps the operator's command (gt-jaagc).
+// so a switch keeps the operator's command.
 func (p Profile) ReviewerBackend(live []string) ([]string, error) {
 	return p.ReviewerBackendIn(hostHome(), live)
 }
 
 // ReviewerBackendIn is ReviewerBackend with the home its "~/" paths expand
-// against, so a test passes its own home and never the host's (gt-jaagc).
+// against, so a test passes its own home and never the host's.
 func (p Profile) ReviewerBackendIn(home string, live []string) ([]string, error) {
 	if len(p.OMBackend) > 0 {
 		out := make([]string, len(p.OMBackend))

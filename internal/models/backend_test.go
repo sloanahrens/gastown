@@ -7,7 +7,7 @@ import (
 )
 
 // A backend is an argv, and the model is what its --model flag names, or the
-// wrapper's own name when it names none — never the raw command line (gt-bj47s).
+// wrapper's own name when it names none — never the raw command line.
 func TestModelNameReadsTheModelAnArgvRuns(t *testing.T) {
 	t.Parallel()
 
@@ -35,7 +35,7 @@ func TestModelNameReadsTheModelAnArgvRuns(t *testing.T) {
 
 // A name on its own reads to its family the same way an argv's model does, and
 // a name that carries none reads as no family rather than as itself: the caller
-// that asks this one is comparing families (gt-b9j3o.4).
+// that asks this one is comparing families.
 func TestModelFamilyReadsAName(t *testing.T) {
 	t.Parallel()
 
@@ -68,7 +68,7 @@ func TestModelNameMatchesWholeWords(t *testing.T) {
 }
 
 // The table spells its paths "~/", and the live config spells them out: the
-// same command either way (gt-lqa6p).
+// same command either way.
 func TestSameCommandExpandsHome(t *testing.T) {
 	t.Parallel()
 
@@ -89,7 +89,7 @@ func TestSameCommandExpandsHome(t *testing.T) {
 }
 
 // A switch keeps the operator's backend and changes only its model, so the path
-// and the flags om needs survive one command (gt-jaagc).
+// and the flags om needs survive one command.
 func TestReviewerBackendSwapsTheModelInTheLiveCommand(t *testing.T) {
 	t.Parallel()
 
@@ -166,7 +166,7 @@ func TestReviewerModelIsTheProfilesModelOrItsCommands(t *testing.T) {
 
 // A profile that names a model and an om_backend running a different one is
 // refused by validation, so the table never holds it and set-role and apply never
-// write it (gt-477ut).
+// write it.
 func TestValidateRefusesAProfileWhoseBackendRunsAnotherModel(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "models.json")

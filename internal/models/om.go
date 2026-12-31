@@ -27,7 +27,7 @@ type OMConfig struct {
 
 // LoadOMConfig reads the reviewer's config. A missing file is an empty config;
 // a file that does not parse is an error, because a backend nobody can read is
-// not the same thing as none (gt-jaagc).
+// not the same thing as none.
 func LoadOMConfig(path string) (OMConfig, error) {
 	var c OMConfig
 	if path == "" {
@@ -60,8 +60,8 @@ func (c OMConfig) WithBackend(argv []string) OMConfig {
 }
 
 // Save writes the config to path, keeping every key it did not own where it was
-// so a setting this command does not know is not lost to a model switch
-// (gt-jaagc). A new file is private to the user who runs the reviewer.
+// so a setting this command does not know is not lost to a model switch.
+// A new file is private to the user who runs the reviewer.
 func (c OMConfig) Save(path string) error {
 	doc := make(map[string]json.RawMessage, len(c.raw)+1)
 	for k, v := range c.raw {

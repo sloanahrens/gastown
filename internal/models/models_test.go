@@ -10,7 +10,7 @@ import (
 )
 
 // testBuiltins stands in for the profiles the gt command ships: the table's own
-// format owns none of them (gt-jaagc).
+// format owns none of them.
 var testBuiltins = map[string]Profile{
 	"haiku":  {Preset: "claude-haiku", Model: "haiku"},
 	"sonnet": {Preset: "claude-sonnet", Model: "sonnet"},
@@ -28,7 +28,7 @@ func writeModelFile(t *testing.T, path, body string) {
 }
 
 // A town that never wrote a table declares nothing, and still has the profiles
-// gt ships, so a switch needs no hand edit of the file (gt-jaagc).
+// gt ships, so a switch needs no hand edit of the file.
 func TestLoadMissingTableIsEmptyWithTheBuiltins(t *testing.T) {
 	t.Parallel()
 
@@ -51,7 +51,7 @@ func TestLoadMissingTableIsEmptyWithTheBuiltins(t *testing.T) {
 }
 
 // The table's format ships no profile of its own: which profiles exist is the
-// caller's, so this package names no agent (gt-jaagc).
+// caller's, so this package names no agent.
 func TestLoadWithNoBuiltinsHasNoProfiles(t *testing.T) {
 	t.Parallel()
 
@@ -105,7 +105,7 @@ func TestLoadRefusesAFileThatDoesNotParse(t *testing.T) {
 }
 
 // A write owns roles and default and nothing else: a key or a profile field
-// this gt does not know survives it (gt-jaagc).
+// this gt does not know survives it.
 func TestSaveKeepsKeysAndProfileFieldsItDidNotChange(t *testing.T) {
 	t.Parallel()
 
@@ -192,8 +192,7 @@ func quote(s string) string {
 }
 
 // Every refusal a write depends on: a default read as a role, an unknown role, a
-// profile that is not there, and a profile without what its role needs
-// (gt-jaagc, gt-mukgk).
+// profile that is not there, and a profile without what its role needs.
 func TestValidateRefusesRolesAWriteMayNotCarry(t *testing.T) {
 	t.Parallel()
 
@@ -240,7 +239,7 @@ func TestValidateAcceptsEveryRoleItMayCarry(t *testing.T) {
 
 // A table may name the roles role_agents carries no key for — deep review and
 // the retired polecat — so a switch for another role is not blocked by a row it
-// never touches (gt-2ih67).
+// never touches.
 func TestModelTableAcceptsTableOnlyRoles(t *testing.T) {
 	t.Parallel()
 
@@ -251,7 +250,7 @@ func TestModelTableAcceptsTableOnlyRoles(t *testing.T) {
 }
 
 // A table-only role's profile still names a preset, as every other role's does,
-// so a row nothing can run is refused before a write (gt-2ih67).
+// so a row nothing can run is refused before a write.
 func TestModelTableRefusesATableOnlyRoleWithoutAPreset(t *testing.T) {
 	t.Parallel()
 
@@ -262,7 +261,7 @@ func TestModelTableRefusesATableOnlyRoleWithoutAPreset(t *testing.T) {
 }
 
 // An unknown role is refused with every role a table may carry, so the operator
-// reads the list from the refusal rather than from the source (gt-2ih67).
+// reads the list from the refusal rather than from the source.
 func TestModelTableRefusesAnUnknownRoleWithTheFullList(t *testing.T) {
 	t.Parallel()
 
@@ -300,7 +299,7 @@ func TestRoleProfileAndPresetFollowTheTablesNames(t *testing.T) {
 }
 
 // A "roles": null table loads with an empty roles map, so set-role can assign
-// into it instead of panicking on a nil map (gt-jaagc).
+// into it instead of panicking on a nil map.
 func TestLoadNullRolesIsAnEmptyTable(t *testing.T) {
 	t.Parallel()
 
@@ -322,7 +321,7 @@ func TestLoadNullRolesIsAnEmptyTable(t *testing.T) {
 }
 
 // Save then Load gives back the table it saved: the roles and the default survive
-// the round trip, so what the file says is what the table held (gt-jaagc).
+// the round trip, so what the file says is what the table held.
 func TestSaveThenLoadRoundTripsTheTable(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -345,7 +344,7 @@ func TestSaveThenLoadRoundTripsTheTable(t *testing.T) {
 	}
 }
 
-// A null or "" table-only role is dropped by Load; any other null or "" is refused (gt-m9akjl).
+// A null or "" table-only role is dropped by Load; any other null or "" is refused.
 func TestLoadDropsEmptyTableOnlyRoles(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
