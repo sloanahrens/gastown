@@ -12,7 +12,7 @@ import (
 	"github.com/steveyegge/gastown/internal/landworker"
 )
 
-// main-unknown (gt-8ceklp): a rig whose red-main check could not judge main
+// main-unknown: a rig whose red-main check could not judge main
 // for three runs in a row raises one attention item naming the count, the last
 // cause and the commit. The state is the file the landing worker writes, read
 // through the same path.

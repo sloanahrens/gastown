@@ -17,8 +17,7 @@ import (
 // profile sets cache_libraries and the patrol is off, reports at most once per
 // cache trim interval (its default when the setting is unreadable), says
 // nothing for a town with no cache_libraries, clears an item whose block is
-// gone, and logs a profile read that fails, an invalid mode and a failed send
-// (gt-xgqbe4).
+// gone, and logs a profile read that fails, an invalid mode and a failed send.
 func TestLibrarySeedBlockedWiring(t *testing.T) {
 	t.Parallel()
 	seeded := map[string]agentconfig.SandboxProfile{"polecat-default": {Driver: agentconfig.SandboxDriverKubernetes,

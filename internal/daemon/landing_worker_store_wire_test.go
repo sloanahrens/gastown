@@ -41,7 +41,7 @@ func wantLandingStoreEscalation(t *testing.T, d *Daemon, rigName string, cause e
 
 // TestLandingWorkerStoreWire_TrackerRigOpensTrackerStore: a rig routed to the
 // tracker gets a worker whose beads are the store the opener built, opened once
-// at the rig's beads dir (gt-oraj3).
+// at the rig's beads dir.
 func TestLandingWorkerStoreWire_TrackerRigOpensTrackerStore(t *testing.T) {
 	t.Parallel()
 	town := landingStoreTown(t, landingStoreTrackerRoute)

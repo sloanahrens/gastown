@@ -71,7 +71,7 @@ func TestRigDefaultBranch_ValidConfigUnchanged(t *testing.T) {
 
 // TestRigDefaultBranch_AbsentConfigFallsBackToMain pins the case that keeps
 // today's behavior through the new error return: a rig with no config.json at
-// all has no branch to be wrong about, so main stands (gt-v4r0x).
+// all has no branch to be wrong about, so main stands.
 func TestRigDefaultBranch_AbsentConfigFallsBackToMain(t *testing.T) {
 	t.Parallel()
 	rigPath := filepath.Join(t.TempDir(), "testrig")
@@ -105,7 +105,7 @@ func TestRigDefaultBranch_UnparseableConfigFailsClosed(t *testing.T) {
 	}
 
 	// The same seam on the next pass after the operator fixes the file: the
-	// rig is readable again and names its branch (gt-v4r0x).
+	// rig is readable again and names its branch.
 	writeDaemonRigConfigFile(t, rigPath, `{"type":"rig","version":1,"name":"testrig","default_branch":"develop"}`)
 	got, err = rigDefaultBranch(rigPath)
 	if err != nil || got != "develop" {
@@ -135,7 +135,7 @@ func TestNewRigLandingWorker_RefusesARigWhoseConfigDoesNotDecode(t *testing.T) {
 	// starting git.
 	f := useGitfake(t, d)
 	// The rig repo has to answer for the rig to reach the config this test is
-	// about: one that does not fails closed earlier, on the repo (gt-yj6g1).
+	// about: one that does not fails closed earlier, on the repo.
 	f.InitBare(t, filepath.Join(rigPath, ".repo.git"))
 
 	if _, err := d.newRigLandingWorker(rigName); err == nil {
@@ -176,7 +176,7 @@ func TestNewRigLandingWorker_RefusesAnEmptyGateLogDir(t *testing.T) {
 // The Lander a rig's worker is built with carries that rig's resolved beads
 // store: a landing's push runs the repository's tracked pre-push, and the beads
 // rig's chains `bd hooks run pre-push`, which refuses a call that sets no
-// BEADS_DIR (gt-s6gney). The redirect makes the resolved store differ from
+// BEADS_DIR. The redirect makes the resolved store differ from
 // <rig>/.beads, so a plain join fails the test as an unset field does.
 func TestLandingWorkerBeadsDirIsTheRigs(t *testing.T) {
 	t.Parallel()
@@ -199,7 +199,7 @@ func TestLandingWorkerBeadsDirIsTheRigs(t *testing.T) {
 
 // The worker builds the lander's beads dir from the rig's own path rather than
 // the town root: BEADS_DIR names the store a landing's pre-push runs against,
-// and the town's store is not the rig's (gt-s6gney).
+// and the town's store is not the rig's.
 func TestLandingWorkerBeadsDirReachesTheRig(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -229,7 +229,7 @@ func TestLandingWorkerBeadsDirReachesTheRig(t *testing.T) {
 }
 
 // The daemon's workers publish into the one view the burst sampler reads, so a
-// sample reports the count the rig's last pass listed (gt-hw6ih).
+// sample reports the count the rig's last pass listed.
 func TestNewRigLandingWorker_PublishesIntoTheDaemonsQueueView(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -250,7 +250,7 @@ func TestNewRigLandingWorker_PublishesIntoTheDaemonsQueueView(t *testing.T) {
 	}
 }
 
-// The landing worker's OnPanic records a panic as patrol:landing_worker (gt-qi528g).
+// The landing worker's OnPanic records a panic as patrol:landing_worker.
 func TestLandingWorkerOnPanic(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -296,7 +296,7 @@ func (nilBeadReader) Show(string) (*beads.Issue, error) { return nil, nil }
 
 // The worker's one first-sight hook carries both records a submission is owed:
 // the submission's first-sight record and the done event a sandbox seat could
-// not write into this town's log (gt-1m9gr). The done recorder is built with
+// not write into this town's log. The done recorder is built with
 // the daemon's town root and an assignee reader, so the seat's own word for who
 // it is never reaches the actor unbound.
 func TestNewRigLandingWorker_WiresTheDoneEventRecorder(t *testing.T) {
@@ -384,7 +384,7 @@ func TestNewRigLandingWorker_WiresTheTrimWarnToTheDaemonLog(t *testing.T) {
 // worker skips its ready list only while no stamp is newer than its last list.
 // Construction must therefore hand both the worker and the red-main owner the
 // daemon's town root: wired to any other root, the idle skip reads no stamp and
-// every submission waits out the three-minute ceiling (gt-ortgn).
+// every submission waits out the three-minute ceiling.
 func TestNewRigLandingWorker_WiresTheWritersTownRoot(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -440,7 +440,7 @@ func TestLandingWorkerConfigDefaults(t *testing.T) {
 	}
 }
 
-// TestCandidateWait: the default for an unset wait, the set value otherwise (gt-ob6nbx).
+// TestCandidateWait: the default for an unset wait, the set value otherwise.
 func TestCandidateWait(t *testing.T) {
 	t.Parallel()
 	unset := candidateWait(&land.CandidateGate{})
@@ -452,7 +452,7 @@ func TestCandidateWait(t *testing.T) {
 
 // TestLandingRigLandTimeout: every rig lands through Forgejo CI, so its
 // deadline is the whole pipeline — the CI wait, the om review and the merge —
-// and follows the rig's om_timeout (gt-fn9e6.26, gt-fn9e6.32).
+// and follows the rig's om_timeout.
 func TestLandingRigLandTimeout(t *testing.T) {
 	t.Parallel()
 	cfg := &DaemonPatrolConfig{Patrols: &PatrolsConfig{
@@ -539,7 +539,7 @@ func TestRigPostLandCommandReadsRigSettingsOnly(t *testing.T) {
 
 // TestRigPostLandStatusContextReadsRigSettingsOnly: the setting decides what
 // counts as red main, so it comes from the rig's own settings/config.json and
-// never from repo-committed content (gt-gg9hv.7.1).
+// never from repo-committed content.
 func TestRigPostLandStatusContextReadsRigSettingsOnly(t *testing.T) {
 	t.Parallel()
 	rigPath := t.TempDir()
@@ -603,7 +603,7 @@ func TestRigUpstreamInvalidSettingsFileIsLoggedOnce(t *testing.T) {
 }
 
 // TestRigFollowupsEnabledReadsRigSettingsOnly: the follow-up feed files beads,
-// so it is off unless the rig's own settings/config.json turns it on (gt-s01pn).
+// so it is off unless the rig's own settings/config.json turns it on.
 func TestRigFollowupsEnabledReadsRigSettingsOnly(t *testing.T) {
 	t.Parallel()
 	write := func(t *testing.T, rigPath, body string) {
@@ -651,7 +651,7 @@ func TestRigFollowupsEnabledReadsRigSettingsOnly(t *testing.T) {
 // TestRigFollowupBackpressureReadsRigSettingsOnly: the bound decides when the
 // feed stops filing beads, so it comes from the rig's own settings/config.json
 // and an unset one is the feed's default rather than a value from merged repo
-// content (gt-4ty22).
+// content.
 func TestRigFollowupBackpressureReadsRigSettingsOnly(t *testing.T) {
 	t.Parallel()
 	write := func(t *testing.T, rigPath, body string) {
@@ -694,7 +694,7 @@ func TestRigFollowupBackpressureReadsRigSettingsOnly(t *testing.T) {
 // TestRigFollowupBudgetPercentReadsRigSettingsOnly: the weekly budget decides
 // how many beads the feed files, so it comes from the rig's own
 // settings/config.json and an unset one is the feed's default rather than a
-// value from merged repo content (gt-wwpfo7).
+// value from merged repo content.
 func TestRigFollowupBudgetPercentReadsRigSettingsOnly(t *testing.T) {
 	t.Parallel()
 	write := func(t *testing.T, rigPath, body string) {
@@ -735,7 +735,7 @@ func TestRigFollowupBudgetPercentReadsRigSettingsOnly(t *testing.T) {
 
 // TestNewRigLandingWorker_WiresTheFollowupBudget drives the budget through
 // worker construction; a share the loader refuses leaves the feed off with one
-// escalation naming the settings file (gt-sgy4a9).
+// escalation naming the settings file.
 func TestNewRigLandingWorker_WiresTheFollowupBudget(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -803,7 +803,7 @@ func followupSwitchWorker(t *testing.T, settings string) (string, *land.Lander) 
 
 // TestNewRigLandingWorker_WiresTheFollowupSwitch: a worker started with
 // landing.followups off is still wired, and its switch rereads the settings,
-// so a change takes effect at the next landing with no restart (gt-s01pn).
+// so a change takes effect at the next landing with no restart.
 func TestNewRigLandingWorker_WiresTheFollowupSwitch(t *testing.T) {
 	t.Parallel()
 	const off = `{"type":"rig-settings","version":1,"landing":{"followups":false}}`
@@ -825,7 +825,7 @@ func TestNewRigLandingWorker_WiresTheFollowupSwitch(t *testing.T) {
 
 // TestNewRigLandingWorker_WiresSourceSections: the wired worker's
 // SourceSections returns a fake bead's Constraints and Gate, "" for a section
-// the bead lacks, and the error of a failed Show (gt-tmdnp9).
+// the bead lacks, and the error of a failed Show.
 func TestNewRigLandingWorker_WiresSourceSections(t *testing.T) {
 	t.Parallel()
 	const constraints = "Keep the nil check in place."
@@ -876,7 +876,7 @@ func TestNewRigLandingWorker_WiresSourceSections(t *testing.T) {
 
 // TestRigFollowupSwitchFailedReadKeepsLastValue: a failed read returns the last
 // value read with its error, so an off feed never turns on because a settings
-// file did not load (gt-s01pn).
+// file did not load.
 func TestRigFollowupSwitchFailedReadKeepsLastValue(t *testing.T) {
 	t.Parallel()
 	const off = `{"type":"rig-settings","version":1,"landing":{"followups":false}}`
@@ -900,8 +900,7 @@ func TestRigFollowupSwitchFailedReadKeepsLastValue(t *testing.T) {
 
 // TestFollowupBackpressureAlertOnceADay: the feed's backpressure item reaches
 // the operator once a day per rig — the bound holds findings back on every
-// landing until the open count falls, and a landing rate is not a news rate
-// (gt-4ty22).
+// landing until the open count falls, and a landing rate is not a news rate.
 func TestFollowupBackpressureAlertOnceADay(t *testing.T) {
 	t.Parallel()
 	d, rec := daemonWithRecorder(t)
@@ -934,7 +933,7 @@ func TestFollowupBackpressureAlertOnceADay(t *testing.T) {
 
 // TestFollowupBackpressureAlertLogsADeliveryThatFailed: the item is the only
 // place the findings the bound held back are visible, so an escalation that
-// never arrived is logged rather than dropped (gt-4ty22).
+// never arrived is logged rather than dropped.
 func TestFollowupBackpressureAlertLogsADeliveryThatFailed(t *testing.T) {
 	t.Parallel()
 	d, rec := daemonWithRecorder(t)
@@ -956,7 +955,7 @@ func TestFollowupBackpressureAlertLogsADeliveryThatFailed(t *testing.T) {
 
 // TestAcceptedRiskAlertRaisesAKeyedMediumItem: the overseer sees an accepted
 // risk as a MEDIUM escalation keyed by the bead and head the review judged, so
-// a repeat of that review keeps one item (gt-tvhg8).
+// a repeat of that review keeps one item.
 func TestAcceptedRiskAlertRaisesAKeyedMediumItem(t *testing.T) {
 	t.Parallel()
 	d, rec := daemonWithRecorder(t)
@@ -975,7 +974,7 @@ func TestAcceptedRiskAlertRaisesAKeyedMediumItem(t *testing.T) {
 
 // TestAcceptedRiskAlertReturnsADeliveryThatFailed: the lander logs a failed
 // attention item, so the adapter hands the delivery error back instead of
-// swallowing it (gt-tvhg8).
+// swallowing it.
 func TestAcceptedRiskAlertReturnsADeliveryThatFailed(t *testing.T) {
 	t.Parallel()
 	d, rec := daemonWithRecorder(t)
@@ -992,7 +991,7 @@ func TestAcceptedRiskAlertReturnsADeliveryThatFailed(t *testing.T) {
 }
 
 // TestLandingWorkerRaisesAcceptedRiskToTheSink: a landing that used an accepted
-// risk raises the MEDIUM attention item the overseer sees (gt-gskrk).
+// risk raises the MEDIUM attention item the overseer sees.
 func TestLandingWorkerRaisesAcceptedRiskToTheSink(t *testing.T) {
 	t.Parallel()
 	const rigName = "testrig"
@@ -1022,7 +1021,7 @@ func TestLandingWorkerRaisesAcceptedRiskToTheSink(t *testing.T) {
 // TestFollowupBeadsFilesAndListsOverTheClient: the adapter is the whole bridge
 // between the feed's own types and bd's — a spec becomes one create, and the
 // list returns the labeled beads of every status, which is the set the next
-// landing de-duplicates against (gt-s01pn).
+// landing de-duplicates against.
 func TestFollowupBeadsFilesAndListsOverTheClient(t *testing.T) {
 	t.Parallel()
 	bd := beadsfake.New(beadsfake.WithPrefix("gt"))
@@ -1105,7 +1104,7 @@ func TestFollowupBeadsListsCreatedAt(t *testing.T) {
 	}
 }
 
-// TestFollowupBeadsAssigneeAndClose: ListFollowups carries Assignee and CloseFollowup records the reason through the store's close (gt-3wjmmr).
+// TestFollowupBeadsAssigneeAndClose: ListFollowups carries Assignee and CloseFollowup records the reason through the store's close.
 func TestFollowupBeadsAssigneeAndClose(t *testing.T) {
 	t.Parallel()
 	bd := beadsfake.New(beadsfake.WithPrefix("gt"))
@@ -1133,7 +1132,7 @@ func TestFollowupBeadsAssigneeAndClose(t *testing.T) {
 
 // TestFollowupBeadsFilesTheAcceptanceField: the filed bead's acceptance field is
 // the spec's Acceptance, the box lines gt done reads, so a follow-up filed
-// without it leaves the worker nothing to tick (gt-ejsl5v).
+// without it leaves the worker nothing to tick.
 func TestFollowupBeadsFilesTheAcceptanceField(t *testing.T) {
 	t.Parallel()
 	bd := beadsfake.New(beadsfake.WithPrefix("gt"))
@@ -1160,8 +1159,8 @@ func TestFollowupBeadsFilesTheAcceptanceField(t *testing.T) {
 // go through the feed's own spec path and the daemon's bead client, and the bead
 // the store holds carries the acceptance field its body's Acceptance section
 // lists. The two halves of gt-ejsl5v each have a test; this is the join between
-// them (gt-4unmqk). It checks FollowupPlans' Spec, which is the bundleSpec the
-// feed files (gt-4x669z).
+// them. It checks FollowupPlans' Spec, which is the bundleSpec the
+// feed files.
 func TestFollowupFindingsReachTheStoredAcceptanceField(t *testing.T) {
 	t.Parallel()
 	bd := beadsfake.New(beadsfake.WithPrefix("gt"))
@@ -1273,8 +1272,8 @@ func TestGitRemoteReadsTheTargetOnOrigin(t *testing.T) {
 // polecat branch into the rig repo and reads its work as landed when the
 // patch is on the target even though the commit id is not (a queue that
 // rebases rewrites it), and as unproven when the repository lacks the
-// commit (gt-xz4ir). The target is fetched once by the sweep, before its
-// first merge test, so this test fetches it as the sweep would (gt-mcs1uj).
+// commit. The target is fetched once by the sweep, before its
+// first merge test, so this test fetches it as the sweep would.
 func TestGitRemoteBranchLandedOn(t *testing.T) {
 	t.Parallel()
 	f := gitfake.New()
@@ -1347,7 +1346,7 @@ func (p *sweepRemote) CommitLandedOnTarget(string, string, string) bool { return
 
 // BranchLandedOn fetches the branch for a commit the rig repository lacks,
 // and nothing for one it holds: the sweep fetches the target itself, once per
-// slice, so the merge test never does (gt-k3s82p, gt-mcs1uj). Each branch
+// slice, so the merge test never does. Each branch
 // fetch runs under the git lock.
 func TestGitRemoteBranchLandedOnFetchesOnlyAMissingBranch(t *testing.T) {
 	t.Parallel()
@@ -1379,7 +1378,7 @@ func TestGitRemoteBranchLandedOnFetchesOnlyAMissingBranch(t *testing.T) {
 
 // BranchLandedOn returns a failing existence read as an error and fetches
 // nothing before the first one; a commit the branch fetch still does not
-// bring is not landed, and no error (gt-k3s82p).
+// bring is not landed, and no error.
 func TestGitRemoteBranchLandedOnMissingCommit(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
@@ -1406,8 +1405,7 @@ func TestGitRemoteBranchLandedOnMissingCommit(t *testing.T) {
 }
 
 // BranchLandedOn returns a failed branch fetch as an error naming the branch,
-// never a silent "not landed" answer the sweep would remember and keep
-// (gt-k3s82p, gt-mcs1uj).
+// never a silent "not landed" answer the sweep would remember and keep.
 func TestGitRemoteBranchLandedOnFetchFailure(t *testing.T) {
 	t.Parallel()
 	fetchErr := errors.New("could not read from remote")
@@ -1419,7 +1417,7 @@ func TestGitRemoteBranchLandedOnFetchFailure(t *testing.T) {
 
 // FetchTarget brings the target into the rig repository for a sweep of many
 // branches: exactly one fetch of the target's refspec, under the git lock, and
-// the fetch's error returned (gt-18ivaz).
+// the fetch's error returned.
 func TestGitRemoteFetchTarget(t *testing.T) {
 	t.Parallel()
 	probe := &sweepRemote{}
@@ -1443,8 +1441,7 @@ func TestGitRemoteFetchTarget(t *testing.T) {
 
 // gitRemote reaps a landed branch from the rig repository itself, and refuses
 // the three it must: a branch that is not at the commit the reap proved, and
-// the branches a worktree — or the repository's own HEAD — has checked out
-// (gt-kne58, gt-xpmr7).
+// the branches a worktree — or the repository's own HEAD — has checked out.
 func TestGitRemoteDeleteLocalBranch(t *testing.T) {
 	t.Parallel()
 	f := gitfake.New()
@@ -1540,7 +1537,7 @@ func TestGitRemoteMergedPolecatBranches(t *testing.T) {
 // handle the test builds itself. A branch delete it sends is a push: the
 // delete's argv carries `-c core.hooksPath=/dev/null` ahead of push, so a rig's
 // tracked pre-push that chains `bd hooks run` cannot fail every delete in a pod
-// whose bd gateway refuses that verb (gt-kq221z).
+// whose bd gateway refuses that verb.
 func TestLandingWorkerRemoteBranchDeleteRunsWithHooksOff(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -1604,7 +1601,7 @@ func TestNewRigLandingWorkerRefusesARunnerBesideTheHandleSeam(t *testing.T) {
 }
 
 // A direct push is seen on origin only: the post-land run fetches the target
-// so the worktree can be added at the pushed commit (gt-p2rs0).
+// so the worktree can be added at the pushed commit.
 func TestPostLandFetchBringsADirectPushIntoTheRigRepo(t *testing.T) {
 	t.Parallel()
 	f := gitfake.New()
@@ -1706,7 +1703,7 @@ func TestFileMainStateRoundTrips(t *testing.T) {
 
 // The state file is an interface between the landing worker that writes the
 // revert in flight and the spec dispatcher that reads it to hold a rig's
-// red-main beads (gt-zkdwt). This pins the two halves together, so a rename
+// red-main beads. This pins the two halves together, so a rename
 // on either side breaks here rather than silently dispatching the fix
 // forward a revert supersedes.
 func TestFileMainStateCarriesTheRevertTheDispatcherReads(t *testing.T) {
@@ -1729,7 +1726,7 @@ func TestFileMainStateCarriesTheRevertTheDispatcherReads(t *testing.T) {
 		t.Fatalf("dispatcher read %+v from %s; want the revert of gt-cul as gt-rv", rv, raw)
 	}
 	// The build's start time crosses the wire too: it is what lets the
-	// dispatcher expire a record a crash left with no bead (gt-wgyca).
+	// dispatcher expire a record a crash left with no bead.
 	if !rv.StartedAt.Equal(started) {
 		t.Fatalf("dispatcher read started_at %v, want %v", rv.StartedAt, started)
 	}
@@ -1768,7 +1765,7 @@ func landingWorkerDaemon(t *testing.T) (*Daemon, *landingLoopSet) {
 	// Registered before the fixture check below, so a Fatal there still stops
 	// the context. It also runs last: the tests' own cleanups release the
 	// channel a pass may be blocked on before the loops are joined, and the
-	// join finishes before t.TempDir deletes the tree (gt-zv3ndb).
+	// join finishes before t.TempDir deletes the tree.
 	t.Cleanup(func() {
 		cancel()
 		loops.wait(t)
@@ -1894,7 +1891,7 @@ func TestLandingWorkerWaitsAfterAFailedOnlyPass(t *testing.T) {
 
 // TestLandingSlowAlarmWiring: alarm_after sets the threshold (8m when unset or
 // invalid), a slow stage files a low-severity escalation keyed by bead and
-// stage, and the evidence goes in the landing's own log directory (gt-lcu5p).
+// stage, and the evidence goes in the landing's own log directory.
 func TestLandingSlowAlarmWiring(t *testing.T) {
 	t.Parallel()
 	d, rec := daemonWithRecorder(t)
@@ -1984,12 +1981,12 @@ func TestNewRigLandingWorker_WiresTheForgejoLanding(t *testing.T) {
 	}
 	// The candidate has to reach the Forgejo instance whose CI gates it, so
 	// both the gate and the worker push to the remote carrying the configured
-	// URL, not an assumed origin (gt-fn9e6.9).
+	// URL, not an assumed origin.
 	if gate.Remote != "forgejo" {
 		t.Fatalf("gate.Remote = %q; want forgejo, the remote carrying the configured URL", gate.Remote)
 	}
 	// A rejected gate keeps its whole job log under the town's runtime, so the
-	// worker resolves the directory from the town root it holds (gt-wwqx8).
+	// worker resolves the directory from the town root it holds.
 	if want := land.GateLogDir(townRoot, rigName); gate.GateLogDir != want {
 		t.Fatalf("gate.GateLogDir = %q; want %q", gate.GateLogDir, want)
 	}
@@ -2006,8 +2003,7 @@ func TestNewRigLandingWorker_WiresTheForgejoLanding(t *testing.T) {
 		t.Fatalf("merger BotLogin = %q, want the landing bot from merge_queue.forgejo.bots", merger.BotLogin)
 	}
 	// Every red gate the worker sees goes to the CI-failure watch, which is how
-	// a test failing on a second bead raises an escalation and a repair bead
-	// (gt-xvw20).
+	// a test failing on a second bead raises an escalation and a repair bead.
 	if lander.CIFailure == nil {
 		t.Fatal("lander.CIFailure is nil; the rig's worker must report its red gates to the CI-failure watch")
 	}
@@ -2016,7 +2012,7 @@ func TestNewRigLandingWorker_WiresTheForgejoLanding(t *testing.T) {
 // TestNewRigLandingWorker_UsesTheConfiguredLandingRemote: every remote the
 // landing path names is the rig's configured remote, not an assumed origin:
 // the lander, the branch-tip reads through gitRemote, and the candidate gate
-// that pushes land/<bead> (gt-fn9e6.9). This is the unit-tier twin of
+// that pushes land/<bead>. This is the unit-tier twin of
 // TestIntegrationNewRigLandingWorkerUsesTheConfiguredLandingRemote, which runs
 // real git and only under make test-integration, so the gate checks it here.
 func TestNewRigLandingWorker_UsesTheConfiguredLandingRemote(t *testing.T) {
@@ -2115,7 +2111,7 @@ const seatRetireHead = "2222222222222222222222222222222222222222"
 // TestAgentBeadRetireSeatAgentWiredBlankRecord: the rig's own landing worker,
 // built by the daemon's constructor, records no agent for a seat whose record
 // names none, even though an agent bead under the id the retired fallback read
-// names one, and it never reads that bead (gt-7ksq7i). On the code before the
+// names one, and it never reads that bead. On the code before the
 // change the constructor sets AgentBeadID, so seatAgent records the bead's
 // agent and reads the bead: both assertions fail.
 func TestAgentBeadRetireSeatAgentWiredBlankRecord(t *testing.T) {
@@ -2192,7 +2188,7 @@ func TestAgentBeadRetireSeatAgentWiredBlankRecord(t *testing.T) {
 // TestNewRigLandingWorker_ForgejoRemoteUnmatchedFailsClosed: a rig whose
 // Forgejo block names a URL no remote carries must not build a worker at all.
 // Building one against origin would push candidates to GitHub, and every
-// landing would wait on a Forgejo verdict that never comes (gt-fn9e6.18).
+// landing would wait on a Forgejo verdict that never comes.
 func TestNewRigLandingWorker_ForgejoRemoteUnmatchedFailsClosed(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -2217,8 +2213,8 @@ func TestNewRigLandingWorker_ForgejoRemoteUnmatchedFailsClosed(t *testing.T) {
 }
 
 // TestNewRigLandingWorker_NoForgejoConfigFailsClosed: merge_queue.forgejo is
-// mandatory for any rig that lands. The local gate and the force-push are gone
-// (gt-fn9e6.32), so a rig without the block has no landing path at all: it
+// mandatory for any rig that lands. The local gate and the force-push are gone,
+// so a rig without the block has no landing path at all: it
 // gets no worker and one escalation naming the rig and the file to fix, rather
 // than silently falling back to a path that no longer exists.
 func TestNewRigLandingWorker_NoForgejoConfigFailsClosed(t *testing.T) {
@@ -2238,8 +2234,7 @@ func TestNewRigLandingWorker_NoForgejoConfigFailsClosed(t *testing.T) {
 	// starting git.
 	f := useGitfake(t, d)
 	// The rig repo has to answer for the rig to reach the missing block this
-	// test is about: one that does not fails closed earlier, on the repo
-	// (gt-yj6g1).
+	// test is about: one that does not fails closed earlier, on the repo.
 	f.InitBare(t, filepath.Join(rigPath, ".repo.git"))
 
 	_, err := d.newRigLandingWorker(rigName)
@@ -2265,7 +2260,7 @@ func TestNewRigLandingWorker_NoForgejoConfigFailsClosed(t *testing.T) {
 // TestNewRigLandingWorker_UnreadableRigRepoFailsClosed: a rig repository this
 // run cannot read is a landing remote that cannot be resolved — the block it
 // could not read may name another host, so neither that block's remote nor
-// origin is an answer (gt-fn9e6.18, gt-yj6g1).
+// origin is an answer.
 func TestNewRigLandingWorker_UnreadableRigRepoFailsClosed(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -2314,7 +2309,7 @@ func TestNewRigLandingWorker_ForgejoWithoutATokenFailsClosed(t *testing.T) {
 
 // candidateGateResult and localGateResult are the two shapes a landing
 // record's gate_result takes: the Forgejo path records one step named ci, the
-// local gate names lint and gate (gt-fn9e6.24).
+// local gate names lint and gate.
 const (
 	candidateGateResult = "pass (ci exit 0 1m30s)"
 	localGateResult     = "pass (lint exit 0 16s, gate exit 0 1m44s)"
@@ -2468,7 +2463,7 @@ func forgejoLandingWorker(t *testing.T, rigName string, clk clockwork.Clock, rec
 // TestLandingStuckAlertRaisesAndClears: a landing on a Forgejo rig that is
 // still in flight past the CI wait raises one landing-stuck:<rig> alert
 // naming the bead, the rig and the candidate branch the gate pushed, and the
-// alert clears when the landing leaves flight (gt-fn9e6.27).
+// alert clears when the landing leaves flight.
 func TestLandingStuckAlertRaisesAndClears(t *testing.T) {
 	t.Parallel()
 	const rigName = "testrig"
@@ -2503,7 +2498,7 @@ func TestLandingStuckAlertRaisesAndClears(t *testing.T) {
 
 // TestLandingStuckAlertStaysQuietUnderTheCIWait: a landing still inside the
 // wait is healthy work, not an alert, and leaving flight clears nothing
-// because nothing was raised (gt-fn9e6.27).
+// because nothing was raised.
 func TestLandingStuckAlertStaysQuietUnderTheCIWait(t *testing.T) {
 	t.Parallel()
 	const rigName = "testrig"
@@ -2526,7 +2521,7 @@ func TestLandingStuckAlertStaysQuietUnderTheCIWait(t *testing.T) {
 
 // TestLandingStuckWatchSurvivesAPanickingAlert: the alert path runs on the
 // watch's own goroutine, so a panic there must neither take the daemon down
-// nor wedge the end that follows it (gt-fn9e6.27). end() blocking forever is
+// nor wedge the end that follows it. end() blocking forever is
 // the failure this guards, so a hang here is the test failing.
 func TestLandingStuckWatchSurvivesAPanickingAlert(t *testing.T) {
 	t.Parallel()
@@ -2549,7 +2544,7 @@ func TestLandingStuckWatchSurvivesAPanickingAlert(t *testing.T) {
 // seat whose rejected bead goes back to dispatch; a crew, a town crew, and a
 // bare town handle are birds that keep their claim. A shape this function does
 // not expect still reads as a seat, so an odd assignee releases the bead to
-// dispatch rather than stalling it with an owner who is not there (gt-h4cvi).
+// dispatch rather than stalling it with an owner who is not there.
 func TestBirdOwnedAssignee(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -2575,7 +2570,7 @@ func TestBirdOwnedAssignee(t *testing.T) {
 
 // TestRejectionAlertReturnsADeliveryThatFailed: the lander retries a refused
 // attention item on its next pass and reports it, so the daemon's adapter
-// hands the delivery error back instead of swallowing it (gt-h4cvi).
+// hands the delivery error back instead of swallowing it.
 func TestRejectionAlertReturnsADeliveryThatFailed(t *testing.T) {
 	t.Parallel()
 	d, rec := daemonWithRecorder(t)
@@ -2594,7 +2589,7 @@ func TestRejectionAlertReturnsADeliveryThatFailed(t *testing.T) {
 // TestNewRigLandingWorker_WiresTheBirdRejectionPath: a rejected bird landing
 // keeps its bead and reaches its owner through the attention queue, so the
 // rig's lander carries the assignee classifier and a sink that raises the item
-// as a keyed MEDIUM escalation (gt-h4cvi).
+// as a keyed MEDIUM escalation.
 func TestNewRigLandingWorker_WiresTheBirdRejectionPath(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -2663,7 +2658,7 @@ func (f fakeBeadReader) Show(id string) (*beads.Issue, error) {
 // so the overseer's hold is its own escalation rather than reusing the old
 // label's key. The old key stays for a bead carrying the old label or no person
 // label; a bead nobody can read gets a key that names no label, so it cannot
-// land on another label's escalation (gt-slmaz).
+// land on another label's escalation.
 func TestNeedsOverseerLandingPersonKeyNamesThePersonLabel(t *testing.T) {
 	t.Parallel()
 	bead := func(labels ...string) *beads.Issue {
@@ -2708,7 +2703,7 @@ func startRefusedLoop(t *testing.T) (*Daemon, *atomic.Int32, <-chan struct{}, *p
 	t.Helper()
 	// The loop leaves through its select on d.ctx.Done(); the fixture cancels
 	// that context and joins the loop in its own cleanup, which runs after the
-	// test's (gt-zv3ndb).
+	// test's.
 	d, _, loops := landingDrainDaemon(t)
 	var passes atomic.Int32
 	pass := func(context.Context) landworker.Report {
@@ -2732,7 +2727,7 @@ func startRefusedLoop(t *testing.T) (*Daemon, *atomic.Int32, <-chan struct{}, *p
 // TestLandingWorkerLoopRefusedPassDoesNotRunTheBody pins the refused branch: a
 // pass whose recheck finds a hold does not run the landing pass body, so
 // nothing claims beads while the rebuild_om hold waits for the town to go
-// quiet (gt-0hsf6).
+// quiet.
 func TestLandingWorkerLoopRefusedPassDoesNotRunTheBody(t *testing.T) {
 	t.Parallel()
 	d, passes, refused, _ := startRefusedLoop(t)
@@ -2746,8 +2741,7 @@ func TestLandingWorkerLoopRefusedPassDoesNotRunTheBody(t *testing.T) {
 
 // TestLandingWorkerLoopRefusedPassGivesTheCountBack pins the slot a refused
 // pass takes: the refusal leaves the in-flight count at zero, so the holder's
-// wait ends and the upgrade or rebuild does not stall on a pass that never ran
-// (gt-0hsf6).
+// wait ends and the upgrade or rebuild does not stall on a pass that never ran.
 func TestLandingWorkerLoopRefusedPassGivesTheCountBack(t *testing.T) {
 	t.Parallel()
 	d, _, refused, _ := startRefusedLoop(t)
@@ -3092,7 +3086,7 @@ func landingLoopFixture(t *testing.T, d *Daemon) context.CancelFunc {
 	return cancel
 }
 
-// TestRigListedForGateAheadLandsSerially pins that gate ahead is gone (gt-6iq8m3):
+// TestRigListedForGateAheadLandsSerially pins that gate ahead is gone:
 // a rig the gate_ahead block lists still gets a land.Lander. It builds the worker
 // through the daemon's own construction and runs no program.
 func TestRigListedForGateAheadLandsSerially(t *testing.T) {
@@ -3110,7 +3104,7 @@ func TestRigListedForGateAheadLandsSerially(t *testing.T) {
 	}
 }
 
-// TestPatrolGuardLandingWorkerPass pins the pass's per-iteration guard (gt-xjutzc):
+// TestPatrolGuardLandingWorkerPass pins the pass's per-iteration guard:
 // a panic is recovered, the pass count balanced, no run recorded; interval zero needs no fake time.
 func TestPatrolGuardLandingWorkerPass(t *testing.T) {
 	t.Parallel()
@@ -3141,8 +3135,8 @@ func TestPatrolGuardLandingWorkerPass(t *testing.T) {
 	})
 }
 
-// TestPatrolGuardLandingWorkerManager pins the manager's guards (gt-5xnlfu,
-// gt-esg3u7): a deploy watch start that panics on every tick is recorded as
+// TestPatrolGuardLandingWorkerManager pins the manager's guards:
+// a deploy watch start that panics on every tick is recorded as
 // patrol:landing_worker_manager, lw.mu is free, and the rig worker still starts
 // in the same tick, after the panic. The store keeps one record per step, so
 // each later tick replaces it: the record's time moves with the tick. The
@@ -3224,7 +3218,7 @@ func (p *panicOnceWriter) Write(b []byte) (int, error) {
 }
 
 // TestPatrolGuardLandingWorkerManagerAnnounce pins the snapshot-and-announce
-// step (gt-esg3u7): a panic in the enabled log is recorded for its tick, the rig
+// step: a panic in the enabled log is recorded for its tick, the rig
 // worker still starts in that same tick, and the announce is retried on the next
 // tick because it was not logged. The monitors are marked started and the deploy
 // watch build returns a hold, so no om, hm, deploy or git I/O runs.
