@@ -1,6 +1,7 @@
 package mactests
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -333,6 +334,82 @@ func TestEnvRefusesPathsItCannotCreate(t *testing.T) {
 			}
 			if result != nil {
 				t.Errorf("Env() = %d entries on error, want nil", len(result))
+			}
+		})
+	}
+}
+
+var errGitFailed = errors.New("git failed")
+
+func TestCheckout(t *testing.T) {
+	t.Parallel()
+	const sha = "0123456789abcdef0123456789abcdef01234567"
+	const url = "https://example.test/o.git"
+	for _, tc := range []struct {
+		name     string
+		present  bool
+		blocked  bool
+		fail     string
+		commit   string
+		reply    string
+		want     string
+		contains string
+	}{
+		{"absent clones", false, false, "", "abc1234", sha + "\n", "", ""},
+		{"present fetches", true, false, "", "abc1234", sha + "\n", "", ""},
+		{"clone fails", false, false, "clone", "abc1234", sha + "\n", "mactests: clone ", ""},
+		{"fetch fails", true, false, "fetch", "abc1234", sha + "\n", "mactests: fetch ", ""},
+		{"checkout fails", true, false, "checkout", "abc1234", sha + "\n", "mactests: checkout ", ""},
+		{"rev-parse fails", true, false, "rev-parse", "abc1234", sha + "\n", "mactests: rev-parse HEAD ", ""},
+		{"non-sha commit", false, false, "", "origin/main", sha + "\n", `mactests: commit "origin/main" is not`, ""},
+		{"stat error", false, true, "", "abc1234", sha + "\n", "mactests: stat ", ""},
+		{"empty rev-parse", true, false, "", "abc1234", "\n", "mactests: rev-parse HEAD ", "printed no full sha"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			if tc.blocked {
+				dir = filepath.Join(dir, strings.Repeat("a", 5000))
+			}
+			repo := filepath.Join(dir, "repo")
+			if tc.present {
+				if err := os.Mkdir(repo, 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var calls [][]string
+			run := func(_ context.Context, cdir, name string, args ...string) ([]byte, error) {
+				calls = append(calls, append([]string{cdir, name}, args...))
+				if args[0] == tc.fail {
+					return nil, errGitFailed
+				}
+				if args[0] == "rev-parse" {
+					return []byte(tc.reply), nil
+				}
+				return nil, nil
+			}
+			got, err := Checkout(context.Background(), dir, url, tc.commit, run)
+			if tc.want != "" {
+				if err == nil || got != "" || !strings.HasPrefix(err.Error(), tc.want) ||
+					(tc.contains != "" && !strings.Contains(err.Error(), tc.contains)) ||
+					(tc.fail != "" && !errors.Is(err, errGitFailed)) {
+					t.Fatalf("Checkout() = %q, %v; want error with prefix %q", got, err, tc.want)
+				}
+				return
+			}
+			if err != nil || got != sha {
+				t.Fatalf("Checkout() = %q, %v; want %q", got, err, sha)
+			}
+			want := [][]string{{dir, "git", "clone", "--quiet", "--no-checkout", "--", url, repo}}
+			if tc.present {
+				want[0] = []string{repo, "git", "fetch", "--quiet", "--prune", "--", url, "+refs/heads/*:refs/remotes/origin/*"}
+			}
+			want = append(want,
+				[]string{repo, "git", "checkout", "--quiet", "--force", "--detach", "abc1234", "--"},
+				[]string{repo, "git", "rev-parse", "HEAD"},
+			)
+			if !reflect.DeepEqual(calls, want) {
+				t.Fatalf("calls = %q; want %q", calls, want)
 			}
 		})
 	}
