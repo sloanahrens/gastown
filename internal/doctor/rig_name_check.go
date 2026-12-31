@@ -31,7 +31,7 @@ func NewRigNameMismatchCheck() *RigNameMismatchCheck {
 
 // rigConfigLocal is the read-only view of config.json the checks here need.
 // Fix edits the raw JSON map instead, so keys this type does not model survive
-// a fix (gt-ay3b0).
+// a fix.
 type rigConfigLocal struct {
 	Type    string               `json:"type"`
 	Version int                  `json:"version"`
@@ -62,7 +62,7 @@ func loadRigConfigLocal(rigPath string) (*rigConfigLocal, error) {
 // loadRigConfigRaw reads config.json as a key-to-value map so Fix can replace a
 // single key and leave every other key, including keys doctor does not model,
 // exactly as it found it. Decoding into a struct loses those keys on the way
-// back out (gt-ay3b0): merge_queue, polecat_pool_size, polecat_names, push_url,
+// back out: merge_queue, polecat_pool_size, polecat_names, push_url,
 // upstream_url, witness and beads.repo all live in a rig's config.json.
 func loadRigConfigRaw(rigPath string) (map[string]json.RawMessage, error) {
 	data, err := os.ReadFile(rigConfigPath(rigPath))
@@ -153,7 +153,7 @@ func (c *RigNameMismatchCheck) Run(ctx *CheckContext) *CheckResult {
 
 // Fix updates config.json to match the directory name and rigs.json prefix. It
 // replaces those two values and nothing else: a fix for a renamed rig must not
-// cost the rig its merge queue or pool settings (gt-ay3b0).
+// cost the rig its merge queue or pool settings.
 func (c *RigNameMismatchCheck) Fix(ctx *CheckContext) error {
 	if ctx.RigName == "" {
 		return nil

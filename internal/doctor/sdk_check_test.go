@@ -11,7 +11,7 @@ import (
 )
 
 // malformedStub is the head of MacOSX27.0.sdk's usr/lib/libresolv.tbd, the stub
-// whose "arm64e.x1" targets made every cgo link fail (gt-1a0t). The list wraps,
+// whose "arm64e.x1" targets made every cgo link fail. The list wraps,
 // putting the offending token on the continuation line.
 const malformedStub = `--- !tapi-tbd
 tbd-version:     4

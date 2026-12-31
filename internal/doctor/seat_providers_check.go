@@ -41,7 +41,7 @@ type seatProviderProfile struct {
 }
 
 // SeatProvidersCheck asks each per-seat profile's gateway which seat names have
-// no provider; internal/cmd wires its seams (gt-rbpuzs).
+// no provider; internal/cmd wires its seams.
 type SeatProvidersCheck struct {
 	BaseCheck
 	profiles  func() ([]seatProviderProfile, error)

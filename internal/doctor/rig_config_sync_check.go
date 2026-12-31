@@ -78,7 +78,7 @@ func NewRigConfigSyncCheck() *RigConfigSyncCheck {
 	}
 }
 
-// DestructiveFix marks this repair as destructive (gt-638go.3): it restarts the Dolt server and renames its database dir.
+// DestructiveFix marks this repair as destructive: it restarts the Dolt server and renames its database dir.
 func (c *RigConfigSyncCheck) DestructiveFix() bool { return true }
 
 // Run checks if all registered rigs have proper configuration.
@@ -224,14 +224,13 @@ func (c *RigConfigSyncCheck) Run(ctx *CheckContext) *CheckResult {
 			// Exception: some rigs' Dolt data physically lives in a PREFIX-named
 			// directory (e.g. .dolt-data/bd, .dolt-data/gt) from a directory rename
 			// where the rig-name DB no longer exists on the server. Mirror the
-			// prefix-fallback already used by migration_check.go (gt-85w7): default to
+			// prefix-fallback already used by migration_check.go: default to
 			// rigName, but fall back to the prefix-named DB when .dolt-data/<rigName>
 			// is absent and .dolt-data/<prefix> exists. Without this, the check reports
 			// a false mismatch and gt doctor fix rig-config-sync reverts metadata to the non-existent rig-name
-			// DB. (gt-5hd2)
+			// DB.
 			//
-			// The registry's dolt_database, when recorded, outranks both
-			// (gt-y3pgh.11).
+			// The registry's dolt_database, when recorded, outranks both.
 			expectedDBName := rigName
 			doltDataDir := filepath.Join(ctx.TownRoot, ".dolt-data")
 			if reg := townconfig.RegistryDatabase(ctx.TownRoot, rigName); reg != "" {

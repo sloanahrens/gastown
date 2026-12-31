@@ -105,7 +105,7 @@ func TestSessionHooksCheck_ListFailureIsSkipped(t *testing.T) {
 
 // The live-session check is 'session-hooks-live'; 'session-hooks' belongs to
 // the settings.json config check, whose fix hint ('gt doctor fix
-// session-hooks') and --check selection resolve by name (gt-uh7hy).
+// session-hooks') and --check selection resolve by name.
 func TestSessionHooksCheck_Name(t *testing.T) {
 	t.Parallel()
 	c := NewSessionHooksCheck()

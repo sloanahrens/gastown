@@ -247,7 +247,7 @@ func TestRigNameMismatchCheck_Fix(t *testing.T) {
 
 // TestRigNameMismatchFixPreservesFields pins the fix to the one value it
 // corrects: a renamed rig's config.json keeps its merge queue, pool settings
-// and URLs (gt-ay3b0).
+// and URLs.
 func TestRigNameMismatchFixPreservesFields(t *testing.T) {
 	t.Parallel()
 	const configJSON = `{

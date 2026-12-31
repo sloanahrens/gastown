@@ -8,7 +8,7 @@ import (
 
 // RigDatabaseCheck compares each registered rig's database name in the rig
 // registry, which gastown reads, with the dolt_database of the rig's bd
-// metadata.json, which bd reads (gt-y3pgh.11). A registry entry without a
+// metadata.json, which bd reads. A registry entry without a
 // name is a warning, and gt doctor fix rig-database copies metadata.json's name into it
 // (townconfig.AbsorbRigDatabases, the same step gt config migrate runs).
 // Two different names are an error with no gt doctor fix: gastown and bd would

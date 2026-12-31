@@ -9,8 +9,8 @@ import (
 
 // SlotDebrisCheck reports the container-gate debris that used to block every
 // container-backed suite town-wide: gate containers older than the staleness
-// window with no live ryuk reaper, and the owner files dead suites left behind
-// (gt-ul1k). 'gt doctor fix slot-debris' reaps them.
+// window with no live ryuk reaper, and the owner files dead suites left behind.
+// 'gt doctor fix slot-debris' reaps them.
 //
 // It runs the same slot.Reap a dry run would, so the warning names exactly
 // what 'gt doctor fix slot-debris' removes; nothing is classified twice by two code paths that could
@@ -60,7 +60,7 @@ func (c *SlotDebrisCheck) Run(ctx *CheckContext) *CheckResult {
 
 	if len(report.Debris) == 0 && len(report.OwnerFiles) == 0 {
 		// A held gate leaves age-only debris in Kept, so "nothing to report"
-		// here must not read as "no container is past the window" (gt-c115n).
+		// here must not read as "no container is past the window".
 		if len(report.HeldSlots) > 0 {
 			return &CheckResult{
 				Name:    c.Name(),
@@ -97,7 +97,7 @@ func (c *SlotDebrisCheck) Run(ctx *CheckContext) *CheckResult {
 	}
 }
 
-// DestructiveFix marks this repair as destructive (gt-638go.3): it removes debris containers.
+// DestructiveFix marks this repair as destructive: it removes debris containers.
 func (c *SlotDebrisCheck) DestructiveFix() bool { return true }
 
 // Fix reaps the debris. It re-runs the classification rather than trusting the

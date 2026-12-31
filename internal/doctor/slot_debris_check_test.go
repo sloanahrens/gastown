@@ -152,7 +152,7 @@ func TestSlotDebrisCheck_FixReportsRemovalFailures(t *testing.T) {
 
 // TestSlotDebrisCheck_HeldGateSaysSo pins that a gate held by a live suite
 // reads as held, not as "no container older than the window": the reap leaves
-// age-only debris alone while a suite runs (gt-c115n), and the clean-pass
+// age-only debris alone while a suite runs, and the clean-pass
 // wording would hide that.
 func TestSlotDebrisCheck_HeldGateSaysSo(t *testing.T) {
 	t.Parallel()
