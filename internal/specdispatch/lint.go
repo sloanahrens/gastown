@@ -483,7 +483,8 @@ var (
 // Sections splits markdown into "## " sections keyed by lower-case heading.
 // Deeper headings (###) stay inside their section's body. A fenced code block
 // is body text, not structure: a "## " line inside one is an example, not a
-// section.
+// section. So is a "## " line indented four or more spaces, or by a tab: that
+// is indented code, and it stays in the enclosing section as written.
 func Sections(markdown string) map[string]string {
 	sections, _ := sectionsInOrder(markdown)
 	return sections
@@ -513,13 +514,15 @@ func sectionsInOrder(markdown string) (map[string]string, []string) {
 	fence := ""
 	for _, line := range strings.Split(markdown, "\n") {
 		trimmed := strings.TrimSpace(line)
+		indent := line[:len(line)-len(strings.TrimLeft(line, " \t"))]
 		if fence != "" {
 			if marker := beads.FenceMarker(trimmed); marker != "" && strings.HasPrefix(marker, fence) {
 				fence = ""
 			}
 		} else if fence = beads.FenceMarker(trimmed); fence != "" {
 			// A fence line opens the block; nothing after it is structure.
-		} else if strings.HasPrefix(trimmed, "## ") {
+		} else if len(indent) <= 3 && !strings.Contains(indent, "\t") && strings.HasPrefix(trimmed, "## ") {
+			// Four or more spaces, or a tab, before "##" is indented code: body text.
 			if m := headingRe.FindStringSubmatch(trimmed); m != nil {
 				flush()
 				currentName = strings.TrimSpace(m[1])
