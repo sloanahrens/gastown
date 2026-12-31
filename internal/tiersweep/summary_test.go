@@ -30,24 +30,24 @@ func TestSummaryLines(t *testing.T) {
 	}{
 		{
 			name:      "a green tier",
-			tier:      TierShell,
+			tier:      TierIntegration,
 			passed:    5,
 			seconds:   45,
-			want:      "tier-sweep: shell GREEN passed=5 failed=0 skipped=0 (logs " + logDir + ") in 45s",
-			wantGroup: []string{"shell", "GREEN", "5", "0", "0", "", logDir, "45s"},
+			want:      "tier-sweep: integration GREEN passed=5 failed=0 skipped=0 (logs " + logDir + ") in 45s",
+			wantGroup: []string{"integration", "GREEN", "5", "0", "0", "", logDir, "45s"},
 		},
 		{
 			name:    "a red tier names its failures",
-			tier:    TierShell,
+			tier:    TierIntegration,
 			passed:  5,
 			failed:  1,
 			names:   "scripts/x.sh",
 			seconds: 134,
-			want:    "tier-sweep: shell RED passed=5 failed=1 skipped=0 failed: scripts/x.sh (logs " + logDir + ") in 2m14s",
+			want:    "tier-sweep: integration RED passed=5 failed=1 skipped=0 failed: scripts/x.sh (logs " + logDir + ") in 2m14s",
 			wantRed: true,
 			// The space after "failed:" is in the capture; the daemon
 			// splits it with strings.Fields.
-			wantGroup: []string{"shell", "RED", "5", "1", "0", " scripts/x.sh", logDir, "2m14s"},
+			wantGroup: []string{"integration", "RED", "5", "1", "0", " scripts/x.sh", logDir, "2m14s"},
 		},
 		{
 			name:      "a red tier with no names",

@@ -14,9 +14,9 @@ func TestTreeRoot(t *testing.T) {
 		work  string
 		ok    bool
 	}{
-		{"sweepArgs", sweepArgs("/work", []string{"shell"}), "/work", true},
+		{"sweepArgs", sweepArgs("/work", []string{"race"}), "/work", true},
 		{"no arguments", nil, "", false},
-		{"first argument not root", []string{"shell", "/work"}, "", false},
+		{"first argument not root", []string{"race", "/work"}, "", false},
 		{"--root alone", []string{"--root"}, "", false},
 		{"empty value", []string{"--root", ""}, "", false},
 	}

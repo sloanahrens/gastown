@@ -440,10 +440,10 @@ func TestChmodDirUnder(t *testing.T) {
 func TestGreenSweepRemovesItsOwnLogDir(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
+	oneTagged(r.repo)
 	r.ownLogDir, r.tmpDir = true, "/var/tmp"
-	r.shellOut, r.shellCode = shellLine("GREEN"), 0
-	code, stdout, stderr := r.run("shell")
-	if code != 0 || !strings.Contains(stdout, "shell GREEN") {
+	code, stdout, stderr := r.run("race")
+	if code != 0 || !strings.Contains(stdout, "race GREEN") {
 		t.Fatalf("code %d, stdout %q, stderr %q, want a GREEN exit 0", code, stdout, stderr)
 	}
 	if !reflect.DeepEqual(r.prunes, []string{"/var/tmp"}) {
@@ -473,10 +473,11 @@ func TestGreenSweepRemovesItsOwnLogDir(t *testing.T) {
 func TestRedSweepKeepsIt(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
+	oneTagged(r.repo)
+	r.tier.codes = map[string]int{". ./r": 1}
 	r.ownLogDir = true
-	r.shellOut, r.shellCode = shellLine("RED"), 1
-	code, stdout, stderr := r.run("shell")
-	if code != 1 || !strings.Contains(stdout, "shell RED") {
+	code, stdout, stderr := r.run("race")
+	if code != 1 || !strings.Contains(stdout, "race RED") {
 		t.Fatalf("code %d, stdout %q, stderr %q, want a RED exit 1", code, stdout, stderr)
 	}
 	if len(r.removals) != 0 {
@@ -493,8 +494,8 @@ func TestRedSweepKeepsIt(t *testing.T) {
 func TestNamedLogDirIsNeverRemoved(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
-	r.shellOut, r.shellCode = shellLine("GREEN"), 0
-	if code, stdout, stderr := r.run("shell"); code != 0 || !strings.Contains(stdout, "shell GREEN") {
+	oneTagged(r.repo)
+	if code, stdout, stderr := r.run("race"); code != 0 || !strings.Contains(stdout, "race GREEN") {
 		t.Fatalf("code %d, stdout %q, stderr %q, want a GREEN exit 0", code, stdout, stderr)
 	}
 	if len(r.removals) != 0 {
@@ -511,6 +512,7 @@ func TestNamedLogDirIsNeverRemoved(t *testing.T) {
 func TestCurrentLogDirIsNeverPruned(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
+	oneTagged(r.repo)
 	r.ownLogDir = true
 	r.logDir = filepath.Join(t.TempDir(), "tier-sweep.current")
 	r.tmpDir = filepath.Dir(r.logDir)
@@ -528,9 +530,9 @@ func TestCurrentLogDirIsNeverPruned(t *testing.T) {
 		r.logDir:   dirInfo("tier-sweep.current", 4096, pruneOld),
 		oldSibling: dirInfo("tier-sweep.old", 4096, pruneOld),
 	}
-	r.shellOut, r.shellCode = shellLine("RED"), 1
-	code, stdout, stderr := r.run("shell")
-	if code != 1 || !strings.Contains(stdout, "shell RED") {
+	r.tier.codes = map[string]int{". ./r": 1}
+	code, stdout, stderr := r.run("race")
+	if code != 1 || !strings.Contains(stdout, "race RED") {
 		t.Fatalf("code %d, stdout %q, stderr %q, want a RED exit 1", code, stdout, stderr)
 	}
 	if want := []string{oldSibling}; !reflect.DeepEqual(r.removals, want) {
@@ -544,21 +546,22 @@ func TestCurrentLogDirIsNeverPruned(t *testing.T) {
 func TestHostWithoutCleanupCallsIsLeftAlone(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
+	oneTagged(r.repo)
 	r.ownLogDir = true
 	r.noCleanupSlots = true
 	// A directory of this test's own, so a future default to the real os calls
 	// would see an empty listing instead of the host's TMPDIR.
 	r.tmpDir = t.TempDir()
-	r.shellOut, r.shellCode = shellLine("GREEN"), 0
-	code, stdout, stderr := r.run("shell")
-	if code != 0 || stdout != shellLine("GREEN") {
-		t.Fatalf("code %d, stdout %q, stderr %q, want the GREEN line and exit 0", code, stdout, stderr)
+	code, stdout, stderr := r.run("race")
+	wantLine := fmt.Sprintf("tier-sweep: race GREEN passed=2 failed=0 skipped=0 (logs %s) in 0s\n", r.logDir)
+	if code != 0 || stdout != wantLine {
+		t.Fatalf("code %d, stdout %q, stderr %q, want the GREEN line %q and exit 0", code, stdout, stderr, wantLine)
 	}
 	if len(r.prunes) != 0 || len(r.removals) != 0 {
 		t.Errorf("pruned %q and removed %q, want a host with no cleanup calls left alone", r.prunes, r.removals)
 	}
-	if got := strings.Count(stderr, "\n"); got != 1 {
-		t.Fatalf("stderr = %q, want exactly one line", stderr)
+	if got := strings.Count(stderr, "cleanup skipped"); got != 1 {
+		t.Fatalf("stderr = %q, want exactly one cleanup-skipped line", stderr)
 	}
 	if !strings.Contains(stderr, "cleanup skipped") || !strings.Contains(stderr, sweepGoesOn) {
 		t.Errorf("stderr = %q, want it to name the skipped cleanup and say the sweep goes on", stderr)

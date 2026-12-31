@@ -13,7 +13,7 @@ import (
 )
 
 // usage is the line a command line this package cannot read prints.
-const usage = "usage: tier-sweep [--root dir] [shell] [integration] [race] [budget]"
+const usage = "usage: tier-sweep [--root dir] [integration] [race] [budget]"
 
 // sweepGoesOn ends a cleanup failure's stderr line: the run's verdict is its
 // tiers', never its log directory's (gt-xk9my).
@@ -256,11 +256,8 @@ func runTiers(s *Sweep, tiers []string, stdout, stderr io.Writer, hosts ...Host)
 	red := false
 	for _, tier := range tiers {
 		var line string
-		var tails []string
 		var tierRed bool
 		switch tier {
-		case TierShell:
-			line, tails, tierRed = s.Shell()
 		case TierIntegration:
 			var stop func()
 			if len(hosts) > 0 {
@@ -281,13 +278,6 @@ func runTiers(s *Sweep, tiers []string, stdout, stderr io.Writer, hosts ...Host)
 			return UsageExit
 		}
 		fmt.Fprintln(stdout, line)
-		// A RED shell tier's log tails follow its summary, the order the
-		// runner prints them, so the job log reads verdict first and failed
-		// assertion below it. The tails stay on stderr with the other failure
-		// excerpts; the summary line on stdout is what the daemon parses.
-		for _, l := range tails {
-			fmt.Fprintln(stderr, l)
-		}
 		red = red || tierRed
 	}
 	if red {
