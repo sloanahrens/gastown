@@ -68,7 +68,7 @@ func noRigSessions() ([]string, error) { return nil, nil }
 
 // TestRunRigListJSONRepoPathBareOnly: a rig whose only repository is the shared
 // .repo.git reports that directory as repo_path, not an empty value. The
-// working clone is not a candidate any more (gt-3lvcjz.30).
+// working clone is not a candidate any more.
 func TestRunRigListJSONRepoPathBareOnly(t *testing.T) {
 	t.Parallel()
 
@@ -102,7 +102,7 @@ func TestRunRigListJSONRepoPathBareOnly(t *testing.T) {
 
 // TestRunRigShutdownListPolecatsError: a polecat session list that cannot be
 // read is a failed shutdown and stop, not an empty rig. Both used to skip the
-// stop block and report success while the sessions still ran (gt-ev685).
+// stop block and report success while the sessions still ran.
 func TestRunRigShutdownListPolecatsError(t *testing.T) {
 	t.Parallel()
 	listErr := errors.New("tmux server unreachable")
@@ -148,7 +148,7 @@ func TestRunRigShutdownListPolecatsError(t *testing.T) {
 // TestRunRigListLoadError: a rigs.json that cannot be parsed is an error, not
 // "No rigs configured." with exit 0, and a --json run writes no text. A
 // missing rigs.json is an empty town, and --json then prints a valid empty
-// list (gt-ev685).
+// list.
 func TestRunRigListLoadError(t *testing.T) {
 	t.Parallel()
 
@@ -269,7 +269,7 @@ func (g *townConfigGitRecorder) CommitPaths(message string, paths ...string) err
 
 // TestCommitTownConfigChangesNamesOnlyItsPaths: the town repo is shared, so the
 // config commit must name the four town files it owns rather than committing
-// whatever else is staged in that repo (gt-2czgm).
+// whatever else is staged in that repo.
 func TestCommitTownConfigChangesNamesOnlyItsPaths(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -303,7 +303,7 @@ func TestCommitTownConfigChangesNamesOnlyItsPaths(t *testing.T) {
 // TestRigHelpNamesTheRegistrysRealHome: the rig commands an operator reads
 // help for must name where the registry lives — the "registry" section of
 // mayor/town.json on a two-file town — and not the retired mayor/rigs.json,
-// which a two-file town does not have (gt-51bdr).
+// which a two-file town does not have.
 func TestRigHelpNamesTheRegistrysRealHome(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -327,7 +327,7 @@ func TestRigHelpNamesTheRegistrysRealHome(t *testing.T) {
 
 // TestMigrateParkedRigsNamesTheRegistryItWroteTo: the --migrate line names the
 // file the records landed in, so a two-file town is told the registry section
-// of mayor/town.json and never mayor/rigs.json, which is not there (gt-51bdr).
+// of mayor/town.json and never mayor/rigs.json, which is not there.
 func TestMigrateParkedRigsNamesTheRegistryItWroteTo(t *testing.T) {
 	t.Parallel()
 	entry := `{"git_url":"x","added_at":"2026-09-07T00:00:00Z","beads":{"repo":"","prefix":"tr"}}`

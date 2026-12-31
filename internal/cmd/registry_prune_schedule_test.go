@@ -22,7 +22,7 @@ func checkRegistryPruneSchedule(schedule string) error {
 	return nil
 }
 
-// TestRegistryPruneSchedule holds the checked-in CronJob at minute 30 and refuses a schedule whose minute is 0 (gt-hhwre3).
+// TestRegistryPruneSchedule holds the checked-in CronJob at minute 30 and refuses a schedule whose minute is 0.
 func TestRegistryPruneSchedule(t *testing.T) {
 	t.Parallel()
 	raw, err := os.ReadFile("../../deploy/k8s/registry-prune.yaml")

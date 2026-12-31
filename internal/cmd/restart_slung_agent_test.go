@@ -54,7 +54,7 @@ func TestRestartWithoutTownSettingsWritesNothing(t *testing.T) {
 }
 
 // TestRestartPolecatOnSlungAgent: a restarted seat runs the agent its sling
-// recorded, and a seat whose record names none keeps the role default (gt-rsrnr).
+// recorded, and a seat whose record names none keeps the role default.
 func TestRestartPolecatOnSlungAgent(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -111,7 +111,7 @@ func TestRestartPolecatOnSlungAgentUnreadableRecord(t *testing.T) {
 // TestRestartPolecatOnSlungAgentResolvesBackend: the restart starts the seat
 // on the backend its agent resolves to, so an agent in an openshell seat is
 // never restarted on the host; a backend that cannot be resolved refuses the
-// restart instead of falling back to tmux (gt-da3ea).
+// restart instead of falling back to tmux.
 func TestRestartPolecatOnSlungAgentResolvesBackend(t *testing.T) {
 	t.Parallel()
 	sentinel := session.NewTmuxBackend(tmux.NewTmuxWithSocket("gt-test"))
@@ -186,7 +186,7 @@ func TestRestartPolecatOnSlungAgentResolvesBackend(t *testing.T) {
 // TestRestartPolecatOnSlungAgentSandboxSeat: an intent naming an openshell
 // seat's agent comes back on that backend, read from the town settings the
 // way a sling reads them, so the restart cannot put the sandboxed seat on the
-// host with the host worktree and file-backed secrets (gt-da3ea).
+// host with the host worktree and file-backed secrets.
 func TestRestartPolecatOnSlungAgentSandboxSeat(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -250,7 +250,7 @@ func TestRestartPolecatOnSlungAgentSandboxSeat(t *testing.T) {
 // TestRestartPolecatOnSlungAgentTaskBead: with neither Issue nor TaskBead the
 // restart starts on the bead the seat was slung on, so its TASK.md is built
 // again. With Issue or TaskBead given, a record naming no bead, an unreadable
-// record or no town root leaves TaskBead as given (gt-11amqk).
+// record or no town root leaves TaskBead as given.
 func TestRestartPolecatOnSlungAgentTaskBead(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

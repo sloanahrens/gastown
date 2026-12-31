@@ -167,7 +167,7 @@ func TestReportPublishWritesAtomically(t *testing.T) {
 // page cap is judged by the page, not the document: a control character is one
 // byte in the page and six in the JSON text, so the document is over four times
 // the page and a document cap set from the page's own cap would refuse it as a
-// document (gt-fvleo0).
+// document.
 func TestReportPublishPublishesAControlCharacterPageAtTheCap(t *testing.T) {
 	t.Parallel()
 	page := strings.Repeat("\x01", reportPublishPageMax)
@@ -187,8 +187,7 @@ func TestReportPublishPublishesAControlCharacterPageAtTheCap(t *testing.T) {
 
 // TestReportHelpLeavesTheLayoutToReportdir asserts the report commands' help
 // points at internal/reportdir for the report's layout instead of restating it:
-// no help names the runtime path or the files a report is written as
-// (gt-fvleo0).
+// no help names the runtime path or the files a report is written as.
 func TestReportHelpLeavesTheLayoutToReportdir(t *testing.T) {
 	t.Parallel()
 	helps := []struct {

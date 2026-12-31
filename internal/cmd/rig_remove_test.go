@@ -53,7 +53,7 @@ func rigRemoveTown(t *testing.T, rigs ...string) string {
 // A rig name the registry does not know has no sessions of its own, but its
 // prefix falls back to the default "gt", which is the gastown rig's. gt rig
 // remove gastwon --force used to stop every gt-* session before it found the
-// rig missing (gt-bfo4z).
+// rig missing.
 func TestRigRemoveUnknownRigTouchesNoSessions(t *testing.T) {
 	t.Parallel()
 

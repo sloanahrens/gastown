@@ -11,7 +11,7 @@ import (
 )
 
 // A hold lands on exactly the named rig, names the reason, and is what the
-// dispatcher reads; releasing it lifts that rig's hold alone (gt-vty1v).
+// dispatcher reads; releasing it lifts that rig's hold alone.
 func TestHoldAndReleaseRigs(t *testing.T) {
 	t.Parallel()
 	town := parkTown(t)

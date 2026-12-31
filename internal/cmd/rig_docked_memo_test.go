@@ -59,7 +59,7 @@ func tickDockedTown(t *testing.T) string {
 // TestTickReadsRigDockedStateOncePerRig: the tick checks each rig's docked
 // state during its board scan, then checks the same rigs again behind the
 // slings, and the memo serves the scan's read to those later checks, so the
-// identity bead is read once per rig (gt-ze7z5). Mutation: drop the memo and
+// identity bead is read once per rig. Mutation: drop the memo and
 // every check reads again.
 func TestTickReadsRigDockedStateOncePerRig(t *testing.T) {
 	t.Parallel()
@@ -123,8 +123,8 @@ func TestTickDockedMemoIsSafeUnderConcurrentChecks(t *testing.T) {
 }
 
 // TestSpecSlingSpawnCarriesTheTicksDockedMemo: the spawn behind a tick's sling
-// answers the rig guard from the tick's memo, not a read of its own
-// (gt-ze7z5). Mutation: drop the assignment and the spawn asks bd again.
+// answers the rig guard from the tick's memo, not a read of its own.
+// Mutation: drop the assignment and the spawn asks bd again.
 func TestSpecSlingSpawnCarriesTheTicksDockedMemo(t *testing.T) {
 	t.Parallel()
 	town := tickDockedTown(t)
@@ -155,7 +155,7 @@ func TestSpecSlingSpawnCarriesTheTicksDockedMemo(t *testing.T) {
 // TestTickDockedReadFailureStaysBlocked: a docked read that fails blocks the
 // rig as unverified, and the failure is not remembered as an answer: the next
 // check in the same tick asks the store again, so a bd that recovers inside
-// the tick is seen (gt-ze7z5).
+// the tick is seen.
 func TestTickDockedReadFailureStaysBlocked(t *testing.T) {
 	t.Parallel()
 	town := tickDockedTown(t)
@@ -175,8 +175,8 @@ func TestTickDockedReadFailureStaysBlocked(t *testing.T) {
 
 // TestTickDockedMemoSeesADockAfterTheFirstRead: gt rig dock sets the label and
 // then stamps the rig (rig.DockStamp), and the memo drops a verdict older than
-// the stamp, so a dock that lands mid-tick stops the tick's later slings
-// (gt-ze7z5). Mutation: drop the stamp comparison and the second check serves
+// the stamp, so a dock that lands mid-tick stops the tick's later slings.
+// Mutation: drop the stamp comparison and the second check serves
 // the pre-dock answer from the memo.
 func TestTickDockedMemoSeesADockAfterTheFirstRead(t *testing.T) {
 	t.Parallel()
@@ -205,7 +205,7 @@ func TestTickDockedMemoSeesADockAfterTheFirstRead(t *testing.T) {
 
 // TestTickDockedMemoDoesNotEmptyOnAnUnreadableStamp: a dock stamp that cannot
 // be read vouches for no cached verdict, so the check reads the label fresh
-// instead of serving an answer from before a possible dock (gt-ze7z5).
+// instead of serving an answer from before a possible dock.
 // Mutation: serve the cached entry when the stamp read fails, and the store is
 // read once rather than twice.
 func TestTickDockedMemoDoesNotEmptyOnAnUnreadableStamp(t *testing.T) {
@@ -248,8 +248,8 @@ func (b *blockingDockedBeads) Show(id string) (*beads.Issue, error) {
 }
 
 // TestTickDockedMemoDoesNotHoldUpOtherRigs: the memo's lock covers one rig's
-// entry, so a bd read held open for testrig does not stall otherrig's check
-// (gt-ze7z5). Mutation: hold one lock across the read and otherrig waits for
+// entry, so a bd read held open for testrig does not stall otherrig's check.
+// Mutation: hold one lock across the read and otherrig waits for
 // testrig's store call to return.
 func TestTickDockedMemoDoesNotHoldUpOtherRigs(t *testing.T) {
 	t.Parallel()
@@ -322,7 +322,7 @@ func writeRigDockedFileAt(t *testing.T, town string, at time.Time) {
 // TestRigDockedFileServesAcrossTicks: a tick leaves its docked verdict in a
 // per-rig file under the runtime directory, and the next tick (a new process,
 // a new memo) serves it while the dock stamp is unchanged and the read is
-// younger than five minutes, with no identity-bead read at all (gt-ejxjh).
+// younger than five minutes, with no identity-bead read at all.
 // Mutation: drop the file load and the second tick's failing store is read.
 func TestRigDockedFileServesAcrossTicks(t *testing.T) {
 	t.Parallel()
@@ -348,7 +348,7 @@ func TestRigDockedFileServesAcrossTicks(t *testing.T) {
 // TestRigDockedFileReadsParkStateEveryCheck: the verdict file holds only the
 // docked label, and every check reads the park state from the registry first.
 // A rig parked after a not-blocked file was written is blocked as parked, and
-// once unparked the same file answers again (gt-ejxjh). Mutation: load and
+// once unparked the same file answers again. Mutation: load and
 // serve the file before the park check, and the parked check returns the
 // file's stale not-blocked verdict.
 func TestRigDockedFileReadsParkStateEveryCheck(t *testing.T) {
@@ -389,7 +389,7 @@ func TestRigDockedFileReadsParkStateEveryCheck(t *testing.T) {
 // TestRigDockedFileDoesNotStoreAParkVerdict: the file records only the docked
 // label. A park that lands between a check's registry read and its label read
 // is not stored, so once the rig is unparked a later tick is not blocked by a
-// stale "parked" verdict (gt-ejxjh). The dock-stamp read runs between the two,
+// stale "parked" verdict. The dock-stamp read runs between the two,
 // so parking there reproduces the race. Mutation: read the park state again
 // behind the label read and store that answer, and the fresh tick after the
 // unpark serves "parked" from the file.
@@ -431,7 +431,7 @@ func TestRigDockedFileDoesNotStoreAParkVerdict(t *testing.T) {
 // TestRigDockedFileDropsOnStampOrAge: a record may not answer a check it cannot
 // vouch for. A newer dock stamp, a record older than five minutes, a corrupt
 // file, a file naming another rig and an unreadable file each send the check to
-// bd, which is what the store read count holds it to (gt-ejxjh).
+// bd, which is what the store read count holds it to.
 func TestRigDockedFileDropsOnStampOrAge(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 2, 12, 0, 0, 0, time.UTC)
@@ -520,7 +520,7 @@ func TestRigDockedFileDropsOnStampOrAge(t *testing.T) {
 
 // TestRigDockedFileNeverStoresUnverified: a read that failed is not an answer,
 // so it leaves no verdict file, the next check in the tick reads the store
-// again, and a later tick finds nothing to serve (gt-ejxjh).
+// again, and a later tick finds nothing to serve.
 func TestRigDockedFileNeverStoresUnverified(t *testing.T) {
 	t.Parallel()
 	town := tickDockedTown(t)
@@ -557,7 +557,7 @@ func TestRigDockedFileNeverStoresUnverified(t *testing.T) {
 
 // TestRigDockedFileWriteFailureStillAnswers: a verdict file that cannot be
 // written is logged and the check still answers with its read; the next tick
-// simply reads bd again (gt-ejxjh).
+// simply reads bd again.
 func TestRigDockedFileWriteFailureStillAnswers(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -617,7 +617,7 @@ func TestRigDockedFileWriteFailureStillAnswers(t *testing.T) {
 
 // TestRigDockedFileRefusesARigNameThatLeavesTheDirectory: a rig name that could
 // leave the runtime directory gets no verdict file. The check still answers with
-// its read, and the write creates nothing (gt-ejxjh). The stamp is replaced
+// its read, and the write creates nothing. The stamp is replaced
 // because rig.DockStamp refuses the same name, which would decide the check
 // before the file is reached.
 func TestRigDockedFileRefusesARigNameThatLeavesTheDirectory(t *testing.T) {
