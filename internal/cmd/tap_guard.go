@@ -432,7 +432,7 @@ func prWorkflowInvocations(command string, depth int) (invocations [][]string, t
 // Word boundaries are not kept, so it errs toward yes.
 // A word PRODUCED at run time (printf with an escape, a variable that holds the
 // word) shows no letters here and is not seen: the guard's threat model is an
-// accidental gh pr create, not deliberate obfuscation (gt-mru91l, as for gt-j41yim).
+// accidental gh pr create, not deliberate obfuscation.
 //
 // The creation flag is any b or c after the subcommand: -b, -B, -c, -C and
 // --create all carry one of the two letters, and a flag-less checkout or switch
@@ -901,8 +901,8 @@ func evaluatePRWorkflowGuard(input []byte, proc guardProcess) prWorkflowGuardDec
 	command := extractCommand(input)
 
 	// gt-6hg7: a polecat that resumes a branch whose push already went out
-	// (the gt-i0z3 class — mol-polecat-work's branch reuse rebases AND adds
-	// fix commits, so the patch-ids differ and gt done's recoverDivergedPush
+	// (the branch-reuse class: mol-polecat-work's branch reuse rebases AND
+	// adds fix commits, so the patch-ids differ and gt done's recoverDivergedPush
 	// refuses the force-push by design) has no sanctioned escape. The only
 	// remaining route is a fresh LOCAL session branch, and every spelling of
 	// it was blocked here while the guard's own advice (push to main) is
@@ -918,13 +918,13 @@ func evaluatePRWorkflowGuard(input []byte, proc guardProcess) prWorkflowGuardDec
 	//     cannot inherit the exemption.
 	//   - isLeadingBranchCreation() — the command's FIRST word, so a branch
 	//     creation glued after an && cannot carry a later segment past the
-	//     guard (the gt-cyz8 escape).
+	//     guard (the escape).
 	//   - !isPRCreateCommand() — "git checkout -b x && gh pr create" stays
 	//     blocked for a polecat: a polecat has no reason to pair the two, and
 	//     the PR path is exactly what this guard is for.
 	//   - isInOwnPolecatWorktree() — the worktree is the thing a session
 	//     branch is being created for. A polecat that has wandered into a
-	//     sibling's worktree (the gt-hmaf cross-worktree class) or the rig
+	//     sibling's worktree (the cross-worktree class) or the rig
 	//     root stays blocked. This also keeps the doctor's live-fire probe
 	//     honest: it runs with GT_POLECAT=live-fire, GT_POLECAT_PATH stripped
 	//     and cwd in a /tmp sandbox, so a bare role check would let its
@@ -1066,7 +1066,7 @@ func isPolecatRole(role string) bool {
 
 // isInOwnPolecatWorktree reports whether the hook payload's session cwd sits
 // inside the worktree that owns this session — "a polecat's own worktree",
-// as opposed to a sibling's (gt-hmaf's cross-worktree class), the rig root,
+// as opposed to a sibling's (the cross-worktree class), the rig root,
 // or a sandbox.
 //
 // The boundary is resolvePolecatPathScope's, reused rather than re-derived:
@@ -1107,7 +1107,7 @@ func isPRCreateCommand(command string) bool {
 // local branch creation — "git checkout -b" or "git switch -c" — read with
 // isBranchCreation, the reader the judge blocks with: one reader for both
 // halves, so the exemption carries every spelling the guard blocks (extra
-// flags, clusters, the long spellings; gt-g27m7) and no shape it does not.
+// flags, clusters, the long spellings) and no shape it does not.
 // Reading every word behind git as a flag counted its global options as
 // creation flags — "-C dir" and "-c k=v" are git's own, not switch's — so a
 // leading segment that only switches branches exempted the line.
@@ -1135,7 +1135,7 @@ func isLeadingBranchCreation(command string) bool {
 	}
 	// The leading command is the one the first segment runs, so an env
 	// assignment or launcher in front of git (the shapes the matcher now
-	// reads, gt-zf2vy) keeps the exemption it had when they hid the command.
+	// reads) keeps the exemption it had when they hid the command.
 	seg, _, _ := prWorkflowCommand(prWorkflowSegmentTokens(script.Segments[0]))
 	return isBranchCreation(seg)
 }

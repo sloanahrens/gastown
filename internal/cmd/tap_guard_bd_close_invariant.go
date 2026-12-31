@@ -688,7 +688,7 @@ func isBdCommandWord(tok string) bool {
 // bdCloseLeadWords open a clause or group and are followed by a command, as in
 // `then bd close X`, `if bd close X; then ...; fi` and `( bd close X )`; bdCloseLaunchers run the command that
 // follows them. Both are looked through so the close behind them is judged
-// (deep-review gt-dilqk).
+// (deep review).
 var (
 	bdCloseLeadWords = map[string]bool{"then": true, "do": true, "else": true, "elif": true, "if": true, "while": true, "until": true, "{": true, "(": true, "!": true}
 	bdCloseLaunchers = map[string]bool{"time": true, "nohup": true, "exec": true, "sudo": true, "nice": true, "stdbuf": true, "timeout": true, "xargs": true}
@@ -702,8 +702,7 @@ var (
 // a priority, sudo's -h a host — and naming a flag the launcher does not take
 // would swallow a token that is really the next argument. A launcher flag not
 // listed here is dropped on its own, which is what every launcher did before, so
-// the table can only ever reveal more closes (gt-gzz4j's review flagged the
-// residual this closes).
+// the table can only ever reveal more closes.
 var bdCloseLauncherValueFlags = map[string]map[string]bool{
 	"sudo":    {"-u": true, "-g": true, "-h": true, "-p": true, "-C": true, "-D": true, "-R": true, "-T": true, "-U": true, "--chdir": true},
 	"stdbuf":  {"-i": true, "-o": true, "-e": true},

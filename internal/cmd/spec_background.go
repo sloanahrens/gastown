@@ -172,7 +172,7 @@ func (s specSlingSeats) namesLiveSeat(bead string) bool {
 
 // specSlingAssignees reads a running sling's bead for its assignee, once per bead
 // per tick, so the counts share one read. A bead that cannot be read has no
-// assignee, and its sling is added as before (the read-failure row is gt-txe9ew).
+// assignee, and its sling is added as before.
 func specSlingAssignees(show func(beadID string) (specdispatch.Spec, error)) func(bead string) string {
 	memo := map[string]string{}
 	return func(bead string) string {

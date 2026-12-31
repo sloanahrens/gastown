@@ -12,7 +12,7 @@ import (
 
 // The estimate-ahead pass estimates a few open shaped beads the dispatcher is
 // not about to sling, so a bead carries an a priori estimate before it is ever
-// dispatched (gt-0f8446, split into this pick and the tick wiring gt-hzb051).
+// dispatched (split into this pick and the tick wiring).
 // This file is the pick alone: it reads no store, no settings and no clock, so
 // the tick hands it the beads it read and the answer depends on those values
 // only.
