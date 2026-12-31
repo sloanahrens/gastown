@@ -32,6 +32,8 @@ const (
 // with fixed words and returns an error, leaving alertKeyPeopleEaterFunnelJob as
 // it is. Only stdout is parsed; stderr text beside a good list is ignored, and
 // no command output is echoed. A parsed list clears alertKeyPeopleEaterFunnelJobUnread.
+// The clear and the Failed escalation run independently: a failed clear never
+// skips the escalation, and both errors are joined.
 func (d *Daemon) checkPeopleEaterFunnelJob(ctx context.Context) error {
 	cmd := exec.CommandContext(ctx, "kubectl", "get", "jobs", "-n", updatejob.DefaultNamespace, "-o", "json")
 	out, _, err := d.runCmd(cmd)
@@ -85,15 +87,17 @@ func (d *Daemon) checkPeopleEaterFunnelJob(ctx context.Context) error {
 		clears = append(clears, alertKeyPeopleEaterFunnelJob)
 		clearReason = fmt.Sprintf("the newest weekly funnel Job %s completed", name)
 	}
+	var clearErr error
 	if err := d.clearAlertsCtx(ctx, clearReason, clears...); err != nil {
-		return fmt.Errorf("clearing the funnel Job alerts: %w", err)
+		clearErr = fmt.Errorf("clearing the funnel Job alerts: %w", err)
 	}
+	var escalateErr error
 	if failed {
 		if err := d.escalateAlertCtx(ctx, alertKeyPeopleEaterFunnelJob, peopleEaterPatrol, fmt.Sprintf("the newest weekly funnel Job %s ended Failed", name)); err != nil {
-			return fmt.Errorf("filing the %s alert: %w", alertKeyPeopleEaterFunnelJob, err)
+			escalateErr = fmt.Errorf("filing the %s alert: %w", alertKeyPeopleEaterFunnelJob, err)
 		}
 	}
-	return nil
+	return errors.Join(clearErr, escalateErr)
 }
 
 // peopleEaterFunnelUnread escalates alertKeyPeopleEaterFunnelJobUnread with the fixed

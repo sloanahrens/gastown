@@ -1221,29 +1221,36 @@ func TestPeopleEaterFunnelJob(t *testing.T) {
 		unreadText   = "the weekly funnel Job could not be read"
 	)
 	fetchErr := errors.New("service down")
+	clearErr := errors.New("the notifier refused the clear")
 	tests := []struct {
 		name        string
 		run         *peopleEaterExecFake
 		fetchErr    error
+		failClear   error  // when set, every clear is refused with this error
 		wantErr     string // fixed wording the tick error must hold
+		wantErrIs   error  // when set, the tick error must wrap this
 		wantEsc     string // escalation fingerprint; empty means none
 		wantEscText string // substring the alert reason must hold
 		wantClears  []string
 	}{
-		{"newest Failed escalates naming the Job even when the fetch fails", &peopleEaterExecFake{stdout: []byte(list(job("people-eater-funnel-old", oldTS, complete), job("people-eater-funnel-new", newTS, failed)))}, fetchErr, "", alertKeyPeopleEaterFunnelJob, "people-eater-funnel-new", []string{alertKeyPeopleEaterFunnelJobUnread}},
-		{"a warning on stderr beside good JSON raises as usual", &peopleEaterExecFake{stdout: []byte(list(job("people-eater-funnel-new", newTS, failed))), stderr: []byte("Warning: kubectl deprecated a flag\n" + sentinel)}, nil, "", alertKeyPeopleEaterFunnelJob, "people-eater-funnel-new", []string{alertKeyPeopleEaterFunnelJobUnread}},
-		{"newest Complete clears and an older Failed does not raise", &peopleEaterExecFake{stdout: []byte(list(job("people-eater-funnel-old", oldTS, failed), job("people-eater-funnel-new", newTS, complete)))}, nil, "", "", "", []string{alertKeyPeopleEaterFunnelJob, alertKeyPeopleEaterFunnelJobUnread}},
-		{"a running Job raises nothing and leaves the funnel Job alert", &peopleEaterExecFake{stdout: []byte(list(job("people-eater-funnel-run", newTS, running)))}, nil, "", "", "", []string{alertKeyPeopleEaterFunnelJobUnread}},
-		{"no funnel Job clears unread and leaves the funnel Job alert", &peopleEaterExecFake{stdout: []byte(list(job("other-job", newTS, failed)))}, nil, "", "", "", []string{alertKeyPeopleEaterFunnelJobUnread}},
-		{"a failed command escalates unread without its output", &peopleEaterExecFake{stdout: []byte(sentinel), stderr: []byte(sentinel), err: errors.New("exec failed")}, nil, "kubectl get jobs command failed", alertKeyPeopleEaterFunnelJobUnread, unreadText, nil},
-		{"bad JSON escalates unread without echoing it", &peopleEaterExecFake{stdout: []byte(sentinel)}, nil, "not a Job list", alertKeyPeopleEaterFunnelJobUnread, unreadText, nil},
-		{"missing items escalates unread without echoing it", &peopleEaterExecFake{stdout: []byte(`{"kind":"List","note":"` + sentinel + `"}`)}, nil, "has no items", alertKeyPeopleEaterFunnelJobUnread, unreadText, nil},
-		{"an unreadable creationTimestamp escalates unread without echoing it", &peopleEaterExecFake{stdout: []byte(list(`{"metadata":{"name":"people-eater-funnel-x","creationTimestamp":"` + sentinel + `"}}`))}, nil, "unreadable creationTimestamp", alertKeyPeopleEaterFunnelJobUnread, unreadText, nil},
+		{"newest Failed escalates naming the Job even when the fetch fails", &peopleEaterExecFake{stdout: []byte(list(job("people-eater-funnel-old", oldTS, complete), job("people-eater-funnel-new", newTS, failed)))}, fetchErr, nil, "", nil, alertKeyPeopleEaterFunnelJob, "people-eater-funnel-new", []string{alertKeyPeopleEaterFunnelJobUnread}},
+		{"a warning on stderr beside good JSON raises as usual", &peopleEaterExecFake{stdout: []byte(list(job("people-eater-funnel-new", newTS, failed))), stderr: []byte("Warning: kubectl deprecated a flag\n" + sentinel)}, nil, nil, "", nil, alertKeyPeopleEaterFunnelJob, "people-eater-funnel-new", []string{alertKeyPeopleEaterFunnelJobUnread}},
+		{"a newest Failed Job escalates even when every clear fails", &peopleEaterExecFake{stdout: []byte(list(job("people-eater-funnel-new", newTS, failed)))}, nil, clearErr, "clearing the funnel Job alerts", clearErr, alertKeyPeopleEaterFunnelJob, "people-eater-funnel-new", nil},
+		{"newest Complete clears and an older Failed does not raise", &peopleEaterExecFake{stdout: []byte(list(job("people-eater-funnel-old", oldTS, failed), job("people-eater-funnel-new", newTS, complete)))}, nil, nil, "", nil, "", "", []string{alertKeyPeopleEaterFunnelJob, alertKeyPeopleEaterFunnelJobUnread}},
+		{"a running Job raises nothing and leaves the funnel Job alert", &peopleEaterExecFake{stdout: []byte(list(job("people-eater-funnel-run", newTS, running)))}, nil, nil, "", nil, "", "", []string{alertKeyPeopleEaterFunnelJobUnread}},
+		{"no funnel Job clears unread and leaves the funnel Job alert", &peopleEaterExecFake{stdout: []byte(list(job("other-job", newTS, failed)))}, nil, nil, "", nil, "", "", []string{alertKeyPeopleEaterFunnelJobUnread}},
+		{"a failed command escalates unread without its output", &peopleEaterExecFake{stdout: []byte(sentinel), stderr: []byte(sentinel), err: errors.New("exec failed")}, nil, nil, "kubectl get jobs command failed", nil, alertKeyPeopleEaterFunnelJobUnread, unreadText, nil},
+		{"bad JSON escalates unread without echoing it", &peopleEaterExecFake{stdout: []byte(sentinel)}, nil, nil, "not a Job list", nil, alertKeyPeopleEaterFunnelJobUnread, unreadText, nil},
+		{"missing items escalates unread without echoing it", &peopleEaterExecFake{stdout: []byte(`{"kind":"List","note":"` + sentinel + `"}`)}, nil, nil, "has no items", nil, alertKeyPeopleEaterFunnelJobUnread, unreadText, nil},
+		{"an unreadable creationTimestamp escalates unread without echoing it", &peopleEaterExecFake{stdout: []byte(list(`{"metadata":{"name":"people-eater-funnel-x","creationTimestamp":"` + sentinel + `"}}`))}, nil, nil, "unreadable creationTimestamp", nil, alertKeyPeopleEaterFunnelJobUnread, unreadText, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			rec := notifyfake.New()
+			if tt.failClear != nil {
+				rec.Fail(notifyfake.KindClear, tt.failClear)
+			}
 			err := peopleEaterFunnelTick(t, rec, tt.run.run, tt.fetchErr)
 			if tt.run.calls != 1 {
 				t.Fatalf("runner calls = %d, want 1", tt.run.calls)
@@ -1255,6 +1262,9 @@ func TestPeopleEaterFunnelJob(t *testing.T) {
 			} else if (tt.fetchErr != nil && !errors.Is(err, tt.fetchErr)) || (tt.fetchErr == nil && err != nil) {
 				t.Fatalf("tick error = %v, want the fetch error alone when it fails and nil otherwise", err)
 			}
+			if tt.wantErrIs != nil && !errors.Is(err, tt.wantErrIs) {
+				t.Fatalf("tick error = %v, want it wrapping %v", err, tt.wantErrIs)
+			}
 			escs := rec.Escalations()
 			if tt.wantEsc == "" {
 				if len(escs) != 0 {
@@ -1265,6 +1275,9 @@ func TestPeopleEaterFunnelJob(t *testing.T) {
 			}
 			cleared := map[string]bool{}
 			for _, c := range rec.Clears() {
+				if c.Err != nil {
+					continue
+				}
 				for _, fp := range c.Fingerprints {
 					cleared[fp] = true
 				}
