@@ -166,9 +166,8 @@ func (legacyRuntime) Info() (VMInfo, error) { return defaultRuntime.Info() }
 
 // funcRuntime overrides some of a base runtime's methods.
 type funcRuntime struct {
-	base   ContainerRuntime
-	list   func() ([]string, error)
-	remove func(id string, opts RemoveOptions) error
+	base ContainerRuntime
+	list func() ([]string, error)
 }
 
 func (r funcRuntime) List() ([]string, error) {
@@ -179,9 +178,6 @@ func (r funcRuntime) List() ([]string, error) {
 }
 
 func (r funcRuntime) Remove(id string, opts RemoveOptions) error {
-	if r.remove != nil {
-		return r.remove(id, opts)
-	}
 	return r.base.Remove(id, opts)
 }
 
@@ -206,22 +202,6 @@ func (r funcRuntime) Info() (VMInfo, error) { return r.base.Info() }
 func SetContainerListerForTest(fn func() ([]string, error)) (restore func()) {
 	prev := defaultRuntime
 	defaultRuntime = funcRuntime{base: prev, list: fn}
-	return func() { defaultRuntime = prev }
-}
-
-// SetContainerRemoverForTest overrides the removal the package-level
-// functions use, for tests in other packages that drive Reap and must not
-// delete a real container. The fn sees the whole request, opts included: a
-// fake that could not tell whether -v was asked for could not stand in for the
-// real runtime. Returns a restore func the caller must invoke (typically via
-// t.Cleanup). Like SetContainerListerForTest, it replaces the whole default
-// runtime, so restores must run in reverse order (LIFO).
-//
-// Deprecated: inject a runtime with NewGate(WithRuntime(...)) instead. Kept
-// until internal/doctor converts to the unit-test rules.
-func SetContainerRemoverForTest(fn func(id string, opts RemoveOptions) error) (restore func()) {
-	prev := defaultRuntime
-	defaultRuntime = funcRuntime{base: prev, remove: fn}
 	return func() { defaultRuntime = prev }
 }
 
@@ -339,17 +319,6 @@ func WithPollInterval(d time.Duration) Option {
 	return func(g *Gate) {
 		if d > 0 {
 			g.pollInterval = d
-		}
-	}
-}
-
-// WithCPUExecutor sets the executor RunCPU runs the held command with. The
-// default starts a process (runCPUExec); a test injects one that records the
-// request instead.
-func WithCPUExecutor(fn CPUExecutor) Option {
-	return func(g *Gate) {
-		if fn != nil {
-			g.execCPU = fn
 		}
 	}
 }
