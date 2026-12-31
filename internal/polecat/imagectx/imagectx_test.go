@@ -587,10 +587,10 @@ func TestContextHoldsThePayloadTheDockerfileCopies(t *testing.T) {
 
 // TestGTPinMatchesTheDaemonImageGtBuild compares the gt compile the context
 // command runs with the one the daemon image runs, each recorded from its own
-// production call. The daemon image stamps gt's rev on purpose (gt-yjzepk), and
+// production call. The daemon image stamps gt's rev on purpose, and
 // the two write to different directories, so the stamp and the output path are
 // compared aside. The daemon image has not gained the -s -w strip flags the
-// polecat binaries are linked with yet (gt-aermmg), so the ldflags are compared
+// polecat binaries are linked with yet, so the ldflags are compared
 // aside too, and the polecat side's strip flag is asserted here. The polecat
 // half of this pin belongs here, not in the daemon image's own test: that
 // package cannot import this one, so a comparison there can only name the

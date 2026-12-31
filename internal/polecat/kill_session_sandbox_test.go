@@ -12,7 +12,7 @@ import (
 )
 
 // The failures the tests inject, matched by identity: a caller branches on the
-// cause, so the wrapped wording stays the code's to reword (gt-5rdtv).
+// cause, so the wrapped wording stays the code's to reword.
 var (
 	errKillFailed   = errors.New("tmux: server gone")
 	errPushRefused  = errors.New("rejected by origin")
@@ -26,7 +26,7 @@ const linkedPusherReached = "a polecat test reached the linked sandbox pusher; s
 // newKillTestManager is newTestManager with the sandbox pusher armed, so a kill
 // test that forgets to stub Manager.sandboxPusher fails at this guard instead
 // of reaching the linked openshell pusher, which runs a sandbox CLI on the
-// host (gt-5rdtv). Each test still injects its own pusher to record the push.
+// host. Each test still injects its own pusher to record the push.
 func newKillTestManager(r *rig.Rig, w *world, tm sessionProbe, db *polecatDB) *Manager {
 	m := newTestManager(r, w, tm, db)
 	m.sandboxPusher = func(string, session.SandboxRecord) error {
@@ -44,7 +44,7 @@ func (p failingKillProbe) KillSessionWithProcesses(string) error {
 }
 
 // A kill test that never stubs the pusher fails at the guard rather than
-// shelling out to the linked one (gt-5rdtv).
+// shelling out to the linked one.
 func TestNewKillTestManagerArmsThePusherGuard(t *testing.T) {
 	t.Parallel()
 	m := newKillTestManager(&rig.Rig{Name: "gastown", Path: t.TempDir()}, nil, newFakeProbe(), nil)
@@ -91,7 +91,7 @@ func TestKillSessionCleansUpTheSandboxEvenWhenTheKillFails(t *testing.T) {
 
 // A kill that deletes a sandboxed session's sandbox pushes the commits its
 // clone holds to origin first, since the sandbox is the only copy of what the
-// seat never pushed (gt-fxwtw). A refused push keeps the sandbox and its
+// seat never pushed. A refused push keeps the sandbox and its
 // record, so those commits survive.
 //
 //testpolicy:allow parallel — points the process-wide sandbox routing at a temp town, which another test must not see mid-run
@@ -108,7 +108,7 @@ func TestKillSessionPushesTheSandboxWorkBeforeDeletingIt(t *testing.T) {
 		wantErr    bool
 		// wantCauses are the errors the returned chain must carry, checked by
 		// cause identity rather than by the wrapper's wording: the wording is
-		// free, the %w that keeps the cause is the contract (gt-5rdtv).
+		// free, the %w that keeps the cause is the contract.
 		wantCauses []error
 		// wantUnreadable says the failure is the registry that does not parse:
 		// the chain must carry the JSON parse error, not just any error.

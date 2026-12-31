@@ -7,7 +7,7 @@ import (
 )
 
 // TestClaimBranchRefusalIsOneLine pins that a refusal claimBranch cannot fix
-// says why the holder was kept on the one line a dispatcher records (gt-pugp1q).
+// says why the holder was kept on the one line a dispatcher records.
 func TestClaimBranchRefusalIsOneLine(t *testing.T) {
 	t.Parallel()
 	mgr, mayorRig, _, added, w := canonicalWithPolecats(t, false, "beta")

@@ -32,7 +32,7 @@ func unCopiedStandardPaths(directive, dockerfile string) ([]string, error) {
 }
 
 // TestDirectiveStandardPathIsInTheImage fails when directives/polecat.md names a
-// standard path that deploy/polecat/Dockerfile does not COPY to (gt-dut5f2).
+// standard path that deploy/polecat/Dockerfile does not COPY to.
 func TestDirectiveStandardPathIsInTheImage(t *testing.T) {
 	t.Parallel()
 	directive, err := os.ReadFile("../../directives/polecat.md")

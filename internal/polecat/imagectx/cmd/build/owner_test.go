@@ -19,7 +19,7 @@ const buildTestSHA = "0123456789abcdef0123456789abcdef01234567"
 // placeholder in the image-pins and seed-urls files with the setting's default,
 // so they build the URLs they named before the placeholder; the parsers refuse
 // a placeholder nothing expanded, and an owner that is not a usable name refuses
-// the file (gt-ucigk3).
+// the file.
 func TestOwnerPlaceholderExpandsInEachGoReader(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -74,7 +74,7 @@ func TestOwnerPlaceholderExpandsInEachGoReader(t *testing.T) {
 // TestImageBuildForgeOwnerFlag: the same fixture files, with their {owner}
 // placeholders, expand to the setting's default when -forge-owner is unset and to
 // the flag's owner when it is given, for image-pins and seed-urls alike. The
-// flag's value is validated before any file is read (gt-ucigk3).
+// flag's value is validated before any file is read.
 func TestImageBuildForgeOwnerFlag(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -133,7 +133,7 @@ func TestImageBuildForgeOwnerFlag(t *testing.T) {
 // TestBuildRefusesABadForgeOwnerBeforeAnyRead: a -forge-owner that is not an
 // owner name, or is given empty, stops the build before it reads the pins files
 // (which here do not exist, so a read first would fail as "cannot read"), with a
-// message naming the flag (gt-ucigk3).
+// message naming the flag.
 func TestBuildRefusesABadForgeOwnerBeforeAnyRead(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
