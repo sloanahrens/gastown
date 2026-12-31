@@ -5,7 +5,7 @@ import "testing"
 // TestMetricsExtractRules is the metrics extract's place in the tables, one row
 // per key the collector raises: the kind is listed for readers, every key
 // resolves to metrics.extract, the rule is a record that wakes no one, and the
-// overseer is the one who looks at it (gt-mi4cem).
+// overseer is the one who looks at it.
 func TestMetricsExtractRules(t *testing.T) {
 	t.Parallel()
 

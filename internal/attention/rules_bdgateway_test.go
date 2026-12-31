@@ -6,7 +6,7 @@ import "testing"
 // tables, before anything raises it: Kinds() lists the kind for readers and the
 // rule checks, its items resolve to bd_gateway.cap_hit, the rule is a warn the
 // overseer owns that wakes the operator like dispatch.idle, and the owner table
-// names the overseer (gt-7oy397).
+// names the overseer.
 func TestBDGatewayCapHitRegistered(t *testing.T) {
 	t.Parallel()
 

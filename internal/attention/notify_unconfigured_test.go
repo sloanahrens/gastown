@@ -8,8 +8,7 @@ import (
 )
 
 // TestNotifyEmailUnconfiguredItems: a read error raises, an emailing route with
-// a contact unset raises naming the missing keys, anything else raises nothing
-// (gt-iw8i0d).
+// a contact unset raises naming the missing keys, anything else raises nothing.
 func TestNotifyEmailUnconfiguredItems(t *testing.T) {
 	t.Parallel()
 
@@ -47,7 +46,7 @@ func TestNotifyEmailUnconfiguredItems(t *testing.T) {
 }
 
 // TestNotifyEmailUnconfiguredRegistration: the kind is listed, maps to the rule,
-// the rule wakes, and the operator owns it (gt-iw8i0d).
+// the rule wakes, and the operator owns it.
 func TestNotifyEmailUnconfiguredRegistration(t *testing.T) {
 	t.Parallel()
 

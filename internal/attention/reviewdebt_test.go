@@ -2,7 +2,7 @@ package attention
 
 import "testing"
 
-// The one rule that sets a risk-path item's severity (gt-zevjx): review debt is
+// The one rule that sets a risk-path item's severity: review debt is
 // low, and a failed review of a P1 landing — the lane the town's own machinery
 // lands in — is the one risk-path item that stays high.
 func TestRiskPathSeverity(t *testing.T) {

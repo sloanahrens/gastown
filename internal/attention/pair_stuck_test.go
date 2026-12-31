@@ -7,7 +7,7 @@ import "testing"
 // listed for readers, resolves to a rule of its own, and has an owner row
 // giving it to the overseer. A kind missing from Kinds() is skipped by readers
 // and the rule checks; a rule without an owner row is a queue row with no
-// reader (gt-afwjb4).
+// reader.
 func TestDeployPairStuckKindIsInTheKindsListAndOverseers(t *testing.T) {
 	t.Parallel()
 
@@ -41,7 +41,7 @@ func TestDeployPairStuckKindIsInTheKindsListAndOverseers(t *testing.T) {
 			}
 
 			// RuleOwner falls back to the overseer for a rule with no row, so
-			// the row itself is what this reads (gt-afwjb4).
+			// the row itself is what this reads.
 			owner, ok := ruleOwners[tc.wantRule]
 			if !ok {
 				t.Fatalf("the owner table has no row for %q", tc.wantRule)
@@ -61,7 +61,7 @@ func TestDeployPairStuckKindIsInTheKindsListAndOverseers(t *testing.T) {
 // action like the ready, refused and skewed pairs, while the unreadable read
 // queues without waking. A stuck row that queued would leave a green commit
 // nothing rolls onto by itself, with no images run to retry, until someone
-// happened to look (gt-afwjb4).
+// happened to look.
 func TestDeployPairStuckRaisesTheWakingRule(t *testing.T) {
 	t.Parallel()
 

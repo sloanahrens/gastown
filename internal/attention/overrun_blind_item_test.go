@@ -4,7 +4,7 @@ import "testing"
 
 // TestOverrunBlindItem pins the blind item's threshold and its text: no item
 // below three blind ticks in a row, and one info item at three or more naming
-// the seat count and the first read error (gt-13d389).
+// the seat count and the first read error.
 func TestOverrunBlindItem(t *testing.T) {
 	t.Parallel()
 
