@@ -42,7 +42,7 @@ func (f WrittenFile) Restore() error {
 // A command that writes the table and the live config has two files and no
 // transaction across them. Rather than leave them disagreeing when the second
 // write fails, it puts every file it has written back, so a failed switch changes
-// nothing and the table still says what the town runs (gt-jaagc).
+// nothing and the table still says what the town runs.
 type Written []WrittenFile
 
 // Fail is cause, with every file written so far put back as it was. A file that
@@ -89,8 +89,8 @@ func backupFile(path, stamp string) (string, error) {
 // role_agents for each role's preset, and default_agent for the default profile's
 // preset. The reviewer is not a role_agents entry, so it is left to the reviewer's
 // own config, and a table-only role is skipped because role_agents has no key for
-// it (gt-2ih67). The table is validated first, and nothing is written when it does
-// not validate (gt-jaagc).
+// it. The table is validated first, and nothing is written when it does
+// not validate.
 //
 // It returns the settings file it wrote, so a caller that writes more can put
 // that file back with Written.Fail. stamp names the backup.
@@ -108,7 +108,7 @@ func ApplyRoles(path, stamp string, t *Table) (Written, error) {
 			continue
 		}
 		// A table-only row has no role_agents setting to write, and a retired
-		// one would refuse the file it landed in (gt-2ih67).
+		// one would refuse the file it landed in.
 		if _, only := TableOnlyOf(role); only {
 			continue
 		}

@@ -43,7 +43,7 @@ func TestLoadOMConfigReadsTheReviewersConfig(t *testing.T) {
 }
 
 // A switch owns the backend and nothing else: the depth, the threshold and a key
-// this gt does not know survive it (gt-jaagc).
+// this gt does not know survive it.
 func TestOMSaveKeepsTheKeysItDidNotOwn(t *testing.T) {
 	t.Parallel()
 

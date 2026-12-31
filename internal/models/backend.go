@@ -11,7 +11,7 @@ import (
 // name is given up for one of them: a name carrying "sonnet", "flash" or "pro"
 // is that family, whatever release prefix its vendor puts on it. The short name
 // is what an operator reads, and a release number is not what they ask for when
-// they ask what the town runs (gt-bj47s).
+// they ask what the town runs.
 var modelFamilies = []string{"sonnet", "opus", "haiku", "flash", "pro"}
 
 // ModelName names the model an argv runs, in the short form an operator uses
@@ -83,7 +83,7 @@ func modelWord(name, word string) bool {
 func ExpandHome(s string) string { return expandHome(hostHome(), s) }
 
 // expandHome is ExpandHome against home, so a test with a home of its own does
-// not read the process environment (gt-jaagc).
+// not read the process environment.
 func expandHome(home, s string) string {
 	if home == "" || !strings.HasPrefix(s, "~/") {
 		return s
