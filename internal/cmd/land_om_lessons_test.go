@@ -565,6 +565,28 @@ func TestLandOmLessonsProposeSkipsANoSeatActionClass(t *testing.T) {
 	}
 }
 
+// TestLandOmLessonsProposePrintsNoDraftForARowNoTableRowTook: a row of five or
+// more findings no table row took prints the no-draft line naming the class,
+// with no --- heading.
+func TestLandOmLessonsProposePrintsNoDraftForARowNoTableRowTook(t *testing.T) {
+	t.Parallel()
+	var records []land.ReviewRecord
+	for i := 0; i < omlessons.ProposeMinFindings; i++ {
+		records = append(records, land.ReviewRecord{BeadID: "gt-a", Rig: "gastown", Attempt: i + 1, Score: 0.5,
+			Verdict: land.VerdictRequestChanges, At: time.Date(2026, 10, 24+i, 10, 0, 0, 0, time.Local),
+			FindingText: []land.ReviewFindingText{{ID: "f", Severity: "minor", Title: "the parser rejects a valid row", Class: land.FindingClassBehaviour}}})
+	}
+	path := writeLandOmLessonsRecords(t, t.TempDir(), records)
+	var out bytes.Buffer
+	if err := landOmLessonsProposeFrom(townThatFails, &out, landOmLessonsNow, "", omlessons.DefaultDays, path, landOmLessonsFixtureDirectives); err != nil {
+		t.Fatal(err)
+	}
+	want := "no draft, no row's words matched: om class " + land.FindingClassBehaviour + ", no row's words (5 finding(s) in the window)"
+	if !strings.Contains(out.String(), want) || strings.Contains(out.String(), "---") {
+		t.Errorf("output lacks %q or carries a draft heading:\n%s", want, out.String())
+	}
+}
+
 // TestLandOmLessonsProposeRunE drives the cobra command, so the --propose
 // dispatch and its refusal of --json are wired to the flags. It sets the
 // command's flags, which are package state, so it does not run in parallel and

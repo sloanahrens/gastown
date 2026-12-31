@@ -20,8 +20,11 @@ type Proposal struct {
 	TooFew bool
 	// NoSeatAction copies the class's flag: like a too-few entry, no Coverage.
 	NoSeatAction bool
+	// NoRow copies the class's flag: a row for findings no table row took, so
+	// like a too-few entry it carries no Coverage and drafts nothing.
+	NoRow bool `json:"-"`
 	// Coverage names the class's rule coverage: covered by a rule the directive
-	// carries, or a gap. It is empty when TooFew or NoSeatAction.
+	// carries, or a gap. It is empty when TooFew, NoSeatAction or NoRow.
 	Coverage string
 	Current  ClassCounts
 	Prior    ClassCounts
@@ -35,7 +38,7 @@ type Proposal struct {
 // Drafts reports whether a draft is filed or printed for p. The daemon and
 // `gt land om-lessons --propose` do so only when it is true.
 func (p Proposal) Drafts() bool {
-	return !p.TooFew && !p.NoSeatAction
+	return !p.TooFew && !p.NoSeatAction && !p.NoRow
 }
 
 // Proposals returns one Proposal per class of the report, in the report's
@@ -57,9 +60,10 @@ func Proposals(report Report, rules map[string]bool) []Proposal {
 			Examples:       c.ExampleBeads,
 		}
 		p.NoSeatAction = c.NoSeatAction
+		p.NoRow = c.NoRow
 		if c.Current.Findings < ProposeMinFindings {
 			p.TooFew = true
-		} else if !c.NoSeatAction {
+		} else if !c.NoSeatAction && !c.NoRow {
 			p.Coverage = coverage(c, rules)
 		}
 		out = append(out, p)

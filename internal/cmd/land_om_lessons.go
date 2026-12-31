@@ -46,8 +46,12 @@ A window is --days calendar days (7 by default). Without --since it ends today,
 so each run counts the week just gone; --since pins its first day.
 
 A finding that matches no keyword of the class table, or whose om class is not
-one a matching row can carry, is unclassified, and the report lists its title:
-that list is how a class the table is missing shows itself.
+one a matching row can carry, is counted under om's own class when it carries
+one of the six: the report appends a row per such class after the table's rows,
+named "om class <class>, no row's words", whichever window the finding falls in.
+A finding with no om class, or one that is none of the six, is unclassified,
+and the report lists its title: that list is how a class the table is missing
+shows itself.
 
 A path given with --records must exist, so a typo is an error. The town's default
 may be absent, and a town that has not landed yet is an empty report. A record
@@ -59,7 +63,8 @@ for each class with at least 5 findings in the window: the counts, three example
 bead ids, the rule that covers the class or the word gap, and the landing rounds
 it burned. A class under 5 findings is listed as too few to say. A class with
 enough findings that no seat can act on is listed in one line and gets no
-draft, as the daemon files none. The rules come from the directive files named
+draft, as the daemon files none; a row for findings no table row took is listed
+the same way. The rules come from the directive files named
 by --directives, and a directive with no numbered rules is an error. The drafts
 go to stdout; the command files nothing.
 
@@ -187,9 +192,10 @@ func readLandOmLessonsRules(dir string) (map[string]bool, error) {
 // writeLandOmLessonsProposals prints a draft for each class with enough
 // findings, and a too-few line for each class without. A class with enough
 // findings that no seat can act on prints one line and no draft, because the
-// daemon files none; under the findings floor it is too few to say like any
-// other class. The drafts are text for the overseer, who writes the edit
-// itself.
+// daemon files none; so does a row for findings no table row took, which says
+// no row's words matched. Under the findings floor either is too few to say
+// like any other class. The drafts are text for the overseer, who writes the
+// edit itself.
 func writeLandOmLessonsProposals(w io.Writer, report omlessons.Report, rules map[string]bool, directivesDir string) error {
 	var b strings.Builder
 	fmt.Fprintf(&b, "om lessons proposals: %s (%d days), against %s\n",
@@ -199,6 +205,10 @@ func writeLandOmLessonsProposals(w io.Writer, report omlessons.Report, rules map
 	for _, p := range omlessons.Proposals(report, rules) {
 		if p.TooFew {
 			fmt.Fprintf(&b, "\ntoo few to say: %s (%d finding(s) in the window)\n", p.Name, p.Current.Findings)
+			continue
+		}
+		if p.NoRow {
+			fmt.Fprintf(&b, "\nno draft, no row's words matched: %s (%d finding(s) in the window)\n", p.Name, p.Current.Findings)
 			continue
 		}
 		if p.NoSeatAction {
