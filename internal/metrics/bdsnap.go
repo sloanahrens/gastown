@@ -20,7 +20,7 @@ import (
 
 // The daily per-rig bd snapshot records the tracker's counts, ages and shape
 // once per local day, before the Dolt history flatten retires each day's
-// commits: `bd history` stops at a flatten, this file does not (gt-8tcuo).
+// commits: `bd history` stops at a flatten, this file does not.
 //
 // A line records the local day that ended at the run's midnight, so its
 // created and closed counts cover a whole day; the first run after midnight
@@ -39,8 +39,7 @@ import (
 // are not identity beads (type rig, or label gt:agent or handoff). Rig and
 // gt:agent beads stay open for the life of the town, and a handoff bead is a
 // note, not work, so a raw block can name one of these as the oldest open bead
-// or count it as unshaped; the twin is what says whether any work is stuck
-// (gt-9iel9).
+// or count it as unshaped; the twin is what says whether any work is stuck.
 
 // bdDailyCallTimeout bounds one rig's bd listing: the town's largest rig lists
 // in a few seconds, and the loader retries once, so a store hung on a dead Dolt
@@ -204,7 +203,7 @@ func bdDailyRig(run BdRun, town, rig string, now time.Time) (any, string) {
 	}
 	dir := filepath.Join(town, rig)
 	dropped := &Dropped{}
-	// The line counts no estimate, so the rig loads without the comments reads (gt-0s56nc).
+	// The line counts no estimate, so the rig loads without the comments reads.
 	rows := LoadBeadsWithoutEstimates(run, []string{dir}, dropped)
 	if reason, failed := bdDailyListingFailure(dropped, dir); failed {
 		return BdDailyGap{Date: date, Rig: rig, Gap: reason}, reason

@@ -30,8 +30,8 @@ const (
 	eventsArchiveSuffix = ".csv.gz"
 
 	// archiveDedupeWindow is how far back before the newest row counted an
-	// archive file re-reads, mirroring internal/daemon's eventsArchiveLookback
-	// (gt-7nxj4). An event id can only repeat inside it, so the loader keeps
+	// archive file re-reads, mirroring internal/daemon's eventsArchiveLookback.
+	// An event id can only repeat inside it, so the loader keeps
 	// dedupe state to one window of rows instead of every id of the archive.
 	archiveDedupeWindow = 24 * time.Hour
 )
@@ -241,7 +241,7 @@ func isArchiveFile(entry fs.DirEntry) bool {
 // events-<db>.csv.gz export of. That export is the whole table, and a directory
 // that also holds dated files can repeat any of its rows, so the loader keeps
 // every id it counts for such a database: the lookback window is a promise only
-// the daemon's dated archive keeps (gt-7nxj4).
+// the daemon's dated archive keeps.
 func archiveWholeExports(entries []fs.DirEntry) map[string]bool {
 	whole := make(map[string]bool)
 	for _, entry := range entries {

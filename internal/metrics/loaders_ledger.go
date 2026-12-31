@@ -107,7 +107,7 @@ type StageStamps struct {
 	// Submitted is each bead's latest done event that submitted work, in
 	// RFC3339, the fallback for a bead whose notes carry no submission stamp.
 	// An escalated or deferred exit writes a done event too, and stamps
-	// nothing here (gt-qqmae).
+	// nothing here.
 	Submitted map[string]string
 	// Seats is who the usage records say ran each bead and on what model.
 	Seats UsageSeats
@@ -158,7 +158,7 @@ func LoadStageStamps(lines []string, landedAt map[string]string, dropped *Droppe
 			continue
 		}
 		// Every done event ends the bead's run, so done feeds the landing
-		// clock; only a submission stamps Submitted (gt-qqmae).
+		// clock; only a submission stamps Submitted.
 		done[bead] = append(done[bead], at)
 		if events.DoneEventIsSubmission(ev) && at.After(submitted[bead]) {
 			submitted[bead] = at
@@ -199,7 +199,7 @@ func LoadStageStamps(lines []string, landedAt map[string]string, dropped *Droppe
 // recorded, or the event's own timestamp when it recorded none. A done event a
 // sandbox seat could not write is re-recorded by the host with the submission's
 // own time, so the "at" is the seat's turn ending and the timestamp is only
-// when it reached this log (gt-1m9gr).
+// when it reached this log.
 func doneEventTime(ev events.Event) (time.Time, error) {
 	if at, ok := ev.Payload["at"].(string); ok && at != "" {
 		if ts, err := time.Parse(time.RFC3339, at); err == nil {
@@ -241,7 +241,7 @@ type reviewFields struct {
 // or that lacks a field a review needs, is recorded in dropped: a bad row is
 // never read as a zero-score review. A follow-up queue line is not a verdict at
 // all but the feed's own bookkeeping, so land.IsQueueLine decides it and the
-// row is skipped uncounted (gt-3arxj).
+// row is skipped uncounted.
 func LoadReviews(lines []string, dropped *Dropped) []Review {
 	var rows []Review
 	for _, raw := range jsonRows(lines, "reviews", dropped) {

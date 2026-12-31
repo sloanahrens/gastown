@@ -608,7 +608,7 @@ func beadsCSVRows(beads []BeadRow, handoff map[string]int, usage map[string]Usag
 // footerDoc is footer.json's shape with its fields in the order the extract
 // builds them. The file is not byte-identical to the one a JSON encoder with
 // spaced separators writes, and Go writes none, so the parity run compares
-// cells and leaves this file alone (gt-f3dmx).
+// cells and leaves this file alone.
 type footerDoc struct {
 	RowsRead                      footerRowsRead `json:"rows_read"`
 	RowsDropped                   [][]string     `json:"rows_dropped"`

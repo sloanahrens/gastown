@@ -39,7 +39,7 @@ type MangoOptions struct {
 	Permutations int     // --permutations
 	Seed         int64   // --seed
 	// NoWiden omits --widen. The flag is on by default because small wide
-	// tables otherwise yield no cube of min-size rows (ma-65b, ma-2g6).
+	// tables otherwise yield no cube of min-size rows.
 	NoWiden bool
 	// ReadFile reads the result JSON; nil reads the host's disk.
 	ReadFile func(string) ([]byte, error)

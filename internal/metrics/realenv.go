@@ -107,8 +107,8 @@ type RealEnvOptions struct {
 	// WorkspaceRoot finds the town the process runs in, the level between
 	// TOWN_METRICS_TOWN and Home/gt: the walk up from the working directory,
 	// then GT_TOWN_ROOT. A metrics step in the daemon pod runs with a HOME of
-	// /root while the town is elsewhere, so Home/gt names no town there
-	// (gt-kjm3g8). nil is workspace.FindFromCwdOrError when Getenv is nil;
+	// /root while the town is elsewhere, so Home/gt names no town there.
+	// nil is workspace.FindFromCwdOrError when Getenv is nil;
 	// when Getenv is injected the process's own working directory is not
 	// consulted, and a caller that wants the workspace level names it here.
 	WorkspaceRoot func() (string, error)
@@ -269,8 +269,8 @@ func RealEnv(ctx context.Context, opts RealEnvOptions) (RealTown, error) {
 	}
 	beadDirs = append(beadDirs, town)
 	// The claude beads live in the workspace the town's route table names: the
-	// claudeRoutePrefix entry is the source bd reads the claude- prefix through
-	// (gt-7et6ab). The routed directory is listed only where it holds a .beads
+	// claudeRoutePrefix entry is the source bd reads the claude- prefix through.
+	// The routed directory is listed only where it holds a .beads
 	// database; otherwise the footer names the routed path, so the entry points
 	// at the dir the town routes to. A route table that names no claude
 	// workspace is named there too, by the table the wiring could not read it
@@ -405,8 +405,7 @@ func realBd(ctx context.Context, r RunnerDir) BdRun {
 // injected by the caller that owns the host's bd (internal/cmd), so this package
 // does not depend on the forwarder: it returns the refusal the check gives and
 // nothing else. getenv reads the environment the extract runs in. A refusal
-// stops the extract before it runs a command, so no empty estimates are written
-// (gt-g8oimf).
+// stops the extract before it runs a command, so no empty estimates are written.
 type BdGatewayCheck func(getenv func(string) string) error
 
 // errNoBdGatewayDecision refuses a RealEnvOptions that leaves BdGateway unset:
@@ -522,7 +521,7 @@ func run(ctx context.Context, r RunnerDir, dir string, argv []string, timeout ti
 // root, else home/gt. It keeps the named town and TOWN_METRICS_TOWN as the two
 // first overrides and Home/gt as the last, and consults the workspace between
 // them so a step run from inside a town, or in the pod whose session sets
-// GT_TOWN_ROOT, reads that town instead of the home directory's (gt-kjm3g8).
+// GT_TOWN_ROOT, reads that town instead of the home directory's.
 // A finder that fails for any reason other than workspace.ErrNotFound stops the
 // wiring: a lookup that could not run is not a town that was never found. A
 // finder that returns no root and no error is refused too, so a broken finder

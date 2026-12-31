@@ -74,9 +74,9 @@ type Commands struct {
 	// Wire builds the day's town; nil wires the host's real env.
 	Wire func(ctx context.Context) (RealTown, error)
 	// BdGateway is the gateway check the default Wire runs before it reads the
-	// town. The decision is required: the host injects a check (gt-g8oimf), and
+	// town. The decision is required: the host injects a check, and
 	// a caller that means "no check" passes BdGatewayNone, because the extract
-	// refuses a nil field (gt-xzo9xr).
+	// refuses a nil field.
 	BdGateway BdGatewayCheck
 	// Env reads the files the mango section, backtest and report read; nil is
 	// OSEnv over the town Wire returned.
@@ -570,8 +570,8 @@ func (c Commands) RunStoryPointsWeekly(ctx context.Context) error {
 		embedder = storyPointsEmbedder(base, os.Getenv)
 	}
 	// The run's embeddings are cached under the town, so one killed at the hour's
-	// cap keeps what it embedded and the next hour embeds only the rest
-	// (gt-tibj01). A cache that cannot be read is not an empty one, so its
+	// cap keeps what it embedded and the next hour embeds only the rest.
+	// A cache that cannot be read is not an empty one, so its
 	// failure goes through weeklyFailure like a step that could not run.
 	cachePath := filepath.Join(real.Town, ".runtime", "metrics", "embed-cache.jsonl")
 	cached, err := storypoints.NewCachedEmbedder(embedder, cachePath, base.EmbeddingModel())
@@ -654,7 +654,7 @@ func (c Commands) RunStoryPointsWeekly(ctx context.Context) error {
 }
 
 // writeStoryPointsWeeklyProgress writes the cache's hits, misses and path to
-// Progress; the write is the line's only report, so it is an error (gt-tibj01).
+// Progress; the write is the line's only report, so it is an error.
 func (c Commands) writeStoryPointsWeeklyProgress(cachePath string, cached *storypoints.CachedEmbedder) error {
 	hits, misses := cached.Stats()
 	_, err := fmt.Fprintf(c.Progress, "story points weekly: embeddings hits=%d misses=%d cache=%s\n", hits, misses, cachePath)

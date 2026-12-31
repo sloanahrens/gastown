@@ -12,7 +12,7 @@ import (
 	"github.com/steveyegge/gastown/internal/storypoints"
 )
 
-// The story-points evaluation step (gt-htz2cb): the held-out error of the
+// The story-points evaluation step: the held-out error of the
 // estimate over the town's landed beads, printed over the test part the split
 // names. The join is gt-mo0p0v, the split and the statistics gt-wizcsy.
 
@@ -28,7 +28,7 @@ const storyPointsEvalMinTest = 30
 const storyPointsEvalMinGroup = 5
 
 // storyPointsEvalCapMinutes is the cap the capped table applies to every
-// polecat time (gt-xwqe1r): one first attempt of 103 hours (gt-8r17fp) would
+// polecat time: one first attempt of 103 hours would
 // otherwise dominate the mean errors the base table prints.
 const storyPointsEvalCapMinutes = 90
 
@@ -44,7 +44,7 @@ type EvalSplit struct {
 // runStoryPointsEval is main's storypoints-eval step: the join over the wired
 // town, split into the part the figures are read from, printed to Out as the
 // base table, the estimate bands of that part, the same table over the capped
-// polecat times (gt-xwqe1r) and the splits. With Commands.StoryPointsJSON the
+// polecat times and the splits. With Commands.StoryPointsJSON the
 // same evaluation is printed as one JSON object instead of the text tables.
 func (c Commands) runStoryPointsEval(real RealTown) error {
 	since, err := storyPointsEvalSince(c.StoryPointsSince)
@@ -102,7 +102,7 @@ type evalReport struct {
 }
 
 // evalDeclaredHeading opens the declared-lines section the text prints after the
-// bands (gt-fopbcr).
+// bands.
 const evalDeclaredHeading = "the declared Change lines (the test part)"
 
 // evalDeclaredLabels names the buckets evalDeclaredBuckets returns, in order:
@@ -212,7 +212,7 @@ func capEvalRows(rows []EvalRow) []EvalRow {
 }
 
 // writeEvalCapped writes the base table again over the same test part with
-// every polecat time capped at storyPointsEvalCapMinutes (gt-xwqe1r). The
+// every polecat time capped at storyPointsEvalCapMinutes. The
 // heading and the actual-minutes columns name the cap, so neither table reads
 // as the other. The section is built in a strings.Builder and written once, so
 // a refused write is the run's error and a section half printed does not read
@@ -236,7 +236,7 @@ func writeEvalBands(w io.Writer, bands []EvalBand) error {
 	return writeEvalBucketTable(w, "the estimate bands (the test part)", "band", bands)
 }
 
-// writeEvalDeclared writes the declared-lines table of the test part (gt-fopbcr):
+// writeEvalDeclared writes the declared-lines table of the test part:
 // the same columns as the bands, one row per declared-lines bucket in
 // evalDeclaredLabels order.
 func writeEvalDeclared(w io.Writer, buckets []EvalBand) error {
@@ -337,7 +337,7 @@ func writePredictorStatRows(tw *tabwriter.Writer, indent string, stats []Predict
 	}
 }
 
-// writeEvalSplits writes one split of the evaluation (gt-he1f8o): the section
+// writeEvalSplits writes one split of the evaluation: the section
 // title, then for each group its test row count and, when the group holds
 // storyPointsEvalMinGroup rows or more, the same predictor table the evaluation
 // prints. A group under the minimum prints its count alone, never a figure from
@@ -373,7 +373,7 @@ func evalRowCount(n int) string {
 }
 
 // evalRoundSplits groups the test rows by the review rounds their landing
-// record carries (gt-hx18i9): one, two and three or more. A record with no
+// record carries: one, two and three or more. A record with no
 // rounds is neither — the landing record leaves zero for a bead with no review
 // rows and for a review ledger it could not read — so those rows are counted in
 // a group of their own, named for what the record holds.
@@ -504,7 +504,7 @@ func evalRowOf(s PredictorStats) evalRowFigures {
 	}
 }
 
-// The --json object (gt-99x14w): the counts and the tables the text prints, as
+// The --json object: the counts and the tables the text prints, as
 // one document whose figures are the text tables' own. A figure the text prints
 // as n/a is null, and a table the text does not print is null too, so a reader
 // is never handed a zero for a figure no row could produce.
@@ -516,17 +516,17 @@ type evalJSONReport struct {
 	// Counts is the join's accounting, the text's opening line.
 	Counts evalJSONCounts `json:"counts"`
 	// Base is the table over the test part as landed, and Capped the same table
-	// over the capped polecat times (gt-xwqe1r). Both are null when the test
+	// over the capped polecat times. Both are null when the test
 	// part is under storyPointsEvalMinTest rows, where the text prints none.
 	Base   *evalJSONTable       `json:"base"`
 	Capped *evalJSONCappedTable `json:"capped"`
-	// ByRounds and BySeat are the splits (gt-he1f8o), null in the same short
+	// ByRounds and BySeat are the splits, null in the same short
 	// part.
 	ByRounds []evalJSONSplit `json:"by_review_rounds"`
 	BySeat   []evalJSONSplit `json:"by_seat_class"`
 	// Bands are the estimate bands of the test part, null in the same short part.
 	Bands []evalJSONBand `json:"bands"`
-	// ByDeclared is the declared-lines table of the test part (gt-fopbcr), its
+	// ByDeclared is the declared-lines table of the test part, its
 	// rows with the bands' fields, null in the same short part.
 	ByDeclared []evalJSONBand `json:"by_declared_lines"`
 }

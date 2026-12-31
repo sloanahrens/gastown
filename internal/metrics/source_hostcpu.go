@@ -148,7 +148,7 @@ var hostCPUNameArgv = []string{"ps", "-axo", "pid=,time=,lstart=,comm="}
 // hostCPUArgsArgv reads every process's command line. The two VMs are both
 // Virtualization.VirtualMachine processes whose paths tell them apart by
 // nothing, so the profile and the Docker path in their arguments are the
-// reading that separates them (gt-b9j3o.12).
+// reading that separates them.
 var hostCPUArgsArgv = []string{"ps", "-axo", "pid=,args="}
 
 // hostCPUConsumer is one named consumer: the column stem its cores are

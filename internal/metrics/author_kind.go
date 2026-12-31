@@ -58,7 +58,7 @@ func AuthorKind(branch string) string {
 // AttributedRecord is one review record with the author kind the review
 // attribution derived for it: the kind of the seat that wrote the branch its
 // bead names. A table reads the kind from here and never from a branch of its
-// own, so every table counts the one derived author_kind (gt-b9j3o.14).
+// own, so every table counts the one derived author_kind.
 type AttributedRecord struct {
 	Record land.ReviewRecord
 	// AuthorKind is the branch's seat kind, AuthorKindUnknown when the bead
@@ -119,7 +119,7 @@ func AttributeRecords(ctx context.Context, env Env, records []land.ReviewRecord)
 // dir and returns them in id order so a reader's rows never depend on the
 // store's map. A store naming more than storeShowChunk distinct beads is listed
 // whole in one read and the rows taken from it by id: one read where a show
-// costs one call per chunk (gt-kcuug). A smaller store keeps the show, which
+// costs one call per chunk. A smaller store keeps the show, which
 // asks for exactly the ids it wants. A record whose id is not a bead id is an
 // error before any store is opened: bd reads an argument beginning with a dash
 // as a flag, so such a record would otherwise be dropped from the read and

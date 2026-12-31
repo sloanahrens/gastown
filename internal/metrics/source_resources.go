@@ -44,7 +44,7 @@ import (
 // When the newest sampler file was last written before the hour the snapshot
 // sits in, the sampler has stopped: the group is null and an errors entry names
 // the file and its last write time. An hour with no rows would otherwise read
-// as an idle town instead of a dead sampler (gt-vfsi6).
+// as an idle town instead of a dead sampler.
 type resourcesSource struct{}
 
 // resourcesSchemaVersion is the row version this source reads; another v is

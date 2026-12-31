@@ -104,7 +104,7 @@ type configReceipt struct {
 
 // configRegimeHashLen is how many hex characters the regime columns keep of a
 // sha256, the count the system prompt's "Directives: sha256 <12>" evidence line
-// prints (gt-uhzl7), so the log's hashes are as short as that line's.
+// prints, so the log's hashes are as short as that line's.
 const configRegimeHashLen = 12
 
 func (configSource) Group() string { return "config" }
@@ -512,7 +512,7 @@ func configRigGateID(env Env, rigName string) (id string, ok bool, err error) {
 // merge queue section, as the repository main has it. No file is no section. A
 // read that fails, or a file that does not parse, is an error: dropping the
 // tier would name a gate a rig may not run, and the snapshot has no warning
-// channel the resolver's drop has (gt-yj6g1).
+// channel the resolver's drop has.
 func configReadRepoMergeQueue(env Env, rigName string) (*config.MergeQueueConfig, error) {
 	if env.RepoFile == nil {
 		return nil, errors.New("config: no repo file seam, so a repo-committed gate tier cannot be read")

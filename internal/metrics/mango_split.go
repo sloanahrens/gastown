@@ -14,7 +14,7 @@ import (
 
 // mangoTargets are the landing outcomes mango explores, in the order the panel
 // and the mango section report them. manual_rescue stays a column and a
-// predictor of the other targets, not a target (gt-jkaxr).
+// predictor of the other targets, not a target.
 var mangoTargets = []string{"rejected_before_landing", "reached_overrun_stop"}
 
 // mangoIdentity are dropped from the predictors because each is unique or

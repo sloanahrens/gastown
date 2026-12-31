@@ -42,7 +42,7 @@ import (
 // them, and skips the ephemeral rows (the work molecules' wisp steps, which are
 // blocked by design and come and go with every dispatch). It does not count the
 // beads whose status field says "blocked": the town never sets that status, so
-// that count was always zero (gt-5jve7).
+// that count was always zero.
 //
 // dispatchable is the board the dispatcher itself reads, so it counts the
 // beads its per-bead lint will judge, not only the ones it will sling: a bead
@@ -140,7 +140,7 @@ type queueBeadColumn struct {
 	readAcross beads.AcrossRead
 	// published, when set, is where a count someone else read the same board
 	// for answers this column: the landing worker's own list, which the sample
-	// can report instead of repeating it (gt-hw6ih). It returns the counts
+	// can report instead of repeating it. It returns the counts
 	// fresh as of now, and a rig it leaves out is read from the store.
 	published func(env Env, now time.Time) map[string]int
 	// skipEphemeral leaves out the rows bd marks ephemeral (infrastructure
@@ -187,8 +187,8 @@ func queueBeadColumns() []queueBeadColumn {
 //
 // The landing worker lists this board at the top of every pass anyway, so a
 // sample reads the count that pass published (Env.LandingQueue) and lists the
-// board only for a rig whose count is stale or was never published
-// (gt-hw6ih). A rig the landing worker does not pass never publishes, so a
+// board only for a rig whose count is stale or was never published.
+// A rig the landing worker does not pass never publishes, so a
 // burst sample keeps the count it listed for that rig and reuses it for
 // BurstSlowInterval before listing the board again (BurstBoardCache).
 //
@@ -765,7 +765,7 @@ func queueTickLine(text string) (dispatched int, roster string, ok bool) {
 // it is dropped; a segment the seat pattern does not open (a closed seat's
 // reason split at its comma, "no seats", a held seat's name split the same way)
 // contributes nothing. A total above its cap carries the held seats Picture
-// appends, and that note's fragments fall under the same rule (gt-5y87fp).
+// appends, and that note's fragments fall under the same rule.
 func queueSeatColumns(roster string) map[string]any {
 	parts := strings.Split(strings.TrimSpace(roster), ", ")
 	out := make(map[string]any, len(parts)*2)
