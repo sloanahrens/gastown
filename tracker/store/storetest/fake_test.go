@@ -35,7 +35,7 @@ type closeFenceCase struct {
 // TestFakeCloseIssuesRefusesEveryFenceThePostgresCloseVerbRefuses pins every
 // fence Fake.CloseIssues applies, as closeRow(fromClose=true) does: a pin,
 // another actor's claim, an open child and an open blocker. The fake took these
-// on as a global behaviour change for the bd shim's close answer (gt-p85pw.96),
+// on as a global behaviour change for the bd shim's close answer,
 // so each row holds the statuses after the call and a refusal that closed half
 // a batch is red as well as one that closed what the real store refuses.
 func TestFakeCloseIssuesRefusesEveryFenceThePostgresCloseVerbRefuses(t *testing.T) {

@@ -178,7 +178,7 @@ func checkBaseURL(raw, allowHTTPHost string) error {
 		return nil
 	case "http":
 		// Only plain http reads the allowed host, so only plain http
-		// refuses a malformed one (gt-pscf0).
+		// refuses a malformed one.
 		if err := checkAllowHTTPHost(allowHTTPHost); err != nil {
 			return err
 		}
