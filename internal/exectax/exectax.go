@@ -1,5 +1,5 @@
 // Package exectax measures what one exec of a freshly written program costs
-// in the calling process tree (gt-2ycne.1).
+// in the calling process tree.
 //
 // A Mac whose tree is not exempt from the Gatekeeper/XProtect scan, or whose
 // process runs at background QoS, pays tens to hundreds of milliseconds per
@@ -7,7 +7,7 @@
 // a test binary per package, so that cost is paid hundreds of times per gate
 // and is visible in no single test. The daemon measures it every heartbeat
 // and publishes it in the town health report; the gate measures it before it
-// starts (gt-2ycne).
+// starts.
 package exectax
 
 import (
@@ -121,7 +121,7 @@ func openSample(path string) (io.WriteCloser, error) {
 
 // writeSample holds the fork lock across the sample's open, write and close,
 // so no fork inherits the write descriptor and makes a concurrent exec of the
-// sample fail as text file busy (gt-drj0g6). The lock is released before the
+// sample fail as text file busy. The lock is released before the
 // sample runs.
 func writeSample(path string, open sampleOpener) error {
 	syscall.ForkLock.Lock()

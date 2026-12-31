@@ -1,7 +1,7 @@
-// Package deploysource refuses to install a gt built from unmerged code
-// (gt-tpg0p.64). The installed gt is the one the daemon and every town
+// Package deploysource refuses to install a gt built from unmerged code.
+// The installed gt is the one the daemon and every town
 // session run, so only code merged to main may reach it; this is the
-// precondition of make install-local (gt-o848l).
+// precondition of make install-local.
 package deploysource
 
 import (
@@ -32,7 +32,7 @@ type Options struct {
 	// MainRef is the ref the tree must be merged into; empty is DefaultMainRef.
 	MainRef string
 	// SkipUpdateCheck fetches nothing, so a main that moved during a long
-	// build cannot fail an install of the commit that was synced (gt-9jax).
+	// build cannot fail an install of the commit that was synced.
 	SkipUpdateCheck bool
 	// AllowUnmerged installs the tree anyway and says so; it is for an
 	// operator hot-fixing the town, not for a routine install.

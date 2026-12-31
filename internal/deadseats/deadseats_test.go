@@ -3,7 +3,7 @@ package deadseats
 import "testing"
 
 // A death is confirmed at the threshold and not before it: the patrol waits
-// one sample short, and every reader has to agree (gt-4rxdi).
+// one sample short, and every reader has to agree.
 func TestConfirmed(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {

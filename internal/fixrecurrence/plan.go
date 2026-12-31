@@ -243,8 +243,7 @@ func compareAmbiguous(a, b bool) int {
 
 // escalateAction is the escalation a chronic fix raises: its fingerprint names
 // the cited bead, so a repeat firing records on the open escalation instead of
-// minting another, and medium is the severity the town asks for a chronic fix
-// (gt-p7isw0).
+// minting another, and medium is the severity the town asks for a chronic fix.
 func escalateAction(old string, citing int) Action {
 	return Action{
 		Kind: KindEscalate,

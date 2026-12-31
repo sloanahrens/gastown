@@ -231,7 +231,7 @@ func TestFetchFailureOnlyWarns(t *testing.T) {
 	}
 }
 
-// SKIP_UPDATE_CHECK skips the fetch and nothing else (gt-9jax).
+// SKIP_UPDATE_CHECK skips the fetch and nothing else.
 func TestSkipUpdateCheckSkipsOnlyTheFetch(t *testing.T) {
 	t.Parallel()
 	g := merged()
@@ -495,7 +495,7 @@ func TestExecGitAnswersAndFailures(t *testing.T) {
 
 // TestShortHeadIsNineWide: ShortHead reads the full sha and cuts the stamp
 // itself, so a git whose own abbreviation has grown to ten characters still
-// yields the nine make install records and make polecat-image tags (gt-x5kgt).
+// yields the nine make install records and make polecat-image tags.
 // The runner answers --short with ten characters, so a ShortHead that asked
 // git to abbreviate would fail.
 func TestShortHeadIsNineWide(t *testing.T) {

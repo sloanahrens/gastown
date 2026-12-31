@@ -1,6 +1,6 @@
 // Package fixrecurrence classifies the prose a bead's title or description
 // already carries about an earlier fix, so the fix-recurrence signal reads what
-// agents wrote instead of asking a model (gt-e9ur8q, gt-y3n4au).
+// agents wrote instead of asking a model.
 package fixrecurrence
 
 import (
@@ -294,7 +294,7 @@ func idPrefix(id string) string {
 
 // countsAsID reports whether token names a bead rather than a hyphenated word
 // such as "fail-open" or "same-class". A tail carrying a digit is a minted id
-// whatever its prefix; a tail of letters alone is also a minted id (gt-eagle),
+// whatever its prefix; a tail of letters alone is also a minted id,
 // so there the token counts only under the prefix of the bead the title cites
 // — the store its other citations come from. A word-hyphen-word is neither.
 //

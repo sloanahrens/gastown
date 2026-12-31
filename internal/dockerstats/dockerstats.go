@@ -1,5 +1,5 @@
 // Package dockerstats parses the JSON line `docker stats --no-stream --format
-// '{{json .}}'` prints for one container (gt-8kreef).
+// '{{json .}}'` prints for one container.
 package dockerstats
 
 import (

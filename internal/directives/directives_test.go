@@ -20,7 +20,7 @@ const dir = "../../directives"
 const formulaPath = "../formula/formulas/mol-polecat-work.formula.toml"
 
 // changelogLine is one entry of a directive's changelog: a date, a bead id and
-// what changed (gt-dabdh).
+// what changed.
 var changelogLine = regexp.MustCompile(`^- \d{4}-\d{2}-\d{2} [a-z]+-[a-z0-9.]+: \S`)
 
 // ruleHeading matches "## N. Title" for a numbered rule.
@@ -67,7 +67,7 @@ func changelogEntries(t *testing.T, name, text string) []string {
 }
 
 // Every directive file opens with a changelog whose lines each name a date, a
-// bead id and a change (gt-dabdh).
+// bead id and a change.
 func TestDirectiveFilesOpenWithACitedChangelog(t *testing.T) {
 	t.Parallel()
 	files, err := filepath.Glob(filepath.Join(dir, "*.md"))
@@ -127,8 +127,7 @@ var ruleCountWords = []string{"", "One", "Two", "Three", "Four", "Five", "Six",
 
 // polecat.md carries the "What om rejects" rules, numbered from 1 in order and
 // each once, an intro stating their count, rule 9's quoted findings, and no
-// probe line. The changelog in polecat.md records how the set grew (gt-o87rv,
-// gt-pccx7, gt-2iro9).
+// probe line. The changelog in polecat.md records how the set grew.
 func TestPolecatDirectiveRuleHeadings(t *testing.T) {
 	t.Parallel()
 	const rules = 17
@@ -341,8 +340,7 @@ func TestTownRunRulesAreConditional(t *testing.T) {
 
 // TestPolecatDirectiveLineLimitIsACap holds rule 9 to its line-limit bullet in
 // rule 9's own section, so the same words in another rule fail it. A line limit
-// is a cap, and a branch gt done returns for a split ends the seat's work
-// (gt-yaf4rl).
+// is a cap, and a branch gt done returns for a split ends the seat's work.
 func TestPolecatDirectiveLineLimitIsACap(t *testing.T) {
 	t.Parallel()
 	text := readDirective(t, "polecat.md")
@@ -367,7 +365,7 @@ func TestPolecatDirectiveLineLimitIsACap(t *testing.T) {
 // TestPolecatDirectiveUSSpelling holds rule 14 to its US spelling bullet in
 // rule 14's own section, so the same words in another rule fail it. A gastown
 // seat builds and lints nothing, so misspell first runs in the landing gate,
-// and the directive is the seat's only warning (gt-huq04b).
+// and the directive is the seat's only warning.
 func TestPolecatDirectiveUSSpelling(t *testing.T) {
 	t.Parallel()
 	text := readDirective(t, "polecat.md")
@@ -450,7 +448,7 @@ func TestPolecatDirectiveContradictionRule(t *testing.T) {
 
 // TestPolecatDirectivePrivateTempDir pins gt-r4cnk2: rule 7 of the rendered
 // polecat directive sends a test that needs a private directory to
-// testutil.PrivateTempDir(t), a t.TempDir() at 0700 (gt-aq8dej), so a seat does
+// testutil.PrivateTempDir(t), a t.TempDir() at 0700, so a seat does
 // not chmod its own directory under a CI job's open umask. It renders the
 // directive through config.LoadRoleDirective, so the Changelog's copy of the
 // words does not satisfy it.
