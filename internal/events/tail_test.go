@@ -109,7 +109,7 @@ func TestTail_HoldsPartialLineUntilNewline(t *testing.T) {
 	}
 }
 
-// The 19:42 incident (claude-9jq): the pruner renamed a new file over the path
+// The 19:42 incident: the pruner renamed a new file over the path
 // while a wait held the old one. Lines written to the new file must be seen,
 // and the retained history the pruner copied across must not be replayed.
 func TestTail_FollowsRenameRotation(t *testing.T) {
