@@ -85,7 +85,7 @@ var BuiltinThemes = map[string][]string{
 
 // NamePool manages a bounded pool of reusable polecat names.
 // Names are allocated once per polecat and persist across assignments in the
-// persistent polecat model (gt-4ac). A name slot is only freed when a polecat
+// persistent polecat model. A name slot is only freed when a polecat
 // is explicitly nuked.
 //
 // Names are drawn from a themed pool (mad-max by default).
@@ -118,8 +118,8 @@ type NamePool struct {
 
 	// Bindings maps a name to the model its slot was first allocated to. The
 	// binding outlives the polecat: a freed name comes back only to a seat of
-	// its own model, which is what keeps a rig's names meaningful per model
-	// (gt-m9dty). A name with no binding either predates the rule or has not
+	// its own model, which is what keeps a rig's names meaningful per model.
+	// A name with no binding either predates the rule or has not
 	// been allocated with a model yet. While it is in use it stays unbound,
 	// because reconcile never invents a binding from a last-slung agent bead;
 	// once released it is anyone's, and the first allocation that names a
@@ -131,7 +131,7 @@ type NamePool struct {
 	SeatNames map[string][]string `json:"-"`
 
 	// RefuseOverflow makes a draw with no free seat name fail with
-	// ErrSeatNamesSpent instead of handing out an overflow number (gt-5es1wm).
+	// ErrSeatNamesSpent instead of handing out an overflow number.
 	RefuseOverflow bool `json:"-"`
 
 	// overflowRefusal, when non-nil, replaces the spent message (town settings failed).
@@ -198,7 +198,7 @@ func (p *NamePool) SetTownRoot(townRoot string) {
 var ErrThemeUnresolved = errors.New("namepool theme unresolved")
 
 // ErrSeatNamesSpent is what AllocateFor returns when the pool refuses
-// overflow with every seat name held (gt-5es1wm).
+// overflow with every seat name held.
 var ErrSeatNamesSpent = errors.New("namepool seat names spent")
 
 // themeNames returns the names the pool's theme draws from, reserved
@@ -394,8 +394,7 @@ func (p *NamePool) AllocateFor(model string) (string, error) {
 
 	// Use overflow naming. An overflow name is drawn once and
 	// never handed out again (Release is a no-op for it), so it is not bound:
-	// a binding could only grow the state file, never protect the name
-	// (gt-m9dty).
+	// a binding could only grow the state file, never protect the name.
 	name := p.formatOverflowName(p.OverflowNext)
 	p.OverflowNext++
 	return name, nil
@@ -510,15 +509,15 @@ func (p *NamePool) Release(name string) {
 	// InUse only ever holds names the pool drew from a theme or a seat list, and
 	// overflow names are never marked, so this clears exactly the released name.
 	// It does not check the theme: a theme that stopped resolving must not leave
-	// the name marked in use (gt-pno1e6).
+	// the name marked in use.
 	delete(p.InUse, name)
 }
 
 // SessionProbeNames returns every name whose tmux session the pool may need to
 // reap: the names each seat lists and the names bound to a model, plus the theme
 // names when the theme resolves. A seat or binding record is read whether or not
-// the theme resolves, so an unresolved theme does not hide an orphan session
-// (gt-pno1e6). The result is sorted and holds each name once.
+// the theme resolves, so an unresolved theme does not hide an orphan session.
+// The result is sorted and holds each name once.
 func (p *NamePool) SessionProbeNames() []string {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
