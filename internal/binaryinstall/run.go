@@ -18,7 +18,7 @@ const exitSigningFailed = 3
 
 // Run is the install-binary command: it replaces destDir/name with the built
 // binary src, signed when the signing material exists, and returns the process
-// exit status (gt-tpg0p.68). The arguments are in runUsage; the exit statuses
+// exit status. The arguments are in runUsage; the exit statuses
 // are 0 for an install, 3 (exitSigningFailed) for a signing that failed, and 1
 // for every other failure. inst and sign are the seams: their zero values run
 // against the real filesystem, lock and codesign.
