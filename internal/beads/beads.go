@@ -4739,19 +4739,36 @@ func (b *Beads) AddComment(id, comment string) error {
 }
 
 // AddCommentAs appends a comment recorded as written by author. On a
-// tracker-backed rig the tracker store records it.
+// tracker-backed rig the tracker store records it. A plain wrapper routes by id
+// and writes as its own actor, naming a different author in the text.
 func (b *Beads) AddCommentAs(id, author, comment string) error {
 	if !b.noRoute {
 		if target := b.forIssueID(id); target != b {
 			return target.AddCommentAs(id, author, comment)
 		}
 	}
-	store, err := b.trackerStore(id)
+	var store TrackerStore
+	var err error
+	if b.plain {
+		store, err = b.openRouteStore(b.idRouteWrapper, []string{id})
+	} else {
+		store, err = b.trackerStore(id)
+	}
 	if err != nil {
 		return err
 	}
 	if store != nil {
-		return store.AddCommentAs(id, author, comment)
+		if !b.plain {
+			return store.AddCommentAs(id, author, comment)
+		}
+		own := b.storeAuthor()
+		if author != "" && author != own {
+			comment += "\n\n(written for " + author + ")"
+		}
+		if own == "" {
+			return store.AddComment(id, comment)
+		}
+		return store.AddCommentAs(id, own, comment)
 	}
 
 	// --author leads the comment because the separator below needs the text
