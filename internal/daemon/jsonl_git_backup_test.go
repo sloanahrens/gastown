@@ -755,6 +755,28 @@ func TestPollutionFilterNamesWhatItDrops(t *testing.T) {
 	}
 }
 
+// The log names an empty id as "", a 64-byte id whole, and cuts a longer id to
+// its first maxPollutionIDBytes bytes followed by "...".
+func TestPollutionFilterBoundsAndKeepsEveryID(t *testing.T) {
+	t.Parallel()
+	polluted := func(id string) string {
+		return `{"id":"` + id + `","title":"Test issue 1"}`
+	}
+	empty := pollutionFilterLog(t, []string{polluted("")})
+	exact := pollutionFilterLog(t, []string{polluted(strings.Repeat("a", 64))})
+	long := pollutionFilterLog(t, []string{polluted(strings.Repeat("b", 200))})
+
+	if !strings.Contains(empty, `dropped ""`) {
+		t.Errorf("record with id \"\" is not logged as \"\": %q", empty)
+	}
+	if !strings.Contains(exact, `"`+strings.Repeat("a", 64)+`"`) || strings.Contains(exact, "...") {
+		t.Errorf("64-byte id is not logged whole: %q", exact)
+	}
+	if !strings.Contains(long, `"`+strings.Repeat("b", 64)+`..."`) || strings.Contains(long, strings.Repeat("b", 65)) {
+		t.Errorf("200-byte id is not cut to 64 bytes and \"...\": %q", long)
+	}
+}
+
 // The per-shard loop keeps filtering the shards it can read: a shard that fails
 // is named and the others still lose their pollution, so one unreadable file
 // does not quietly disable the filter for the whole export.
