@@ -350,7 +350,7 @@ func TestCIBaseDockerfileJQDigest(t *testing.T) {
 	}{
 		{name: "shipped file"},
 		{name: "sha256sum line removed", old: " && echo \"${JQ_SHA256}  /usr/local/bin/jq\" | sha256sum -c - \\\n", wantErr: true},
-		{name: "sha256sum line ends in || true", old: "sha256sum -c - \\\n", new: "sha256sum -c - || true \\\n", wantErr: true},
+		{name: "sha256sum line ends in || true", old: "\"${JQ_SHA256}  /usr/local/bin/jq\" | sha256sum -c - \\\n", new: "\"${JQ_SHA256}  /usr/local/bin/jq\" | sha256sum -c - || true \\\n", wantErr: true},
 		{name: "sha256sum checks JQ_VERSION, not JQ_SHA256", old: "\"${JQ_SHA256}  /usr/local/bin/jq\"", new: "\"${JQ_VERSION}  /usr/local/bin/jq\"", wantErr: true},
 		{name: "sha256sum checks a literal digest", old: "\"${JQ_SHA256}  /usr/local/bin/jq\"", new: "\"" + strings.Repeat("0", 64) + "  /usr/local/bin/jq\"", wantErr: true},
 		{name: "chmod removed", old: " && chmod 0755 /usr/local/bin/jq \\\n", wantErr: true},
@@ -769,5 +769,109 @@ func TestCIBaseDockerfileServerDoltVersionMatchesTemplates(t *testing.T) {
 	}
 	if err := checkCIBaseServerDoltVersion(other); err == nil {
 		t.Fatalf("checkCIBaseServerDoltVersion accepted a Dockerfile naming another version, want a refusal")
+	}
+}
+
+// postgresSteps are the && steps of the PostgreSQL layer, as the shipped
+// Dockerfile writes them.
+var postgresSteps = []string{
+	`pgdir=$(mktemp -d)`,
+	`curl -fsSL -o "$pgdir/pgdg.asc" https://www.postgresql.org/media/keys/ACCC4CF8.asc`,
+	`echo "${PGDG_KEY_SHA256}  $pgdir/pgdg.asc" | sha256sum -c -`,
+	`install -D -m 0644 "$pgdir/pgdg.asc" /etc/apt/keyrings/pgdg.asc`,
+	`echo "deb [signed-by=/etc/apt/keyrings/pgdg.asc] https://apt.postgresql.org/pub/repos/apt bookworm-pgdg main" > /etc/apt/sources.list.d/pgdg.list`,
+	`apt-get update`,
+	`apt-get install -y --no-install-recommends postgresql-common`,
+	`sed -ri 's/^#?create_main_cluster.*/create_main_cluster = false/' /etc/postgresql-common/createcluster.conf`,
+	`grep -qx 'create_main_cluster = false' /etc/postgresql-common/createcluster.conf`,
+	`apt-get install -y --no-install-recommends postgresql-16`,
+	`rm -rf "$pgdir" /etc/apt/keyrings/pgdg.asc /etc/apt/sources.list.d/pgdg.list`,
+	`rm -rf /var/lib/apt/lists/*`,
+	`test "$(/usr/lib/postgresql/16/bin/initdb --version | cut -d' ' -f3 | cut -d. -f1)" = 16`,
+}
+
+// checkCIBasePostgres reports why a ci-base Dockerfile does not carry the
+// PostgreSQL 16 server layer: PGDG_KEY_SHA256 must be 64 lower-case hex
+// characters, one RUN containing postgresql-16 must run as root, and its &&
+// steps must be postgresSteps in order, so a dropped digest check, a ||
+// fallback, a default cluster, a missing cleanup or a missing version test is
+// refused.
+func checkCIBasePostgres(text string) error {
+	ins := parseDockerfile(text)
+	digest := dockerArgDefault(ins, "PGDG_KEY_SHA256")
+	if _, err := hex.DecodeString(digest); err != nil || len(digest) != 64 || digest != strings.ToLower(digest) {
+		return fmt.Errorf("ARG PGDG_KEY_SHA256 must be 64 lower-case hex characters (the value has %d)", len(digest))
+	}
+	var layers []string
+	user := ""
+	for _, in := range ins {
+		switch in.keyword {
+		case "USER":
+			user = in.args
+		case "RUN":
+			if strings.Contains(in.args, "postgresql-16") {
+				if user != "root" {
+					return fmt.Errorf("the PostgreSQL layer at line %d has USER %q before it, want USER root", in.line, user)
+				}
+				layers = append(layers, in.args)
+			}
+		}
+	}
+	if len(layers) != 1 {
+		return fmt.Errorf("%d RUN steps install postgresql-16, want exactly one PostgreSQL layer", len(layers))
+	}
+	got := strings.Split(layers[0], "&&")
+	for i, want := range postgresSteps {
+		if i >= len(got) || strings.TrimSpace(got[i]) != want {
+			return fmt.Errorf("the PostgreSQL layer has no step %q at position %d; a dropped, reordered or || step is refused", want, i+1)
+		}
+	}
+	if len(got) != len(postgresSteps) {
+		return fmt.Errorf("the PostgreSQL layer has %d && steps, want the %d it ships; an extra step is refused", len(got), len(postgresSteps))
+	}
+	return nil
+}
+
+// TestCIBaseDockerfilePostgres checks the PostgreSQL 16 server layer the mango
+// integration test starts a throwaway cluster from. Each row mutates the shipped
+// file to drop or weaken one control, and the check must refuse it naming the
+// cause.
+func TestCIBaseDockerfilePostgres(t *testing.T) {
+	t.Parallel()
+	shipped := readCIBaseDockerfile(t)
+	tests := []struct {
+		name, old, new, wantErr string
+	}{
+		{name: "shipped file"},
+		{name: "digest check dropped", old: " && echo \"${PGDG_KEY_SHA256}  $pgdir/pgdg.asc\" | sha256sum -c - \\\n", wantErr: "sha256sum -c -"},
+		{name: "digest check ends in || true", old: "$pgdir/pgdg.asc\" | sha256sum -c - \\\n", new: "$pgdir/pgdg.asc\" | sha256sum -c - || true \\\n", wantErr: "sha256sum -c -"},
+		{name: "createcluster line dropped", old: " && sed -ri 's/^#?create_main_cluster.*/create_main_cluster = false/' /etc/postgresql-common/createcluster.conf \\\n", wantErr: "create_main_cluster = false"},
+		{name: "grep step dropped", old: " && grep -qx 'create_main_cluster = false' /etc/postgresql-common/createcluster.conf \\\n", wantErr: "grep -qx"},
+		{name: "grep step ends in || true", old: "grep -qx 'create_main_cluster = false' /etc/postgresql-common/createcluster.conf \\\n", new: "grep -qx 'create_main_cluster = false' /etc/postgresql-common/createcluster.conf || true \\\n", wantErr: "grep -qx"},
+		{name: "version test dropped", old: " \\\n && test \"$(/usr/lib/postgresql/16/bin/initdb --version | cut -d' ' -f3 | cut -d. -f1)\" = 16", wantErr: "initdb --version"},
+		{name: "extra step after the version test", old: "test \"$(/usr/lib/postgresql/16/bin/initdb --version | cut -d' ' -f3 | cut -d. -f1)\" = 16", new: "test \"$(/usr/lib/postgresql/16/bin/initdb --version | cut -d' ' -f3 | cut -d. -f1)\" = 16 && true", wantErr: "extra step"},
+		{name: "temp key directory not removed", old: "rm -rf \"$pgdir\" /etc/apt/keyrings/pgdg.asc", new: "rm -rf /etc/apt/keyrings/pgdg.asc", wantErr: "$pgdir"},
+		{name: "pgdg source not removed", old: "/etc/apt/keyrings/pgdg.asc /etc/apt/sources.list.d/pgdg.list \\\n", new: "/etc/apt/keyrings/pgdg.asc \\\n", wantErr: "pgdg.list"},
+		{name: "apt lists not removed", old: " && rm -rf /var/lib/apt/lists/* \\\n", wantErr: "var/lib/apt/lists"},
+		{name: "layer not as root", old: "USER root\n", wantErr: "want USER root"},
+		{name: "no PostgreSQL layer", old: "apt-get install -y --no-install-recommends postgresql-16", new: "apt-get install -y --no-install-recommends postgresql-15", wantErr: "want exactly one PostgreSQL layer"},
+		{name: "PGDG_KEY_SHA256 removed", old: "ARG PGDG_KEY_SHA256=0144068502a1eddd2a0280ede10ef607d1ec592ce819940991203941564e8e76\n", wantErr: "64 lower-case hex"},
+		{name: "PGDG_KEY_SHA256 has a non-hex character", old: "PGDG_KEY_SHA256=0144068502a1eddd", new: "PGDG_KEY_SHA256=0144068502a1ezdd", wantErr: "64 lower-case hex"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			text := shipped
+			if tc.old != "" {
+				text = mutate(t, shipped, tc.old, tc.new)
+			}
+			err := checkCIBasePostgres(text)
+			if tc.wantErr == "" && err != nil {
+				t.Fatalf("checkCIBasePostgres refused the Dockerfile: %v", err)
+			}
+			if tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)) {
+				t.Fatalf("checkCIBasePostgres: got %v, want a refusal naming %q", err, tc.wantErr)
+			}
+		})
 	}
 }
