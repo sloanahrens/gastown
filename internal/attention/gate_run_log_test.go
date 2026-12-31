@@ -4,7 +4,7 @@ import "testing"
 
 // TestGateRunLogItemIsLoudAndTheOverseers: a gate-run-log item resolves to
 // gate.run_log, which wakes the overseer and is the overseer's to act on, so a
-// persistent failure of the gate-run log is not only a log line (gt-nwea8n).
+// persistent failure of the gate-run log is not only a log line.
 func TestGateRunLogItemIsLoudAndTheOverseers(t *testing.T) {
 	t.Parallel()
 	rule := RuleFor(Item{Kind: KindGateRunLog, Key: "gate-run-log"})

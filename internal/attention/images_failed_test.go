@@ -6,7 +6,7 @@ import "testing"
 // failed resolves to images.failed, which wakes the overseer for an operator
 // action and belongs to it. A rule that fell to info would leave a commit that
 // can never be rolled onto waiting until someone looked; a rule nobody owns is
-// a queue row with no reader (gt-3vafwr).
+// a queue row with no reader.
 func TestImagesFailedItemRaisesTheWakingRule(t *testing.T) {
 	t.Parallel()
 	it := Item{Kind: KindImagesFailed, Key: "images-failed:gastown:0123456789ab"}

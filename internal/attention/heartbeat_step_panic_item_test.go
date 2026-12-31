@@ -4,7 +4,7 @@ import "testing"
 
 // TestHeartbeatStepPanicItem pins the high item a panicking heartbeat step
 // raises: keyed by the step, naming the step and the panic value, and reading
-// an empty step or value as unknown (gt-h32bvx).
+// an empty step or value as unknown.
 func TestHeartbeatStepPanicItem(t *testing.T) {
 	t.Parallel()
 

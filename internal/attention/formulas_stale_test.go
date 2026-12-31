@@ -4,7 +4,7 @@ import "testing"
 
 // TestFormulasStaleKindResolvesToItsRule: a formulas-stale item resolves to
 // formulas.stale. A kind left out of the rule table resolves to "", and a
-// queue row with no rule carries no class for any reader (gt-glqv7r).
+// queue row with no rule carries no class for any reader.
 func TestFormulasStaleKindResolvesToItsRule(t *testing.T) {
 	t.Parallel()
 
@@ -18,7 +18,7 @@ func TestFormulasStaleKindResolvesToItsRule(t *testing.T) {
 // no run rewrites the file itself, and the overseer owns it, because
 // reconciling the town's copy with the binary's is the town's own work. The
 // owner row is read directly rather than through RuleOwner, whose fallback is
-// the overseer and would hide a missing row (gt-glqv7r).
+// the overseer and would hide a missing row.
 func TestFormulasStaleRuleWakesTheOverseer(t *testing.T) {
 	t.Parallel()
 
@@ -36,7 +36,7 @@ func TestFormulasStaleRuleWakesTheOverseer(t *testing.T) {
 
 // TestFormulasStaleKindIsListed: Kinds() lists formulas-stale. A kind missing
 // from Kinds() is skipped by the rule and owner checks and by every reader
-// that walks the full set (gt-glqv7r).
+// that walks the full set.
 func TestFormulasStaleKindIsListed(t *testing.T) {
 	t.Parallel()
 

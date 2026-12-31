@@ -5,7 +5,7 @@ import "testing"
 // TestGateThrottleUnreadItemIsLoudAndTheOverseers: a gate-throttle-unread item
 // resolves to gate.throttle, which wakes the overseer and is the overseer's to
 // act on, so a rig whose throttle read failed for every recent run is not only
-// a per-run log line (gt-rqodz6).
+// a per-run log line.
 func TestGateThrottleUnreadItemIsLoudAndTheOverseers(t *testing.T) {
 	t.Parallel()
 	listed := false

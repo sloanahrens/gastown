@@ -3,8 +3,7 @@ package attention
 import "testing"
 
 // TestHoldStaleItemRaisesTheWakingRule: a held bead nobody has released resolves
-// to hold.stale, which wakes the overseer so the hold is not forgotten
-// (gt-j669b4.19).
+// to hold.stale, which wakes the overseer so the hold is not forgotten.
 func TestHoldStaleItemRaisesTheWakingRule(t *testing.T) {
 	t.Parallel()
 	it := Item{Kind: KindHoldStale, Key: "hold-stale:gt-abc12"}

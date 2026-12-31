@@ -2,7 +2,7 @@ package attention
 
 import "testing"
 
-// main-unknown (gt-glc2yh): the rig's red-main check could not judge main for
+// main-unknown: the rig's red-main check could not judge main for
 // several runs in a row. The collector that raises it is a sibling bead; this
 // file pins the kind's place in the three tables it needs before anything can
 // raise or read it.
@@ -10,7 +10,7 @@ import "testing"
 // TestMainUnknownKindMapped is the kind's place in the tables: Kinds() lists it
 // for readers and the rules checks, its items resolve to main.unknown, and the
 // rule carries exactly main.red's class, because a rig nobody can judge is as
-// loud as one judged red (gt-glc2yh).
+// loud as one judged red.
 func TestMainUnknownKindMapped(t *testing.T) {
 	t.Parallel()
 
@@ -46,7 +46,7 @@ func TestMainUnknownKindMapped(t *testing.T) {
 
 // TestMainUnknownRuleOwner is the rule's own owner row: RuleOwner answers the
 // overseer for any unknown main.* rule, so the row is read from the table
-// itself to stay red when it is deleted (gt-glc2yh).
+// itself to stay red when it is deleted.
 func TestMainUnknownRuleOwner(t *testing.T) {
 	t.Parallel()
 

@@ -5,7 +5,7 @@ import "testing"
 // TestLandingQueuedKindResolvesToItsRuleAndOwner: a landing-queued item
 // resolves to the literal rule landing.queued, which wakes the overseer and
 // has its own overseer owner row; Kinds() lists the kind so the rule and
-// owner checks include it (gt-oveazq).
+// owner checks include it.
 func TestLandingQueuedKindResolvesToItsRuleAndOwner(t *testing.T) {
 	t.Parallel()
 
