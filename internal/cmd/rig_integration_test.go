@@ -49,7 +49,7 @@ var agentAllowlist = map[string][]string{
 	},
 
 	// No refinery entry: it had no allowlisted files, and gt rig add creates
-	// no refinery worktree since the refinery went (gt-v4ssj.6).
+	// no refinery worktree since the refinery went.
 
 	// Crew workers are user-managed worktrees for human developers.
 	"crew": {
@@ -269,7 +269,7 @@ func TestIntegrationRigAddCreatesCorrectStructure(t *testing.T) {
 
 	// NOTE: Most agent settings are installed at startup time, not by gt rig add.
 	// Exception: polecats/.claude/ is scaffolded by gt rig add so polecat sessions
-	// don't fail on startup due to missing hooks (gt-ke4mj).
+	// don't fail on startup due to missing hooks.
 	parentSettingsThatShouldNotExist := []struct {
 		path string
 		desc string
@@ -283,7 +283,7 @@ func TestIntegrationRigAddCreatesCorrectStructure(t *testing.T) {
 		}
 	}
 
-	// Polecats settings should be scaffolded by gt rig add (gt-ke4mj).
+	// Polecats settings should be scaffolded by gt rig add.
 	polecatSettings := filepath.Join(rigPath, "polecats", ".claude", "settings.json")
 	if _, err := os.Stat(polecatSettings); os.IsNotExist(err) {
 		t.Errorf("polecats/.claude/settings.json should exist after gt rig add (scaffolded for polecat startup)")
@@ -393,7 +393,7 @@ func TestIntegrationRigAddInitializesBeads(t *testing.T) {
 // TestIntegrationInitBeadsAcceptsAnAlreadyStoredPrefix initializes a rig's
 // beads twice against real bd: the re-run's rename-prefix meets a store whose
 // prefix is already ours, so InitBeads must accept bd's answer there and the
-// stored prefix must still read back (gt-adxi4m).
+// stored prefix must still read back.
 func TestIntegrationInitBeadsAcceptsAnAlreadyStoredPrefix(t *testing.T) {
 	t.Parallel()
 	if _, err := exec.LookPath("bd"); err != nil {
@@ -1030,7 +1030,7 @@ func runAgentCleanTest(t *testing.T, hasTrackedBeads bool, port string, baseEnv 
 			allowlist: agentAllowlist["mayor"],
 		},
 		// No refinery: gt rig add creates no refinery worktree since the
-		// refinery and its role went (gt-v4ssj.6).
+		// refinery and its role went.
 		{
 			name:      "crew",
 			path:      filepath.Join(rigPath, "crew", "testcrew"),

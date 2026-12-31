@@ -86,8 +86,7 @@ func TestAdoptDetectedPrefixRegistered(t *testing.T) {
 
 // A failing grant check refuses before registering, leaving rigs.json,
 // routes.jsonl and config.json as they were; a passing retry registers. The
-// check receives metadata.json's database, or the rig name when it names none
-// (gt-eqncrl).
+// check receives metadata.json's database, or the rig name when it names none.
 func TestAdoptGrantCheck(t *testing.T) {
 	t.Parallel()
 	denied := errors.New("gateway account has no grant")

@@ -25,7 +25,7 @@ func stuckTurn(t *testing.T, town string, seat intent.Seat) {
 }
 
 // TestRestartResumedMarks: a successful restart clears the stuck turn, so the
-// record reads as resumed rather than as the session that died (gt-hzl57b).
+// record reads as resumed rather than as the session that died.
 func TestRestartResumedMarks(t *testing.T) {
 	t.Parallel()
 	town, seat := t.TempDir(), polecatIntentSeat("gastown", "nux")
@@ -65,7 +65,7 @@ type failingStarter struct{ err error }
 func (f *failingStarter) Start(string, polecat.SessionStartOptions) error { return f.err }
 
 // TestRestartResumedMarkError: a mark that fails warns, naming the seat, and
-// still returns nil because the session already started (gt-hzl57b). Not
+// still returns nil because the session already started. Not
 // parallel: it swaps os.Stderr.
 //
 //testpolicy:allow parallel — captures the process stderr the warning goes to

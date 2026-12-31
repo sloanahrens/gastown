@@ -31,7 +31,7 @@ func TestReaperDatabaseNamesTrimsConfiguredList(t *testing.T) {
 }
 
 // TestReaperAutoClosePreviewFlag pins the flag that carries the dry run's
-// authorization (gt-39bu). `gt reaper run` composes its own preview in-process,
+// authorization. `gt reaper run` composes its own preview in-process,
 // so the flag belongs to auto-close alone; a bare `gt reaper auto-close` has to
 // be able to refuse for want of it.
 func TestReaperAutoClosePreviewFlag(t *testing.T) {
@@ -73,8 +73,7 @@ func TestWaitBeforeReaperDatabase(t *testing.T) {
 	}
 }
 
-// Without a town endpoint the reaper gets no port, never a guessed 3307
-// (gt-y3pgh.3).
+// Without a town endpoint the reaper gets no port, never a guessed 3307.
 func TestDefaultReaperEndpointWithoutTownHasNoPort(t *testing.T) {
 	t.Parallel()
 	host, port := reaperEndpoint("")
@@ -112,7 +111,7 @@ func TestDefaultReaperEndpointUsesTownConfig(t *testing.T) {
 // result, and that set is the whole report — nothing was closed, so the set the
 // mis-set threshold would take is the only thing there is to act on. A report
 // gated on the error instead would drop it and print "auto-closed 0" alone,
-// which reads as a clean run rather than as the threshold to go fix (gt-ecpj).
+// which reads as a clean run rather than as the threshold to go fix.
 func TestWriteAutoCloseReportPrintsTheFloorRefusal(t *testing.T) {
 	t.Parallel()
 	var stdout, stderr bytes.Buffer
@@ -147,7 +146,7 @@ func TestWriteAutoCloseReportPrintsTheFloorRefusal(t *testing.T) {
 // reading as a pass in dry-run mode. A below-floor dry run still has a candidate
 // count and a preview hash, so the ordinary "[DRY RUN] would auto-closed N —
 // live run: --preview=H" line would both claim a close and hand over a hash the
-// live run refuses (gt-ecpj).
+// live run refuses.
 func TestWriteAutoCloseReportHintsNoPreviewForARefusal(t *testing.T) {
 	t.Parallel()
 	var stdout, stderr bytes.Buffer
@@ -202,7 +201,7 @@ func TestWriteAutoCloseReportCountsWhatAClosedSweepClosed(t *testing.T) {
 
 // TestReportReaperRunOpenWisps drives the hand-run alert's whole decision: what
 // counts as a reading of the town, what it is compared against, and what it
-// leaves behind for the next run (gt-11kyy).
+// leaves behind for the next run.
 func TestReportReaperRunOpenWisps(t *testing.T) {
 	t.Parallel()
 
@@ -291,7 +290,7 @@ func TestReportReaperRunOpenWisps(t *testing.T) {
 
 // The patrol samples once a cycle and a hand run samples whenever an operator
 // asks, so a hand run must not move the patrol's series: the gap between the
-// two would read as growth (gt-11kyy).
+// two would read as growth.
 func TestReportReaperRunOpenWispsKeepsItsOwnSeries(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -356,7 +355,7 @@ func TestReaperHelpNamesTheDaemonPatrolConfig(t *testing.T) {
 }
 
 // With no town the reaper has no Dolt config to read; it connects as the
-// default user instead of loading the config of an empty town root (gt-sktin).
+// default user instead of loading the config of an empty town root.
 func TestReaperUserInfoForNoTownIsDefaultUser(t *testing.T) {
 	t.Parallel()
 	if got := reaperUserInfoFor(""); got != doltserver.DefaultUser {
@@ -367,7 +366,7 @@ func TestReaperUserInfoForNoTownIsDefaultUser(t *testing.T) {
 // Outside a town the cwd names no Dolt config: reaperUserInfo connects as the
 // default user rather than read ./settings/config.json from whatever directory
 // the command ran in, which would send that file's password to the --host the
-// reaper is pointed at (gt-1daus).
+// reaper is pointed at.
 //
 //testpolicy:allow parallel — reaperUserInfo reads the process working directory, which t.Chdir sets for the whole process
 func TestReaperUserInfoOutsideTownIgnoresCwdSettings(t *testing.T) {
@@ -449,8 +448,8 @@ func TestReaperAutoCloseWholeTownPreviewHash(t *testing.T) {
 	}
 }
 
-// TestReaperDisarmFromConfig pins the hand-run reaper's auto-close refusal
-// (gt-ptslm). The old path read the config through daemon.LoadPatrolConfig,
+// TestReaperDisarmFromConfig pins the hand-run reaper's auto-close refusal.
+// The old path read the config through daemon.LoadPatrolConfig,
 // which answers nil both for an absent file and for one that does not parse, so
 // a settings/config.json that said auto_close=false but could not be read let a
 // hand-run sweep write the closes that setting exists to stop. Only an error
@@ -495,7 +494,7 @@ func TestReaperDisarmFromConfig(t *testing.T) {
 			// A ParseError names the file it read. A broken settings/config.json
 			// is the operator's whole file, not the "daemon" section the patrol
 			// config would live in, so the refusal names the file and not the
-			// section the operator cannot be told to fix (gt-dcxbw).
+			// section the operator cannot be told to fix.
 			name: "an unparseable config disarms and names the file it read",
 			readErr: &config.ParseError{
 				Path: "/town/settings/config.json", Offset: 1, Line: 1, Column: 1,
@@ -507,7 +506,7 @@ func TestReaperDisarmFromConfig(t *testing.T) {
 		},
 		{
 			// A read failure is not a parse failure: the operator is told which
-			// of the two happened (gt-dcxbw).
+			// of the two happened.
 			name:    "a read error that names no file still names the source",
 			readErr: errors.New("permission denied"),
 			want:    true,
@@ -585,7 +584,7 @@ func TestReaperAutoCloseDisarmedAt(t *testing.T) {
 	// A leftover mayor/daemon.json on a migrated town used to supply the config
 	// while the operator's own settings/config.json was broken, so the sweep ran
 	// on a file the daemon reads past; the root reader refuses the broken host
-	// now, and the refusal names that file, not its "daemon" section (gt-dcxbw).
+	// now, and the refusal names that file, not its "daemon" section.
 	t.Run("a broken settings/config.json disarms even when a leftover daemon.json loads", func(t *testing.T) {
 		t.Parallel()
 		town := t.TempDir()
@@ -622,8 +621,8 @@ func TestReaperAutoCloseDisarmedAt(t *testing.T) {
 
 // TestReaperAutoCloseCommandRefusesAnUnreadableConfig drives the command's own
 // refusal, not just the helper: gt reaper auto-close in a town whose
-// settings/config.json does not parse must stop before it reaches a database
-// (gt-ptslm). The town root comes from the working directory, and the command
+// settings/config.json does not parse must stop before it reaches a database.
+// The town root comes from the working directory, and the command
 // takes no directory argument, so the cwd is the input.
 //
 //testpolicy:allow parallel — the command reads the process working directory (workspace.FindFromCwd), which t.Chdir sets for the whole process
@@ -649,8 +648,8 @@ func TestReaperAutoCloseCommandRefusesAnUnreadableConfig(t *testing.T) {
 // TestReaperPurgeReportsPartialCountAndFails: a purge that deleted one chunk
 // and failed the next prints the count it deleted and the failed chunk to the
 // writers it is given, then returns the database-named error that makes the
-// command exit non-zero instead of hiding the failure behind a zero exit
-// (gt-2wesb). reportPurgeResponse takes its streams and inputs as arguments,
+// command exit non-zero instead of hiding the failure behind a zero exit.
+// reportPurgeResponse takes its streams and inputs as arguments,
 // so no package-level variable is swapped and the test can run in parallel.
 func TestReaperPurgeReportsPartialCountAndFails(t *testing.T) {
 	t.Parallel()
@@ -687,7 +686,7 @@ func TestReaperPurgeReportsPartialCountAndFails(t *testing.T) {
 
 // TestReaperPurgeReportsRetriedChunks: a purge that rode out a write conflict
 // prints how many delete chunks needed a retry, so a clean exit does not hide
-// the conflict it recovered from (gt-ujklm).
+// the conflict it recovered from.
 func TestReaperPurgeReportsRetriedChunks(t *testing.T) {
 	t.Parallel()
 	outcomes := []reaperPurgeOutcome{{
@@ -733,7 +732,7 @@ func TestReaperPurgeCleanOutcomeReturnsNoError(t *testing.T) {
 // TestPurgeReaperDatabaseFailsOnPrePurgeErrors drives each branch that used to
 // print and return (nil, nil) on a live run. A connect, schema-check or writer
 // failure must come back as an error, and the command's join must name the
-// database, so a live purge that never ran exits non-zero (gt-2wesb).
+// database, so a live purge that never ran exits non-zero.
 func TestPurgeReaperDatabaseFailsOnPrePurgeErrors(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -854,7 +853,7 @@ func TestPurgeReaperDatabaseDryRunAndNonTargetsStaySilent(t *testing.T) {
 // TestAgentBeadRetireReaperTownRoot drives the town-root lookup the hand-run
 // reaper commands make, with each answer a lookup gives: a found root and "" (no
 // town) continue, and a failed lookup refuses instead of sweeping without intent
-// protection (gt-arefvq).
+// protection.
 func TestAgentBeadRetireReaperTownRoot(t *testing.T) {
 	t.Parallel()
 	failed := errors.New("getwd failed")
@@ -884,7 +883,7 @@ func TestAgentBeadRetireReaperTownRoot(t *testing.T) {
 }
 
 // A lookup that fails stops purge and run with that error, before either opens a
-// database (gt-arefvq).
+// database.
 func TestAgentBeadRetireReaperCommandsRefuseAFailedLookup(t *testing.T) {
 	t.Parallel()
 	failed := errors.New("getwd failed")

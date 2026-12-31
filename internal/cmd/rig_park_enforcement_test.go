@@ -43,7 +43,7 @@ func TestParkAndUnparkRigs(t *testing.T) {
 
 	out.Reset()
 	// Seed the rig store so the negative assertion reads the file, not just the
-	// output (gt-wf9s0a): unpark must leave .beads/config.yaml as it was. The
+	// output: unpark must leave .beads/config.yaml as it was. The
 	// rig-root .beads is the dir FindRigBeadsDir resolves while it exists, so a
 	// regression that turns the events journal back on writes here.
 	rigConfig := filepath.Join(town, "testrig", ".beads", "config.yaml")
@@ -61,7 +61,7 @@ func TestParkAndUnparkRigs(t *testing.T) {
 		t.Error("testrig still parked after unpark")
 	}
 	// Only the rig that was parked is reported unparked, the other is reported
-	// not parked; unpark no longer touches the events journal (gt-7bnbsd).
+	// not parked; unpark no longer touches the events journal.
 	if !strings.Contains(out.String(), "Rig testrig unparked") || !strings.Contains(out.String(), "Rig otherrig was not parked") {
 		t.Errorf("unpark output = %q, want only testrig reported unparked", out.String())
 	}
