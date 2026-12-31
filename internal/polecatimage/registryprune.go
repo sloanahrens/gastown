@@ -82,7 +82,7 @@ func (r *Run) PruneRegistry() {
 	keep, ok := KeepCount(keepText)
 	if !ok {
 		// A typo here must not read as "keep nothing": the images it would drop
-		// are the ones a sandbox of an old commit still runs (gt-tpg0p.7).
+		// are the ones a sandbox of an old commit still runs.
 		r.Logf("registry: nothing pruned: POLECAT_IMAGE_REGISTRY_KEEP=%s is not a whole number", keepText)
 		return
 	}

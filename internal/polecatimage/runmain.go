@@ -13,7 +13,7 @@ const maxRounds = 3
 // refuseCIBuilt refuses a local build once the values file exists: the deploy
 // pins the image CI built, and a local build would replace it under the same
 // tag. A values file that cannot be read is refused too. The run cannot tell
-// whether the image is CI-built, so it builds nothing (gt-mwjtgg).
+// whether the image is CI-built, so it builds nothing.
 func (r *Run) refuseCIBuilt() error {
 	if r.Cfg.ValuesDir == "" {
 		return nil

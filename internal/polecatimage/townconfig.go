@@ -16,7 +16,7 @@ import (
 // A config that exists and cannot be read is an error, not "configured
 // nothing": the run cannot tell the two apart, and one that published nothing
 // because it could not read the town must not pass as one the town asked
-// nothing of (gt-du3fi).
+// nothing of.
 func townImageSetting(townRoot, key string) (string, error) {
 	path := filepath.Join(townRoot, "settings", "config.json")
 	data, err := os.ReadFile(path) //nolint:gosec // G304: the path is the run's own town root
