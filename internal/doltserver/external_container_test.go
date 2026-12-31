@@ -17,7 +17,7 @@ import (
 )
 
 // externalContainerTown writes a town root whose mayor/town.json names the
-// town's Dolt listener and the Docker container that runs it (gt-xeb1x).
+// town's Dolt listener and the Docker container that runs it.
 func externalContainerTown(t *testing.T, port int, container string) string {
 	t.Helper()
 	townRoot := testTown(t)
@@ -175,7 +175,7 @@ func TestExternalContainerStatusUsesTheListenerNotThePid(t *testing.T) {
 // TestExternalContainerStateReadsDockerInspect: ContainerRunning asks docker
 // for the container's running state. A read that says true or false answers;
 // a failed or uninterpretable read is an error (the state is unknown, never
-// stopped); and a town that names no container is refused (gt-0v0bg).
+// stopped); and a town that names no container is refused.
 func TestExternalContainerStateReadsDockerInspect(t *testing.T) {
 	t.Parallel()
 	const name = "gt-dolt"
@@ -271,7 +271,7 @@ func TestExternalContainerStateReadsDockerInspect(t *testing.T) {
 // TestExternalContainerStartAndStopCallDocker: Start runs docker start and
 // waits, bounded, for the SQL ping; a missing container is an error naming it;
 // Stop runs docker stop with the host path's stop timeout; Restart does both in
-// order; and none of them spawns or signals a host process (gt-xeb1x).
+// order; and none of them spawns or signals a host process.
 func TestExternalContainerStartAndStopCallDocker(t *testing.T) {
 	t.Parallel()
 	const port = 3307
@@ -465,7 +465,7 @@ func TestExternalContainerStartAndStopCallDocker(t *testing.T) {
 
 // TestExternalContainerRefusesAnUnusableSetting: a set dolt.external_container
 // that is not a Docker container name is an error from every entry point, never
-// a fallback to the host-process server (gt-xeb1x).
+// a fallback to the host-process server.
 func TestExternalContainerRefusesAnUnusableSetting(t *testing.T) {
 	t.Parallel()
 	townRoot := externalContainerTown(t, 3307, "-v")
@@ -496,7 +496,7 @@ func TestExternalContainerRefusesAnUnusableSetting(t *testing.T) {
 // TestExternalContainerKillImpostersRefuses: imposter detection names the port
 // holder and signals it, and in container mode that holder is the container's
 // own forward. Every caller of KillImposters gets a refusal that names the
-// container, and no process is signalled (gt-xeb1x).
+// container, and no process is signalled.
 func TestExternalContainerKillImpostersRefuses(t *testing.T) {
 	t.Parallel()
 	townRoot := externalContainerTown(t, 3307, "gt-dolt")
@@ -516,7 +516,7 @@ func TestExternalContainerKillImpostersRefuses(t *testing.T) {
 
 // TestExternalContainerWithoutAnEndpoint: a town that names a container but no
 // listener has no address to ping, so Start refuses before it runs docker
-// rather than waiting out a budget against port 0 (gt-xeb1x).
+// rather than waiting out a budget against port 0.
 func TestExternalContainerWithoutAnEndpoint(t *testing.T) {
 	t.Parallel()
 	townRoot := testTown(t)
@@ -540,7 +540,7 @@ func TestExternalContainerWithoutAnEndpoint(t *testing.T) {
 
 // TestRefuseUnreachableDockerNamesTheHostCommand: a failed probe refuses each
 // verb with the host command and runs only the probe; a working probe or no
-// external container returns nil (gt-rva8by).
+// external container returns nil.
 func TestRefuseUnreachableDockerNamesTheHostCommand(t *testing.T) {
 	t.Parallel()
 	const name, probe = "gt-dolt", "docker version --format {{.Server.Version}}"

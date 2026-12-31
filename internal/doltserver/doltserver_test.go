@@ -907,7 +907,7 @@ func TestFindRigBeadsDir(t *testing.T) {
 	// Test rig-root .beads that only contains a redirect to mayor/rig/.beads
 	// (mayor/rig/.beads missing, e.g. mid-rebuild). The redirect target must
 	// win over the redirect directory itself, otherwise callers resolve to a
-	// directory that only exists to point elsewhere. (gt-3sck)
+	// directory that only exists to point elsewhere.
 	redirRig := "redirrig"
 	redirBeads := filepath.Join(townRoot, redirRig, ".beads")
 	if err := os.MkdirAll(redirBeads, 0755); err != nil {
@@ -1979,7 +1979,7 @@ func TestEnsureMetadata_RepairsMissingDoltFields(t *testing.T) {
 // stale port (e.g., 13729 from a previous bd init) with the town's port from
 // DefaultConfig, in dolt-server.port, the file bd reads. This is the root cause
 // of "connection refused" errors reported by community users after gt dolt
-// fix-metadata. The deprecated metadata.json key is removed (gt-49f3pn).
+// fix-metadata. The deprecated metadata.json key is removed.
 func TestEnsureMetadata_RepairsStalePort(t *testing.T) {
 	t.Parallel()
 	f := newFakeHost().townNamesPort(DefaultPort)
@@ -2037,7 +2037,7 @@ func TestEnsureMetadata_RepairsStalePort(t *testing.T) {
 
 // TestEnsureMetadataDropsTheDeprecatedPort verifies that EnsureMetadata removes
 // the deprecated dolt_server_port key that bd warns on, never writes it, keeps
-// every other field, and changes nothing on a second run (gt-49f3pn).
+// every other field, and changes nothing on a second run.
 func TestEnsureMetadataDropsTheDeprecatedPort(t *testing.T) {
 	t.Parallel()
 	h := newFakeHost().townNamesPort(DefaultPort).host()
@@ -2130,7 +2130,7 @@ func readJSONMap(t *testing.T, path string) map[string]interface{} {
 
 // TestEnsureMetadataWritesThePortFile verifies that EnsureMetadata writes the
 // town's port to dolt-server.port, the source bd reads before the deprecated
-// dolt_server_port key (gt-2r2och). An unchanged port leaves the file alone; a
+// dolt_server_port key. An unchanged port leaves the file alone; a
 // changed town port rewrites it.
 func TestEnsureMetadataWritesThePortFile(t *testing.T) {
 	t.Parallel()
@@ -2237,8 +2237,8 @@ func TestEnsureMetadataPortFileWriteFailureIsReturned(t *testing.T) {
 
 // TestEnsureMetadataPortFileFailureKeepsTheKey verifies that when the port file
 // cannot be written, metadata.json keeps the deprecated key byte for byte: the
-// key is the beads directory's only port source until the port file exists
-// (gt-49f3pn). The write order is what this pins: the key is dropped only after
+// key is the beads directory's only port source until the port file exists.
+// The write order is what this pins: the key is dropped only after
 // the port file is written.
 func TestEnsureMetadataPortFileFailureKeepsTheKey(t *testing.T) {
 	t.Parallel()
@@ -2269,7 +2269,7 @@ func TestEnsureMetadataPortFileFailureKeepsTheKey(t *testing.T) {
 
 // TestEnsureMetadataNoPortNoPortFile verifies that a town without an endpoint
 // writes no dolt-server.port and does not fail, as it writes no
-// dolt_server_port key (gt-y3pgh.3).
+// dolt_server_port key.
 func TestEnsureMetadataNoPortNoPortFile(t *testing.T) {
 	t.Parallel()
 	h := newFakeHost().host()
@@ -2291,7 +2291,7 @@ func TestEnsureMetadataNoPortNoPortFile(t *testing.T) {
 // TestEnsureMetadataRemovesThePortFileWhenTheTownStopsNamingItsEndpoint
 // verifies that dolt-server.port does not outlive the endpoint it named: a town
 // that names 3307 gets the file, and a run in which the town names no endpoint
-// removes it rather than leaving bd a stale port to dial (gt-22vrye).
+// removes it rather than leaving bd a stale port to dial.
 func TestEnsureMetadataRemovesThePortFileWhenTheTownStopsNamingItsEndpoint(t *testing.T) {
 	t.Parallel()
 	f := newFakeHost().townNamesPort(3307)
@@ -2325,7 +2325,7 @@ func TestEnsureMetadataRemovesThePortFileWhenTheTownStopsNamingItsEndpoint(t *te
 
 // TestEnsureMetadataPortFileRemovalFailureIsReturned verifies that a
 // dolt-server.port that cannot be removed is reported, not passed over: a
-// non-empty directory at that path makes os.Remove fail (gt-22vrye).
+// non-empty directory at that path makes os.Remove fail.
 func TestEnsureMetadataPortFileRemovalFailureIsReturned(t *testing.T) {
 	t.Parallel()
 	h := newFakeHost().host()
@@ -2343,7 +2343,7 @@ func TestEnsureMetadataPortFileRemovalFailureIsReturned(t *testing.T) {
 
 // TestEnsureMetadataNoPortKeepsTheKey verifies that a town without an endpoint
 // does not drop an existing dolt_server_port key: it writes no port file, so the
-// key would be the only port source left (gt-49f3pn).
+// key would be the only port source left.
 func TestEnsureMetadataNoPortKeepsTheKey(t *testing.T) {
 	t.Parallel()
 	h := newFakeHost().host()
@@ -2379,7 +2379,7 @@ func injectedEndpointHost(port int) *host {
 // TestEnsureMetadataInjectedPortWritesNoPortFile verifies that a port the host
 // injects is not written to dolt-server.port when the town names no endpoint on
 // disk. bd dials the port that file names, so an injected port would send bd to a
-// server the town does not name (gt-k3kb52).
+// server the town does not name.
 func TestEnsureMetadataInjectedPortWritesNoPortFile(t *testing.T) {
 	t.Parallel()
 	h := injectedEndpointHost(43703)
@@ -2399,7 +2399,7 @@ func TestEnsureMetadataInjectedPortWritesNoPortFile(t *testing.T) {
 
 // TestEnsureMetadataInjectedPortKeepsTheLegacyKey verifies that an injected port
 // with no endpoint on disk leaves an existing dolt_server_port key alone: no port
-// file is written, so the key stays the only port source (gt-49f3pn, gt-k3kb52).
+// file is written, so the key stays the only port source.
 func TestEnsureMetadataInjectedPortKeepsTheLegacyKey(t *testing.T) {
 	t.Parallel()
 	h := injectedEndpointHost(43703)
@@ -2424,7 +2424,7 @@ func TestEnsureMetadataInjectedPortKeepsTheLegacyKey(t *testing.T) {
 
 // TestEnsureMetadataTownNamedPortWritesPortFile verifies that a town which names
 // its endpoint on disk (mayor/town.json dolt.port) gets that port in
-// dolt-server.port, the file bd reads (gt-2r2och, gt-k3kb52).
+// dolt-server.port, the file bd reads.
 func TestEnsureMetadataTownNamedPortWritesPortFile(t *testing.T) {
 	t.Parallel()
 	h := injectedEndpointHost(43703)
@@ -2457,8 +2457,7 @@ func TestEnsureMetadataTownNamedPortWritesPortFile(t *testing.T) {
 
 // TestEnsureMetadataPortFileHoldsTheNamedPortNotTheInjected verifies that when
 // the host injects a port that differs from the one mayor/town.json names, the
-// file holds the named port: bd dials the town's endpoint, not the injected one
-// (gt-k3kb52).
+// file holds the named port: bd dials the town's endpoint, not the injected one.
 func TestEnsureMetadataPortFileHoldsTheNamedPortNotTheInjected(t *testing.T) {
 	t.Parallel()
 	h := injectedEndpointHost(43703)
@@ -2492,7 +2491,7 @@ func TestEnsureMetadataPortFileHoldsTheNamedPortNotTheInjected(t *testing.T) {
 // TestEnsureMetadata_RepairsWrongDoltDatabase verifies that EnsureMetadata
 // corrects a metadata.json where dolt_database points to the wrong database
 // (e.g., "beads_gt" instead of "gastown"). This is the primary fix for the
-// PROJECT IDENTITY MISMATCH bug (gas-tc4).
+// PROJECT IDENTITY MISMATCH bug.
 func TestEnsureMetadata_RepairsWrongDoltDatabase(t *testing.T) {
 	t.Parallel()
 	h := newFakeHost().host()
@@ -2684,7 +2683,7 @@ func TestHasConnectionCapacity_ZeroMax(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// HasConnectionCapacity should return false (fail closed) when query fails (gt-lfc0d)
+	// HasConnectionCapacity should return false (fail closed) when query fails
 	hasCapacity, _, err := h.HasConnectionCapacity(townRoot)
 	if err == nil {
 		t.Fatal("HasConnectionCapacity succeeded with no server")
@@ -2907,8 +2906,7 @@ func writeTownRoutes(t *testing.T, townRoot string, rows ...string) {
 
 // A rig whose route names the tracker backend keeps its beads in the tracker,
 // so InitRig makes no database for it and says why: created is false, no
-// command runs, so no server is asked for one, and the result names the reason
-// (gt-p85pw.102).
+// command runs, so no server is asked for one, and the result names the reason.
 func TestInitRig_TrackerRouteCreatesNoDatabase(t *testing.T) {
 	t.Parallel()
 	f := newFakeHost().townPort(4551).on("dolt *", fakeReply{})
@@ -2939,7 +2937,7 @@ func TestInitRig_TrackerRouteCreatesNoDatabase(t *testing.T) {
 
 // The route table is keyed by prefix, so the rig is resolved to its prefix
 // first: a rig whose registered prefix names a tracker route is skipped even
-// when no route path starts with its name (gt-p85pw.102).
+// when no route path starts with its name.
 func TestInitRig_TrackerRouteFoundByRegisteredPrefix(t *testing.T) {
 	t.Parallel()
 	f := newFakeHost().on("dolt *", fakeReply{})
@@ -2962,8 +2960,7 @@ func TestInitRig_TrackerRouteFoundByRegisteredPrefix(t *testing.T) {
 
 // A rig registry InitRig cannot read is an error, never a rig with no prefix:
 // the prefix is what selects the route whose backend decides the rig's store,
-// so guessing "no prefix" would create a database the table refuses
-// (gt-p85pw.102).
+// so guessing "no prefix" would create a database the table refuses.
 func TestInitRig_CorruptRigRegistryIsAnError(t *testing.T) {
 	t.Parallel()
 	f := newFakeHost().on("dolt *", fakeReply{})
@@ -2985,7 +2982,7 @@ func TestInitRig_CorruptRigRegistryIsAnError(t *testing.T) {
 
 // A route table InitRig cannot read is an error, not a town whose rigs are all
 // on Dolt: reading it as "not on the tracker" would create the database the
-// table was there to refuse (gt-p85pw.102).
+// table was there to refuse.
 func TestInitRig_UnreadableRouteTableIsAnError(t *testing.T) {
 	t.Parallel()
 	f := newFakeHost().on("dolt *", fakeReply{})
@@ -3056,7 +3053,7 @@ func blockBeadsDir(t *testing.T, townRoot, rigName string) {
 
 // dolt init refuses without a dolt identity, and only gt install sets one, so a
 // rig add that runs without install must set it from git's global identity
-// before dolt init (gt-kb8qnt).
+// before dolt init.
 func TestInitRig_SetsDoltIdentityBeforeDoltInit(t *testing.T) {
 	t.Parallel()
 	const port = 4550
@@ -3100,8 +3097,7 @@ func TestInitRig_SetsDoltIdentityBeforeDoltInit(t *testing.T) {
 }
 
 // Without a dolt identity or a git identity to copy, InitRig refuses before dolt
-// init and before it makes the rig directory, so no partial rig is left behind
-// (gt-kb8qnt).
+// init and before it makes the rig directory, so no partial rig is left behind.
 func TestInitRig_RefusesWithoutAnyDoltIdentity(t *testing.T) {
 	t.Parallel()
 	f := newFakeHost().
@@ -3123,7 +3119,7 @@ func TestInitRig_RefusesWithoutAnyDoltIdentity(t *testing.T) {
 }
 
 // Each failure path of InitRig names the step that failed, so a caller's warning
-// says where preparing the rig's database stopped (gt-p85pw.102).
+// says where preparing the rig's database stopped.
 func TestInitRig_NamesTheStepThatFailed(t *testing.T) {
 	t.Parallel()
 
@@ -3186,7 +3182,7 @@ func TestInitRig_NamesTheStepThatFailed(t *testing.T) {
 
 // RepairWorkspace names the tracker skip rather than reporting a database that
 // the rig never had, so a repair report never sends the operator looking for
-// one (gt-p85pw.102).
+// one.
 func TestRepairWorkspace_TrackerRigReportsTheSkip(t *testing.T) {
 	t.Parallel()
 	f := newFakeHost().on("dolt *", fakeReply{})
@@ -4060,7 +4056,7 @@ func TestIsDoltRetryableError_IncludesReadOnly(t *testing.T) {
 
 // TestCheckReadOnly_NoDatabaseIsUnknownNotWritable pins that a probe with
 // nothing to aim at reports Unknown rather than the old (false, nil), which
-// read as "writable" (gt-udrrw, gt-bfale). RecoverReadOnly still treats this
+// read as "writable". RecoverReadOnly still treats this
 // one Unknown as its documented no-op.
 func TestCheckReadOnly_NoDatabaseIsUnknownNotWritable(t *testing.T) {
 	t.Parallel()
@@ -4903,7 +4899,7 @@ func TestIsRemote(t *testing.T) {
 // A daemon in the container reaches the host's loopback-bound Dolt server by
 // another name, so in container mode the town resolves dolt.container_host and
 // the config carries that host, which must be remote; the same town outside
-// container mode keeps dolt.host, this machine's loopback (gt-qpeei.17).
+// container mode keeps dolt.host, this machine's loopback.
 // Ignoring container_host in container mode resolves 127.0.0.1 here and the
 // container case fails.
 func TestIsRemote_ContainerHost(t *testing.T) {
@@ -5069,8 +5065,7 @@ func TestHostPort(t *testing.T) {
 }
 
 // The endpoint is the town's config, never GT_DOLT_HOST/GT_DOLT_PORT, and the
-// server tunables and the password come from town settings
-// (gt-y3pgh.2.3, .2.4).
+// server tunables and the password come from town settings.
 func TestDefaultConfig_EndpointAndTunablesNeverFromEnv(t *testing.T) {
 	t.Parallel()
 	f := newFakeHost()
@@ -5107,7 +5102,7 @@ func TestDefaultConfig_EndpointAndTunablesNeverFromEnv(t *testing.T) {
 
 // operational.dolt.password holds a ${VAR} reference; the Dolt server config
 // resolves it from settings/daemon.env, so the token never lives in
-// settings/config.json (gt-y3pgh.2.4).
+// settings/config.json.
 func TestDefaultConfig_PasswordFromDaemonEnvReference(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -5130,8 +5125,7 @@ func TestDefaultConfig_PasswordUnset(t *testing.T) {
 
 // A host withEnv reads the given variables over its own environment for the
 // sql-server it starts, so a caller can hand Start daemon.json's env without
-// writing the process environment. The config itself reads town settings
-// (gt-y3pgh.2.4).
+// writing the process environment. The config itself reads town settings.
 func TestHostWithEnvOverlaysServerEnv(t *testing.T) {
 	t.Parallel()
 	f := newFakeHost().setenv("GT_DOLT_PASSWORD", "base-pass").townPort(4551)
@@ -5204,7 +5198,7 @@ func TestDefaultConfig_ConfigYAMLBeatsDaemonJSON(t *testing.T) {
 	}
 }
 
-// daemon.json's env block names no endpoint (gt-y3pgh.3).
+// daemon.json's env block names no endpoint.
 func TestDefaultConfig_DaemonJSONEnvIsNotAnEndpoint(t *testing.T) {
 	t.Parallel()
 	f := newFakeHost()
@@ -5269,7 +5263,7 @@ func TestDefaultConfig_ManagedDefaultsAndSettingsOverrides(t *testing.T) {
 }
 
 // LogLevelOrDefault reports the caller's default when the town sets no
-// operational.dolt.log_level, and the setting when it does (gt-gbpvx). The
+// operational.dolt.log_level, and the setting when it does. The
 // daemon-managed server passes info, where this Config's own default is
 // warning.
 func TestConfigLogLevelOrDefault(t *testing.T) {
@@ -5305,7 +5299,7 @@ func TestConfigLogLevelOrDefault(t *testing.T) {
 
 // A rejected operational.dolt.log_level is unset on the CLI path too:
 // DefaultConfig keeps its warning default and writeServerConfig writes it, so
-// the value never reaches the file (gt-it0zt).
+// the value never reaches the file.
 func TestDefaultConfigRejectsUnknownLogLevel(t *testing.T) {
 	t.Parallel()
 
@@ -5442,7 +5436,7 @@ func TestBuildDoltSQLCmd_RemoteNoPassword(t *testing.T) {
 }
 
 // =============================================================================
-// WaitForReady tests (gt-zou1n)
+// WaitForReady tests
 // =============================================================================
 
 func TestWaitForReady_NoServerConfigured(t *testing.T) {
@@ -5502,7 +5496,7 @@ func TestWaitForReady_TimeoutWhenNoServer(t *testing.T) {
 }
 
 // A server-mode town without an endpoint has no address to wait for: it
-// answers at once instead of spending the timeout (gt-y3pgh.3).
+// answers at once instead of spending the timeout.
 func TestWaitForReady_NoEndpoint(t *testing.T) {
 	t.Parallel()
 	f := newFakeHost()
@@ -5894,7 +5888,7 @@ func TestAutoGCDisabledStillWritesLevelZero(t *testing.T) {
 }
 
 // TestAutoGCBlockArchiveLevelZero pins the enabled block to archive_level 0,
-// the level measured to cut the auto gc peak (gt-hs4j3).
+// the level measured to cut the auto gc peak.
 func TestAutoGCBlockArchiveLevelZero(t *testing.T) {
 	t.Parallel()
 	enable, archiveLevel := writeAutoGCConfig(t, "on")
@@ -6215,7 +6209,7 @@ func TestEnsureAllMetadata_FallbackToDbName(t *testing.T) {
 // TestEnsureAllMetadata_NoOscillation verifies that when two databases map to
 // the same rig (e.g. "gastown" and "gt" both map to rig "gastown" via
 // conflicting routes.jsonl/rigs.json entries), EnsureAllMetadata does not
-// oscillate the dolt_database value on repeated calls. (gas-ar0)
+// oscillate the dolt_database value on repeated calls.
 func TestEnsureAllMetadata_NoOscillation(t *testing.T) {
 	t.Parallel()
 	h := newFakeHost().host()
@@ -6298,7 +6292,7 @@ func TestEnsureAllMetadata_NoOscillation(t *testing.T) {
 // both a stale alias database (e.g. "beads") and the canonical prefix database
 // ("be", declared in rigs.json) exist for the same rig, EnsureAllMetadata
 // corrects metadata.json to the canonical name instead of preserving the stale
-// alias. (gt-ddb)
+// alias.
 func TestEnsureAllMetadata_CanonicalPrefixWinsOverStaleAlias(t *testing.T) {
 	t.Parallel()
 	h := newFakeHost().host()
@@ -6495,7 +6489,7 @@ func TestWriteServerConfig_ReplacesRatherThanWritesThrough(t *testing.T) {
 }
 
 // =============================================================================
-// Thundering herd fix tests (gt-nkn)
+// Thundering herd fix tests
 // =============================================================================
 
 func TestCountDoltDatabases(t *testing.T) {
@@ -6534,7 +6528,7 @@ func TestCountDoltDatabases(t *testing.T) {
 
 // TestRemoveDatabase_RefusesLargeDBWhenServerDown verifies that RemoveDatabase
 // refuses to delete databases with >1MB of data when the server is offline
-// and --force is not set. (gt-xvh)
+// and --force is not set.
 func TestRemoveDatabase_RefusesLargeDBWhenServerDown(t *testing.T) {
 	t.Parallel()
 	h := newFakeHost().host()
@@ -6566,7 +6560,7 @@ func TestRemoveDatabase_RefusesLargeDBWhenServerDown(t *testing.T) {
 }
 
 // TestRemoveDatabase_AllowsSmallDBWhenServerDown verifies that small databases
-// (<1MB) can be removed even when the server is offline. (gt-xvh)
+// (<1MB) can be removed even when the server is offline.
 func TestRemoveDatabase_AllowsSmallDBWhenServerDown(t *testing.T) {
 	t.Parallel()
 	h := newFakeHost().host()
@@ -6586,7 +6580,7 @@ func TestRemoveDatabase_AllowsSmallDBWhenServerDown(t *testing.T) {
 }
 
 // TestQuarantine_MovesInsteadOfDeleting verifies that the quarantine logic
-// moves corrupted database dirs to .quarantine/ instead of deleting them. (gt-xvh)
+// moves corrupted database dirs to .quarantine/ instead of deleting them.
 func TestQuarantine_MovesInsteadOfDeleting(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -6691,7 +6685,7 @@ func TestHealthMetrics_CommitFreshnessFields(t *testing.T) {
 }
 
 // An issue_prefix bd already reports is not written again, and the store is
-// never opened for it (gt-7iwy0.2): the read goes through bd, and the one
+// never opened for it: the read goes through bd, and the one
 // library write left is for the seed bd has no verb for.
 func TestEnsureRigIssuePrefix_ReadsThroughBDAndSkipsMatchingPrefix(t *testing.T) {
 	t.Parallel()
@@ -6751,7 +6745,7 @@ func TestEnsureRigIssuePrefix_ReadsThroughBDAndSkipsMatchingPrefix(t *testing.T)
 }
 
 // runningRemoveFixture is a town with a live fake dolt server and one
-// database on disk, for the RemoveDatabase fail-closed tests (gt-tk99u).
+// database on disk, for the RemoveDatabase fail-closed tests.
 func runningRemoveFixture(t *testing.T, replies ...fakeReply) (*fakeHost, *host, string, string) {
 	t.Helper()
 	f := newFakeHost().townPort(4550)
@@ -6768,7 +6762,7 @@ func runningRemoveFixture(t *testing.T, replies ...fakeReply) (*fakeHost, *host,
 }
 
 // A failed "has user tables" probe is "unknown", not "no data": without
-// --force the directory must survive (gt-tk99u).
+// --force the directory must survive.
 func TestRemoveDatabase_RefusesWhenUserTableProbeFails(t *testing.T) {
 	t.Parallel()
 	f, h, townRoot, dbPath := runningRemoveFixture(t, fakeReply{stderr: "context deadline exceeded", code: 1})
@@ -6842,7 +6836,7 @@ func TestRemoveDatabase_RemovesWhenServerDoesNotKnowTheDatabase(t *testing.T) {
 // password. Dropping the password made a password-protected Dolt answer
 // access denied, which MeasureQueryLatency's callers read as an unreachable
 // server, GetHealthMetrics discarded, and Stop's connection drain read as
-// "nothing to drain" (gt-rtvyx).
+// "nothing to drain".
 func TestProbeDSNsCarryPassword(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -6920,7 +6914,7 @@ func TestProbeDSNsCarryPassword(t *testing.T) {
 // ("tcp(::1:3307)") every colon reads as a separator and the dial fails with
 // "too many colons", so all three probes reported an unreachable server on an
 // IPv6 town. The driver's own parser is the oracle: a DSN that only looks
-// right in the format string would still fail to dial (gt-1bpr8).
+// right in the format string would still fail to dial.
 func TestProbeDSNsBracketIPv6Host(t *testing.T) {
 	t.Parallel()
 	const wantAddr = "[::1]:3307"
@@ -6971,7 +6965,7 @@ func TestProbeDSNsBracketIPv6Host(t *testing.T) {
 
 // The connection-string getters build their display DSNs outside tcpDSN.
 // Every DSN this package writes takes its address from HostPort, so no
-// non-test source may format host:port by hand (gt-nqp8h).
+// non-test source may format host:port by hand.
 func TestDSNsBuildAddressWithHostPort(t *testing.T) {
 	t.Parallel()
 	h := newFakeHost().townPort(DefaultPort).host()
@@ -7174,7 +7168,7 @@ func TestListDatabasesLocalKeepsUnreadableEntries(t *testing.T) {
 // TestEnsureMetadataNamesTheHostEveryProcessUses pins that the daemon in the
 // container, whose own Dolt endpoint is dolt.container_host, still writes the
 // loopback host into metadata.json: the file sits in the bind-mounted town, and
-// the Mac reads it, where the container's name does not resolve (gt-fimtw).
+// the Mac reads it, where the container's name does not resolve.
 func TestEnsureMetadataNamesTheHostEveryProcessUses(t *testing.T) {
 	t.Parallel()
 	const (

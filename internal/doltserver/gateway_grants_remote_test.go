@@ -9,7 +9,7 @@ import (
 
 // gatewayGrantLines sends the account count, then the grants only when the
 // account exists. A missing account is absent; each failed step is an error
-// naming it (gt-mn3goq).
+// naming it.
 func TestGatewayGrantLines(t *testing.T) {
 	t.Parallel()
 	const countQuery = "SELECT COUNT(*) FROM mysql.user WHERE user = ? AND host = ?"

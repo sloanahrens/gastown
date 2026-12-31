@@ -9,7 +9,7 @@ import (
 )
 
 // recordedVMMapSummary is `vmmap -summary <pid>` output as macOS prints it for
-// the Dolt server on 2026-10-28 (gt-v1zyv): RSS read 14.6 GB while the
+// the Dolt server on 2026-10-28: RSS read 14.6 GB while the
 // footprint was 1.7 GB, peaking at 10.2 GB.
 const recordedVMMapSummary = `Process:         dolt [4711]
 Path:            /usr/local/bin/dolt
