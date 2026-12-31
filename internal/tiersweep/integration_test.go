@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"reflect"
 	"slices"
@@ -42,7 +43,7 @@ func (r *fakeRepo) LsFiles(dir, pattern string) ([]string, error) {
 func (r *fakeRepo) ReadFile(name string) ([]byte, error) {
 	text, ok := r.files[name]
 	if !ok {
-		return nil, fmt.Errorf("no such file: %s", name)
+		return nil, fmt.Errorf("no such file: %s: %w", name, fs.ErrNotExist)
 	}
 	return []byte(text), nil
 }

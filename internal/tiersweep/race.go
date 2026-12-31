@@ -2,11 +2,14 @@ package tiersweep
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
+	"io/fs"
 	"path"
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -22,6 +25,9 @@ var raceArgs = []string{"-race", "-tags", "integration", "-run", "^TestCommandTr
 // name as a path and refuses a space or bracket (tierSweepUnitRE).
 var raceLabelRE = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 
+// raceTrialFile switches the integration-tagged race trial; the file says how.
+const raceTrialFile = "internal/tiersweep/race-trial.txt"
+
 // raceRun is one entry of the race tier: the packages it runs with its own go
 // test arguments.
 type raceRun struct {
@@ -34,6 +40,8 @@ type raceRun struct {
 	// pooled starts the entry's serial.txt packages on the pool too, set per
 	// entry so one that does not ask for it never inherits it.
 	pooled bool
+	// trial marks the report-only trial entry: its counts never enter the summary.
+	trial bool
 }
 
 // raceRuns is the race tier's fixed entries; raceRunsWithPackages adds the
@@ -126,7 +134,45 @@ func (s *Sweep) Race() (line string, red bool) {
 		fmt.Fprintf(s.Stderr, "%s: %s: %v\n", Name, TierRace, err)
 		return Summary(TierRace, s.Opts.LogDir, 0, 0, 0, "", int(s.Now().Sub(start)/time.Second))
 	}
+	if trial, ok := s.raceTrial(); ok {
+		runs = append(runs, trial)
+	}
 	return s.raceTier(runs)
+}
+
+// raceTrial returns the report-only trial entry raceTrialFile turns on, or false
+// when the file is off or bad (named once on stderr and never turning a sweep RED).
+func (s *Sweep) raceTrial() (raceRun, bool) {
+	off := func(format string, a ...any) (raceRun, bool) {
+		fmt.Fprintf(s.Stderr, "%s: %s: "+format+"\n", append([]any{Name, TierRace}, a...)...)
+		return raceRun{}, false
+	}
+	data, err := s.Src.ReadFile(raceTrialFile)
+	if errors.Is(err, fs.ErrNotExist) {
+		return raceRun{}, false
+	}
+	if err != nil {
+		return off("read %s: %v", raceTrialFile, err)
+	}
+	on := false
+	for _, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSpace(line)
+		switch {
+		case line == "integration-tagged":
+			on = true
+		case line != "" && !strings.HasPrefix(line, "#"):
+			return off("%s: unknown line %q", raceTrialFile, line)
+		}
+	}
+	if !on {
+		return raceRun{}, false
+	}
+	plan, err := s.planIntegration()
+	if err != nil {
+		return off("trial: %v", err)
+	}
+	pkgs := slices.DeleteFunc(plan.root, func(p string) bool { return slices.Contains(plan.docker, p) })
+	return raceRun{pkgs: pkgs, args: []string{"-race", "-tags", "integration"}, label: "tagged", trial: true}, true
 }
 
 // raceRefusal reports why raceTier refuses its table: one line naming the
@@ -151,9 +197,12 @@ func (s *Sweep) raceTier(runs []raceRun) (line string, red bool) {
 	for _, run := range runs {
 		// An entry with no package has no name to log or resume under, and
 		// Runner.Tier would run no command for it, so the tier would report
-		// GREEN having run nothing.
-		if len(run.pkgs) == 0 {
+		// GREEN having run nothing. The trial reports zero and is report only.
+		if len(run.pkgs) == 0 && !run.trial {
 			return raceRefusal(s, fmt.Sprintf("entry %q has no package", run.label), elapsed())
+		}
+		if len(run.pkgs) == 0 {
+			continue
 		}
 		if run.label != "" && !raceLabelRE.MatchString(run.label) {
 			return raceRefusal(s, fmt.Sprintf("label %q is not [A-Za-z0-9._-]+", run.label), elapsed())
@@ -188,6 +237,35 @@ func (s *Sweep) raceTier(runs []raceRun) (line string, red bool) {
 	for _, run := range runs {
 		runner.Label = run.label
 		runner.Pooled = run.pooled
+		if run.trial {
+			inner := runner.Peak
+			var mu sync.Mutex
+			var peak int64
+			if inner != nil {
+				runner.Peak = func() func() (int64, error) {
+					stop := inner()
+					return func() (int64, error) {
+						v, err := stop()
+						if err == nil {
+							mu.Lock()
+							peak = max(peak, v)
+							mu.Unlock()
+						}
+						return v, err
+					}
+				}
+			}
+			trialStart := s.Now()
+			c := runner.Tier(TierRace, ".", slotPrefix(s.Opts.Nice, s.Opts.NoSlot), run.args, run.pkgs)
+			runner.Peak = inner
+			tail := ""
+			if c.Failed != 0 {
+				tail = " failed: " + strings.Join(c.FailedNames, " ")
+			}
+			fmt.Fprintf(s.Stderr, "%s: race: integration-tagged trial: %ds, peak memory %d bytes, passed=%d failed=%d%s\n",
+				Name, int(s.Now().Sub(trialStart)/time.Second), peak, c.Passed, c.Failed, tail)
+			continue
+		}
 		c := runner.Tier(TierRace, cmp.Or(run.dir, "."), slotPrefix(s.Opts.Nice, s.Opts.NoSlot), run.args, run.pkgs)
 		passed += c.Passed
 		failed += c.Failed
