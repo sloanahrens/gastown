@@ -279,7 +279,8 @@ runs the rig's `presubmit_command` (for gastown, `make presubmit`) with the opt-
 so it takes no slot. `make presubmit` tests only the changed packages; the rig's Forgejo CI
 gate runs the full `make gate` on the candidate branch. Both recipes write `GT_TEST_DOCKER=0` themselves: the
 unit tier never starts a container, whoever runs it. The container suites run post-merge
-in `make test-integration`, and the shell tests after the gate in `make test-slow` (see [Testing](testing.md), "The gate"). A rig that wants its
+in `make test-integration`, and the post-landing check `make test-slow` runs the gate
+(see [Testing](testing.md), "The gate"). A rig that wants its
 container suite verified at `gt done` asks for it in its own command
 (`test_command: "GT_TEST_DOCKER=1 make <target>"`), and the gate honours that and takes a
 slot for it. The session's own exported value is deliberately not an input: the slot

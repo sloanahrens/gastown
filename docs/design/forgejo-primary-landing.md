@@ -69,7 +69,7 @@ This happens before the candidate is pushed, so before the gate below: om reads 
 
 ### The gate
 
-It runs on the pushed candidate, after the review above. The `ci` workflow runs on `land/**` on a clean runner and runs `make gate`: lint and its branch checks, the build, the unit tier with the check for untested new error returns, the integration vet and the red-on-base check. The integration tests and the shell tests are not in it. The gate's status is the required `ci / gate (push)`, one of the two statuses branch protection requires. The other is `om / review`. A red gate is a rejection. Nothing lands on a red candidate.
+It runs on the pushed candidate, after the review above. The `ci` workflow runs on `land/**` on a clean runner and runs `make gate`: lint and its branch checks, the build, the unit tier with the check for untested new error returns, the integration vet and the red-on-base check. The integration tests are not in it. The gate's status is the required `ci / gate (push)`, one of the two statuses branch protection requires. The other is `om / review`. A red gate is a rejection. Nothing lands on a red candidate.
 
 ### Merge
 

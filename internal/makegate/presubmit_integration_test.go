@@ -11,8 +11,8 @@ import (
 // The presubmit, interrupt and test-slow cases: one test per case in lines 882
 // to 925 of the retired makefile-gate shell test (deleted by gt-u560q.28). Each runs the real recipe (the gate,
 // presubmit, test-slow or test-integration) in a scratch checkout against stub
-// go, golangci-lint, exec-tax preflight and shell-tests, so a stage's exit
-// status is seen without building, linting or testing the checkout under test.
+// go, golangci-lint and the exec-tax preflight, so a stage's exit status is
+// seen without building, linting or testing the checkout under test.
 //
 // The checkout is a Sandbox repository holding the checkout under test's
 // Makefile, a tracker module and the docker package list, in a two-commit
@@ -81,14 +81,6 @@ const gateStubGoInterrupt = "#!/bin/bash\n" + gateStubHead + gateStubGoPlusCPUQu
 fi
 ` + gateStubGoPlusVetAndVerdict + gateStubTail
 
-// gateStubShellTestsFail is the shell-tests stub: it logs its call and fails
-// when STUB_SHELL_FAIL is set, as the shell fixture's stub does.
-const gateStubShellTestsFail = `#!/bin/sh
-echo "shell-tests" >>"$STUB_LOG"
-[ -n "${STUB_SHELL_FAIL:-}" ] && exit 1
-exit 0
-`
-
 // gateScratch is the checkout these cases run make in. first is the commit the
 // tracker module differs from; HEAD is the commit it does not.
 type gateScratch struct {
@@ -105,7 +97,6 @@ func newGateScratch(t *testing.T) *gateScratch {
 	t.Helper()
 	g := newGateSandbox(t)
 	g.writeStub("go", gateStubGoInterrupt)
-	g.writeStub("shell-tests", gateStubShellTestsFail)
 	dir := g.Checkout("scratch")
 	g.repo = dir
 	first := g.Commit(dir, "first", gateScratchFiles(t))
@@ -294,12 +285,11 @@ func TestIntegrationInterruptedGateStopsTheRunningSuite(t *testing.T) {
 }
 
 // TestIntegrationTestSlowGreenStubs checks "test-slow green stubs: exit 0, the
-// Go suite and the shell tests ran with GT_TEST_DOCKER=0".
+// Go suite ran with GT_TEST_DOCKER=0 and the gate reported its wall".
 // Mutation: drop GT_TEST_DOCKER=0 from the gate's unit tier, and that suite
 // runs with the inherited 1 (`go test GT_TEST_DOCKER=1` in the log, even though
-// the tracker module's suite still carries 0); drop the shell-tests line from
-// test-slow, and no `shell-tests` call appears; drop the target's PASSED echo,
-// and no `test-slow: PASSED` line is printed.
+// the tracker module's suite still carries 0); drop test-slow's gate
+// prerequisite, and no gate wall line is printed.
 func TestIntegrationTestSlowGreenStubs(t *testing.T) {
 	s := newGateScratch(t)
 	r := s.runTarget("test-slow", []string{"-o", "lint"})
@@ -313,22 +303,15 @@ func TestIntegrationTestSlowGreenStubs(t *testing.T) {
 	if anyCallHolds(r, "go test GT_TEST_DOCKER=1") {
 		t.Fatalf("a Go suite ran with the inherited container opt-in on\ncalls:\n%s", r.callLog())
 	}
-	if !r.hasCall("shell-tests") {
-		t.Fatalf("test-slow did not run the shell tests\ncalls:\n%s", r.callLog())
-	}
 	if !gateWallLine.MatchString(r.Stderr) {
-		t.Fatalf("the gate printed no `gate: PASSED in <n>s wall` line\nstderr:\n%s", r.Stderr)
-	}
-	if !strings.Contains(r.Stderr, "test-slow: PASSED") {
-		t.Fatalf("test-slow did not print its PASSED line\nstderr:\n%s", r.Stderr)
+		t.Fatalf("test-slow did not run the gate: no `gate: PASSED in <n>s wall` line\nstderr:\n%s", r.Stderr)
 	}
 }
 
 // TestIntegrationTestSlowGoSuiteFails checks "test-slow Go suite fails:
 // non-zero, the gate names the Go half".
 // Mutation: make gate-test's `$$go_rc -ne 0` branch never run (`if false`), and
-// the failing suite falls through to `gate: PASSED`: test-slow runs its shell
-// tests and prints `test-slow: PASSED`.
+// the failing suite falls through to `gate: PASSED`.
 func TestIntegrationTestSlowGoSuiteFails(t *testing.T) {
 	s := newGateScratch(t)
 	r := s.runTarget("test-slow", []string{"-o", "lint"}, "STUB_GO_FAIL=test")
@@ -339,25 +322,7 @@ func TestIntegrationTestSlowGoSuiteFails(t *testing.T) {
 	if !strings.Contains(r.Stderr, "gate: FAILED at unit tier (Go suite") {
 		t.Fatalf("the gate did not name the Go half\nstderr:\n%s", r.Stderr)
 	}
-	if strings.Contains(r.Stderr, "test-slow: PASSED") {
-		t.Fatalf("test-slow printed PASSED despite the failing Go suite\nstderr:\n%s", r.Stderr)
-	}
-}
-
-// TestIntegrationTestSlowShellTestsFail checks "test-slow shell tests fail:
-// non-zero, names the shell tests".
-// Mutation: replace test-slow's
-// `GT_TEST_DOCKER=0 $(SHELL_TESTS) || { echo "test-slow: FAILED at shell
-// tests"; exit 1; }` guard with `|| true`, and the failing shell tests are
-// ignored: the target exits 0 and prints `test-slow: PASSED`.
-func TestIntegrationTestSlowShellTestsFail(t *testing.T) {
-	s := newGateScratch(t)
-	r := s.runTarget("test-slow", []string{"-o", "lint"}, "STUB_SHELL_FAIL=1")
-
-	if r.Code == 0 {
-		t.Fatalf("test-slow exited 0 with failing shell tests\nstdout:\n%s\nstderr:\n%s\ncalls:\n%s", r.Stdout, r.Stderr, r.callLog())
-	}
-	if !strings.Contains(r.Stderr, "test-slow: FAILED at shell tests") {
-		t.Fatalf("test-slow did not name the shell tests\nstderr:\n%s", r.Stderr)
+	if strings.Contains(r.Stderr, "gate: PASSED") {
+		t.Fatalf("test-slow printed gate PASSED despite the failing Go suite\nstderr:\n%s", r.Stderr)
 	}
 }

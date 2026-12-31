@@ -133,14 +133,15 @@ func TestIntegrationGateSetsTheUmaskFirst(t *testing.T) {
 	}
 }
 
-// TestIntegrationGateLeavesShellTestsToTestSlow checks "gate leaves the shell
-// tests (the shelltier runner) to test-slow".
-// Mutation: add the shelltier runner to gate's recipe, and every landing runs
-// the shell tests too.
-func TestIntegrationGateLeavesShellTestsToTestSlow(t *testing.T) {
+// TestIntegrationGateRunsNoShellTests checks "gate runs no shell test".
+// Mutation: add the shelltier runner or a shell test script to gate's recipe,
+// and every landing runs shell tests the deleted shell tier no longer owns.
+func TestIntegrationGateRunsNoShellTests(t *testing.T) {
 	out := dryGate(t, RealMake(repoRoot(t)))
-	if line := lineOf(out, "internal/shelltier/cmd/shelltier"); line != 0 {
-		t.Fatalf("gate runs the shelltier runner at line %d; the shell tests belong to test-slow\n%s", line, out)
+	for _, needle := range []string{"shelltier", "kind_test.sh"} {
+		if line := lineOf(out, needle); line != 0 {
+			t.Fatalf("gate runs a shell test (%s) at line %d\n%s", needle, line, out)
+		}
 	}
 }
 

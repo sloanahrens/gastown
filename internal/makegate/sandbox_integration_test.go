@@ -305,10 +305,6 @@ if [ -n "${EXEC_TAX_WARN:-}" ]; then
 fi
 exit 0
 `
-	gateStubShellTests = `#!/bin/sh
-echo "shell-tests" >>"$STUB_LOG"
-exit 0
-`
 	// gateStubDocker logs the docker command line the image recipes run. It
 	// starts no build, so a case reads which build args a recipe passes.
 	gateStubDocker = `#!/bin/sh
@@ -359,11 +355,11 @@ func (r GateRun) hasCallWithPrefix(prefix string) bool {
 func (r GateRun) callLog() string { return strings.Join(r.Calls, "\n") }
 
 // newGateSandbox returns a GateSandbox whose PATH leads with stub go,
-// golangci-lint, the exec-tax preflight and the shell-test script, and whose
-// checkout is a scratch directory holding the checkout under test's Makefile,
-// a tracker module and the docker package list: the gate runs the real recipe
-// there, never in the live tree, so a stage that slipped past its stub could
-// not touch the checkout under test.
+// golangci-lint, docker and the exec-tax preflight, and whose checkout is a
+// scratch directory holding the checkout under test's Makefile, a tracker
+// module and the docker package list: the gate runs the real recipe there,
+// never in the live tree, so a stage that slipped past its stub could not touch
+// the checkout under test.
 func newGateSandbox(t *testing.T) *GateSandbox {
 	t.Helper()
 	s := newSandbox(t)
@@ -373,7 +369,6 @@ func newGateSandbox(t *testing.T) *GateSandbox {
 		{"golangci-lint", gateStubLint},
 		{"docker", gateStubDocker},
 		{"preflight", gateStubPreflight},
-		{"shell-tests", gateStubShellTests},
 	} {
 		g.writeStub(stub.name, stub.body)
 	}
@@ -471,7 +466,6 @@ func (g *GateSandbox) runTarget(target string, makeFlags []string, vars ...strin
 	}
 	argv := append([]string{"-C", g.repo, "--no-print-directory"}, makeFlags...)
 	argv = append(argv, target,
-		"SHELL_TESTS="+filepath.Join(g.bin, "shell-tests"),
 		"EXEC_TAX_PREFLIGHT="+filepath.Join(g.bin, "preflight"))
 	ctx, cancel := context.WithTimeout(context.Background(), gateRunTimeout)
 	defer cancel()

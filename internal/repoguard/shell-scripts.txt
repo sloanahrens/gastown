@@ -19,7 +19,6 @@
 .runtime/setup-hooks/01-git-config.sh	platform: polecat setup hook
 deploy/k8s/kind/common.sh	bootstrap: gt-sbx cluster
 deploy/k8s/kind/down.sh	bootstrap: gt-sbx cluster
-deploy/k8s/kind/kind_test.sh	port: gt-dti348
 deploy/k8s/kind/up.sh	bootstrap: gt-sbx cluster
 deploy/polecat/go-floor.sh	platform: image build step
 docker-entrypoint.sh	platform: container entrypoint

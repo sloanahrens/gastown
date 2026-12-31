@@ -266,8 +266,6 @@ var guardTriggers = []struct {
 	{"internal/repoguard", "M\x00internal/repoguard/shell-scripts.txt\x00"},
 	{"internal/session", "M\x00deploy/polecat/policy.yaml\x00"},
 	{"internal/townstate", "M\x00deploy/daemon/secrets.yaml\x00"},
-	{"internal/shelltier", "M\x00deploy/k8s/kind/kind_test.sh\x00"},
-	{"internal/shelltier", "M\x00internal/shelltier/manifest.go\x00"},
 }
 
 // guardRequiredTests names, per guard package, the test functions that must

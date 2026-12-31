@@ -549,15 +549,14 @@ func TestVerifyKeepsConfigJSONAsARigMarker(t *testing.T) {
 	}
 }
 
-// TestVerifyClassifiesTheArchiveAndTimingPaths: the history archive's files and
-// the shell timing log have their rows, so verify reports neither; a directory
-// that only shares the archive's name prefix has no row and is still reported.
-func TestVerifyClassifiesTheArchiveAndTimingPaths(t *testing.T) {
+// TestVerifyClassifiesTheArchivePaths: the history archive's files have their
+// rows, so verify reports none of them; a directory that only shares the
+// archive's name prefix has no row and is still reported.
+func TestVerifyClassifiesTheArchivePaths(t *testing.T) {
 	t.Parallel()
 	town := fstest.MapFS{
 		"mayor/town.json": {Data: []byte("{}")},
 		".runtime/dolt-archive/dolt-log-x-20261108.csv.gz": {Data: []byte("x")},
-		".runtime/tiertiming/shell.jsonl":                  {Data: []byte("{}\n")},
 		".runtime/dolt-archive-stray/a":                    {Data: []byte("x")},
 	}
 	problems, err := Verify(town, Default(), time.Now())
