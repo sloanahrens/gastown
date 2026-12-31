@@ -466,8 +466,7 @@ func (r PruneRegistryReader) listingURL(image string, page int) (*url.URL, error
 	}
 	u := base.JoinPath("api", "v1", "packages", r.Owner)
 	// JoinPath drops the leading slash when the base has no path, and a Go
-	// server answers such a request line 400 before its router sees it
-	// (gt-4nxkck).
+	// server answers such a request line 400 before its router sees it.
 	if !strings.HasPrefix(u.Path, "/") {
 		u.Path = "/" + u.Path
 	}

@@ -9,7 +9,7 @@ import (
 // MaintenanceStep advances the pre-roll maintenance one step without waiting.
 // It returns waiting true while a cycle runs, with out an outcome only when
 // waiting is false; started true skips Due and Start so a duty still due after
-// a failed cycle cannot start a second one (gt-e6rea2).
+// a failed cycle cannot start a second one.
 func MaintenanceStep(ctx context.Context, seams MaintenanceSeams, started bool) (out MaintenanceOutcome, waiting bool) {
 	if err := ctx.Err(); err != nil {
 		return MaintenanceOutcome{Outcome: MaintenanceFailed, Detail: fmt.Sprintf("wait for maintenance: %v", err)}, false

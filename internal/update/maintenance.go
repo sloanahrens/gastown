@@ -13,8 +13,7 @@ import (
 
 // ArchiveRequestFileName is the archive-now command's request file: the
 // history archive pass alone, under a name of its own so a daemon that predates
-// archive-now never reads it and the command times out still pending
-// (gt-xr2byt).
+// archive-now never reads it and the command times out still pending.
 const ArchiveRequestFileName = "archive-request"
 
 // ArchiveResultFileName is the daemon's answer to ArchiveRequestFileName.
@@ -72,8 +71,7 @@ type MaintFiles interface {
 }
 
 // ArchiveRequest is the archive-now command's handle on the archive request and
-// result files: an exclusive-create and wait protocol over the archive pair
-// (gt-xr2byt).
+// result files: an exclusive-create and wait protocol over the archive pair.
 type ArchiveRequest struct {
 	// Dir is the .runtime/update directory.
 	Dir string

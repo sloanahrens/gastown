@@ -284,7 +284,7 @@ func digestCheck(ctx context.Context, name string, probe func(context.Context) (
 // and its escalation field — and a reason outside them fails. The escalation
 // key is the singular townhealth.FieldEscalation, which is what the town
 // renders (escalation=oldest_2h); a plural spelling is not a key the town
-// writes and is refused (gt-dp3bbv).
+// writes and is refused.
 var queueReasons = map[string]func(string) bool{
 	"needs-overseer": isCount,
 	"needs-operator": isCount,

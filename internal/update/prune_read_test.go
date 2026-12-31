@@ -562,8 +562,7 @@ func TestPruneReadReasonQueryPinned(t *testing.T) {
 // listing and a matching X-Total-Count, so Images completes on page 1, and
 // records each request's line as the server received it. A regression that
 // drops the leading slash is invisible here in URL.Path but changes the line
-// to "GET api/v1/...", which a Go server answers 400 before the handler runs
-// (gt-4nxkck).
+// to "GET api/v1/...", which a Go server answers 400 before the handler runs.
 func pruneWireServer(t *testing.T, lines *[]string) *httptest.Server {
 	t.Helper()
 	//testpolicy:allow no-network — the test's subject is the request line a server records, which a scripted Doer cannot show; the server is in-process on loopback and sets no dial deadline

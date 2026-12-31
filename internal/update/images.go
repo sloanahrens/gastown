@@ -359,7 +359,7 @@ func (d ImageDeps) escalateRestore(ctx context.Context, reason string) error {
 // pair the daemon runs now is read from the daemon itself and recorded before
 // the swap, so a daemon that does not come up on the new pair is restored to
 // it: the values file cannot say what ran before, since the update Job's init
-// container rewrites it with the new pair (gt-q8e9dv).
+// container rewrites it with the new pair.
 type DigestInstaller struct {
 	// Inner is the host install the cycle runs with or without --images.
 	Inner Installer
