@@ -6,7 +6,7 @@ import (
 	"fmt"
 )
 
-// PinGrepper is the one read DigestsOnlyInPin makes, as *git.Git provides it (gt-uc1aan).
+// PinGrepper is the one read DigestsOnlyInPin makes, as *git.Git provides it.
 type PinGrepper interface {
 	GrepFilesAtRev(rev string, needles ...string) ([]string, error)
 }

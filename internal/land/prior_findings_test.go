@@ -14,11 +14,11 @@ import (
 // A rework round is reviewed against the refusal that sent it back: the landing
 // passes the previous round's findings to om, which classifies each as resolved,
 // unresolved or regressed instead of raising a fresh set of minors about a diff
-// that has not changed (gt-cz07b).
+// that has not changed.
 
 // TestOMReviewerPassesThePreviousRoundsFindings: a review that has them names
 // --prior-findings, and the file it points at is the JSON array of findings om
-// classifies (gt-cz07b).
+// classifies.
 func TestOMReviewerPassesThePreviousRoundsFindings(t *testing.T) {
 	t.Parallel()
 	bin := omBinary(t)
@@ -43,14 +43,14 @@ func TestOMReviewerPassesThePreviousRoundsFindings(t *testing.T) {
 		t.Errorf("om read %+v, want %+v", got, prior)
 	}
 	// --prior-head names the last APPROVED review, and this round was refused:
-	// naming it would tell om the diff already passed (gt-cz07b).
+	// naming it would tell om the diff already passed.
 	if head := flagValue(t, stub.argv, "--prior-head"); head != "" {
 		t.Errorf("argv carries --prior-head %s on a round that was rejected", head)
 	}
 }
 
 // TestOMReviewerOmitsPriorFindingsWithoutThem: a first review carries no
-// --prior-findings, so om's round-1 behavior is untouched (gt-cz07b).
+// --prior-findings, so om's round-1 behavior is untouched.
 func TestOMReviewerOmitsPriorFindingsWithoutThem(t *testing.T) {
 	t.Parallel()
 	bin := omBinary(t)
@@ -66,7 +66,7 @@ func TestOMReviewerOmitsPriorFindingsWithoutThem(t *testing.T) {
 
 // TestLandPassesThePreviousRoundsFindingsOnAReworkRound: the review of a
 // rejected landing carries the refusal's findings, and the first review of a
-// bead carries none (gt-cz07b).
+// bead carries none.
 func TestLandPassesThePreviousRoundsFindingsOnAReworkRound(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -110,7 +110,7 @@ func TestLandPassesThePreviousRoundsFindingsOnAReworkRound(t *testing.T) {
 }
 
 // TestPriorReviewFindings: the findings of the last refusal, or nothing when no
-// refusal raised any (gt-cz07b).
+// refusal raised any.
 func TestPriorReviewFindings(t *testing.T) {
 	t.Parallel()
 	review := FormatRejectionNote(RejectionNote{
@@ -132,7 +132,7 @@ func TestPriorReviewFindings(t *testing.T) {
 		{name: "a gate refusal, which raised no findings", notes: gate},
 		{
 			// The gate refusal carries no verdict, so the review before it is
-			// still the round that sent the work back (gt-g8otg).
+			// still the round that sent the work back.
 			name:  "a review refusal, then a gate refusal",
 			notes: review + "\n" + FormatRejectionNote(RejectionNote{Attempt: 2, Kind: string(RejectGate), Reason: "gate failed", MR: "gt-abc"}),
 			want:  []Finding{{ID: "f-9z8y", Severity: "minor", Path: "a.go", Line: 3, Title: "unclear", OpenSince: 1}},
@@ -148,7 +148,7 @@ func TestPriorReviewFindings(t *testing.T) {
 		},
 		{
 			// The gate refusal that followed an approve carries that approve's
-			// findings, and an approve writes no block of its own (gt-g8otg).
+			// findings, and an approve writes no block of its own.
 			name: "a gate refusal after an approve",
 			notes: FormatRejectionNote(RejectionNote{
 				Attempt: 1, Kind: string(RejectGate), Reason: "the candidate gate make gate failed on the merged tree",
@@ -165,7 +165,7 @@ func TestPriorReviewFindings(t *testing.T) {
 		{
 			// om approved the head and raised nothing, so the gate refusal that
 			// followed carries no finding. It answers its round anyway, and the
-			// review it followed is not read past it (gt-xal5q).
+			// review it followed is not read past it.
 			name: "a review refusal with findings, then a gate refusal after a clean approve",
 			notes: review + "\n" + FormatRejectionNote(RejectionNote{
 				Attempt: 2, Kind: string(RejectGate), Reason: "the candidate gate make gate failed on the merged tree",
@@ -209,7 +209,7 @@ func TestPriorReviewFindings(t *testing.T) {
 // TestGateFailureAfterApproveCarriesTheApprovedFindings: a gate that fails
 // after om approved leaves a refusal whose note holds the approve's findings,
 // so the re-review classifies them instead of running cold on the diff om just
-// approved (gt-g8otg). The gate refusal still spends no review attempt.
+// approved. The gate refusal still spends no review attempt.
 func TestGateFailureAfterApproveCarriesTheApprovedFindings(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -255,7 +255,7 @@ func TestGateFailureAfterApproveCarriesTheApprovedFindings(t *testing.T) {
 		t.Errorf("the second review carried %+v, want the approved findings %+v", got, approved)
 	}
 	// The approve was round 1 and the gate refusal spent no review attempt, so
-	// the re-review is still round 1 (gt-l3zak).
+	// the re-review is still round 1.
 	if got := rev.inputs[1].Round; got != 1 {
 		t.Errorf("the second review is round %d, want 1: a gate refusal spends no review attempt", got)
 	}
@@ -268,8 +268,7 @@ func TestGateFailureAfterApproveCarriesTheApprovedFindings(t *testing.T) {
 // changes with a major, the author fixes it, and om approves with nothing
 // left to say. The gate then fails on the approved head. Its refusal carries no
 // finding, but it answers the approve, so the resubmitted review runs with no
-// prior findings rather than the round-1 major the approve already answered
-// (gt-xal5q).
+// prior findings rather than the round-1 major the approve already answered.
 func TestGateFailureAfterCleanApproveDoesNotResurrectAnOlderRound(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -318,7 +317,7 @@ func TestGateFailureAfterCleanApproveDoesNotResurrectAnOlderRound(t *testing.T) 
 
 // TestGateFailureAfterWaiverCarriesNoFindings: a waived head's gate refusal has
 // no om verdict behind it, so its note carries no findings and the next review
-// runs cold (gt-g8otg).
+// runs cold.
 func TestGateFailureAfterWaiverCarriesNoFindings(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)

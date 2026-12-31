@@ -14,7 +14,7 @@ var (
 // ReadPinLines returns the two digest values of manifest's [gt-apply] table.
 // It refuses a manifest without exactly one such table holding exactly one
 // candidate line of each digest key, that line in the exact form, and
-// RewritePinLines shares every one of those refusals (dv-2t4cs).
+// RewritePinLines shares every one of those refusals.
 func ReadPinLines(manifest []byte) (PinDigests, error) {
 	_, _, _, d, err := locatePinLines(manifest)
 	return d, err

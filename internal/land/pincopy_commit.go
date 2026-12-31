@@ -9,7 +9,7 @@ import (
 	"github.com/steveyegge/gastown/internal/atomicfile"
 )
 
-// ManifestPath is the repository's pin file the landing writes gate digests into (dv-2t4cs).
+// ManifestPath is the repository's pin file the landing writes gate digests into.
 const ManifestPath = "ops/host/manifest.toml"
 
 // ErrPinUnchanged refuses a manifest that already holds the pin digests: there is nothing to copy.

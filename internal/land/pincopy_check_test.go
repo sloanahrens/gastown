@@ -36,7 +36,7 @@ func (f *pinCopyFake) Rev(string) (string, error)       { return "", nil }
 func (f *pinCopyFake) Parents(string) ([]string, error) { return nil, nil }
 
 // TestCheckPinCopy drives the four steps: a passing row checks the plan and the
-// call order; each refusal row names its step and makes no later call (gt-55e5l8).
+// call order; each refusal row names its step and makes no later call.
 func TestCheckPinCopy(t *testing.T) {
 	t.Parallel()
 	old := PinDigests{AMD64: pinAMD64, ARM64: pinARM64}

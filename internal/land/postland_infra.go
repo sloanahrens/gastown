@@ -13,7 +13,7 @@ var pytestSummaryRE = regexp.MustCompile(`^[= ]*[0-9]+ (?:failed|errors?)(?:,[^=
 // LogNamesFailedTest reports whether a post-land job log names a failing test:
 // a Go "FAIL: " line, pytest's "FAILED <path>::<test>" short-summary line, or
 // pytest's final summary line. A line that only mentions the word "failed" in
-// test output does not match (gt-xquntg).
+// test output does not match.
 func LogNamesFailedTest(log string) bool {
 	for _, line := range strings.Split(log, "\n") {
 		_, text, found := strings.Cut(line, " ")
@@ -39,7 +39,7 @@ func LogNamesFailedTest(log string) bool {
 // runner's own lines for a lost docker daemon: a line whose text after the
 // first space (the leading timestamp) begins with a runner lifecycle prefix
 // and names the daemon. Test output that only prints the phrase still means a
-// check failed, so it does not match (gt-kmwa72).
+// check failed, so it does not match.
 func PostLandInfraSignature(log string) (reason string, ok bool) {
 	const (
 		lostReason = "the runner lost its docker daemon (the job log's runner lines say it cannot connect)"
