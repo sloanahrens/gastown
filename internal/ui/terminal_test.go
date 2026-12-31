@@ -198,7 +198,7 @@ func TestDetectDarkBackground(t *testing.T) {
 // TestApplyThemeSetsLipglossBackground: applyTheme must leave lipgloss's
 // default renderer on the resolved background even with no terminal, since
 // that is the case ApplyThemeMode skips and lipgloss would then query the
-// terminal for the answer (gt-xvekee).
+// terminal for the answer.
 func TestApplyThemeSetsLipglossBackground(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

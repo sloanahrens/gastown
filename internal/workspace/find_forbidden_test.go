@@ -136,7 +136,7 @@ func TestForbiddenRootPredicate(t *testing.T) {
 
 // TestRefuseForbiddenRootFailsLoudUnderTest pins the refusal policy: in a test
 // binary a resolver that lands on the live town panics at its call site, which
-// is what makes a leak impossible to miss (gt-dr664).
+// is what makes a leak impossible to miss.
 func TestRefuseForbiddenRootFailsLoudUnderTest(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
