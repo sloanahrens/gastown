@@ -331,13 +331,15 @@ func fakeHelm(name, state, calls string, args []string) int {
 		writeStateFile(state+"/helm-release", "")
 	case "list":
 		// STUB_HELM_LIST_FAILS_FROM=N fails the Nth and later list calls, as a
-		// query that cannot reach the cluster does.
+		// query that cannot reach the cluster does. STUB_HELM_FAILED is a
+		// release that exists but is not deployed (a failed or pending
+		// upgrade); helm list --deployed omits it, as the CLI does.
 		n := atoi(readFileOr(state+"/helm-list-n", "")) + 1
 		writeStateFile(state+"/helm-list-n", strconv.Itoa(n)+"\n")
 		if v := os.Getenv("STUB_HELM_LIST_FAILS_FROM"); v != "" && n >= atoi(v) {
 			return 1
 		}
-		if exists(state + "/helm-release") {
+		if exists(state+"/helm-release") && os.Getenv("STUB_HELM_FAILED") == "" {
 			fmt.Fprintln(os.Stdout, "openshell")
 		}
 	}
@@ -605,6 +607,7 @@ func TestIntegrationKindFakesRecordCalls(t *testing.T) {
 		{name: "kubectl apply gateway-nodeport fails", cmd: "kubectl apply -f /x/gateway-nodeport.yaml", env: []string{"STUB_NODEPORT_APPLY_FAILS=1"}, want: []string{"kubectl apply -f /x/gateway-nodeport.yaml ["}},
 		{name: "helm", cmd: "helm list", want: []string{"helm list ["}},
 		{name: "helm list fails from the first call", cmd: "helm list --namespace openshell --deployed", env: []string{"STUB_HELM_LIST_FAILS_FROM=1"}, want: []string{"helm list --namespace openshell --deployed ["}},
+		{name: "helm list undeployed release", cmd: "helm list --namespace openshell --deployed", env: []string{"STUB_HELM_FAILED=1"}, state: []string{"helm-release"}, want: []string{"helm list --namespace openshell --deployed ["}},
 		{name: "openssl", cmd: "openssl version", want: []string{"openssl version ["}},
 		{name: "openshell", cmd: "openshell gateway list", want: []string{"openshell gateway list ["}},
 		{name: "openshell gateway info", cmd: "openshell -g k8s gateway info", env: []string{"XDG_CONFIG_HOME=/x"}, want: []string{"openshell -g k8s gateway info ["}},
