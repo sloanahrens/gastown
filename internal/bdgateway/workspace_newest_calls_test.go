@@ -78,7 +78,7 @@ func TestGatewayNewestCallsRefusals(t *testing.T) {
 			var page CallsPage
 			var err error
 			if tt.bound > 0 {
-				page, err = pusher.calls(context.Background(), time.Time{}, 3, true, tt.bound)
+				page, err = pusher.calls(context.Background(), time.Time{}, 3, true, "", tt.bound)
 			} else {
 				page, err = pusher.NewestCalls(context.Background(), time.Time{}, 3)
 			}

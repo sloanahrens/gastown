@@ -20,36 +20,62 @@ type loggedCall struct {
 	call bdgateway.CallEntry
 }
 
-// gatewayCallLog answers a newest-calls read as the gateway does: the calls
-// stamped after since's whole second, oldest first, newest limit kept.
+// gatewayCallLog answers a calls read as a gateway that applies match: the calls
+// stamped after since's whole second whose line matches, oldest first, newest
+// limit kept.
 type gatewayCallLog []loggedCall
 
-func (l gatewayCallLog) NewestCalls(_ context.Context, since time.Time, limit int) (bdgateway.CallsPage, error) {
+func (l gatewayCallLog) NewestCalls(ctx context.Context, since time.Time, limit int) (bdgateway.CallsPage, error) {
+	return l.MatchingCalls(ctx, since, limit, "")
+}
+
+func (l gatewayCallLog) MatchingCalls(_ context.Context, since time.Time, limit int, match string) (bdgateway.CallsPage, error) {
+	re := regexp.MustCompile(match)
 	var page bdgateway.CallsPage
 	for _, c := range l {
-		if c.at.After(since.Truncate(time.Second)) {
+		if c.at.After(since.Truncate(time.Second)) && re.MatchString(gatewayCallLine(c.call)) {
 			page.Entries = append(page.Entries, c.call)
 		}
 	}
 	if len(page.Entries) > limit {
 		page.Entries = page.Entries[len(page.Entries)-limit:]
 	}
+	page.Matched = match != ""
 	return page, nil
 }
 
-// gatewayNewestFake records each newest read's limit and answers with reader or err.
+// gatewayOlderFake is a gateway that predates match: it ignores the parameter and
+// answers the newest calls unmatched, as an older gateway does.
+type gatewayOlderFake struct{ gatewayCallLog }
+
+func (f gatewayOlderFake) MatchingCalls(ctx context.Context, since time.Time, limit int, _ string) (bdgateway.CallsPage, error) {
+	return f.NewestCalls(ctx, since, limit)
+}
+
+// gatewayNewestFake records each read's limit and answers with reader or err.
 type gatewayNewestFake struct {
 	reader gatewayCallsReader
 	err    error
 	limits []int
 }
 
-func (f *gatewayNewestFake) NewestCalls(ctx context.Context, since time.Time, limit int) (bdgateway.CallsPage, error) {
+func (f *gatewayNewestFake) read(limit int) error {
 	f.limits = append(f.limits, limit)
-	if f.err != nil {
-		return bdgateway.CallsPage{}, f.err
+	return f.err
+}
+
+func (f *gatewayNewestFake) NewestCalls(ctx context.Context, since time.Time, limit int) (bdgateway.CallsPage, error) {
+	if err := f.read(limit); err != nil {
+		return bdgateway.CallsPage{}, err
 	}
 	return f.reader.NewestCalls(ctx, since, limit)
+}
+
+func (f *gatewayNewestFake) MatchingCalls(ctx context.Context, since time.Time, limit int, match string) (bdgateway.CallsPage, error) {
+	if err := f.read(limit); err != nil {
+		return bdgateway.CallsPage{}, err
+	}
+	return f.reader.MatchingCalls(ctx, since, limit, match)
 }
 
 // gatewayTestLog is n calls step apart from start; even calls are updates.
@@ -86,26 +112,26 @@ func TestTownGatewayCallsKeepsLastMatchingSinceOldestFirst(t *testing.T) {
 	// since is exactly call 7's stamp: the "every call" row goes red if a call
 	// stamped at since is kept.
 	since := at("2026-09-30T13:00:01.050Z")
-	update := regexp.MustCompile(`"verb":"update"`)
 	for name, tc := range map[string]struct {
-		match *regexp.Regexp
+		match string
 		tail  int
 		from  int
 		to    int
 	}{
-		"last two updates": {update, 2, 16, 18},
-		"last three calls": {nil, 3, 17, 19},
-		"every call":       {nil, 100, 8, 19},
+		"last two updates": {`"verb":"update"`, 2, 16, 18},
+		"last three calls": {"", 3, 17, 19},
+		"every call":       {"", 100, 8, 19},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			got, err := collectGatewayCalls(log, since, tc.tail, tc.match)
+			got, _, err := collectGatewayCalls(log, since, tc.tail, tc.match)
 			if err != nil {
 				t.Fatal(err)
 			}
 			want := gatewayTestLines(t, log, tc.from, tc.to)
-			if tc.match != nil {
-				want = slices.DeleteFunc(want, func(s string) bool { return !tc.match.MatchString(s) })
+			if tc.match != "" {
+				re := regexp.MustCompile(tc.match)
+				want = slices.DeleteFunc(want, func(s string) bool { return !re.MatchString(s) })
 			}
 			if !slices.Equal(got, want) {
 				t.Errorf("lines = %q, want %q", got, want)
@@ -114,19 +140,44 @@ func TestTownGatewayCallsKeepsLastMatchingSinceOldestFirst(t *testing.T) {
 	}
 }
 
-// TestTownGatewayCallsReadsNewestOnce: the command makes one read over a window
-// of more than 500 calls, asking for tail calls without --match and for the
-// match limit with it.
-func TestTownGatewayCallsReadsNewestOnce(t *testing.T) {
+// TestTownGatewayCallsReadsOnce: a gateway that applies --match is read once, for
+// tail calls; an older one is read again for the newest match limit to filter here.
+func TestTownGatewayCallsReadsOnce(t *testing.T) {
 	t.Parallel()
 	now := at("2026-09-30T13:15:00Z")
 	log := gatewayTestLog(now.Add(-10*time.Minute), 600, time.Second)
-	for match, limit := range map[string]int{"": 5, "update": gatewayCallsMatchLimit} {
-		reader := &gatewayNewestFake{reader: log}
+	for name, tc := range map[string]struct {
+		reader gatewayCallsReader
+		match  string
+		limits []int
+	}{
+		"no match":      {log, "", []int{5}},
+		"applied":       {log, "update", []int{5}},
+		"older gateway": {gatewayOlderFake{log}, "update", []int{5, gatewayCallsMatchLimit}},
+	} {
+		reader := &gatewayNewestFake{reader: tc.reader}
 		var out bytes.Buffer
-		err := runTownGatewayCalls(&out, &bytes.Buffer{}, reader, func() time.Time { return now }, 15*time.Minute, 5, match)
-		if err != nil || len(reader.limits) != 1 || reader.limits[0] != limit {
-			t.Fatalf("match %q: err = %v, limits = %v, want one read at %d", match, err, reader.limits, limit)
+		err := runTownGatewayCalls(&out, &bytes.Buffer{}, reader, func() time.Time { return now }, 15*time.Minute, 5, tc.match)
+		if err != nil || !slices.Equal(reader.limits, tc.limits) {
+			t.Errorf("%s: err = %v, limits = %v, want reads at %v", name, err, reader.limits, tc.limits)
+		}
+	}
+}
+
+// TestTownGatewayCallsPrintsMatchOlderThanTail: a call older than the newest
+// --tail calls is printed, whether the gateway applies --match or the command
+// filters its newest calls itself.
+func TestTownGatewayCallsPrintsMatchOlderThanTail(t *testing.T) {
+	t.Parallel()
+	now := at("2026-09-30T13:15:00Z")
+	log := gatewayTestLog(now.Add(-10*time.Minute), 600, time.Second)
+	log[10].call.Caller = "old-seat"
+	want := gatewayTestLines(t, log, 10, 10)
+	for name, reader := range map[string]gatewayCallsReader{"applied": log, "older gateway": gatewayOlderFake{log}} {
+		var out bytes.Buffer
+		err := runTownGatewayCalls(&out, &bytes.Buffer{}, reader, func() time.Time { return now }, 15*time.Minute, 5, `"caller":"old-seat"`)
+		if err != nil || out.String() != want[0]+"\n" {
+			t.Errorf("%s: err = %v, stdout = %q, want %q", name, err, out.String(), want[0]+"\n")
 		}
 	}
 }
@@ -147,7 +198,7 @@ func TestTownGatewayCallsRefusesWithNoLines(t *testing.T) {
 		"read error":      {5, nil, boom, "cannot read the gateway's calls: gateway down", 1},
 	} {
 		reader := &gatewayNewestFake{reader: tc.reader, err: tc.err}
-		got, err := collectGatewayCalls(reader, time.Time{}, tc.tail, nil)
+		got, _, err := collectGatewayCalls(reader, time.Time{}, tc.tail, "")
 		if len(reader.limits) != tc.reads {
 			t.Errorf("%s: reads = %d, want %d", name, len(reader.limits), tc.reads)
 		}
@@ -198,6 +249,19 @@ func TestTownGatewayCallsReadErrorExitsOneWithEmptyStdout(t *testing.T) {
 	}
 }
 
+// TestTownGatewayCallsMatchReadErrorExitsOne: a --match search whose read fails
+// exits 1 with nothing written, after one read at the tail.
+func TestTownGatewayCallsMatchReadErrorExitsOne(t *testing.T) {
+	t.Parallel()
+	boom := errors.New("gateway down")
+	reader := &gatewayNewestFake{err: boom}
+	var out bytes.Buffer
+	err := runTownGatewayCalls(&out, &bytes.Buffer{}, reader, time.Now, time.Minute, 5, "update")
+	if !errors.Is(err, boom) || out.Len() != 0 || !slices.Equal(reader.limits, []int{5}) {
+		t.Fatalf("err = %v, stdout = %q, limits = %v, want the read error, nothing written and one read at 5", err, out.String(), reader.limits)
+	}
+}
+
 func TestTownGatewayCallsWriteErrorReturnsError(t *testing.T) {
 	t.Parallel()
 	now := at("2026-09-30T13:15:00Z")
@@ -230,7 +294,7 @@ func TestTownGatewayCallsNoticeWhenMatchWindowIsFullAndShort(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			var out, stderr bytes.Buffer
-			err := runTownGatewayCalls(&out, &stderr, gatewayTestLog(logStart, tc.n, time.Second), func() time.Time { return now }, tc.since, tc.tail, tc.match)
+			err := runTownGatewayCalls(&out, &stderr, gatewayOlderFake{gatewayTestLog(logStart, tc.n, time.Second)}, func() time.Time { return now }, tc.since, tc.tail, tc.match)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -249,7 +313,7 @@ func TestTownGatewayCallsNoticeWriteErrorReturnsError(t *testing.T) {
 	start := at("2026-09-30T13:00:00Z")
 	log := gatewayTestLog(start, gatewayCallsMatchLimit, time.Second)
 	var out bytes.Buffer
-	err := runTownGatewayCalls(&out, failingWriter{}, log, func() time.Time { return start.Add(gatewayCallsMatchLimit * time.Second) }, 2*time.Hour, 3000, "update")
+	err := runTownGatewayCalls(&out, failingWriter{}, gatewayOlderFake{log}, func() time.Time { return start.Add(gatewayCallsMatchLimit * time.Second) }, 2*time.Hour, 3000, "update")
 	if err == nil || !strings.Contains(err.Error(), "notice") {
 		t.Fatalf("err = %v, want a notice write error", err)
 	}
@@ -307,7 +371,9 @@ func TestTownGatewayCallsBadFlags(t *testing.T) {
 
 func TestTownGatewayCallsHelpNamesFlagsAndLiveLogLimit(t *testing.T) {
 	t.Parallel()
-	for _, want := range []string{"--since", "--tail", "--match", "newest 5000 calls of the window", "8 MiB", "rotated"} {
+	for _, want := range []string{"--since", "--tail", "--match", "from the whole --since window", "newest 5000", "8 MiB", "rotated",
+		"only when that search read the full 5000", "printed fewer than --tail lines",
+		"each raw call-log line on a gateway that applies it", "the entry encoded again"} {
 		if !strings.Contains(townGatewayCallsCmd.Long, want) {
 			t.Errorf("long help does not mention %q", want)
 		}

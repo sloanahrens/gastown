@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -669,6 +670,9 @@ type callsBody struct {
 	// Newest is true only when newest=true was asked, so a client can tell a
 	// gateway that honored the parameter from one that ignored it.
 	Newest bool `json:"newest,omitempty"`
+	// Matched is true only when match was asked and applied, so a client can tell
+	// a gateway that honored the parameter from one that ignored it.
+	Matched bool `json:"matched,omitempty"`
 }
 
 // serveCalls is GET /v1/calls: the recent entries the call log holds, which
@@ -686,16 +690,12 @@ func (g *Gateway) serveCalls(w http.ResponseWriter, r *http.Request) {
 		refuse(w, http.StatusForbidden, codeForbidden, err.Error())
 		return
 	}
-	since, limit, newest, err := callsQuery(r.URL.Query())
+	since, limit, newest, match, err := callsQuery(r.URL.Query())
 	if err != nil {
 		refuse(w, http.StatusBadRequest, codeBadRequest, err.Error())
 		return
 	}
-	read := ReadCalls
-	if newest {
-		read = ReadNewestCalls
-	}
-	calls, err := read(g.callsDir, since, limit)
+	calls, err := ReadMatchingCalls(g.callsDir, since, limit, newest, match)
 	if err != nil {
 		// The caller reads the fixed message; the operator reads the cause in
 		// the call log, uncounted because no bd call ran. fsMsg drops the host
@@ -704,24 +704,26 @@ func (g *Gateway) serveCalls(w http.ResponseWriter, r *http.Request) {
 		refuse(w, http.StatusInternalServerError, codeInternal, callsLogUnreadableMessage)
 		return
 	}
-	writeJSON(w, http.StatusOK, callsBody{Calls: calls, Dropped: g.log.Stats().Dropped, Newest: newest})
+	writeJSON(w, http.StatusOK, callsBody{Calls: calls, Dropped: g.log.Stats().Dropped, Newest: newest, Matched: match != nil})
 }
 
-// callsQuery reads GET /v1/calls's since, limit and newest. An absent since is
-// the zero time, which every stamped entry follows; an absent limit is
+// callsQuery reads GET /v1/calls's since, limit, newest and match. An absent since
+// is the zero time, which every stamped entry follows; an absent limit is
 // defaultCallsLimit. newest is only "true" or absent, raising the cap to 5000.
-func callsQuery(q url.Values) (time.Time, int, bool, error) {
+// match is a Go regexp each entry's JSON line must match, or nil when absent; a
+// regexp that does not compile is refused.
+func callsQuery(q url.Values) (time.Time, int, bool, *regexp.Regexp, error) {
 	var since time.Time
 	if s := q.Get("since"); s != "" {
 		parsed, err := time.Parse(time.RFC3339, s)
 		if err != nil {
-			return time.Time{}, 0, false, errors.New("since is not an RFC3339 time")
+			return time.Time{}, 0, false, nil, errors.New("since is not an RFC3339 time")
 		}
 		since = parsed
 	}
 	newest := q.Get("newest") == "true"
 	if q.Has("newest") && !newest {
-		return time.Time{}, 0, false, errors.New("newest must be true or absent")
+		return time.Time{}, 0, false, nil, errors.New("newest must be true or absent")
 	}
 	limit := defaultCallsLimit
 	maxLimit := maxCallsLimit
@@ -731,11 +733,19 @@ func callsQuery(q url.Values) (time.Time, int, bool, error) {
 	if s := q.Get("limit"); s != "" {
 		n, err := strconv.Atoi(s)
 		if err != nil || n < 1 || n > maxLimit {
-			return time.Time{}, 0, false, fmt.Errorf("limit is not a whole number from 1 to %d", maxLimit)
+			return time.Time{}, 0, false, nil, fmt.Errorf("limit is not a whole number from 1 to %d", maxLimit)
 		}
 		limit = n
 	}
-	return since, limit, newest, nil
+	var match *regexp.Regexp
+	if s := q.Get("match"); s != "" {
+		re, err := regexp.Compile(s)
+		if err != nil {
+			return time.Time{}, 0, false, nil, fmt.Errorf("match is not a Go regexp: %w", err)
+		}
+		match = re
+	}
+	return since, limit, newest, match, nil
 }
 
 // requireMethod answers 405 when the request's method is not want, and reports
