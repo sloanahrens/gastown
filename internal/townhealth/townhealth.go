@@ -18,7 +18,7 @@
 // interfaces in Inputs, and the clock is Inputs.Now. A nil source is not
 // wired and reads as UNKNOWN. The daemon wires the real sources and writes
 // the report every tick to one file (file.go); gt status --line reads it
-// and renders it with Line, treating a stale file as UNKNOWN (gt-s3rec.2).
+// and renders it with Line, treating a stale file as UNKNOWN.
 package townhealth
 
 import (
@@ -44,7 +44,7 @@ const (
 	Recorded Tag = "RECORDED"
 	Unknown  Tag = "UNKNOWN"
 	// New is a green field whose subject has no verdict recorded yet, such as
-	// a rig that has not landed since it was added (gt-30ehe8). It is green,
+	// a rig that has not landed since it was added. It is green,
 	// so it does not hold the town back, and it says so instead of reading as
 	// an unknown.
 	New Tag = "NEW"
@@ -91,11 +91,10 @@ func (v Verdict) Worse(w Verdict) Verdict {
 const (
 	FieldDolt = "dolt"
 	// FieldExecTax is the per-exec cost of a freshly written program in the
-	// daemon's process tree (gt-2ycne.1).
+	// daemon's process tree.
 	FieldExecTax = "exec-tax"
 	// FieldHost is the host's own busyness: CPU idle, the Dolt server's CPU
-	// and the load average, which macOS counts running threads into
-	// (gt-auiji).
+	// and the load average, which macOS counts running threads into.
 	FieldHost       = "host"
 	FieldDaemon     = "daemon"
 	FieldTick       = "tick"
@@ -107,19 +106,18 @@ const (
 	FieldConfig     = "config"
 	FieldNeedsHuman = "needs-human"
 	// FieldNeedsOverseer and FieldNeedsOperator name a person hold by the label
-	// that holds it, so the line and the pill say which person must act
-	// (gt-slmaz).
+	// that holds it, so the line and the pill say which person must act.
 	FieldNeedsOverseer = "needs-overseer"
 	FieldNeedsOperator = "needs-operator"
 	FieldSeat          = "seat"
 	// FieldPromote is how far a promoting rig's GitHub main is behind its
-	// green main (gt-fn9e6.39).
+	// green main.
 	FieldPromote = "promote"
 	// FieldDispatch is the automatic dispatcher: whether it is filling the
-	// town's free seats (gt-xiw7o).
+	// town's free seats.
 	FieldDispatch = "dispatch"
 	// FieldSweep is the town-wide tier sweep: whether it is still producing a
-	// fully green cycle (gt-82qa3x).
+	// fully green cycle.
 	FieldSweep = "sweep"
 )
 
@@ -165,14 +163,14 @@ type Report struct {
 	// ExecTaxMS is the median cost of exec'ing a freshly written program in
 	// the daemon's process tree, in milliseconds; nil when the probe did not
 	// answer. The exec-tax field carries its verdict; this is the number a
-	// reader compares between reports (gt-2ycne.1).
+	// reader compares between reports.
 	ExecTaxMS *float64 `json:"exec_tax_ms,omitempty"`
 	// LandingPaused is the reason the overseer's landing hold stands, "" when
 	// no pause is on. The line and the dashboard's Landings pane say why no
-	// landing starts (gt-ckc93z).
+	// landing starts.
 	LandingPaused string `json:"landing_paused,omitempty"`
 	// LandingPasses is the number of landing-worker passes in flight when the
-	// report was computed, so a caller can wait for a quiet town (gt-u98suh).
+	// report was computed, so a caller can wait for a quiet town.
 	// It is always written; a report from a daemon that predates the field
 	// lacks the key, and Read leaves PassesKnown false for it.
 	LandingPasses int `json:"landing_passes"`
@@ -217,12 +215,12 @@ type Thresholds struct {
 	TickDegradedFactor float64
 	TickRedFactor      float64
 	// TickRunDegraded and TickRunRed judge a tick's pass in flight by how long it
-	// has run, as a multiple of its interval; compiled defaults (gt-kwlnj1).
+	// has run, as a multiple of its interval; compiled defaults.
 	TickRunDegraded float64
 	TickRunRed      float64
 	// Landing judges the age of a rig's oldest pending ready-to-land
 	// submission, so a waiting bead is measured from when it was submitted
-	// rather than from the rig's last landing (gt-m36as).
+	// rather than from the rig's last landing.
 	Landing Limits
 	// Escalation judges the age of the oldest open escalation.
 	Escalation Limits
@@ -242,7 +240,7 @@ type Thresholds struct {
 	// DeadSamples is how many consecutive dead samples confirm a seat's
 	// death. It mirrors the patrol's dead_samples, which the daemon fills in
 	// from that block, so the health line reports a seat dead at the count
-	// the patrol acts on (gt-4rxdi).
+	// the patrol acts on.
 	DeadSamples int
 	// DispatchWindow is how far back the dispatcher's ticks are judged. The
 	// dispatcher ticks every 60s, so a window this long sees many ticks: one
@@ -258,20 +256,18 @@ type Thresholds struct {
 // DefaultPromoteWait is how long a green candidate may sit unpromoted before
 // the promote field degrades. A promotion rides the verdict that called the
 // commit green, so six hours is slack for a slow verdict, not a schedule: a
-// candidate still unpromoted after it is a promotion that is not running
-// (gt-fn9e6.39).
+// candidate still unpromoted after it is a promotion that is not running.
 const DefaultPromoteWait = 6 * time.Hour
 
 // DefaultDispatchWindow is how far back the dispatcher's ticks are judged.
 // The ticker's interval is 60s, so ten minutes is ten ticks: long enough
 // that no single tick's stutter reads as a stall, short enough that an
-// operator learns within minutes that nothing is filling the free seats
-// (gt-xiw7o).
+// operator learns within minutes that nothing is filling the free seats.
 const DefaultDispatchWindow = 10 * time.Minute
 
 // The sweep's red conditions: two red cycles in a row is a sweep that is not
 // clearing, and three hours with no fully green sweep covers a missed hourly
-// cycle (gt-82qa3x).
+// cycle.
 const (
 	// DefaultSweepRedCycles is how many consecutive red sweeps read RED.
 	DefaultSweepRedCycles = 2
@@ -282,14 +278,14 @@ const (
 
 // The landing wait bounds. They measure a ready-to-land submission's own age
 // — how long it has waited — not the time since the rig last landed, so a
-// first submission after an idle night is not instantly an alarm (gt-m36as).
+// first submission after an idle night is not instantly an alarm.
 const (
 	// LandingStageBudget is the time one submission may legitimately spend in
 	// the landing pipeline: om review (5m, land.DefaultOMTimeout), then the
 	// candidate gate's CI wait (20m, the daemon's
 	// land.DefaultCandidateWaitTimeout), then the merge slack (5m, the daemon's
 	// landingForgejoMergeSlack). It is the daemon's own landing deadline,
-	// 30m at the defaults (gt-fn9e6.26, gt-fn9e6.32), so a healthy landing in
+	// 30m at the defaults, so a healthy landing in
 	// the 3-5 minute range never reads as stuck.
 	LandingStageBudget = 30 * time.Minute
 	// LandingPassInterval is one landing worker pass interval (the daemon's
@@ -308,7 +304,7 @@ const (
 // of a rig's ready-to-land queue, treating a depth below one as one. Landing
 // is serial, so the oldest of n waiting submissions may legitimately spend n
 // passes in the pipeline; judging it by one submission's budget reads a
-// healthy backlog of two or three as a stuck queue (gt-cpefw). The health
+// healthy backlog of two or three as a stuck queue. The health
 // field and the daemon's queue-stuck item both judge by this, so they cannot
 // disagree.
 func LandingWaitLimits(base Limits, pending int) Limits {
@@ -358,7 +354,7 @@ type ExecTax interface {
 // average, the logical CPU count it is read against, and the two readings
 // that track harm where the load average cannot, CPUIdle and DoltCores.
 // Those two are nil when the host could not be read, never zero: an unread
-// CPU must not read as an idle one (gt-auiji).
+// CPU must not read as an idle one.
 type HostLoad struct {
 	Average float64
 	Cores   int
@@ -372,7 +368,7 @@ type HostLoad struct {
 // Load reads the host's busyness. It is corroboration for the exec-tax probe
 // and the reading behind the host field; a nil Load, or a reading that
 // fails, leaves the probe's verdict standing and makes the host field
-// UNKNOWN (gt-v50sn).
+// UNKNOWN.
 type Load interface {
 	Load1(ctx context.Context) (HostLoad, error)
 }
@@ -391,7 +387,7 @@ type Heartbeat interface {
 // Tick is one daemon tick's interval and last-fired time; a zero LastFired
 // means none is recorded, and a zero RunningSince means no pass is in flight.
 // Err is a failed read for this one tick, and the rest of it is then ignored:
-// the tick reads UNKNOWN and the other ticks are still judged (gt-q1hyxt).
+// the tick reads UNKNOWN and the other ticks are still judged.
 type Tick struct {
 	Name         string
 	Interval     time.Duration
@@ -433,7 +429,7 @@ type Landings interface {
 
 // FailingLanding is one bead whose landing is failing in backoff: the stage
 // that failed, the run of failures behind the worker's backoff, when the next
-// try comes due, and the last error's first line (gt-fn9e6.44).
+// try comes due, and the last error's first line.
 type FailingLanding struct {
 	Bead     string
 	Stage    string
@@ -479,7 +475,7 @@ type Backups interface {
 // it: a status context, a command, or neither, so the field can tell a check
 // that decides nothing — the interim placeholder `true` — from a real one and
 // from no check at all. A context decides the verdict when both are set, as it
-// does in the landing worker (gt-gg9hv.7.1).
+// does in the landing worker.
 type PostLandCheck struct {
 	// Context is merge_queue.post_land_status_context, trimmed.
 	Context string
@@ -492,14 +488,13 @@ func (c PostLandCheck) Configured() bool { return c.Context != "" || c.Command !
 
 // postLandPlaceholderCommand is the command a rig runs when it has no real
 // post-land check: it exits 0 without testing anything, so a verdict recorded
-// under it says the rig has no post-land check, not that main is green
-// (gt-gg9hv.7).
+// under it says the rig has no post-land check, not that main is green.
 const postLandPlaceholderCommand = "true"
 
 // PostLandAgeShownAfter is how old the newest recorded green verdict may be
 // before a rig with a status context carries its age in the main field's value
 // ("green 31h"). It does not expire the green: an idle rig's last recorded green
-// stands until a newer verdict moves LastRun (gt-f701fm). A status verdict that
+// stands until a newer verdict moves LastRun. A status verdict that
 // never arrives leaves that green standing. The daemon raises a post-land-unknown
 // attention item for it once post_land_timeout passes, and only until the landing
 // worker's alarm window ends and drops the pending entry; after that, this age is
@@ -516,24 +511,23 @@ type RigMain struct {
 	LastGreen string
 	// LastGreenAt is when the newest green verdict was recorded; zero when
 	// the record carries no time. A rig with a status context judges a green
-	// by it: one with no recorded time reads UNKNOWN rather than green
-	// (gt-gg9hv.7.2); an old one stays green and carries its age (gt-f701fm).
+	// by it: one with no recorded time reads UNKNOWN rather than green;
+	// an old one stays green and carries its age.
 	LastGreenAt time.Time
 	// PostLand is what the rig configures to decide a post-land verdict. A
 	// rig without one never runs a post-landing check, so having no verdict
-	// is its normal state rather than an open question (gt-fn9e6.34).
+	// is its normal state rather than an open question.
 	PostLand PostLandCheck
 	// PostLandNote is a warning about the rig's status context that does not
 	// change the main field's status: a workflow posts the context only for
 	// some pushes, so the verdict may never arrive for a push that touches no
-	// filtered path (gt-gg9hv.7.4). The field's detail carries it; empty when
+	// filtered path. The field's detail carries it; empty when
 	// there is nothing to say.
 	PostLandNote string
 	// Landed reports whether the landing worker has a landing record for the
 	// rig at all. A rig with none has not landed since it was added, so its
 	// missing verdict reads NEW; one that has landed with no verdict reads
-	// UNKNOWN, because a configured check that never runs must not read green
-	// (gt-30ehe8).
+	// UNKNOWN, because a configured check that never runs must not read green.
 	Landed bool
 	Err    error
 }
@@ -545,7 +539,7 @@ type Mains interface {
 
 // RigPromotion is one promoting rig's GitHub main as its record stands: the
 // commits the target is behind the rig's green main by, and why it has not
-// advanced (gt-fn9e6.39).
+// advanced.
 type RigPromotion struct {
 	Rig string
 	// LastPromoted is the commit the target's main was last advanced to; ""
@@ -560,7 +554,7 @@ type RigPromotion struct {
 	GreenAt time.Time
 	// Behind is the commits between LastPromoted and Green, counted by the
 	// source in the rig's repository, which is why townhealth itself reads no
-	// git (gt-fn9e6.39).
+	// git.
 	Behind int
 	// LastError is the newest recorded failure to promote
 	// (last_promote_error); "" when the newest attempt succeeded.
@@ -574,7 +568,7 @@ type RigPromotion struct {
 	DivergedTip string
 	// ReleaseDriven is true when the rig's GitHub main follows prod: it
 	// advances only to a published release, so a green candidate waits for
-	// the next release instead of for a promotion of its own (gt-9nigqs).
+	// the next release instead of for a promotion of its own.
 	ReleaseDriven bool
 	// Err is a failed read of the rig's promotion record; the rest is
 	// ignored.
@@ -608,7 +602,7 @@ type PersonWait struct {
 
 // NeedsHuman reports the beads waiting on the person behind them, one entry
 // per person label, so a hold the landing left for the overseer reads as
-// needs-overseer rather than as the old needs-human (gt-slmaz).
+// needs-overseer rather than as the old needs-human.
 type NeedsHuman interface {
 	NeedsHuman(ctx context.Context) ([]PersonWait, error)
 }
@@ -650,31 +644,30 @@ type DispatchTick struct {
 	Seats []DispatchSeat
 	// RosterUnreadable marks a tick whose roster could not be read. Its
 	// Seats are meaningless, so a judgement that needs a free seat cannot
-	// be made from it (gt-xiw7o).
+	// be made from it.
 	RosterUnreadable bool
 	// Dispatched counts the beads the tick slung.
 	Dispatched int
 	// Refused, Planning and Skipped count the candidates the tick turned
 	// away on purpose: the lint refused the bead's shape, the bead needs
 	// planning, or the seat, the rig hold or the pool declined it for now.
-	// A tick that did any of this was working, not stalled (gt-xiw7o).
+	// A tick that did any of this was working, not stalled.
 	Refused  int
 	Planning int
 	Skipped  int
 	// Failed counts the slings the tick attempted and lost. A failure is
-	// not a deliberate declination: a tick that only failed is stalled
-	// (gt-xiw7o).
+	// not a deliberate declination: a tick that only failed is stalled.
 	Failed int
 	// LabeledFailed counts the ready beads the tick found carrying the
 	// spec-dispatch-failed label. They are out of the queue until the label
 	// is cleared, so a non-zero count is the operator's signal that a bead
-	// is stuck there (gt-q6zoo).
+	// is stuck there.
 	LabeledFailed int
 }
 
 // declined reports whether the tick turned candidates away on purpose rather
 // than dispatching none by inaction. Failed is deliberately not a
-// declination: a tick that only lost its slings is stalled (gt-xiw7o).
+// declination: a tick that only lost its slings is stalled.
 func (t DispatchTick) declined() bool {
 	return t.Refused > 0 || t.Planning > 0 || t.Skipped > 0
 }
@@ -688,21 +681,20 @@ type DispatchRecord struct {
 	// RedHold names the kinds of the red hold holding automatic dispatch,
 	// comma separated ("sweep-red, main-red"); empty while none stands.
 	// Unlike the operator's Hold it reports a fault elsewhere in the town,
-	// so the field reads RED the moment one stands (gt-xq3s9u).
+	// so the field reads RED the moment one stands.
 	RedHold string
 	// RigRedHold names the labels of rig-scoped red hold reasons, comma
 	// separated; empty while none stands. It holds automatic dispatch for the
 	// named rigs only, so the field reads RED only where it would otherwise
-	// be green, never over the town-wide RedHold or a worse verdict
-	// (gt-4g0rlu).
+	// be green, never over the town-wide RedHold or a worse verdict.
 	RigRedHold string
 	// Parked names why the dispatcher is not ticking at all — the seat
 	// settings it reads every tick could not be read — and is empty while
 	// reads work. A parked ticker runs no tick to record, so without this
-	// the field reads it as a dispatcher that went silent (gt-jdnab).
+	// the field reads it as a dispatcher that went silent.
 	Parked string
 	// HeldAt is when the spec dispatcher's ticker last returned on a town
-	// hold, zero when never: a lifted hold leaves no tick (gt-w61yng).
+	// hold, zero when never: a lifted hold leaves no tick.
 	HeldAt time.Time
 	Ticks  []DispatchTick
 }
