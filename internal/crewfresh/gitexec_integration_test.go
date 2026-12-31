@@ -210,7 +210,7 @@ func changedFiles(before, after map[string]string) []string {
 }
 
 // Three commits pushed to origin land on a clean main, and the working tree
-// comes with them (gt-vpj84).
+// comes with them.
 func TestIntegrationNewGitFastForwardsACleanMain(t *testing.T) {
 	f := newCloneFixture(t)
 	f.advanceOrigin(t, 3)
@@ -360,7 +360,7 @@ func awaitRun(t *testing.T, done <-chan error) error {
 
 // A deadline reaches git's whole process tree, and Wait stops with it: a
 // remote helper that outlives git holds the output pipe, and neither the
-// helper nor Wait may outlast the caller's deadline (gt-vpj84). gitWaitDelay
+// helper nor Wait may outlast the caller's deadline. gitWaitDelay
 // is an hour here, so a kill that missed the helper leaves Wait waiting and the
 // test reports the hang; the backstop cannot rescue it.
 func TestIntegrationRealGitStopsWhenItsDeadlineEnds(t *testing.T) {
@@ -402,7 +402,7 @@ wait
 
 // WaitDelay bounds Wait for a helper the process-group kill cannot reach: a
 // helper that left the group holds the output pipe, so only the delay ends the
-// wait (gt-vpj84). The delay is short here and nothing asserts how long Wait
+// wait. The delay is short here and nothing asserts how long Wait
 // took: without it Wait stays until the helper dies, 300 seconds on, and the
 // test reports the hang.
 func TestIntegrationRealGitWaitDoesNotOutliveItsDelay(t *testing.T) {
@@ -444,8 +444,7 @@ func TestIntegrationRealGitWaitDoesNotOutliveItsDelay(t *testing.T) {
 }
 
 // realGit turns git's terminal prompt off, so a private remote fails at once
-// instead of waiting out the deadline at a prompt no one can answer
-// (gt-vpj84).
+// instead of waiting out the deadline at a prompt no one can answer.
 func TestIntegrationRealGitTurnsOffTheCredentialPrompt(t *testing.T) {
 	dir := t.TempDir()
 	writeStandInGit(t, dir, "#!/bin/sh\nprintf '%s' \"$GIT_TERMINAL_PROMPT\"\n")
@@ -462,7 +461,7 @@ func TestIntegrationRealGitTurnsOffTheCredentialPrompt(t *testing.T) {
 
 // A failed fetch is reported by the command that failed, never by git's own
 // output: a remote URL can carry a credential in its path, so the error must
-// not repeat it (gt-vpj84).
+// not repeat it.
 func TestIntegrationNewGitErrorsDoNotRepeatGitsOutput(t *testing.T) {
 	f := newCloneFixture(t)
 	const secret = "token-do-not-print-4f2a"
@@ -481,7 +480,7 @@ func TestIntegrationNewGitErrorsDoNotRepeatGitsOutput(t *testing.T) {
 }
 
 // A clone with local changes, on another branch, or with its own commit on
-// main is left exactly where it was, HEAD and files alike (gt-vpj84).
+// main is left exactly where it was, HEAD and files alike.
 func TestIntegrationNewGitMovesNothingWhenDirtyOrOnABranchOrDiverged(t *testing.T) {
 	cases := []struct {
 		name  string

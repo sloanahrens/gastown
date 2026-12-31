@@ -100,8 +100,7 @@ var decideCases = []decideCase{
 }
 
 // A fast-forward is the only ref move this package allows, and it needs every
-// condition at once: fetch ok, on main, clean, strict ancestor and behind
-// (gt-g4p2j).
+// condition at once: fetch ok, on main, clean, strict ancestor and behind.
 func TestDecideFastForwardsOnlyWhenCleanMainAncestorBehind(t *testing.T) {
 	t.Parallel()
 	for _, tc := range decideCases {
@@ -115,7 +114,7 @@ func TestDecideFastForwardsOnlyWhenCleanMainAncestorBehind(t *testing.T) {
 }
 
 // Every blocked case says what stopped the move, in one of the fixed lines,
-// and the report carries the count the line was written from (gt-g4p2j).
+// and the report carries the count the line was written from.
 func TestDecideMessagesNameWhatBlockedTheMove(t *testing.T) {
 	t.Parallel()
 	for _, tc := range decideCases {

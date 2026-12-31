@@ -24,7 +24,7 @@ var gitWaitDelay = util.ProcessGroupKillGrace + 3*time.Second
 // localGitTimeout bounds each git call that is not the fetch. A local read or
 // the fast-forward touches no network, so a minute is far past any healthy run;
 // what it guards against is a hang (a stale lock, a dead mount) that would
-// otherwise stall the caller for good (gt-vpj84).
+// otherwise stall the caller for good.
 const localGitTimeout = time.Minute
 
 // gitEnv is the environment git runs in: base (the caller's own), with every
@@ -53,7 +53,7 @@ func realGit(ctx context.Context, argv []string) (string, error) {
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...) //nolint:gosec // G204: fixed git subcommand; the directory came from NewGit
 	// The deadline has to reach git's helpers, and Wait has to stop when it
 	// does: killing git alone leaves a helper holding the output pipe, which
-	// held Wait well past the caller's timeout (gt-vpj84).
+	// held Wait well past the caller's timeout.
 	util.SetProcessGroup(cmd)
 	cmd.WaitDelay = gitWaitDelay
 	cmd.Env = gitEnv(os.Environ())
@@ -160,7 +160,7 @@ type gitExec struct {
 	// localTimeout bounds each call but the fetch; zero means localGitTimeout.
 	localTimeout time.Duration
 	// callContext makes the context a local call runs under, so a test can
-	// give a scripted command no real deadline (gt-d5kkpc). Nil means a
+	// give a scripted command no real deadline. Nil means a
 	// deadline of the timeout, as production runs.
 	callContext func(timeout time.Duration) (context.Context, context.CancelFunc)
 }
@@ -243,7 +243,7 @@ func (g *gitExec) FastForwardMain() error {
 }
 
 // local runs one git command that is not the fetch, under localTimeout: every
-// call is bounded, so none can stall the caller on a hung git (gt-vpj84).
+// call is bounded, so none can stall the caller on a hung git.
 func (g *gitExec) local(args ...string) (string, error) {
 	timeout := g.localTimeout
 	if timeout <= 0 {

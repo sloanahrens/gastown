@@ -63,7 +63,7 @@ func (e exitError) ExitCode() int { return int(e) }
 // a context that never ends on its own: a local call reports the context's
 // error in place of the command's once a deadline has passed, so a real
 // deadline would let a scheduler pause turn a scripted failure into a
-// deadline (gt-i4pah6).
+// deadline.
 func scriptedGit(f *fakeCommand) Git {
 	return &gitExec{
 		dir:     testDir,
@@ -89,7 +89,7 @@ func wantArgv(t *testing.T, f *fakeCommand, want ...string) {
 // Failures a case drives through every method: the failure each one must
 // return when git refuses. The table holds the failure, not a fake: each run
 // builds its own fakeCommand, since one shared fake would collect the argv of
-// every run and race between parallel ones (gt-7ild3d).
+// every run and race between parallel ones.
 var commandFailures = []struct {
 	name    string
 	err     error
@@ -135,7 +135,7 @@ var commandFailures = []struct {
 }
 
 // A git command that fails is an error at every method, so no caller reads a
-// refusal as an answer (gt-vpj84).
+// refusal as an answer.
 func TestGitMethodsReturnTheCommandFailure(t *testing.T) {
 	t.Parallel()
 	for _, tc := range commandFailures {
@@ -150,7 +150,7 @@ func TestGitMethodsReturnTheCommandFailure(t *testing.T) {
 	}
 }
 
-// Fetch asks origin for main under the caller's timeout (gt-vpj84).
+// Fetch asks origin for main under the caller's timeout.
 func TestGitFetchAsksOriginForMain(t *testing.T) {
 	t.Parallel()
 	command := &fakeCommand{}
@@ -161,7 +161,7 @@ func TestGitFetchAsksOriginForMain(t *testing.T) {
 }
 
 // Fetch reports its deadline when it runs out, rather than the git error the
-// kill leaves behind (gt-vpj84).
+// kill leaves behind.
 func TestGitFetchReportsTheDeadlineWhenItRunsOut(t *testing.T) {
 	t.Parallel()
 	command := &fakeCommand{err: errors.New("signal: killed")}
@@ -175,7 +175,7 @@ func TestGitFetchReportsTheDeadlineWhenItRunsOut(t *testing.T) {
 	}
 }
 
-// Branch is the checked-out branch (gt-vpj84).
+// Branch is the checked-out branch.
 func TestGitBranchReadsTheCheckedOutBranch(t *testing.T) {
 	t.Parallel()
 	command := &fakeCommand{stdout: "main\n"}
@@ -190,8 +190,7 @@ func TestGitBranchReadsTheCheckedOutBranch(t *testing.T) {
 	wantArgv(t, command, "git", "-C", testDir, "rev-parse", "--abbrev-ref", "HEAD")
 }
 
-// A detached HEAD is no branch to Run, which rev-parse prints as "HEAD"
-// (gt-vpj84).
+// A detached HEAD is no branch to Run, which rev-parse prints as "HEAD".
 func TestGitBranchReadsADetachedHeadAsNoBranch(t *testing.T) {
 	t.Parallel()
 	command := &fakeCommand{stdout: "HEAD\n"}
@@ -205,8 +204,7 @@ func TestGitBranchReadsADetachedHeadAsNoBranch(t *testing.T) {
 	}
 }
 
-// An empty porcelain status is a clean clone of the one branch it reports
-// (gt-vpj84).
+// An empty porcelain status is a clean clone of the one branch it reports.
 func TestGitCleanReadsAnEmptyStatusAsClean(t *testing.T) {
 	t.Parallel()
 	command := &fakeCommand{}
@@ -221,7 +219,7 @@ func TestGitCleanReadsAnEmptyStatusAsClean(t *testing.T) {
 	wantArgv(t, command, "git", "-C", testDir, "status", "--porcelain")
 }
 
-// Any porcelain output is a change, and the clone is not clean (gt-vpj84).
+// Any porcelain output is a change, and the clone is not clean.
 func TestGitCleanReadsPorcelainOutputAsChanges(t *testing.T) {
 	t.Parallel()
 	command := &fakeCommand{stdout: " M readme.txt\n?? scratch.txt\n"}
@@ -235,7 +233,7 @@ func TestGitCleanReadsPorcelainOutputAsChanges(t *testing.T) {
 	}
 }
 
-// Behind is the count rev-list prints (gt-vpj84).
+// Behind is the count rev-list prints.
 func TestGitBehindReadsTheCount(t *testing.T) {
 	t.Parallel()
 	command := &fakeCommand{stdout: "3\n"}
@@ -250,8 +248,7 @@ func TestGitBehindReadsTheCount(t *testing.T) {
 	wantArgv(t, command, "git", "-C", testDir, "rev-list", "--count", "HEAD..origin/main")
 }
 
-// A count git did not print is an unread error, not the zero it parses to
-// (gt-vpj84).
+// A count git did not print is an unread error, not the zero it parses to.
 func TestGitBehindRejectsANonNumberCount(t *testing.T) {
 	t.Parallel()
 	command := &fakeCommand{stdout: "not a count\n"}
@@ -261,7 +258,7 @@ func TestGitBehindRejectsANonNumberCount(t *testing.T) {
 	}
 }
 
-// Exit 0 from merge-base --is-ancestor is the answer "yes" (gt-vpj84).
+// Exit 0 from merge-base --is-ancestor is the answer "yes".
 func TestGitAncestorIsTrueWhenGitExitsZero(t *testing.T) {
 	t.Parallel()
 	command := &fakeCommand{}
@@ -276,8 +273,7 @@ func TestGitAncestorIsTrueWhenGitExitsZero(t *testing.T) {
 	wantArgv(t, command, "git", "-C", testDir, "merge-base", "--is-ancestor", "HEAD", "origin/main")
 }
 
-// Exit 1 from merge-base --is-ancestor is the answer "no", not a failure
-// (gt-vpj84).
+// Exit 1 from merge-base --is-ancestor is the answer "no", not a failure.
 func TestGitAncestorReadsExitOneAsNo(t *testing.T) {
 	t.Parallel()
 	command := &fakeCommand{err: exitError(1)}
@@ -291,8 +287,7 @@ func TestGitAncestorReadsExitOneAsNo(t *testing.T) {
 	}
 }
 
-// FastForwardMain moves main with a fast-forward merge and nothing else
-// (gt-vpj84).
+// FastForwardMain moves main with a fast-forward merge and nothing else.
 func TestGitFastForwardMergesOriginMainFastForwardOnly(t *testing.T) {
 	t.Parallel()
 	command := &fakeCommand{}
@@ -304,8 +299,7 @@ func TestGitFastForwardMergesOriginMainFastForwardOnly(t *testing.T) {
 }
 
 // A finished process that failed reports the failure and none of the output
-// it managed to print, so partial output never passes as an answer
-// (gt-vpj84).
+// it managed to print, so partial output never passes as an answer.
 func TestGitOutputReportsTheProcessFailure(t *testing.T) {
 	t.Parallel()
 	failure := errors.New("exit status 128")
@@ -319,7 +313,7 @@ func TestGitOutputReportsTheProcessFailure(t *testing.T) {
 	}
 }
 
-// A finished process that succeeded reports what it printed (gt-vpj84).
+// A finished process that succeeded reports what it printed.
 func TestGitOutputReportsStdoutOnSuccess(t *testing.T) {
 	t.Parallel()
 
@@ -333,7 +327,7 @@ func TestGitOutputReportsStdoutOnSuccess(t *testing.T) {
 }
 
 // A failed command's partial output is not an answer, so run returns none of
-// it (gt-vpj84).
+// it.
 func TestGitRunReturnsNoOutputWithAnError(t *testing.T) {
 	t.Parallel()
 	command := &fakeCommand{stdout: "partial answer\n", err: errors.New("boom")}
@@ -348,7 +342,7 @@ func TestGitRunReturnsNoOutputWithAnError(t *testing.T) {
 }
 
 // A failure names the command that failed and wraps the failure, so a caller
-// can tell a missing remote from a lock with errors.Is (gt-vpj84).
+// can tell a missing remote from a lock with errors.Is.
 func TestGitCommandErrorNamesTheCommandAndWrapsTheFailure(t *testing.T) {
 	t.Parallel()
 	command := &fakeCommand{err: errors.New("boom")}
@@ -367,9 +361,9 @@ func TestGitCommandErrorNamesTheCommandAndWrapsTheFailure(t *testing.T) {
 
 // Every method runs its git command under a deadline, so no call can stall the
 // caller on a hung git: the fetch under its caller's timeout and each other
-// call under localTimeout (gt-vpj84). The Git is the one production builds, a
-// timeout and no context seam, since a scripted Git's seam has no deadline
-// (gt-i4pah6); a fired deadline leaves the assertion unchanged, so no load can
+// call under localTimeout. The Git is the one production builds, a
+// timeout and no context seam, since a scripted Git's seam has no deadline;
+// a fired deadline leaves the assertion unchanged, so no load can
 // fail this row.
 func TestGitEveryCallRunsUnderADeadline(t *testing.T) {
 	t.Parallel()
@@ -387,7 +381,7 @@ func TestGitEveryCallRunsUnderADeadline(t *testing.T) {
 
 // A git that never answers ends at the deadline with the deadline as the
 // error, at every method: the context ends the wait, not a clock the test
-// reads (gt-vpj84).
+// reads.
 func TestGitHungCallEndsWithTheDeadline(t *testing.T) {
 	t.Parallel()
 	calls := map[string]func(*gitExec) error{
@@ -403,7 +397,7 @@ func TestGitHungCallEndsWithTheDeadline(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			// Each subtest owns its fake: the parallel calls would otherwise
-			// race on one fakeCommand's slices (gt-7ild3d).
+			// race on one fakeCommand's slices.
 			g := &gitExec{dir: testDir, command: (&fakeCommand{hang: true}).run, localTimeout: time.Millisecond}
 			if err := call(g); !errors.Is(err, context.DeadlineExceeded) {
 				t.Errorf("hung call error = %v, want it to wrap context.DeadlineExceeded", err)
@@ -412,7 +406,7 @@ func TestGitHungCallEndsWithTheDeadline(t *testing.T) {
 	}
 }
 
-// An unset localTimeout is the package default, never no deadline (gt-vpj84).
+// An unset localTimeout is the package default, never no deadline.
 func TestGitLocalCallsDefaultToTheLocalTimeout(t *testing.T) {
 	t.Parallel()
 	command := &fakeCommand{}
@@ -430,8 +424,7 @@ func TestGitLocalCallsDefaultToTheLocalTimeout(t *testing.T) {
 }
 
 // git is told never to stop and ask: no terminal prompt, no askpass helper and
-// no ssh question, and an ssh command the caller chose is left alone
-// (gt-vpj84).
+// no ssh question, and an ssh command the caller chose is left alone.
 func TestGitEnvTurnsEveryPromptOff(t *testing.T) {
 	t.Parallel()
 	base := []string{"HOME=/h", "GIT_TERMINAL_PROMPT=1"}
@@ -451,7 +444,7 @@ func TestGitEnvTurnsEveryPromptOff(t *testing.T) {
 }
 
 // Git's standard error becomes a fixed reason of this package's wording, and
-// text outside the table becomes none (gt-vpj84).
+// text outside the table becomes none.
 func TestGitReasonNamesOnlyKnownPhrases(t *testing.T) {
 	t.Parallel()
 	cases := []struct{ stderr, want string }{
@@ -472,7 +465,7 @@ func TestGitReasonNamesOnlyKnownPhrases(t *testing.T) {
 }
 
 // A reasoned failure names the reason and nothing of git's text, and still
-// answers errors.As for the exit status (gt-vpj84).
+// answers errors.As for the exit status.
 func TestGitWithReasonKeepsTheFailureAndOmitsGitsText(t *testing.T) {
 	t.Parallel()
 	const secret = "token-do-not-print-4f2a"
@@ -495,8 +488,7 @@ func TestGitWithReasonKeepsTheFailureAndOmitsGitsText(t *testing.T) {
 	}
 }
 
-// What a chatty git writes to standard error is kept only up to the cap
-// (gt-vpj84).
+// What a chatty git writes to standard error is kept only up to the cap.
 func TestCappedWriterKeepsTheFirstBytesOnly(t *testing.T) {
 	t.Parallel()
 	w := &cappedWriter{limit: 5}
@@ -513,7 +505,7 @@ func TestCappedWriterKeepsTheFirstBytesOnly(t *testing.T) {
 
 // A local call runs under the context callContext returns, which gets the
 // local timeout and is cancelled when the call ends; with no callContext the
-// call runs under a deadline of that timeout (gt-d5kkpc).
+// call runs under a deadline of that timeout.
 func TestGitExecCallContextSeam(t *testing.T) {
 	t.Parallel()
 
