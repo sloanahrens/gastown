@@ -12,7 +12,7 @@ type gateTestLister func(dir string, gr GateRun) ([]string, error)
 
 // newStaticGateLister is the gateTestLister gt done wires. It refuses a -run pattern that does
 // not compile before go list runs, then keeps the names packageTestNames returns that the
-// pattern selects, each name once at its first position in that order (gt-002qkd). An error
+// pattern selects, each name once at its first position in that order. An error
 // from a step ends the call and is returned as it is.
 func newStaticGateLister(run gateListCommand, environ func() []string, openDir func(dir string) fs.FS) gateTestLister {
 	return func(dir string, gr GateRun) ([]string, error) {
@@ -43,7 +43,7 @@ func newStaticGateLister(run gateListCommand, environ func() []string, openDir f
 
 // packageTestNames returns the names of every test the packages declare under tags, in
 // package then file order. go list gives each package's Dir and test files, and the parser
-// reads the names: no test binary starts, so no TestMain runs (gt-icmj4w). environ is read
+// reads the names: no test binary starts, so no TestMain runs. environ is read
 // when this runs, so wiring it reads no host state.
 func packageTestNames(run gateListCommand, environ func() []string, openDir func(dir string) fs.FS, dir, tags string, packages []string) ([]string, error) {
 	listed, err := goListTestFiles(run, environ(), dir, tags, packages)

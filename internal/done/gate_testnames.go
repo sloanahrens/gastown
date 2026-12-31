@@ -13,7 +13,7 @@ import (
 
 // testFuncNames returns the test, benchmark, fuzz and example function names
 // the files declare, in file then declaration order. It parses and runs
-// nothing: go test -list runs the package's TestMain, which may need Docker (gt-rw4926).
+// nothing: go test -list runs the package's TestMain, which may need Docker.
 func testFuncNames(fsys fs.FS, files []string) ([]string, error) {
 	var names []string
 	for _, file := range files {

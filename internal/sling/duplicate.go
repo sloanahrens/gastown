@@ -12,7 +12,7 @@ import (
 )
 
 // ErrDuplicateContent is the sentinel a caller sees when the pre-dispatch
-// content duplicate check refused a dispatch (gt-mcq).
+// content duplicate check refused a dispatch.
 var ErrDuplicateContent = errors.New("duplicate content")
 
 // MatchLimit caps how many overlapping beads a report lists before summarizing
@@ -26,7 +26,7 @@ type ContentRefs struct {
 	Files []string
 	// Text is the bead's own words every ref above was extracted from. The
 	// overlap hold reads it for the (read-only) marker: a path counts as read
-	// only when every mention in this text carries the marker (gt-5v13p).
+	// only when every mention in this text carries the marker.
 	Text string
 }
 
@@ -43,16 +43,16 @@ type Duplicate struct {
 	// Priority and CreatedAt are the bead's dispatch-order keys. The guard
 	// ranks an unstarted overlap against the candidate with them, so the bead
 	// an all-open cluster lets through is the one the dispatcher would have
-	// taken first (gt-nlkba).
+	// taken first.
 	Priority  int
 	CreatedAt string
 	// Held names why the dispatcher would not sling this bead, empty when it
 	// would. The verdict is the caller's, because deciding that a bead is the
-	// dispatcher's to run is the dispatcher's own rule (gt-00gee).
+	// dispatcher's to run is the dispatcher's own rule.
 	Held string
 	// Ready is what that verdict reads off the bead. The pool builder fills it
 	// from the rows a fetch already reads, so asking whether the dispatcher
-	// would sling a peer costs no read of its own (gt-mknmb).
+	// would sling a peer costs no read of its own.
 	Ready Readiness
 	Refs  ContentRefs
 	// ListOnly marks a bead whose Refs were extracted from its list row alone
@@ -62,27 +62,25 @@ type Duplicate struct {
 	// design and notes were not read at all: the batched show failed, it did
 	// not answer for the row, or the tick's detail cache deferred it. The spec
 	// dispatcher's target-claim rule holds nothing for it: an unread claim
-	// names no full path the rule can compare (gt-dnp9c). The rule names such a
+	// names no full path the rule can compare. The rule names such a
 	// peer to the tick so it can report the unknown claim, rather than let an
 	// unread seat look idle (UnreadClaimPeers).
 	ClaimsUnread bool
 	// Blockers lists the IDs this bead has a blocking dependency on, as far as
 	// the caller could read them from bd. The overlap guard walks these edges
 	// to tell a bead of the candidate's own chain from a duplicate: a chain's
-	// beads share tests because they are one piece of work (gt-xydyc).
+	// beads share tests because they are one piece of work.
 	Blockers []string
 	// Landed marks a closed bead whose close reason records a landing, so its
 	// work is on the branch a candidate would rebase onto. The spec
 	// dispatcher's target-claim rule no longer reads it: a polecat starts from
-	// main, which carries the landing, so a landed peer holds nothing
-	// (gt-dnp9c).
+	// main, which carries the landing, so a landed peer holds nothing.
 	Landed bool
 }
 
 // IsEpic reports whether the bead is an epic. An epic is a container for other
 // work, so its prose enumerates its children's tests and files rather than
-// naming one defect; sharing a test with it says nothing about duplication
-// (gt-fudap).
+// naming one defect; sharing a test with it says nothing about duplication.
 func (d Duplicate) IsEpic() bool { return d.IssueType == "epic" }
 
 // Readiness is the half of a pool bead the readiness question reads: the
@@ -90,7 +88,7 @@ func (d Duplicate) IsEpic() bool { return d.IssueType == "epic" }
 // a seat. The overlap guard ranks an unstarted peer ahead of a candidate only
 // when the dispatcher could itself sling that peer, and the pool builder fills
 // this from the rows a fetch already reads, so the fields below cost the guard
-// no read of its own (gt-mknmb).
+// no read of its own.
 //
 // An unread field reads exactly as an empty one: the bead looks like the
 // dispatcher's to sling, which leaves the guard refusing — a delayed dispatch,
@@ -115,13 +113,12 @@ type Readiness struct {
 	Acceptance  string
 	// OpenBlockers are the blocking dependencies that are not resolved. bd's
 	// ready query leaves the bead off the board while any of them is open, so
-	// however eligible the bead is, the dispatcher never reaches it
-	// (gt-mknmb).
+	// however eligible the bead is, the dispatcher never reaches it.
 	OpenBlockers []string
 	// WaitsOn names the open beads this bead depends on: the same ids as
 	// OpenBlockers. The claim rule reads a peer's wait from
-	// specdispatch.Claimant.WaitsOn (gt-353gam); claimOf passes this field on
-	// as that (gt-s9p5z8), so nothing reads it yet.
+	// specdispatch.Claimant.WaitsOn; claimOf passes this field on
+	// as that, so nothing reads it yet.
 	WaitsOn []string
 }
 
@@ -136,7 +133,7 @@ type DuplicateMatch struct {
 // Blocking reports whether the overlap is strong enough to refuse the sling:
 // a shared test name against work that is either in flight or the dispatcher's
 // next move, since shared files alone are common between beads that are
-// genuinely distinct (gt-4k3fj.5). candidate is the bead being slung, which
+// genuinely distinct. candidate is the bead being slung, which
 // the unstarted case ranks the overlap against.
 //
 // Work in flight on the test refuses the sling whoever the two beads are. An
@@ -144,16 +141,16 @@ type DuplicateMatch struct {
 // of these hold: it precedes the candidate in dispatch order, and it is a bead
 // the dispatcher would actually sling (Held empty). One is not enough. Every
 // open bead refusing every other refused an all-open cluster forever and left
-// the dispatcher nothing to sling (gt-nlkba); and a peer the dispatcher holds
+// the dispatcher nothing to sling; and a peer the dispatcher holds
 // for a reason of its own — a shape the lint refuses, a hold label, a
 // container whose child is open — is never slung at all, so ranking it first
-// refused the rest of the cluster for as long as the hold lasted (gt-00gee).
+// refused the rest of the cluster for as long as the hold lasted.
 func (m DuplicateMatch) Blocking(candidate Duplicate) bool {
 	if len(m.SharedTests) == 0 {
 		return false
 	}
 	// A handoff note refuses nothing, whatever its status: its tests are what
-	// its session read, not work on them (gt-587vw6). A label the pool did not
+	// its session read, not work on them. A label the pool did not
 	// read reads as none, so an unread peer still refuses.
 	for _, label := range m.Bead.Ready.Labels {
 		if specdispatch.IsHandoffLabel(label) {
@@ -174,7 +171,7 @@ var liveOverlapStatuses = map[string]bool{"in_progress": true, "hooked": true}
 // number first, then earlier creation, then bead ID. It is the ready board's
 // own total order (specdispatch.Order), which is what lets the overlap guard
 // let exactly one bead of an all-open cluster through instead of refusing all
-// of them (gt-nlkba).
+// of them.
 func Precedes(a, b Duplicate) bool {
 	if a.Priority != b.Priority {
 		return a.Priority < b.Priority
@@ -215,7 +212,7 @@ type DepEdge struct {
 
 // RelatedBeads returns every bead the edges link to root within maxHops hops,
 // walked in both directions because the candidate and the overlapping bead can
-// be on either side of a blocking edge (gt-xydyc).
+// be on either side of a blocking edge.
 func RelatedBeads(root string, edges []DepEdge, maxHops int) map[string]bool {
 	if root == "" || maxHops <= 0 {
 		return nil
@@ -256,7 +253,7 @@ func RelatedBeads(root string, edges []DepEdge, maxHops int) map[string]bool {
 // DropRelatedMatches removes the matches the candidate's dependency chain
 // already links to it: counting them as overlaps refuses the base of a planned
 // chain and leaves an automatic dispatcher nothing it can sling without
-// --force (gt-xydyc).
+// --force.
 func DropRelatedMatches(matches []DuplicateMatch, related map[string]bool) []DuplicateMatch {
 	if len(related) == 0 {
 		return matches
@@ -278,7 +275,7 @@ func DropRelatedMatches(matches []DuplicateMatch, related map[string]bool) []Dup
 // scaffolding rather than a defect. TestMain is Go's package entrypoint: every
 // test binary defines it, so two beads that cite it share no work at all, yet
 // the guard — which sees no package context — read it as a shared failing test
-// and refused unrelated slings (gt-a0gk). A name joins this set when it proves
+// and refused unrelated slings. A name joins this set when it proves
 // per-package rather than defect-naming.
 var packageFixtureTests = map[string]bool{
 	"TestMain": true,
@@ -294,8 +291,7 @@ func IsPackageFixtureTest(name string) bool {
 
 // AdmitOverlaps drops the matches a dispatcher admits: those Blocking would
 // refuse. What is left can only warn, so DecideDuplicates reports the shared
-// files and closed duplicates and says nothing about an overlap it admitted
-// (gt-e1ufo).
+// files and closed duplicates and says nothing about an overlap it admitted.
 func AdmitOverlaps(candidate Duplicate, matches []DuplicateMatch) []DuplicateMatch {
 	kept := make([]DuplicateMatch, 0, len(matches))
 	for _, m := range matches {
@@ -318,7 +314,7 @@ type DuplicateDecision struct {
 // or nil when it refused nothing. The error reports ErrDuplicateContent through
 // errors.Is, so a caller that must tell a refusal from a failure — the CLI
 // suppressing its usage block, a dispatcher deciding defer or fail — does not
-// have to parse the report (gt-fudap).
+// have to parse the report.
 func (d DuplicateDecision) Err() error {
 	if !d.Blocked {
 		return nil
@@ -367,7 +363,7 @@ func DecideDuplicates(candidate Duplicate, matches []DuplicateMatch) DuplicateDe
 		writeMatchList(&b, blocking)
 		// One line, and the report's last: an automatic dispatcher logs only
 		// the last line of a failed sling, so it has to carry both the reason
-		// and the remediation or the dispatcher log is blank again (gt-fudap).
+		// and the remediation or the dispatcher log is blank again.
 		fmt.Fprintf(&b, "\n%s; re-sling with --force if this is genuinely distinct: gt sling %s <target> --force\n",
 			dispatch.DuplicateRefusalClosing(beadID, len(blocking)), beadID)
 	} else {

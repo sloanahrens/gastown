@@ -24,7 +24,7 @@ type Deps struct {
 	// inner ones are the session start and the rollback of a spawn that never
 	// got one, and both of them belong to the spawn record. It is called with
 	// the spawn the dispatch made, or nil when it made none, and is safe to
-	// call more than once (gt-t8q5).
+	// call more than once.
 	ReleaseSeat func(spawn *Spawn)
 
 	// Rig and bead guards.
@@ -50,8 +50,8 @@ type Deps struct {
 
 	// WorktreeBranch reports the branch checked out in the seat's worktree at
 	// dir. The hook step reads it under the assignee lock, so a sling never
-	// writes its hook onto a branch that already carries another bead's work
-	// (gt-u9fqky). An error means the branch could not be read.
+	// writes its hook onto a branch that already carries another bead's work.
+	// An error means the branch could not be read.
 	WorktreeBranch func(dir string) (string, error)
 
 	// The polecat the dispatch runs on. StartSession takes the town root
@@ -86,8 +86,7 @@ type Deps struct {
 	// RecordBlockerOverride appends the comment an --ignore-blockers dispatch
 	// leaves on its bead: the actor and the blockers it dispatched over. The
 	// comment is what the override is for, so a write that fails fails the
-	// dispatch rather than dispatching work over blockers unrecorded
-	// (gt-e3hl2).
+	// dispatch rather than dispatching work over blockers unrecorded.
 	RecordBlockerOverride func(townRoot, beadID, actor string, blockers []string) error
 	ClearOrphanLabels     func(townRoot, beadID, workDir string)
 	LogFeed               func(eventType, actor string, payload map[string]interface{}) error
