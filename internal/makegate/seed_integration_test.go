@@ -178,7 +178,7 @@ func TestIntegrationSeedPinsPinsEachRigToItsCheckoutHead(t *testing.T) {
 
 // TestIntegrationSeedPolecatImageRunsTheStageBeforeDockerBuild checks
 // "polecat-image stages the seed, with the pin-drift guard, before docker build".
-// The context command stages the seed directory (gt-gg9hv.33), so the case reads
+// The context command stages the seed directory, so the case reads
 // that command's line against the engine build.
 // Mutation: move the context command line after the docker build, and the image
 // is built from an unseeded or stale seed directory.
