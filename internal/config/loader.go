@@ -122,7 +122,7 @@ func LoadRigsConfig(path string) (*RigsConfig, error) {
 // LoadRigsConfigOrEmpty loads the rig registry at path, treating a file that
 // does not exist as the empty registry: a town with no rigs yet is not a load
 // failure. Every other error is returned as-is, so a corrupt rigs.json is
-// never silently swapped for an empty registry at the call site (gt-52mgl).
+// never silently swapped for an empty registry at the call site.
 // The returned registry is nil whenever err is non-nil.
 func LoadRigsConfigOrEmpty(path string) (*RigsConfig, error) {
 	cfg, err := LoadRigsConfig(path)
@@ -142,7 +142,7 @@ func LoadRigsConfigOrEmpty(path string) (*RigsConfig, error) {
 //
 // It replaces the whole registry, so it drops the rigs registered or parked
 // since the caller read its snapshot. A caller changing one rig writes
-// through SetRigEntry or DeleteRigEntry instead (gt-4iobv).
+// through SetRigEntry or DeleteRigEntry instead.
 func SaveRigsConfig(path string, config *RigsConfig) error {
 	if err := validateRigsConfig(config); err != nil {
 		return err
@@ -446,8 +446,8 @@ func MergeSettingsCommand(repo, local *MergeQueueConfig) *MergeQueueConfig {
 
 // mergeForgejoConfig overlays a rig's Forgejo landing block on the tier below
 // it: each non-empty field of the override wins, and Bots overlays role by
-// role, so a rig-local file can re-point one bot without restating the rest
-// (gt-fn9e6.3). Editorial replaces wholesale because its single field makes
+// role, so a rig-local file can re-point one bot without restating the rest.
+// Editorial replaces wholesale because its single field makes
 // that indistinguishable from an overlay; these fields are independent.
 //
 // Returns nil when both inputs are nil, and otherwise a copy that owns its
@@ -520,7 +520,7 @@ func mergeForgejoConfig(base, override *ForgejoConfig) *ForgejoConfig {
 // tier before it is merged: merge_queue.forgejo and merge_queue.upstream. It
 // reports whether the forgejo block was present.
 //
-// Forgejo landing settings are operator-only (gt-fn9e6.14): forgejo.remote_url
+// Forgejo landing settings are operator-only: forgejo.remote_url
 // is where the Forgejo client sends a bot token, and forgejo.bots feeds the
 // landing creator check, so a landed commit must never choose either.
 // upstream is operator-only for the same reason as post_land_command: a landed
@@ -570,9 +570,9 @@ func LoadRigSettings(path string) (*RigSettings, error) {
 // target_branch and integration_branches were replaced by rig default_branch
 // and per-epic integration branch metadata. The rest configured the deleted
 // refinery and gt done's old test-verify gate; nothing read them after the
-// landing worker replaced both (gt-5nlvq). gate named the local landing gate
+// landing worker replaced both. gate named the local landing gate
 // and went with it: the rig's Forgejo gate workflow runs its own `make`
-// target, so no code reads merge_queue.gate (gt-5rt46).
+// target, so no code reads merge_queue.gate.
 var DeprecatedMergeQueueKeys = []string{
 	"target_branch", "integration_branches",
 	"enabled", "integration_branch_refinery_enabled", "integration_branch_template",
@@ -1093,7 +1093,7 @@ func validateMessagingConfig(c *MessagingConfig) error {
 // validateListCycles rejects mailing lists that are members of themselves,
 // directly or through other lists. Sending to a list expands each member
 // through the same send path, so a cycle a=[list:b], b=[list:a] recursed
-// until the stack overflowed (gt-0lhli). A member naming a list that does not
+// until the stack overflowed. A member naming a list that does not
 // exist is not a cycle: the send reports the unknown list.
 func validateListCycles(lists map[string][]string) error {
 	const listPrefix = "list:"
@@ -1242,7 +1242,7 @@ func resolveAgentConfig(h host, townRoot, rigPath string) *RuntimeConfig {
 // which is what an unconfigured rig means. A file that is there and does not
 // parse warns, because dropping it to nil would otherwise hand the rig to the
 // town default agent — a DeepSeek-pinned rig quietly runs claude — with
-// nothing said (gt-ptysu).
+// nothing said.
 func loadRigSettingsForResolve(rigPath string) *RigSettings {
 	path := RigSettingsPath(rigPath)
 	settings, err := LoadRigSettings(path)
@@ -1414,7 +1414,7 @@ func ValidateAgentConfig(reg *AgentRegistry, agentName string, townSettings *Tow
 	// An unset ${VAR} reference would expand to an empty credential and fail
 	// only once the agent is already running, so report it here — callers
 	// treat this as "unusable in this environment" and fall back, which beats
-	// an auth error in a tmux pane nobody is watching (gt-yih1). This covers
+	// an auth error in a tmux pane nobody is watching. This covers
 	// an agent named directly (the builtin preset); an agent resolved out of
 	// settings skips this function, and BuildStartupCommandWithAgentOverride
 	// stops the spawn instead.
@@ -2140,8 +2140,7 @@ func ExtractSimpleRole(gtRole string) string {
 //
 // An unset ${VAR} reference in the resolved agent's env returns an error and no
 // command, so a caller that restarts a live session in place leaves that
-// session alone rather than typing an empty credential into its pane
-// (gt-wisp-jsm).
+// session alone rather than typing an empty credential into its pane.
 func BuildStartupCommand(envVars map[string]string, rigPath, prompt string) (string, error) {
 	return buildStartupCommand(processHost, envVars, rigPath, prompt)
 }
@@ -2201,7 +2200,7 @@ func buildStartupCommand(h host, envVars map[string]string, rigPath, prompt stri
 		resolvedEnv[k] = v
 	}
 	// Add GT_TOWN_ROOT so agents can find town-level resources (formulas,
-	// etc.), plus the GT_ROOT alias bd still reads (gt-syhch).
+	// etc.), plus the GT_ROOT alias bd still reads.
 	if townRoot != "" {
 		resolvedEnv["GT_TOWN_ROOT"] = townRoot
 		resolvedEnv["GT_ROOT"] = townRoot
@@ -2225,7 +2224,7 @@ func buildStartupCommand(h host, envVars map[string]string, rigPath, prompt stri
 	// resolving any ${VAR} reference here rather than at config load so it
 	// reads the environment of the process doing the spawning. An unresolved
 	// reference is an error, not an empty export: this is the only check an
-	// agent resolved out of settings passes (gt-yih1).
+	// agent resolved out of settings passes.
 	name := rc.ResolvedAgent
 	if name == "" {
 		name = rc.Provider
@@ -2487,7 +2486,7 @@ func buildStartupCommandWithAgentOverrideOpts(h host, envVars map[string]string,
 		resolvedEnv[k] = v
 	}
 	// Add GT_TOWN_ROOT so agents can find town-level resources (formulas,
-	// etc.), plus the GT_ROOT alias bd still reads (gt-syhch).
+	// etc.), plus the GT_ROOT alias bd still reads.
 	if townRoot != "" {
 		resolvedEnv["GT_TOWN_ROOT"] = townRoot
 		resolvedEnv["GT_ROOT"] = townRoot
@@ -2520,7 +2519,7 @@ func buildStartupCommandWithAgentOverrideOpts(h host, envVars map[string]string,
 	// resolving any ${VAR} reference here rather than at config load so it
 	// reads the environment of the process doing the spawning. An unresolved
 	// reference stops the spawn: this is the only check an agent resolved out
-	// of settings passes (gt-yih1).
+	// of settings passes.
 	name := agentForProcess
 	if name == "" {
 		name = rc.Provider
@@ -2864,7 +2863,7 @@ func LoadEscalationConfig(path string) (*EscalationConfig, error) {
 // settings file that still names one is tolerated rather than refused: the
 // action is dropped from its route and the rest of the list still fires, so a
 // raised severity cannot fail closed on a town whose config has not been
-// migrated yet (gt-rwp7z.6). To retire another action, add it here and leave
+// migrated yet. To retire another action, add it here and leave
 // the parse dropping it.
 var retiredEscalationActions = map[string]bool{
 	"mail:mayor": true,
@@ -2968,8 +2967,7 @@ func validateEscalationConfig(c *EscalationConfig) error {
 	}
 
 	// A route that still names a retired action is tolerated, not refused:
-	// drop it and say so once, so the remaining actions in the list fire
-	// (gt-rwp7z.6).
+	// drop it and say so once, so the remaining actions in the list fire.
 	warnRetiredEscalationActions(os.Stderr, c.dropRetiredEscalationActions())
 
 	// Validate severity route keys
@@ -3052,7 +3050,7 @@ func (c *EscalationConfig) GetRenotifyWindow() time.Duration {
 
 // GetRouteForSeverity returns the escalation route actions for a given severity.
 // A retired action is filtered out even when the config was built in code
-// rather than loaded, so it never fires (gt-rwp7z.6). Falls back to ["bead"]
+// rather than loaded, so it never fires. Falls back to ["bead"]
 // when no route is configured: an escalation with no route is still a bead.
 func (c *EscalationConfig) GetRouteForSeverity(severity string) []string {
 	if route, ok := c.Routes[severity]; ok {

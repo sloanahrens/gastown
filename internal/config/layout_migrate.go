@@ -221,7 +221,7 @@ func readMigrationState(root string) (*migrationState, error) {
 
 // addHealthDefaults writes the townhealth thresholds into the operator host's
 // operational block, so settings/config.json carries the values the live town
-// otherwise takes from compiled defaults (gt-s3rec.8). It records whether it
+// otherwise takes from compiled defaults. It records whether it
 // changed the host so MigrateLayout writes it even when no retired file moved
 // into it. A health block the operator already wrote is kept.
 func (st *migrationState) addHealthDefaults() {
