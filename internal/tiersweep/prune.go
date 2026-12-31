@@ -2,6 +2,7 @@ package tiersweep
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"path/filepath"
 	"sort"
@@ -80,8 +81,8 @@ func pruneCandidates(host Host, dir string, now time.Time, maxAge time.Duration,
 
 // Prune deletes the directories PruneCandidates lists and returns the paths it
 // removed, in the same sorted order. Every candidate is tried even when one
-// cannot be deleted: the first error is returned beside the removals that
-// succeeded, so one stuck directory does not keep the rest.
+// cannot be deleted: the error counts the failures and wraps the first, beside
+// the removals that succeeded, so one stuck directory does not keep the rest.
 func Prune(host Host, dir string, now time.Time, maxAge time.Duration) (removed []string, err error) {
 	return pruneExcept(host, dir, now, maxAge, "")
 }
@@ -95,7 +96,7 @@ func pruneExcept(host Host, dir string, now time.Time, maxAge time.Duration, ski
 	}
 	var firstErr error
 	for _, c := range candidates {
-		if err := host.RemoveAll(c.Path); err != nil {
+		if err := removeTree(host, c.Path); err != nil {
 			if firstErr == nil {
 				firstErr = err
 			}
@@ -103,7 +104,41 @@ func pruneExcept(host Host, dir string, now time.Time, maxAge time.Duration, ski
 		}
 		removed = append(removed, c.Path)
 	}
-	return removed, firstErr
+	if firstErr != nil {
+		return removed, fmt.Errorf("%d of %d could not be removed, first: %w", len(candidates)-len(removed), len(candidates), firstErr)
+	}
+	return removed, nil
+}
+
+// removeTree deletes path and everything under it. A failed removal is retried
+// once after MakeWritable, since a Go module cache's 0555 directories cannot be
+// unlinked from. A nil MakeWritable returns the first error.
+func removeTree(host Host, path string) error {
+	err := host.RemoveAll(path)
+	if err == nil || host.MakeWritable == nil {
+		return err
+	}
+	writeErr := host.MakeWritable(path)
+	if rmErr := host.RemoveAll(path); rmErr != nil {
+		return errors.Join(rmErr, writeErr)
+	}
+	return nil
+}
+
+// makeWritable adds the owner's write bit, through chmod, to each directory
+// under root that lacks it. WalkDir follows no symlink, and files are never
+// changed, so a link into another tree leaves that tree alone.
+func makeWritable(root string, chmod func(string, fs.FileMode) error) error {
+	return filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || !d.IsDir() {
+			return err
+		}
+		info, err := d.Info()
+		if err != nil || info.Mode().Perm()&0o200 != 0 {
+			return err
+		}
+		return chmod(path, info.Mode().Perm()|0o200)
+	})
 }
 
 // isLogDirName reports whether name is a default log directory's: the pattern

@@ -181,6 +181,9 @@ type Host struct {
 	// filesystem for cleanup, and it fills no os default for them: a host that
 	// leaves one nil has every cleanup skipped, named once on stderr (gt-xk9my).
 	RemoveAll func(path string) error
+	// MakeWritable gives the directories under path their write bit, so removeTree
+	// can retry a removal a read-only module cache failed; nil is no retry.
+	MakeWritable func(path string) error
 	// ReadDir lists a directory, as os.ReadDir does: the prune reads TMPDIR
 	// through it.
 	ReadDir func(name string) ([]fs.DirEntry, error)
@@ -196,8 +199,9 @@ var ProcessHost = Host{
 	AppendFile: appendToFile,
 	Remove:     os.Remove,
 	RemoveAll:  os.RemoveAll, ReadDir: os.ReadDir, Lstat: os.Lstat,
-	CgroupDir: "/sys/fs/cgroup",
-	Tick:      newTicker,
+	MakeWritable: func(path string) error { return makeWritable(path, os.Chmod) },
+	CgroupDir:    "/sys/fs/cgroup",
+	Tick:         newTicker,
 }
 
 // newTicker is time.NewTicker as Host.Tick takes it.

@@ -91,10 +91,11 @@ type Deps struct {
 //
 // A run that made its own log directory first prunes the old ones beside it
 // (PruneMaxAge), and removes its own after the last summary line when every
-// tier was GREEN; a RED run keeps it for diagnosis. A prune or removal that
-// fails is one stderr line and changes no verdict, and a host that does not
-// wire the calls they need leaves every directory alone rather than falling
-// back to os (gt-xk9my).
+// tier was GREEN; a RED run keeps it for diagnosis. An unknown tier name prunes
+// nothing, and when it is the first tier no tier ran, so the run removes its own
+// directory. A prune or removal that fails is one stderr line and changes no
+// verdict, and a host that does not wire the calls they need leaves every
+// directory alone rather than falling back to os (gt-xk9my).
 func Run(args []string, stdout, stderr io.Writer, d Deps) int {
 	root, tiers, err := splitRoot(args)
 	if err != nil {
@@ -136,7 +137,7 @@ func Run(args []string, stdout, stderr io.Writer, d Deps) int {
 	if opts.OwnsLogDir && !cleanup {
 		fmt.Fprintf(stderr, "%s: log directory cleanup skipped: host has no ReadDir, Lstat and RemoveAll (%s)\n", Name, sweepGoesOn)
 	}
-	if opts.OwnsLogDir && cleanup {
+	if opts.OwnsLogDir && cleanup && allKnownTiers(opts.Tiers) {
 		pruneOldLogDirs(host, opts.LogDirParent, now(), opts.LogDir, stderr)
 	}
 	exec := d.Exec
@@ -180,6 +181,11 @@ func Run(args []string, stdout, stderr io.Writer, d Deps) int {
 	code := runTiers(s, opts.Tiers, stdout, stderr, host)
 	if code == UsageExit {
 		timings.Close()
+		if opts.OwnsLogDir && cleanup && !KnownTier(opts.Tiers[0]) {
+			if err := removeTree(host, opts.LogDir); err != nil {
+				fmt.Fprintf(stderr, "%s: remove %s: %v (%s)\n", Name, opts.LogDir, err, sweepGoesOn)
+			}
+		}
 		return code
 	}
 	if opts.TimingsFile != "" {
@@ -198,7 +204,7 @@ func Run(args []string, stdout, stderr io.Writer, d Deps) int {
 		resume.Remove(host)
 	}
 	if opts.OwnsLogDir && cleanup {
-		if err := host.RemoveAll(opts.LogDir); err != nil {
+		if err := removeTree(host, opts.LogDir); err != nil {
 			fmt.Fprintf(stderr, "%s: remove %s: %v (%s)\n", Name, opts.LogDir, err, sweepGoesOn)
 		}
 	}
@@ -229,6 +235,16 @@ func readWalls(host Host, path string, stderr io.Writer) (map[string]int64, map[
 // calls no os function in their place (gt-xk9my).
 func cleanupReady(host Host) bool {
 	return host.ReadDir != nil && host.Lstat != nil && host.RemoveAll != nil
+}
+
+// allKnownTiers reports whether KnownTier accepts every name in tiers.
+func allKnownTiers(tiers []string) bool {
+	for _, tier := range tiers {
+		if !KnownTier(tier) {
+			return false
+		}
+	}
+	return true
 }
 
 // runTiers runs the tiers in the order given, printing each summary line as its
