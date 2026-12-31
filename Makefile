@@ -1,4 +1,4 @@
-.PHONY: build install gt-installer install-local uninstall check-forward-only check-no-downgrade check-version-tag check-install-path clean test test-slow test-integration test-integration-wall test-makefile check-up-to-date lint lint-tools golangci-lint-version ci-base-image docs-lint bd-command-tree gate gate-lint gate-branch-checks gate-test tier-check presubmit exec-tax-preflight polecat-image polecat-seed-stage polecat-seed-pins polecat-caches polecat-node-prune openshell-providers
+.PHONY: build install gt-installer install-local uninstall check-forward-only check-no-downgrade check-version-tag check-install-path clean test test-slow test-integration test-integration-wall test-makefile check-up-to-date lint lint-tools golangci-lint-version ci-base-image ci-browser-image docs-lint bd-command-tree gate gate-lint gate-branch-checks gate-test tier-check presubmit exec-tax-preflight polecat-image polecat-seed-stage polecat-seed-pins polecat-caches polecat-node-prune openshell-providers
 
 # The gate (docs/testing.md, "The gate"). Three tiers, each one target, and
 # every caller runs them verbatim: CI, gt done, the land path and a human at a
@@ -178,6 +178,12 @@ ci-base-image:
 		--build-arg GOLANGCI_LINT_VERSION="$$pin" \
 		-t "$(CI_BASE_TAG)" "$(CI_BASE_CONTEXT)"; \
 	rc=$$?; rm -rf "$(CI_BASE_CONTEXT)/bin"; exit $$rc
+
+# A job image that is ci-base plus Chromium for the fractals staging flight
+# check; needs docker and an operator, and is not part of the gate.
+ci-browser-image:
+	@test -n "$(CI_BASE_IMAGE)" || { echo "ci-browser-image: CI_BASE_IMAGE is empty, so there is no ci-base image to extend: name the image ci-base-image builds" >&2; exit 2; }
+	docker build --build-arg CI_BASE_IMAGE="$(CI_BASE_IMAGE)" -t ci-browser:latest deploy/ci-browser
 
 # The OpenShell polecat sandbox pieces an operator runs by hand (claude-q3f.9).
 # deploy/polecat lands from the crew branch; no target below runs in the gate.
