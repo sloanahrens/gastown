@@ -57,7 +57,7 @@ func commentTextsOn(t *testing.T, f *followupFixture, id string) []string {
 }
 
 // TestFollowupFeedPastLimitWritesNothing: past the limit a feed makes no create,
-// append or comment, for a new finding or a repeat (gt-nrsxhf).
+// append or comment, for a new finding or a repeat.
 func TestFollowupFeedPastLimitWritesNothing(t *testing.T) {
 	t.Parallel()
 	f := newFollowupFixture(t, 0.8, nil)

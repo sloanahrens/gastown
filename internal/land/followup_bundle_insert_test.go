@@ -39,7 +39,7 @@ func TestInsertFollowupLines(t *testing.T) {
 	}
 }
 
-// TestInsertFollowupLinesKeepsOMAccountUnderItsBullet: appends keep each om: line under its bullet (gt-cav5pz).
+// TestInsertFollowupLinesKeepsOMAccountUnderItsBullet: appends keep each om: line under its bullet.
 func TestInsertFollowupLinesKeepsOMAccountUnderItsBullet(t *testing.T) {
 	t.Parallel()
 	day := time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC)

@@ -10,7 +10,7 @@ import (
 // TestBundleLabelsUseTheUTCDay: two instants on one UTC day share their bundle
 // labels, and the labels change at UTC midnight whatever zone the instant was
 // written in. A local-day key would split one day's bundle at the operator's
-// midnight (gt-vuy738).
+// midnight.
 func TestBundleLabelsUseTheUTCDay(t *testing.T) {
 	t.Parallel()
 	const pkg = "internal/land"
@@ -72,7 +72,7 @@ func bundleBead(id, status string, at time.Time, labels []string, findings int) 
 
 // TestFindOpenBundle: the lookup returns the oldest open follow-up that wears
 // both bundle labels and carries fewer findings than one worker takes. Every
-// other bead is skipped, and each skip has its own row (gt-vuy738).
+// other bead is skipped, and each skip has its own row.
 func TestFindOpenBundle(t *testing.T) {
 	t.Parallel()
 	day := time.Date(2026, 11, 21, 9, 0, 0, 0, time.UTC)
@@ -128,7 +128,7 @@ func TestFindOpenBundle(t *testing.T) {
 // TestFollowupBundleFull: an open bead of the key on the day is full once it
 // carries three om-fp findings, so the lookup opens a new bundle beside it; two
 // findings still leave room. Three findings under another key or another day are
-// not this key's bundle either (gt-hp9ce8).
+// not this key's bundle either.
 func TestFollowupBundleFull(t *testing.T) {
 	t.Parallel()
 	day := time.Date(2026, 11, 21, 9, 0, 0, 0, time.UTC)
@@ -162,7 +162,7 @@ func TestFollowupBundleFull(t *testing.T) {
 
 // TestFollowupBundleCutKeysOfOnePackageGetOwnBundles: two cut keys of one package
 // and day never share a bundle. The bundle is named by the cut key, so a bead
-// opened for one key is never the bundle the other key appends to (gt-841oj0).
+// opened for one key is never the bundle the other key appends to.
 func TestFollowupBundleCutKeysOfOnePackageGetOwnBundles(t *testing.T) {
 	t.Parallel()
 	day := time.Date(2026, 11, 21, 9, 0, 0, 0, time.UTC)
@@ -191,7 +191,7 @@ func TestFollowupBundleCutKeysOfOnePackageGetOwnBundles(t *testing.T) {
 
 // TestFollowupBundleKeyOnAnotherDayIsNotFound: a bead wearing the labels of a
 // cut key on another UTC day is not that key's bundle today. The same-day row
-// is the control: the bead is found when the day matches (gt-841oj0).
+// is the control: the bead is found when the day matches.
 func TestFollowupBundleKeyOnAnotherDayIsNotFound(t *testing.T) {
 	t.Parallel()
 	day := time.Date(2026, 11, 21, 9, 0, 0, 0, time.UTC)
@@ -222,7 +222,7 @@ func TestFollowupBundleKeyOnAnotherDayIsNotFound(t *testing.T) {
 
 // TestFindOpenBundleKeepsTheEmptyPackageApart: a finding with no path, or one in
 // a file at the repository root, is the group "" and gets its own bundle, which
-// a bead of a real package never satisfies (gt-vuy738).
+// a bead of a real package never satisfies.
 func TestFindOpenBundleKeepsTheEmptyPackageApart(t *testing.T) {
 	t.Parallel()
 	day := time.Date(2026, 11, 21, 9, 0, 0, 0, time.UTC)

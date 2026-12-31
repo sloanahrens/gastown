@@ -47,7 +47,7 @@ var followupStopWords = map[string]bool{
 // label and matched on the next run. An empty path is allowed: it still
 // fingerprints, and it never equals the fingerprint of a named path.
 //
-// Each is scrubbed of token-shaped words before hashing (gt-kwx3vs), then
+// Each is scrubbed of token-shaped words before hashing, then
 // normalized: path.Clean on the path, so "./x.go" and "x.go" agree, and
 // lowercasing on the title, because a path is case-sensitive on the filesystems
 // this runs on. Scrubbing first means a finding refiled from the review log's

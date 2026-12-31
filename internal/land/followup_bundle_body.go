@@ -7,7 +7,7 @@ import (
 )
 
 // This file writes the day bundle's body and the pure edit that appends a
-// later landing to one (gt-skdmfw, gt-8y81kw); the bundle's identity is its
+// later landing to one; the bundle's identity is its
 // labels (followup_bundle.go).
 
 // FollowupAddition is one landing's append to an open bundle.
@@ -20,7 +20,7 @@ func bundleSpec(w Work, res Result, day time.Time, g followupGroup) FollowupSpec
 }
 
 // bundleSpecFrom is bundleSpec carrying the source bead's Constraints and Gate
-// text, which the feed reads once per landing (gt-m0pfuq).
+// text, which the feed reads once per landing.
 func bundleSpecFrom(w Work, res Result, day time.Time, g followupGroup, constraints, gate string) FollowupSpec {
 	labels := []string{FollowUpLabel}
 	for _, c := range g.Findings {

@@ -39,7 +39,7 @@ func (p *podDocRepo) ShowFileAtRev(ref, path string) (string, error) {
 // file one of its findings' work belongs to. A test file's work belongs to the
 // source it tests, so a group on that test file is pinned too; a group with
 // one pinned finding among others is pinned; a group with no pinned file, and
-// a group read against an empty doc, are not (gt-nlw44e).
+// a group read against an empty doc, are not.
 func TestFollowupGroupPinned(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -70,7 +70,7 @@ func TestFollowupGroupPinned(t *testing.T) {
 
 // TestFollowupGroupPinnedReadsDocOnce: a feed run reads the pod-engine doc exactly
 // once, however many groups it files, and every group is checked against that
-// one read (gt-nlw44e).
+// one read.
 func TestFollowupGroupPinnedReadsDocOnce(t *testing.T) {
 	t.Parallel()
 	f := newFollowupFixture(t, 0.8, []Finding{
@@ -91,7 +91,7 @@ func TestFollowupGroupPinnedReadsDocOnce(t *testing.T) {
 // TestFollowupBodyPinned: a group whose file the pod-engine doc pins files a
 // body whose Constraints name the doc as the third file its fix edits, with the
 // -update-lines command that rewrites a drifted line; a group the doc does not
-// pin files a body without that sentence (gt-w1dc6n).
+// pin files a body without that sentence.
 func TestFollowupBodyPinned(t *testing.T) {
 	t.Parallel()
 	const pinned = "docs/design/pod-engine.md lists this file's call lines: edit it too when a call's function or line text changes, by running go test ./internal/podengine -update-lines; it is the third file this bead may touch, with the source file and its test file"
@@ -142,7 +142,7 @@ func TestFollowupBodyPinned(t *testing.T) {
 // TestFollowupGroupPinnedLogsUnreadableDoc: a doc that cannot be read logs one line
 // and the feed files as it would without the doc. A doc absent at the base is
 // no pins and no line, because a repository without the doc has nothing to
-// pin (gt-nlw44e).
+// pin.
 func TestFollowupGroupPinnedLogsUnreadableDoc(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

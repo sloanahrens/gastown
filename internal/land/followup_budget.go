@@ -23,7 +23,7 @@ const (
 // BudgetAllows reports whether the feed may file one more follow-up bead this
 // week and keep the week's follow-up beads at or under percent of its landings;
 // the week's first followupBudgetFloor beads are always allowed, a percent of 0
-// is DefaultFollowupBudgetPercent and a negative percent is no budget (gt-wwpfo7).
+// is DefaultFollowupBudgetPercent and a negative percent is no budget.
 func BudgetAllows(filedThisWeek, landedThisWeek, percent int) bool {
 	if percent < 0 {
 		return true
@@ -42,7 +42,7 @@ func BudgetAllows(filedThisWeek, landedThisWeek, percent int) bool {
 // filed stamp did not parse. Its week is unknown, so it is left out of the count
 // rather than counted in every week from then on, which would cut the budget for
 // good, and it is returned as undated so the feed can report it; it still counts
-// against the backpressure bound, which never reads a date (gt-wwpfo7, gt-ytgo9c).
+// against the backpressure bound, which never reads a date.
 func FiledSince(existing []ExistingFollowup, since time.Time) (filed, undated int) {
 	for _, e := range existing {
 		switch {
@@ -57,7 +57,7 @@ func FiledSince(existing []ExistingFollowup, since time.Time) (filed, undated in
 
 // LandedSince counts the landings at or after since, the week's landings the
 // budget measures against, and returns an error naming a nil landings file
-// rather than a count of none (gt-wwpfo7).
+// rather than a count of none.
 func LandedSince(f *LandingsFile, since time.Time) (int, error) {
 	if f == nil {
 		return 0, errors.New("landings file is nil, so LandedSince cannot count the week's landings")
