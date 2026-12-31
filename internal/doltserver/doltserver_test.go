@@ -6375,9 +6375,13 @@ func TestCleanStaleSocket_KeepsHeldOrUncheckedSocket(t *testing.T) {
 
 func TestCleanStaleSocket_NoopWhenMissing(t *testing.T) {
 	t.Parallel()
-	h := newFakeHost().host()
+	f := newFakeHost()
+	h := f.host()
 	// Should not panic or error when socket doesn't exist
 	h.cleanStaleSocket(filepath.Join(t.TempDir(), "nonexistent.sock"))
+	if ran := f.ranMatching("lsof"); len(ran) != 0 {
+		t.Errorf("ran %v for a missing socket, want none", ran)
+	}
 }
 
 // The probes the adapter runs while it holds dolt.lock are bounded by a

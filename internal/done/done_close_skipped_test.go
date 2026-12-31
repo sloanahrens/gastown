@@ -49,7 +49,23 @@ func TestNotifyDoneCloseSkippedCommentsTheReason(t *testing.T) {
 func TestNotifyDoneCloseSkippedWithoutAClientIsANoOp(t *testing.T) {
 	t.Parallel()
 	NotifyDoneCloseSkipped(nil, "bd-skip", "reason")
-	NotifyDoneCloseSkipped(beadsfake.New(beadsfake.WithPrefix("bd")), "", "reason")
+	bd := &commentCountingClient{Client: beadsfake.New(beadsfake.WithPrefix("bd"))}
+	NotifyDoneCloseSkipped(bd, "", "reason")
+	if bd.calls != 0 {
+		t.Errorf("AddComment ran %d times for an empty id, want 0", bd.calls)
+	}
+}
+
+// commentCountingClient counts AddComment calls so a call that should not be
+// made is caught, even when the fake would accept it.
+type commentCountingClient struct {
+	beads.Client
+	calls int
+}
+
+func (c *commentCountingClient) AddComment(string, string) error {
+	c.calls++
+	return nil
 }
 
 // commentFailingClient is a beads.Client whose comment write always fails, as
