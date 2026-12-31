@@ -97,7 +97,7 @@ func TestFollowupBudgetFiledSince(t *testing.T) {
 
 // TestFollowupBudgetReportsAnUndatedBead: the feed says how many beads it could
 // not date, so a filed stamp that did not parse is not read as a bead that was
-// never filed (gt-ytgo9c).
+// never filed.
 func TestFollowupBudgetReportsAnUndatedBead(t *testing.T) {
 	t.Parallel()
 	f := newFollowupFixture(t, 0.8, []Finding{minorFinding("name the error")})
@@ -110,7 +110,7 @@ func TestFollowupBudgetReportsAnUndatedBead(t *testing.T) {
 
 // TestFollowupBudgetIgnoresTheUndatedBeadInTheCount: a bead with no readable
 // filed stamp is left out of the week's count, so one parse failure is not a
-// cut to every later week's budget (gt-ytgo9c). Twenty-four dated beads and 100
+// cut to every later week's budget. Twenty-four dated beads and 100
 // landings leave room for one more bead at 25 percent; counting the undated bead
 // as filed too would hold it.
 func TestFollowupBudgetIgnoresTheUndatedBeadInTheCount(t *testing.T) {

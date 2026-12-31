@@ -27,8 +27,7 @@ func bundleGroupAt(pkg string, findings ...Finding) followupGroup {
 }
 
 // TestBundleSpecLabelsByItsCutKey: a bundle's labels name its group's cut key, not
-// its package, so two source files of one package never share a bundle
-// (gt-841oj0).
+// its package, so two source files of one package never share a bundle.
 func TestBundleSpecLabelsByItsCutKey(t *testing.T) {
 	t.Parallel()
 	day := time.Date(2026, 11, 21, 9, 0, 0, 0, time.UTC)
@@ -71,7 +70,7 @@ func TestBundleSpec(t *testing.T) {
 	t.Parallel()
 	day := time.Date(2026, 11, 21, 23, 30, 0, 0, time.UTC)
 	// utcDay is 23:30 on the 21st at UTC-6, so its UTC day is the 22nd: a title or
-	// label formatted without UTC names the 21st instead (gt-4tze6m).
+	// label formatted without UTC names the 21st instead.
 	utcDay := time.Date(2026, 11, 21, 23, 30, 0, 0, time.FixedZone("UTC-6", -6*3600))
 	fs := []Finding{minorAt("internal/land/note.go", 230, "swap the nil check"),
 		minorAt("internal/land/hook.go", 0, "document the hook")}
@@ -161,7 +160,7 @@ func TestBundleSpecFoldsPastMaxAcceptance(t *testing.T) {
 }
 
 // TestFollowupBodyCarriesOMAccount: om's account sits under its Goal bullet
-// with the warning once, capped on a rune boundary; sections and boxes stay (gt-cav5pz).
+// with the warning once, capped on a rune boundary; sections and boxes stay.
 func TestFollowupBodyCarriesOMAccount(t *testing.T) {
 	t.Parallel()
 	const account = "The prime comment says a scan failure prints nothing, so the behavior is intended, but the wider reach is not stated in the commit message or tested."
@@ -200,7 +199,7 @@ func TestFollowupBodyCarriesOMAccount(t *testing.T) {
 
 // TestFollowupBodyEndsANoChangeSeatWithoutCommit: the filed body's Goal tells a
 // seat with nothing to change to escalate NO CHANGE NEEDED and end DEFERRED, so
-// the town closes the bead with its reason (gt-c94fvn, gt-4pxnje).
+// the town closes the bead with its reason.
 func TestFollowupBodyEndsANoChangeSeatWithoutCommit(t *testing.T) {
 	t.Parallel()
 	w, res := bundleLanding("gt-abc", bundleFirst, 0.8)
@@ -212,7 +211,7 @@ func TestFollowupBodyEndsANoChangeSeatWithoutCommit(t *testing.T) {
 }
 
 // TestFollowupBodyEndsANoChangeSeatWithDeferred: the filed body ends a no-change
-// seat DEFERRED after its escalation, never ESCALATED (gt-4pxnje).
+// seat DEFERRED after its escalation, never ESCALATED.
 func TestFollowupBodyEndsANoChangeSeatWithDeferred(t *testing.T) {
 	t.Parallel()
 	w, res := bundleLanding("gt-abc", bundleFirst, 0.8)
@@ -253,7 +252,7 @@ func TestBundleBodyRewritesBulletsByPosition(t *testing.T) {
 	}
 }
 
-// TestFollowupBodyNamesPresubmitLineOnce: a Gate ending in the presubmit line carries it once; any other, empty included, ends with it once (gt-3w77xl).
+// TestFollowupBodyNamesPresubmitLineOnce: a Gate ending in the presubmit line carries it once; any other, empty included, ends with it once.
 func TestFollowupBodyNamesPresubmitLineOnce(t *testing.T) {
 	t.Parallel()
 	const line = "gt done presubmit; the landing runs make gate"
@@ -286,7 +285,7 @@ func TestFollowupBodyNamesPresubmitLineOnce(t *testing.T) {
 
 // TestFeedFilesTheSourceSections: the bead carries the source Constraints under
 // their heading and the source Gate, and keeps six sections; a failed read files
-// today's body and logs why; a long Constraints text is cut with the mark (gt-m0pfuq).
+// today's body and logs why; a long Constraints text is cut with the mark.
 func TestFeedFilesTheSourceSections(t *testing.T) {
 	t.Parallel()
 	const kept = "Keep the nil check in place.\n"
@@ -334,7 +333,7 @@ func TestFeedFilesTheSourceSections(t *testing.T) {
 }
 
 // TestFeedReadsTheSourceSectionsOnce: a landing that files two beads reads its
-// source bead once, and both beads carry the text (gt-m0pfuq).
+// source bead once, and both beads carry the text.
 func TestFeedReadsTheSourceSectionsOnce(t *testing.T) {
 	t.Parallel()
 	f := newFollowupFixture(t, 0.8, []Finding{minorAt("internal/land/note.go", 230, "swap the nil check"),
@@ -353,7 +352,7 @@ func TestFeedReadsTheSourceSectionsOnce(t *testing.T) {
 }
 
 // TestFollowupBodyNamesSourceTestFile: a Go cut key whose source Constraints
-// name test files in its directory allows each and lints clean; other names leave the body as it was (gt-e2z5za).
+// name test files in its directory allows each and lints clean; other names leave the body as it was.
 func TestFollowupBodyNamesSourceTestFile(t *testing.T) {
 	t.Parallel()
 	const (

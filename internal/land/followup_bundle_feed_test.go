@@ -24,7 +24,7 @@ func openBundleFor(day time.Time, key, status string) ExistingFollowup {
 // TestFeedAppendsToTheOpenBundle: a second finding of the same package on the
 // same UTC day goes to the bundle the first filed: one append, no new bead, the
 // finding's fingerprint added to the in-memory bundle, and the landing's comment
-// names the bundle (gt-n9v7r7).
+// names the bundle.
 func TestFeedAppendsToTheOpenBundle(t *testing.T) {
 	t.Parallel()
 	f := newFollowupFixture(t, 0.8, []Finding{minorAt("internal/land/note.go", 230, "swap the nil check")})
@@ -47,8 +47,7 @@ func TestFeedAppendsToTheOpenBundle(t *testing.T) {
 
 // TestFeedVettedBundleIsLeftAlone: a landing appends only to an open bundle
 // that still wears LabelUnvetted. A bundle without it has been vetted and is
-// left alone, so the next held bundle or a new bead takes the findings
-// (gt-m6ocj9).
+// left alone, so the next held bundle or a new bead takes the findings.
 func TestFeedVettedBundleIsLeftAlone(t *testing.T) {
 	t.Parallel()
 	held := openBundleFor(followupDay, "internal/land/note.go", "open")
@@ -87,8 +86,7 @@ func TestFeedVettedBundleIsLeftAlone(t *testing.T) {
 
 // TestFeedFilesANewBundle: an open bundle of another UTC day, of another source
 // file (in the same package or another), or already hooked (in progress) is not
-// appended to: the feed files a new bundle, and the comment names it (gt-n9v7r7,
-// gt-841oj0).
+// appended to: the feed files a new bundle, and the comment names it.
 func TestFeedFilesANewBundle(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -179,7 +177,7 @@ func TestFeedAppendsAfterTheFeedStopsCreating(t *testing.T) {
 // TestFollowupPlansAreTheBeadTheFeedFiles: FollowupPlans and the feed read one spec.
 // Over a landing with findings in two packages, each bead the feed creates equals
 // the plan FollowupPlans returns for the same day, field by field: title, body,
-// acceptance, labels and priority (gt-4x669z).
+// acceptance, labels and priority.
 func TestFollowupPlansAreTheBeadTheFeedFiles(t *testing.T) {
 	t.Parallel()
 	findings := []Finding{minorAt("internal/aaa/a.go", 1, "first"), minorAt("internal/zzz/z.go", 1, "second")}

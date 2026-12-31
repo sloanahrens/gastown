@@ -25,7 +25,7 @@ func grp(key, pkg string, paths ...string) followupGroup {
 // file joins the group of the source it tests, two files of one package are
 // two groups, and groups come back in sorted key order. Package stays the
 // directory, and a finding with no path or a root-level file has the empty
-// package (gt-zfwsgg).
+// package.
 func TestFollowupGroupsCutBySourceFile(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

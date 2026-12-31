@@ -16,7 +16,7 @@ const (
 // TestFingerprintStableAndNormalized: the fingerprint ignores case, spacing and
 // punctuation on the title, keeps the path as given but for cleaning, and
 // changes when the path or the finding changes. A fingerprint that moved with
-// formatting would re-file every finding on the next review (gt-dhkhi).
+// formatting would re-file every finding on the next review.
 func TestFingerprintStableAndNormalized(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -112,7 +112,7 @@ func TestFingerprintShape(t *testing.T) {
 
 // TestTitleSimilarity: the real paraphrase pair clears the default threshold
 // and unrelated findings stay well under it, so Decide can tell a repeat from a
-// new finding on titles alone (gt-dhkhi).
+// new finding on titles alone.
 func TestTitleSimilarity(t *testing.T) {
 	t.Parallel()
 	exact := func(score float64) *float64 { return &score }
@@ -182,7 +182,7 @@ func TestTitleSimilarity(t *testing.T) {
 // TestFollowupSimilarityDefaultClearsTheKnownPair: the default threshold has to
 // sit at or below what the known paraphrase pair scores, or Decide would file a
 // repeat as a new bead. This is the tie between the constant and the fixture
-// the threshold was chosen from (gt-dhkhi).
+// the threshold was chosen from.
 func TestFollowupSimilarityDefaultClearsTheKnownPair(t *testing.T) {
 	t.Parallel()
 	score := TitleSimilarity(paraphraseA, paraphraseB)
@@ -193,7 +193,7 @@ func TestFollowupSimilarityDefaultClearsTheKnownPair(t *testing.T) {
 
 // TestFollowupDecide: the fingerprint label wins, then a similar title on the same
 // path, and everything else is a new bead. A closed match still comments,
-// because refiling a fixed finding hides that it came back (gt-dhkhi).
+// because refiling a fixed finding hides that it came back.
 func TestFollowupDecide(t *testing.T) {
 	t.Parallel()
 	const path = "internal/land/note.go"
@@ -292,7 +292,7 @@ func TestFollowupDecide(t *testing.T) {
 
 // TestDecideToleratesNilAndEmpty: the landing worker calls this with whatever
 // it read, so a nil slice and a zero threshold must not panic and must not
-// turn a blank candidate into a match (gt-dhkhi).
+// turn a blank candidate into a match.
 func TestFollowupDecideToleratesNilAndEmpty(t *testing.T) {
 	t.Parallel()
 	if got := Decide(FollowupCandidate{}, nil, 0); got != (Decision{Action: DedupeFile}) {

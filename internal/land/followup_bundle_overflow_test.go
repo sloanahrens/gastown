@@ -11,21 +11,20 @@ import (
 const (
 	// feedRoomCap is the most om-fp findings an open bundle carries once the feed
 	// has appended to it: the room an append may take is what this leaves after
-	// the findings the bundle already holds (gt-ghrt3e). The overflow tests read
-	// the room from it, so moving the room (gt-fpfw9y) changes it here and
+	// the findings the bundle already holds. The overflow tests read
+	// the room from it, so moving the room changes it here and
 	// nothing else.
 	feedRoomCap = followupFindingsPerBead
 
 	// feedChunkCap is the most findings the feed files in one new bundle: what
-	// is left of a group is filed in bundles of at most this many findings
-	// (gt-ghrt3e). The overflow tests read the chunk from it, so moving the chunk
-	// (gt-z8ygdr) changes it here and nothing else.
+	// is left of a group is filed in bundles of at most this many findings.
+	// The overflow tests read the chunk from it, so moving the chunk
+	// changes it here and nothing else.
 	feedChunkCap = followupFindingsPerBead
 )
 
 // chunkSizes is how n findings are filed as new bundles: sizes of at most
-// feedChunkCap findings, in filing order, the last carrying what is left
-// (gt-ghrt3e).
+// feedChunkCap findings, in filing order, the last carrying what is left.
 func chunkSizes(n int) []int {
 	var sizes []int
 	for n > 0 {
@@ -69,7 +68,7 @@ func fingerprints(labels []string) int {
 // TestFollowupFeedCap: what is left of a group is filed in bundles of at most
 // followupFindingsPerBead findings each, the cap an open bundle fills to, so
 // four findings for one file file a bundle of three and a bundle of one, and
-// seven file three, three and one (gt-z8ygdr).
+// seven file three, three and one.
 func TestFollowupFeedCap(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -96,11 +95,11 @@ func TestFollowupFeedCap(t *testing.T) {
 }
 
 // TestFeedOverflowsIntoANewBundle: a group is appended to the open bundle only
-// while that bundle has fewer than followupFindingsPerBead findings (gt-hp9ce8).
+// while that bundle has fewer than followupFindingsPerBead findings.
 // Five findings with a bundle of three open, which is full, append nothing and
 // are filed as one bundle. Twelve with a bundle of one append feedRoomCap-1
 // findings, all the room a bundle of one has, and file the rest in bundles of
-// at most feedChunkCap findings (gt-ntkwh0). The landing's comment names the
+// at most feedChunkCap findings. The landing's comment names the
 // appended bead.
 func TestFeedOverflowsIntoANewBundle(t *testing.T) {
 	t.Parallel()
@@ -146,7 +145,7 @@ func TestFeedOverflowsIntoANewBundle(t *testing.T) {
 
 // TestFollowupFeedRoomStopsAtTheFindingsPerBeadCap: the room left in an open
 // bundle is feedRoomCap minus the findings it carries, not the larger budget one
-// worker's landing carries (gt-fpfw9y): a group of three with a bundle one
+// worker's landing carries: a group of three with a bundle one
 // finding short of full appends one finding and files the other two as a new
 // bundle.
 func TestFollowupFeedRoomStopsAtTheFindingsPerBeadCap(t *testing.T) {
@@ -170,7 +169,7 @@ func TestFollowupFeedRoomStopsAtTheFindingsPerBeadCap(t *testing.T) {
 	}
 }
 
-// TestFeedStopsAtAFailedBundleWrite: a failed create files nothing more and is logged (gt-hp9ce8).
+// TestFeedStopsAtAFailedBundleWrite: a failed create files nothing more and is logged.
 func TestFeedStopsAtAFailedBundleWrite(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
