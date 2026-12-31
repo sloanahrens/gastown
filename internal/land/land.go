@@ -1222,15 +1222,15 @@ func (l *Lander) rescoreBorderline(ctx context.Context, v Verdict, in ReviewInpu
 // approve or request_changes. The attempt is the one a rejection would be
 // recorded as, so a bead's lines count up with its MERGE REJECTION blocks: for
 // a verdict the landing refuses, that is the block's own attempt, ceiling and
-// all, so the rework pass can match the line to the block it judges by number
-// (gt-k10bq). rejected is whether the landing refuses the work on this verdict,
-// which an approval can earn from its findings alone (gt-vu18r). The record
+// all, so the rework pass can match the line to the block it judges by number.
+// rejected is whether the landing refuses the work on this verdict,
+// which an approval can earn from its findings alone. The record
 // carries the author's branch and seat kind, and the prompt its bead's stamp
-// names, so a per-kind view needs no other file (gt-b9j3o.16), and each finding
+// names, so a per-kind view needs no other file, and each finding
 // whole, so a follow-up bead filed later is written from the record rather than
-// from a verdict nobody kept (gt-3arxj). head is the commit the review judged —
+// from a verdict nobody kept. head is the commit the review judged —
 // the merge candidate the om stage was handed — so the record names the judged
-// tree rather than the sha the target ends on after a squash (gt-lh22v). A failed
+// tree rather than the sha the target ends on after a squash. A failed
 // append never holds a landing, but the line it loses is a hole in the rework
 // table, so it is also written on the work bead, where the table's reader can
 // find it.
@@ -1239,7 +1239,7 @@ func (l *Lander) logReview(issue *beads.Issue, w Work, comments []beads.Comment,
 		return
 	}
 	// An unreadable bar is logged as 0, which the table names unknown. The bar
-	// is the base's, the one the review was held to (gt-uhuw9).
+	// is the base's, the one the review was held to.
 	bar, err := OMThresholdAt(repo, base)
 	if err != nil {
 		l.logf("%s: could not read the review bar for the reviews log (%v); it is logged as 0", w.BeadID, err)
@@ -1247,13 +1247,13 @@ func (l *Lander) logReview(issue *beads.Issue, w Work, comments []beads.Comment,
 	if head == "" {
 		// The line is still written: a round without a head is better in the
 		// table than no round. The log line says why the row cannot be joined
-		// to the tree that was judged (gt-6c9o7).
+		// to the tree that was judged.
 		l.logf("%s: WARNING the judged head is empty; the reviews log line carries no head and cannot be joined to a tree", w.BeadID)
 	}
 	attempt := reviewAttempt(issue.Notes, w.Branch)
-	// A refused round's block stops counting at the ceiling (gt-ern0y), so the
+	// A refused round's block stops counting at the ceiling, so the
 	// line names that same attempt: the rework pass matches a record to its
-	// block by number and skips a record with no block (gt-k10bq). An approval
+	// block by number and skips a record with no block. An approval
 	// writes no block, so its line is its own round.
 	if v.Verdict == VerdictRequestChanges || rejected {
 		attempt = attemptAtCeiling(attempt)
@@ -1272,9 +1272,8 @@ func (l *Lander) logReview(issue *beads.Issue, w Work, comments []beads.Comment,
 // history gt-3l5qy hands om through --rounds-file. The round is counted from
 // the same read as the reviews log's attempt but stops at no ceiling: an
 // over-ceiling round is still a round, and clamping it would overwrite the
-// ledger's record of the round it clamped to (gt-k10bq). A ledger write never
-// holds a landing: the record is the landing's history, not its precondition
-// (gt-yphcl).
+// ledger's record of the round it clamped to. A ledger write never
+// holds a landing: the record is the landing's history, not its precondition.
 func (l *Lander) logRounds(issue *beads.Issue, w Work, comments []beads.Comment, v Verdict) {
 	if l.RoundsDir == "" || (v.Verdict != VerdictApprove && v.Verdict != VerdictRequestChanges) {
 		return
@@ -1294,7 +1293,7 @@ func (l *Lander) logRounds(issue *beads.Issue, w Work, comments []beads.Comment,
 
 // firstRoundsWarning reports whether bead has not been named for an unreadable
 // rounds ledger yet, and marks it named. The lander lives across beads, so the
-// marks are kept per bead (gt-yphcl).
+// marks are kept per bead.
 func (l *Lander) firstRoundsWarning(bead string) bool {
 	l.roundsWarnMu.Lock()
 	defer l.roundsWarnMu.Unlock()
@@ -1309,8 +1308,8 @@ func (l *Lander) firstRoundsWarning(bead string) bool {
 }
 
 // beadComments reads the bead's comments once for the review: the work-item
-// file om reads (gt-0sztd) and the prompt stamp the review record carries
-// (gt-b9j3o.16). Comments that cannot be read leave both without them; the
+// file om reads and the prompt stamp the review record carries.
+// Comments that cannot be read leave both without them; the
 // review still judges the diff.
 func (l *Lander) beadComments(issue *beads.Issue) []beads.Comment {
 	comments, err := l.Beads.Comments(issue.ID)
@@ -1322,7 +1321,7 @@ func (l *Lander) beadComments(issue *beads.Issue) []beads.Comment {
 
 // roundsText is the bead's rounds ledger as om reads it, or "" when there is no
 // ledger to hand over. An unreadable ledger is named once for the bead and the
-// review runs without rounds (gt-yphcl, gt-3l5qy).
+// review runs without rounds.
 func (l *Lander) roundsText(bead string) string {
 	if l.RoundsDir == "" {
 		return ""
@@ -1364,7 +1363,7 @@ func (l *Lander) acceptedRisks(id string, op *config.OperatorConfig) (string, []
 // entitlement every decision comment and accepted risk is judged by. No town
 // root, or settings that cannot be read, entitle no name: the review still
 // runs, and the failure is logged because a decision the operator recorded
-// must not silently become a decision nobody made (gt-ywuip).
+// must not silently become a decision nobody made.
 func (l *Lander) operatorConfig(bead string) *config.OperatorConfig {
 	if l.TownRoot == "" {
 		l.logf("%s: no town root, so no operator.names is read; no operator decision or accepted risk is entitled", bead)
@@ -1382,7 +1381,7 @@ func (l *Lander) operatorConfig(bead string) *config.OperatorConfig {
 // head onto base in the checkout dir, and the reads behind it: the bead's
 // comments and the accepted-risk entries the review records. Land's om stage and
 // ReviewAhead both call it, so the pool's input and the key it makes are the
-// landing's (gt-ff359z).
+// landing's.
 //
 // strict decides what a bead comment or town settings file that cannot be read
 // does. Land reviews the diff without it and logs the read it could not make, so
@@ -1413,12 +1412,12 @@ func (l *Lander) reviewInputFor(issue *beads.Issue, w Work, base, merged, dir st
 }
 
 // AcceptedRiskUsedMarker opens the landing note a review leaves when it was
-// given accepted risks (gt-tvhg8). It is a note, not a comment, so the
+// given accepted risks. It is a note, not a comment, so the
 // accepted-risk filter never reads it back as a decision.
 const AcceptedRiskUsedMarker = "ACCEPTED-RISK USED"
 
 // recordAcceptedRisks leaves the audit of a review that was given accepted
-// risks (gt-tvhg8): one landing note on the work bead naming every entry, and
+// risks: one landing note on the work bead naming every entry, and
 // one attention item through AcceptedRiskAlert. A review given none leaves
 // neither. The two writes run apart, so a note that hangs never holds up the
 // item, and the pair shares acceptedRiskTimeout, so a slow bead costs a log
@@ -1522,11 +1521,11 @@ func acceptedRiskMessage(w Work, used []AcceptedRisk) string {
 // through the race path; a 405 is a refusal for a human, never a race; a
 // required status a user posted is a rejection for a human, never a merge.
 //
-// A red gate is a rejection: nothing lands on a red candidate (gt-fn9e6.32).
+// A red gate is a rejection: nothing lands on a red candidate.
 //
 // With DeferBookkeeping set, Land ends after the landings file and returns the
 // record in Result.Deferred; the bead half and the follow-up feed wait for the
-// pass that reads the record back (gt-i4kqoa).
+// pass that reads the record back.
 //
 // Errors: *Rejection (written to the bead), *RaceError, *InfraError (nothing
 // written), ErrNotReady, *RecordError (landed, record incomplete).
@@ -1551,7 +1550,7 @@ func (l *Lander) Land(ctx context.Context, w Work) (Result, error) {
 	// that fails the gate pays for one om run first (26 to 39 s). om refusals
 	// were the common case — 73 of 257 gate-running attempts on 2026-10-31,
 	// 29% of the CI stage wall, against 9 gate failures — so the rare one is
-	// the one that pays (gt-g0w49).
+	// the one that pays.
 	// The car's work is the one the later stages read, so its candidate branch
 	// and head name the merge this landing reviews and pushes.
 	c.w.CandidateBranch, c.w.CandidateHead = c.w.Candidate(), c.merged
@@ -1562,7 +1561,7 @@ func (l *Lander) Land(ctx context.Context, w Work) (Result, error) {
 	if err != nil {
 		if errors.Is(err, ErrNoStoredVerdict) {
 			// A stored-only pass ends here with nothing to consume: say so, so a
-			// reader of the log can tell it is no longer in flight (gt-li15rj).
+			// reader of the log can tell it is no longer in flight.
 			l.logf("%s: set aside: no stored review to consume; it lands in its own turn", w.BeadID)
 		}
 		return Result{}, err
@@ -1598,7 +1597,7 @@ func (l *Lander) withGitMu(fn func() error) error {
 // return path including a panic's unwind. A caller whose own fetch writes a
 // ref the landing's fetch writes — the author-seat refresh of a seat worktree
 // linked to the rig's shared repository — runs here rather than beside the
-// landing (gt-vwfzey). Not reentrant: a caller already holding the lock must
+// landing. Not reentrant: a caller already holding the lock must
 // not call this, or it deadlocks.
 func (l *Lander) WithGitLock(fn func() error) error {
 	return l.withGitMu(fn)
@@ -1658,7 +1657,7 @@ func (l *Lander) repairRecord(g Repo, w Work) (*Result, error) {
 	res := &Result{LandedCommit: rec.LandedCommit, PatchID: rec.PatchID, Base: rec.Base,
 		Verdict: Verdict{Verdict: rec.OMVerdict, Score: rec.OMScore}, RiskPaths: rec.RiskPaths}
 	// A repair finishes the same write the landing started, ref first, so a
-	// crash after the landings file leaves the ref too (gt-as9v8).
+	// crash after the landings file leaves the ref too.
 	if err := l.writeLandedRef(g, rec); err != nil {
 		return res, &RecordError{Result: *res, Err: err}
 	}
@@ -1672,7 +1671,7 @@ func (l *Lander) repairRecord(g Repo, w Work) (*Result, error) {
 // merge commit's subject for w: the subject up to the base, which no other
 // landing's subject carries because it names this branch, head and target.
 // Only the subject is matched, so a commit that quotes the marker — a revert
-// of the landing — is not the landing (gt-h7trd).
+// of the landing — is not the landing.
 func landMergeMarker(w Work) string {
 	return fmt.Sprintf("land: %s (%s) onto %s (", w.Branch, shortSHA(w.Head), w.Target)
 }
@@ -1681,10 +1680,10 @@ func landMergeMarker(w Work) string {
 // end: handled reports that the pass is over, with res and err the values Land
 // returns — the landing it finished, its RecordError, or the recovery's own
 // InfraError. A lookup that fails is itself an answer, because without it the
-// pass cannot tell a lost record from a landing to make (gt-064oh). Both
+// pass cannot tell a lost record from a landing to make. Both
 // dead ends and the post-merge failure consult it, so the guarantee that a
 // failed lookup comes back as an *InfraError lives here and not in each
-// caller (gt-z0qzo).
+// caller.
 func (l *Lander) finishedUnrecordedLanding(g Repo, issue *beads.Issue, w Work) (res Result, handled bool, err error) {
 	completed, err := l.completeUnrecordedLanding(g, issue, w)
 	if completed != nil {
@@ -1695,8 +1694,8 @@ func (l *Lander) finishedUnrecordedLanding(g Repo, issue *beads.Issue, w Work) (
 
 // finishedGoneBranchLanding finishes a landing whose branch is no longer on
 // the remote while the target already carries its head: the shape a merged
-// landing and its branch delete leave behind when the record was lost
-// (gt-4av3vd). It returns nil, nil when the head belongs to no landing to
+// landing and its branch delete leave behind when the record was lost.
+// It returns nil, nil when the head belongs to no landing to
 // finish — the repository lacks it, or the target does not carry it, which
 // keeps the not-pushed rejection. A read that fails is an infrastructure
 // error, never a rejection.
@@ -1769,14 +1768,14 @@ func (l *Lander) completeUnrecordedLanding(g Repo, issue *beads.Issue, w Work) (
 	// The squash check compares changed lines only. A patch-id hashes context
 	// lines too, so the ids above, taken over diffs of different bases, differ
 	// whenever the target edited a line within three of the head's hunk, and
-	// the landing was never finished though its work is on the target
-	// (gt-r5uwc). patchID above stays the recorded one.
+	// the landing was never finished though its work is on the target.
+	// patchID above stays the recorded one.
 	//
 	// The price is that the check no longer sees where a change sits: the same
 	// lines added to or removed from the same file match wherever in it they
 	// land. That is enough here because the subject marker has already named
 	// the head's bead, so only another head of that bead whose change is
-	// identical but for its position could match wrongly (gt-qaelo).
+	// identical but for its position could match wrongly.
 	mergedChange, err := g.PatchIDZeroContext(base, merged)
 	if err != nil {
 		return nil, &InfraError{Stage: "patch-id of the landing", Err: err}
@@ -1789,8 +1788,8 @@ func (l *Lander) completeUnrecordedLanding(g Repo, issue *beads.Issue, w Work) (
 	// record.
 	//
 	// The head's own change is read from its merge base with the base the
-	// landing merged onto, because that is the diff git merge --squash staged
-	// (gt-064oh). Reading it from the landing's base instead — diff base..head
+	// landing merged onto, because that is the diff git merge --squash staged.
+	// Reading it from the landing's base instead — diff base..head
 	// — also folds in every change the target made between the fork and the
 	// landing, reversed: a branch that forked before that base is then read as
 	// a patch that is not the head's change, and its landing is never
@@ -1885,9 +1884,9 @@ func policyRejection(issue *beads.Issue) *Rejection {
 // omConfigRejection refuses a landing whose merge edits the root .om.json, the
 // config om reviews under: its rubric, context, depth and threshold keys set
 // the bar om judges the head against, so the head waits for the overseer's
-// review of that head (the OVERSEER REVIEWED waiver) before om runs (gt-93hf4).
+// review of that head (the OVERSEER REVIEWED waiver) before om runs.
 // The file the base .om.json names as context_file is part of that config, so
-// editing it waits the same way (gt-afstjz). Only the root file counts; a
+// editing it waits the same way. Only the root file counts; a
 // nested file of the same name is not the review config. A diff that cannot be
 // read, or a base config that cannot be read or parsed, is refused too: nobody
 // can show it leaves the config alone (fail closed). The git error is logged,
@@ -1929,7 +1928,7 @@ func (l *Lander) omConfigRejection(g Repo, base, merged, head, beadID string) *R
 // Rework is false: the author's branch is not what is wrong, so no rework
 // round is spent, and the bead goes to gt:needs-overseer for the overseer to
 // review the head and waive it. A waiver counts only on a crew/ branch, so the
-// overseer pushes the head there and runs gt land takeover on it (gt-zs7m59).
+// overseer pushes the head there and runs gt land takeover on it.
 func omConfigRefusal(what, head string) *Rejection {
 	return &Rejection{Kind: RejectPolicy, Rework: false, Reason: fmt.Sprintf(
 		"%s; the overseer must review head %s before om runs: to waive that review, the overseer pushes the head to crew/<agent>/<bead> and runs gt land takeover on that branch, which writes the note %q and adds the %s label",
@@ -1937,10 +1936,10 @@ func omConfigRefusal(what, head string) *Rejection {
 }
 
 // checkHeadPushed asserts <remote>/<branch> — the rig's configured landing
-// remote (gt-fn9e6.9), origin by default — carries the declared head, so Land
-// never merges a commit the author did not push (gt-sda9). Its branch fetch
+// remote, origin by default — carries the declared head, so Land
+// never merges a commit the author did not push. Its branch fetch
 // takes gitMu like the target fetch does, so a review's ref or worktree lock
-// cannot collide with it (gt-d9pvf6).
+// cannot collide with it.
 func (l *Lander) checkHeadPushed(g Repo, w Work) (*Rejection, error) {
 	remote := l.remote()
 	tip, err := g.PushRemoteBranchTip(remote, w.Branch)
@@ -2008,7 +2007,7 @@ func (l *Lander) landWorktreePath(slot int) string {
 // addWorktree adds a detached worktree at base at slot's path, clearing one a
 // dead landing left there, and returns it with this landing's ID. The caller
 // holds gitMu for the calls this makes; the cleanup it returns takes the lock
-// itself (gt-havcnw). A slot below 0 is not a valid slot, so it is refused
+// itself. A slot below 0 is not a valid slot, so it is refused
 // before any path is named.
 func (l *Lander) addWorktree(g Repo, base string, slot int) (dir, id string, cleanup func(), err error) {
 	if slot < 0 {
@@ -2041,7 +2040,7 @@ func (l *Lander) addWorktree(g Repo, base string, slot int) (dir, id string, cle
 	}
 	return dir, filepath.Base(parent), func() {
 		// The removal is git work like the add, so it holds gitMu too: a
-		// review's ref or worktree lock cannot collide with it (gt-havcnw).
+		// review's ref or worktree lock cannot collide with it.
 		l.gitMu.Lock()
 		defer l.gitMu.Unlock()
 		removeWorktree()
@@ -2070,7 +2069,7 @@ func mergeWork(wt Repo, w Work, base string) (mergeOutcome, error) {
 		return mergeOutcome{}, &InfraError{Stage: "inspect range", Err: err}
 	}
 	// Both merge commits are made through wt, which openLanding opened with
-	// CommittingEnv: the landing committer and the head's author (gt-vuv2n).
+	// CommittingEnv: the landing committer and the head's author.
 	if hasAutoSave {
 		err = wt.MergeSquash(w.Head, msg)
 	} else {
@@ -2143,7 +2142,7 @@ func (l *Lander) landsUnreviewed(issue *beads.Issue) bool {
 }
 
 // The reasons a stage line names for a candidate gate that never ran: om
-// decides the landing before the candidate is pushed (gt-g0w49).
+// decides the landing before the candidate is pushed.
 const (
 	omRejectedStage  = "om rejected"
 	omNoVerdictStage = "om no verdict"
@@ -2152,7 +2151,7 @@ const (
 // stageTimes is one line naming each gate stage's wall time and, when om
 // ran, its own, under the host load the stages ran on: "stages: lint 18s,
 // gate 92s, om 2m31s (load1 7.4)". A host that reports no load leaves the
-// line in its old form (gt-a025o).
+// line in its old form.
 func stageTimes(g GateResult, om time.Duration, omRetried bool) string {
 	return stageTimesUnderLoad(g, om, omRetried, hostLoad1)
 }
@@ -2177,7 +2176,7 @@ func stageTimesUnderLoad(g GateResult, om time.Duration, omRetried bool, load1 f
 // candidate gate: the skipped stage keeps its name and names the decision that
 // ended the landing ("stages: ci skipped (om rejected), om 12s"), so the line
 // still reads as two stages and a reader that parses the times reads no gate
-// time on it (gt-g0w49).
+// time on it.
 func stageTimesCISkipped(reason string, om time.Duration, omRetried bool) string {
 	return stageLine([]string{"ci skipped (" + reason + ")"}, om, omRetried, hostLoad1)
 }
@@ -2206,10 +2205,10 @@ const reviewErrorReasonMax = 200
 // reviewErrorReason is err on one bounded line, for the recorded verdict. The
 // bound keeps both ends, because an om error opens with the command that failed
 // and closes with the backend's own stderr while the middle is boilerplate: the
-// head-only cut this replaced kept a config warning and dropped the cause
-// (gt-hhid7). An execution error ends with the raw reply it saved, which rides
+// head-only cut this replaced kept a config warning and dropped the cause.
+// An execution error ends with the raw reply it saved, which rides
 // its own bead comment, so that reply is taken out first: kept as the tail it
-// would crowd out the stderr line that is the cause (gt-6h06uh).
+// would crowd out the stderr line that is the cause.
 func reviewErrorReason(err error) string {
 	text := err.Error()
 	if reply := OMRawReply(err); reply != "" {
@@ -2234,8 +2233,7 @@ func elideMiddle(s string, max int) string {
 
 // DefaultOMDiffTooLargeLines is the changed-line bound past which an om
 // execution error is read as the diff being too large for om. Ordinary landings
-// are a small fraction of it, so the phrase stays rare and means what it says
-// (gt-hhid7).
+// are a small fraction of it, so the phrase stays rare and means what it says.
 const DefaultOMDiffTooLargeLines = 5000
 
 // omDiffScanLimit bounds the commit walk that totals the merged tree's changed
@@ -2253,7 +2251,7 @@ func (l *Lander) omDiffTooLargeLines() int {
 
 // omDiffPastBound reports whether the merged tree changes more lines than the om
 // size bound, so an execution error on it is deterministic and a retry would
-// only buy the same failure (gt-q241r). A size the history could not be read for
+// only buy the same failure. A size the history could not be read for
 // reports false: not knowing is not evidence the diff is too large.
 func (l *Lander) omDiffPastBound(g Repo, base, merged string) bool {
 	lines, ok := mergedDiffLines(g, base, merged)
@@ -2263,7 +2261,7 @@ func (l *Lander) omDiffPastBound(g Repo, base, merged string) bool {
 // reviewErrorRejectionReason is the RejectReview reason for a green merged tree
 // on which om returned no verdict. An execution error on a tree past the stated
 // bound names the size, because the reader's next move — an overseer review,
-// not a rework — differs from a bare execution error's (gt-hhid7).
+// not a rework — differs from a bare execution error's.
 func (l *Lander) reviewErrorRejectionReason(g Repo, base, merged string, reviewErr error) string {
 	const preface = "om review returned no verdict on a green merged tree, so it does not land unreviewed: "
 	if !errors.Is(reviewErr, ErrOMExecution) {
@@ -2295,21 +2293,21 @@ func mergedDiffLines(g Repo, base, head string) (int, bool) {
 
 // MaxReworkAttempts is the number of refusals of one kind that ends the rework
 // loop: a bead refused this many times by one kind goes to a human instead of
-// back to a polecat (gt-28ibg). Each round costs a polecat session
+// back to a polecat. Each round costs a polecat session
 // and a gate run, and by the third the rounds are repeating a refusal rather
 // than converging on a landing, so the loop is the failure a human has to look
 // at. A review is one kind; a gate or policy refusal is another and spends no
-// review attempt (gt-l3zak), but three of them are still a loop and reach the
-// same ceiling (gt-phftg). It matches the town's other circuit-breaker
+// review attempt, but three of them are still a loop and reach the
+// same ceiling. It matches the town's other circuit-breaker
 // threshold, config.DefaultRecoveryMaxBeadRespawns.
 const MaxReworkAttempts = 3
 
 // attemptAtCeiling is the number a review refusal past MaxReworkAttempts is
 // recorded under. The MERGE REJECTION block's header stops at the ceiling and
 // the reviews log names that same number, so the rework pass can match a line
-// to the block it judges by number (gt-ern0y, gt-k10bq). The rounds ledger
+// to the block it judges by number. The rounds ledger
 // keeps its own count and calls nothing here: an over-ceiling round is still a
-// round (gt-yphcl).
+// round.
 func attemptAtCeiling(attempt int) int {
 	return min(attempt, MaxReworkAttempts)
 }
@@ -2321,20 +2319,18 @@ func attemptAtCeiling(attempt int) int {
 // before reopening the bead, and reopening is what takes the ready label off
 // and puts a refusal label on. After a completed rejection the author
 // resubmits, which re-adds the ready label but leaves the refusal label
-// behind, so the block is history and a new one is written (gt-zqqcr).
+// behind, so the block is history and a new one is written.
 //
-// A requeue restores the ready label and drops the refusal label (gt-3e1z4),
+// A requeue restores the ready label and drops the refusal label,
 // leaving the same shape, so the labels alone cannot tell a requeued block from
 // an interrupted one. The requeue comment names the attempt it undid: when it
-// names this block, the block is history and this rejection is the next attempt
-// (gt-en9gs).
+// names this block, the block is history and this rejection is the next attempt.
 //
 // The attempt alone does not always settle it: a refusal past the ceiling is
-// clamped to MaxReworkAttempts (gt-ern0y), the number a re-queue of the capped
+// clamped to MaxReworkAttempts, the number a re-queue of the capped
 // rejection also names, so a block a pass writes after the re-queue carries the
 // same number as the one the re-queue undid. The comment's block count tells
-// them apart — a block added since puts the notes above the count it names
-// (gt-kwe1l).
+// them apart — a block added since puts the notes above the count it names.
 func (l *Lander) rejectionAlreadyRecorded(issue *beads.Issue, w Work, rej *Rejection) (bool, error) {
 	if w.Head == "" || !beads.HasLabel(issue, LabelReadyToLand) ||
 		beads.HasLabel(issue, LabelRework) || HasNeedsPerson(issue) {
@@ -2350,7 +2346,7 @@ func (l *Lander) rejectionAlreadyRecorded(issue *beads.Issue, w Work, rej *Rejec
 	}
 	if q, ok := NewestRequeue(comments); ok && q.Attempt == last.Attempt {
 		// The re-queue undid this block and nothing followed it; a comment that
-		// names no count leaves the attempt to decide (gt-kwe1l).
+		// names no count leaves the attempt to decide.
 		if q.Blocks == 0 || RejectionBlocks(issue.Notes) <= q.Blocks {
 			return false, nil
 		}
@@ -2359,7 +2355,7 @@ func (l *Lander) rejectionAlreadyRecorded(issue *beads.Issue, w Work, rej *Rejec
 }
 
 // noteRecordKey is the queue key of a rejection note: its head, its kind, and
-// the first eight bytes of a sha256 of the note's fixed text (gt-m2sqqq). The
+// the first eight bytes of a sha256 of the note's fixed text. The
 // attempt number and the gate log path (its file name carries the time the gate
 // ran) differ between two passes of one refusal, so both are left out: a repeat
 // pass keys the same, and a second, different refusal of the same kind on the
@@ -2376,12 +2372,12 @@ func noteRecordKey(head string, note RejectionNote, reason string) string {
 // an earlier pass already wrote and then failed to finish is completed, never
 // recorded twice: appending a second identical block would burn a rework
 // attempt the author never saw, and at MaxReworkAttempts the bead is escalated
-// with no rework comment ever posted (gt-zqqcr). ctx is unused: every gated
-// write is tried once (gt-2yutrf).
+// with no rework comment ever posted. ctx is unused: every gated
+// write is tried once.
 func (l *Lander) reject(_ context.Context, issue *beads.Issue, w Work, rej *Rejection, verdict *Verdict) error {
 	repeat, err := l.rejectionAlreadyRecorded(issue, w, rej)
 	if err != nil {
-		// Without repeat the lane check cannot run, so NoEscalate stays false (gt-dtx3ht).
+		// Without repeat the lane check cannot run, so NoEscalate stays false.
 		rej.RecordErr = err
 		return rej
 	}
@@ -2389,13 +2385,13 @@ func (l *Lander) reject(_ context.Context, issue *beads.Issue, w Work, rej *Reje
 	// The number this refusal is on within its kind and lane: the blocks of that
 	// kind its lane already carries, plus itself. A block an interrupted pass
 	// already wrote is this refusal's own, already counted among them, so a
-	// repeat completes it in place rather than counting it twice (gt-zqqcr),
+	// repeat completes it in place rather than counting it twice,
 	// and it numbers in the lane that block names: a block written before the
 	// bead changed hands sits in the earlier lane, and counting the lane of
-	// the branch it is resubmitted on would count none of them (gt-mo4uj3).
+	// the branch it is resubmitted on would count none of them.
 	// A review numbers among reviews, and every other kind among its own, so
 	// two gate refusals never write the same header and neither claims a
-	// review's number (gt-l3zak).
+	// review's number.
 	lane := w.Branch
 	if repeat {
 		if last, ok := ParseRejectionNote(issue.Notes); ok {
@@ -2406,25 +2402,25 @@ func (l *Lander) reject(_ context.Context, issue *beads.Issue, w Work, rej *Reje
 	if !repeat {
 		attempt++
 	}
-	// The count stops at the ceiling (gt-ern0y): a bead resubmitted after it
+	// The count stops at the ceiling: a bead resubmitted after it
 	// is escalated keeps accumulating notes, but there is no attempt four of a
 	// three-round budget, so the header and the escalation text below never
 	// name a review round above MaxReworkAttempts.
 	if kind == string(RejectReview) {
 		attempt = attemptAtCeiling(attempt)
 	}
-	// The attempt ceiling (gt-28ibg): a refusal at MaxReworkAttempts decides,
+	// The attempt ceiling: a refusal at MaxReworkAttempts decides,
 	// before the note is written, whether this round is the last one a polecat
 	// gets, whatever its kind. A gate or policy refusal spends no review
-	// attempt (gt-l3zak), but a loop of them is still a loop, so three gate or
-	// three policy refusals reach the same ceiling (gt-phftg).
+	// attempt, but a loop of them is still a loop, so three gate or
+	// three policy refusals reach the same ceiling.
 	capped := rej.Rework && attempt >= MaxReworkAttempts
 	reason := rej.Reason
 	if capped {
 		reason = fmt.Sprintf("%s (attempt %d of %d: %s)",
 			reason, min(attempt, MaxReworkAttempts), MaxReworkAttempts, loopEscalatedNote)
 	}
-	// Set before any return below, so a failed note or bead write keeps the answer (gt-dtx3ht).
+	// Set before any return below, so a failed note or bead write keeps the answer.
 	rej.PriorEscalated = escalatedInLane(issue.Notes, lane, repeat)
 	rej.NoEscalate = (!rej.Rework || capped) && rej.PriorEscalated
 	note := RejectionNote{
@@ -2448,13 +2444,13 @@ func (l *Lander) reject(_ context.Context, issue *beads.Issue, w Work, rej *Reje
 		note.Receipt = &Receipt{Score: verdict.Score}
 	}
 	// The note carries the refusal's own findings whichever refusal wrote it: a
-	// review's verdict findings, or the approve findings a gate refusal followed
-	// (gt-g8otg). A refusal that carries none writes none.
+	// review's verdict findings, or the approve findings a gate refusal followed.
+	// A refusal that carries none writes none.
 	note.Findings = rej.Findings
 	note.Approved = rej.Approved
 	// The target tip rides the rejection line of a conflict: a conflicted merge
 	// writes no merge line, so this is the only record of what the conflict was
-	// built on (gt-0nvhe). A gate's tip is on the note alone.
+	// built on. A gate's tip is on the note alone.
 	line := fmt.Sprintf("%s: rejected (%s): %s", w.BeadID, rej.Kind, reason)
 	if rej.TargetTip != "" && rej.Kind == RejectConflict {
 		line += fmt.Sprintf(" (target tip %s)", rej.TargetTip)
@@ -2467,7 +2463,7 @@ func (l *Lander) reject(_ context.Context, issue *beads.Issue, w Work, rej *Reje
 	}
 	if !repeat {
 		// A refused write fails at once, not retried; the queue keeps it for a
-		// later pass (gt-r2rmz6, gt-2yutrf).
+		// later pass.
 		text := FormatRejectionNote(note)
 		if err := l.Beads.AppendNotes(w.BeadID, text); err != nil {
 			rej.RecordErr = fmt.Errorf("appending the rejection note: %w", err)
@@ -2496,7 +2492,7 @@ func (l *Lander) reject(_ context.Context, issue *beads.Issue, w Work, rej *Reje
 	// The cap's other half: the landing worker routes the outcome by Rework,
 	// and its human branch is the one that escalates. Writing gt:needs-overseer
 	// without flipping this would leave a capped bead labeled for a person with
-	// nobody told (gt-28ibg).
+	// nobody told.
 	if capped {
 		rej.Rework = false
 		rej.Reason = reason
@@ -2510,7 +2506,7 @@ func (l *Lander) reject(_ context.Context, issue *beads.Issue, w Work, rej *Reje
 	// attempt cap — and carrying both would leave the record claiming the
 	// author and a person own it at once. A swap clears every person label the
 	// bead still carries (gt:needs-human from before the rename included), not
-	// only the one it writes (gt-zjel5).
+	// only the one it writes.
 	remove := []string{LabelReadyToLand}
 	for _, other := range append([]string{LabelRework}, needsPersonLabels...) {
 		if other != label {
@@ -2528,11 +2524,11 @@ func (l *Lander) reject(_ context.Context, issue *beads.Issue, w Work, rej *Reje
 	// A bird keeps the bead it claimed: a crew or operator submitted the
 	// branch itself, so re-queuing the bead for dispatch would hand the
 	// rework to a polecat seat that never wrote it, and the owner would learn
-	// of the refusal only by asking (gt-h4cvi). The owner reads it as the
+	// of the refusal only by asking. The owner reads it as the
 	// attention item raised below instead. A polecat's claim ends at gt done,
 	// so its bead goes back to the queue.
 	// A takeover leaves the bead unassigned; its waived READY TO LAND worker
-	// owns it, so the write assigns the bead back to that worker (gt-9kromh).
+	// owns it, so the write assigns the bead back to that worker.
 	takeover := l.BirdOwned != nil && l.BirdOwned(w.Worker) && WaiverHonoured(issue, w.Branch, w.Head)
 	owner, alertStatus := now.Assignee, now.Status
 	if takeover {
@@ -2545,12 +2541,12 @@ func (l *Lander) reject(_ context.Context, issue *beads.Issue, w Work, rej *Reje
 	// after it could be lost for good. A failed raise leaves the bead ready
 	// (its rejection note already stands), so the worker's next pass retries
 	// it; the item is keyed by the bead, so the retry updates the one item
-	// instead of minting a second (gt-h4cvi).
+	// instead of minting a second.
 	if birdOwned {
 		if err := l.raiseRejectionAlert(w, rej, owner, alertStatus); err != nil {
 			// Keep the claim and surface the delivery failure: the worker
 			// backs off and runs the rejection again, which is the owner's
-			// only path to hearing of it (gt-h4cvi).
+			// only path to hearing of it.
 			rej.RecordErr = fmt.Errorf("raising the rejection attention item: %w", err)
 			return rej
 		}
@@ -2560,10 +2556,10 @@ func (l *Lander) reject(_ context.Context, issue *beads.Issue, w Work, rej *Reje
 		update.Status = &open
 		// A human-only bead goes back to the holder that submitted it, not to
 		// dispatch: only a person can produce its branch, and an unassigned one
-		// is a bead the next tick slings onto a seat that cannot land it
-		// (gt-me800). The crew that holds it reads the rejection and asks the
+		// is a bead the next tick slings onto a seat that cannot land it.
+		// The crew that holds it reads the rejection and asks the
 		// human for a new branch. An overseer-only or operator-only bead is
-		// kept with its holder the same way (gt-4rivs).
+		// kept with its holder the same way.
 		if !dispatch.HumanHeld(now.Labels) {
 			unassigned := ""
 			update.Assignee = &unassigned
@@ -2588,8 +2584,8 @@ func (l *Lander) reject(_ context.Context, issue *beads.Issue, w Work, rej *Reje
 
 // raiseRejectionAlert tells the owner that their landing was refused: the
 // attention queue is where a bird reads the town's unresolved items, so the
-// item names the bead as its key and the owner and refusal in its text
-// (gt-h4cvi). The key makes the raise idempotent — a retried pass updates the
+// item names the bead as its key and the owner and refusal in its text.
+// The key makes the raise idempotent — a retried pass updates the
 // one item — and the delivery error goes back to the caller, which keeps the
 // bead ready to retry rather than logging the failure and moving on.
 func (l *Lander) raiseRejectionAlert(w Work, rej *Rejection, owner, status string) error {
@@ -2607,7 +2603,7 @@ func (l *Lander) raiseRejectionAlert(w Work, rej *Rejection, owner, status strin
 // rejectionAlertMax bounds the refusal text an attention item carries: the
 // queue is a headline the owner reads at a glance, while the whole reason and
 // the gate's output stay in the bead's rejection note, which already bounds
-// each quoted line (gt-h4cvi).
+// each quoted line.
 const rejectionAlertMax = 300
 
 // alertField makes s one line of bounded length for an attention item: a
@@ -2651,7 +2647,7 @@ func (l *Lander) record(g Repo, w Work, res Result) error {
 // for a later pass: recordBead's note, label changes and close, then the
 // follow-up feed the recorded landing earned. A Result with no Deferred record
 // is a caller bug, not a landing to finish, so it is an error rather than a
-// silent no-op (gt-w36i8z). A failed bead write is a *RecordError carrying res,
+// silent no-op. A failed bead write is a *RecordError carrying res,
 // and the feed does not run: it files findings of a landing that is recorded.
 func (l *Lander) FinishLanding(w Work, res Result) error {
 	if res.Deferred == nil {
@@ -2668,11 +2664,11 @@ func (l *Lander) FinishLanding(w Work, res Result) error {
 // failure: it builds the record, fills its size from the landed diff, writes
 // refs/landed/<bead>, then appends the rig's landings file. It returns the
 // record it built even when a write fails; a failed write is not a deferred
-// record, since the repair path finishes only a record the landings file holds
-// (gt-i4kqoa). The ref precedes the file because the file marks the bead
+// record, since the repair path finishes only a record the landings file holds.
+// The ref precedes the file because the file marks the bead
 // done for the leftover-branch sweep: a crash between them leaves a kept
 // branch the ref answers ancestry for, never a swept branch nothing proves
-// landed (gt-as9v8).
+// landed.
 func (l *Lander) recordDurable(g Repo, w Work, res Result) (LandingRecord, error) {
 	route := l.Route
 	if route == "" {
@@ -2696,13 +2692,13 @@ func (l *Lander) recordDurable(g Repo, w Work, res Result) (LandingRecord, error
 	return rec, nil
 }
 
-// landingCommitScanLimit bounds the walk that counts a landing's commits (gt-dhun8o).
+// landingCommitScanLimit bounds the walk that counts a landing's commits.
 const landingCommitScanLimit = 1000
 
 // landingSize fills rec's added lines and files changed from the landed
 // change's numstat. A diff that cannot be read leaves both zero and is
 // logged, and the landing stands either way; a landing that changed nothing
-// records the same zeros (gt-8ldz1g).
+// records the same zeros.
 func (l *Lander) landingSize(g Repo, rec *LandingRecord, base, landed string) {
 	// The count covers rec.Base..rec.Head, the range the risk paths were read
 	// from; a failed read is logged, and a walk that fills the limit records none.
@@ -2764,7 +2760,7 @@ func (l *Lander) recordBead(w Work, rec LandingRecord) error {
 
 // LandedRef is the ref a landing leaves for its bead: the head that landed,
 // kept after the polecat branch is deleted so a worktree still holding the
-// branch stays answerable by ancestry (gt-as9v8).
+// branch stays answerable by ancestry.
 func LandedRef(beadID string) string {
 	return "refs/landed/" + beadID
 }
