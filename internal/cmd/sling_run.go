@@ -141,7 +141,7 @@ type slingDeps struct {
 	crossRigGuard      func(beadID, targetAgent, townRoot string) error
 	// estimateFirst is the story-point estimate a hand sling makes before it
 	// hooks a bead with no sp-minutes label: the run gt spec estimate makes,
-	// through the lint's seam (slingEstimateFirst, gt-t9kwfu).
+	// through the lint's seam (slingEstimateFirst).
 	estimateFirst func(ctx context.Context, townRoot, beadID string) (specEstimateOutcome, error)
 
 	// The target and its polecat.

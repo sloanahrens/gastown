@@ -1831,7 +1831,7 @@ func isHeldRefusal(err error) bool {
 // and the default branch (base_branch). Only non-empty values are included.
 //
 // Settings are resolved in priority order (lowest to highest):
-//  1. Rig root config.json merge_queue (floor — operator-set at onboarding, gt-me9t)
+//  1. Rig root config.json merge_queue (floor — operator-set at onboarding)
 //  2. Repository defaults: <rig>/mayor/rig/.gastown/settings.json (committed to git)
 //  3. Rig-local overrides: <rig>/settings/config.json (operator tuning, final override)
 //  4. User --var flags (handled by caller, not here)

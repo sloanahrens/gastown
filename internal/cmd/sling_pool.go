@@ -690,7 +690,7 @@ type poolSeatState struct {
 	// DeadDisposition is the seat's disposition as a sessionless read decides
 	// it: the same facts with AgentBeadRead set, so the missing cleanup_status
 	// a live git probe has already answered does not block a dead seat the list
-	// frees (gt-v5n2be, decision A2).
+	// frees (decision A2).
 	DeadDisposition polecat.WorkstateDisposition
 	// DeadRead reports that DeadDisposition was measured. Its zero value is not
 	// a free seat: a read that never reached the disposition — a polecat
@@ -745,8 +745,8 @@ func poolDispositionFor(townRoot string) polecatDispositionFunc {
 // A session surviving past `gt done` (preserved for recovery, or torn down
 // a beat later than the polecat's own agent_state write) does not mean the
 // polecat is still spending the seat: a done polecat sitting on an open MR
-// is idle, waiting on the refinery, not on the flash API (gt-2nft
-// — a 4/3 seat-cap refusal with only two live sessions, the third and fourth
+// is idle, waiting on the refinery, not on the flash API (a 4/3
+// seat-cap refusal with only two live sessions, the third and fourth
 // "occupants" both done with their MR still in the queue). polecatSeatOccupied
 // reads the polecat's own bead state, the same signal `gt polecat list` and
 // scheduler.max_polecats (polecat_capacity.go) already trust over a session's
@@ -978,8 +978,8 @@ func poolSeatStateOccupied(state poolSeatState, err error) bool {
 //
 // The seat's work is read from both places the rest of the town reads it: the
 // bead assigned to the polecat (the direct-tracking model the daemon's crash
-// detection, patrol_scan's AssignedWork and `gt polecat list` all decide from,
-// hq-l6mm5/gt-4k3fj.1) and the hook reference its agent bead carries. The
+// detection, patrol_scan's AssignedWork and `gt polecat list` all decide from)
+// and the hook reference its agent bead carries. The
 // assignment is what holds a crashed seat whose reference was emptied on the
 // way out, and the disposition the seat is counted with has to say
 // the same, which is why it adds the capacity-counting blocker the list path's
@@ -1216,7 +1216,7 @@ func poolPolecatSeatStateFromBeadRead(townRoot, rigName, polecatName string, rea
 	// of a finished seat's leftover commits is its recorded cleanup_status,
 	// which cannot tell the classifier the commits are preserved on the branch
 	// — so the pool would keep filling a seat the list has already stopped
-	// counting (gt-b9ud0, the gt-2nft shape of two pictures of one pool). A
+	// counting (the shape of two pictures of one pool). A
 	// worktree that cannot be resolved is left unprobed, and the recorded hint
 	// stands.
 	//
@@ -1262,7 +1262,7 @@ func poolPolecatSeatStateFromBeadRead(townRoot, rigName, polecatName string, rea
 	// The sessionless read decides the same facts as a dead seat's, where the
 	// list has read the agent bead: AgentBeadRead lets a missing cleanup_status
 	// the live probe answered clear, so a dead seat with no unsaved work is
-	// freed here exactly as the list frees it (gt-v5n2be, decision A2). The
+	// freed here exactly as the list frees it (decision A2). The
 	// live read above keeps the fail-closed answer, so no seat the pool counts
 	// today is freed by this one.
 	dead := facts
@@ -1289,8 +1289,8 @@ func poolPolecatSeatStateFromBeadRead(townRoot, rigName, polecatName string, rea
 // assesses it the way the list path assesses it, so the pool's reading of a
 // seat cannot drift from `gt polecat list`'s.
 //
-// The assignment is the authority for what a seat holds (gt-4k3fj.1: agent
-// beads are display mirrors and do not hold the work), and it is the read that
+// The assignment is the authority for what a seat holds (agent beads are
+// display mirrors and do not hold the work), and it is the read that
 // survives a hand-off: gt done empties the agent bead's hook_bead slot on every
 // exit — the DEFERRED exit that leaves the bead hooked included — so the slot
 // alone reads a crashed seat as holding nothing. The daemon's crash
@@ -1352,8 +1352,8 @@ func poolSeatWorkFacts(facts *polecat.WorkstateFacts, hd polecat.HookBeadDisposi
 // spawn has finished — seconds after the decision that started it. Three slings
 // launched in parallel therefore each counted the same single session, each
 // read a free seat, and all three spawned: the cap the pool exists to hold was
-// broken by exactly the concurrency it was meant to bound (gt-eoi9 — opal,
-// shale and agate all went past the cap).
+// broken by exactly the concurrency it was meant to bound (opal, shale and
+// agate all went past the cap).
 //
 // A claim closes that window. Before deciding, a sling writes a seat claim on
 // disk while holding a lock, so the next sling — which may be reading a tmux
@@ -1374,7 +1374,7 @@ const (
 	// poolSeatClaimTTL bounds how long a claim held by a still-live process can
 	// shadow a seat. It is the admission reservation's 30m, not the spawn gap:
 	// the tmux session is started by the sling's own process minutes after the
-	// decision (11m15s measured for gt-ipk7), so the claim has to outlive the
+	// decision (11m15s measured), so the claim has to outlive the
 	// whole spawn. A claim whose process is gone is dropped immediately, without
 	// waiting for the TTL.
 	poolSeatClaimTTL = 30 * time.Minute
@@ -1385,7 +1385,7 @@ const (
 	// the claim directory — and one small file write. The count's bd-backed
 	// half (the seats' agent beads, their assigned work and the landing seats'
 	// work beads) is read before the lock and carried into it
-	// (poolRouter.seatSnapshot, gt-crkhv), so the lock spans no bd read. A
+	// (poolRouter.seatSnapshot), so the lock spans no bd read. A
 	// picture that cannot be read degrades the count to the live sessions alone
 	// rather than reading it again under the lock (poolRouter.route).
 	poolDecisionLockTimeout = 5 * time.Second

@@ -359,8 +359,8 @@ func recordSessionStartEmitted(workDir, sessionID string) {
 // the hook wrote. One session records one start.
 //
 // A later run still records when the runtime invoked it — compaction, resume,
-// clear — so a long session keeps its lifecycle events (the field gt-uj9k added
-// to tell them apart). A first run records even unattributed, so a runtime whose
+// clear — so a long session keeps its lifecycle events (the field added to tell
+// them apart). A first run records even unattributed, so a runtime whose
 // hook names no source is not silenced.
 func shouldEmitSessionStart(sessionID string) bool {
 	return realPrimeHookEnv().shouldEmitSessionStart(sessionID, isRuntimeHookInvocation())

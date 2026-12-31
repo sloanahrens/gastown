@@ -423,7 +423,7 @@ func renderBeadMemorySection(rows []memrecall.Ranked, beadID string) string {
 // room to name.
 //
 // Prime's output is agent prose, which may name only the bd commands in
-// cmdtree.AgentBdAllowed (TestAgentProseBdAllowlist, gt-7iwy0.6), and the bd
+// cmdtree.AgentBdAllowed (TestAgentProseBdAllowlist), and the bd
 // key-value reads are not among them; the lookup is a gt command so the footer
 // can name it. --explain-memory prints each memory's key and scores, not its
 // text.

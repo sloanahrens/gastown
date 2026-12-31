@@ -18,7 +18,7 @@ type checklistStep struct {
 }
 
 // primeChecklist is the checklist prime renders for an attachment: the
-// attached formula as bd cooks it (D6, gt-fd2cu.2). Steps poured for the same
+// attached formula as bd cooks it (D6). Steps poured for the same
 // attachment are not read, so the checklist is always the formula as it now
 // reads. name is the formula.
 type primeChecklist struct {

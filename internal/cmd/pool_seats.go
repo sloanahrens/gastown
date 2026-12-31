@@ -973,7 +973,7 @@ func unrecordedSeatAgent(townRoot string, pool *config.PolecatPool) func(rigName
 // Every sessionless directory is read, hooked or not, so the pool counts what
 // `gt polecat list` counts for it: a dead seat whose git check failed is the
 // seat most likely to hold unsaved work, and handing its slot to a new session
-// is the failure this walk exists to prevent (gt-v5n2be, decision A). The seat
+// is the failure this walk exists to prevent (decision A). The seat
 // is freed only on a measured answer that it does not count, which is what the
 // list frees it on too; a probe that fails counts the seat as occupied.
 //

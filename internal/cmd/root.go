@@ -184,7 +184,7 @@ func persistentPreRun(cmd *cobra.Command, args []string) error {
 		warnIfTownRootOffMain()
 	}
 
-	// Touch polecat session heartbeat on every gt command (gt-qjtq: ZFC liveness fix).
+	// Touch polecat session heartbeat on every gt command (ZFC liveness fix).
 	// This is best-effort and non-blocking — the heartbeat file signals that the agent
 	// is alive and actively running gt commands. Used by isSessionProcessDead to
 	// determine liveness without PID signal probing.
@@ -366,7 +366,7 @@ const (
 func init() {
 	// Prefix matching stays off: with it on, "gt stat" ran "gt status" and a
 	// truncated word in a formula, hook or script ran whatever command it
-	// happened to prefix (deep review G4-11, gt-fcxe9.6). Use Aliases for
+	// happened to prefix (deep review G4-11). Use Aliases for
 	// shortcuts.
 	cobra.EnablePrefixMatching = false
 

@@ -77,7 +77,7 @@ type polecatInventoryEnv struct {
 	DeadSamples int
 	// WorktreePath is the polecat's git worktree, probed live so the reuse
 	// verdict re-derives from measured git state instead of the recorded
-	// cleanup_status hint (claude-41j.1 D9). Empty means "no live probe" — the
+	// cleanup_status hint (D9). Empty means "no live probe" — the
 	// recorded hint stays authoritative, which is what the counts-only capacity
 	// projection (applyAgentFieldsToCapacitySnapshot) wants: it reports counts,
 	// not reuse decisions, so it must not pay a git subprocess per polecat on
@@ -296,7 +296,7 @@ func hookBeadDispositionForInventory(source polecat.IssueReader, hookBead string
 		return polecat.HookBeadDisposition{Blocker: "hook_bead=" + hookBead + " status=unverified"}
 	}
 	// An empty hook is safe whatever the source holds, so it is classified
-	// without a bd show of the empty id (gt-9bjd3: one per idle polecat).
+	// without a bd show of the empty id (one per idle polecat).
 	if hookBead == "" {
 		return polecat.ClassifyHookBead("", nil, nil)
 	}
@@ -932,7 +932,7 @@ func assessPolecatAgentStateWork(state beads.AgentState) polecatActiveWorkEviden
 // reference the agent bead still carries names nothing at risk. A session
 // that died without gt done leaves the state behind, and reading it as live
 // work makes the seat a stall the witness may restart, raising a session on
-// debris (gt-is9jb, the agent_state counterpart of gt-eqiid).
+// debris (the agent_state counterpart).
 //
 // A protective state is waived on the same evidence: `gt polecat check-recovery`
 // never reads agent_state, so a finished seat left stuck read SAFE_TO_NUKE

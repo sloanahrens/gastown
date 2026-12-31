@@ -26,8 +26,8 @@ import (
 // nothing. What the two descriptions *do* share are the things that name the
 // work itself: the tests that fail and the files that carry the fix.
 //
-// The cost of a miss is a whole session (plus, in the gt-3vr/gt-rl0 case, ~3h
-// of queue latency and a gate run), so the check runs before dispatch. Three
+// The cost of a miss is a whole session (plus ~3h of queue latency and a gate
+// run), so the check runs before dispatch. Three
 // moments exist and none subsumes another:
 //
 //	before dispatch  this file — content dedupe against open + recently-closed rig beads
@@ -247,7 +247,7 @@ func normalizeFileToken(raw string) (string, bool) {
 // overlap, blocking ones first. Epics are not candidates: an epic's prose
 // enumerates its children's tests, so a shared name says nothing about
 // duplication, and every task filed under it would otherwise refuse against it
-// (gt-fudap, the gt-idv8s/gt-ik4a1 seat-refill failure).
+// (the seat-refill failure).
 func findDuplicateMatches(candidate duplicateCandidate, pool []duplicateCandidate) []duplicateMatch {
 	var matches []duplicateMatch
 	for _, other := range pool {
