@@ -10,8 +10,8 @@ import (
 // doctorActor is the actor a doctor repair's kills are logged under.
 const doctorActor = "gt doctor fix"
 
-// fixSupervisor returns the supervisor `gt doctor fix <check>` kills through
-// (gt-4k3fj.3): the same pause, e-stop and actor-logging rules as the
+// fixSupervisor returns the supervisor `gt doctor fix <check>` kills through:
+// the same pause, e-stop and actor-logging rules as the
 // daemon, over the check's own tmux and session prefixes.
 func fixSupervisor(ctx *CheckContext, k supervisor.Killer) *supervisor.Supervisor {
 	return supervisor.New(supervisor.Options{TownRoot: ctx.TownRoot, Tmux: k, Prefixes: ctx.prefixes()})

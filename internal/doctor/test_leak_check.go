@@ -29,7 +29,7 @@ const testLeakTempGrace = 10 * time.Minute
 // from fixture actors, abandoned temp files on the town's watched surface, and
 // test-named sessions on the town's tmux server. It replaces the hermetic test
 // harness's before/after tripwire, which failed whole test runs whenever
-// anything in the town changed while they ran (gt-ik4a1.3). Orphan test
+// anything in the town changed while they ran. Orphan test
 // databases and abandoned test tmux servers have their own checks
 // (dolt-orphaned-databases, tmux-test-socket).
 type TestLeakCheck struct {
@@ -185,9 +185,9 @@ func (c *TestLeakCheck) abandonedTemps(townRoot string) []string {
 // fixtureEvents reports recent events whose actor the town does not know: the
 // first path segment is neither a registered rig nor a built-in town actor.
 // Fixture actors like "myr/mycat" are what a test writing to the live event log
-// leaves (gt-x9o). Events a town process authored are tolerated: session_death
+// leaves. Events a town process authored are tolerated: session_death
 // names a tmux session as the actor, from the daemon's crash detection
-// (gt-d9423) or gt doctor's and gt down's cleanup (gt-rqajq).
+// or gt doctor's and gt down's cleanup.
 func (c *TestLeakCheck) fixtureEvents(townRoot string) []string {
 	data, err := os.ReadFile(filepath.Join(townRoot, events.EventsFile)) //nolint:gosec // path is under the town root
 	if err != nil {
@@ -254,7 +254,7 @@ func eventLeaks(line string, known map[string]bool, since time.Time) []string {
 // the bare (no-rig) actor strings for their Roles.
 //
 // gt-jna: the "boot" and "deacon-boot" entries below are historical tolerance,
-// not a live role. The boot agent was retired (gt-4k3fj.6.1); nothing emits
+// not a live role. The boot agent was retired; nothing emits
 // either spelling any more, but rows written while it ran still sit in
 // .events.jsonl — "deacon-boot" from RoleInfo.ActorString() (beads
 // attribution) and bare "boot" from getAgentIdentity() — so the check keeps

@@ -150,7 +150,7 @@ func (c *SocketSplitBrainCheck) Run(ctx *CheckContext) *CheckResult {
 	}
 }
 
-// DestructiveFix marks this repair as destructive (gt-638go.3): it kills sessions on the wrong socket.
+// DestructiveFix marks this repair as destructive: it kills sessions on the wrong socket.
 func (c *SocketSplitBrainCheck) DestructiveFix() bool { return true }
 
 // Fix kills Gas Town sessions on the "default" socket that shouldn't be there.
@@ -166,7 +166,7 @@ func (c *SocketSplitBrainCheck) Fix(ctx *CheckContext) error {
 	var lastErr error
 
 	// Duplicates on the wrong socket belong to no seat: KillStray, which a
-	// town e-stop refuses and which logs the actor (gt-4k3fj.3).
+	// town e-stop refuses and which logs the actor.
 	sup := fixSupervisor(ctx, defaultLister)
 	for _, s := range c.staleSessions {
 		if err := sup.KillStray(s, "duplicate on the default tmux socket", doctorActor); err != nil {

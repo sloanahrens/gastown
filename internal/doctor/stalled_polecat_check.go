@@ -17,7 +17,7 @@ import (
 )
 
 // fetchTimeout bounds the default-branch refresh below, so an unreachable
-// remote cannot hang the scan (gt-ftt).
+// remote cannot hang the scan.
 const fetchTimeout = 30 * time.Second
 
 // beadStatusTimeout bounds the bead lookup below, so an unresponsive Dolt
@@ -28,14 +28,14 @@ const beadStatusTimeout = 15 * time.Second
 // their worktrees hold commits that exist on no remote.
 //
 // The trigger — dead session, branch absent from origin — is the population
-// that has always been right; the discriminator is what was missing (gt-4vbn).
+// that has always been right; the discriminator is what was missing.
 // Work land.WorkLandedOnTarget proves landed (on the default branch under any
 // SHA, a squash recorded in refs/landed, or a landing record) is confirmed
 // superseded.
 // A terminal bead behind the branch is a weaker signal: closing an issue (e.g.
 // a "no-changes" reclose after a zombie reset re-dispatches it) proves nothing
 // about whether THIS branch's content survives anywhere, so it only stands
-// down the auto-push, not the report (gt-5wse). A branch that IS on origin is
+// down the auto-push, not the report. A branch that IS on origin is
 // never in scope: origin is already custody.
 type StalledPolecatCheck struct {
 	FixableCheck
@@ -171,7 +171,7 @@ func (c *StalledPolecatCheck) Run(ctx *CheckContext) *CheckResult {
 			}
 
 			// The branch exists on no remote. Before warning, separate "nobody
-			// has this work" from "someone already did it" (gt-4vbn). An
+			// has this work" from "someone already did it". An
 			// inconclusive answer here leaves the branch flagged: the trigger
 			// population is right, so uncertainty must not silence it.
 			//
@@ -185,8 +185,8 @@ func (c *StalledPolecatCheck) Run(ctx *CheckContext) *CheckResult {
 			// A closed/tombstoned bead is only a weak, indirect signal — the
 			// issue tracker resolving says nothing about whether THIS branch's
 			// specific commits made it anywhere. Trusting it as proof silently
-			// discarded genuinely-unique work behind an unrelated closure
-			// (gt-5wse). It still stands down the auto-push below (pushing a
+			// discarded genuinely-unique work behind an unrelated closure.
+			// It still stands down the auto-push below (pushing a
 			// truly-superseded branch back to origin does harm), but
 			// it must not make the branch disappear from the report too.
 			if c.branchSupersededByTerminalBead(ctx.TownRoot, branch) {
@@ -258,15 +258,15 @@ func (c *StalledPolecatCheck) Run(ctx *CheckContext) *CheckResult {
 
 // landedVerdict answers whether the branch's content is already on its rig's
 // landing target, which makes it superseded rather than lost whichever SHA
-// carried it (gt-4vbn). The verdict is land.WorkLandedOnTarget's, the one
-// predicate every other consumer of "landed" uses (gt-wlc9d).
+// carried it. The verdict is land.WorkLandedOnTarget's, the one
+// predicate every other consumer of "landed" uses.
 //
 // The refresh is load-bearing: a dead polecat's clone stops fetching, so the
 // content it is being judged against can postdate its last fetch. Without the
 // refresh the check would keep reporting landed work as unlanded forever —
 // the failure it exists to remove. It refreshes the branch the verdict judges,
 // the rig's landing target, which is not the remote's HEAD on a rig that lands
-// somewhere else (gt-kpj41).
+// somewhere else.
 //
 // A refresh that cannot run is best-effort: stale evidence over-flags, and it
 // must not turn into a probe failure that hides a proof another arm makes. So
@@ -325,7 +325,7 @@ func landedNote(v land.WorkLandedVerdict) string {
 // resolved somehow, but that is not proof this branch's specific content is
 // preserved anywhere: a "no-changes" reclose after a zombie reset, a duplicate
 // pointing at a branch that never lands, or any other closure unrelated to
-// this content, all read as terminal too (gt-5wse). So this signal is only
+// this content, all read as terminal too. So this signal is only
 // strong enough to withhold the auto-push — never to clear the report, which
 // stays visible via the needsReview bucket in Run.
 //

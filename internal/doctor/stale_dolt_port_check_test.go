@@ -62,7 +62,7 @@ listener:
 // TestStaleDoltPortCheckIgnoresTheDeprecatedPort verifies the check does not
 // report metadata.json for its deprecated dolt_server_port key, and that Fix
 // removes the key from a file that carries it, after it has replaced the stale
-// port file with the town's port, and keeps every other field (gt-49f3pn).
+// port file with the town's port, and keeps every other field.
 func TestStaleDoltPortCheckIgnoresTheDeprecatedPort(t *testing.T) {
 	t.Parallel()
 	tmpDir := t.TempDir()
@@ -116,7 +116,7 @@ func TestStaleDoltPortCheckIgnoresTheDeprecatedPort(t *testing.T) {
 
 // TestStaleDoltPortCheck_FixReportsAnUnreadableMetadata verifies that Fix fails
 // on a metadata.json it cannot parse, naming the file, and leaves it untouched,
-// rather than reporting success having cleaned nothing (gt-49f3pn).
+// rather than reporting success having cleaned nothing.
 func TestStaleDoltPortCheck_FixReportsAnUnreadableMetadata(t *testing.T) {
 	t.Parallel()
 	tmpDir := t.TempDir()
@@ -143,7 +143,7 @@ func TestStaleDoltPortCheck_FixReportsAnUnreadableMetadata(t *testing.T) {
 
 // TestStaleDoltPortCheck_FixContinuesPastAnUnreadableMetadata verifies that an
 // unparseable metadata.json elsewhere in the town is reported but does not stop
-// Fix from removing the deprecated key from the other files (gt-49f3pn).
+// Fix from removing the deprecated key from the other files.
 func TestStaleDoltPortCheck_FixContinuesPastAnUnreadableMetadata(t *testing.T) {
 	t.Parallel()
 	tmpDir := t.TempDir()
@@ -319,7 +319,7 @@ func TestStaleDoltPortCheck_PortlessTownJSONFallsThroughToConfigYAML(t *testing.
 // TestStaleDoltPortCheck_UnknownPortKeepsTheKeyWithoutAPortFile verifies that
 // a town naming no Dolt port is reported unknown, and that Fix keeps the key
 // when its beads directory has no port file: with no endpoint to write one
-// from, the key is the only port source left (gt-49f3pn).
+// from, the key is the only port source left.
 func TestStaleDoltPortCheck_UnknownPortKeepsTheKeyWithoutAPortFile(t *testing.T) {
 	t.Parallel()
 	tmpDir := t.TempDir()
@@ -349,7 +349,7 @@ func TestStaleDoltPortCheck_UnknownPortKeepsTheKeyWithoutAPortFile(t *testing.T)
 
 // TestStaleDoltPortCheck_FixKeepsTheKeyWhenThePortFileCannotBeWritten verifies
 // that a failed port-file write stops Fix from removing the key, so the beads
-// directory keeps its only port source and Fix reports the file (gt-49f3pn).
+// directory keeps its only port source and Fix reports the file.
 func TestStaleDoltPortCheck_FixKeepsTheKeyWhenThePortFileCannotBeWritten(t *testing.T) {
 	t.Parallel()
 	tmpDir := t.TempDir()
@@ -377,7 +377,7 @@ func TestStaleDoltPortCheck_FixKeepsTheKeyWhenThePortFileCannotBeWritten(t *test
 
 // TestStaleDoltPortCheck_UnknownPortRemovesTheKeyBesideAPortFile verifies that
 // with no town endpoint, a port file beside the key lets Fix remove the key,
-// and the port file itself is kept (gt-49f3pn).
+// and the port file itself is kept.
 func TestStaleDoltPortCheck_UnknownPortRemovesTheKeyBesideAPortFile(t *testing.T) {
 	t.Parallel()
 	tmpDir := t.TempDir()

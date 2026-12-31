@@ -336,7 +336,7 @@ func TestTmuxTestSocketCheck_UnreachableSocketIsNotRemovable(t *testing.T) {
 // TestTmuxTestSocketCheck_UnreadableServerIsNotRemovable closes the second half
 // of the same fail-open: the dial answered but the session listing failed. An
 // error from tmux is not evidence the server exited, so the file is left alone
-// rather than dropped out of every later scan (gt-ri37).
+// rather than dropped out of every later scan.
 func TestTmuxTestSocketCheck_UnreadableServerIsNotRemovable(t *testing.T) {
 	t.Parallel()
 	check := NewTmuxTestSocketCheck()
