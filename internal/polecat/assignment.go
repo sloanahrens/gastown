@@ -6,7 +6,7 @@ import (
 )
 
 // IsStaleBranchIssue reports whether a branch-derived issue id is overridden by
-// the seat's hooked bead (hq-l0fj): both exist, they differ, and the branch id
+// the seat's hooked bead: both exist, they differ, and the branch id
 // is not a subtask of the hooked bead.
 func IsStaleBranchIssue(branchIssue, hookedIssue string) bool {
 	if branchIssue == "" || hookedIssue == "" {

@@ -19,10 +19,10 @@ import (
 // upstream, so that inherited pair stands until one is written here.
 //
 // The inherited upstream is read back as @{u} by the preservation verdict, which
-// then weighs the branch against work it did not come from (gt-y6w8y), and by
+// then weighs the branch against work it did not come from, and by
 // GetGitState's ahead/behind counts. A polecat branch tracks where its work
 // lands, not where it was cut from — the split resolveSpawnBaseBranch makes for
-// the MR target (gt-a8i3).
+// the MR target.
 //
 // Failures warn rather than fail the spawn: a missing upstream degrades
 // reporting, a refused spawn costs a seat.
@@ -61,9 +61,9 @@ func (m *SessionManager) branchBaseRef(baseBranch string) string {
 // rig default.
 //
 // A base naming a polecat branch falls back to the rig default. Such a base is
-// either a leaked base_branch (gt-a8i3) or a deliberate stack, and a stack is
+// either a leaked base_branch or a deliberate stack, and a stack is
 // expressed by the MR target rather than by tracking — while tracking it is
-// exactly the poison pinBranchUpstream exists to remove (gt-voz8q).
+// exactly the poison pinBranchUpstream exists to remove.
 func polecatBaseRef(baseBranch, defaultBranch string) string {
 	base := strings.TrimSpace(baseBranch)
 	remote := "origin"

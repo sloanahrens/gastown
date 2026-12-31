@@ -11,8 +11,8 @@ import (
 )
 
 // The seed Job is the one place in the town's Kubernetes objects where a container runs as root: it
-// fills the shared cache claim from the pinned commits and hands the claim to the sandbox user
-// (gt-dv04y). The compile itself runs as that user; root only prepares the claim and hands it over.
+// fills the shared cache claim from the pinned commits and hands the claim to the sandbox user.
+// The compile itself runs as that user; root only prepares the claim and hands it over.
 const (
 	// SeedCacheRoot is where the seed Job mounts the shared claim.
 	SeedCacheRoot = "/cache"
@@ -24,7 +24,7 @@ const (
 	SeedBuildCacheDir  = "gocache"
 	SeedModuleCacheDir = "gomodcache"
 	// SeedMarkerName is the file, in the claim, that records the pins the claim was seeded from: a
-	// rerun with the same pins does nothing, and a changed pin reseeds (gt-dv04y).
+	// rerun with the same pins does nothing, and a changed pin reseeds.
 	SeedMarkerName = ".seed-pins"
 	// SeedUserID is the uid and gid the claim belongs to after the seed: the user a sandbox and the
 	// trim Job run as.
@@ -42,11 +42,10 @@ const (
 	SeedTokenPath = SeedTokenDir + "/" + SeedTokenKey
 	// GoCompileFlags is the go compile flag the seed container passes, so the entries it writes
 	// are the ones a seat compiled with the same flag reuses: -gcflags is part of Go's build cache
-	// key, and DWARF is about a third of a package archive (gt-pk7noy).
+	// key, and DWARF is about a third of a package archive.
 	GoCompileFlags = "-gcflags=all=-dwarf=false"
 	// GoTrimpathFlag is the build flag the seed container passes, as the seats' go_flags do: -trimpath
-	// removes the worktree path from the cache key, so every seat shares the entries the seed wrote
-	// (gt-gd5ith).
+	// removes the worktree path from the cache key, so every seat shares the entries the seed wrote.
 	GoTrimpathFlag = "-trimpath"
 )
 
@@ -66,7 +65,7 @@ type SeedJobInput struct {
 	// NodeSelector and Tolerations place the pod where the claim can be mounted: the sandbox pool
 	// the claim's consumer runs on, as the sandbox profile that owns the claim names it. A claim
 	// given with neither is seeded wherever the cluster schedules the pod, which is right only for
-	// a plain cluster (gt-5paez).
+	// a plain cluster.
 	NodeSelector map[string]string
 	Tolerations  []Toleration
 	// CloneTokenSecret is the Secret holding the read-only Forgejo token the clone init container
@@ -380,8 +379,8 @@ func seedVolumes(claim, tokenSecret string) []Volume {
 // the pod's user, so a clone a pin's URL cannot serve fails the Job before the claim is touched.
 //
 // The claim is mounted read-only so the container can read the marker: a rerun with the same pins
-// finds its pins there and clones nothing, while an absent or different marker still clones
-// (gt-posdj). Read-only because the init container's job is to observe the claim, never to write it.
+// finds its pins there and clones nothing, while an absent or different marker still clones.
+// Read-only because the init container's job is to observe the claim, never to write it.
 //
 // The token Secret is mounted here alone: the seed container never reads it, and the helper takes it
 // from a file rather than an argument so the token stays out of the rendered manifest.
@@ -411,7 +410,7 @@ func cloneContainer(image, pins, tokenSecret string) Container {
 // seedContainer runs the PlanSeed steps per rig, hands the claim to SeedUserID, and writes the
 // marker. Its image carries the Go toolchain. GOFLAGS is -p=4 and -modcacherw plus GoTrimpathFlag
 // and GoCompileFlags: the build flags are part of Go's cache key, so an entry the seed writes
-// without them is one no seat with the flags can reuse (gt-pk7noy, gt-gd5ith). The polecat
+// without them is one no seat with the flags can reuse. The polecat
 // image's ENV GOFLAGS carries the compile flag; TestPolecatImageGOFLAGSMatchesSeedJob holds that
 // one equal.
 func seedContainer(image, pins string) Container {

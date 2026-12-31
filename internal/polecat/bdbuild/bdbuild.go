@@ -1,6 +1,6 @@
 // Package bdbuild compiles the polecat image's bd from one commit of a beads
 // checkout — by default the commit the host's installed bd reports — so the
-// host and every sandbox run the same schema ceiling (gt-7b7a5).
+// host and every sandbox run the same schema ceiling.
 package bdbuild
 
 import (
@@ -33,8 +33,7 @@ const Package = "./cmd/bd"
 // to out from pkg: the flags every image binary is built with, -trimpath and the
 // -s -w that strips the debug sections the image never reads, then the output
 // and the package. The polecat context command builds gt with it, and the daemon
-// image's argv is pinned against it, so the two compile the same way
-// (gt-gg9hv.33, gt-rn1h6p).
+// image's argv is pinned against it, so the two compile the same way.
 func GoBuildArgv(out, pkg string) []string {
 	return []string{"build", "-trimpath", "-ldflags=-s -w", "-o", out, pkg}
 }
@@ -100,8 +99,7 @@ func ExecGit(dir string, args ...string) ([]byte, error) {
 
 // ExecGitEnv is ExecGit with env as git's whole environment. A read that reaches
 // a repository URL goes through it, so git sees the build's environment and
-// cannot prompt on a terminal for a credential the build does not have
-// (gt-gg9hv.33).
+// cannot prompt on a terminal for a credential the build does not have.
 func ExecGitEnv(dir string, env []string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), gitCeiling)
 	defer cancel()
@@ -197,8 +195,8 @@ type Options struct {
 	// InstalledBuildID and InstalledCommit are the BuildID and Commit of the
 	// installed bd's own version report. When they name the commit being
 	// built, Compile stamps InstalledBuildID as main.Build, so the image's bd
-	// prints the host's build id whatever this checkout abbreviates it to
-	// (gt-7qinix). Empty falls back to git's abbreviation.
+	// prints the host's build id whatever this checkout abbreviates it to.
+	// Empty falls back to git's abbreviation.
 	InstalledBuildID string
 	InstalledCommit  string
 }
@@ -206,8 +204,7 @@ type Options struct {
 // Compile writes opt.Out (resolved to an absolute path, so it survives the
 // worktree's removal) built from opt.Commit in a clean worktree of opt.Src,
 // reaching the network for one fetch of that checkout's origin when the
-// checkout does not hold the commit, and returns the commit's full sha
-// (gt-pme82).
+// checkout does not hold the commit, and returns the commit's full sha.
 func Compile(opt Options, git Git, goBuild Go) (string, error) {
 	if opt.Src == "" {
 		return "", errors.New("no beads checkout named: name the checkout the image's bd is built from")
@@ -261,9 +258,8 @@ func Compile(opt Options, git Git, goBuild Go) (string, error) {
 	// -X main.Build and -X main.Commit stamp the two halves of the build id `bd
 	// version` prints, the same variables the beads Makefile stamps. main.Build
 	// is the installed bd's own build id when it names this commit, so both
-	// print the same id whatever this checkout abbreviates it to (gt-glsx8,
-	// gt-7qinix). -s -w strips the debug sections the image never reads
-	// (gt-rn1h6p).
+	// print the same id whatever this checkout abbreviates it to.
+	// -s -w strips the debug sections the image never reads.
 	ldflags := "-X main.Build=" + stamp + " -X main.Commit=" + commit + " -s -w"
 	if _, err := goBuild(dir, env, "build", "-trimpath", "-ldflags", ldflags, "-o", out, Package); err != nil {
 		return "", fmt.Errorf("cannot build bd at %s: %w", commit, err)
@@ -274,7 +270,7 @@ func Compile(opt Options, git Git, goBuild Go) (string, error) {
 // buildStamp returns the value stamped into main.Build: the installed bd's
 // build id when it names commit, otherwise git's abbreviation of commit in dir
 // (buildID). The installed id wins because it is the id the host build prints,
-// whatever this checkout abbreviates the commit to (gt-7qinix).
+// whatever this checkout abbreviates the commit to.
 func buildStamp(git Git, dir, commit, installedBuildID, installedCommit string) (string, error) {
 	if id, ok := installedBuildIDFor(commit, installedBuildID, installedCommit); ok {
 		return id, nil

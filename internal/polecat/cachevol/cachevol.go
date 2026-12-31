@@ -152,8 +152,8 @@ const buildCacheMinAge = goCacheTouchInterval + gateMargin
 // files go first, least recently used first (by the later of atime and mtime, ties by path), and never
 // while younger than buildCacheMinAge. An -a file goes with the -d file its header names, and a -d
 // file with every -a file that names it, as one unit: the unit sits where its youngest file would, is
-// kept whole while any file in it is inside the minimum age, and its bytes leave the claim once
-// (gt-udrvfw). Module-cache files are removed only when no sandbox is running, only while the claim
+// kept whole while any file in it is inside the minimum age, and its bytes leave the claim once.
+// Module-cache files are removed only when no sandbox is running, only while the claim
 // is still over the cap, and only when the build pass reached the end of the build cache: a build
 // pass the age floor stopped is not the build cache saying it cannot reach the cap, so the floor
 // never moves a trim on to the module cache (the overseer's default decision on the design's open
@@ -307,7 +307,7 @@ func sortedLRU(listing []Entry, c Cache) []Entry {
 
 // trimUnit is the build-cache files one removal takes together. Go reads an -a file's output path
 // out of its header, so removing one half of a pair leaves an index naming a file that is gone, which
-// a later build reports as a missing export data file (gt-udrvfw). An -a file and the -d file it
+// a later build reports as a missing export data file. An -a file and the -d file it
 // names are one unit, and a -d file joins every -a file that names it: a build reads any of them.
 type trimUnit struct {
 	entries []Entry
@@ -458,7 +458,7 @@ func readBuildActionHeader(r io.Reader) ([]byte, error) {
 // p names, reading its header through open. A file that is gone, is not an action file, or holds a
 // header Go reads as a cache miss names no live output and is paired with nothing; a file that
 // cannot be read is an error, since the pair is then unknown and a trim would remove the -d file
-// without it (gt-udrvfw).
+// without it.
 func BuildActionOutputFrom(p string, open func() (io.ReadCloser, error)) (string, error) {
 	if !isBuildActionFile(p) {
 		return "", nil

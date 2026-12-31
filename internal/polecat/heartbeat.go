@@ -16,7 +16,7 @@ import (
 // is considered stale, indicating the agent process is likely dead.
 const SessionHeartbeatStaleThreshold = 3 * time.Minute
 
-// HeartbeatState represents the agent-reported state in a heartbeat v2 (gt-3vr5).
+// HeartbeatState represents the agent-reported state in a heartbeat v2.
 // Agents report their own state; the witness makes exactly one inference:
 // "is the heartbeat fresh?" Everything else is agent-reported.
 type HeartbeatState string
@@ -33,7 +33,7 @@ const (
 )
 
 // SessionHeartbeat represents a polecat session's heartbeat file.
-// v1: timestamp only. v2 (gt-3vr5): adds agent-reported state, context, and bead.
+// v1: timestamp only. v2: adds agent-reported state, context, and bead.
 type SessionHeartbeat struct {
 	Timestamp time.Time      `json:"timestamp"`
 	State     HeartbeatState `json:"state,omitempty"`   // v2: agent-reported state
@@ -77,7 +77,7 @@ func HeartbeatPath(townRoot, sessionName string) string {
 }
 
 // HeartbeatKeepAliveInterval is how often a long-running gt done stage renews
-// the session heartbeat (gt-azmw).
+// the session heartbeat.
 //
 // Derived from SessionHeartbeatStaleThreshold (3m) — the shortest freshness
 // window any consumer applies — rather than picked as a round number. The
@@ -91,7 +91,7 @@ const HeartbeatKeepAliveInterval = SessionHeartbeatStaleThreshold / 6
 // function is called (safe to call more than once). It returns a no-op stop
 // when the town root or session name is unknown.
 //
-// Why this exists (gt-azmw): gt done writes state="exiting" once at its start
+// Why this exists: gt done writes state="exiting" once at its start
 // and then runs its gate stages, silent the whole way — the container-gate slot
 // wait (20m) plus the changed-package test run (10m) of gt-h9kf's default
 // test-verify, or up to five 10m --pre-verified gates — with
@@ -155,7 +155,7 @@ func keepRenewing(clk clockwork.Clock, interval time.Duration, renew func()) fun
 	// the select but still inside TouchSessionHeartbeatWithState (mkdir,
 	// marshal, write) — which lands after stop and makes the heartbeat look
 	// live again to a caller that reads it immediately afterwards. That is the
-	// "kept renewing after stop" flake (gt-nyh8): under host load the write
+	// "kept renewing after stop" flake: under host load the write
 	// straddled the caller's first read, so the test saw the pre-write value as
 	// "frozen" and the post-write value as a renewal. Waiting for exited makes
 	// the last renewal the caller can observe the last one that exists, which
@@ -205,7 +205,7 @@ func touchSessionHeartbeat(townRoot, sessionName string, now time.Time, state He
 	// Temp file + rename, never truncate-then-write: ReadSessionHeartbeat
 	// treats an unparseable file as "no heartbeat", and the witness then
 	// ignores the agent-reported state and restarts a polecat that is mid
-	// gt done (gt-sle0).
+	// gt done.
 	_ = atomicfile.WriteFile(heartbeatFile(townRoot, sessionName), data, 0644)
 }
 
