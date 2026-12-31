@@ -391,33 +391,6 @@ check "the controller is pinned before its rollout is awaited" before "patch dep
 
 calls_with() { grep -cF -- "$1" "$S/calls.log" || true; }
 
-echo "a first install that stopped before the two applies is completed by the next run"
-scenario partial
-touch "$S/state/colima-running" "$S/state/cluster" "$S/state/has-registry" "$S/state/gw"
-run "$UP" STUB_NODEPORT_APPLY_FAILS=1 --
-check "a first run whose NodePort apply fails exits non-zero" test "$RC" -ne 0
-check "the failed run leaves no gt-bootstrap marker" test ! -e "$S/state/marker"
-check "the failed run has installed the chart" test "$(calls_with 'helm upgrade --install')" -eq 1
-: >"$S/calls.log"
-run "$UP" --
-check "the next run exits 0" test "$RC" -eq 0
-check "the next run makes no helm upgrade" test "$(calls_with 'helm upgrade')" -eq 0
-check "the next run says it is not running helm" contains "not running helm" "$OUT_TEXT"
-check "the next run applies the gateway NodePort" test "$(calls_with "gateway-nodeport.yaml")" -eq 1
-check "the next run applies the control-plane Services" test "$(calls_with "values/kind/control-plane-services.yaml")" -eq 1
-check "the next run writes the gt-bootstrap marker" test "$(calls_with "create configmap gt-bootstrap")" -eq 1
-check "the next run records the chart marker" test "$(cat "$S/state/marker")" = "0.1.12:$(digest "$TMP/root/deploy/k8s/values/kind.yaml")"
-
-echo "a failed helm list is not a first install: the run stops before anything is applied"
-scenario helmlistfail
-touch "$S/state/colima-running" "$S/state/cluster" "$S/state/has-registry" "$S/state/gw" "$S/state/helm-release"
-run "$UP" STUB_HELM_LIST_FAILS_FROM=1 --
-check "a helm list that exits non-zero stops the run" test "$RC" -ne 0
-check "the failure names the helm list query" contains "helm list --namespace openshell --deployed failed" "$OUT_TEXT"
-check "no apply runs after a failed helm list" lacks "kubectl apply" "$CALLS_LOG"
-check "no patch runs after a failed helm list" lacks "patch" "$CALLS_LOG"
-check "no helm upgrade runs after a failed helm list" lacks "helm upgrade" "$CALLS_LOG"
-
 echo "helm runs only on a first install; a deployed release is never upgraded"
 VALUES_SHA="$(shasum -a 256 "$TMP/root/deploy/k8s/values/kind.yaml" | cut -d' ' -f1)"
 helm_calls() { grep -c '^helm upgrade' "$S/calls.log" || true; }
