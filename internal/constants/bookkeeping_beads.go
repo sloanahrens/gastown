@@ -40,12 +40,12 @@ var NonDispatchableBeadTypes = []string{
 }
 
 // LabelTownHealth labels the daemon's record of one crossing of the town
-// health signal (gt-s3rec.3): a notice the operator is told about, not work.
+// health signal: a notice the operator is told about, not work.
 const LabelTownHealth = "gt:townhealth"
 
 // LabelSpecDispatchFailed marks a work bead whose dispatch failed for a reason
 // it cannot clear itself, so the bead stays out of the dispatcher's queue
-// until an operator removes the label (gt-q6zoo). It lives here rather than in
+// until an operator removes the label. It lives here rather than in
 // internal/specdispatch, which is where the dispatcher reads it, because
 // internal/townhealth's dispatch field counts the beads wearing it: spelling
 // the label in a health detail line must not pull the whole decision core into
@@ -56,13 +56,13 @@ const LabelSpecDispatchFailed = "spec-dispatch-failed"
 // sling that failed was killed at its own bound, which is the host's load
 // rather than the bead's defect: the dispatcher clears the failure label and
 // slings such a bead again while its retries remain, and a failure of any other
-// kind removes this label (gt-vaivp). It lives beside LabelSpecDispatchFailed
+// kind removes this label. It lives beside LabelSpecDispatchFailed
 // because the daemon writes and the dispatcher reads the two as one pair, and
 // the labels are spelled outside internal/specdispatch.
 const LabelSpecDispatchTimeout = "spec-dispatch-timeout"
 
 // LabelSpecDispatchContention marks a work bead whose sling lost its bond to
-// database contention after its retry schedule was spent (gt-iv5n4l). It sits
+// database contention after its retry schedule was spent. It sits
 // beside the other spec-dispatch labels so the daemon and the dispatcher spell
 // it the same way.
 const LabelSpecDispatchContention = "spec-dispatch-contention"
@@ -74,7 +74,7 @@ const LabelQuestionHeld = "question-held"
 
 // LabelUnvetted marks a follow-up bead the landing feed filed that no one has
 // vetted yet; the dispatcher's excludedLabels keeps it out of every seat's
-// queue until a person removes the label (gt-m6ocj9).
+// queue until a person removes the label.
 const LabelUnvetted = "gt:unvetted"
 
 // NonDispatchableBeadLabels are the "gt:" labels that mark a bead as a member
@@ -106,7 +106,7 @@ var NonDispatchableBeadLabels = []string{
 // NonDispatchableBeadWispTypes are the NonDispatchableBeadTypes, excluding
 // "wisp" itself: the store's wisp scan walks the wisps table, where every row
 // is by definition a wisp, so the entry for the wisp kind would exclude the
-// entire scan (gt-0q80).
+// entire scan.
 func NonDispatchableBeadWispTypes() []string {
 	out := make([]string, 0, len(NonDispatchableBeadTypes))
 	for _, t := range NonDispatchableBeadTypes {
