@@ -8,7 +8,7 @@ import (
 )
 
 // streamBreaks are the error texts a broken kubectl exec stream leaves when the
-// call may have reached bd but its reply did not come back (gt-o9enrj).
+// call may have reached bd but its reply did not come back.
 var streamBreaks = []string{
 	"error stream protocol error",
 	"error executing command in container",

@@ -263,7 +263,7 @@ func (r *recordingStdin) Read([]byte) (int, error) {
 
 // TestBdGatewaySendsNoStdinWhenTheCallReadsNone: a call whose argv names no "-"
 // value of a file flag sends the head line alone and never reads the caller's
-// stdin, so it is not held to the gateway's read deadline (gt-vojyy8). That
+// stdin, so it is not held to the gateway's read deadline. That
 // includes a "-" value of any other flag, a positional "-", and anything after
 // "--".
 func TestBdGatewaySendsNoStdinWhenTheCallReadsNone(t *testing.T) {
@@ -731,11 +731,11 @@ func writeRedirect(t *testing.T, dir, target string) {
 // TestBdGatewayFollowsTheWorktreeRedirect: a polecat worktree's .beads holds a
 // redirect to its rig's beads directory, and the gateway workspace holds the
 // rig's directory, never the worktree's, so a call with no BEADS_DIR from the
-// worktree must name the target (gt-8y5mcn). A redirect the walk cannot follow
+// worktree must name the target. A redirect the walk cannot follow
 // keeps the worktree's .beads, and the gateway's existing refusal names that
 // directory; a redirect that exists but cannot be read refuses; containment is
 // checked on the target with its symlinks resolved, so a symlink that leaves the
-// town is not followed and one inside it names the canonical rig (gt-x43caq); a
+// town is not followed and one inside it names the canonical rig; a
 // .beads with no redirect is named as it was; and an explicit BEADS_DIR wins with
 // no walk at all.
 func TestBdGatewayFollowsTheWorktreeRedirect(t *testing.T) {
@@ -990,7 +990,7 @@ func TestBdGatewayFollowsTheWorktreeRedirect(t *testing.T) {
 // BEADS_DIR still decides the rig; a -C that names no directory, names one
 // outside the town, missing, not a directory or unreadable refuses before the
 // gateway sees the call; and every other -C form is sent unchanged for the
-// gateway's flag refusal (gt-dnaau7).
+// gateway's flag refusal.
 func TestBdGatewaySettlesDirectory(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -1543,8 +1543,8 @@ func TestGatewayRefusalWordingBeadsReads(t *testing.T) {
 }
 
 // TestBdGatewayAllowStaleProbeAnswersLocally: the --allow-stale capability probe
-// is answered without a request, with the gateway's refusal wording beads reads
-// (gt-9idlu7). The doer fails the test if it is called. A leading -C pair before
+// is answered without a request, with the gateway's refusal wording beads reads.
+// The doer fails the test if it is called. A leading -C pair before
 // the flag is settled first, so the probe with a directory is answered the same way.
 func TestBdGatewayAllowStaleProbeAnswersLocally(t *testing.T) {
 	t.Parallel()
@@ -1584,9 +1584,9 @@ func TestBdGatewayAllowStaleProbeAnswersLocally(t *testing.T) {
 }
 
 // TestBdGatewayAllowStaleProbeOnlyThatArgv: the local --allow-stale answer
-// (gt-9idlu7) covers the bare probe argv alone. A call that carries the flag
+// covers the bare probe argv alone. A call that carries the flag
 // with other words, a bare bd version, and a gateway refusal of such a call each
-// reach the gateway as one request; only the probe makes none (gt-577319).
+// reach the gateway as one request; only the probe makes none.
 func TestBdGatewayAllowStaleProbeOnlyThatArgv(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()

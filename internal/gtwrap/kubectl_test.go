@@ -1119,7 +1119,7 @@ func TestValidateRefusesARootPodRoot(t *testing.T) {
 
 // TestPodTownRootIsTheSharedConstant: with no pod_town_root configured the
 // wrapper's compiled-in root and the Deployment's TownRootPath are one spelling,
-// manifestdata.PodTownRoot, so the two cannot drift apart (gt-gxl0hx). The fixture
+// manifestdata.PodTownRoot, so the two cannot drift apart. The fixture
 // town stands at another path, which is the case that rewrites the tool's output.
 func TestPodTownRootIsTheSharedConstant(t *testing.T) {
 	t.Parallel()
@@ -1614,13 +1614,13 @@ func beadsDirsIn(argv []string) []string {
 
 // TestKubectlSettlesBeadsDir: a bd call that sets no BEADS_DIR is given the
 // .beads directory nearest at or above its working directory, inside the town,
-// so the pod's bd forwarder names the rig the caller meant (gt-iy4cpy). The
+// so the pod's bd forwarder names the rig the caller meant. The
 // nearest directory wins, a worktree's redirect is followed to the rig's beads
-// directory (gt-8y5mcn), a caller's BEADS_DIR is kept, an empty one is walked as
-// if unset (gt-icl6ru), and a directory outside the town gets none. A call from
+// directory, a caller's BEADS_DIR is kept, an empty one is walked as
+// if unset, and a directory outside the town gets none. A call from
 // below the town root whose walk finds only the town's own .beads, or none, gets
 // none, empty entry included, so the pod's forwarder walks the pod's folders and
-// the town's database never receives the call's beads (gt-iht9t8); the town root
+// the town's database never receives the call's beads; the town root
 // itself keeps the town's .beads.
 func TestKubectlSettlesBeadsDir(t *testing.T) {
 	t.Parallel()
@@ -1683,7 +1683,7 @@ func TestKubectlSettlesBeadsDir(t *testing.T) {
 
 // TestKubectlSettlesBeadsDirNoBeadsUnderRoot: a town copy holding no .beads at
 // all sends a bd call below its root with none, since a walk that found nothing
-// names no rig and the pod's forwarder walks the pod's folders (gt-iht9t8).
+// names no rig and the pod's forwarder walks the pod's folders.
 func TestKubectlSettlesBeadsDirNoBeadsUnderRoot(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -1726,8 +1726,7 @@ func TestKubectlSettlesBeadsDirMapsOntoThePodRoot(t *testing.T) {
 
 // TestKubectlSettlesBeadsDirReadsTheInjectedFilesystem: the wrapper reads a
 // worktree's redirect through the injected read, not the host's filesystem, so a
-// redirect that only the injected read holds is followed to the rig's beads
-// (gt-x43caq).
+// redirect that only the injected read holds is followed to the rig's beads.
 func TestKubectlSettlesBeadsDirReadsTheInjectedFilesystem(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()

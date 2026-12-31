@@ -211,7 +211,7 @@ func TestDecideForwarder(t *testing.T) {
 
 // TestForwarderNoGateway: in forwarder mode with BD_GATEWAY_URL unset or empty, the
 // plan is a refusal naming BD_GATEWAY_URL and nothing runs, whether or not a token
-// file is configured (gt-q1beru).
+// file is configured.
 func TestForwarderNoGateway(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {

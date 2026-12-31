@@ -652,7 +652,7 @@ func TestInstallRefusesBadConfigurationBeforeAnyChange(t *testing.T) {
 		},
 		{
 			// The same path would be caught by the path check, so only a second
-			// path for gt reaches the name check (gt-xmomer).
+			// path for gt reaches the name check.
 			name: "one tool named twice at two paths",
 			build: func(files *fakeFiles) InstallConfig {
 				targets := fourTargets()

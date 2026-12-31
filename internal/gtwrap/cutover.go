@@ -27,7 +27,7 @@ const (
 // check for itself. Install prints it, and
 // docs/design/gt-in-container-cutover.md repeats each line word for word;
 // TestCutoverRunbookNamesEveryPrecheck holds the two lists equal, so an edit to
-// one alone fails the test (gt-yjzepk.12).
+// one alone fails the test.
 var cutoverPrechecks = []string{
 	"the dry run against every Mac caller passed, and each caller of a following command holds its stdin open, since the follow ends when stdin closes",
 	"for the docker target only, the compose environment names the Dolt host, so bd in the container reaches Dolt",
@@ -44,7 +44,7 @@ type Target struct {
 	// KeepOld, when set, is a second name install gives the file it replaces: a
 	// hard link made beside it, in the target's own directory. A native call runs
 	// the old tool through it, so the config never names a dated file and rollback
-	// does not move it (gt-xj8mo5).
+	// does not move it.
 	KeepOld string
 }
 
@@ -62,7 +62,7 @@ type Files interface {
 
 // TempFile is the new file the wrapper is written to before it is renamed into
 // place. Creating it new is what keeps the copy off the path a running binary
-// holds (gt-yjzepk.12).
+// holds.
 type TempFile interface {
 	io.Writer
 	Name() string
@@ -492,7 +492,7 @@ func swapIn(files Files, t Target, staged, stamp string) error {
 		if errors.Is(err, fs.ErrPermission) {
 			// The first change to a target is this rename, so a refusal here has
 			// changed nothing for it. On the Mac the usual cause is the
-			// immutable flag the old installer set (gt-vya0s), which nothing
+			// immutable flag the old installer set, which nothing
 			// here can read portably or should clear.
 			cause = fmt.Errorf("%w; %s may carry the macOS immutable flag (ls -lO shows uchg): clear it with `chflags nouchg %s` as an operator step, then run install again; nothing was changed for %s", cause, t.Path, shellQuote(t.Path), t.Name)
 		}

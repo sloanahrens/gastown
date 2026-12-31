@@ -23,9 +23,9 @@ const (
 
 // nearestBeadsRel walks from dir up to root and returns the .beads directory
 // nearest at or above dir, relative to root: the walk bd itself makes, and the
-// one a bd call needs when no BEADS_DIR tells it which rig it runs in
-// (gt-iy4cpy). A .beads directory that holds a redirect is named by its target
-// instead (gt-8y5mcn), so a worktree's shared beads reach the rig that holds
+// one a bd call needs when no BEADS_DIR tells it which rig it runs in.
+// A .beads directory that holds a redirect is named by its target
+// instead, so a worktree's shared beads reach the rig that holds
 // them. inside is false when dir is not under root, and rel is "" when no .beads
 // entry lies at or above dir up to root. A .beads entry the stat cannot read
 // refuses: read as absent, it would send the call to another rig's database, and
@@ -60,12 +60,12 @@ func nearestBeadsRel(root, dir string, stat func(string) (fs.FileInfo, error), r
 
 // followedBeadsRel returns the beads directory beadsRel names after the redirect
 // it may hold, the file a polecat worktree shares its rig's beads through: bd
-// resolves its target against the directory holding the .beads (gt-8y5mcn). The
+// resolves its target against the directory holding the .beads. The
 // gateway workspace holds a rig's beads directory, never a worktree's redirect
 // directory, so the worktree path must not reach BEADS_DIR, and the target is
 // taken as it is rather than followed again. The target's containment is checked
 // again with its symlinks resolved, since a path lexically inside the town can
-// name a directory outside it (gt-x43caq); the answer names the resolved
+// name a directory outside it; the answer names the resolved
 // directory, so an alias inside the town cannot name another rig. Anything that
 // leaves the answer unchanged — no redirect file, a target that names nothing
 // resolvable, one that leaves the town or names no existing .beads directory —

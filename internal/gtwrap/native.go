@@ -22,42 +22,42 @@ const (
 // refuse. town forward plist prints the launchd job whose log paths are under the
 // Mac's ~/gt/daemon. maint plan reads the Mac's Docker contexts, worktrees,
 // backups and disk, and maint apply changes them, so it runs in the caller's
-// directory with the caller's whole environment and acts on the caller's town
-// (gt-aea89k). town runner roll and town runner resize change the gate runner on
+// directory with the caller's whole environment and acts on the caller's town.
+// town runner roll and town runner resize change the gate runner on
 // the control cluster from the Mac, whose kubeconfig reaches it, rather than from
-// the daemon pod, which would use the pod's own kubeconfig (gt-3xtvjx). The
+// the daemon pod, which would use the pod's own kubeconfig. The
 // reboot-recovery commands run where the Mac's VMs, colima and launchctl are:
 // town vms start brings the VMs up with colima, docker and kubectl and reads the
-// Mac user's Lima state (gt-czoguq); town vms plist renders the launchd job that
+// Mac user's Lima state; town vms plist renders the launchd job that
 // runs it at load, naming the Mac's gt binary, home and log for the overseer to
-// load with launchctl (gt-6111kv); and town reboot-check reads the Mac's VMs,
-// processes, Docker, cluster and registry without changing anything (gt-9lciim).
+// load with launchctl; and town reboot-check reads the Mac's VMs,
+// processes, Docker, cluster and registry without changing anything.
 // town vms start and town reboot-check also refuse inside a pod by themselves.
 // The six deployer commands need the Mac's users and files the same way: town
 // deployer csr writes the deployer user's client key and prints its signing
 // request, and town deployer kubeconfig stores the signed certificate and writes
-// the kubeconfig beside the key, both only in a directory owned by that user
-// (gt-5wyd9y, gt-1n7lhr); town deployer admin-check reads the host's admin
-// kubeconfig, $KUBECONFIG else $HOME/.kube/config (gt-jqwtzl); town deployer
+// the kubeconfig beside the key, both only in a directory owned by that user;
+// town deployer admin-check reads the host's admin
+// kubeconfig, $KUBECONFIG else $HOME/.kube/config; town deployer
 // request writes a plan,
-// apply or rollback request into the inbox the deployer's LaunchDaemon reads
-// (gt-v5dblz); town deployer snapshot reads the Mac town's render record, image
+// apply or rollback request into the inbox the deployer's LaunchDaemon reads;
+// town deployer snapshot reads the Mac town's render record, image
 // values, secrets manifest and daemon environment to write the deployer's plan
-// inputs (gt-iumpun); and town deployer serve is the run that LaunchDaemon
+// inputs; and town deployer serve is the run that LaunchDaemon
 // starts on WatchPaths, so without the entry the Mac's gt would send it into the
-// daemon pod (gt-fqsb68). csr, kubeconfig, admin-check, request and snapshot
+// daemon pod. csr, kubeconfig, admin-check, request and snapshot
 // also refuse inside a pod by themselves. town cluster preflight checks the
 // rendered cluster directory and the kubeconfig, both on the Mac, so it runs
-// there rather than in the daemon pod (gt-5g3oev). tap guard dangerous-command
+// there rather than in the daemon pod. tap guard dangerous-command
 // runs before every shell command as the Claude Code PreToolUse hook, so it must
 // answer while the daemon pod is down (reboot stop, roll) and it judges paths on
-// the Mac where the command runs (gt-l0yor4). town cluster render and town cluster
+// the Mac where the command runs. town cluster render and town cluster
 // drift run on the Mac when the call's first flag is --cluster gt-sbx, because the
 // gt-sbx render record, the render inputs it names and the sandbox kubeconfig are
 // on the Mac. Any other flag order reaches the daemon pod, which refuses as it
-// does today (gt-tryh7p). town cluster credentials --cluster gt-sbx needs the
+// does today. town cluster credentials --cluster gt-sbx needs the
 // sandbox VM's Docker on the Mac and writes its kubeconfig to a Mac path, so it
-// runs there in either flag form (gt-8y907m).
+// runs there in either flag form.
 var gtHostCommands = []string{
 	"town forward plist",
 	"maint plan",
