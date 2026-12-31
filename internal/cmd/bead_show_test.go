@@ -61,7 +61,7 @@ func TestBeadShow(t *testing.T) {
 }
 
 // TestShowFileMode runs show through Execute over a seat's task path, so runShow
-// itself decides (gt-uzpggx).
+// itself decides.
 func TestShowFileMode(t *testing.T) {
 	t.Parallel()
 	const task = "# TASK gt-uzpggx: file mode\n\n## Goal\n\nRead the task file.\n"

@@ -68,7 +68,7 @@ func mailDirectoryJSON(t *testing.T, src mailDirectorySource) mailDirectoryRepor
 // TestRunMailDirectory_WellKnownAddresses: with no beads database every
 // listing warns, and the addresses that actually resolve are still listed
 // in the table. @town, @crew and @witnesses have no agent registry to expand
-// them and are not listed (gt-2czgm, gt-5goimt).
+// them and are not listed.
 func TestRunMailDirectory_WellKnownAddresses(t *testing.T) {
 	t.Parallel()
 	var out, warn bytes.Buffer
@@ -97,7 +97,7 @@ func TestRunMailDirectory_WellKnownAddresses(t *testing.T) {
 
 // TestRunMailDirectory_JSONCarriesWarnings: --json carries the same listing
 // warnings text mode writes to stderr, so a caller that never sees stderr can
-// still tell a partial listing from a complete one (gt-2czgm).
+// still tell a partial listing from a complete one.
 func TestRunMailDirectory_JSONCarriesWarnings(t *testing.T) {
 	t.Parallel()
 	report := mailDirectoryJSON(t, fakeDirSource{})
@@ -196,7 +196,7 @@ type fakeListClient struct{ beads.Client }
 func (fakeListClient) List(beads.ListOptions) ([]*beads.Issue, error) { return nil, nil }
 
 // TestAgentBeadRetireSeatRecords: the directory lists the seats the intent
-// records name at both levels, and warns when they cannot be read (gt-0mp1es).
+// records name at both levels, and warns when they cannot be read.
 func TestAgentBeadRetireSeatRecords(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {

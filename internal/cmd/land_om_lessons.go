@@ -189,7 +189,7 @@ func readLandOmLessonsRules(dir string) (map[string]bool, error) {
 // findings that no seat can act on prints one line and no draft, because the
 // daemon files none; under the findings floor it is too few to say like any
 // other class. The drafts are text for the overseer, who writes the edit
-// itself (gt-q24n1d).
+// itself.
 func writeLandOmLessonsProposals(w io.Writer, report omlessons.Report, rules map[string]bool, directivesDir string) error {
 	var b strings.Builder
 	fmt.Fprintf(&b, "om lessons proposals: %s (%d days), against %s\n",

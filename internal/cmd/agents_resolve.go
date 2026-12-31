@@ -166,7 +166,7 @@ func resolvePolecatRecord(cmd *cobra.Command, cwd, role, rig string, asJSON, qui
 	}
 	if !found {
 		// A polecat with no intent record is not found; it no longer resolves
-		// through its agent bead, because every live polecat has a record (gt-lanw84).
+		// through its agent bead, because every live polecat has a record.
 		message := fmt.Sprintf("no recorded seat found for role %q", role)
 		if rig != "" {
 			message += fmt.Sprintf(" in rig %q", rig)
@@ -284,7 +284,7 @@ func noAgentMatch(cmd *cobra.Command, message string, asJSON, quiet bool) error 
 // agentBeadNotFoundMessage explains a no-open-match failure. Naming the closed
 // candidates matters because a closed agent bead is one reopen away from
 // working, while the bare "no agent bead found" sends the caller hunting for a
-// bead that exists (gt-2gj6).
+// bead that exists.
 func agentBeadNotFoundMessage(role, rig string, closed []agentBeadCandidate) string {
 	message := fmt.Sprintf("no agent bead found for role %q", role)
 	if rig != "" {
@@ -402,7 +402,7 @@ func listAgentIssues(db beads.Client) ([]*beads.Issue, error) {
 
 func listAgentWisps(db beads.Client) ([]*beads.Issue, error) {
 	// Same trap as listAgentIssues: agent wisps were filed at bd's default P2,
-	// not P0, so the zero value here would read P0 only (gt-vqkah).
+	// not P0, so the zero value here would read P0 only.
 	return db.List(beads.ListOptions{
 		Ephemeral: true,
 		Label:     "gt:agent",
@@ -436,7 +436,7 @@ func agentBeadMatches(issue *beads.Issue, role, rig string) bool {
 
 func pickBestAgentBead(candidates []agentBeadCandidate) (*agentBeadCandidate, error) {
 	// A fresh slice, not candidates[:0]: callers still read their own
-	// candidates afterwards to report the closed ones (gt-2gj6).
+	// candidates afterwards to report the closed ones.
 	var open []agentBeadCandidate
 	for _, candidate := range candidates {
 		if strings.EqualFold(candidate.Status, "closed") {

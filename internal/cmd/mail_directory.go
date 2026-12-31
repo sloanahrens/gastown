@@ -43,7 +43,7 @@ type DirectoryEntry struct {
 
 // mailDirectoryReport is the --json shape: the addresses, and the listing
 // warnings text mode prints to stderr. A caller that never sees stderr can
-// still tell a partial listing from a complete one (gt-2czgm).
+// still tell a partial listing from a complete one.
 type mailDirectoryReport struct {
 	Addresses []DirectoryEntry `json:"addresses"`
 	Warnings  []string         `json:"warnings"`
@@ -72,7 +72,7 @@ type mailDirectorySource interface {
 
 // townDirBeads adapts a beads.Client and the town's intent records to
 // mailDirectorySource: bead listings are free functions over the client, and
-// the seats are the names the mail resolver accepts (gt-0mp1es).
+// the seats are the names the mail resolver accepts.
 type townDirBeads struct {
 	b        beads.Client
 	townRoot string
@@ -106,7 +106,7 @@ func writeMailDirectory(out, errOut io.Writer, b mailDirectorySource, asJSON boo
 		fmt.Fprintln(errOut, "warning: "+line)
 	}
 
-	// 1. Seat addresses, from the town's intent records (gt-0mp1es).
+	// 1. Seat addresses, from the town's intent records.
 	seats, err := b.ListSeatNames()
 	if err != nil {
 		warn("could not list agents: %v", err)
@@ -159,7 +159,7 @@ func writeMailDirectory(out, errOut io.Writer, b mailDirectorySource, asJSON boo
 	// 5. Well-known addresses. Every entry here resolves: gt mail send accepts
 	// --self, and @overseer is the only @group listed because it is the only
 	// group that resolves. @town, @rig, @crew and @witnesses have no agent
-	// registry to expand them, so a send to them is refused (gt-2czgm, gt-5goimt).
+	// registry to expand them, so a send to them is refused.
 	wellKnown := []DirectoryEntry{
 		{Address: "--self", Type: "well-known"},
 		{Address: "@overseer", Type: "special"},
@@ -217,7 +217,7 @@ func writeMailDirectory(out, errOut io.Writer, b mailDirectorySource, asJSON boo
 // intentSeatAddresses lists the mail addresses of the seats with an intent
 // record under the town runtime directory at its two levels, town and rig, as
 // internal/mail's resolver names them. An absent agents directory is no seats;
-// any other read failure is an error, never an empty list (gt-0mp1es).
+// any other read failure is an error, never an empty list.
 func intentSeatAddresses(townRoot string) ([]string, error) {
 	base := filepath.Join(constants.TownRuntimePath(townRoot), "agents")
 	var addresses []string

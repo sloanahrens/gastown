@@ -104,15 +104,15 @@ var (
 	doneAllowThrowawayPaths bool
 
 	// doneFindings are the --finding texts, recorded on the source bead as
-	// FINDING: comments (gt-o85mj).
+	// FINDING: comments.
 	doneFindings []string
 
-	// doneBead and donePreVerified are crew submission flags (gt-3e7tk).
+	// doneBead and donePreVerified are crew submission flags.
 	doneBead        string
 	donePreVerified bool
 
 	// doneBranch and doneHead are the crew submission facts for a worktree
-	// that is not in this process; both or neither (gt-pyh5p6).
+	// that is not in this process; both or neither.
 	doneBranch string
 	doneHead   string
 )
@@ -238,7 +238,7 @@ func fileModeBranchCheck(cwd string, check func(baseRef, taskDir string) error) 
 
 // runDoneWork runs a non-flags gt done through its seams. submit is the dolt
 // submission (done.Run), the one path that reaches the seat's bead; a file-mode
-// seat returns before it and makes no bead call (gt-ekxgzt). check is the branch
+// seat returns before it and makes no bead call. check is the branch
 // check a file-mode submission runs before its push. Findings a file-mode
 // ESCALATED exit wrote to result.json are dropped before the dolt submission,
 // so its bead store is not asked to record them again.
@@ -274,7 +274,7 @@ type doneSeatGit interface {
 	// CheckUncommittedWork reads the worktree the submission would push from.
 	CheckUncommittedWork() (*git.UncommittedWorkStatus, error)
 	// RecoverRefusedPush replaces origin's tip for branch with local HEAD when
-	// a rebased rework's push was refused non-fast-forward (gt-1d9w09).
+	// a rebased rework's push was refused non-fast-forward.
 	RecoverRefusedPush(branch, base string) (recovered bool, diagnosis string, err error)
 	// CheckoutNewBranch and ResetBranch move a refused rework push to a new branch.
 	CheckoutNewBranch(branch, startPoint string) error
@@ -353,7 +353,7 @@ func fileModeSeatError(warn io.Writer, status string, findings []string, err err
 // escalated path still runs. The findings are in both the escalation text and
 // result.Findings on purpose, and the two change together. For COMPLETED and
 // DEFERRED it never runs the dolt submission, whose bead calls a seat without
-// bead access cannot make (gt-ekxgzt). handled reports that the seat owns the
+// bead access cannot make. handled reports that the seat owns the
 // exit, so the caller skips the dolt push; a refusal returns false beside its
 // error, checked first. check refuses a branch that adds throwaway files or
 // executables: it runs on the fetched base (origin/<base>) before the push, and
@@ -501,7 +501,7 @@ func runDoneFileMode(cwd, status string, g doneSeatGit, check func(baseRef strin
 		}
 		branch = pushed
 		// The added-line check runs after the push, so the sandbox never holds the
-		// only copy (gt-oq8lc). A count error returned here writes no result.json; a
+		// only copy. A count error returned here writes no result.json; a
 		// size refusal is handed to the submission write as the needs-split result.
 		sizeRefusal, err = fileModeLineLimit(warn, g, base, declared, floor, hasLimit)
 		return err
@@ -673,7 +673,7 @@ func pushReworkBranch(g doneSeatGit, old string, warn io.Writer, now time.Time, 
 
 // recoverRefusedPush returns nil when branch's non-fast-forward refusal was
 // recovered; any other error is returned unchanged, and a refusal that does not
-// recover keeps the push error and adds the diagnosis or recovery error (gt-1d9w09).
+// recover keeps the push error and adds the diagnosis or recovery error.
 func recoverRefusedPush(g doneSeatGit, branch, base string, pushErr error) error {
 	text := pushErr.Error()
 	if !strings.Contains(text, "non-fast-forward") && !strings.Contains(text, "fetch first") {
@@ -723,7 +723,7 @@ func doneFileFindings(w io.Writer, findings []string) []string {
 // its worktree is absent from this process: its facts come from the flags, so
 // the caller's directory names the role and the display only, the town comes
 // from the process's own directory (done.Options.ProcessDir), and byFlags is
-// true (gt-pyh5p6). With the
+// true. With the
 // worktree present the flags are checked against it and the worktree rule
 // applies, so the local gate runs. A lone flag, or a flagged call from a
 // non-crew session, takes the worktree rule and is refused by done.Run.

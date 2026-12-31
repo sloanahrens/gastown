@@ -166,7 +166,7 @@ func TestConfigDaemonSetValidatesWithTheDaemonsLoader(t *testing.T) {
 
 	// Each of these is a document the daemon's own validators refuse; the
 	// command must refuse it too, naming the validator's text and the file,
-	// with the file's bytes untouched and no backup left (gt-yjzepk.4).
+	// with the file's bytes untouched and no backup left.
 	const allPatrols = `{
   "type": "town-settings",
   "version": 1,
@@ -659,7 +659,7 @@ func TestConfigDaemonPrunesOldBackups(t *testing.T) {
 }
 
 // A write that fails after its backup prunes nothing: no older copy is removed
-// for a change that did not land (gt-yjzepk.4).
+// for a change that did not land.
 func TestConfigDaemonFailedWritePrunesNothing(t *testing.T) {
 	t.Parallel()
 
@@ -1151,7 +1151,7 @@ func TestConfigDaemonDiffRefusals(t *testing.T) {
 }
 
 // The command reference has a gt config daemon section that names every
-// subcommand, the required --label, the lock rule and the argv rule (gt-yjzepk.4).
+// subcommand, the required --label, the lock rule and the argv rule.
 func TestReferenceDocsCoverTheConfigDaemonCommand(t *testing.T) {
 	t.Parallel()
 
