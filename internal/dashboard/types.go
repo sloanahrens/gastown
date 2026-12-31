@@ -224,6 +224,8 @@ type ReadStatus struct {
 	Error bool      `json:"error,omitempty"`
 	Every float64   `json:"every_sec,omitempty"`
 	Stale bool      `json:"stale,omitempty"`
+	// Why is the reason of the newest failed read, empty once a read succeeds.
+	Why string `json:"why,omitempty"`
 }
 
 // PollTiming is one poll's last run, the wait for a pollGate slot kept beside
@@ -1177,8 +1179,9 @@ type Config struct {
 	// the dashboard runs. Spend is then nil and the pane carries the reason
 	// instead of a failed read.
 	SpendReason string
-	// JevSpend returns the Jev spend row, nil when the read failed.
-	JevSpend func() *JevSpend
+	// JevSpend returns the Jev spend row. A failed read returns no row and the
+	// reason it failed, which the Cost row and fold say.
+	JevSpend func() (*JevSpend, error)
 	// Jobs returns the maintenance job list, nil when the read failed.
 	Jobs func() *Jobs
 	// Dolt returns the Dolt panel's sections, nil when the read failed.

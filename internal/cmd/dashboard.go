@@ -1229,10 +1229,11 @@ func jevSpendArgv(cmd string, usdPerBillion float64) ([]string, error) {
 }
 
 // dashboardJevSpend runs the Jev spend command and folds its JSON into the
-// row, nil when the command fails, times out, or prints anything but the
-// report. A nil argv is no Jev row. It shares the DeepSeek command's timeout
-// and fails apart from it: neither reader sees the other's command.
-func dashboardJevSpend(argv []string) func() *dashboard.JevSpend {
+// row. A command that fails, times out, or prints anything but the report
+// returns no row and the reason it failed. A nil argv is no Jev row. It shares
+// the DeepSeek command's timeout and fails apart from it: neither reader sees
+// the other's command.
+func dashboardJevSpend(argv []string) func() (*dashboard.JevSpend, error) {
 	return dashboardJevSpendWith(argv, func(ctx context.Context, argv []string) ([]byte, error) {
 		return exec.CommandContext(ctx, argv[0], argv[1:]...).Output()
 	})
@@ -1240,25 +1241,46 @@ func dashboardJevSpend(argv []string) func() *dashboard.JevSpend {
 
 // dashboardJevSpendWith is dashboardJevSpend over run, the one place the
 // command is started, so a test stands in for the command without a process.
-func dashboardJevSpendWith(argv []string, run func(ctx context.Context, argv []string) ([]byte, error)) func() *dashboard.JevSpend {
+func dashboardJevSpendWith(argv []string, run func(ctx context.Context, argv []string) ([]byte, error)) func() (*dashboard.JevSpend, error) {
 	if len(argv) == 0 {
 		return nil
 	}
 	window := dashboard.JevSpendWindow(argv)
-	return func() *dashboard.JevSpend {
+	return func() (*dashboard.JevSpend, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), dashboardSpendTimeout)
 		defer cancel()
 		out, err := run(ctx, argv)
 		if err != nil {
-			return nil
+			return nil, jevReadError(err, ctx.Err())
 		}
 		j, err := dashboard.ParseJevSpend(out)
 		if err != nil {
-			return nil
+			return nil, jevReadError(err, nil)
 		}
 		j.Window = window
-		return j
+		return j, nil
 	}
+}
+
+// jevReadError is why a Jev spend read failed, scrubbed by dashWhy so no secret
+// or full path leaves this package. A read the timeout ended names the bound. A
+// command that exits non-zero names its first non-blank stderr line: Output()
+// keeps the cause there, and the exit status alone says nothing.
+func jevReadError(runErr, ctxErr error) error {
+	var exitErr *exec.ExitError
+	text := runErr.Error()
+	switch {
+	case ctxErr != nil:
+		text = fmt.Sprintf("no answer in %s: %s", dashboardSpendTimeout, text)
+	case errors.As(runErr, &exitErr):
+		for _, line := range strings.Split(string(exitErr.Stderr), "\n") {
+			if line = strings.TrimSpace(line); line != "" {
+				text += ": " + line
+				break
+			}
+		}
+	}
+	return errors.New(dashWhy(errors.New(text)))
 }
 
 // jobsEvery is how often the hub reads the maintenance job list: the jobs run

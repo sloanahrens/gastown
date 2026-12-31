@@ -1493,7 +1493,7 @@ func (h *Hub) costProviderRowsLocked(now time.Time, reads map[string]ReadStatus)
 	// The not-read reason is set on the copy only: the kept rows keep the reason
 	// the build gave, so a read that then fails reads as failed, not as unread.
 	for i := range rows {
-		rows[i] = costFirstReadRow(rows[i], reads)
+		rows[i] = costFailedReadRow(costFirstReadRow(rows[i], reads), reads)
 	}
 	return rows
 }
@@ -1648,11 +1648,19 @@ func (h *Hub) pollBirds() {
 // DeepSeek spend beside it. The two reads fail apart: neither touches the
 // other's value or status.
 func (h *Hub) pollJevSpend() {
-	j := h.cfg.JevSpend()
+	j, err := h.cfg.JevSpend()
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if j == nil {
+	if err != nil || j == nil {
 		h.readFailedLocked(SourceJevSpend, h.cfg.JevSpendEvery)
+		// The reason is the newest failure's own, so a failure with none clears
+		// the reason an older one left.
+		r := h.state.Reads[SourceJevSpend]
+		r.Why = ""
+		if err != nil {
+			r.Why = err.Error()
+		}
+		h.setReadLocked(SourceJevSpend, r)
 		h.publishLocked()
 		return
 	}

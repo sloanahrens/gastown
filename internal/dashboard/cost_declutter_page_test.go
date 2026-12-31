@@ -326,6 +326,23 @@ func TestCostJevFoldSaysNotReadYet(t *testing.T) {
 	}
 }
 
+// A failed Jev read's fold draws the reason the read gave, in the fault style.
+func TestCostJevFoldNamesWhyTheReadFailed(t *testing.T) {
+	t.Parallel()
+
+	s := usageReading(time.Now())
+	delete(s, "jev_spend")
+	s["reads"] = map[string]any{"jev_spend": map[string]any{"error": true, "why": "exit status 3"}}
+	dom := newPageDOM(t)
+	dom.call(t, "renderCost", s)
+
+	const want = "the Jev spend could not be read: exit status 3"
+	lines := panelFoldLines(t, dom, "cost.jev")
+	if len(lines) != 1 || lines[0].Text != want || lines[0].Class != "badc" {
+		t.Errorf("jev fold lines = %+v, want one %q line with class badc", lines, want)
+	}
+}
+
 // A window with no usage, no top beads and no slow beads says so in each fold,
 // and a scan that never ran says so instead of an age.
 func TestCostPanelFoldsNameTheirEmptyStates(t *testing.T) {

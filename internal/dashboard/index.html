@@ -4604,8 +4604,10 @@ function costJevFold(box, s) {
   if (!jev) {
     // A Jev read that has never run says so in the empty style; a failed read is a fault.
     const jevRow = rows.find(p => p && p.id === "jev");
+    const read = ((s && s.reads) || {}).jev_spend;
+    const reason = read && read.why ? ": " + read.why : "";
     const unread = jevRow.why === "the Jev spend has not been read yet";
-    const missing = unread ? jevRow.why : "the Jev spend could not be read";
+    const missing = unread ? jevRow.why : "the Jev spend could not be read" + reason;
     panelFold(box, "cost.jev", "Jev spend", missing).body.append(el("div", unread ? "empty" : "badc", missing));
     return;
   }

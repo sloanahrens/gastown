@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math"
+	"os/exec"
 	"strings"
 	"testing"
 )
@@ -134,9 +135,9 @@ func TestDashboardJevSpendFoldsTheCommandsJSON(t *testing.T) {
 	if read == nil {
 		t.Fatal("a configured command has no reader")
 	}
-	j := read()
-	if j == nil {
-		t.Fatal("the command's report read as a failure")
+	j, err := read()
+	if err != nil {
+		t.Fatalf("the command's report read as a failure: %v", err)
 	}
 	if j.Calls != 14 || j.USD != 1.75 || j.TopCaller != "overseer" || j.TopCallerCalls != 10 || j.TopCallerUSD != 1.5 || j.Window != "24h" {
 		t.Errorf("row = %+v", *j)
@@ -146,8 +147,8 @@ func TestDashboardJevSpendFoldsTheCommandsJSON(t *testing.T) {
 	}
 }
 
-// A command that fails or prints something else reads as nil, the failed read
-// the hub shows as unavailable.
+// A command that fails or prints something else reads as no row and a reason,
+// the failed read the hub shows with that reason.
 func TestDashboardJevSpendFailureReadsAsNil(t *testing.T) {
 	t.Parallel()
 
@@ -159,19 +160,56 @@ func TestDashboardJevSpendFailureReadsAsNil(t *testing.T) {
 		"times out":      fakeJevRun("", context.DeadlineExceeded, nil),
 	}
 	for name, run := range cases {
-		if got := dashboardJevSpendWith([]string{"gt", "jev", "spend"}, run)(); got != nil {
+		got, err := dashboardJevSpendWith([]string{"gt", "jev", "spend"}, run)()
+		if got != nil {
 			t.Errorf("%s: read %+v, want a failed read", name, *got)
+		}
+		if err == nil {
+			t.Errorf("%s: a failed read has no reason", name)
 		}
 	}
 }
 
 // A command that is not on the machine is a failed read, not a panic: the real
-// runner returns the start error.
+// runner returns the start error, and the read names it.
 func TestDashboardJevSpendMissingCommandReadsAsNil(t *testing.T) {
 	t.Parallel()
 
-	if got := dashboardJevSpend([]string{"gt-no-such-jev-command-xyz", "jev", "spend"})(); got != nil {
-		t.Errorf("a missing command read %+v, want a failed read", *got)
+	got, err := dashboardJevSpend([]string{"gt-no-such-jev-command-xyz", "jev", "spend"})()
+	if got != nil || err == nil {
+		t.Errorf("a missing command read %+v with error %v, want a failed read with its reason", got, err)
+	}
+}
+
+// A failed read's reason is scrubbed: a timeout names its bound, an exit error
+// names its first stderr line, and a token in that line is masked.
+func TestJevReadError(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name    string
+		runErr  error
+		ctxErr  error
+		want    string
+		notWant string
+	}{
+		{name: "a plain error", runErr: errors.New("exit status 3"), want: "exit status 3"},
+		{name: "a timeout names its bound", runErr: context.DeadlineExceeded, ctxErr: context.DeadlineExceeded, want: "no answer in"},
+		{name: "an exit error names its first stderr line", runErr: &exec.ExitError{Stderr: []byte("\nError: the price is required\n")}, want: "the price is required"},
+		{name: "a token in stderr is masked", runErr: &exec.ExitError{Stderr: []byte("Error: login rejected token=hunter2\n")}, want: "token=[REDACTED:assignment]", notWant: "hunter2"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := jevReadError(tc.runErr, tc.ctxErr).Error()
+			if !strings.Contains(got, tc.want) {
+				t.Errorf("reason = %q, want it to contain %q", got, tc.want)
+			}
+			if tc.notWant != "" && strings.Contains(got, tc.notWant) {
+				t.Errorf("reason = %q, want the secret %q masked", got, tc.notWant)
+			}
+		})
 	}
 }
 
