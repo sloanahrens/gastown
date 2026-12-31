@@ -10,7 +10,7 @@ import (
 )
 
 // TestSweepRecordOfKnown pins that a read state becomes a known record with
-// the red cycle count and the last green time copied as they are (gt-ffs6cx).
+// the red cycle count and the last green time copied as they are.
 func TestSweepRecordOfKnown(t *testing.T) {
 	t.Parallel()
 	greenAt := time.Date(2026, 11, 22, 19, 0, 0, 0, time.UTC)
@@ -22,7 +22,7 @@ func TestSweepRecordOfKnown(t *testing.T) {
 }
 
 // TestSweepRecordOfUnread pins that an unread state is unknown whatever it
-// holds: a record that could not be read is never green (gt-ffs6cx).
+// holds: a record that could not be read is never green.
 func TestSweepRecordOfUnread(t *testing.T) {
 	t.Parallel()
 	greenAt := time.Date(2026, 11, 22, 19, 0, 0, 0, time.UTC)
@@ -35,7 +35,7 @@ func TestSweepRecordOfUnread(t *testing.T) {
 
 // TestCombineSweepRecordsMerges pins how the swept rigs' records become the
 // town's one record: the largest red cycle count, the oldest green time, and
-// unknown when any rig is unread or the slice is empty (gt-gm0ek2).
+// unknown when any rig is unread or the slice is empty.
 func TestCombineSweepRecordsMerges(t *testing.T) {
 	t.Parallel()
 	older := time.Date(2026, 11, 22, 18, 0, 0, 0, time.UTC)
@@ -70,7 +70,7 @@ func TestCombineSweepRecordsMerges(t *testing.T) {
 	}
 }
 
-// TestHealthSourceSweep pins Sweep (gt-zme5gu): the swept rigs merge to the
+// TestHealthSourceSweep pins Sweep: the swept rigs merge to the
 // largest red cycle count and oldest green time, and an unread rig, a stopped
 // patrol or no daemon at all is unknown, never a known zero.
 func TestHealthSourceSweep(t *testing.T) {
@@ -120,7 +120,7 @@ func TestHealthSourceSweep(t *testing.T) {
 }
 
 // TestHealthSourceSweepStateReader pins readSweepState: the field answers when
-// set, its error included and the town unread, and the town root otherwise (gt-1q2qhb).
+// set, its error included and the town unread, and the town root otherwise.
 func TestHealthSourceSweepStateReader(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()

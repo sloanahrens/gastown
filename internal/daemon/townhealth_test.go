@@ -151,7 +151,7 @@ func healthTown(t *testing.T, now time.Time) (*Daemon, *labelBeads) {
 	town := t.TempDir()
 	writeJSONFile(t, filepath.Join(town, "mayor", "rigs.json"), map[string]any{"version": 1, "rigs": map[string]any{"gastown": map[string]any{}}})
 	// The backup root stubHealthProbes names is an empty, readable directory:
-	// a missing one reads as an error, not as "none" (gt-n5mipp).
+	// a missing one reads as an error, not as "none".
 	if err := os.MkdirAll(filepath.Join(town, "no-backups"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -223,8 +223,7 @@ func stubHealthProbes(s *healthSources, town string, now time.Time) {
 	// external tool, so a test that computes health answers it.
 	s.execTax = func(context.Context) (time.Duration, error) { return 9 * time.Millisecond, nil }
 	// The host load is the machine's, so a test pins it: otherwise a busy
-	// host would turn a red exec-tax reading degraded under the test
-	// (gt-v50sn).
+	// host would turn a red exec-tax reading degraded under the test.
 	s.load1 = func(context.Context) (townhealth.HostLoad, error) {
 		return townhealth.HostLoad{Average: 2, Cores: 8}, nil
 	}
@@ -301,7 +300,7 @@ func TestWriteTownHealth_WritesTheReportFromTheTownsRecords(t *testing.T) {
 
 // The heartbeat judges by the operator's health block, not the compiled
 // defaults: this block's 5ms exec-tax red puts the stub's 9ms reading over the
-// line, where the default 50ms is green (gt-yi9o0).
+// line, where the default 50ms is green.
 func TestWriteTownHealth_JudgesByTheConfiguredHealthBlock(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
@@ -324,7 +323,7 @@ func TestWriteTownHealth_JudgesByTheConfiguredHealthBlock(t *testing.T) {
 
 // A health block that does not resolve must not leave the health file stale:
 // the computation still writes, on the compiled defaults rather than zero
-// thresholds, and the config field names the broken block (gt-yi9o0).
+// thresholds, and the config field names the broken block.
 func TestWriteTownHealth_BrokenHealthBlockFallsBackToDefaults(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
@@ -355,7 +354,7 @@ func TestWriteTownHealth_BrokenHealthBlockFallsBackToDefaults(t *testing.T) {
 
 // TestWriteTownHealth_CarriesTheLandingPassesInFlight: the report the daemon
 // writes carries the landing passes the daemon has in flight, and 0 once none
-// is, so a roll can wait for a quiet town from the health file alone (gt-u98suh).
+// is, so a roll can wait for a quiet town from the health file alone.
 func TestWriteTownHealth_CarriesTheLandingPassesInFlight(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
@@ -397,8 +396,7 @@ func TestWriteTownHealth_CarriesTheLandingPassesInFlight(t *testing.T) {
 
 // TestTownHealthNoDaemonPassesUnknown: a health source built with no daemon
 // counted no landing passes, so the report reads them unknown rather than as a
-// known quiet town; a daemon with no pass in flight is still a known zero
-// (gt-184ka0, gt-a4j7df).
+// known quiet town; a daemon with no pass in flight is still a known zero.
 func TestTownHealthNoDaemonPassesUnknown(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
@@ -437,7 +435,7 @@ func TestTownHealthNoDaemonPassesUnknown(t *testing.T) {
 // A rig with no post_land_command never runs a post-landing check, so its
 // lack of a verdict is n/a rather than UNKNOWN; configuring the command makes
 // the missing verdict an open question again. Both read the rig's own
-// settings/config.json, the file the landing worker reads (gt-fn9e6.34).
+// settings/config.json, the file the landing worker reads.
 func TestWriteTownHealth_NoPostLandCommandIsNotApplicable(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
@@ -460,7 +458,7 @@ func TestWriteTownHealth_NoPostLandCommandIsNotApplicable(t *testing.T) {
 
 	// The rig configures the check after landing with no verdict recorded: no
 	// run of the check recorded one, so the field is UNKNOWN and the town is
-	// not ready, not a green a broken check could hide behind (gt-30ehe8).
+	// not ready, not a green a broken check could hide behind.
 	// healthTown records three landings for gastown.
 	writeTownFile(t, d.config.TownRoot, filepath.Join("gastown", "settings", "config.json"),
 		`{"type":"rig-settings","version":1,"merge_queue":{"post_land_command":"make test-slow"}}`)
@@ -480,8 +478,7 @@ func TestWriteTownHealth_NoPostLandCommandIsNotApplicable(t *testing.T) {
 
 // A rig whose landings file holds no record at all has not landed since it
 // was added: its missing post-land verdict is NEW and green, so adding a rig
-// does not make the town UNKNOWN or leave the daemon pod not-ready
-// (gt-30ehe8).
+// does not make the town UNKNOWN or leave the daemon pod not-ready.
 func TestTownHealthRigWithNoLandingRecordIsNew(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
@@ -511,7 +508,7 @@ func TestTownHealthRigWithNoLandingRecordIsNew(t *testing.T) {
 
 // A landings file that cannot be read leaves the main field UNKNOWN: whether
 // a rig ever landed decides NEW against UNKNOWN, so a failed read must not
-// pass as a rig that never landed (gt-30ehe8).
+// pass as a rig that never landed.
 func TestTownHealthUnreadableLandingsFileIsUnknown(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
@@ -542,7 +539,7 @@ func TestTownHealthUnreadableLandingsFileIsUnknown(t *testing.T) {
 
 // A registry rig name that would leave the landings directory is refused by
 // the landings reader, and the main field reads UNKNOWN: a name the reader
-// will not resolve is never taken as a rig that never landed (gt-30ehe8).
+// will not resolve is never taken as a rig that never landed.
 func TestTownHealthRigNameThatEscapesTheLandingsDirIsUnknown(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
@@ -566,7 +563,7 @@ func TestTownHealthRigNameThatEscapesTheLandingsDirIsUnknown(t *testing.T) {
 // worker reads, in the same file the worker reads them from, and carries the
 // green verdict's time so the field can judge its age. Neither setting is no
 // check; a settings file that is present but unreadable is an error on the rig
-// rather than no setting (gt-gg9hv.7.2).
+// rather than no setting.
 func TestTownHealthPostLandMode(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
@@ -640,8 +637,7 @@ func TestTownHealthPostLandMode(t *testing.T) {
 }
 
 // A rig whose state file and settings file are both unreadable reports both
-// reasons: the config read error must not overwrite the state-file read error
-// (gt-x560zj).
+// reasons: the config read error must not overwrite the state-file read error.
 func TestTownHealthMainsKeepsBothReadErrors(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
@@ -674,7 +670,7 @@ func TestTownHealthMainsKeepsBothReadErrors(t *testing.T) {
 
 // A landing the worker keeps failing and backing off from degrades its rig's
 // landing field, which the queue wait alone cannot see, and the field names
-// the bead, the stage, the run of failures and the error (gt-fn9e6.44).
+// the bead, the stage, the run of failures and the error.
 func TestWriteTownHealth_FailingLandingDegradesTheLandingField(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
@@ -782,7 +778,7 @@ func promotionsTown(t *testing.T, promoteVia map[string]string) (string, *Daemon
 }
 
 // PromotionsReleaseDriven pins gt-5w9hx9: only promote_via app-promote comes
-// back marked; empty, "default" and an unrecognised value do not (gt-9nigqs, gt-h8bem3).
+// back marked; empty, "default" and an unrecognised value do not.
 func TestPromotionsReleaseDriven(t *testing.T) {
 	t.Parallel()
 	via := map[string]string{
@@ -832,7 +828,7 @@ func TestPromotionsReleaseDrivenUnreadableRecord(t *testing.T) {
 }
 
 // A parked decision is not a pending one: deferring gt-v4ssj.7 held needs-human
-// at 1 and hid the beads that arrived after it (gt-tk2xd).
+// at 1 and hid the beads that arrived after it.
 func TestWriteTownHealth_NeedsHumanCountsOnlyPendingBeads(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
@@ -870,7 +866,7 @@ func TestWriteTownHealth_NeedsHumanCountsOnlyPendingBeads(t *testing.T) {
 
 // A landing held for a person is reported under the label that holds it, so
 // the health line names the person who must act, and a bead carrying two of
-// the labels counts once (gt-zjel5, gt-slmaz).
+// the labels counts once.
 func TestWriteTownHealth_NeedsHumanCountsEveryPersonLabel(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 29, 12, 0, 0, 0, time.UTC)
@@ -929,7 +925,7 @@ func TestWriteTownHealth_NeedsHumanCountsEveryPersonLabel(t *testing.T) {
 }
 
 // A failed read of any person label leaves needs-human UNKNOWN, not a count
-// that reads as no one waiting on a person (gt-zjel5).
+// that reads as no one waiting on a person.
 func TestWriteTownHealth_NeedsHumanFailedReadIsUnknown(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 29, 12, 0, 0, 0, time.UTC)
@@ -952,7 +948,7 @@ func TestWriteTownHealth_NeedsHumanFailedReadIsUnknown(t *testing.T) {
 }
 
 // A cancelled health computation reads no label: the person waits come back as
-// the context error rather than as a report of nobody waiting (gt-slmaz).
+// the context error rather than as a report of nobody waiting.
 func TestWriteTownHealth_NeedsHumanStopsOnACancelledContext(t *testing.T) {
 	t.Parallel()
 	d, _ := healthTown(t, time.Date(2026, 10, 29, 12, 0, 0, 0, time.UTC))
@@ -979,7 +975,7 @@ func (c *cancelOnList) List(beads.ListOptions) ([]*beads.Issue, error) {
 // A cancellation that lands while the rigs are being read stops the read with
 // the context error, not with the counts it had gathered so far: with two
 // landing rigs and the cancel arriving during the first one's read, the answer
-// is the error and never a count of the one rig that was read (gt-slmaz). The
+// is the error and never a count of the one rig that was read. The
 // test asserts that outcome, not how often the context is consulted.
 func TestWriteTownHealth_NeedsHumanStopsBetweenRigs(t *testing.T) {
 	t.Parallel()
@@ -1060,7 +1056,7 @@ func TestWriteTownHealth_LogsTheExecTaxOnlyWhenItChanges(t *testing.T) {
 // The dispatch field reads the daemon's own records — the spec_dispatch
 // patrol switch, the operator hold file, and the tick decisions the ticker
 // recorded — so an operator learns from gt status --line that nothing is
-// filling the free seats (gt-xiw7o).
+// filling the free seats.
 func TestWriteTownHealth_DispatchField(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
@@ -1284,7 +1280,7 @@ func TestWriteTownHealth_EscalationReadsTheSetEscalateListShows(t *testing.T) {
 // TestWriteTownHealth_EscalationSkipsAnEscalationWaitingOnAHuman pins the
 // escalation field to the overseer beat: an escalation acked needed-human
 // waits on a person, so its age does not age the town, while any other ack,
-// or none, still does; an unreadable ack history reads UNKNOWN (gt-6ycqqe).
+// or none, still does; an unreadable ack history reads UNKNOWN.
 func TestWriteTownHealth_EscalationSkipsAnEscalationWaitingOnAHuman(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
@@ -1375,8 +1371,7 @@ func TestWriteTownHealth_FailedReadsAreUnknown(t *testing.T) {
 }
 
 // A backup root that is missing, or is not a directory, is not an empty one:
-// the backup field names the path, and only a readable empty root reads "none"
-// (gt-n5mipp).
+// the backup field names the path, and only a readable empty root reads "none".
 func TestWriteTownHealth_BackupRootMissingAndEmptyReadAsDifferentTexts(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
@@ -1418,7 +1413,7 @@ func TestWriteTownHealth_BackupRootMissingAndEmptyReadAsDifferentTexts(t *testin
 }
 
 // The walk drops the record of a polecat whose directory is gone, so a record
-// that outlived its seat cannot report that seat dead forever (gt-u7voe).
+// that outlived its seat cannot report that seat dead forever.
 func TestHealthSourcesSeatsIgnoreRecordsWhosePolecatIsGone(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
@@ -1460,8 +1455,7 @@ func TestHealthSourcesSeatsIgnoreRecordsWhosePolecatIsGone(t *testing.T) {
 
 // A seat the patrol tick retired to stop is where the town wants it, so its
 // last sample is not stall evidence and it is not listed — a record stuck at
-// desired=run is what made townhealth report an idle polecat dead forever
-// (gt-613vw).
+// desired=run is what made townhealth report an idle polecat dead forever.
 func TestHealthSourcesSeatsSkipStoppedSeats(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
@@ -1494,7 +1488,7 @@ func TestHealthSourcesSeatsSkipStoppedSeats(t *testing.T) {
 // place the daemon hands it to townhealth. A parked ticker records no tick, so
 // without the assignment the field reads it as a dispatcher gone silent — and
 // the park and the field were each tested alone, which left that deletion
-// invisible (gt-9w94c).
+// invisible.
 func TestHealthSourcesDispatchReportsParkedSeats(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()

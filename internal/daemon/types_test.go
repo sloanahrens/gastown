@@ -50,7 +50,7 @@ func TestIsPatrolEnabledSpecDispatchExplicitFalse(t *testing.T) {
 }
 
 // people_eater is opt-in: absent, empty and enabled:false read off, and only
-// an explicit enabled:true turns it on (gt-2ne6ai).
+// an explicit enabled:true turns it on.
 func TestIsPatrolEnabledPeopleEaterOptIn(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -86,7 +86,7 @@ const theDaemonJSON = `{"type":"daemon-patrol-config","version":1,"container_nam
 // loader (it cannot tell whether the section is there), so a broken operator
 // file used to reach every caller of ReadPatrolConfig as "no patrol config" —
 // and still did when a leftover mayor/daemon.json supplied the config, which
-// the daemon started from while the operator's own file was broken (gt-dcxbw).
+// the daemon started from while the operator's own file was broken.
 //
 // A settings file that parses is accepted whatever keys it declares. That
 // leniency is the point: the strict loader (LoadTownSettings) rejects a key it

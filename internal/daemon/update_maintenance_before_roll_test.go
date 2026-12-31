@@ -219,7 +219,7 @@ func TestDaemonMaintenanceBeforeRoll(t *testing.T) {
 }
 
 // TestPodUpdateDoesNotWaitForMaintenance: a cycle that stays running returns the
-// heartbeat at once with no Job created and no sleep on the clock (gt-k6n3iv).
+// heartbeat at once with no Job created and no sleep on the clock.
 func TestPodUpdateDoesNotWaitForMaintenance(t *testing.T) {
 	t.Parallel()
 	r := newMaintenanceRollRig(t)
@@ -241,8 +241,7 @@ func TestPodUpdateDoesNotWaitForMaintenance(t *testing.T) {
 }
 
 // TestPodUpdateLaunchesAfterMaintenance: once the started cycle ends, the next
-// check launches the Job and starts no second cycle even with the duty still due
-// (gt-k6n3iv).
+// check launches the Job and starts no second cycle even with the duty still due.
 func TestPodUpdateLaunchesAfterMaintenance(t *testing.T) {
 	t.Parallel()
 	r := newMaintenanceRollRig(t)
@@ -315,7 +314,7 @@ func TestMaintenanceBeforeRollWriteFailureIsLogged(t *testing.T) {
 // TestMaintenanceBeforeRollWriteFailureStillRaisesTheItem: when the record
 // cannot be written, the outcome this daemon ran is kept in memory and the
 // attention collector raises it; a stale record on disk is not raised in its
-// place (gt-3y4ete).
+// place.
 func TestMaintenanceBeforeRollWriteFailureStillRaisesTheItem(t *testing.T) {
 	t.Parallel()
 	unreadable := func() (string, error) { return "", errors.New("unreadable") }

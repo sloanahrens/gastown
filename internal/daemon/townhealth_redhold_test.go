@@ -7,9 +7,9 @@ import (
 	"github.com/steveyegge/gastown/internal/dispatch"
 )
 
-// TestHealthSourceRedHold pins Dispatch's red hold fields (gt-5vku77): the
+// TestHealthSourceRedHold pins Dispatch's red hold fields: the
 // published labels in file order, "" with no file, "unreadable" for a file
-// that cannot be read, and the town/rig split by scope (gt-k2jghp).
+// that cannot be read, and the town/rig split by scope.
 func TestHealthSourceRedHold(t *testing.T) {
 	t.Parallel()
 	redHold := func(t *testing.T, town string) (string, string) {

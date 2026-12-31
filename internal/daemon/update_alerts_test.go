@@ -442,7 +442,7 @@ func persistAnnouncedRun(t *testing.T, townRoot, runID string) {
 
 // A failed run is announced once across a daemon restart. The restarted daemon
 // has a fresh latch, so only the run id the first daemon persisted stops the
-// repeat (gt-8xjnw).
+// repeat.
 func TestUpdateAlertsOncePerRunAfterRestart(t *testing.T) {
 	t.Parallel()
 

@@ -10,7 +10,7 @@ import (
 )
 
 // TestUpdateRunFailedItem holds the failed-run item to the runs that raise it,
-// and the ones that do not (gt-yzu00m).
+// and the ones that do not.
 func TestUpdateRunFailedItem(t *testing.T) {
 	t.Parallel()
 	const sha, detail = "1111111111111111111111111111111111111111", "the image swap exited 1"

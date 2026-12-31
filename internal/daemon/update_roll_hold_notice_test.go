@@ -15,7 +15,7 @@ import (
 	"github.com/steveyegge/gastown/internal/update"
 )
 
-// TestRollHoldNotice: no item under two hours or with no hold; the sitting item at two hours or when garbled (gt-l40n9t).
+// TestRollHoldNotice: no item under two hours or with no hold; the sitting item at two hours or when garbled.
 func TestRollHoldNotice(t *testing.T) {
 	t.Parallel()
 
@@ -58,7 +58,7 @@ func TestRollHoldNotice(t *testing.T) {
 	})
 }
 
-// TestSweepHoldCollect: the sitting item while a sweep hold is set or its record is garbled, and nothing for none or an expired hold (gt-pp9070).
+// TestSweepHoldCollect: the sitting item while a sweep hold is set or its record is garbled, and nothing for none or an expired hold.
 func TestSweepHoldCollect(t *testing.T) {
 	t.Parallel()
 

@@ -129,7 +129,7 @@ func SaveState(townRoot string, state *State) error {
 // The daemon patrol config schema (the "daemon" section of settings/config.json,
 // the legacy mayor/daemon.json on an unmigrated town) lives in internal/config
 // so the config kernel decodes the file strictly with the types the daemon runs
-// on (gt-y3pgh.1). These aliases keep the daemon's names.
+// on. These aliases keep the daemon's names.
 type (
 	DaemonPatrolConfig         = agentconfig.DaemonPatrolConfig
 	PatrolConfig               = agentconfig.PatrolConfig
@@ -168,7 +168,7 @@ func PatrolConfigFile(townRoot string) string {
 // PatrolConfigSource names the file the patrol config was read from: on the
 // two-file layout the patrol config is settings/config.json's "daemon"
 // section, so a startup line that names the retired mayor/daemon.json reports
-// to the operator a file whose edit the daemon did not read (gt-y3pgh.12).
+// to the operator a file whose edit the daemon did not read.
 func PatrolConfigSource(townRoot string) string {
 	return agentconfig.SourcePath(PatrolConfigFile(townRoot))
 }
@@ -179,7 +179,7 @@ func PatrolConfigSource(townRoot string) string {
 //
 // It returns nil both when the file is absent and when it does not parse, so
 // it is for read-only callers only. Anything that writes the file back, or
-// starts the town from it, uses ReadPatrolConfig (gt-fcxe9.10).
+// starts the town from it, uses ReadPatrolConfig.
 func LoadPatrolConfig(townRoot string) *DaemonPatrolConfig {
 	cfg, err := ReadPatrolConfig(townRoot)
 	if err != nil {
@@ -198,8 +198,8 @@ func LoadPatrolConfig(townRoot string) *DaemonPatrolConfig {
 // section, and config.readConfigFile defers a host that does not parse to the
 // host's own loader (it cannot tell whether the section is there), so a broken
 // operator file reaches this reader as "no patrol config" — and would reach it
-// as "no patrol config" again while a leftover mayor/daemon.json supplied one
-// (gt-dcxbw). A settings file that parses is accepted whatever keys it
+// as "no patrol config" again while a leftover mayor/daemon.json supplied one.
+// A settings file that parses is accepted whatever keys it
 // declares: the check is for a broken file, not for the strict schema the town
 // otherwise enforces, so an undeclared key stays the non-error it was here
 // before.
@@ -207,7 +207,7 @@ func LoadPatrolConfig(townRoot string) *DaemonPatrolConfig {
 // The read path deliberately runs no more than the load's identity check, so a
 // document that fails a patrol validator still reads; refusing the whole
 // document here would silently stop a config that ran before. The write paths
-// run config.ValidateDaemonPatrolConfig instead (gt-yjzepk.4).
+// run config.ValidateDaemonPatrolConfig instead.
 func ReadPatrolConfig(townRoot string) (*DaemonPatrolConfig, error) {
 	cfg, err := agentconfig.LoadDaemonPatrolConfig(PatrolConfigFile(townRoot))
 	if hostErr := checkOperatorSettingsReadable(townRoot); hostErr != nil {
@@ -295,7 +295,7 @@ func IsPatrolEnabled(config *DaemonPatrolConfig, patrol string) bool {
 		return config.Patrols.OverrunGuard.Enabled
 	}
 	// people_eater is opt-in: it sends one request per tick with the town's
-	// token, so it must be off until configured (gt-2ne6ai).
+	// token, so it must be off until configured.
 	if patrol == "people_eater" {
 		if config == nil || config.Patrols == nil || config.Patrols.PeopleEater == nil {
 			return false
@@ -309,14 +309,14 @@ func IsPatrolEnabled(config *DaemonPatrolConfig, patrol string) bool {
 		return config.Patrols.ScheduledMaintenance.Enabled
 	}
 	// disk_maintenance is opt-in: it deletes registry images, so only an
-	// explicit enabled:true turns it on (gt-dl4nv.15).
+	// explicit enabled:true turns it on.
 	if patrol == "disk_maintenance" {
 		if config == nil || config.Patrols == nil || config.Patrols.DiskMaintenance == nil {
 			return false
 		}
 		return config.Patrols.DiskMaintenance.Enabled
 	}
-	// hm_sync is retired: its patrol code is deleted (gt-s6d159) and the
+	// hm_sync is retired: its patrol code is deleted and the
 	// hm-sync plugin runs the sync. The case stays although the patrol is
 	// deleted: a name with no case reads as enabled whatever the lifecycle
 	// default says, so removing it switches hm_sync on.
@@ -324,7 +324,7 @@ func IsPatrolEnabled(config *DaemonPatrolConfig, patrol string) bool {
 		return false
 	}
 	// cloud_check is opt-in for the same reason: it runs a program on a timer,
-	// so only an explicit enabled:true turns it on (gt-c57pax).
+	// so only an explicit enabled:true turns it on.
 	if patrol == "cloud_check" {
 		if config == nil || config.Patrols == nil || config.Patrols.CloudCheck == nil {
 			return false
@@ -350,7 +350,7 @@ func IsPatrolEnabled(config *DaemonPatrolConfig, patrol string) bool {
 	// spec_dispatch defaults ON because the seat-refill plugin it replaced is
 	// deleted (gt-4k3fj.8.8), leaving it the only filler of a free seat: a
 	// dispatcher that must be switched on cannot prevent the idle town it was
-	// written for (gt-1gnq9). The operator hold file (<town>/seat-refill.hold)
+	// written for. The operator hold file (<town>/seat-refill.hold)
 	// and ESTOP still park it, and patrols.spec_dispatch.enabled:false turns
 	// it off.
 	if patrol == "spec_dispatch" {
@@ -363,7 +363,7 @@ func IsPatrolEnabled(config *DaemonPatrolConfig, patrol string) bool {
 	// and one per rig, per pass) and it makes a Forgejo or runner outage
 	// visible on the health line, so a probe that must be switched on cannot
 	// prevent the landing silence it exists to name. It does nothing where no
-	// rig lands through Forgejo (gt-fn9e6.11).
+	// rig lands through Forgejo.
 	if patrol == "landing_infra" {
 		if config == nil || config.Patrols == nil || config.Patrols.LandingInfra == nil || config.Patrols.LandingInfra.Enabled == nil {
 			return true
@@ -380,7 +380,7 @@ func IsPatrolEnabled(config *DaemonPatrolConfig, patrol string) bool {
 		return *config.Patrols.WorkspaceReconcile.Enabled
 	}
 	// events_prune defaults ON: .events.jsonl has no other bound, and a
-	// pruner that must be switched on leaves the file growing (gt-ori5j).
+	// pruner that must be switched on leaves the file growing.
 	if patrol == "events_prune" {
 		if config == nil || config.Patrols == nil || config.Patrols.EventsPrune == nil {
 			return true
@@ -388,14 +388,14 @@ func IsPatrolEnabled(config *DaemonPatrolConfig, patrol string) bool {
 		return config.Patrols.EventsPrune.Enabled
 	}
 	// rebuild_om is opt-in: it swaps the om binary the landing worker execs,
-	// so only an explicit enabled:true turns it on (gt-0f228).
+	// so only an explicit enabled:true turns it on.
 	if patrol == "rebuild_om" {
 		if config == nil || config.Patrols == nil || config.Patrols.RebuildOM == nil {
 			return false
 		}
 		return config.Patrols.RebuildOM.Enabled
 	}
-	// rebuild_hm is opt-in for the same reason: it swaps the hm binary (gt-bllo8).
+	// rebuild_hm is opt-in for the same reason: it swaps the hm binary.
 	if patrol == "rebuild_hm" {
 		if config == nil || config.Patrols == nil || config.Patrols.RebuildHM == nil {
 			return false
@@ -403,7 +403,7 @@ func IsPatrolEnabled(config *DaemonPatrolConfig, patrol string) bool {
 		return config.Patrols.RebuildHM.Enabled
 	}
 	// overseer_report defaults OFF: the operator retires the overseer's cron
-	// prompt before the daemon takes the digest over (gt-a6fg7).
+	// prompt before the daemon takes the digest over.
 	if patrol == "overseer_report" {
 		if config == nil || config.Patrols == nil || config.Patrols.OverseerReport == nil {
 			return false
@@ -411,8 +411,7 @@ func IsPatrolEnabled(config *DaemonPatrolConfig, patrol string) bool {
 		return config.Patrols.OverseerReport.Enabled
 	}
 	// bird_reports defaults OFF: a town with no birds would otherwise raise an
-	// item for every reporter whose daily.json was never going to exist
-	// (gt-cbsat).
+	// item for every reporter whose daily.json was never going to exist.
 	if patrol == "bird_reports" {
 		if config == nil || config.Patrols == nil || config.Patrols.BirdReports == nil {
 			return false
@@ -420,7 +419,7 @@ func IsPatrolEnabled(config *DaemonPatrolConfig, patrol string) bool {
 		return config.Patrols.BirdReports.Enabled
 	}
 	// findings_filer defaults OFF: a pass files beads into rig databases, so
-	// the operator opts in (gt-rws9m).
+	// the operator opts in.
 	if patrol == "findings_filer" {
 		if config == nil || config.Patrols == nil || config.Patrols.FindingsFiler == nil {
 			return false
@@ -436,8 +435,7 @@ func IsPatrolEnabled(config *DaemonPatrolConfig, patrol string) bool {
 		return config.Patrols.PatrolScan.Enabled
 	}
 	// sandbox_sampler defaults OFF: each tick pays one exec per live seat
-	// through the sandbox gateway, so an upgrade starts none on its own
-	// (gt-7d7jvn).
+	// through the sandbox gateway, so an upgrade starts none on its own.
 	if patrol == "sandbox_sampler" {
 		if config == nil || config.Patrols == nil || config.Patrols.SandboxSampler == nil {
 			return false
@@ -469,35 +467,35 @@ func IsPatrolEnabled(config *DaemonPatrolConfig, patrol string) bool {
 		return config.Patrols.OutboxPoll.Enabled
 	}
 	// spec_split is opt-in and off unless enabled:true; its config block says
-	// why (gt-tal4li).
+	// why.
 	if patrol == "spec_split" {
 		if config == nil || config.Patrols == nil || config.Patrols.SpecSplit == nil {
 			return false
 		}
 		return config.Patrols.SpecSplit.Enabled
 	}
-	// deepseek_balance is opt-in; its config block says why (gt-whaxw7).
+	// deepseek_balance is opt-in; its config block says why.
 	if patrol == "deepseek_balance" {
 		if config == nil || config.Patrols == nil || config.Patrols.DeepSeekBalance == nil {
 			return false
 		}
 		return config.Patrols.DeepSeekBalance.Enabled
 	}
-	// om_lessons is opt-in; its config block says why (gt-vdy9do).
+	// om_lessons is opt-in; its config block says why.
 	if patrol == "om_lessons" {
 		if config == nil || config.Patrols == nil || config.Patrols.OmLessons == nil {
 			return false
 		}
 		return config.Patrols.OmLessons.Enabled
 	}
-	// rework_numbers is opt-in; its config block says why (gt-2232t4).
+	// rework_numbers is opt-in; its config block says why.
 	if patrol == "rework_numbers" {
 		if config == nil || config.Patrols == nil || config.Patrols.ReworkNumbers == nil {
 			return false
 		}
 		return config.Patrols.ReworkNumbers.Enabled
 	}
-	// reconciler is opt-in; its config block says why (gt-709ssw).
+	// reconciler is opt-in; its config block says why.
 	if patrol == "reconciler" {
 		if config == nil || config.Patrols == nil || config.Patrols.Reconciler == nil {
 			return false
@@ -523,7 +521,7 @@ func IsPatrolEnabled(config *DaemonPatrolConfig, patrol string) bool {
 		}
 	// resource_sampler defaults ON: the snapshot reads a silent sampler as an
 	// error, and a sampler that must be switched on cannot fill the metrics a
-	// new town needs (gt-qqwey).
+	// new town needs.
 	case "resource_sampler":
 		if config.Patrols.ResourceSampler != nil {
 			return config.Patrols.ResourceSampler.Enabled
@@ -559,7 +557,7 @@ func loadDisabledPatrolsFromTownSettings(townRoot string) map[string]bool {
 //
 // It reads through the config loader so a file the kernel rejects (an unknown
 // key, say) is named by *config.ParseError instead of being read as a town
-// with nothing disabled (gt-y3pgh.2.7). The patrols stay enabled either way:
+// with nothing disabled. The patrols stay enabled either way:
 // this reader gates a subset of the daemon's work, not the town's startup.
 func loadDisabledPatrolsFromTownSettingsTo(townRoot string, warn io.Writer) map[string]bool {
 	settings, err := agentconfig.LoadOrCreateTownSettings(agentconfig.TownSettingsPath(townRoot))
@@ -580,7 +578,7 @@ func loadDisabledPatrolsFromTownSettingsTo(townRoot string, warn io.Writer) map[
 // patrolOffReason names the setting that holds a patrol off — disabled_patrols,
 // container_off or enabled=false — and "" when it is active. It is the one place
 // isPatrolActive's three checks live, so the line that names why a patrol
-// started nothing cannot drift from the check that held it (gt-gg9hv.37).
+// started nothing cannot drift from the check that held it.
 func (d *Daemon) patrolOffReason(patrol string) string {
 	switch {
 	case d.disabledPatrols[patrol]:
@@ -603,7 +601,7 @@ func (d *Daemon) isPatrolActive(patrol string) bool {
 
 // offInContainer reports whether name is a plugin or patrol this daemon skips:
 // only the container daemon skips daemon.container_off, and the launchd daemon
-// runs every name as before (gt-1oz0t).
+// runs every name as before.
 func (d *Daemon) offInContainer(name string) bool {
 	return d.containerMode && slices.Contains(d.patrol().ContainerOff(), name)
 }
