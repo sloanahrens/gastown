@@ -95,7 +95,7 @@ func HandBackUnchanged(ctx context.Context, w BeadWriter, beadID, assignee, bran
 // HandBackNoWork is HandBackNoted for a stopped polecat that made no commit of its own: the bead
 // goes back open and unassigned with no label, and the comment says the stop is not a size
 // finding, so the dispatcher hands it to the next polecat fresh and nobody splits a bead whose
-// seat never worked on it (an idle seat after a cut model stream, gt-efj3xs). The writes, their
+// seat never worked on it (an idle seat after a cut model stream). The writes, their
 // order and the checks before them are HandBack's, without the label step.
 func HandBackNoWork(ctx context.Context, w BeadWriter, beadID, assignee string, elapsed time.Duration, note string) error {
 	text := fmt.Sprintf("polecat stopped after %s with no commit on its branch: this is not a size finding, so do not split the bead; the next polecat starts it fresh.",

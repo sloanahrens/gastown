@@ -10,7 +10,7 @@ import (
 )
 
 // LiveGitState is one polecat worktree's live git evidence: the three facts
-// the reuse verdict re-derives from on every evaluation (claude-41j.1 D9).
+// the reuse verdict re-derives from on every evaluation.
 //
 // It exists so the verdict's primary source is measured the same way wherever
 // it is measured. The Manager's reuse gate (workstateInputForPolecat) gathers
