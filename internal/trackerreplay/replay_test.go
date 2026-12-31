@@ -77,7 +77,7 @@ func TestCommandMapsEachReplayableEventToItsBdCall(t *testing.T) {
 		// mark it was a wisp; replaying it without --ephemeral would make it a
 		// persistent, versioned issue. bd 1.2.2 takes the pair: create refuses
 		// --ephemeral only with --no-history, and an explicit id passes prefix
-		// validation like any other (beads cmd/bd/create.go:183) (gt-p85pw.90).
+		// validation like any other (beads cmd/bd/create.go:183).
 		"created as a wisp": {
 			ev:   api.Event{Seq: 1, Op: "created", IssueID: "gt-wisp-c3w9x1", NewValue: str("a wisp")},
 			want: []string{"create", "--id=gt-wisp-c3w9x1", "--title=a wisp", "--ephemeral"},
@@ -88,13 +88,13 @@ func TestCommandMapsEachReplayableEventToItsBdCall(t *testing.T) {
 		},
 		// "wisp" elsewhere in an id is not a wisp: only the segment right after
 		// this rig's prefix makes one, so a foreign rig's wisp stays a plain
-		// create here (gt-p85pw.90).
+		// create here.
 		"created with a wisp-shaped id of another rig": {
 			ev:   api.Event{Seq: 1, Op: "created", IssueID: "gtx-wisp-c3w9x1", NewValue: str("another rig's wisp")},
 			want: []string{"create", "--id=gtx-wisp-c3w9x1", "--title=another rig's wisp"},
 		},
 		// A rig whose prefix ends in "-wisp" has ordinary issues shaped like a
-		// wisp; its ids go through as the plain creates they are (gt-p85pw.90).
+		// wisp; its ids go through as the plain creates they are.
 		"created under a prefix that ends in wisp": {
 			ev:     api.Event{Seq: 1, Op: "created", IssueID: "gt-wisp-a1b2c", NewValue: str("an ordinary issue")},
 			prefix: "gt-wisp-",
@@ -113,14 +113,14 @@ func TestCommandMapsEachReplayableEventToItsBdCall(t *testing.T) {
 			want: []string{"update", "gt-1", "--add-label=gt:agent", "--force", "--actor=tracker-replay"},
 		},
 		// The store writes a removed label in new_value, like an added one, with
-		// no old value (gt-akiu0s).
+		// no old value.
 		"label removed": {
 			ev:     api.Event{Seq: 11706, Op: "label_removed", IssueID: "al-3i4tu", NewValue: str("sp-minutes:5.6"), Actor: "daemon"},
 			prefix: "al-",
 			want:   []string{"update", "al-3i4tu", "--remove-label=sp-minutes:5.6", "--force", "--actor=tracker-replay"},
 		},
 		// bd refuses to close a bead assigned to another actor without --force
-		// (AssigneeMatches); the tracker already accepted these closes (gt-whwkd8).
+		// (AssigneeMatches); the tracker already accepted these closes.
 		"closed with a reason": {
 			ev:   api.Event{Seq: 6, Op: "closed", IssueID: "gt-1", Comment: str("done")},
 			want: []string{"close", "gt-1", "--reason=done", "--force", "--actor=tracker-replay"},
@@ -175,7 +175,7 @@ func TestCommandMapsEachReplayableEventToItsBdCall(t *testing.T) {
 			ev:   api.Event{Seq: 17, Op: "updated", IssueID: "gt-1", NewValue: str(""), Comment: str("description")},
 			want: []string{"update", "gt-1", "--description=", "--force", "--actor=tracker-replay"},
 		},
-		// Seq 11679 is the first held-edit refusal: a crew actor's description update (gt-ia808y).
+		// Seq 11679 is the first held-edit refusal: a crew actor's description update.
 		"description updated at seq 11679 by a crew actor": {
 			ev:     api.Event{Seq: 11679, Op: "updated", IssueID: "al-3i4tu", NewValue: str("new body"), Comment: str("description"), Actor: "town/crew/dipper"},
 			prefix: "al-",
@@ -285,7 +285,7 @@ func TestCommandRefusesWhatTheFeedCannotReplayAndNamesKindAndSeq(t *testing.T) {
 			kind: "label_removed",
 		},
 		// The store has never written a removed label to old_value, so a
-		// replay does not fall back to it (gt-akiu0s).
+		// replay does not fall back to it.
 		"label removed with its name only in old_value": {
 			ev:   api.Event{Seq: 65, Op: "label_removed", IssueID: "gt-1", OldValue: str("gt:agent")},
 			kind: "label_removed",
@@ -362,7 +362,7 @@ func TestReplayDryRunPrintsEachBdCallAndRunsNone(t *testing.T) {
 }
 
 // A dry run prints the wisp's --ephemeral, so the operator sees the replay
-// keeping it a wisp before anything runs (gt-p85pw.90).
+// keeping it a wisp before anything runs.
 func TestReplayDryRunPrintsAWispCreationAsEphemeral(t *testing.T) {
 	t.Parallel()
 	src := &fakeSource{events: []api.Event{
@@ -386,7 +386,7 @@ func TestReplayDryRunPrintsAWispCreationAsEphemeral(t *testing.T) {
 
 // A creation's priority follows "created" in the feed only when the store
 // carries it, and a nil old value marks that write. pageSize 1 puts each
-// marker on a later page than its creation (gt-4h7juv).
+// marker on a later page than its creation.
 func TestReplayCountsACreationDefaultedOnlyWhenTheFeedLeftItBare(t *testing.T) {
 	t.Parallel()
 	created := api.Event{Seq: 1, Op: "created", IssueID: "gt-1", NewValue: str("a")}
@@ -482,7 +482,7 @@ func TestReplayResumesAfterSinceAndAppliesTheRest(t *testing.T) {
 }
 
 // The feed carries every rig on the tracker; a replay applies only its own
-// rig's events, in seq order, and counts the rest as skipped (gt-0n2s6).
+// rig's events, in seq order, and counts the rest as skipped.
 func TestReplaySkipsEventsForOtherRigsAndCountsThem(t *testing.T) {
 	t.Parallel()
 	src := &fakeSource{events: []api.Event{
