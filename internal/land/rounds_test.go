@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -623,13 +625,99 @@ func TestLogRoundsNamesAnUnreadableLedgerOncePerBead(t *testing.T) {
 	w := Work{BeadID: "gt-yphcl", Head: "abc123"}
 	v := Verdict{Verdict: VerdictRequestChanges}
 	for i := 0; i < 3; i++ {
-		l.logRounds(issue, w, v)
+		l.logRounds(issue, w, nil, v)
 	}
 	if n := strings.Count(out.String(), "could not record the round"); n != 1 {
 		t.Errorf("the unreadable ledger was named %d times, want once:\n%s", n, out.String())
 	}
 	if !l.firstRoundsWarning("other-bead") {
 		t.Error("a different bead is not named yet, but its warning was suppressed")
+	}
+}
+
+// TestPriorOutcomes: a finding settles to what om's classification and comments say.
+func TestPriorOutcomes(t *testing.T) {
+	t.Parallel()
+	key := FindingKey{File: "b.txt", ID: "F1"}
+	round := func(out Outcome) []ledgerRound {
+		return []ledgerRound{{Round: 1, Findings: []ledgerFinding{{ID: "F1", File: "b.txt", Outcome: out}}}}
+	}
+	const overseer, seat = "town/crew/overseer", "gastown/polecats/emerald"
+	none := map[FindingKey]Outcome{}
+	for _, tc := range []struct {
+		name     string
+		rounds   []ledgerRound
+		pc       *PriorClassification
+		comments []beads.Comment
+		want     map[FindingKey]Outcome
+	}{
+		{"resolved becomes fixed", round(OutcomeOpen), &PriorClassification{Resolved: []string{"F1"}}, nil, map[FindingKey]Outcome{key: OutcomeFixed}},
+		{"in no list is not in the map", round(OutcomeOpen), &PriorClassification{}, nil, none},
+		{"unresolved is not in the map", round(OutcomeOpen), &PriorClassification{Unresolved: []string{"F1"}}, nil, none},
+		{"regressed and fixed becomes open", round(OutcomeFixed), &PriorClassification{Regressed: []string{"F1"}}, nil, map[FindingKey]Outcome{key: OutcomeOpen}},
+		{"resolved and regressed stays open", round(OutcomeOpen), &PriorClassification{Resolved: []string{"F1"}, Regressed: []string{"F1"}}, nil, none},
+		{"overseer accepted risk accepts", round(OutcomeOpen), &PriorClassification{Unresolved: []string{"F1"}}, []beads.Comment{{Author: overseer, Text: "ACCEPTED-RISK: F1 accepted"}}, map[FindingKey]Outcome{key: OutcomeAccepted}},
+		{"overseer rebuttal rebuts", round(OutcomeOpen), &PriorClassification{Unresolved: []string{"F1"}}, []beads.Comment{{Author: overseer, Text: "REBUTTAL: F1 is wrong"}}, map[FindingKey]Outcome{key: OutcomeRebutted}},
+		{"seat rebuttal settles nothing", round(OutcomeOpen), &PriorClassification{Unresolved: []string{"F1"}}, []beads.Comment{{Author: seat, Text: "REBUTTAL: F1"}}, none},
+		{"no classification and no comments settle nothing", round(OutcomeOpen), nil, nil, none},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := priorOutcomes(tc.rounds, tc.pc, tc.comments, testOperatorConfig(t)); !maps.Equal(got, tc.want) {
+				t.Errorf("priorOutcomes = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestLogRoundsSettlesResolvedFindings: once the next round is recorded, a
+// finding om resolved reads fixed in the round that raised it.
+func TestLogRoundsSettlesResolvedFindings(t *testing.T) {
+	t.Parallel()
+	dir := filepath.Join(t.TempDir(), "landing")
+	ledger := RoundsLedger{OutDir: dir, Bead: "gt-x"}
+	must(t, ledger.Append(1, "p1", []Finding{{ID: "F1", Path: "b.txt", Severity: "major", Title: "broken"}}))
+	l := &Lander{RoundsDir: dir, Out: io.Discard}
+	// One polecat refusal in the lane makes this landing's round 2.
+	issue := &beads.Issue{ID: "gt-x", Notes: laneBlocks("polecat/furiosa/gt-x+nonce", 1, RejectReview)}
+	l.logRounds(issue, Work{BeadID: "gt-x", Branch: "polecat/nux/gt-x+nonce", Head: "p2"}, nil,
+		Verdict{Verdict: VerdictApprove, PriorFindings: &PriorClassification{Resolved: []string{"F1"}}})
+	rounds := renderedOf(t, &RoundsLedger{OutDir: dir, Bead: "gt-x"}, 0)
+	if len(rounds) != 2 || len(rounds[0].Findings) != 1 || rounds[0].Findings[0].Outcome != OutcomeFixed {
+		t.Fatalf("rounds = %+v, want round 1's F1 fixed beside round 2", rounds)
+	}
+	// An unreadable ledger makes settlePriors fail rather than settle nothing silently.
+	if err := os.WriteFile(filepath.Join(dir, "rounds-gt-x.json"), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := ledger.settlePriors(&PriorClassification{Resolved: []string{"F1"}}, nil, nil); err == nil {
+		t.Error("settlePriors over an unreadable ledger = nil, want the read error")
+	}
+}
+
+// settleReread serves the ledger once, then an empty one: Settle's read finds nothing.
+type settleReread struct {
+	osLedgerFS
+	reads int
+	first []byte
+}
+
+func (f *settleReread) ReadFile(string) ([]byte, error) {
+	f.reads++
+	if f.reads == 1 {
+		return f.first, nil
+	}
+	return []byte(`{"bead":"gt-x","rounds":[]}`), nil
+}
+
+// TestSettlePriorsReturnsTheSettleError: Settle's refusal is the error returned.
+func TestSettlePriorsReturnsTheSettleError(t *testing.T) {
+	t.Parallel()
+	first := []byte(`{"bead":"gt-x","rounds":[{"round":1,"head":"p1","at":"2026-10-26T12:00:00Z","findings":[{"id":"F1","file":"b.txt","text":"broken","outcome":"open"}]}]}`)
+	ledger := RoundsLedger{OutDir: t.TempDir(), Bead: "gt-x", FS: &settleReread{first: first}}
+	err := ledger.settlePriors(&PriorClassification{Resolved: []string{"F1"}}, nil, nil)
+	if err == nil || !strings.Contains(err.Error(), "no round records finding") {
+		t.Fatalf("settlePriors = %v, want Settle's refusal that no round records the finding", err)
 	}
 }
 

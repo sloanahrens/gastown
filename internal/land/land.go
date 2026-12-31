@@ -1279,7 +1279,7 @@ func (l *Lander) logReview(issue *beads.Issue, w Work, comments []beads.Comment,
 // ledger's record of the round it clamped to (gt-k10bq). A ledger write never
 // holds a landing: the record is the landing's history, not its precondition
 // (gt-yphcl).
-func (l *Lander) logRounds(issue *beads.Issue, w Work, v Verdict) {
+func (l *Lander) logRounds(issue *beads.Issue, w Work, comments []beads.Comment, v Verdict) {
 	if l.RoundsDir == "" || (v.Verdict != VerdictApprove && v.Verdict != VerdictRequestChanges) {
 		return
 	}
@@ -1289,6 +1289,10 @@ func (l *Lander) logRounds(issue *beads.Issue, w Work, v Verdict) {
 			return
 		}
 		l.logf("%s: could not record the round in the rounds ledger (%v); the landing is unaffected, and om reviews without the rounds", w.BeadID, err)
+		return
+	}
+	if err := ledger.settlePriors(v.PriorFindings, comments, l.operatorConfig(w.BeadID)); err != nil {
+		l.logf("%s: could not settle the rounds ledger's findings (%v); the landing is unaffected", w.BeadID, err)
 	}
 }
 

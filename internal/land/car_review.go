@@ -163,7 +163,7 @@ func (l *Lander) reviewCar(ctx context.Context, c *car) (reviewed, error) {
 	// approval they bounce is logged as the rejection it is (gt-vu18r).
 	findingsRej := findingsRejection(verdict)
 	l.logReview(issue, w, comments, g, base, merged, verdict, findingsRej != nil)
-	l.logRounds(issue, w, verdict)
+	l.logRounds(issue, w, comments, verdict)
 	// A reused verdict is commented in the form that names its stored review; a
 	// record too incomplete for that form falls back to commentVerdict's rather
 	// than going uncommented (gt-bydaep).
