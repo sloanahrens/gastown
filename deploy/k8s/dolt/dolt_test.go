@@ -13,7 +13,7 @@ import (
 )
 
 // updateGoldens records the manifests on purpose. Reading the goldens is the
-// default, so a change to the rendered output fails loudly (gt-cfjn7).
+// default, so a change to the rendered output fails loudly.
 var updateGoldens = flag.Bool("update", false, "rewrite testdata/ with the builder's current output")
 
 // goldenConfig is the configuration the goldens record.
@@ -153,7 +153,7 @@ func TestRootPasswordIsAlwaysAReference(t *testing.T) {
 // TestRootEnvVarsMatchTheImageVariables pins the two names the pinned image
 // documents for root's login, and which of them takes a literal and which a
 // Secret. A golden records whatever the builder renders, so only a literal
-// catches a rename (gt-cfjn7).
+// catches a rename.
 func TestRootEnvVarsMatchTheImageVariables(t *testing.T) {
 	t.Parallel()
 	c := goldenConfig()

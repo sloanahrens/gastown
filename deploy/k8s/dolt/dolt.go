@@ -1,6 +1,6 @@
 // Package dolt renders the Kubernetes objects that run Dolt: the StatefulSet,
 // the headless Service that addresses its pod, and the claim that holds the
-// databases (gt-cfjn7). It renders only, so no apply path and no Kubernetes
+// databases. It renders only, so no apply path and no Kubernetes
 // client lives here.
 package dolt
 
@@ -16,11 +16,11 @@ import (
 
 const (
 	// Version is the Dolt release the objects pin, exactly. It is a constant and
-	// not an input, so no caller can render a different release (gt-cfjn7).
+	// not an input, so no caller can render a different release.
 	Version = "2.3.2"
 	// Image is the container image the StatefulSet runs.
 	Image = imageRepository + ":" + Version
-	// ServicePort is the port the Service publishes (gt-cfjn7).
+	// ServicePort is the port the Service publishes.
 	ServicePort = 3307
 	// ContainerPort is the port the container declares, under PortName.
 	ContainerPort = 3306
@@ -59,7 +59,7 @@ type Config struct {
 	// Storage is the claim's requested size, such as "10Gi".
 	Storage string
 	// RootHost is where Dolt accepts root's login from, such as "localhost" or
-	// "%". It has no default, so every manifest states it (gt-cfjn7).
+	// "%". It has no default, so every manifest states it.
 	RootHost string
 	// RootPasswordSecret is the Secret holding root's password. The builder
 	// renders a reference to it and never reads it.
@@ -103,7 +103,7 @@ func Build(c Config) (Manifests, error) {
 			TypeMeta: TypeMeta{APIVersion: "v1", Kind: "Service"},
 			Metadata: objectMeta(namespace),
 			Spec: ServiceSpec{
-				// Headless: the Service publishes no cluster IP (gt-cfjn7).
+				// Headless: the Service publishes no cluster IP.
 				ClusterIP: "None",
 				Selector:  selectorLabels(),
 				Ports: []PublishedPort{{
@@ -120,7 +120,7 @@ func Build(c Config) (Manifests, error) {
 			Spec: StatefulSetSpec{
 				ServiceName: Name,
 				// One replica: one pod holds the claim, so one process
-				// writes the volume (gt-cfjn7).
+				// writes the volume.
 				Replicas: 1,
 				Selector: LabelSelector{MatchLabels: selectorLabels()},
 				Template: PodTemplate{
@@ -131,8 +131,7 @@ func Build(c Config) (Manifests, error) {
 							Image: Image,
 							Ports: []Port{{Name: PortName, ContainerPort: ContainerPort}},
 							// Root's password is a Secret reference on every render,
-							// so no manifest here carries a literal password
-							// (gt-cfjn7).
+							// so no manifest here carries a literal password.
 							Env: []EnvVar{
 								{Name: "DOLT_ROOT_HOST", Value: c.RootHost},
 								{Name: "DOLT_ROOT_PASSWORD", ValueFrom: &EnvVarSource{
@@ -145,7 +144,7 @@ func Build(c Config) (Manifests, error) {
 							Name: "data",
 							// A standalone claim rather than a
 							// volumeClaimTemplate: the claim is its own
-							// object, sized by Config (gt-cfjn7).
+							// object, sized by Config.
 							PersistentVolumeClaim: &PersistentVolumeClaimRef{ClaimName: Name},
 						}},
 					},

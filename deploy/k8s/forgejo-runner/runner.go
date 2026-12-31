@@ -1,5 +1,5 @@
 // Package forgejorunner renders the Kubernetes objects that run the landing
-// gate's Forgejo runner on the control cluster (gt-67qco): the Deployment and
+// gate's Forgejo runner on the control cluster: the Deployment and
 // its docker-in-docker sidecar, the ConfigMap holding config.yml, and the two
 // claims that keep the engine's images and cache volumes and the runner's
 // registration across pod restarts. It renders only, so no apply path and no
@@ -51,7 +51,7 @@ const (
 	DindImage = dindRepository + ":" + DindTag
 	// Name is the stem of every object's name when Values.Name is empty.
 	Name = "forgejo-runner"
-	// maxNameLength is the longest Values.Name the renderer accepts (gt-6mlp5w).
+	// maxNameLength is the longest Values.Name the renderer accepts.
 	maxNameLength = 57
 	// DefaultNamespace is the namespace the objects land in when Values names none.
 	DefaultNamespace = "forgejo"
@@ -112,7 +112,7 @@ const (
 
 	// configDigestAnnotation is the pod template annotation carrying a digest of
 	// the rendered config.yml: a ConfigMap change alone moves the template and
-	// Recreate rolls the pod (gt-mf71ao), since act_runner reads it only at start.
+	// Recreate rolls the pod, since act_runner reads it only at start.
 	// The digest is 12 hex characters, below the secret scan's 32-character run.
 	configDigestAnnotation = "gt.dev/config-digest"
 
@@ -128,7 +128,7 @@ const (
 
 	runnerContainerName = "runner"
 	// DindContainerName is the engine sidecar's container name, the one the
-	// resize patches and the drift compare reads (gt-c54n1f).
+	// resize patches and the drift compare reads.
 	DindContainerName = "dind"
 
 	// The pod's volumes: each claim, the certificate directory the sidecar and
@@ -143,21 +143,20 @@ const (
 	cacheMountRoot = "/home/ci"
 	// gomodMountPath is the Go path the image creates for the ci user, not the
 	// module cache inside it: a named volume first mounted at a path the image
-	// lacks is created root-owned, and the job user cannot write it (gt-9ui7q).
+	// lacks is created root-owned, and the job user cannot write it.
 	gomodMountPath   = cacheMountRoot + "/go"
 	gocacheMountPath = cacheMountRoot + "/.cache/go-build"
 	npmMountPath     = cacheMountRoot + "/.npm"
 	// lintCacheDir is golangci-lint's cache: a directory inside the ci-gomod volume,
-	// which the job user owns, so it survives between jobs with no volume of its own
-	// (gt-76s9vc).
+	// which the job user owns, so it survives between jobs with no volume of its own.
 	lintCacheDir = gomodMountPath + "/golangci-lint-cache"
 
 	gomodCacheVolume = "ci-gomod"
 	gocacheVolume    = "ci-gocache"
 	npmCacheVolume   = "ci-npm"
 
-	// The cache program's store (gt-8sng1g), kept out of the cache volumes the
-	// walk trim trims; path and command come from the gate job image (gt-yiohwp).
+	// The cache program's store, kept out of the cache volumes the
+	// walk trim trims; path and command come from the gate job image.
 	gocacheprogVolume    = "ci-gocacheprog"
 	gocacheprogMountPath = cacheMountRoot + "/.cache/gt-gocacheprog"
 	gocacheprogCommand   = "/usr/local/bin/gt-gocacheprog"
@@ -242,13 +241,13 @@ type Values struct {
 	// DindRequests is the engine sidecar's requests when they must be smaller
 	// than its limits, so the scheduler promises less than the pod may use;
 	// DindResources stays the limit. An empty field takes the limit, and
-	// validate refuses a request larger than it (gt-d6a3mh).
+	// validate refuses a request larger than it.
 	DindRequests Share
 	// CPUQuota is the whole cores a job may use, written as CI_CPU_QUOTA; it must
 	// be a positive whole number no larger than the engine limit's whole cores.
-	// Empty derives those whole cores from DindResources.CPU (gt-j0da7b).
+	// Empty derives those whole cores from DindResources.CPU.
 	CPUQuota string
-	// GoCacheProg switches the job image's Go build cache program on (gt-8sng1g);
+	// GoCacheProg switches the job image's Go build cache program on;
 	// GoCacheProgMaxBytes caps its store and must be positive when it is true.
 	GoCacheProg         bool
 	GoCacheProgMaxBytes int64
@@ -660,7 +659,7 @@ func validIPv4(s string) bool {
 func configYAML(v Values) (string, error) {
 	// The quota is the dind limit's whole cores unless the caller names one: the
 	// same DindResources.CPU the engine container renders as its limit, so the two
-	// cannot drift (gt-j0i8ap).
+	// cannot drift.
 	quota := v.CPUQuota
 	if quota == "" {
 		whole, err := wholeCPUs(v.DindResources.CPU)
@@ -677,7 +676,7 @@ func configYAML(v Values) (string, error) {
 	for _, env := range jobEnvs {
 		fmt.Fprintf(&b, "    %s: %s\n", env.Name, yamlScalar(env.Value))
 	}
-	// The gate's cpuquota command reads the cores a job may use (gt-fvi3ny).
+	// The gate's cpuquota command reads the cores a job may use.
 	fmt.Fprintf(&b, "    CI_CPU_QUOTA: %s\n", yamlScalar(quota))
 	if v.GoCacheProg {
 		fmt.Fprintf(&b, "    GOCACHEPROG: %s\n", yamlScalar(gocacheprogValue(v)))
@@ -741,7 +740,7 @@ func wholeCPUs(cpu string) (int, error) {
 // fitsInt reports whether whole fits a signed int whose maximum is limit, so
 // wholeCPUs's conversion cannot wrap. The limit is a parameter because
 // math.MaxInt depends on the build: the test drives the 32-bit refusal with
-// math.MaxInt32 on a 64-bit machine (gt-zi0tmu).
+// math.MaxInt32 on a 64-bit machine.
 func fitsInt(whole *big.Int, limit int64) bool {
 	if !whole.IsInt64() {
 		return false
@@ -863,7 +862,7 @@ type PodSpec struct {
 	HostAliases                   []HostAlias `yaml:"hostAliases,omitempty"`
 	// ShareProcessNamespace makes the pod's containers share one process table. The
 	// runner pod sets it so the pause container is PID 1 and reaps the children a
-	// job leaves behind (gt-p97r7p).
+	// job leaves behind.
 	ShareProcessNamespace *bool `yaml:"shareProcessNamespace,omitempty"`
 	// InitContainers carries the native sidecars: a container with restartPolicy
 	// Always, which the kubelet stops only after every regular container has exited.

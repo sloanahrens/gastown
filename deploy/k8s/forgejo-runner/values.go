@@ -17,7 +17,7 @@ import (
 var controlValuesYAML []byte
 
 // auxValuesYAML is values.aux.yaml, the second runner's file, compiled in the same
-// way so its tests decode the committed bytes (gt-juwsv6).
+// way so its tests decode the committed bytes.
 //
 //go:embed values.aux.yaml
 var auxValuesYAML []byte
@@ -39,7 +39,7 @@ type fileValues struct {
 	DindRequests    Share    `yaml:"dindRequests"`
 	CPUQuota        string   `yaml:"cpuQuota"`
 	// GoCacheProg switches the job image's Go build cache program on;
-	// GoCacheProgMaxBytes caps its store (gt-8sng1g).
+	// GoCacheProgMaxBytes caps its store.
 	GoCacheProg         bool  `yaml:"goCacheProg"`
 	GoCacheProgMaxBytes int64 `yaml:"goCacheProgMaxBytes"`
 }
@@ -53,7 +53,7 @@ func ControlValues() (Values, error) {
 }
 
 // AuxValues returns the Values the aux runner is built from: values.aux.yaml,
-// decoded and validated by the same decoder as ControlValues (gt-juwsv6).
+// decoded and validated by the same decoder as ControlValues.
 func AuxValues() (Values, error) {
 	return decodeValues("values.aux.yaml", auxValuesYAML)
 }

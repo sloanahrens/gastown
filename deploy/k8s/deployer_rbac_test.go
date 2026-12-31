@@ -106,7 +106,7 @@ var deployerPolicyAllowed = map[string]deployerGrant{
 
 // deployerEscalateAllowed is the exact resourceNames an escalate or bind rule
 // must carry, per resource: the gt Roles and ClusterRoles the deployer bind
-// list names, with cluster-admin excluded (gt-924m6x). deployer-secret-names is
+// list names, with cluster-admin excluded. deployer-secret-names is
 // the daemon render's Role (daemon.SecretNamesRole), not one of deploy/k8s's
 // files. A role joins its list in the same change that adds it.
 var deployerEscalateAllowed = map[string][]string{
@@ -117,10 +117,10 @@ var deployerEscalateAllowed = map[string][]string{
 // deployerReaderAllowed is the exact set the read supplement may grant: the
 // kinds the all-objects drift compare reads, so a deployer certificate can run
 // the same reads, and the Roles, RoleBindings and admission policies the
-// deployer's plan reads with its apply certificate (gt-2mjk4b). The daemon's
+// deployer's plan reads with its apply certificate. The daemon's
 // own grant, gt-drift-reader, names several of these kinds too, for a different
 // subject; the two grants may name the same kind and each is held to its own
-// allowlist (gt-w6g6ok).
+// allowlist.
 var deployerReaderAllowed = map[string]deployerGrant{
 	"roles":                             {deployerRBACGroup, deployerReaderVerbs},
 	"rolebindings":                      {deployerRBACGroup, deployerReaderVerbs},
@@ -180,7 +180,7 @@ var deployerHookAllowed = map[string]deployerGrant{"deployments": {"apps", []str
 // deployerApplyRunnerAllowed is the exact set the forgejo Role deployer-apply-runner may grant, each resource by the names deployerApplyRunnerNames gives it.
 var deployerApplyRunnerAllowed = map[string]deployerGrant{"configmaps": {"", deployerRunnerVerbs}, "persistentvolumeclaims": {"", deployerRunnerVerbs}, "deployments": {"apps", deployerRunnerVerbs}}
 
-// deployerApplyRunnerNames are the exact name sets each deployer-apply-runner rule is bounded to, by resource: the runner objects the render writes and the one Forgejo server Deployment apply may roll (gt-retau8). Each rule carries one set, and the Role grants each set once.
+// deployerApplyRunnerNames are the exact name sets each deployer-apply-runner rule is bounded to, by resource: the runner objects the render writes and the one Forgejo server Deployment apply may roll. Each rule carries one set, and the Role grants each set once.
 var deployerApplyRunnerNames = map[string][][]string{
 	"configmaps":             {{"forgejo-runner-config", "forgejo-runner-aux-config"}},
 	"persistentvolumeclaims": {{"forgejo-runner-dind", "forgejo-runner-data", "forgejo-runner-aux-dind", "forgejo-runner-aux-data"}},
@@ -624,7 +624,7 @@ func deployerGrantProblems(docs []deployerRBACDoc) []string {
 // deployer-rbac.yaml's header states that reach and what bounds it. The read
 // supplement is held to its own allowlist, deployerReaderAllowed, and may name a
 // kind the daemon's drift read grant also names: the two grants serve different
-// subjects (gt-w6g6ok).
+// subjects.
 func deployerRefusalViolations(docs []deployerRBACDoc) []deployerViolation {
 	var refusals []deployerViolation
 	for _, d := range docs {
@@ -1243,7 +1243,7 @@ func TestDeployerRBACRoles(t *testing.T) {
 }
 
 // TestDeployerApplyForgejoServerRule pins the rule that lets deployer-apply roll
-// the Forgejo server Deployment (gt-retau8): apps/deployments named forgejo only,
+// the Forgejo server Deployment: apps/deployments named forgejo only,
 // exactly the runner verbs, and no create or delete.
 func TestDeployerApplyForgejoServerRule(t *testing.T) {
 	t.Parallel()
@@ -1635,7 +1635,7 @@ func deployerBindProblems(dir string, files []string, docs []deployerRBACDoc) []
 
 // TestDeployerPolicyBindsEveryRole holds deployer-policy's bind and escalate
 // resourceNames to the Roles and ClusterRoles of the files the deployer applies,
-// so a role added under deploy/k8s joins the lists in the same change (gt-924m6x).
+// so a role added under deploy/k8s joins the lists in the same change.
 // want holds a substring each problem must contain, in order.
 func TestDeployerPolicyBindsEveryRole(t *testing.T) {
 	t.Parallel()
@@ -1727,7 +1727,7 @@ func deployerPolicyDocs(t *testing.T, name string) (policy, binding map[string]a
 	return policy, binding
 }
 
-// TestDeployerHookExecPolicyAndBinding pins failurePolicy and compares the rest of the policy and binding exactly (gt-xxuww4).
+// TestDeployerHookExecPolicyAndBinding pins failurePolicy and compares the rest of the policy and binding exactly.
 func TestDeployerHookExecPolicyAndBinding(t *testing.T) {
 	t.Parallel()
 	policy, binding := deployerPolicyDocs(t, "gt-deployer-hook-exec")
@@ -1752,7 +1752,7 @@ func TestDeployerHookExecPolicyAndBinding(t *testing.T) {
 	}
 }
 
-// TestDeployerHookExecPatternNames takes the pattern out of the YAML validation and holds it to the names it admits and refuses (gt-xxuww4).
+// TestDeployerHookExecPatternNames takes the pattern out of the YAML validation and holds it to the names it admits and refuses.
 func TestDeployerHookExecPatternNames(t *testing.T) {
 	t.Parallel()
 	policy, _ := deployerPolicyDocs(t, "gt-deployer-hook-exec")

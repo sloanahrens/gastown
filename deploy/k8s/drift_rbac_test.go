@@ -54,7 +54,7 @@ var driftGranted = map[string]string{
 }
 
 // driftRoleGranted is the API group of each resource another Role grants the compare
-// a read of: the people-eater Role's NetworkPolicies (gt-f9cloj). The ClusterRole never grants them.
+// a read of: the people-eater Role's NetworkPolicies. The ClusterRole never grants them.
 var driftRoleGranted = map[string]string{"networkpolicies": "networking.k8s.io"}
 
 // driftGrantedVerbs is every verb the ClusterRole may grant. The compare reads

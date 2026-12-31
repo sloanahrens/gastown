@@ -8,7 +8,7 @@ import (
 
 // TestEmbeddedManifestsMatchTheFiles holds each exported byte copy to the file it
 // embeds, so a drift compare reads the text the reviewed file holds at the
-// commit the binary was built from (gt-aar839).
+// commit the binary was built from.
 func TestEmbeddedManifestsMatchTheFiles(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
