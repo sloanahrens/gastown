@@ -47,15 +47,12 @@ const (
 	deployWatchWindow = 24 * time.Hour
 
 	// deployWatchRunLimit is runs per page and deployWatchRunPages the most
-	// pages one poll reads per repository. The run list has no ref filter that
-	// answers for a branch deploy: the route's ref parameter returns nothing
-	// for ref=main against a repository whose staging.yml has run on main
-	// (Forgejo 16.0.5, read live), so runs are listed
-	// unfiltered and a busy repository can hold more of them inside the window
-	// than one page returns. A page is followed by the next while its oldest
-	// run is still inside the window, so a quiet repository costs one call and
-	// a busy one is read until the window is covered.
-	deployWatchRunLimit = 20
+	// pages one poll reads per workflow. Runs are listed one workflow at a
+	// time, finished statuses only, because Forgejo builds each listed run
+	// separately and an unfiltered list spent a poll's budget under load. A
+	// page is followed only while it was full, its oldest run is inside the
+	// window and some class of the workflow has no run yet.
+	deployWatchRunLimit = 10
 	deployWatchRunPages = 5
 
 	// deployWatchBlindPolls is how many polls in a row a rig's repository may
@@ -427,9 +424,9 @@ func (w *deployWatch) pruneJobs() {
 	}
 }
 
-// runs lists one repository's runs, a page at a time until the window is
-// covered. ok is false for a read this poll cannot judge: the repository
-// answers nothing, or the read failed. Neither is a green deploy.
+// runs lists one repository's runs, one workflow at a time, a page at a time
+// while each class of that workflow is unanswered. ok is false for a read this
+// poll cannot judge: the repository answers nothing, or a page failed.
 func (w *deployWatch) runs(ctx context.Context, repo deployRepo, now time.Time) ([]forgejo.ActionRun, bool) {
 	api, err := w.API(repo.APIBase)
 	if err != nil {
@@ -437,28 +434,57 @@ func (w *deployWatch) runs(ctx context.Context, repo deployRepo, now time.Time) 
 		return nil, false
 	}
 	var out []forgejo.ActionRun
-	for page := 1; page <= deployWatchRunPages; page++ {
-		runs, ok := w.runPage(ctx, api, repo, page)
+	for _, wf := range deployWorkflows {
+		runs, ok := w.workflowRuns(ctx, api, repo, wf, now)
 		if !ok {
 			return nil, false
 		}
 		out = append(out, runs...)
-		if len(runs) < deployWatchRunLimit || !deployPageInsideWindow(runs, now) {
-			return out, true
-		}
 	}
-	w.logOnce(repo.Rig, "%s %s: %d full pages reach only %s back, so a deploy that failed before them is not watched",
-		repo.Rig, repo.repo(), deployWatchRunPages, deployWatchWindow)
 	return out, true
 }
 
-// runPage lists one page of a repository's runs. ok is false for a page the
-// poll cannot judge, which ends the repository's read: half a list must not be
-// judged as a whole one.
-func (w *deployWatch) runPage(ctx context.Context, api deployRunAPI, repo deployRepo, page int) ([]forgejo.ActionRun, bool) {
+// workflowRuns lists one workflow's finished runs; a page is followed only
+// while some class of the workflow is unanswered, since the newest run of
+// every answered class is already on the pages read.
+func (w *deployWatch) workflowRuns(ctx context.Context, api deployRunAPI, repo deployRepo, wf deployWorkflow, now time.Time) ([]forgejo.ActionRun, bool) {
+	var out []forgejo.ActionRun
+	for page := 1; page <= deployWatchRunPages; page++ {
+		runs, ok := w.runPage(ctx, api, repo, wf.File, page)
+		if !ok {
+			return nil, false
+		}
+		out = append(out, runs...)
+		if len(runs) < deployWatchRunLimit || !deployPageInsideWindow(runs, now) || !deployWorkflowUnansweredClass(out, wf, now) {
+			return out, true
+		}
+	}
+	w.logOnce(repo.Rig, "%s %s %s: %d full pages reach only %s back, so a deploy that failed before them is not watched",
+		repo.Rig, repo.repo(), wf.File, deployWatchRunPages, deployWatchWindow)
+	return out, true
+}
+
+// deployWorkflowUnansweredClass reports whether some class of wf has no run yet.
+func deployWorkflowUnansweredClass(runs []forgejo.ActionRun, wf deployWorkflow, now time.Time) bool {
+	for _, class := range wf.Classes {
+		if _, ok := newestDeployRun(runs, wf, class, now); !ok {
+			return true
+		}
+	}
+	return false
+}
+
+// runPage lists one page of one workflow's finished runs; ok is false for a
+// page the poll cannot judge, which ends the repository's read.
+func (w *deployWatch) runPage(ctx context.Context, api deployRunAPI, repo deployRepo, workflow string, page int) ([]forgejo.ActionRun, bool) {
 	ctx, cancel := context.WithTimeout(ctx, deployWatchCallTimeout)
 	defer cancel()
-	list, err := api.ListRuns(ctx, repo.Owner, repo.Name, forgejo.RunFilter{Limit: deployWatchRunLimit, Page: page})
+	list, err := api.ListRuns(ctx, repo.Owner, repo.Name, forgejo.RunFilter{
+		WorkflowID: workflow,
+		Status:     []string{deployRunSucceeded, deployRunFailed, deployRunCancelled},
+		Limit:      deployWatchRunLimit,
+		Page:       page,
+	})
 	if err != nil {
 		var apiErr *forgejo.APIError
 		if errors.As(err, &apiErr) && apiErr.StatusCode == 404 {
