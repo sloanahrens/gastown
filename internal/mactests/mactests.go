@@ -4,8 +4,15 @@ package mactests
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"go/ast"
+	"go/build/constraint"
+	"go/parser"
+	"go/token"
 	"io"
+	"io/fs"
+	"path"
 	"sort"
 	"strings"
 	"time"
@@ -132,4 +139,90 @@ func WriteRecord(path string, rec Record) error {
 		return fmt.Errorf("encoding record %s: %w", path, err)
 	}
 	return atomicfile.WriteFile(path, append(data, '\n'), 0o644)
+}
+
+// Check reports Mac-only tests omitted from list and listed names with no test in their package; fsys is the module root.
+func Check(fsys fs.FS, list string) error {
+	pkgs, err := Parse(list)
+	if err != nil {
+		return err
+	}
+	listed, want, found := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	for _, p := range pkgs {
+		want[p.Dir] = true
+		for _, e := range p.Entries {
+			listed[p.Dir+" "+e.Name] = true
+		}
+	}
+	var bad []error
+	err = fs.WalkDir(fsys, ".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(p, "_test.go") {
+			return err
+		}
+		src, err := fs.ReadFile(fsys, p)
+		if err != nil {
+			return err
+		}
+		mac := false
+		for _, raw := range strings.Split(string(src), "\n") {
+			line := strings.TrimSpace(raw)
+			if strings.HasPrefix(line, "package ") {
+				break
+			}
+			if constraint.IsGoBuild(line) {
+				e, err := constraint.Parse(line)
+				if err != nil {
+					return fmt.Errorf("%s: %w", p, err)
+				}
+				mac = requires(e, "darwin", true) || requires(e, "linux", false)
+				break
+			}
+		}
+		dir := path.Dir(p)
+		if !mac && !want[dir] {
+			return nil
+		}
+		f, err := parser.ParseFile(token.NewFileSet(), p, src, 0)
+		if err != nil {
+			return err
+		}
+		for _, decl := range f.Decls {
+			fd, ok := decl.(*ast.FuncDecl)
+			if !ok || fd.Recv != nil || !strings.HasPrefix(fd.Name.Name, "Test") || fd.Name.Name == "TestMain" || (len(fd.Name.Name) > 4 && fd.Name.Name[4] >= 'a' && fd.Name.Name[4] <= 'z') {
+				continue
+			}
+			key := dir + " " + fd.Name.Name
+			found[key] = true
+			if mac && !listed[key] {
+				bad = append(bad, errors.New(key+" is Mac-only but not listed"))
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	for key := range listed {
+		if !found[key] {
+			bad = append(bad, errors.New(key+" is listed but does not exist"))
+		}
+	}
+	return errors.Join(bad...)
+}
+
+// requires reports whether every build satisfying e sets tag to want.
+func requires(e constraint.Expr, tag string, want bool) bool {
+	tags := strings.FieldsFunc(e.String(), func(r rune) bool {
+		return !strings.ContainsRune("_.0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ", r)
+	})
+	for bits := 0; bits < 1<<len(tags); bits++ {
+		vals := map[string]bool{}
+		for i, t := range tags {
+			vals[t] = bits&(1<<i) != 0
+		}
+		if e.Eval(func(t string) bool { return t == tag && !want || t != tag && vals[t] }) {
+			return false
+		}
+	}
+	return true
 }
