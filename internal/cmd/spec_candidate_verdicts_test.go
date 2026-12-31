@@ -1132,8 +1132,8 @@ func TestSpecCandidatesStaySilentOnBacklogPriority(t *testing.T) {
 }
 
 // The first request reads its chunk in one call, a later request inside the
-// chunk reads nothing, and the 9th wanted candidate costs a second call
-// (gt-0kwle3). Restoring the whole-rig group read makes the first call carry
+// chunk reads nothing, and the 9th wanted candidate costs a second call.
+// Restoring the whole-rig group read makes the first call carry
 // all ten ids.
 func TestTickEffChunkedChildren(t *testing.T) {
 	t.Parallel()
