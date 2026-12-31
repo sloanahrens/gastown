@@ -235,7 +235,7 @@ func TestPlanKeepsAnExplicitName(t *testing.T) {
 
 // TestPlanMarksOnlyACallerChosenNamePinned: a name the caller named itself, or
 // resumed, may take over the reservation a spawn made for it; a name Plan draws
-// from the pool may not, since no spawn reserved it (gt-b58mk).
+// from the pool may not, since no spawn reserved it.
 func TestPlanMarksOnlyACallerChosenNamePinned(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -358,7 +358,7 @@ func TestPlanPassesThroughAResumeNameThatIsNotOurs(t *testing.T) {
 
 // TestPlanPassthroughDropsOnlyItsOwnBeadFlag pins what a passthrough hands
 // claude: the caller's arguments as written, minus --bead, which is gt's flag
-// and not one claude has (gt-qipl5).
+// and not one claude has.
 func TestPlanPassthroughDropsOnlyItsOwnBeadFlag(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

@@ -11,7 +11,7 @@ import (
 // Lookup is the read-only view of the registry Plan decides from: the name a
 // bead is bound to, whether a name is ours, the names in use and the pool to
 // draw from. It has no write, so a plan whose launch never happens leaves the
-// registry as it was (gt-36yqq).
+// registry as it was.
 type Lookup interface {
 	// Bound returns the newest name bound to bead.
 	Bound(bead string) (string, bool, error)
@@ -42,8 +42,8 @@ type Decision struct {
 	// caller wrote it.
 	Launch *Launch
 	// Passthrough is what claude runs with when Launch is nil: the caller's own
-	// arguments without --bead, which is gt's flag and not one claude has
-	// (gt-qipl5). Everything else reaches claude as the caller wrote it.
+	// arguments without --bead, which is gt's flag and not one claude has.
+	// Everything else reaches claude as the caller wrote it.
 	Passthrough []string
 	// Stderr is a line for the caller to print before claude runs, without a
 	// trailing newline; it is empty when there is nothing to say.
@@ -65,7 +65,7 @@ type Launch struct {
 	Bead string
 	// Pinned is true when the caller chose the name itself, with --name or with
 	// --resume of a bird of ours, so the launch may take the name over from a
-	// reservation the state file holds (gt-b58mk).
+	// reservation the state file holds.
 	Pinned bool
 }
 
@@ -100,7 +100,7 @@ var identityVars = []struct {
 
 // beadShape is the bead id grammar --bead is held to. It is written out rather
 // than reusing nameShape, so a change to the name rules cannot silently change
-// which beads are accepted (gt-36yqq).
+// which beads are accepted.
 var beadShape = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 
 // poolExhausted is what the caller prints when every name is in use: claude
@@ -204,7 +204,7 @@ func argvFor(name string, args []string) []string {
 
 // freeName returns the first pool name nothing holds. The pool is taken in its
 // own order, so a caller that loses a race for the name it was given re-plans
-// to the next free one rather than drawing the taken name again (gt-36yqq).
+// to the next free one rather than drawing the taken name again.
 func freeName(lookup Lookup) (string, bool, error) {
 	taken, err := lookup.Taken()
 	if err != nil {
@@ -293,14 +293,13 @@ type parsed struct {
 	words []string
 	// argv holds what claude receives under a name, and passthrough what it
 	// receives when it runs as the caller wrote it: only --bead, gt's own
-	// flag, leaves both (gt-qipl5).
+	// flag, leaves both.
 	argv        []string
 	passthrough []string
 }
 
 // parseArgs classifies the arguments once, so a value consumed by --name,
-// --bead or --resume is never read as a flag or as claude's own subcommand
-// (gt-36yqq).
+// --bead or --resume is never read as a flag or as claude's own subcommand.
 func parseArgs(args []string) parsed {
 	var p parsed
 	for i := 0; i < len(args); i++ {
