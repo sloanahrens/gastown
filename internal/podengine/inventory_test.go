@@ -130,7 +130,7 @@ func bindingOf(e ast.Expr) binding {
 }
 
 // bindParams binds a function's named parameters, a variadic one included, to
-// values the scan cannot read: the caller passes the program in (gt-cesfam).
+// values the scan cannot read: the caller passes the program in.
 func bindParams(scope bindings, ft *ast.FuncType) {
 	if ft.Params == nil {
 		return
@@ -361,7 +361,7 @@ func walkEngineSites(file string, f *ast.File, fset *token.FileSet, lines []stri
 // the import specs of each file and nothing else: no process starts and no
 // network call is made. Each file is parsed in full, so one that does not parse
 // is an error and not a short closure. No build constraint is applied, so the
-// closure is the widest the daemon can reach (gt-cesfam).
+// closure is the widest the daemon can reach.
 func daemonClosure(root string) (map[string]bool, error) {
 	closure := map[string]bool{}
 	queue := []string{daemonDir}
@@ -423,9 +423,9 @@ func packageImports(dir string) ([]string, error) {
 // scanDockerSites walks the non-test Go files under root/internal and returns
 // the docker call sites and the files that hold the program literal at all. A
 // file that cannot be parsed is an error: a scan that skips it would read an
-// unreadable call site as no call site (gt-cd5rqa). Each site records whether
+// unreadable call site as no call site. Each site records whether
 // the daemon reaches its package, which decides whether an unresolved program
-// there needs a row (gt-cesfam).
+// there needs a row.
 func scanDockerSites(root string) ([]engineSite, []string, error) {
 	var (
 		sites []engineSite
@@ -938,7 +938,7 @@ func updateEngineDocLines(root string, w io.Writer) error {
 // line of its file that holds the condition. A citation that still holds it is
 // left in silence; a condition on no line or on two is reported and left, so the
 // strict run still fails on it rather than the rewrite picking one. A degrades
-// citation has no condition to search for and is not touched (gt-6nvne7).
+// citation has no condition to search for and is not touched.
 func renumberGated(root string, r engineRow, row string, w io.Writer) (string, bool) {
 	f := strings.Fields(r.Disposition)
 	if len(f) < 4 || f[0] != "gated" || f[2] != "when" {
@@ -1306,7 +1306,7 @@ func renderEngineDoc(rows ...engineRow) string {
 
 // TestEveryEngineSiteHasARowPerFunction holds the tree and the table equal:
 // every docker call site has a row in its own function, every row has a site,
-// and every file that holds the program literal is named (gt-cd5rqa).
+// and every file that holds the program literal is named.
 func TestEveryEngineSiteHasARowPerFunction(t *testing.T) {
 	t.Parallel()
 	t.Run("the tree", func(t *testing.T) {
@@ -1498,7 +1498,7 @@ func daemonImporting(pkgs ...string) string {
 // TestUnresolvedProgramsInTheDaemonClosure holds the scan's reads of a program
 // it cannot see: a parameter, an element read by index, a function literal's
 // parameter. In a package the daemon reaches, such a program needs a row or a
-// class; elsewhere it is listed by function (gt-cesfam).
+// class; elsewhere it is listed by function.
 func TestUnresolvedProgramsInTheDaemonClosure(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -1672,7 +1672,7 @@ func TestUnresolvedProgramsInTheDaemonClosure(t *testing.T) {
 
 // TestDaemonClosureFollowsImportSpecs computes the packages internal/daemon
 // reaches from their import specs, through packages the daemon imports, and
-// refuses a closure it cannot read (gt-cesfam).
+// refuses a closure it cannot read.
 func TestDaemonClosureFollowsImportSpecs(t *testing.T) {
 	t.Parallel()
 	t.Run("a package the daemon imports, and one it imports, are in the closure", func(t *testing.T) {
@@ -1737,7 +1737,7 @@ func TestDaemonClosureFollowsImportSpecs(t *testing.T) {
 
 // TestScanRefusesATreeWhoseClosureIsUnknown holds the scan to the closure: a
 // scan that cannot read the daemon's closure is an error, not a scan that
-// treats every unresolved program as outside the daemon's reach (gt-cesfam).
+// treats every unresolved program as outside the daemon's reach.
 func TestScanRefusesATreeWhoseClosureIsUnknown(t *testing.T) {
 	t.Parallel()
 	root := fixtureTree(t, map[string]string{
@@ -1754,7 +1754,7 @@ func TestScanRefusesATreeWhoseClosureIsUnknown(t *testing.T) {
 // TestEveryRowHoldsItsTextInItsFunction checks each row's file, function and
 // quoted text against the tree. A row whose file or function is gone, or whose
 // text is on no line of its function, fails naming the row. The Line column is
-// a hint: a blank or stale value passes (gt-cd5rqa, gt-1id353).
+// a hint: a blank or stale value passes.
 func TestEveryRowHoldsItsTextInItsFunction(t *testing.T) {
 	t.Parallel()
 	t.Run("the tree", func(t *testing.T) {
@@ -1852,7 +1852,7 @@ func updateFixtureRow(line int) engineRow {
 // to the one line of its file that holds the condition and the change is printed;
 // one that still holds it is left in silence; a condition on no line or on two is
 // left and reported, so the strict run still fails on it; a degrades citation has
-// no condition to search for and is left (gt-6nvne7).
+// no condition to search for and is left.
 func TestUpdateEngineDocLinesRenumbersGatedCitations(t *testing.T) {
 	t.Parallel()
 	const gate = "func Gate(cfg Cfg) bool {\n\treturn cfg.On != \"\"\n}\n"
@@ -1901,8 +1901,7 @@ func TestUpdateEngineDocLinesRenumbersGatedCitations(t *testing.T) {
 // TestUpdateEngineDocLines holds the -update-lines rewrite: a row whose quoted
 // text occurs once in its function takes that line and the change is printed;
 // any other row the strict run fails on is printed and left as it was, and a
-// row that already holds its text on its cited line is left without a report
-// (gt-cru7h3, gt-lrkmdj).
+// row that already holds its text on its cited line is left without a report.
 func TestUpdateEngineDocLines(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -1990,8 +1989,7 @@ func TestUpdateEngineDocLines(t *testing.T) {
 // TestAmbiguousRowThatHoldsItsTextIsLeftSilently holds the rewrite's report for
 // a row the strict run already accepts: its cited line holds the quoted text and
 // the same text also sits on a second line of its function. The rewrite cannot
-// place it, but the row is valid, so it is neither moved nor reported as left
-// (gt-lrkmdj).
+// place it, but the row is valid, so it is neither moved nor reported as left.
 func TestAmbiguousRowThatHoldsItsTextIsLeftSilently(t *testing.T) {
 	t.Parallel()
 	src := "package x\n\nimport \"os/exec\"\n\nfunc Run() error {\n\treturn exec.Command(\"docker\", \"ps\").Run()\n\treturn exec.Command(\"docker\", \"ps\").Run()\n}\n"
@@ -2042,7 +2040,7 @@ func TestSetLineCell(t *testing.T) {
 }
 
 // TestStrictRunAcceptsADriftedRowAndTheFlagStillRewritesIt holds the Line
-// column: a drifted row passes, and -update-lines still moves the hint (gt-cru7h3, gt-1id353).
+// column: a drifted row passes, and -update-lines still moves the hint.
 func TestStrictRunAcceptsADriftedRowAndTheFlagStillRewritesIt(t *testing.T) {
 	t.Parallel()
 	root := fixtureTree(t, map[string]string{
@@ -2070,7 +2068,7 @@ func TestStrictRunAcceptsADriftedRowAndTheFlagStillRewritesIt(t *testing.T) {
 }
 
 // TestRowWithStaleLineMatchesByFunctionAndText holds the match to File,
-// Function and Source: a Line naming another line, or none, passes (gt-1id353).
+// Function and Source: a Line naming another line, or none, passes.
 func TestRowWithStaleLineMatchesByFunctionAndText(t *testing.T) {
 	t.Parallel()
 	for _, line := range []int{0, 2, 4, 6, 99} {
@@ -2088,7 +2086,7 @@ func TestRowWithStaleLineMatchesByFunctionAndText(t *testing.T) {
 }
 
 // TestTwoIdenticalCallsNeedTwoRows holds one row per site and one Source per
-// whole line: identical lines need a row each, a missing line fails, and a partial row names no call (gt-1id353).
+// whole line: identical lines need a row each, a missing line fails, and a partial row names no call.
 func TestTwoIdenticalCallsNeedTwoRows(t *testing.T) {
 	t.Parallel()
 	const same = "package x\n\nimport \"os/exec\"\n\nfunc Run() error {\n\texec.Command(\"docker\", \"ps\").Run()\n\texec.Command(\"docker\", \"ps\").Run()\n\treturn nil\n}\n"
@@ -2132,7 +2130,7 @@ func TestTwoIdenticalCallsNeedTwoRows(t *testing.T) {
 }
 
 // TestGatedConditionMayMoveWithinItsFile holds a gated citation to its file:
-// a condition on any line passes, one gone fails, and the cited line must exist (gt-1id353).
+// a condition on any line passes, one gone fails, and the cited line must exist.
 func TestGatedConditionMayMoveWithinItsFile(t *testing.T) {
 	t.Parallel()
 	const gate = "func Gate(cfg Cfg) bool {\n\treturn cfg.On != \"\"\n}\n"
@@ -2171,7 +2169,7 @@ func TestGatedConditionMayMoveWithinItsFile(t *testing.T) {
 
 // TestDispositionRules holds the disposition grammar: the six dispositions,
 // their citations, the mac-job rule against the daemon package, and the
-// needs-engine rows listed in the closing section (gt-cd5rqa).
+// needs-engine rows listed in the closing section.
 func TestDispositionRules(t *testing.T) {
 	t.Parallel()
 	t.Run("the tree", func(t *testing.T) {
@@ -2263,7 +2261,7 @@ func TestDispositionRules(t *testing.T) {
 
 // TestEvidenceHasNoLineNumberWhereNothingChecksIt refuses a file:line in the
 // Evidence cell of a row nothing checks against the tree, and accepts it where
-// citationProblems reads the line: the kube-api and mac-job rows (gt-a1fks9).
+// citationProblems reads the line: the kube-api and mac-job rows.
 func TestEvidenceHasNoLineNumberWhereNothingChecksIt(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -2313,7 +2311,7 @@ func TestEvidenceHasNoLineNumberWhereNothingChecksIt(t *testing.T) {
 // TestTierSweepGateIsTheRegistrySetting checks the document's tier sweep rows
 // against the code: the key the document cites is a field of the runner config,
 // the file the rows cite holds the condition they quote, and the runner
-// backend the document claims is the one sweeprunner reports (gt-cd5rqa).
+// backend the document claims is the one sweeprunner reports.
 func TestTierSweepGateIsTheRegistrySetting(t *testing.T) {
 	t.Parallel()
 	doc, err := parseEngineDoc(filepath.Join(repoRoot, engineDoc))
