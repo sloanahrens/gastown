@@ -47,7 +47,6 @@ internal/testpolicy/cmd/tierwall/main.go:townRoot	real	trust decision: the tier 
 internal/tiertrigger/cmd/tiertrigger/main.go:goDeps	real	trust decision: the sweep tool reads the checkout it runs in; the variable must not redirect it
 internal/bdshim/osmain.go:osEnv	real	acts on the process's own worktree: a check, not an identity (decision gt-yjzepk.2, 2026-11-08: only prime, handoff, mail identity and hooks install convert)
 internal/bird/runner.go:Runner.cwd	real	acts on the process's own worktree: a check, not an identity (decision gt-yjzepk.2, 2026-11-08: only prime, handoff, mail identity and hooks install convert)
-internal/cmd/agent_tracking_beads.go:findCwdBeadsWorkDir	real	acts on the process's own worktree: a check, not an identity (decision gt-yjzepk.2, 2026-11-08: only prime, handoff, mail identity and hooks install convert)
 internal/cmd/agent_tracking_beads.go:resolveAgentTrackingBeadsDir	real	acts on the process's own worktree: a check, not an identity (decision gt-yjzepk.2, 2026-11-08: only prime, handoff, mail identity and hooks install convert)
 internal/cmd/agents_resolve.go:agentsResolve	real	acts on the process's own worktree: a check, not an identity (decision gt-yjzepk.2, 2026-11-08: only prime, handoff, mail identity and hooks install convert)
 internal/cmd/bead.go:newBeadVerbs	real	acts on the process's own worktree: a check, not an identity (decision gt-yjzepk.2, 2026-11-08: only prime, handoff, mail identity and hooks install convert)

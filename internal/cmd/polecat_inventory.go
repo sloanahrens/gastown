@@ -127,18 +127,6 @@ type polecatInventoryEnv struct {
 	Parked string
 }
 
-// landedProbe supplies the active_mr policy's git evidence for a gone-or-closed
-// MR: the polecat's work already contained in the integration branch on origin.
-// A run with no worktree to measure (the counts-only capacity projection)
-// returns nil, which the policy reads as "no evidence" without spawning git.
-func (e polecatInventoryEnv) landedProbe(branch string) polecat.LandedEvidenceProbe {
-	if strings.TrimSpace(e.WorktreePath) == "" {
-		return nil
-	}
-	worktree := e.WorktreePath
-	return func() polecat.LandedEvidence { return polecat.ProbeWorkLandedOnRef(worktree, branch, "origin") }
-}
-
 // polecatSpawnFacts dates the agent bead's most recent write. SpawnGrace
 // compares it against the window the town's witness thresholds give a starting
 // session (HeartbeatStartupGrace, default 5m).

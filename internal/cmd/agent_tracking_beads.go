@@ -8,17 +8,6 @@ import (
 	"github.com/steveyegge/gastown/internal/beads"
 )
 
-// findCwdBeadsWorkDir finds the nearest .beads directory by walking up from CWD.
-// It intentionally ignores BEADS_DIR for callers whose target is implied by
-// the current rig worktree rather than inherited session environment.
-func findCwdBeadsWorkDir() (string, error) {
-	cwd, err := os.Getwd()
-	if err != nil {
-		return "", err
-	}
-	return findBeadsWorkDirFrom(cwd)
-}
-
 // findBeadsWorkDirFrom finds the nearest directory at or above start that
 // holds a .beads directory.
 func findBeadsWorkDirFrom(start string) (string, error) {

@@ -411,13 +411,6 @@ func areScheduledWith(townRoot string, beadIDs []string, findTown func() (string
 	return lookup(townRoot, beadIDs)
 }
 
-// isScheduled checks if a single bead has an open sling context.
-// For batch checks in loops, use areScheduled() instead.
-func isScheduled(beadID string) bool {
-	scheduled := areScheduled([]string{beadID})
-	return scheduled[beadID]
-}
-
 // detectSchedulerIDType determines what kind of ID was passed for scheduling.
 // Returns "epic" or "task". Convoys were retired: a convoy is no
 // longer schedulable, so its IDs fall through to the task path.
