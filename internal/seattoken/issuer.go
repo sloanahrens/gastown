@@ -30,8 +30,7 @@ func (i *TrackerIssuer) Issue(ctx context.Context, actor string) (string, error)
 
 // NewHostIssuer returns the issuer a host process uses: the admin credential
 // from settings/daemon.env, over TRACKER_URL when the process names one and
-// otherwise the endpoint mayor/town.json names. Neither reaches a seat
-// (gt-p85pw.79).
+// otherwise the endpoint mayor/town.json names. Neither reaches a seat.
 func NewHostIssuer(townRoot string) (*TrackerIssuer, error) {
 	tc, err := newHostClient(townRoot, os.Getenv)
 	if err != nil {
@@ -41,8 +40,7 @@ func NewHostIssuer(townRoot string) (*TrackerIssuer, error) {
 }
 
 // TrackerRevoker ends a seat's tracker tokens over the admin route, so a seat
-// that is gone can no longer authenticate with a token it was given
-// (gt-p85pw.85).
+// that is gone can no longer authenticate with a token it was given.
 type TrackerRevoker struct{ tc *client.Client }
 
 // NewTrackerRevoker returns a revoker whose client carries the admin credential.
@@ -60,7 +58,7 @@ func (r *TrackerRevoker) Revoke(ctx context.Context, actor string) error {
 }
 
 // NewHostRevoker returns the revoker a host process uses, on the same admin
-// credential and endpoint as NewHostIssuer (gt-p85pw.79).
+// credential and endpoint as NewHostIssuer.
 func NewHostRevoker(townRoot string) (*TrackerRevoker, error) {
 	tc, err := newHostClient(townRoot, os.Getenv)
 	if err != nil {

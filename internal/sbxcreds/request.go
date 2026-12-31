@@ -1,4 +1,4 @@
-// Package sbxcreds builds the gt-sbx deployer credential request and the kubeadm argv that issues it (gt-16pu5p).
+// Package sbxcreds builds the gt-sbx deployer credential request and the kubeadm argv that issues it.
 package sbxcreds
 
 import (

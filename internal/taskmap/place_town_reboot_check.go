@@ -1,6 +1,6 @@
 package taskmap
 
-// Placement for gt town reboot-check (gt-9lciim). Group judgement: the command checks the
+// Placement for gt town reboot-check. Group judgement: the command checks the
 // Mac the town runs on after a reboot, so it takes host, as gt town vms does.
 func init() {
 	Register(

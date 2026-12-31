@@ -45,7 +45,7 @@ func snapshotTruncationMarker() string {
 
 // beadIDPattern is the town's bead id shape: a two-to-four letter lowercase
 // prefix, a hyphen, a three-to-six character lowercase core, then any dotted
-// numeric child suffixes (gt-abc1, gt-abc1.12).
+// numeric child suffixes.
 var beadIDPattern = regexp.MustCompile(`[a-z]{2,4}-[a-z0-9]{3,6}(?:\.[0-9]+)*`)
 
 // Snapshot renders one block per bead that text names and lookup knows, in

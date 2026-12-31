@@ -197,11 +197,11 @@ func (p *SyncPlan) Installed() []string { return p.names(SyncInstall) }
 func (p *SyncPlan) ReplacedDrift() []string { return p.names(SyncReplaceDrift) }
 
 // Orphaned returns the town copies gt wrote that this binary no longer
-// embeds, such as the patrol formulas of a deleted agent (gt-zggoh).
+// embeds, such as the patrol formulas of a deleted agent.
 func (p *SyncPlan) Orphaned() []string { return p.names(SyncOrphaned) }
 
 // Unowned returns the files in the formulas dir that gt never wrote and the
-// binary does not embed (gt-fd2cu.3).
+// binary does not embed.
 func (p *SyncPlan) Unowned() []string { return p.names(SyncUnowned) }
 
 // UpToDate returns the count of formulas already matching the embedded content.
@@ -229,8 +229,8 @@ func PlanFormulaSync(beadsPath string) (*SyncPlan, error) {
 
 // SyncFormulas makes the town formulas dir match the binary: every embedded
 // formula is written whose disk hash differs from the embedded hash, and the
-// written hash is recorded in .installed.json. The binary is canonical
-// (gt-y3pgh.6), so a hand-edited copy is replaced too. Files the binary does not
+// written hash is recorded in .installed.json. The binary is canonical,
+// so a hand-edited copy is replaced too. Files the binary does not
 // embed are never touched, only reported (SyncOrphaned, SyncUnowned).
 func SyncFormulas(beadsPath string, opts SyncOptions) (*SyncPlan, error) {
 	embedded, err := getEmbeddedFormulas()
