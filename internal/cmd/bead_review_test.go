@@ -20,8 +20,7 @@ const (
 )
 
 // findingBead is the finding a FAIL review of the tests names, and failFindings
-// is the --finding value that names it: a FAIL is refused without one
-// (gt-86uzs).
+// is the --finding value that names it: a FAIL is refused without one.
 const findingBead = "gt-finding"
 
 var failFindings = []string{findingBead}
@@ -74,7 +73,7 @@ func testReviewVerbs(t *testing.T, town, id string) (*beadVerbs, *beads.Issue) {
 }
 
 // A review reads the head the bead's landing record names and appends the
-// line the attention queue's risk-path collector answers to (gt-eorhf).
+// line the attention queue's risk-path collector answers to.
 func TestBeadReviewRecordsTheLandedHead(t *testing.T) {
 	t.Parallel()
 	town := reviewTestTown(t)
@@ -236,8 +235,7 @@ func TestBeadReviewRefusesATownLevelBead(t *testing.T) {
 }
 
 // WAIVED and AUDITED write "OVERSEER REVIEW <head> <VERDICT>: <reason>" for
-// the landed head, in the form the attention queue's predicate answers to
-// (gt-r5ne9).
+// the landed head, in the form the attention queue's predicate answers to.
 func TestBeadReviewRecordsWaivedAndAudited(t *testing.T) {
 	t.Parallel()
 	for _, verdict := range []string{"WAIVED", "AUDITED"} {
@@ -265,7 +263,7 @@ func TestBeadReviewRecordsWaivedAndAudited(t *testing.T) {
 // A reason reaches the notes folded to one line, whatever whitespace it was
 // given: the fold is what stops a reason from starting a second note line and
 // recording a review of another head, and the writer applies it for every
-// caller (gt-dk0m7).
+// caller.
 func TestBeadReviewFoldsAMultiLineReason(t *testing.T) {
 	t.Parallel()
 	injected := land.OverseerReviewMarker + " " + firstHead + " PASS"
@@ -360,8 +358,7 @@ func TestBeadReviewWaivedIsIdempotentPerHead(t *testing.T) {
 
 // A different verdict for a head that already has a review is refused with
 // exit 1 naming the verdict on record, and nothing is written. The verb never
-// prints that the requested verdict is recorded when the notes hold another
-// (gt-j84bq).
+// prints that the requested verdict is recorded when the notes hold another.
 func TestBeadReviewRefusesADifferentVerdictForAReviewedHead(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -511,7 +508,7 @@ func TestBeadReviewRepeatNamesTheRecordedVerdict(t *testing.T) {
 
 // A FAIL names the finding beads it covers, in the line the attention queue
 // reads back: "OVERSEER REVIEW <head> FAIL findings=<id>[,<id>]", in the order
-// given, one entry per distinct finding (gt-86uzs).
+// given, one entry per distinct finding.
 func TestBeadReviewRecordsFailFindings(t *testing.T) {
 	t.Parallel()
 	town := reviewTestTown(t)
@@ -541,7 +538,7 @@ func TestBeadReviewRecordsFailFindings(t *testing.T) {
 
 // A FAIL with no --finding is refused with exit 1 and writes nothing: the
 // landing's item says which findings it failed on, and a bare FAIL tells the
-// reader nothing (gt-86uzs).
+// reader nothing.
 func TestBeadReviewRefusesFailWithoutAFinding(t *testing.T) {
 	t.Parallel()
 	town := reviewTestTown(t)

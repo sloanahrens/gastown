@@ -256,7 +256,7 @@ func TestDashboardPublishedQueueIgnoresJevAnswers(t *testing.T) {
 
 // A sweep item names no bead, so its sha is what the BEAD/SHA column shows. For
 // a verdict a Partial cycle carried forward that is an earlier tip than the
-// record's, and the column is where an operator reads it (gt-euxf1).
+// record's, and the column is where an operator reads it.
 func TestAttentionBeadOrSHAShowsASweepItemsTip(t *testing.T) {
 	t.Parallel()
 	it := attention.Item{
@@ -726,7 +726,7 @@ func TestAttentionAckHelpNamesTheRequiredFlag(t *testing.T) {
 	}
 }
 
-// The jev-replay subcommand is retired (gt-3ey5j): `gt attention jev-replay`
+// The jev-replay subcommand is retired: `gt attention jev-replay`
 // is an unknown command.
 func TestAttentionJevReplayIsRetired(t *testing.T) {
 	t.Parallel()

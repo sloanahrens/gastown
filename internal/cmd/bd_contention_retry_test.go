@@ -10,7 +10,7 @@ import (
 
 // A bond that Dolt aborts for contention is repeated, not surfaced: the abort
 // rolled the transaction back, so nothing was written and the retry cannot
-// duplicate the wisp (gt-4ckuf).
+// duplicate the wisp.
 func TestBondFormulaDirectRetriesDoltSerializationFailure(t *testing.T) {
 	t.Parallel()
 	fake := &fakeCook{bond: func(n int) ([]byte, error) {
