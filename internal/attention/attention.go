@@ -30,14 +30,14 @@ const (
 	// KindCacheTrimNoOp: the item's sources are a claim trim that left the
 	// sandbox disk at or over the early trim percent, a claim parked after a
 	// failed trim, a CI cache over its warn figure that a trim removed nothing
-	// from, and a sweep cache claim over its cap (gt-gg9hv.46); a later
+	// from, and a sweep cache claim over its cap; a later
 	// finished sweep run whose cache-trim record is zero or missing clears that
-	// item (gt-gi6o1j).
+	// item.
 	KindCacheTrimNoOp Kind = "cache-trim-noop"
 	// KindRejectedTwice: a bead was rejected by landing twice.
 	KindRejectedTwice Kind = "rejected-twice"
 	// KindReviewRejected: om refused a bead's review, so the bead's owner
-	// bird has findings to act on (gt-r3vmgc).
+	// bird has findings to act on.
 	KindReviewRejected Kind = "review-rejected"
 	// KindEscalation: an open escalation awaits the overseer.
 	KindEscalation Kind = "escalation"
@@ -58,16 +58,16 @@ const (
 	// KindTierSweepRed: the hourly tier sweep failed.
 	KindTierSweepRed Kind = "tier-sweep-red"
 	// KindTierSweepStarved: a tier the schedule names has not been judged for
-	// several cycles in a row, so its last verdict is stale (gt-r2e0h).
+	// several cycles in a row, so its last verdict is stale.
 	KindTierSweepStarved Kind = "tier-sweep-starved"
 	// KindTierSweepStuck: the tier sweep's single-flight guard has held a cycle
-	// past its bound, so every later trigger starts nothing (gt-gg9hv.37).
+	// past its bound, so every later trigger starts nothing.
 	KindTierSweepStuck Kind = "tier-sweep-stuck"
 	// KindTierSweepGuardUnreadable: a tier sweep's guard read failed, so the
-	// cycle deferred without a verdict until a read answers (gt-gg9hv.56).
+	// cycle deferred without a verdict until a read answers.
 	KindTierSweepGuardUnreadable Kind = "tier-sweep-guard-unreadable"
 	// KindTierBudgetOver: the unit tier time-budget check found packages over
-	// budget or a run whose log could not be read (hq-jk295). Not in the
+	// budget or a run whose log could not be read. Not in the
 	// daemon's collector table: that collector is bead gt-4jozwd.
 	KindTierBudgetOver Kind = "tier-budget-over"
 	// KindRevertRefused: gt done refused a branch as a revert.
@@ -81,42 +81,39 @@ const (
 	KindHostDisk Kind = "host-disk"
 	// KindHostNodeDisk: the control node's data disk, the image filesystem
 	// that holds the container runtime's store and the local-path claims, is
-	// filling (gt-x1po96).
+	// filling.
 	KindHostNodeDisk Kind = "host-node-disk"
 	// KindHostMem: the host's free memory is low.
 	KindHostMem Kind = "host-mem"
 	// KindHostGoCacheTrim: the host's Go cache trim has failed or has not
-	// completed for over 12 hours, so the next go command may pay a full trim
-	// (gt-a0sewj).
+	// completed for over 12 hours, so the next go command may pay a full trim.
 	KindHostGoCacheTrim Kind = "host-gocache-trim"
 	// KindHostDesktopPrune: the Docker Desktop cleanup has failed or has not
-	// completed for over 72 hours, so Docker Desktop is not being cleaned
-	// (gt-xweapi).
+	// completed for over 72 hours, so Docker Desktop is not being cleaned.
 	KindHostDesktopPrune Kind = "host-desktop-prune"
 	// KindHostBeadTablePublish: the bead-table publisher has failed or has not
 	// published for over 48 hours, so the bead table is not being published to
-	// mango (gt-9twyk1).
+	// mango.
 	KindHostBeadTablePublish Kind = "host-bead-table-publish"
 	// KindHostForgejo: the town's Forgejo has not answered its health endpoint
-	// for several heartbeats in a row (gt-gg9hv.36).
+	// for several heartbeats in a row.
 	KindHostForgejo Kind = "host-forgejo"
 	// KindHostForgejoBackup: the last verified Forgejo dump failed, none has
-	// been recorded, or it is over 26 hours old (gt-q8nbzp).
+	// been recorded, or it is over 26 hours old.
 	KindHostForgejoBackup Kind = "host-forgejo-backup"
-	// KindHostBackupUpload: a backup upload failed or a kind is late (gt-58arok).
+	// KindHostBackupUpload: a backup upload failed or a kind is late.
 	KindHostBackupUpload Kind = "host-backup-upload"
-	// KindHostDeployerCert: a deployer client certificate is close to expiry
-	// (gt-icxlvd).
+	// KindHostDeployerCert: a deployer client certificate is close to expiry.
 	KindHostDeployerCert Kind = "host-deployer-cert"
 	// KindOMRubric: a rig's .om.json rubric omits a default om criterion, or the
-	// file could not be read (gt-l5hw8g).
+	// file could not be read.
 	KindOMRubric Kind = "om-rubric"
 	// KindOutboxUnfiled: a seat's outbox request failed to file on two polls in
-	// a row, so its escalation is lost until the overseer sees it (gt-xpcgzb).
+	// a row, so its escalation is lost until the overseer sees it.
 	KindOutboxUnfiled Kind = "outbox-unfiled"
-	// KindOutboxApplyFailed: an ended seat's outbox result did not apply (gt-hiu6h7).
+	// KindOutboxApplyFailed: an ended seat's outbox result did not apply.
 	KindOutboxApplyFailed Kind = "outbox-apply-failed"
-	// KindTownStateOmitted: the nightly town-state backup left out a file (gt-hxe7ua).
+	// KindTownStateOmitted: the nightly town-state backup left out a file.
 	KindTownStateOmitted Kind = "town-state-omitted"
 	// KindHostProbe: a host probe (disk, memory, docker or Forgejo health)
 	// failed, so its rule could not be judged this tick.
@@ -136,257 +133,244 @@ const (
 	// and has started nothing for several ticks.
 	KindDispatchIdle Kind = "dispatch-idle"
 	// KindDispatchEmpty: free seats exist and the spec dispatcher has had
-	// nothing to give them for a while (gt-0a2nq3).
+	// nothing to give them for a while.
 	KindDispatchEmpty Kind = "dispatch-empty"
 	// KindDeployFailed: a deploy workflow's newest run on an app rig's main or
-	// a v* tag failed, so a landing or a release did not ship (gt-hcbft).
+	// a v* tag failed, so a landing or a release did not ship.
 	KindDeployFailed Kind = "deploy-failed"
 	// KindReviewBacklog: the open risk-path queue passed its threshold or rose
 	// fast, so unreviewed landings are piling up faster than they clear.
 	KindReviewBacklog Kind = "review-backlog"
 	// KindBirdReportStale: an expected reporter's daily report is missing or
-	// older than the patrol's maximum age (gt-cbsat).
+	// older than the patrol's maximum age.
 	KindBirdReportStale Kind = "bird-report-stale"
 	// KindPostLandUnknown: a landed commit's post-land status context never
 	// reached a verdict before its timeout, or the store that keeps those
 	// pending verdicts cannot be read or written, so the post-land safety net
-	// is silent (gt-gg9hv.7.1).
+	// is silent.
 	KindPostLandUnknown Kind = "post-land-unknown"
 	// KindGreenRef: the sweep could not publish a fully green commit's
 	// green/<sha12> ref for the image build, or the remote holds that ref at
-	// another commit (gt-gg9hv.61).
+	// another commit.
 	KindGreenRef Kind = "green-ref"
 	// KindDoltImageBehind: the town's Dolt container runs a dolt-sql-server
 	// image more than one patch release behind the newest stable release on
-	// Docker Hub (gt-goda5m).
+	// Docker Hub.
 	KindDoltImageBehind Kind = "dolt-image-behind"
 	// KindDoltGrantsMissing: a served Dolt database has no SELECT grant for the
 	// bd gateway's account bdgw@% or its sql account bdgwsql@%, so bd reads that
-	// go through that account fail (gt-eoujs9).
+	// go through that account fail.
 	KindDoltGrantsMissing Kind = "dolt-grants-missing"
 	// KindDeployPairReady: the images workflow published a daemon and polecat
 	// image for a green commit newer than the one the running daemon was
-	// rendered from, so a roll can start (gt-4nlpw8).
+	// rendered from, so a roll can start.
 	KindDeployPairReady Kind = "deploy-pair-ready"
 	// KindDeployPairUnreadable: the pair check could not read the running
-	// commit, a rig's green branches or its images, so it judged nothing
-	// (gt-4nlpw8).
+	// commit, a rig's green branches or its images, so it judged nothing.
 	KindDeployPairUnreadable Kind = "deploy-pair-unreadable"
 	// KindDeployPairStuck: a green ref newer than the running daemon commit is
 	// past the stuck bound with its daemon and polecat images not both
 	// published, whether or not an images run exists, so no roll can start
-	// from it (gt-afwjb4).
+	// from it.
 	KindDeployPairStuck Kind = "deploy-pair-stuck"
 	// KindRedHoldHeld: the red hold is set, so dispatch starts no work until
-	// it is lifted, and the overseer is woken to lift it (gt-7j8krh).
+	// it is lifted, and the overseer is woken to lift it.
 	KindRedHoldHeld Kind = "red-hold-held"
 	// KindIdleUnderHold: the red hold has been set past the idle bound with
-	// seats free and no landing in flight, so the overseer is woken to lift it
-	// (gt-cqoyy0).
+	// seats free and no landing in flight, so the overseer is woken to lift it.
 	KindIdleUnderHold Kind = "idle-under-hold"
 	// KindDeployPairRefused: the update ledger records a green commit's pair as
 	// refused by the pre-swap check, so no roll can start from that commit and
-	// nothing retries it (gt-d6ok4r, gt-t8vf15).
+	// nothing retries it.
 	KindDeployPairRefused Kind = "deploy-pair-refused"
 	// KindDeployPairGoListDegraded: the pin-drift guard ran without go list for
 	// several consecutive images builds of a rig's pin, so it checked the pin
-	// against its static input list alone (gt-z3q7eh).
+	// against its static input list alone.
 	KindDeployPairGoListDegraded Kind = "deploy-pair-golist-degraded"
 	// KindDeployPairInputListGap: the devops input list lacks directories the
 	// build imports, so a pin checked against it is checked against an
 	// incomplete list; the pair check raises this item naming each missing
-	// directory and the file to update (gt-l5ysx3). It has no caller until the
+	// directory and the file to update. It has no caller until the
 	// daemon's collector lands two beads after this one.
 	KindDeployPairInputListGap Kind = "deploy-pair-input-list-gap"
 	// KindDeployPairUpstreamWarn: the recovery source of docker-mirror did not
-	// check out in the last images build (gt-89sxw5).
+	// check out in the last images build.
 	KindDeployPairUpstreamWarn Kind = "deploy-pair-upstream-warn"
 	// KindDeployPairSkew: the bd commit a green commit's deploy image pins
 	// carries a schema level the live database does not, so the daemon the roll
-	// starts would be refused at its startup handshake (gt-qnjuqp).
+	// starts would be refused at its startup handshake.
 	KindDeployPairSkew Kind = "deploy-pair-skew"
 	// KindImagesFailed: the images workflow's newest run for a green commit
 	// finished failed or canceled, so that commit's daemon and polecat images
-	// were never published and no roll can start from it (gt-3vafwr).
+	// were never published and no roll can start from it.
 	KindImagesFailed Kind = "images-failed"
 	// KindImagesUnknown: the images workflow's run list for a green commit whose
-	// pair is missing could not be read, so whether its build failed is unknown
-	// (gt-3vafwr). It is not a clean commit, and the next readable list clears it.
+	// pair is missing could not be read, so whether its build failed is unknown.
+	// It is not a clean commit, and the next readable list clears it.
 	KindImagesUnknown Kind = "images-unknown"
 	// KindTierSweepImagesRetryExhausted: the sweep spent every early re-run on a
 	// green commit whose images build kept failing, so it stopped retrying and
-	// that commit still has no daemon and polecat images to roll onto
-	// (gt-j6cwqr).
+	// that commit still has no daemon and polecat images to roll onto.
 	KindTierSweepImagesRetryExhausted Kind = "tier-sweep-images-retry-exhausted"
 	// KindConfigEnvShadowed: a settings daemon.env key was not applied at
 	// start, because the container's environment already sets it to another
-	// value (gt-ih19g6).
+	// value.
 	KindConfigEnvShadowed Kind = "config-env-shadowed"
 	// KindConfigParseFailed: the patrol config file does not load on a
 	// heartbeat reload, so the daemon runs on the config it had before the
-	// edit (gt-6frjqf).
+	// edit.
 	KindConfigParseFailed Kind = "config-parse-failed"
 	// KindSandboxSeatKept: the daemon has kept a sandbox seat past the window, so it
-	// holds its pool slot and worktree while the reason stands (gt-l38v7r).
+	// holds its pool slot and worktree while the reason stands.
 	KindSandboxSeatKept Kind = "sandbox-seat-kept"
 	// KindUpdateRolledBack: the update's last run put the daemon back on its
 	// previous image after a check failed, so the daemon runs the pair from before
-	// the roll (gt-9odoqa). It clears when the next run starts.
+	// the roll. It clears when the next run starts.
 	KindUpdateRolledBack Kind = "update-rolled-back"
 	// KindUpdateMaintenance: the maintenance the roll runs first did not finish
-	// before the roll, so the roll went ahead with that work undone
-	// (gt-1mqpcb).
+	// before the roll, so the roll went ahead with that work undone.
 	KindUpdateMaintenance Kind = "update-maintenance"
 	// KindUpdateJobParked: an update Job launch is parked for a commit, so the
 	// roll waits until a newer pair-ready commit, a hand-launched update Job or
-	// a daemon restart un-parks it (gt-we2wrr).
+	// a daemon restart un-parks it.
 	KindUpdateJobParked Kind = "update-job-parked"
-	// KindUpdateRollHeld: the maintenance flag has held an update roll too long (gt-kyhgkv).
+	// KindUpdateRollHeld: the maintenance flag has held an update roll too long.
 	KindUpdateRollHeld Kind = "update-roll-held"
-	// KindSweepHeld: a person's sweep hold on the start of tier sweeps is set, or its record cannot be read (gt-pp9070).
+	// KindSweepHeld: a person's sweep hold on the start of tier sweeps is set, or its record cannot be read.
 	KindSweepHeld Kind = "sweep-held"
 	// KindUpdateRunFailed: an update run ended failed or aborted without a
 	// rollback, so the daemon stays on the same commit and the failed-run hold
-	// quietly keeps it from restarting until the next run replaces the record
-	// (gt-7xuvfi).
+	// quietly keeps it from restarting until the next run replaces the record.
 	KindUpdateRunFailed Kind = "update-run-failed"
 	// KindHoldStale: a bead wears a hold label (overseer-only, needs-overseer or
 	// held) and nobody has released it: over one day with every dependency
-	// closed, or over three days whatever its dependencies (gt-j669b4.19).
+	// closed, or over three days whatever its dependencies.
 	KindHoldStale Kind = "hold-stale"
 	// KindStoryPoints: the weekly step adopted or reverted the story-point
 	// weights, or refused to adopt twice in a row, so the estimate the town
-	// dispatches by changed, or stopped changing, with no person in the loop
-	// (gt-g2dgme).
+	// dispatches by changed, or stopped changing, with no person in the loop.
 	KindStoryPoints Kind = "storypoints-weights"
 	// KindOverrunBlind: the overrun guard could not read beads for three ticks
-	// in a row, so whether any seat passed its overrun bound is unknown
-	// (gt-uor98u).
+	// in a row, so whether any seat passed its overrun bound is unknown.
 	KindOverrunBlind Kind = "overrun-blind"
 	// KindJobOverdue: a maintenance job is past its cadence or its newest run
-	// failed, so the work it does has not happened (gt-toiff6).
+	// failed, so the work it does has not happened.
 	KindJobOverdue Kind = "job-overdue"
 	// KindMetricsExtract: the metrics extract a digest or analysis reads is
 	// stale, gapped, or could not be read at all, so the tables it publishes
-	// no longer describe the town (gt-mi4cem).
+	// no longer describe the town.
 	KindMetricsExtract Kind = "metrics-extract"
 	// KindSandboxPending: a sandbox pod has stayed Pending and unschedulable
 	// past the window, so no agent runs in it and the scheduler's own message
-	// names what the pod cannot get (gt-1gtq5g).
+	// names what the pod cannot get.
 	KindSandboxPending Kind = "sandbox-pending"
 	// KindSandboxSilent: a running sandbox seat has written no transcript for
 	// the window, so its agent may be stuck at a prompt with nothing in the
-	// queue saying so until the overrun bound (gt-oq4ele).
+	// queue saying so until the overrun bound.
 	KindSandboxSilent Kind = "sandbox-silent"
 	// KindSeatOOM: a seat had a process killed for memory, so the agent it was
-	// running stopped mid-work without ending its turn (gt-68u2wx).
+	// running stopped mid-work without ending its turn.
 	KindSeatOOM Kind = "seat-oom"
 	// KindSeatSandboxStale: a seat's gateway sandbox sits in a terminal
 	// failure phase, so its seat name fails every sling drawn for it until the
-	// sandbox is deleted (gt-zapy97).
+	// sandbox is deleted.
 	KindSeatSandboxStale Kind = "seat-sandbox-stale"
 	// KindSeatUnreachable: a seat's session has not answered the daemon's
 	// session check for five minutes, so nobody may be running the bead the
-	// seat holds (gt-q6hafz).
+	// seat holds.
 	KindSeatUnreachable Kind = "seat-unreachable"
 	// KindStoryPointsDrift: the story point estimator's estimate no longer ranks
 	// landings the way the measured polecat time does, or the drift measure
-	// cannot be read (gt-my0o23).
+	// cannot be read.
 	KindStoryPointsDrift Kind = "storypoints-drift"
 	// KindImagePinsStale: an image pin trails its source's origin/main by the
 	// patrol's stale bound, so the refresh the patrol files at the file bound
-	// has not landed (gt-01lcq2).
+	// has not landed.
 	KindImagePinsStale Kind = "image-pins-stale"
 	// KindImagePinsUnreadable: a pin's read failed, or the patrol's whole tick
-	// did, so no pin's distance from its tip is known (gt-01lcq2).
+	// did, so no pin's distance from its tip is known.
 	KindImagePinsUnreadable Kind = "image-pins-unreadable"
 	// KindImagePinsRefreshStuck: the refresh bead the patrol filed has sat
-	// unlanded past its bound, so the pins wait for it (gt-01lcq2).
+	// unlanded past its bound, so the pins wait for it.
 	KindImagePinsRefreshStuck Kind = "image-pins-refresh-stuck"
 	// KindImagePinsDeadLayer: a layer of a digest-pinned image is no longer
 	// served by its registry, so the pin names an image the registry can no
-	// longer hand out (gt-kyomsc).
+	// longer hand out.
 	KindImagePinsDeadLayer Kind = "image-pins-dead-layer"
-	// KindGateSlow: the newest gate runs of a rig were all over their tier bar
-	// (gt-l0t2tg).
+	// KindGateSlow: the newest gate runs of a rig were all over their tier bar.
 	KindGateSlow Kind = "gate-slow"
 	// KindGateRunLog: the last append to the gate-run log failed, a write or a
-	// rotation error, and no later append has succeeded (gt-nwea8n).
+	// rotation error, and no later append has succeeded.
 	KindGateRunLog Kind = "gate-run-log"
 	// KindGateThrottleUnread: a rig's last gate runs all carry the recorder's
-	// not-read counters, so how the runner was throttled is unknown
-	// (gt-rqodz6).
+	// not-read counters, so how the runner was throttled is unknown.
 	KindGateThrottleUnread Kind = "gate-throttle-unread"
 	// KindSeatFinishedLingering: a seat whose last turn ended and whose bead is
 	// closed is still in the walk past the linger bound, so the town wants it
-	// running and nothing is running it (gt-klpqb3).
+	// running and nothing is running it.
 	KindSeatFinishedLingering Kind = "seat-finished-lingering"
 	// KindClusterDrift: the live control cluster differs from the render of the
 	// running binary by a field an image roll does not explain, so a hand edit
-	// has moved an object the deploy owns (gt-y705n1).
+	// has moved an object the deploy owns.
 	KindClusterDrift Kind = "cluster-drift"
 	// KindClusterDriftUnreadable: the drift compare could not read an object or
-	// the recorded render flags, so whether the cluster is in step is unknown
-	// (gt-y705n1).
+	// the recorded render flags, so whether the cluster is in step is unknown.
 	KindClusterDriftUnreadable Kind = "cluster-drift-unreadable"
 	// KindBDGatewayCapHit: the bd gateway refused calls at its concurrency cap,
-	// so bd callers were turned away while the cap held (gt-7oy397).
+	// so bd callers were turned away while the cap held.
 	KindBDGatewayCapHit Kind = "bd-gateway-cap-hit"
 	// KindBDGatewayUnreachable: bd calls through the gateway could not reach
-	// its database, and at least ten of them failed since the previous read
-	// (gt-g7rdh4).
+	// its database, and at least ten of them failed since the previous read.
 	KindBDGatewayUnreachable Kind = "bd-gateway-unreachable"
 	// KindBdGatewayRefusals: the bd gateway refused calls, whether at once or
-	// after the bounded wait for a slot, so those calls did not run (gt-q0eh0r).
+	// after the bounded wait for a slot, so those calls did not run.
 	KindBdGatewayRefusals Kind = "bd-gateway-refusals"
 	// KindBDGatewayWorkspacePush: a push of the bd gateway's workspace was
 	// refused for the whole town, so the shared copy stays at the last pushed
-	// state until a push succeeds (gt-20kvvn).
+	// state until a push succeeds.
 	KindBDGatewayWorkspacePush Kind = "bd-gateway-workspace-push"
 	// KindMainUnknown: the rig's red-main check could not judge main for
-	// several runs in a row, so whether main is red is unknown (gt-glc2yh).
+	// several runs in a row, so whether main is red is unknown.
 	KindMainUnknown Kind = "main-unknown"
 	// KindFormulasStale: a town formula differs from the one the running
 	// binary embeds, so the binary runs a workflow older or newer than the
-	// town's copy and the overseer reconciles the two (gt-glqv7r).
+	// town's copy and the overseer reconciles the two.
 	KindFormulasStale Kind = "formulas-stale"
 	// KindStaleWrapper: the build revision the Mac wrapper records is absent,
 	// unstamped, missing from the town's repository, or behind the town's
 	// wrapper-source commits, so the town cannot tell whether the installed
-	// wrapper matches its build (gt-rdzf9x).
+	// wrapper matches its build.
 	KindStaleWrapper Kind = "stale-wrapper"
 	// KindSeatEndNoRecord: a seat's end found neither its SEAT-END comment nor
 	// a transcript copy, so the work it did has no usage record, and the marker
-	// it left stands until a SEAT-END comment naming the seat appears
-	// (gt-oa16rk).
+	// it left stands until a SEAT-END comment naming the seat appears.
 	KindSeatEndNoRecord Kind = "seat-end-no-record"
 	// KindDutyFailed: a reconciler duty is parked after a failed cycle, so it
 	// starts no cycle until the overseer acknowledges the failure and that
-	// part of the maintenance stays stopped (gt-79mljv).
+	// part of the maintenance stays stopped.
 	KindDutyFailed Kind = "duty-failed"
 	// KindSchedulerStoreUnreadable: the scheduler skipped a store directory it
-	// could not read, so the sling contexts in that store were not judged
-	// (gt-janll6).
+	// could not read, so the sling contexts in that store were not judged.
 	KindSchedulerStoreUnreadable Kind = "scheduler-store-unreadable"
-	// KindNotifyEmailUnconfigured: escalation email cannot go out (gt-iw8i0d).
+	// KindNotifyEmailUnconfigured: escalation email cannot go out.
 	// It has no caller until the daemon collector lands.
 	KindNotifyEmailUnconfigured Kind = "notify-email-unconfigured"
 	// KindHeartbeatStepPanic: a heartbeat step panicked and skipped its work for
-	// the tick; it runs again on the next (gt-h32bvx).
+	// the tick; it runs again on the next.
 	KindHeartbeatStepPanic Kind = "heartbeat-step-panic"
-	// KindBirdRejections: a crew bird is over the om rejection line (gt-r38lj7).
+	// KindBirdRejections: a crew bird is over the om rejection line.
 	KindBirdRejections Kind = "bird-rejections"
-	// KindBirdDirectives: a bird has not proved it read the build rules (gt-0r15s5).
+	// KindBirdDirectives: a bird has not proved it read the build rules.
 	KindBirdDirectives Kind = "bird-directives"
 	// KindBeadEventsHeavy: a bead wrote over 5 MB of events in the last 24 hours,
-	// so it is pushing the Dolt database toward its cap (gt-0ark2i).
+	// so it is pushing the Dolt database toward its cap.
 	KindBeadEventsHeavy Kind = "bead-events-heavy"
 	// KindEventsWeightUnreadable: a database's events-weight record is unreadable
 	// or over an hour stale, or the export patrol is on with no record at all, so
-	// the bead-events-heavy count cannot be trusted (gt-ic48c4).
+	// the bead-events-heavy count cannot be trusted.
 	KindEventsWeightUnreadable Kind = "events-weight-unreadable"
 	// KindLandingQueued: a landing is queued on a runner, so the queue shows
-	// it per runner rather than per landing (gt-oveazq).
+	// it per runner rather than per landing.
 	KindLandingQueued Kind = "landing-queued"
 )
 
@@ -440,7 +424,7 @@ func Kinds() []Kind {
 // UpdateJobParkedItem returns the medium item a parked update Job launch
 // raises, naming the commit, the failure that parked it and the three events
 // that un-park it: a newer pair-ready commit, a hand-launched update Job or a
-// daemon restart (gt-we2wrr). An empty commit or failure reads as unknown, so
+// daemon restart. An empty commit or failure reads as unknown, so
 // a parked launch whose record is unreadable still raises its item.
 func UpdateJobParkedItem(sha12, why string) Item {
 	if sha12 == "" {
@@ -461,7 +445,7 @@ func UpdateJobParkedItem(sha12, why string) Item {
 
 // HeartbeatStepPanicItem returns the high item a heartbeat step that panicked
 // raises, naming the step and the panic value, and saying the step failed for
-// that tick and runs again on the next (gt-h32bvx). An empty step or value
+// that tick and runs again on the next. An empty step or value
 // reads as unknown, so a panic whose value is empty still raises its item.
 func HeartbeatStepPanicItem(step, value string) Item {
 	if step == "" {
@@ -482,7 +466,7 @@ func HeartbeatStepPanicItem(step, value string) Item {
 
 // UpdateRunFailedItem returns the medium item an update run that ended failed
 // or aborted raises, naming the commit, the outcome, the step and the detail,
-// and saying the next run clears it (gt-7xuvfi). An empty argument reads as
+// and saying the next run clears it. An empty argument reads as
 // unknown, so a run whose record is partly unreadable still raises its item.
 func UpdateRunFailedItem(sha12, outcome, step, detail string) Item {
 	if sha12 == "" {
@@ -664,7 +648,7 @@ const (
 // fields. Rejected-twice, tier-sweep-red and risk-path items are pipeline when
 // someone owns them or they wait on something; review-backlog is always
 // pipeline. Every other kind, an unknown kind included, is act, so an unknown
-// condition is seen rather than hidden (gt-x3qra).
+// condition is seen rather than hidden.
 func Classify(it Item) Class {
 	switch it.Kind {
 	case KindRejectedTwice, KindTierSweepRed, KindRiskPath:

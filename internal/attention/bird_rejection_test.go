@@ -6,7 +6,7 @@ import (
 )
 
 // TestBirdRejectionItemLine pins the three-rejection floor and the strict 15%
-// line: exactly 15% (3 of 20) raises nothing (gt-r38lj7).
+// line: exactly 15% (3 of 20) raises nothing.
 func TestBirdRejectionItemLine(t *testing.T) {
 	t.Parallel()
 
@@ -29,7 +29,7 @@ func TestBirdRejectionItemLine(t *testing.T) {
 }
 
 // TestBirdRejectionItemSummary pins the summary: the bird, the window, the
-// counts and three distinct beads when one bead was rejected twice (gt-r38lj7).
+// counts and three distinct beads when one bead was rejected twice.
 func TestBirdRejectionItemSummary(t *testing.T) {
 	t.Parallel()
 
@@ -41,7 +41,7 @@ func TestBirdRejectionItemSummary(t *testing.T) {
 }
 
 // TestBirdRejectionRule pins the kind's rule, flags and owner: listed, bird.rejections,
-// not waking, overseer-owned (gt-r38lj7).
+// not waking, overseer-owned.
 func TestBirdRejectionRule(t *testing.T) {
 	t.Parallel()
 

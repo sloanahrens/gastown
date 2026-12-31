@@ -5,7 +5,7 @@ import "testing"
 // TestConfigParseFailedItemWakesTheOverseer: a patrol config file that does not
 // load on a heartbeat reload resolves to config.parse_failed. The daemon runs on
 // the config it had, so the rule wakes the overseer, who fixes the file, and
-// belongs to the overseer (gt-6frjqf).
+// belongs to the overseer.
 func TestConfigParseFailedItemWakesTheOverseer(t *testing.T) {
 	t.Parallel()
 	it := Item{Kind: KindConfigParseFailed, Key: "config-parse-failed"}

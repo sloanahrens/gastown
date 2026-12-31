@@ -6,8 +6,7 @@ import "testing"
 // pin carries a schema level the database does not raises deploy.pair_skew,
 // which wakes the overseer for an operator action and belongs to it. A rule
 // that fell to info would leave the skewed pair waiting until someone looked,
-// and a kind missing from Kinds() is skipped by the rule and owner checks
-// (gt-qnjuqp).
+// and a kind missing from Kinds() is skipped by the rule and owner checks.
 func TestPreRollGuardDeployPairSkewIsTheOverseersWakingRule(t *testing.T) {
 	t.Parallel()
 

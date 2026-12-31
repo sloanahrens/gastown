@@ -9,7 +9,7 @@ import (
 )
 
 // TestHostDeployerCertKindIsRegistered pins the deployer certificate kind's
-// listing, rule, flags and owner (gt-icxlvd).
+// listing, rule, flags and owner.
 func TestHostDeployerCertKindIsRegistered(t *testing.T) {
 	t.Parallel()
 
@@ -35,7 +35,7 @@ func TestHostDeployerCertKindIsRegistered(t *testing.T) {
 }
 
 // TestDeployerCertItems judges the expiry readings at a fixed now: the 14-day
-// edge, the date itself, and every reading that cannot be trusted (gt-46awu4).
+// edge, the date itself, and every reading that cannot be trusted.
 func TestDeployerCertItems(t *testing.T) {
 	t.Parallel()
 

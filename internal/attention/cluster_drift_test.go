@@ -4,8 +4,8 @@ import "testing"
 
 // TestClusterDriftRules is the drift compare's place in the tables, one row per
 // kind: each kind is listed for readers, resolves to its own rule, the rule is
-// a warn that wakes no one, and the overseer reads what the compare found
-// (gt-y705n1). A kind missing from Kinds() is skipped by the rules and owner
+// a warn that wakes no one, and the overseer reads what the compare found.
+// A kind missing from Kinds() is skipped by the rules and owner
 // checks, and a rule with no flags row has no class.
 func TestClusterDriftRules(t *testing.T) {
 	t.Parallel()
