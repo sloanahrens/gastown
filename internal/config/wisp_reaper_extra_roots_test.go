@@ -10,7 +10,7 @@ import (
 // decoding into the field the reaper reads, parses to the roots searched after
 // the town, and is empty when unset. A relative root is refused rather than
 // resolved against the daemon's working directory, which is not the
-// operator's (gt-33etw).
+// operator's.
 func TestWispReaperConfigExtraBeadsRoots(t *testing.T) {
 	t.Parallel()
 	body := `{"patrols":{"wisp_reaper":{"enabled":true,"extra_beads_roots":["/home/op/.claude"]}}}`

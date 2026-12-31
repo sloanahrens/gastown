@@ -190,7 +190,7 @@ func applyChanges(orig, base, next any) any {
 
 // ReplaceFile writes data to path atomically and durably, for a file whose whole
 // content the caller owns. A caller that has to keep the file's own keys edits
-// them itself and hands the result here (gt-jaagc).
+// them itself and hands the result here.
 func ReplaceFile(path string, data []byte, mode os.FileMode) error {
 	return replaceFile(path, data, mode)
 }

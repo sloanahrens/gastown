@@ -30,7 +30,7 @@ type TownConfig struct {
 	Owner      string    `json:"owner,omitempty"`       // owner email (entity identity)
 	PublicName string    `json:"public_name,omitempty"` // public display name
 	CreatedAt  time.Time `json:"created_at"`
-	// Dolt is the town's Dolt server endpoint (gt-y3pgh.3). gt install and
+	// Dolt is the town's Dolt server endpoint. gt install and
 	// gt config set dolt.port write it; gt dolt start writes the server's
 	// config.yaml from it. Resolve it with ResolveDoltEndpoint.
 	Dolt *DoltEndpoint `json:"dolt,omitempty"`
@@ -50,8 +50,8 @@ type TownConfig struct {
 	// Overseer is the overseer identity document: mayor/town.json's
 	// "overseer" section on the two-file layout.
 	Overseer *OverseerConfig `json:"overseer,omitempty"`
-	// Ring is the town's signed lease, mayor/town.json's "ring" section
-	// (gt-6mlik.1). It is held opaquely so this package does not depend on
+	// Ring is the town's signed lease, mayor/town.json's "ring" section.
+	// It is held opaquely so this package does not depend on
 	// internal/ring; read and write it with internal/ring, which goes through
 	// ReadRawJSON and UpdateRawJSON.
 	Ring json.RawMessage `json:"ring,omitempty"`
@@ -66,8 +66,8 @@ type DoltEndpoint struct {
 	Host          string `json:"host,omitempty"`
 	ContainerHost string `json:"container_host,omitempty"`
 	// ExternalContainer names the Docker container that runs this town's Dolt
-	// server, for a town that keeps Dolt in a container under a memory limit
-	// (gt-xeb1x). Unset is the host-process server gt starts itself; set, gt
+	// server, for a town that keeps Dolt in a container under a memory limit.
+	// Unset is the host-process server gt starts itself; set, gt
 	// starts and stops the container with docker and reads its health from a
 	// SQL ping, never from a pid. Parse it with ParseExternalContainer.
 	ExternalContainer string `json:"external_container,omitempty"`
@@ -108,7 +108,7 @@ type MayorConfig struct {
 	Version int              `json:"version"`          // schema version
 	Theme   *TownThemeConfig `json:"theme,omitempty"`  // global theme settings
 	Daemon  *DaemonConfig    `json:"daemon,omitempty"` // daemon settings
-	// Deacon is retired with the deacon role (gt-4k3fj.6.1): nothing reads
+	// Deacon is retired with the deacon role: nothing reads
 	// it; it is declared so an existing mayor/config.json still decodes, and
 	// kept verbatim across rewrites.
 	Deacon          json.RawMessage `json:"deacon,omitempty"`
@@ -174,7 +174,7 @@ type TownSettings struct {
 	// one under "~/". Unset, it is ~/.local/bin/claude.
 	BirdClaude string `json:"bird_claude,omitempty"`
 
-	// FeedCurator is retired with the daemon feed curator (gt-3vdcx): nothing
+	// FeedCurator is retired with the daemon feed curator: nothing
 	// reads it. It is declared so a settings file that still carries it
 	// decodes under strict decoding, and kept verbatim so a rewrite does not
 	// drop operator data. Delete the key from settings/config.json by hand.
@@ -347,7 +347,7 @@ type OperationalConfig struct {
 	// (internal/townhealth); absent keys keep its defaults.
 	Health *townhealth.Settings `json:"health,omitempty"`
 
-	// Overseer holds the silent-overseer rule's knobs (gt-3a6h6).
+	// Overseer holds the silent-overseer rule's knobs.
 	Overseer *OverseerThresholds `json:"overseer,omitempty"`
 }
 
@@ -382,7 +382,7 @@ type DoltThresholds struct {
 	// (default 500, the D3 target after bd batches its writes).
 	CommitsPerDayWarn *int `json:"commits_per_day_warn,omitempty"`
 
-	// The seven server tunables below are settings facts (gt-y3pgh.2.3).
+	// The seven server tunables below are settings facts.
 	// Optional pointers: "unset" stays distinguishable from "set to empty",
 	// which TimeZone, EventScheduler, StatsEnabled and AutoGC treat as an
 	// override. The compiled-in defaults live in internal/doltserver's
@@ -407,11 +407,11 @@ type DoltThresholds struct {
 	User *string `json:"user,omitempty"`
 	// LogLevel is the Dolt server log level: trace, debug, info, warning,
 	// error, or fatal (default "warning"); a value outside that set is
-	// ignored, leaving the default (gt-it0zt).
+	// ignored, leaving the default.
 	LogLevel *string `json:"log_level,omitempty"`
 	// Password is the Dolt SQL password, held as a ${VAR} reference to a
 	// settings/daemon.env entry (for example "${GT_DOLT_PASSWORD}") rather
-	// than as a token in this file (gt-y3pgh.2.4). Unset or empty means the
+	// than as a token in this file. Unset or empty means the
 	// server takes no password. A literal value is treated as the password
 	// but FindLiteralSecrets reports it, and secrets.refuse_literals rejects
 	// it, exactly as for an agent env value.
@@ -460,7 +460,7 @@ type SessionThresholds struct {
 
 	// BdSubprocessTimeout caps every bd subprocess, init and test-container
 	// budgets included. Unset keeps the per-command budgets. It replaced the
-	// retired timeout environment override (gt-y3pgh.2.6).
+	// retired timeout environment override.
 	BdSubprocessTimeout string `json:"bd_subprocess_timeout,omitempty"`
 }
 
@@ -576,7 +576,7 @@ type PrimeConfig struct {
 
 // PrimeMemoryConfig configures the "## Memories for this bead" section, which
 // renders the rig memories the memrecall package matches against a polecat's
-// hooked bead (gt-jhf24).
+// hooked bead.
 type PrimeMemoryConfig struct {
 	// Polecat turns the section on for polecats. Default false: the section
 	// spends hook budget that a polecat's hooked work competes for.
@@ -687,7 +687,7 @@ type RigEntry struct {
 	// (D5 Q5); everything else reads it through townconfig.
 	Parked *RigParked `json:"parked,omitempty"`
 	// DispatchHold is set while new automatic dispatches skip the rig. gt rig
-	// hold and gt rig release are its only writers (gt-vty1v); automatic
+	// hold and gt rig release are its only writers; automatic
 	// dispatchers read it through dispatch.RigHold. It never changes Parked.
 	DispatchHold *RigDispatchHold `json:"dispatch_hold,omitempty"`
 	// DoltDatabase is the rig's database on the town Dolt server, absorbed
@@ -706,7 +706,7 @@ type RigParked struct {
 }
 
 // RigDispatchHold records who held a rig out of new automatic dispatches,
-// when, and why (gt-vty1v). It is a record of its own, separate from
+// when, and why. It is a record of its own, separate from
 // RigParked.
 type RigDispatchHold struct {
 	Since  time.Time `json:"since"`
@@ -747,12 +747,12 @@ type RigConfig struct {
 	Beads       *BeadsConfig `json:"beads,omitempty"`
 
 	// The fields below were written by internal/rig's own RigConfig before the
-	// two types merged (gt-y3pgh.2.5): rig.RigConfig is an alias of this type,
+	// two types merged: rig.RigConfig is an alias of this type,
 	// so this declaration is the only one and strict decoding accepts the file
 	// the rig manager writes.
 	DefaultBranch string            `json:"default_branch,omitempty"`
 	MergeQueue    *MergeQueueConfig `json:"merge_queue,omitempty"`
-	// Witness is retired with the witness role (gt-4k3fj.6.1): nothing reads
+	// Witness is retired with the witness role: nothing reads
 	// it; it is declared so a rig config.json that still carries it decodes,
 	// and kept verbatim across rewrites.
 	Witness         json.RawMessage `json:"witness,omitempty"`
@@ -772,7 +772,7 @@ type RigSettings struct {
 	Type       string            `json:"type"`                  // "rig-settings"
 	Version    int               `json:"version"`               // schema version
 	MergeQueue *MergeQueueConfig `json:"merge_queue,omitempty"` // merge queue settings
-	Landing    *LandingConfig    `json:"landing,omitempty"`     // post-landing work the worker runs (gt-s01pn)
+	Landing    *LandingConfig    `json:"landing,omitempty"`     // post-landing work the worker runs
 	Theme      *ThemeConfig      `json:"theme,omitempty"`       // tmux theme settings
 	Namepool   *NamepoolConfig   `json:"namepool,omitempty"`    // polecat name pool settings
 	Crew       *CrewConfig       `json:"crew,omitempty"`        // crew startup settings
@@ -833,7 +833,7 @@ type RuntimeConfig struct {
 	// ("claude", "groq-compound", or a settings/agents.json entry). A name
 	// that is not a registered preset falls back to "claude": the Claude CLI
 	// is the only runtime, so no provider value can start a session without
-	// Claude Code's hooks and settings (gt-be0z). Default: "claude".
+	// Claude Code's hooks and settings. Default: "claude".
 	Provider string `json:"provider,omitempty"`
 
 	// Command is the CLI command to invoke (e.g., "claude", "aider").
@@ -1010,7 +1010,7 @@ func normalizeRuntimeConfigIn(reg *AgentRegistry, rc *RuntimeConfig) *RuntimeCon
 
 	// Every runtime is the Claude CLI: a provider that names no registered
 	// preset ("deepseek", or a retired non-Claude runtime) takes Claude's
-	// defaults rather than none, so hooks and settings always install (gt-be0z).
+	// defaults rather than none, so hooks and settings always install.
 	if rc.Provider == "" || reg.Preset(rc.Provider) == nil {
 		rc.Provider = string(AgentClaude)
 	}
@@ -1270,13 +1270,13 @@ type LandingConfig struct {
 	// Followups enables the follow-up feed: a landing om approved at or above
 	// the rig's bar gets shaped om-followup beads for the minor findings that
 	// were not worth blocking on, de-duplicated against the beads earlier
-	// landings filed (gt-s01pn). False leaves the feed off, and off means
+	// landings filed. False leaves the feed off, and off means
 	// nothing in it runs.
 	Followups bool `json:"followups,omitempty"`
 
-	// DeprecatedOMQueue is the retired landing.om_queue key (gt-50k2e). The om
+	// DeprecatedOMQueue is the retired landing.om_queue key. The om
 	// finding queue it turned on is gone: a landing om approved carries no major
-	// or critical finding for it to record (gt-oi4je). Nothing reads this field,
+	// or critical finding for it to record. Nothing reads this field,
 	// and it stays declared only because a rig settings file decodes strictly —
 	// an undeclared key is a parse error — and a rig whose file still sets it
 	// must keep loading.
@@ -1286,7 +1286,7 @@ type LandingConfig struct {
 // retiredKeyFlag is a declared settings key that carries no setting: it decodes
 // and discards what the file held, so nothing reads the key and no write puts
 // it back. A retired key is declared this way while live settings files still
-// set it (gt-50k2e).
+// set it.
 type retiredKeyFlag bool
 
 // UnmarshalJSON drops the value: a retired key decides nothing.
@@ -1313,7 +1313,7 @@ type MergeQueueConfig struct {
 	TestCommand string `json:"test_command,omitempty"`
 
 	// PresubmitCommand is the command gt done runs on the rebased branch
-	// before pushing (gt-ssyxd). Empty means `make presubmit` when a Go
+	// before pushing. Empty means `make presubmit` when a Go
 	// repo's Makefile has that target: lint, build and the tests of the
 	// changed packages only. With no such target gt done falls back to
 	// `make gate` or the lint/build/test commands. The rig's own gate on the
@@ -1343,7 +1343,7 @@ type MergeQueueConfig struct {
 
 	// FollowupBackpressure is the open om-followup count at which the landing
 	// worker's follow-up feed stops filing for this rig; the feed resumes on
-	// its own when the count falls back under it (gt-4ty22). Zero or unset
+	// its own when the count falls back under it. Zero or unset
 	// means the feed's own default of 40 (land.DefaultFollowupBackpressure).
 	FollowupBackpressure int `json:"followup_backpressure,omitempty"`
 
@@ -1354,7 +1354,7 @@ type MergeQueueConfig struct {
 	FollowupMaxFiles      int `json:"followup_max_files,omitempty"`
 
 	// FollowupBudgetPercent is the share of the week's landings the landing
-	// worker's follow-up feed may file as new beads for this rig (gt-wwpfo7).
+	// worker's follow-up feed may file as new beads for this rig.
 	// Zero or unset means the feed's own default of 25
 	// (land.DefaultFollowupBudgetPercent); a negative value turns the budget
 	// off. Anything above 100 is refused when the config loads.
@@ -1379,7 +1379,7 @@ type MergeQueueConfig struct {
 	PostLandCommand string `json:"post_land_command,omitempty"`
 
 	// PostLandStatusContext names the commit-status context a landing's
-	// verdict comes from instead of PostLandCommand (gt-gg9hv.7.1). The
+	// verdict comes from instead of PostLandCommand. The
 	// landing worker reads the landed commit's combined status on the rig's
 	// Forgejo remote and takes every status with this context: all success is
 	// green, and any failure or error is red. UNKNOWN covers pending, warning,
@@ -1405,7 +1405,7 @@ type MergeQueueConfig struct {
 	// until a cutover slice adds one. It is operator-only: read it through
 	// rig.ResolveForgejoConfig, which resolves the rig root config.json floor
 	// and the rig-local settings/config.json override and ignores a
-	// repo-committed block (gt-fn9e6.14).
+	// repo-committed block.
 	Forgejo *ForgejoConfig `json:"forgejo,omitempty"`
 
 	// Upstream is the upstream the attribution check skips. Operator-only: read
@@ -1449,9 +1449,8 @@ const DefaultGateWorkflow = "gate"
 
 // ForgejoConfig is the merge_queue.forgejo block: a rig's Forgejo landing
 // settings, operator-only and resolved by rig.ResolveForgejoConfig from the
-// rig root config.json floor and the rig-local settings/config.json override
-// (gt-fn9e6.3); a repo-committed .gastown/settings.json never sets it
-// (gt-fn9e6.14).
+// rig root config.json floor and the rig-local settings/config.json override;
+// a repo-committed .gastown/settings.json never sets it.
 //
 // The block names roles and URLs, never secrets. A bot token lives in
 // ~/.config/gt/forgejo-<role>.env and is read by the Forgejo client, so no
@@ -1486,7 +1485,7 @@ type ForgejoConfig struct {
 	MirrorTarget string `json:"mirror_target,omitempty"`
 
 	// PromoteTarget is the GitHub repository URL a green main verdict
-	// fast-forwards to the verdict's commit (gt-fn9e6.37): any git URL, the
+	// fast-forwards to the verdict's commit: any git URL, the
 	// ssh form in production. Empty leaves the rig with no promotion, which
 	// is every rig that has not cut over.
 	PromoteTarget string `json:"promote_target,omitempty"`
@@ -1497,8 +1496,8 @@ type ForgejoConfig struct {
 	PromoteKeyFile string `json:"promote_key_file,omitempty"`
 
 	// PromoteVia selects who advances GitHub main. Empty lets the green
-	// post-land verdict and the tier sweep promote alongside gt promote
-	// (gt-fn9e6.37). PromoteViaAppPromote opts the rig out of both, so only a
+	// post-land verdict and the tier sweep promote alongside gt promote.
+	// PromoteViaAppPromote opts the rig out of both, so only a
 	// gt promote call - the app-promote plugin's, with the newest prod-proven
 	// release commit - advances it and GitHub follows prod. A value this
 	// binary does not implement is an error naming the key, so a typo cannot
@@ -1914,12 +1913,12 @@ type SandboxProfile struct {
 	// library seeding. Validate requires a KubernetesCacheClaim with it.
 	CacheLibraries *SandboxCacheLibraries `json:"cache_libraries,omitempty"`
 	// BeadAccess is where the seat's task lives: Validate accepts "" and files
-	// only, since every sandbox seat is files mode (gt-v25tch).
+	// only, since every sandbox seat is files mode.
 	BeadAccess string `json:"bead_access,omitempty"`
 	// KubernetesNamespace names the namespace the gateway places this profile's
 	// sandbox pods in; "" means defaultSandboxKubernetesNamespace (see
 	// PodNamespace). The daemon reads that namespace's pods to raise a
-	// sandbox-pending item (gt-1gtq5g). Validate refuses it on a docker profile
+	// sandbox-pending item. Validate refuses it on a docker profile
 	// and a value that is not a DNS-1123 label.
 	KubernetesNamespace string `json:"kubernetes_namespace,omitempty"`
 
@@ -1982,7 +1981,7 @@ const (
 const SandboxBeadAccessFiles = "files"
 
 // forgejoPolecatProvider is the gateway provider profile that binds Forgejo
-// for a polecat sandbox; a profile with ForgejoPerSeat must list it (gt-qxgxom).
+// for a polecat sandbox; a profile with ForgejoPerSeat must list it.
 const forgejoPolecatProvider = "forgejo-polecat"
 
 // defaultSandboxKubernetesNamespace is the namespace the OpenShell chart creates
@@ -2002,7 +2001,7 @@ func (p SandboxProfile) PodNamespace() string {
 
 // WithDefaults returns p with the unset defaulted fields filled in. Seats
 // applies it to a seat's profile before validating, so a seat's profile that
-// names no gateway runs on the k8s gateway (gt-rb4sf4).
+// names no gateway runs on the k8s gateway.
 func (p SandboxProfile) WithDefaults() SandboxProfile {
 	if p.Gateway == "" {
 		p.Gateway = defaultSandboxGateway
@@ -2025,8 +2024,8 @@ func (p SandboxProfile) WithDefaults() SandboxProfile {
 // files; Driver, when set, is docker or kubernetes, and a
 // kubernetes profile sets no CacheVolume (a Docker volume does not exist there;
 // a k8s cache is a separate design), and a kubernetes profile may name a
-// KubernetesCacheClaim that is a DNS-1123 name, which a docker profile may not
-// (gt-jofne). The kubernetes scheduling fields are refused on a docker profile
+// KubernetesCacheClaim that is a DNS-1123 name, which a docker profile may not.
+// The kubernetes scheduling fields are refused on a docker profile
 // and checked for the pod and resources the gateway accepts. CacheLibraries
 // needs a claim, gt.local/ modules and a credential-free http or https proxy,
 // and a list_proxy with the same rules when one is set.
@@ -2102,7 +2101,7 @@ func (p SandboxProfile) Validate(name string) error {
 const cacheLibrariesModulePrefix = "gt.local/"
 
 // validCacheLibrariesModule reports whether m is a clean path under the prefix
-// with no whitespace and no "@" (gt-rms7ma).
+// with no whitespace and no "@".
 func validCacheLibrariesModule(m string) bool {
 	return strings.HasPrefix(m, cacheLibrariesModulePrefix) && path.Clean(m) == m &&
 		!strings.ContainsFunc(m, unicode.IsSpace) && !strings.Contains(m, "@")
@@ -2313,17 +2312,17 @@ type PolecatPool struct {
 	MaxTotal *int `json:"max_total,omitempty"`
 	// CPUs is the CPU count of the sandbox the pool's seats share (the gt-sbx
 	// VM, measured with `colima list`), one input to seatGoParallelism's
-	// sizing rule; Validate refuses a written value below 1 (gt-3ueid).
+	// sizing rule; Validate refuses a written value below 1.
 	CPUs *int `json:"cpus,omitempty"`
-	// Seats is the seat map: agent name -> cap, window, names (gt-mukgk).
+	// Seats is the seat map: agent name -> cap, window, names.
 	Seats map[string]SeatConfig `json:"seats,omitempty"`
 	// Timezone is the IANA zone the seats' closed windows are read in.
 	Timezone string `json:"timezone,omitempty"`
 
 	// The keys below are the spec dispatcher's dispatch policy
 	// (internal/cmd/spec.go), read from here so a policy change is one edit in
-	// the file its neighbors live in (gt-y3pgh.12). They were the seat-refill
-	// plugin's keys before the plugin was deleted (gt-4k3fj.8.8), which is why
+	// the file its neighbors live in. They were the seat-refill
+	// plugin's keys before the plugin was deleted, which is why
 	// the defaults and the DefaultSeatRefill* names keep the old spelling: a
 	// settings file written then still reads the same now. Absent means the
 	// DefaultSeatRefill* value.
@@ -2349,14 +2348,14 @@ type PolecatPool struct {
 	// Mode is how an empty seat was filled: "sling" dispatched the bead
 	// directly, "nudge" asked the retired planner instead. Retired with the
 	// plugin: the dispatcher always slings, and the planner it could have
-	// asked is gone (gt-4k3fj.7). Kept, validated, so an old settings file
+	// asked is gone. Kept, validated, so an old settings file
 	// decodes.
 	Mode string `json:"mode,omitempty"`
 	// ShapeGate is what the dispatcher does with a candidate's shape lint
 	// (`gt spec lint`) before it slings it: "off" runs no lint;
 	// "warn" holds a refused bead with one SHAPE comment and no label, and
 	// holds a bead that needs planning under needs-planning; "refuse" holds
-	// a refused bead and labels it needs-shape (gt-cq5gb). A bead labeled
+	// a refused bead and labels it needs-shape. A bead labeled
 	// spec-shape-waived is slung under any gate. Default
 	// "warn": a day of data before the overseer flips it to refuse.
 	ShapeGate string `json:"shape_gate,omitempty"`
@@ -2364,8 +2363,8 @@ type PolecatPool struct {
 
 // Defaults for PolecatPool's dispatch policy keys. Each equals the value the
 // seat-refill plugin dispatched on before the keys existed — the plugin's
-// deletion did not move a default (gt-4k3fj.8.8) — except ShapeGate, which is
-// the warn-only first step of the shape gate (gt-cq5gb).
+// deletion did not move a default — except ShapeGate, which is
+// the warn-only first step of the shape gate.
 const (
 	DefaultSeatRefillMaxPriority          = 2
 	DefaultSeatRefillTopCandidates        = 3
