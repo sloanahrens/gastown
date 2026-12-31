@@ -9,7 +9,7 @@ import (
 
 // TestPlanImagePinsFilesAPinTrailingTooLong drives the trailing clock: a pin
 // three commits behind a tip minutes newer files once its oldest trailed commit
-// is imagePinsFileAge before now, and not one second sooner (gt-4bsghy).
+// is imagePinsFileAge before now, and not one second sooner.
 func TestPlanImagePinsFilesAPinTrailingTooLong(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
@@ -40,7 +40,7 @@ func TestPlanImagePinsFilesAPinTrailingTooLong(t *testing.T) {
 
 // TestPlanImagePinsTrailingRuleRefusals: a pin that has trailed for longer than
 // the file age still files nothing when its behind-since was not read, when its
-// read failed, or while a refresh bead is open (gt-4bsghy).
+// read failed, or while a refresh bead is open.
 func TestPlanImagePinsTrailingRuleRefusals(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
@@ -72,7 +72,7 @@ func TestPlanImagePinsTrailingRuleRefusals(t *testing.T) {
 
 // TestImagePinsRefreshSaysDaysTrailing: the line for a pin filed by the
 // trailing clock says how many whole days it has trailed its source, truncated
-// rather than rounded (gt-4bsghy).
+// rather than rounded.
 func TestImagePinsRefreshSaysDaysTrailing(t *testing.T) {
 	t.Parallel()
 	pin := refreshPin("hm", pinHM, tipHM, 3)

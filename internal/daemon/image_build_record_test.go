@@ -145,7 +145,7 @@ func TestImageBuildRecordLogsNilCollectorAndRunsNoRig(t *testing.T) {
 }
 
 // TestImageBuildRecordRecordsAPassImageRuns: a due pass records the finished
-// images run of the rig it resolved, through that rig's viewer client (gt-m4duk5).
+// images run of the rig it resolved, through that rig's viewer client.
 func TestImageBuildRecordRecordsAPassImageRuns(t *testing.T) {
 	t.Parallel()
 	fx := newPairFixture(t)
@@ -169,7 +169,7 @@ func TestImageBuildRecordRecordsAPassImageRuns(t *testing.T) {
 }
 
 // TestImageBuildRecordFailureLeavesThePairItemsUnchanged: a failed recording is
-// logged by the recorder and leaves the pass's items and own log unchanged (gt-m4duk5).
+// logged by the recorder and leaves the pass's items and own log unchanged.
 func TestImageBuildRecordFailureLeavesThePairItemsUnchanged(t *testing.T) {
 	t.Parallel()
 	fx := newPairFixture(t)
@@ -198,7 +198,7 @@ func TestImageBuildRecordFailureLeavesThePairItemsUnchanged(t *testing.T) {
 
 // TestImageBuildRecordRunsBesideThePass: a due pass returns while its recording
 // is still held, a second due pass starts no second recording and logs that it
-// skipped one, and a pass after the recorder returns records again (gt-m4duk5).
+// skipped one, and a pass after the recorder returns records again.
 // Reaching synctest.Wait at all proves the pass returned while it was held.
 func TestImageBuildRecordRunsBesideThePass(t *testing.T) {
 	t.Parallel()
@@ -238,7 +238,7 @@ func TestImageBuildRecordRunsBesideThePass(t *testing.T) {
 
 // TestImageBuildRecordPanicIsLoggedAndRecordsAgain: a recorder that panics is
 // logged by the check, the pass's items stay unchanged, and the next due pass
-// records again (gt-m4duk5).
+// records again.
 func TestImageBuildRecordPanicIsLoggedAndRecordsAgain(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -267,7 +267,7 @@ func TestImageBuildRecordPanicIsLoggedAndRecordsAgain(t *testing.T) {
 }
 
 // TestImageBuildRecordWiredByThePairCheckStep: the heartbeat step hands the
-// check its recorder, so a due pass records the images runs (gt-m4duk5).
+// check its recorder, so a due pass records the images runs.
 func TestImageBuildRecordWiredByThePairCheckStep(t *testing.T) {
 	t.Parallel()
 	d := &Daemon{config: &Config{TownRoot: t.TempDir()}, clock: clockwork.NewFakeClockAt(pairT0), logger: log.New(io.Discard, "", 0)}
@@ -278,7 +278,7 @@ func TestImageBuildRecordWiredByThePairCheckStep(t *testing.T) {
 	}
 }
 
-// TestImageBuildRecordLogsUnopenableLedger: an unopenable ledger is logged (gt-m4duk5).
+// TestImageBuildRecordLogsUnopenableLedger: an unopenable ledger is logged.
 func TestImageBuildRecordLogsUnopenableLedger(t *testing.T) {
 	t.Parallel()
 	var logs bytes.Buffer
@@ -290,7 +290,7 @@ func TestImageBuildRecordLogsUnopenableLedger(t *testing.T) {
 }
 
 // TestImageBuildRecordSkipsARigThatDidNotResolve: a rig with Err set or with no
-// API is not collected, and the resolved rig beside it is (gt-m4duk5). Each
+// API is not collected, and the resolved rig beside it is. Each
 // unresolved rig holds a run, so collecting it would show in the ledger.
 func TestImageBuildRecordSkipsARigThatDidNotResolve(t *testing.T) {
 	t.Parallel()
@@ -341,7 +341,7 @@ func (*sizesRegistry) BlobExists(context.Context, string, string) (bool, error) 
 }
 
 // TestImageBuildSizesSizesTheImageAtItsDigest: the reader sizes an image at its
-// digest in the rig's registry, and the manifest's figures come back (gt-idxad0).
+// digest in the rig's registry, and the manifest's figures come back.
 func TestImageBuildSizesSizesTheImageAtItsDigest(t *testing.T) {
 	t.Parallel()
 	reg := imagevalues.Registry{Scheme: "https", Host: "forgejo.test:3000", Owner: "bot-registry"}
@@ -366,7 +366,7 @@ func TestImageBuildSizesSizesTheImageAtItsDigest(t *testing.T) {
 }
 
 // TestImageBuildSizesReadsAPlainRegistryOverHTTPOnly: the reader lists the
-// rig's own host in PlainHosts only when the registry's scheme is http (gt-idxad0).
+// rig's own host in PlainHosts only when the registry's scheme is http.
 func TestImageBuildSizesReadsAPlainRegistryOverHTTPOnly(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -411,7 +411,7 @@ func (f fakeImageSizes) Sizes(_ context.Context, _, digest string, _ []string) (
 
 // TestImageBuildRecordSizesARunsPushedImages: a pair check pass records its
 // resolved rig's successful images run with the size of each image the run's
-// log names, sized through the rig's image reader (gt-l3msvj).
+// log names, sized through the rig's image reader.
 func TestImageBuildRecordSizesARunsPushedImages(t *testing.T) {
 	t.Parallel()
 	fx := newPairFixture(t)
@@ -466,7 +466,7 @@ func TestImageBuildRecordSizesARunsPushedImages(t *testing.T) {
 
 // TestImageBuildRecordCarriesTheRigsRegistry: a rig resolved from its settings
 // carries its registry as the image build recorder reads it, so the collector
-// sizes each pushed image through the rig's own registry (gt-l3msvj).
+// sizes each pushed image through the rig's own registry.
 func TestImageBuildRecordCarriesTheRigsRegistry(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

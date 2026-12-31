@@ -12,7 +12,7 @@ import (
 
 // TestImagePinsFetchPair: two full shas create the patrol's scratch repository,
 // run the filtered fetch into its pin-tip ref, and answer that repository for
-// the caller's own git read (gt-4xoijm).
+// the caller's own git read.
 func TestImagePinsFetchPair(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -43,7 +43,7 @@ func TestImagePinsFetchPair(t *testing.T) {
 
 // TestImagePinsFetchPairRefusals: a short pin and a short tip are refused before
 // any git call, and a failed scratch create and a failed fetch are errors, never
-// a repository the caller can read in (gt-4xoijm).
+// a repository the caller can read in.
 func TestImagePinsFetchPairRefusals(t *testing.T) {
 	t.Parallel()
 	boom := errors.New("git exited 128")

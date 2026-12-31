@@ -9,7 +9,7 @@ import (
 // TestSkewLagReadsCommitsAndAge: skewLag reads the commit count of rev-list
 // --count installed..remote and the difference of the two committer times, so the
 // hm-skew check can say how far behind the installed hm is in the planner's two
-// measures (gt-c88j63).
+// measures.
 func TestSkewLagReadsCommitsAndAge(t *testing.T) {
 	t.Parallel()
 	a := hmSkewBehindAnswers()
@@ -26,7 +26,7 @@ func TestSkewLagReadsCommitsAndAge(t *testing.T) {
 
 // TestSkewLagUnparsableIsAnError: a count or a time git printed that is not a
 // number is an error naming the git call, never a zero reading; and a revision
-// that is not a commit id never reaches git (gt-c88j63).
+// that is not a commit id never reaches git.
 func TestSkewLagUnparsableIsAnError(t *testing.T) {
 	t.Parallel()
 	good := map[string]string{hmSkewTestInstalled: "100\n", hmSkewTestRemote: "90100\n"}
@@ -62,7 +62,7 @@ func TestSkewLagUnparsableIsAnError(t *testing.T) {
 }
 
 // TestSkewLagGitFailureIsAnError: a git call that fails (the rev-list or a
-// committer-time read) is an error naming that call, never a zero (gt-c88j63).
+// committer-time read) is an error naming that call, never a zero.
 func TestSkewLagGitFailureIsAnError(t *testing.T) {
 	t.Parallel()
 	for _, call := range []string{"rev-list", "show"} {

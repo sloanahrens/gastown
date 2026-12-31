@@ -424,7 +424,7 @@ func TestImagePinDurabilityImagePinLayersTickRunsTheSeamOnce(t *testing.T) {
 
 // TestPatrolGuardImagePinLayers: a panic in the pass ends the pass, not the
 // daemon. It is recorded under patrol:image_pin_layers and the running flag
-// resets (gt-5s29no). The run seam panics before any registry read, and the
+// resets. The run seam panics before any registry read, and the
 // last-run record is a missing file under t.TempDir(), so the bubble sees no
 // network I/O. synctest.Wait lets the goroutine's defers finish.
 func TestPatrolGuardImagePinLayers(t *testing.T) {
@@ -453,7 +453,7 @@ func TestPatrolGuardImagePinLayers(t *testing.T) {
 // TestImagePinLayersTickRecordsTheLastRun: a due tick whose check succeeds
 // records image_pin_layers in the patrol's last-run record at the tick's time,
 // so gt jobs reads the row as run. A failed check, a tick that is not due and a
-// tick with no run seam record nothing (gt-bl7156).
+// tick with no run seam record nothing.
 func TestImagePinLayersTickRecordsTheLastRun(t *testing.T) {
 	t.Parallel()
 	passing := func(context.Context, time.Time) error { return nil }
@@ -1353,7 +1353,7 @@ func TestImagePinLayersProductionRunReadsTheTownRegistryOverHTTP(t *testing.T) {
 	}
 }
 
-// TestTickWhileOffT5ImagePinLayers: a tick runs the day's check only while the patrol is on (gt-vpsiq0).
+// TestTickWhileOffT5ImagePinLayers: a tick runs the day's check only while the patrol is on.
 func TestTickWhileOffT5ImagePinLayers(t *testing.T) {
 	t.Parallel()
 	for _, enabled := range []bool{false, true} {

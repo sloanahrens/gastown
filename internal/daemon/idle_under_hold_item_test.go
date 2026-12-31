@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestIdleUnderHoldItem pins the item a clean read builds (gt-p2b56q).
+// TestIdleUnderHoldItem pins the item a clean read builds.
 func TestIdleUnderHoldItem(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
@@ -39,7 +39,7 @@ func TestIdleUnderHoldItem(t *testing.T) {
 	}
 }
 
-// TestIdleUnderHoldItemReadFailsLoud pins that a failed read is never nil (gt-p2b56q).
+// TestIdleUnderHoldItemReadFailsLoud pins that a failed read is never nil.
 func TestIdleUnderHoldItemReadFailsLoud(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

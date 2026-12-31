@@ -15,8 +15,8 @@ import (
 // helperSubcommands are the first arguments the image's helper dispatches
 // (internal/polecatimage/program.go helperRuns). The daemon must never pass the
 // helper another: the shipped runProgram sends an unknown first argument to a
-// full plugin run, so an older image would not answer the ask (gt-gg9hv.41).
-// node-prune joins at c2bf1bad (gt-kpc4tp); its Job runs the running pair's
+// full plugin run, so an older image would not answer the ask.
+// node-prune joins at c2bf1bad; its Job runs the running pair's
 // image, which descends from that commit.
 var helperSubcommands = []string{
 	"trim-cache", "trim-paths", "trim-list", "trim-list-write",
