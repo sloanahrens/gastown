@@ -15,9 +15,9 @@ import (
 
 // townVMsPlistTemplate is the com.gastown.colima-vms job: a thin wrapper that
 // runs gt town vms start at load and is not restarted when it exits, so a failed
-// start is read in its log rather than retried in a loop (gt-6111kv). Its
+// start is read in its log rather than retried in a loop. Its
 // ProcessType is Standard because the job starts the VMs' network processes,
-// which inherit it (gt-bmbgpe).
+// which inherit it.
 const townVMsPlistTemplate = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -99,7 +99,7 @@ func writeTownVMsPlist(w io.Writer, gt, home string) error {
 // newTownVMsPlistCmd builds `plist`: it prints the com.gastown.colima-vms job for the
 // overseer's apply step to load. It only renders: it never runs launchctl and never
 // touches ~/Library/LaunchAgents. Both flags are required; the refusals of a
-// relative, empty or newline value are gt-i6d00y's (gt-097npg).
+// relative, empty or newline value are gt-i6d00y's.
 func newTownVMsPlistCmd() *cobra.Command {
 	var gt, home, out string
 	cmd := &cobra.Command{
@@ -120,7 +120,7 @@ func newTownVMsPlistCmd() *cobra.Command {
 			}
 			// With --out the same bytes go to the file, mode 0644, replacing any
 			// file there, and nothing to stdout: config.ReplaceFile writes beside
-			// and renames, so a failed write leaves no partial job (gt-9tan46).
+			// and renames, so a failed write leaves no partial job.
 			data, err := renderTownVMsPlist(gt, home)
 			if err == nil {
 				err = config.ReplaceFile(out, data, 0o644)
@@ -138,7 +138,7 @@ func newTownVMsPlistCmd() *cobra.Command {
 
 // checkTownVMsPlistPath refuses a value that would render a broken launchd job: an
 // empty or relative path (an empty one is not absolute, so the one check covers both), or one
-// holding a line break (gt-i6d00y). It runs before anything is printed or written.
+// holding a line break. It runs before anything is printed or written.
 func checkTownVMsPlistPath(flag, value string) error {
 	switch {
 	case strings.ContainsAny(value, "\r\n"):

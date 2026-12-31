@@ -508,7 +508,7 @@ func runTownStateSeedIn(env townStateSeedEnv) error {
 	// the rest fails the run, in the rehearsal and the cut-over form alike. The
 	// daemon's own files cannot churn in the cut-over form, since the daemon is
 	// stopped, but the Mac-side writers that outlive it can: the dashboard, the host
-	// sampler, the openshell gateway and bd (gt-uq4bo4).
+	// sampler, the openshell gateway and bd.
 	churn, rest := sortSeedChurn(env.town, start, res.Mismatches, env.stat)
 	printSeedChurn(env.out, churn)
 	res.Mismatches = rest

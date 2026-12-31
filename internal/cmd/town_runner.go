@@ -103,7 +103,7 @@ const readyConditionJSONPath = `jsonpath={.status.conditions[?(@.type=="Availabl
 const readinessReadWait = 30 * time.Second
 
 // appliedRunnerDeployment is the Deployment identity Apply wrote, so the ready wait
-// waits on that one rather than on whatever a second render names (gt-k9fz6p).
+// waits on that one rather than on whatever a second render names.
 type appliedRunnerDeployment struct {
 	namespace string
 	name      string
@@ -132,7 +132,7 @@ type runnerApplier struct {
 	out     io.Writer
 	// sweepPreflight is the tier sweep's capacity preflight for the Job its plan
 	// renders, which Verify reads against the live cluster. Unset until the roll
-	// binds it to the sweep plan; Verify refuses an unset seam, never passes (gt-q6sarm).
+	// binds it to the sweep plan; Verify refuses an unset seam, never passes.
 	sweepPreflight sweepPreflightSeam
 }
 
@@ -315,7 +315,7 @@ func (a runnerApplier) Diff(ctx context.Context) ([]string, error) {
 	return runnerDriftDifferences(ctx, a.kubectl, a.encode, m)
 }
 
-// runnerDriftDifferences is the gate runner's drift compare (gt-pkz70c) over one
+// runnerDriftDifferences is the gate runner's drift compare over one
 // render: every rendered field of the Deployment and its ConfigMap the live
 // objects carry differently, each prefixed with the resource it describes, or
 // none when they match. It reads the cluster and writes nothing.
@@ -619,7 +619,7 @@ func runnerRollDepsForValues(townRoot string, exec podExec, seam runnerRollRunsS
 			out:         out,
 			// The preflight is built from the settings the daemon pod holds: the
 			// host's copy may be stale, and the builder reads it only when Verify
-			// runs (gt-qhfs3h).
+			// runs.
 			sweepPreflight: sweeprunner.SettingsPreflight(townRoot, podSweepSettingsRead(townRoot, exec), out),
 		},
 		landingWait: landingWait,
@@ -632,7 +632,7 @@ func runnerRollDepsForValues(townRoot string, exec podExec, seam runnerRollRunsS
 // sweepSettingsReadWait bounds the pod read of the town settings that builds the
 // sweep preflight: Verify runs under the roll's deadline-less signal context, so
 // the read carries its own bound rather than let a wedged kubectl exec hold the
-// landing hold open (gt-qhfs3h).
+// landing hold open.
 const sweepSettingsReadWait = 30 * time.Second
 
 // podSweepSettingsRead reads the town settings through the daemon pod for the
