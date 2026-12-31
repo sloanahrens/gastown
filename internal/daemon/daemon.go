@@ -354,6 +354,11 @@ type Daemon struct {
 	// ticksUnknown are the patrols the previous health read found UNKNOWN. Heartbeat goroutine only.
 	ticksUnknown map[string]bool
 
+	// personHoldsRead is true once a health read has tried the person-holds
+	// file, so a file missing on a later tick is unknown rather than new.
+	// Heartbeat goroutine only.
+	personHoldsRead bool
+
 	// lastAttention is the previous attention tick's queue state and cache. Heartbeat goroutine only.
 	lastAttention *attentionCache
 

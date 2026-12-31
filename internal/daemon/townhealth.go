@@ -856,7 +856,8 @@ func (s *healthSources) Validate() error {
 // gt:needs-operator, and the old gt:needs-human until it is retired), so the
 // health line names the person who must act. A bead carrying two of
 // the labels counts once, under the first one, so the counts sum to the beads
-// waiting.
+// waiting. A hold's age is when the daemon first saw it held, not when its
+// bead was created (person_holds.go).
 func (s *healthSources) NeedsHuman(ctx context.Context) ([]townhealth.PersonWait, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -870,6 +871,7 @@ func (s *healthSources) NeedsHuman(ctx context.Context) ([]townhealth.PersonWait
 	for _, l := range labels {
 		waits[l.field] = &townhealth.PersonWait{Label: l.field}
 	}
+	var holds []personHold
 	for _, rig := range s.landingRigs() {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -891,13 +893,26 @@ func (s *healthSources) NeedsHuman(ctx context.Context) ([]townhealth.PersonWait
 					continue
 				}
 				counted[is.ID] = true
-				w := waits[l.field]
-				w.Count++
-				if t, err := time.Parse(time.RFC3339, is.CreatedAt); err == nil && (w.Oldest.IsZero() || t.Before(w.Oldest)) {
-					w.Oldest = t
-				}
+				waits[l.field].Count++
+				holds = append(holds, personHold{key: personHoldKey(l.field, rig, is.ID), field: l.field})
 			}
 		}
+	}
+	ages := s.reconcilePersonHolds(holds)
+	unknown := map[string]bool{}
+	for _, h := range holds {
+		a := ages[h.key]
+		w := waits[h.field]
+		if a.unknown {
+			unknown[h.field] = true
+			continue
+		}
+		if w.Oldest.IsZero() || a.at.Before(w.Oldest) {
+			w.Oldest = a.at
+		}
+	}
+	for field := range unknown {
+		waits[field].Oldest = time.Time{}
 	}
 	out := make([]townhealth.PersonWait, 0, len(labels))
 	for _, l := range labels {

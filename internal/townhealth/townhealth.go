@@ -595,8 +595,9 @@ type PersonWait struct {
 	// Count is how many beads wait under that label. The source reports a bead
 	// carrying two person labels once, under one of them.
 	Count int
-	// Oldest is when the oldest waiting bead was created; zero when no bead
-	// waits or its age is unknown.
+	// Oldest is when the daemon first saw the oldest waiting bead held, not
+	// when the bead was created; zero when no bead waits, or when the age of
+	// any waiting bead under the label is unknown.
 	Oldest time.Time
 }
 
