@@ -690,7 +690,7 @@ func engineAlerts(f *ciCacheFixture) *notifyfake.Recorder {
 }
 
 // enginePruneItems is the escalations in f that name the CI engine prune: the
-// fixture's cache trim volumes fail too and raise their own items (gt-76cz9d).
+// fixture's cache trim volumes fail too and raise their own items.
 func enginePruneItems(f *ciCacheFixture) []notifyfake.Call {
 	var items []notifyfake.Call
 	for _, e := range engineAlerts(f).Escalations() {
@@ -1168,7 +1168,7 @@ func TestCIEngineListToleratesAGoneObject(t *testing.T) {
 		"docker 29.9.3 image": "Error response from daemon: No such image: gone",
 		// docker 29.9.3, volume inspect.
 		"docker 29.9.3 volume": "Error response from daemon: get gone: no such volume",
-		// du's line from the 18:04 failure on the CI engine (hq-wisp-i1jsk).
+		// du's line from the 18:04 failure on the CI engine.
 		"du vanished file": "du: /var/lib/docker/x/fs/tmp/go-build1: No such file or directory",
 	} {
 		t.Run(name, func(t *testing.T) {

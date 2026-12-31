@@ -620,7 +620,7 @@ func (d *Daemon) soleActiveWorkBead(rigName, assignee string) (string, error) {
 	return "", nil
 }
 
-// resolveStaleBranchBead applies gt done's stale-branch guard (hq-l0fj) to the
+// resolveStaleBranchBead applies gt done's stale-branch guard to the
 // issue a branch names, sharing that guard's selection with gt done
 // (polecat.SelectAssignedIssue). The branch's issue stands when the seat holds
 // it or a parent of it (a subtask branch gt-abc.1 under hooked gt-abc).

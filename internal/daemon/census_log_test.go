@@ -129,7 +129,7 @@ func sendCensusTick(t *testing.T, ticks chan<- time.Time, at time.Time) {
 }
 
 // TestRunStartsTheCensusLogOnMinuteTicks pins the daemon's census wiring
-// (gt-7h3vm) at the call site that gives it life: a Run start asks for a
+// at the call site that gives it life: a Run start asks for a
 // one-minute ticker, hands the census the daemon's own context and logger,
 // logs one line per tick through that logger, and stops the ticker when Run
 // returns.

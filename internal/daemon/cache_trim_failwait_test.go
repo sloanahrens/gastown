@@ -442,7 +442,7 @@ func TestCacheTrimFailWaitCancelsTheFailedLegWhenTheJobCompletes(t *testing.T) {
 // TestCacheTrimWaitEndsItsHeldLegBeforeItReturns pins that the wait does not
 // return while one of its legs is still inside its call: the sweep saw that
 // straggler answer after the pass returned, and the next pass counted one more
-// cluster call than the first made (gt-q37vlc). The held leg ends on the
+// cluster call than the first made. The held leg ends on the
 // canceled wait context, so a wait that returns first leaves ended open.
 func TestCacheTrimWaitEndsItsHeldLegBeforeItReturns(t *testing.T) {
 	t.Parallel()

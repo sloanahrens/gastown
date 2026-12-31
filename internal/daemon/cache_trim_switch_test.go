@@ -1228,7 +1228,7 @@ func TestCacheTrimSwitchParksAWedgedJob(t *testing.T) {
 
 // TestCacheTrimPendingMarkIsWritten pins that each change to the pending mark is
 // persisted to <town>/.runtime/cache-trim-pending.json as the sorted keys still
-// pending (gt-d4cxyx), and that a failed write is logged and the mark still
+// pending, and that a failed write is logged and the mark still
 // changes.
 func TestCacheTrimPendingMarkIsWritten(t *testing.T) {
 	t.Parallel()
@@ -1276,7 +1276,7 @@ func TestCacheTrimPendingMarkIsWritten(t *testing.T) {
 
 // TestReadCacheTrimPending pins that the file the write produces reads back as
 // the same set, that a missing file is the empty set with no error, and that an
-// unreadable or corrupt file is the empty set and the error (gt-8cchus).
+// unreadable or corrupt file is the empty set and the error.
 func TestReadCacheTrimPending(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -1325,7 +1325,7 @@ func TestReadCacheTrimPending(t *testing.T) {
 // TestCacheTrimIsPendingLoadsOnce pins that a fresh daemon answers from the
 // marks the town's file holds: the claim whose key it holds reads as pending and
 // another does not, and the file is read once per daemon, so a key the file gains
-// later is not seen (gt-wcz9tm).
+// later is not seen.
 func TestCacheTrimIsPendingLoadsOnce(t *testing.T) {
 	t.Parallel()
 	f := newCacheTrimFixture(t, "", nil)
@@ -1349,7 +1349,7 @@ func TestCacheTrimIsPendingLoadsOnce(t *testing.T) {
 
 // TestCacheTrimSetPendingKeepsTheDiskMarks pins that a fresh daemon's first
 // change to the pending mark loads the file's marks first, so a set and a clear
-// before the first read keep the other claims' marks (gt-wcz9tm).
+// before the first read keep the other claims' marks.
 func TestCacheTrimSetPendingKeepsTheDiskMarks(t *testing.T) {
 	t.Parallel()
 	f := newCacheTrimFixture(t, "", nil)
@@ -1376,7 +1376,7 @@ func TestCacheTrimSetPendingKeepsTheDiskMarks(t *testing.T) {
 // newCacheTrimRestartPair builds two daemons over one temp town: the fixture's
 // daemon, and a second built as a restart of it — the same town and the
 // fixture's log, with none of the first's in-memory state — so a row can show
-// what a mark written to the town's disk keeps across a restart (gt-hgwad7).
+// what a mark written to the town's disk keeps across a restart.
 func newCacheTrimRestartPair(t *testing.T) (before, after *Daemon) {
 	t.Helper()
 	f := newCacheTrimFixture(t, "", nil)
@@ -1390,7 +1390,7 @@ func newCacheTrimRestartPair(t *testing.T) (before, after *Daemon) {
 // TestCacheTrimRestartPairPending pins the row the restart pair exists for: a
 // claim the first daemon marked pending reads pending on a second daemon over
 // the same town, so the mark survives a restart in the town's file rather than
-// only in the first daemon's memory (gt-hgwad7).
+// only in the first daemon's memory.
 func TestCacheTrimRestartPairPending(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -1423,7 +1423,7 @@ func TestCacheTrimRestartPairPending(t *testing.T) {
 // exists for: a claim the first daemon marked pending, whose Job completed after
 // that daemon's wait, is read late by the second daemon over the same town —
 // one run in the ledger, the completed Job's — because the mark is loaded from
-// the town's file rather than held in the first daemon's memory (gt-agnw5h).
+// the town's file rather than held in the first daemon's memory.
 func TestCacheTrimPendingMarkSurvivesARestart(t *testing.T) {
 	t.Parallel()
 	before, after := newCacheTrimRestartPair(t)
@@ -1571,7 +1571,7 @@ func TestCacheTrimShutdownDuringTheReads(t *testing.T) {
 }
 
 // TestCacheTrimIsPendingLoadErrorIsLoggedOnce pins that a fresh daemon whose
-// pending-mark file cannot be read answers not-pending and logs it once (gt-wcz9tm).
+// pending-mark file cannot be read answers not-pending and logs it once.
 func TestCacheTrimIsPendingLoadErrorIsLoggedOnce(t *testing.T) {
 	t.Parallel()
 	f := newCacheTrimFixture(t, "", nil)
@@ -1661,7 +1661,7 @@ func TestCacheTrimReadDue(t *testing.T) {
 // clears only the concluding claim's read time: after one claim is left pending
 // and another claim on the same trim concludes, the trim is still due at the
 // first claim's Job deadline, so a second claim's finished trim cannot spend the
-// first claim's read (gt-aeovm2).
+// first claim's read.
 func TestCacheTrimReadDueKeptWhenAnotherClaimConcludes(t *testing.T) {
 	t.Parallel()
 	f := newCacheTrimFixture(t, "", map[string]cliReply{
