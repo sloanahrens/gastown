@@ -1,6 +1,6 @@
 package taskmap
 
-// The placement for gt cache and gt cache need (gt-yknkq7), the report an agent
+// The placement for gt cache and gt cache need, the report an agent
 // brings to the operator before any cache cap changes.
 func init() {
 	Register(

@@ -1,5 +1,5 @@
 // Package estimate combines the story-point inputs into one estimate and the
-// note that carries it on a bead (gt-5d9k2f.12). It is separate from the core
+// note that carries it on a bead. It is separate from the core
 // storypoints package because it reaches hm and the beads package, which code that
 // only needs the core must not pull into the daemon's import closure.
 package estimate
@@ -149,7 +149,7 @@ type Result struct {
 }
 
 // Estimate builds the shape and embed inputs, blends them into one estimate, and
-// names the nearest past beads. It never asks the Jev battery (gt-xzzbgv). An
+// names the nearest past beads. It never asks the Jev battery. An
 // input whose dependency is nil or fails is left out of the blend and its
 // reason recorded in the result, so a missing dependency lowers the rung instead
 // of failing the estimate. A bead with no text, or a canceled context, is an
@@ -242,8 +242,7 @@ func estimateWith(ctx context.Context, deps Deps, issue *beads.Issue, blend func
 	// hand the caller an estimate from a run it abandoned, so a canceled
 	// context refuses the result once the inputs are blended. The neighbor step
 	// below only names past beads and changes no number, so a context that ends
-	// there keeps this finished estimate and records why it names no neighbors
-	// (gt-zzbd92).
+	// there keeps this finished estimate and records why it names no neighbors.
 	if err := ctx.Err(); err != nil {
 		// The result that would carry the skip is never returned, so the
 		// refusal names the input that did not answer and why.
@@ -345,8 +344,7 @@ func minutesForInput(c ComponentMinutes, input string) *float64 {
 
 // NeighborsLine is Note's nearest-beads sentence: the past beads hm ranked
 // closest, or why there are none. The split route quotes it when it holds a
-// bead for splitting, so a person sees the comparison without the whole note
-// (gt-5d9k2f.18).
+// bead for splitting, so a person sees the comparison without the whole note.
 func NeighborsLine(r Result) string {
 	switch {
 	case r.NeighborsSkipped != "":
@@ -365,7 +363,7 @@ var sectionKeys = []string{"goal", "constraints", "acceptance", "size"}
 // Goal, Constraints, Acceptance and Size sections of the description, then the
 // bead's Acceptance field, which EstimateText carries too. The title, labels,
 // notes and comments are outside it. A command rerunning an unchanged bead
-// compares this with the hash in the last note (gt-5d9k2f.13).
+// compares this with the hash in the last note.
 func SectionHash(issue *beads.Issue) string {
 	if issue == nil {
 		return ""
@@ -391,7 +389,7 @@ func writeHashField(h hash.Hash, name, value string) {
 // weights version the estimate uses (version). A nil Prior, a miss, an invalid
 // embed value, or a prior whose weights version is empty or differs estimates
 // as usual. The Jev minutes in the prior are not read: the estimate does not ask
-// Jev (gt-xzzbgv).
+// Jev.
 func reusablePrior(deps Deps, issue *beads.Issue, hash, version string) (PriorMinutes, bool) {
 	if deps.Prior == nil {
 		return PriorMinutes{}, false

@@ -9,7 +9,7 @@ import (
 )
 
 // AdoptBar is the rank correlation a proposed model must reach on its own holdout
-// before any of its weights can be adopted: the design's bar (gt-5d9k2f).
+// before any of its weights can be adopted: the design's bar.
 const AdoptBar = 0.4
 
 // AdoptMargin is how much lower than the checked-in weights' rank correlation the
@@ -25,7 +25,7 @@ const MinAdoptHoldout = 10
 
 // AdoptBiasMargin is how much wider than the checked-in weights' the proposed
 // model's first-round bias may be and still be adopted. The bias is the absolute
-// mean log ratio of measured over estimated minutes (gt-qkmi8z).
+// mean log ratio of measured over estimated minutes.
 const AdoptBiasMargin = 0.02
 
 // marginTolerance absorbs the float error of the two subtractions that compare a

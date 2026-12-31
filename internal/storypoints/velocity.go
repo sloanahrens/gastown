@@ -142,7 +142,7 @@ func classesOf(agent string) []string {
 //
 // A repeated fall-back hour is two buckets, so the start keeps the occurrence
 // t is in: when the offset changes mid-hour, the start is that change rather
-// than the hour's first minute (gt-0kzzuz). Every hour bucket uses this rule,
+// than the hour's first minute. Every hour bucket uses this rule,
 // the velocity series and the dashboard trend alike.
 func HourStart(t time.Time, loc *time.Location) time.Time {
 	t = t.In(loc)
