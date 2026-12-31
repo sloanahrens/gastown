@@ -48,7 +48,7 @@ func CleanupLegacyDefaultSocket(prefixes *PrefixRegistry) int {
 // CleanupDefaultSocketForTest runs the default-socket cleanup as if this
 // process were on currentSocket, over clients built by build, so a test in
 // another package can drive this kill path beside gt doctor's split-brain
-// check (gt-2n5go).
+// check.
 func CleanupDefaultSocketForTest(prefixes *PrefixRegistry, currentSocket string, build func(socket string) *tmux.Tmux) int {
 	l := newLegacySocketsWith(prefixes, build)
 	l.current = currentSocket
@@ -142,7 +142,7 @@ func (l legacySockets) cleanupTargets(sessions []string) []string {
 // kills them.
 //
 // The legacy cleanup and gt doctor's split-brain check both select through it,
-// so they kill the same sessions (gt-2n5go).
+// so they kill the same sessions.
 func StaleDefaultSocketSessions(prefixes *PrefixRegistry, sessions []string) []string {
 	targets := make([]string, 0, len(sessions))
 	for _, sess := range sessions {

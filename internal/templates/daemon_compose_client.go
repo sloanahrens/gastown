@@ -18,7 +18,7 @@ import (
 // LiveOpenShellConfigHome is the XDG_CONFIG_HOME the live container's daemon
 // runs with, and LiveOpenShellConfigPath is where the host's openshell config
 // directory is mounted read-only beneath it; LiveConfigDirPath is where the
-// town's config directory is mounted beneath it (gt-yj0vh, gt-gg9hv.3). The
+// town's config directory is mounted beneath it. The
 // paths live in manifestdata, which the cluster renderer may import.
 const (
 	LiveOpenShellConfigHome = manifestdata.LiveOpenShellConfigHome
@@ -27,7 +27,7 @@ const (
 )
 
 // liveBackupRootEnv names the Dolt backup directory the daemon is pointed at, set from
-// BackupDir (gt-gg9hv.17).
+// BackupDir.
 const liveBackupRootEnv = "GT_DOLT_BACKUP_ROOT"
 
 // composeOwnedEnv are the environment names the render sets itself; a spec's Env
@@ -100,7 +100,7 @@ func (s ComposeSpec) validateClient() error {
 	}
 	if s.BackupDir != "" {
 		// The backup directory is bound read-write beside the town, as the work root
-		// is, so it may not be the filesystem root or overlap the town (gt-gsb1i).
+		// is, so it may not be the filesystem root or overlap the town.
 		clean := filepath.Clean(s.BackupDir)
 		if clean == "/" || pathContains(s.TownRoot, clean) || pathContains(clean, s.TownRoot) {
 			return fmt.Errorf("compose spec: BackupDir %q is the filesystem root or overlaps the town root %q; it is bound read-write beside the town, not over it", s.BackupDir, s.TownRoot)
@@ -120,7 +120,7 @@ func (s ComposeSpec) validateClient() error {
 			return fmt.Errorf("compose spec: BindRO %q is inside or contains the town root %q, which the town bind already mounts", p, s.TownRoot)
 		}
 		// The mount follows a link in the path, so the directory the path
-		// resolves to is the one that overlaps the town, not its text (gt-7kjw1).
+		// resolves to is the one that overlaps the town, not its text.
 		real, err := resolvedHostPath(p)
 		if err != nil {
 			return fmt.Errorf("compose spec: BindRO %q cannot be resolved, so it cannot be checked against the town root %q: %w", p, s.TownRoot, err)
@@ -143,7 +143,7 @@ func (s ComposeSpec) validateClient() error {
 		// The config directory is mounted read-only with everything under it, so a
 		// read-write mount inside it would be writable behind a read-only mount. The
 		// town root is absolute (validate checks it first), so a ConfigDir of "/"
-		// holds it and is refused here too (gt-i7c1b).
+		// holds it and is refused here too.
 		dir := filepath.Clean(s.ConfigDir)
 		for _, rw := range []struct{ name, path string }{{"TownRoot", s.TownRoot}, {"LandingWorkRoot", s.LandingWorkRoot}, {"BackupDir", s.BackupDir}, {"ClaudeBeadsDir", s.ClaudeBeadsDir}} {
 			if rw.path != "" && pathContains(dir, rw.path) {
@@ -215,9 +215,9 @@ func liveClientEnv(s ComposeSpec) string {
 // BindRO directories, sorted by path. Each holds client material, backups or
 // reports; the render carries the paths, never a file's contents. The config
 // directory is mounted at its own path as well as under XDG_CONFIG_HOME,
-// because settings in the town name it both ways (gt-gg9hv.3); with a secrets
+// because settings in the town name it both ways; with a secrets
 // manifest only the listed files are mounted at those two paths, and no
-// directory of the tree is (gt-gg9hv.66).
+// directory of the tree is.
 func liveClientMounts(s ComposeSpec) (string, error) {
 	var b strings.Builder
 	if s.OpenShellConfigDir != "" {
@@ -237,8 +237,7 @@ func liveClientMounts(s ComposeSpec) (string, error) {
 	}
 	if s.BackupDir != "" {
 		// Read-write, unlike the mounts above: the Dolt server writes each night's
-		// backup here, and the daemon's backup steps must see those same files
-		// (gt-gg9hv.17).
+		// backup here, and the daemon's backup steps must see those same files.
 		q := strconv.Quote(composeLiteral(s.BackupDir))
 		fmt.Fprintf(&b, "      - type: bind\n        source: %s\n        target: %s\n", q, q)
 	}
@@ -251,7 +250,7 @@ func liveClientMounts(s ComposeSpec) (string, error) {
 	}
 	if s.ClaudeBeadsDir != "" {
 		// Read-write, as the backup directory is: the daemon's reaper writes the
-		// claude database's closes and deletes through bd (gt-he92oj).
+		// claude database's closes and deletes through bd.
 		q := strconv.Quote(composeLiteral(s.ClaudeBeadsDir))
 		fmt.Fprintf(&b, "      - type: bind\n        source: %s\n        target: %s\n", q, q)
 	}
@@ -259,7 +258,7 @@ func liveClientMounts(s ComposeSpec) (string, error) {
 	sort.Strings(bindRO)
 	for _, p := range bindRO {
 		// Read-only, as the token mounts are: the daemon reads these directories
-		// and the render grants no write to them (gt-vqexg).
+		// and the render grants no write to them.
 		q := strconv.Quote(composeLiteral(p))
 		fmt.Fprintf(&b, "      - type: bind\n        source: %s\n        target: %s\n        read_only: true\n", q, q)
 	}

@@ -58,7 +58,7 @@ func TrackSessionPID(townRoot, sessionID string, t *tmux.Tmux) error {
 // client; recorded with a start token read on the host, it names whichever host
 // process happens to hold that number, and `gt down`'s KillTrackedPIDs would
 // SIGTERM it. So a sandboxed session records nothing, and a record left from
-// when the session ran on the host is dropped (gt-n76g3). A registry that
+// when the session ran on the host is dropped. A registry that
 // cannot be read records nothing either.
 func (pt pidTracker) trackSession(townRoot, sessionID string, panePID func(session string) (string, error)) error {
 	sandboxed, err := IsSandboxed(townRoot, sessionID)
