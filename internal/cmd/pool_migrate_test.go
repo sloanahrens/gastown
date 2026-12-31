@@ -67,7 +67,7 @@ func backupsOf(t *testing.T, path string) []string {
 
 // The three old shapes each convert to the golden file, a second run finds
 // nothing to do and leaves the file as the first wrote it, and the converted
-// file loads through the strict loaders (gt-mukgk).
+// file loads through the strict loaders.
 func TestPoolMigrateGoldens(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -190,7 +190,7 @@ func TestPoolMigrateDryRunWritesNothing(t *testing.T) {
 
 // A town on the five-file layout keeps the patrol document in mayor/daemon.json:
 // the second seat's keys convert into the settings file and leave the patrol
-// file, and each file that changed is backed up (gt-mukgk).
+// file, and each file that changed is backed up.
 func TestPoolMigrateFiveFileTown(t *testing.T) {
 	t.Parallel()
 	root, settings := writeMigrateTown(t, []byte(`{"type":"town-settings","version":1,`+
@@ -293,7 +293,7 @@ func TestPoolMigrateNothingToMigrate(t *testing.T) {
 }
 
 // A five-file town with no settings file converts its patrol document and writes
-// the settings file its second seat goes in (gt-oh50w).
+// the settings file its second seat goes in.
 func TestPoolMigratePatrolOnlyTownWithoutSettingsFile(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -512,7 +512,7 @@ func TestPoolMigratePatrolChangeWithoutSettingsCreatesNoSettings(t *testing.T) {
 // A pool that names no agent still holds retired keys, and removing them is a
 // change: the run reports it and rewrites the file. Otherwise it says there is
 // nothing to migrate and leaves a key the strict loaders refuse, so the daemon
-// start keeps failing (gt-mmae7).
+// start keeps failing.
 func TestPoolMigrateAgentlessPoolKeysAreReportedAndRemoved(t *testing.T) {
 	t.Parallel()
 	in := []byte(`{"type":"town-settings","version":1,"polecat_pool":{"max_seats":3}}`)
@@ -884,7 +884,7 @@ func TestMigratePoolKeysExplicitZeroMaxSeatsFallsBackToMaxOverflow(t *testing.T)
 }
 
 // The report names the key a seat's cap was read from, so a cap taken from
-// max_overflow is not reported as max_seats (gt-upi7n).
+// max_overflow is not reported as max_seats.
 func TestMigratePoolKeysProvenanceNamesTheCapKey(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
