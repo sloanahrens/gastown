@@ -148,7 +148,7 @@ func TestRunPluginSync_DryRunNamesExtraWithoutClean(t *testing.T) {
 
 // The real sync without --clean leaves the extra in place, so it must say so
 // on stderr: "already up to date" over a retired plugin is how seat-refill
-// kept dispatching with nothing warning (gt-bw1wo).
+// kept dispatching with nothing warning.
 func TestRunPluginSync_ReportsExtraItLeaves(t *testing.T) {
 	t.Parallel()
 

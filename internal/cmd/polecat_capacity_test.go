@@ -654,7 +654,7 @@ func TestStandaloneFormulaRigTargetAcquiresSingleAdmission(t *testing.T) {
 	h := newSlingHarness(t)
 	h.run.resolveTarget = h.run.resolveSlingTarget
 	// A formula wisp hooked to a just-spawned polecat is stale and is burned
-	// before dispatch (gt-7evi4). Fail that burn so the sling stops before any
+	// before dispatch. Fail that burn so the sling stops before any
 	// bd call, and record the rollback instead of running the real one.
 	rollbacks := 0
 	h.run.rollbackArtifacts = func(*SpawnedPolecatInfo, string, string, string) { rollbacks++ }
@@ -790,7 +790,7 @@ func TestAcquirePolecatAdmissionEnforcesRigCapInDirectMode(t *testing.T) {
 
 // TestAcquirePolecatAdmissionLeavesUncappedRigAlone pins the default: a rig with
 // no max_polecats of its own is uncapped, so nothing about this change throttles
-// the rigs that never asked for a cap (gt-1kbi).
+// the rigs that never asked for a cap.
 func TestAcquirePolecatAdmissionLeavesUncappedRigAlone(t *testing.T) {
 	t.Parallel()
 	townRoot := setupPolecatCapacityTown(t, "gastown")

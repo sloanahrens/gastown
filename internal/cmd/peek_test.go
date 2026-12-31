@@ -6,7 +6,7 @@ import (
 )
 
 // TestPeekRetiredBootRoleIsNotASession pins gt-xxvo9: the boot role was
-// deleted (gt-4k3fj.6.1), so neither "boot" nor "hq/boot" may resolve to the
+// deleted, so neither "boot" nor "hq/boot" may resolve to the
 // hq-boot pane. The town-agent table is the only place gt peek can produce
 // that session name, so an entry there is the regression this test catches.
 func TestPeekRetiredBootRoleIsNotASession(t *testing.T) {
