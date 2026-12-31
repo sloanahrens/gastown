@@ -14,7 +14,7 @@ import (
 )
 
 // TestIntegrationCheckRecoveryMissingCleanupStatusEscape is the cmd-level test
-// for the gt-ui2x escape (gt-2ugv): an agent bead that was read but never
+// for the gt-ui2x escape: an agent bead that was read but never
 // recorded a cleanup_status may clear check-recovery's verdict once a live
 // probe of its worktree and the bead's own facts prove nothing is at risk.
 // The full check answers the seat's facts from its intent record and reads no
@@ -163,7 +163,7 @@ func TestIntegrationCheckRecoveryMissingCleanupStatusEscape(t *testing.T) {
 
 // recoveryDB is a beadsfake database with the merge-request lookup
 // check-recovery reads. Its Client surface is the fake's: the agent-bead reads
-// and writes go through the free functions (gt-7iwy0.4.7).
+// and writes go through the free functions.
 type recoveryDB struct{ *beadsfake.Fake }
 
 func (db *recoveryDB) FindMRForBranchAny(branch string) (*beads.Issue, error) {

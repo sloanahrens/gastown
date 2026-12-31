@@ -14,7 +14,7 @@ import (
 	"github.com/steveyegge/gastown/internal/rig"
 )
 
-// TestPolecatDryRunRecordStatus: a seat recorded only in its intent record prints its cleanup status (gt-opzonu).
+// TestPolecatDryRunRecordStatus: a seat recorded only in its intent record prints its cleanup status.
 func TestPolecatDryRunRecordStatus(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -29,7 +29,7 @@ func TestPolecatDryRunRecordStatus(t *testing.T) {
 	}
 }
 
-// TestPolecatDryRunRecordUnreadable: an unreadable record prints the cannot-read line and no cleanup status (gt-opzonu).
+// TestPolecatDryRunRecordUnreadable: an unreadable record prints the cannot-read line and no cleanup status.
 func TestPolecatDryRunRecordUnreadable(t *testing.T) {
 	t.Parallel()
 	text := dryRunRecordListing(t, t.TempDir(), nil,

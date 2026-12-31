@@ -13,7 +13,7 @@ import (
 
 // A reusable seat is still refused, but its verdict names what the refusal
 // preserves instead of the bare "blocked" it used to print; every other result
-// prints as before (gt-9sklei).
+// prints as before.
 func TestDryRunVerdict(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -62,8 +62,7 @@ func dryRunVerdictTarget(t *testing.T) polecatTarget {
 }
 
 // A refusing verdict prints the reasons the safety check found, so the reader
-// does not have to guess which check blocked; a clear verdict prints none
-// (gt-h6mszi).
+// does not have to guess which check blocked; a clear verdict prints none.
 func TestDryRunReasons(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

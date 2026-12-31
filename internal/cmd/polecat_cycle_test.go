@@ -65,7 +65,7 @@ func TestParsePolecatSessionName(t *testing.T) {
 			wantOk:      false,
 		},
 		{
-			// Witness role retired (gt-4k3fj.6.1): the name is a polecat's.
+			// Witness role retired: the name is a polecat's.
 			name:        "witness session",
 			sessionName: "gp-witness",
 			wantRig:     "greenplace",

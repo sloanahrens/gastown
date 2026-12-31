@@ -52,9 +52,9 @@ func TestSessionToAgentID_Fallback(t *testing.T) {
 
 // TestSessionToAgentID_TownLevel pins the town-level session forms. A session
 // name converts to the identity's own address, with no trailing slash: GH#3699
-// made the retired mayor's address slashed, and the rule went with the role
-// (gt-rwp7z.11). The overseer is the only town-level session left; a leftover
-// hq-mayor name is not a seat and falls back to itself (gt-rwp7z.17).
+// made the retired mayor's address slashed, and the rule went with the role.
+// The overseer is the only town-level session left; a leftover
+// hq-mayor name is not a seat and falls back to itself.
 func TestSessionToAgentID_TownLevel(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
