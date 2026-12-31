@@ -304,6 +304,24 @@ func TestLineFitsAndCountsTheRest(t *testing.T) {
 	}
 }
 
+// A green (new) hold is shown on a non-green line too, after the fields that
+// made it non-green, and only while it fits LineMax.
+func TestLineShowsANewHoldAfterNonGreenFields(t *testing.T) {
+	t.Parallel()
+	r := Report{At: ago(time.Minute), Verdict: Degraded, Fields: []Field{
+		{Name: FieldNeedsOperator, Tag: Live, Verdict: Degraded, Value: "1"},
+		{Name: FieldNeedsOverseer, Tag: Live, Verdict: Green, Value: "1(new)"},
+	}}
+	want := "DEGRADED tick 1m ago: needs-operator=1 needs-overseer=1(new)"
+	if got := Line(r, now, DefaultStaleAfter); got != want {
+		t.Errorf("Line = %q, want %q", got, want)
+	}
+	r.Fields[0].Value = strings.Repeat("x", LineMax)
+	if got := Line(r, now, DefaultStaleAfter); strings.Contains(got, "(new)") {
+		t.Errorf("Line = %q, want the marker left out when it does not fit", got)
+	}
+}
+
 // gt status renders a degraded promotion beside the rig's main line, keyed
 // promote/<rig>, with the lag as its value and the wait in the detail line.
 func TestLinesRenderThePromotionField(t *testing.T) {

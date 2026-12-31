@@ -665,6 +665,7 @@ func TestClassifyHealthLinePassesGreenAndQueueOnlyLines(t *testing.T) {
 		"GREEN tick 2m ago",
 		"GREEN tick 2m ago, 3 landed/24h",
 		"DEGRADED tick 28s ago: needs-overseer=1",
+		"DEGRADED tick 28s ago: needs-overseer=1(new)",
 		"DEGRADED tick 4ms ago: escalation=oldest_2h needs-human=1",
 		"DEGRADED tick 5s ago: needs-overseer=1, needs-human=2, escalation=oldest_2h",
 	}, healthPass)
@@ -823,6 +824,11 @@ func TestVerifyHealthIsAQueueStateNotAFailedRoll(t *testing.T) {
 			line:    "DEGRADED tick 28s ago: needs-operator=2",
 			ignored: []string{"needs-operator=2"},
 		},
+		{
+			name:    "degraded for an operator wait beside a new overseer hold",
+			line:    "DEGRADED tick 20s ago: needs-operator=1 needs-overseer=1(new)",
+			ignored: []string{"needs-operator=1", "needs-overseer=1(new)"},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -950,6 +956,8 @@ func TestVerifyHealthRefusesEveryOtherLine(t *testing.T) {
 		{"degraded for a queue and a fault", "DEGRADED tick 2m ago: needs-overseer=1, main=behind"},
 		{"degraded for an unknown queue field", "DEGRADED tick 2m ago: needs-overseer[?]"},
 		{"degraded for a queue value that is not a count", "DEGRADED tick 2m ago: needs-overseer=lots"},
+		{"degraded for a new overseer wait that is not a count", "DEGRADED tick 2m ago: needs-overseer=x(new)"},
+		{"degraded for a new marker on an operator wait", "DEGRADED tick 2m ago: needs-operator=1(new)"},
 		{"degraded for an operator wait that is not a count", "DEGRADED tick 2m ago: needs-operator=soon"},
 		{"degraded for a queue with an empty value", "DEGRADED tick 2m ago: needs-overseer="},
 		{"degraded for a queue with a signed count", "DEGRADED tick 2m ago: needs-overseer=-1"},

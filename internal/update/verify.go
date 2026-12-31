@@ -277,16 +277,18 @@ func digestCheck(ctx context.Context, name string, probe func(context.Context) (
 // work through, not a fault: beads waiting for the overseer, the operator or a
 // human, and an open escalation. Each maps to the check its value must pass,
 // because the key alone does not make a reason a queue state: a person wait
-// carries a count (needs-overseer=2) and the escalation field carries how old
-// the oldest open escalation is (escalation=oldest_2h, its value as
-// internal/townhealth renders it). The key list and the values are the ones the
-// town writes — the three person labels of internal/townhealth's personFields
-// and its escalation field — and a reason outside them fails. The escalation
-// key is the singular townhealth.FieldEscalation, which is what the town
-// renders (escalation=oldest_2h); a plural spelling is not a key the town
-// writes and is refused.
+// carries a count (needs-overseer=2), or for a needs-overseer hold younger
+// than its grace period a count marked new (needs-overseer=1(new)), and the
+// escalation field carries how old the oldest open escalation is
+// (escalation=oldest_2h, its value as internal/townhealth renders it). The key
+// list and the values are the ones the town writes — the three person labels
+// of internal/townhealth's personFields and its escalation field — and a
+// reason outside them fails. The escalation key is the singular
+// townhealth.FieldEscalation, which is what the town renders
+// (escalation=oldest_2h); a plural spelling is not a key the town writes and
+// is refused.
 var queueReasons = map[string]func(string) bool{
-	"needs-overseer": isCount,
+	"needs-overseer": isCountOrNew,
 	"needs-operator": isCount,
 	"needs-human":    isCount,
 	"escalation":     isOldestAge,
@@ -575,6 +577,17 @@ func isOldestAge(s string) bool {
 		}
 	}
 	return false
+}
+
+// isCountOrNew reports whether s is a whole-number count, bare or carrying the
+// (new) marker the town writes for a needs-overseer hold younger than its
+// grace period.
+func isCountOrNew(s string) bool {
+	count, ok := strings.CutSuffix(s, "(new)")
+	if !ok {
+		count = s
+	}
+	return isCount(count)
 }
 
 // isCount reports whether s is a whole-number count: one or more decimal
