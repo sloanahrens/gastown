@@ -10,7 +10,7 @@ import (
 // TestPrimeContentMatchesTrackedPRIME pins the provisioned fallback to the
 // rig's tracked PRIME.md, which are two copies of one document. They drifted
 // silently once already: .beads/PRIME.md gained "Filing a work bead" in
-// f214b34f and primeContent did not (gt-lq5kw). Edit both to the same text.
+// f214b34f and primeContent did not. Edit both to the same text.
 func TestPrimeContentMatchesTrackedPRIME(t *testing.T) {
 	t.Parallel()
 	tracked := filepath.Join(repoRootFromCaller(t), ".beads", "PRIME.md")
@@ -37,7 +37,7 @@ Edit both to the same text. ProvisionPrimeMD writes primeContent only into a rig
 
 // TestPrimeContentKeepsGTDone guards the close protocol a re-sync could quietly
 // drop. The fallback exists for a polecat whose SessionStart hook failed, and
-// `gt done` is that worker's only way to signal completion (gt-lq5kw).
+// `gt done` is that worker's only way to signal completion.
 func TestPrimeContentKeepsGTDone(t *testing.T) {
 	t.Parallel()
 	closeAt := strings.Index(primeContent, "## Session Close Protocol")

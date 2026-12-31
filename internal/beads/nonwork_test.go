@@ -8,8 +8,7 @@ import (
 
 // TestReadyCliArgsExcludesEpic keeps the server-side ready query in step with
 // IsNonDispatchableBead: bd is asked to drop epics the same way the client
-// pass does, so gt ready cannot list a container the board's predicate hides
-// (gt-36lax).
+// pass does, so gt ready cannot list a container the board's predicate hides.
 func TestReadyCliArgsExcludesEpic(t *testing.T) {
 	t.Parallel()
 
@@ -185,7 +184,7 @@ func TestIsNonDispatchableBead(t *testing.T) {
 		},
 		{
 			// An epic is a container: the polecat takes its children, so the
-			// epic itself is not dispatchable work (gt-36lax).
+			// epic itself is not dispatchable work.
 			name:  "epic",
 			issue: &Issue{ID: "gt-14", Title: "de-flake the suite", Type: "epic", Priority: 1},
 			want:  true,

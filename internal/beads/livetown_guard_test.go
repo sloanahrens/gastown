@@ -66,7 +66,7 @@ func TestFindTownRootRefusesForbiddenTown(t *testing.T) {
 
 // TestBeadsClientRefusesForbiddenTownPaths pins that no constructor can point a
 // client at the live town, where every subsequent call would open production
-// beads and the Dolt server behind them in-process (gt-dr664).
+// beads and the Dolt server behind them in-process.
 func TestBeadsClientRefusesForbiddenTownPaths(t *testing.T) {
 	town, inner := forbiddenTownFixture(t)
 	t.Setenv(workspace.EnvForbiddenTownRoot, town)

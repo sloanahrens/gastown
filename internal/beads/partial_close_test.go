@@ -266,7 +266,7 @@ func TestBatchCloseWithAMissingIDClosesTheRest(t *testing.T) {
 
 // TestForcedBatchCloseWithAMissingIDClosesTheRest: --force bypasses bd's
 // policy refusals, not its resolution of each id, so a forced batch naming an
-// id bd cannot resolve closes the rest and still says which closed (be-sut);
+// id bd cannot resolve closes the rest and still says which closed;
 // the caller must not count the batch as a whole failure.
 func TestForcedBatchCloseWithAMissingIDClosesTheRest(t *testing.T) {
 	t.Parallel()

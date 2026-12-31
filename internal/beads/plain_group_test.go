@@ -28,7 +28,7 @@ func TestPlainCallRunsInItsOwnProcessGroupOnlyWhenAsked(t *testing.T) {
 }
 
 // WithProcessGroup keeps the wrapper's timeout and reaches its calls, and a
-// wrapper that never asks for it has no group (gt-p85pw.8).
+// wrapper that never asks for it has no group.
 func TestWithProcessGroupKeepsTheTimeout(t *testing.T) {
 	t.Parallel()
 	plain := NewPlain(t.TempDir(), nil).WithTimeout(5)
