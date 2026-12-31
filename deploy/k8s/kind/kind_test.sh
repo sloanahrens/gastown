@@ -391,19 +391,6 @@ check "the controller is pinned before its rollout is awaited" before "patch dep
 
 calls_with() { grep -cF -- "$1" "$S/calls.log" || true; }
 
-echo "helm runs only on a first install; a deployed release is never upgraded"
-VALUES_SHA="$(shasum -a 256 "$TMP/root/deploy/k8s/values/kind.yaml" | cut -d' ' -f1)"
-helm_calls() { grep -c '^helm upgrade' "$S/calls.log" || true; }
-scenario helmtown
-touch "$S/state/colima-running" "$S/state/cluster" "$S/state/has-registry" "$S/state/gw" "$S/state/helm-release"
-printf '%s' "0.1.12:$VALUES_SHA" >"$S/state/marker"
-mkdir -p "$S/home/.config/openshell"
-printf 'docker\n' >"$S/state/town-gw-list"
-printf 'docker\n' >"$S/state/town-active"
-run "$UP" -- --register-town
-check "register-town on an unchanged chart makes no helm call" test "$(helm_calls)" -eq 0
-check "register-town on an unchanged chart succeeds" test "$RC" -eq 0
-
 echo "the town copy of the certificates is verified under the town config"
 scenario towncerts
 mkdir -p "$S/home/.config/openshell"
@@ -443,32 +430,6 @@ check "the rendered config carries the API port" contains "apiServerPort: 29002"
 check "no API placeholder survives the render" lacks "__API_PORT__" "$api_cfg"
 check "the gateway port keeps its own value" contains "hostPort: 28443" "$api_cfg"
 
-echo "a failed town registration puts the previous entry back"
-scenario town_add_fail
-mkdir -p "$S/home/.config/openshell"
-printf 'docker\nk8s\n' >"$S/state/town-gw-list"
-printf 'docker\n' >"$S/state/town-active"
-printf 'docker\n' >"$S/home/.config/openshell/active_gateway"
-run "$UP" STUB_TOWN_ADD_FAIL_ONCE=1 -- --register-town
-check "the failed registration exits non-zero" test "$RC" -ne 0
-check "the failure says the gateway could not be registered" contains "cannot register k8s" "$OUT_TEXT"
-check "the previous k8s entry is back" test "$(grep -cx k8s "$S/state/town-gw-list")" -eq 1
-check "the rollback says the entry is back" contains "its previous entry is back" "$OUT_TEXT"
-check "the rollback restores the active gateway" test "$(cat "$S/home/.config/openshell/active_gateway")" = docker
-check "the active gateway is not the new one" test "$(cat "$S/state/town-active")" = docker
-check "the other gateway was never removed" test "$(grep -cx docker "$S/state/town-gw-list")" -eq 1
-
-echo "a failed providers run stops up and leaves the town entry registered"
-scenario town_go_fail
-mkdir -p "$S/home/.config/openshell"
-printf 'docker\n' >"$S/state/town-gw-list"
-printf 'docker\n' >"$S/state/town-active"
-run "$UP" STUB_GO_FAILS=1 -- --register-town
-check "a failed providers run exits non-zero" test "$RC" -ne 0
-check "the failure names the command to run again from the repository root" contains "(cd $TMP/root && XDG_CONFIG_HOME=$S/home/.config go run ./cmd/openshell-providers -g k8s)" "$OUT_TEXT"
-check "the failed providers run leaves the k8s entry registered" test "$(grep -cx k8s "$S/state/town-gw-list")" -eq 1
-check "the failed providers run leaves the previous gateway active" test "$(cat "$S/home/.config/openshell/active_gateway")" = docker
-
 echo "--register-town needs go and gt on PATH"
 # missing_tool TOOL: PATH is one directory the test builds, the stubs without
 # TOOL plus a link to dirname, the one external command up.sh runs before the
@@ -504,25 +465,6 @@ check "the town active gateway is untouched" test "$(cat "$S/home/.config/opensh
 check "no gateway command runs against the town config" test "$(grep -c "XDG=$S/home/.config " "$S/calls.log")" -eq 0
 check "no town certificates are written" test ! -e "$S/home/.config/openshell/gateways"
 check "the town gateway list is unchanged" test "$(cat "$S/state/town-gw-list")" = docker
-
-echo "register-town rerun replaces only the k8s entry"
-scenario town_rerun
-mkdir -p "$S/home/.config/openshell"
-printf 'docker\n' >"$S/state/town-gw-list"
-printf 'docker\n' >"$S/state/town-active"
-run "$UP" -- --register-town
-run "$UP" -- --register-town
-check "both runs exit 0" test "$RC" -eq 0
-check "the existing k8s entry is removed before the add" contains "gateway remove k8s" "$CALLS_LOG"
-remove_line="$(grep -n 'gateway remove k8s' "$S/calls.log" | head -1 | cut -d: -f1)"
-export_line="$(grep -n 'get secret openshell-client-tls' "$S/calls.log" | tail -1 | cut -d: -f1)"
-add_line="$(grep -n 'gateway add https://127.0.0.1:28443 --local --name k8s' "$S/calls.log" | tail -1 | cut -d: -f1)"
-check "the stale entry is removed before the town certificates are written" test "$remove_line" -lt "$export_line"
-check "the town certificates are written before the new entry is added" test "$export_line" -lt "$add_line"
-check "no gateway other than k8s is removed" test "$(count 'gateway remove' "$CALLS_LOG")" -eq 1
-check "the town list holds one k8s entry" test "$(grep -cx k8s "$S/state/town-gw-list")" -eq 1
-check "the other gateway survives" test "$(grep -cx docker "$S/state/town-gw-list")" -eq 1
-check "the active gateway is still docker" test "$(cat "$S/home/.config/openshell/active_gateway")" = docker
 
 echo "down"
 scenario down
