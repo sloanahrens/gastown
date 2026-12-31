@@ -360,7 +360,7 @@ exit /b 0
 			}
 			assertTargetRig("mol bond", dir, beadsDir, database, beadsDB, bdDB, dataDir, gtData, args)
 		case strings.Contains(args, "update "+newBeadID) && strings.Contains(args, "--status=hooked"):
-			// The attachment fields ride on the hook update itself (gt-4wct3).
+			// The attachment fields ride on the hook update itself.
 			if strings.Contains(args, "--description=<attached-molecule-and-formula-fields>") {
 				gotHook = true
 			}
@@ -378,21 +378,21 @@ exit /b 0
 			assertTargetRig("description update", dir, beadsDir, database, beadsDB, bdDB, dataDir, gtData, args)
 		case strings.Contains(args, "dep list "+newBeadID+" ") && strings.Contains(args, "--direction=up"):
 			// The existing-molecule check reads the bead's dependents through the
-			// seam's DepListUp, which is this bd call (gt-p85pw.106): it is a read
+			// seam's DepListUp, which is this bd call: it is a read
 			// of the target bead and must be pinned to the target rig like the rest.
 			assertTargetRig("dependents read", dir, beadsDir, database, beadsDB, bdDB, dataDir, gtData, args)
 		case strings.Contains(args, "comments "+newBeadID+" "):
 			// The story-point estimate a sling makes before it hooks a bead with no
-			// estimate reads that bead's comments (gt-t9kwfu): a read of the target
+			// estimate reads that bead's comments: a read of the target
 			// bead, pinned to the target rig like every other call on it.
 			assertTargetRig("comments read", dir, beadsDir, database, beadsDB, bdDB, dataDir, gtData, args)
 		case strings.Contains(args, "update "+newBeadID+" ") && strings.Contains(args, "--add-label=sp"):
-			// The estimate writes its sp labels on the bead it sized (gt-t9kwfu):
+			// The estimate writes its sp labels on the bead it sized:
 			// a write to the target bead, pinned to the target rig.
 			assertTargetRig("estimate label write", dir, beadsDir, database, beadsDB, bdDB, dataDir, gtData, args)
 		case strings.Contains(args, "comments add "+newBeadID+" SP ESTIMATE"):
-			// The estimate records its note as a comment on the bead it sized
-			// (gt-t9kwfu): a write to the target bead, pinned to the target rig.
+			// The estimate records its note as a comment on the bead it sized:
+			// a write to the target bead, pinned to the target rig.
 			assertTargetRig("estimate note write", dir, beadsDir, database, beadsDB, bdDB, dataDir, gtData, args)
 		case args == "--version" || strings.HasPrefix(args, "version") || strings.Contains(args, " version") || strings.Contains(args, "show gt-rig-") || strings.Contains(args, "show mol-"):
 			// Explicitly exempt non-target-bead lookups; every gt-new123 operation

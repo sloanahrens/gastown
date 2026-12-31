@@ -7,7 +7,7 @@ import (
 )
 
 // TestSlingTrackerPour: a formula pour on a tracker rig cooks the vars and runs
-// no mol bond, since the tracker's bd shim refuses mol (gt-v8ah0d). A Dolt rig
+// no mol bond, since the tracker's bd shim refuses mol. A Dolt rig
 // pours and bonds as before. A backend that is neither fails the pour, naming
 // it, before any bd call.
 func TestSlingTrackerPour(t *testing.T) {

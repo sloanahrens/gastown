@@ -45,7 +45,7 @@ type slingHarness struct {
 	estops         map[string]bool         // e-stopped rigs; "" is the town sentinel
 	ringReason     string                  // why the Ring holds the town; "" when it does not
 	// pendingMarkerPath is the install-pending marker the run reads: a test
-	// writes a marker there, or leaves it absent (gt-2rp64).
+	// writes a marker there, or leaves it absent.
 	pendingMarkerPath string
 	overrideErr       error                 // what writing the --ignore-blockers comment fails with
 	contexts          []beads.CreateOptions // the sling context beads a deferred sling wrote
@@ -220,7 +220,7 @@ func newSlingHarness(t *testing.T) *slingHarness {
 		},
 		peekPool: func(string, string) (string, string, error) { return "", "", nil },
 		// A harness rig has no polecats on disk; the eligible route is the
-		// default. Tests that care about a refusal replace this (gt-yxc7m).
+		// default. Tests that care about a refusal replace this.
 		peekNamed: func(string, string, SlingSpawnOptions) error { return nil },
 		wakeRig:   func(rig string) { h.record("wake rig %s", rig) },
 

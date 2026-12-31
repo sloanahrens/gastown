@@ -8,7 +8,7 @@ import (
 // TestSlingRollbackReleasesItsOwnBead: when another sling has claimed the
 // seat, the failed sling's own bead is still hooked to it. The rollback gives
 // that bead back — released, with no sandbox or branch removal — and leaves
-// the bead the seat now holds alone (gt-t04zom).
+// the bead the seat now holds alone.
 func TestSlingRollbackReleasesItsOwnBead(t *testing.T) {
 	t.Parallel()
 	const toast = "gastown/polecats/Toast"
@@ -41,8 +41,7 @@ func TestSlingRollbackReleasesItsOwnBead(t *testing.T) {
 
 // TestSlingRollbackRestoresItsOwnBead: when work survives on a branch, the
 // failed sling's own bead returns to its original holder instead of being
-// released, while the seat is still left to the sling that holds it
-// (gt-t04zom).
+// released, while the seat is still left to the sling that holds it.
 func TestSlingRollbackRestoresItsOwnBead(t *testing.T) {
 	t.Parallel()
 	const toast = "gastown/polecats/Toast"
@@ -74,7 +73,7 @@ func TestSlingRollbackRestoresItsOwnBead(t *testing.T) {
 
 // TestSlingRollbackLeavesAMovedBead: an own bead another agent now holds is
 // neither released nor restored — both writes are guarded on this seat still
-// holding it (gt-t04zom).
+// holding it.
 func TestSlingRollbackLeavesAMovedBead(t *testing.T) {
 	t.Parallel()
 	const granite = "gastown/polecats/granite"
