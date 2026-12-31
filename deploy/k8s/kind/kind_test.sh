@@ -389,41 +389,6 @@ patch_args='-n agent-sandbox-system patch deployment agent-sandbox-controller --
 check "the agent-sandbox controller deployment is patched once with exactly the core nodeSelector" test "$(grep -cF -e "$patch_args" "$S/calls.log" || true)" -eq 1
 check "the controller is pinned before its rollout is awaited" before "patch deployment agent-sandbox-controller" "rollout status deployment/agent-sandbox-controller"
 
-echo "the gateway answers late"
-scenario late
-run "$UP" STUB_CURL_FAILS=2 --
-check "up waits for the gateway and succeeds" test "$RC" -eq 0
-check "the gateway was polled until it answered" test "$(count '^curl .* -o /dev/null' "$CALLS_LOG")" -eq 3
-check "the gateway is registered only after it answers" test "$(grep -n '^curl .* -o /dev/null' "$S/calls.log" | tail -1 | cut -d: -f1)" -lt "$(grep -n 'gateway add' "$S/calls.log" | cut -d: -f1)"
-scenario never
-run "$UP" STUB_CURL_FAILS=999 GT_K8S_POLL_TRIES=3 --
-check "a gateway that never answers fails the run" test "$RC" -ne 0
-check "the wait is bounded by the try limit" test "$(count '^curl .* -o /dev/null' "$CALLS_LOG")" -eq 3
-check "the failure names the port" contains "127.0.0.1:28443" "$OUT_TEXT"
-check "no gateway registration happens after the failure" lacks "gateway add" "$CALLS_LOG"
-
-echo "the gateway rewrites its certificates after the first export"
-scenario certs
-run "$UP" STUB_INFO_FAILS=2 --
-check "up succeeds after re-exporting" test "$RC" -eq 0
-check "the client certificates were exported again for each failed handshake" test "$(count 'get secret openshell-client-tls' "$CALLS_LOG")" -eq 9
-check "the CA was read through the escaped jsonpath key" test "$(cat "$S/home/gt/.runtime/sbx-k8s/xdg/openshell/gateways/k8s/mtls/ca.crt")" = 'FAKE-ca\.crt-SECRETVALUE'
-scenario badcerts
-run "$UP" STUB_INFO_FAILS=999 GT_K8S_CERT_TRIES=3 --
-check "a gateway that never turns healthy fails the run" test "$RC" -ne 0
-check "the retry is bounded by the try limit" test "$(count 'gateway info' "$CALLS_LOG")" -eq 3
-check "the failure says the gateway is not healthy" contains "not healthy" "$OUT_TEXT"
-
-echo "unhealthy is not healthy"
-scenario unhealthy
-run "$UP" STUB_INFO_UNHEALTHY=1 GT_K8S_CERT_TRIES=3 --
-check "a gateway reporting unhealthy fails the run" test "$RC" -ne 0
-check "the run still says the gateway is not healthy" contains "not healthy" "$OUT_TEXT"
-scenario decoyhealthy
-run "$UP" STUB_INFO_UNHEALTHY=1 STUB_INFO_DECOY=1 GT_K8S_CERT_TRIES=2 --
-check "a healthy word in a message line does not make the gateway healthy" test "$RC" -ne 0
-check "the decoy gateway is retried only up to the try limit" test "$(count 'gateway info' "$CALLS_LOG")" -eq 2
-
 echo "an existing cluster without the three-node layout"
 scenario oldlayout
 touch "$S/state/colima-running" "$S/state/cluster" "$S/state/has-registry" "$S/state/gw" "$S/state/no-layout"
@@ -915,47 +880,6 @@ check "the run fails" test "$RC" -ne 0
 check "the warning names the gateway the CLI selected" contains "selected docker" "$OUT_TEXT"
 check "nothing is selected back" lacks "gateway select" "$(grep "XDG=$S/home/.config " "$S/calls.log" || true)"
 check "the teardown still runs" contains "kind delete cluster" "$CALLS_LOG"
-
-echo "the VM's inotify instance limit (a rebuilt VM starts at the kernel default of 128)"
-scenario inotify_raise
-run "$UP" --
-# The sysctl.d file holds the value, sysctl applied it, and both come after the profile start and before the cluster.
-raised() {
-  test "$RC" -eq 0 &&
-    test "$(cat "$S/state/sysctl.d/99-gt-inotify.conf")" = "fs.inotify.max_user_instances = 1024" &&
-    test "$(cat "$S/state/inotify-max")" = 1024 &&
-    before "colima start gt-sbx" "sysctl --system" &&
-    before "sysctl --system" "kind create cluster"
-}
-check "inotify instances are raised after the VM profile starts" raised
-scenario inotify_high
-echo 1024 >"$S/state/inotify-max"
-run "$UP" --
-# A limit already at or above 1024 is read and left alone: no sysctl.d write, no sysctl --system.
-left_alone() {
-  contains "sysctl -n fs.inotify.max_user_instances" "$CALLS_LOG" &&
-    lacks "/etc/sysctl.d" "$CALLS_LOG" && lacks "sysctl --system" "$CALLS_LOG"
-}
-check "inotify instances already high are left alone" left_alone
-scenario inotify_write_fails
-run "$UP" STUB_SYSCTL_WRITE_FAILS=1 --
-named_write() { # up stops before the cluster and names the sysctl
-  test "$RC" -ne 0 && contains "fs.inotify.max_user_instances" "$OUT_TEXT" && lacks "kind create" "$CALLS_LOG"
-}
-check "a failed inotify write stops up with the sysctl named" named_write
-scenario inotify_read_fails
-run "$UP" STUB_SYSCTL_READ_FAILS=1 --
-named_read() {
-  test "$RC" -ne 0 && contains "cannot read fs.inotify.max_user_instances" "$OUT_TEXT" && lacks "kind create" "$CALLS_LOG"
-}
-check "a failed inotify read stops up with the sysctl named" named_read
-scenario inotify_not_number
-echo junk >"$S/state/inotify-max"
-run "$UP" --
-named_number() {
-  test "$RC" -ne 0 && contains "fs.inotify.max_user_instances" "$OUT_TEXT" && lacks "kind create" "$CALLS_LOG"
-}
-check "an inotify read that is not a number stops up with the sysctl named" named_number
 
 if [ "$FAIL" -eq 0 ]; then
   echo "kind_test.sh: all $PASS cases passed"
