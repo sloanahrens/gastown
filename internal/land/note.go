@@ -71,12 +71,18 @@ type RejectionNote struct {
 	// GateLog is where the rejected gate's whole job log is kept, for reading
 	// the failure past the excerpt's cut. Empty when none was kept.
 	GateLog string
+	// FailedTests are the tests the rejected gate's job log named, FailedTestsDropped
+	// the count past what the note lists, and FailedTestsRead says named,
+	// none_named or log_unreadable. A note without the read value writes no line.
+	FailedTests        []FailedTest
+	FailedTestsDropped int
+	FailedTestsRead    string
 }
 
 // FormatRejectionNote renders n. Every agent-supplied field is collapsed onto
 // one line, and the fields that carry free text — the reason, each finding
-// title and the gate tail — are stripped of the markers other readers split
-// on, so no output can forge a block or a field.
+// title, the failed test names and the gate tail — are stripped of the markers
+// other readers split on, so no output can forge a block or a field.
 func FormatRejectionNote(n RejectionNote) string {
 	attempt := n.Attempt
 	if attempt < 1 {
@@ -123,6 +129,28 @@ func FormatRejectionNote(n RejectionNote) string {
 	}
 	if logPath := NoteField(n.GateLog); logPath != "" {
 		note += "\nGate log: " + logPath
+	}
+	switch n.FailedTestsRead {
+	case FailedTestsNamed:
+		for _, ft := range n.FailedTests {
+			pkg := defuseMarkers(NoteField(ft.Pkg))
+			test := defuseMarkers(NoteField(ft.Test))
+			onBase := defuseMarkers(NoteField(cmp.Or(ft.OnBase, "unknown")))
+			changed := defuseMarkers(NoteField(cmp.Or(ft.FileChanged, "unknown")))
+			note += fmt.Sprintf("\nFailed test: %s %s (on base: %s; file changed by branch: %s)",
+				pkg, test, onBase, changed)
+		}
+		if n.FailedTestsDropped > 0 {
+			note += fmt.Sprintf("\nFailed tests not listed: %d", n.FailedTestsDropped)
+		}
+	case FailedTestsNoneNamed:
+		note += "\nFailed tests: the log names none"
+	case FailedTestsLogUnreadable:
+		note += "\nFailed tests: the log could not be read"
+	case "":
+	default:
+		// An unreadable state is still a failed gate: do not write it as no line.
+		note += "\nFailed tests: unknown"
 	}
 	if tail := strings.TrimRight(n.GateTail, "\n"); tail != "" {
 		note += "\nGate tail:"

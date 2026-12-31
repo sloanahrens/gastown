@@ -181,7 +181,7 @@ Key invariant: the work bead is **never modified** by the scheduler. All state l
 
 **Detection chain** in `runSling`:
 1. `shouldDeferDispatch()` — check `scheduler.max_polecats` config
-2. Batch (3+ args, last is rig) — `runBatchSchedule()` or `runBatchSling()`
+2. Batch (3+ args, last is rig) — `runBatchScheduleWith()` or `runBatchSlingWith()`
 3. `--on` flag set — formula-on-bead mode
 4. 2 args + last is rig — `scheduleBead()` or inline dispatch
 5. 1 arg, auto-detect type: epic/task
@@ -426,7 +426,7 @@ An epic and the scheduler are complementary but distinct mechanisms: the epic gr
 
 | Path | Purpose |
 |------|---------|
-| `internal/scheduler/capacity/config.go` | `SchedulerConfig` type, defaults, `IsDeferred()` |
+| `internal/scheduler/capacity/config.go` | `SchedulerConfig` type, defaults |
 | `internal/scheduler/capacity/pipeline.go` | `PendingBead`, `SlingContextFields`, `PlanDispatch()`, `ReconstructFromContext()` |
 | `internal/scheduler/capacity/dispatch.go` | `DispatchCycle` type — generic dispatch orchestrator |
 | `internal/scheduler/capacity/state.go` | `SchedulerState` persistence |

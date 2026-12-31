@@ -14,7 +14,7 @@ import (
 
 // cachedUnitTierViolations are the recipe shapes that take gate's unit tier off
 // go test's result cache; the budget runner's -exec wrapper reran every package
-// on every landing (gt-s1vff).
+// on every landing.
 var cachedUnitTierViolations = []struct {
 	name  string
 	match func(string) bool
@@ -122,7 +122,7 @@ func TestIntegrationGateRunsLintAndMachinecheckBesideTheUnitTier(t *testing.T) {
 
 // TestIntegrationGateSetsTheUmaskFirst checks "gate-test sets umask 022, and
 // prints the one it replaced, before its first go command". Mutation: drop the
-// umask and a CI job container's open umask reaches the unit tier (gt-nmd2xg).
+// umask and a CI job container's open umask reaches the unit tier.
 func TestIntegrationGateSetsTheUmaskFirst(t *testing.T) {
 	out := dryGate(t, RealMake(repoRoot(t)))
 	if umask, build := lineOf(out, "umask 022"), lineOf(out, "go build ./... ||"); umask == 0 || umask >= build {
@@ -165,7 +165,7 @@ func TestIntegrationGateUnitTierRunsThroughTheCache(t *testing.T) {
 // links its test binaries with -ldflags='-s -w', and the flag is not one the
 // result cache is defeated by".
 // Mutation: drop the -ldflags pair from the unit tier's go test line, and the
-// largest test links write their symbol table and DWARF again (gt-oorsoj).
+// largest test links write their symbol table and DWARF again.
 func TestIntegrationGateUnitTierStripsTheLinkedBinaries(t *testing.T) {
 	const strip = "-ldflags='-s -w'"
 	out := dryGate(t, RealMake(repoRoot(t)))
@@ -187,15 +187,14 @@ func TestIntegrationGateUnitTierStripsTheLinkedBinaries(t *testing.T) {
 // unitTierLine is gate's one unit-tier go test, as `make -n gate` prints it.
 const unitTierLine = "GOMAXPROCS=$q GT_TEST_DOCKER=0 go test -p $q -timeout 20m ./..."
 
-// quotaCommand is the command whose output the unit tier's parallelism is
-// (gt-g9fnsa).
+// quotaCommand is the command whose output the unit tier's parallelism is.
 const quotaCommand = "go run ./internal/testpolicy/cmd/cpuquota"
 
 // TestIntegrationGateTakesTheUnitTierWidthFromTheCPUQuota checks "gate computes
 // the CPU quota once, before the unit tier, and the unit tier takes GOMAXPROCS
 // and -p from it, with GOMAXPROCS on no other line".
 // Mutation: drop the cpuquota run, run it once per knob, drop either knob, or
-// give the nested-module tier a quota of its own (gt-g9fnsa).
+// give the nested-module tier a quota of its own.
 func TestIntegrationGateTakesTheUnitTierWidthFromTheCPUQuota(t *testing.T) {
 	out := dryGate(t, RealMake(repoRoot(t)))
 	if n := strings.Count(out, quotaCommand); n != 1 {
@@ -212,7 +211,7 @@ func TestIntegrationGateTakesTheUnitTierWidthFromTheCPUQuota(t *testing.T) {
 // TestIntegrationGateOnlyWarnsOnWallTime checks "gate only warns on wall time;
 // make tier-check runs the unit tier with -strict-wall and no lint or build".
 // Mutation: add -strict-wall to gate's unit tier, and a loaded host refuses a
-// landing (gt-z7qtk); drop it from tier-check, and drift is never caught.
+// landing; drop it from tier-check, and drift is never caught.
 func TestIntegrationGateOnlyWarnsOnWallTime(t *testing.T) {
 	m := RealMake(repoRoot(t))
 	out := dryGate(t, m)
@@ -234,7 +233,7 @@ func TestIntegrationGateOnlyWarnsOnWallTime(t *testing.T) {
 // TestIntegrationGatePrintsItsWallTime checks "gate prints its wall time": its
 // last line is gateverdict's over both stage statuses and the wall.
 // Mutation: delete that line or one of its -unit, -vet or -wall arguments, and
-// the landing log loses the wall or the vet's verdict (gt-w3aby).
+// the landing log loses the wall or the vet's verdict.
 func TestIntegrationGatePrintsItsWallTime(t *testing.T) {
 	out := dryGate(t, RealMake(repoRoot(t)))
 	if !strings.Contains(out, "gateverdict -unit $go_rc -vet $vet_rc -wall $wall") {
@@ -245,7 +244,7 @@ func TestIntegrationGatePrintsItsWallTime(t *testing.T) {
 // TestIntegrationGateRunsTheIntegrationVet checks "gate runs the integration
 // vet, then prints its verdict".
 // Mutation: delete the integrationvet line, and an integration-tagged file that
-// stops compiling reaches the tier sweep (gt-w3aby, gt-0h1w5j).
+// stops compiling reaches the tier sweep.
 func TestIntegrationGateRunsTheIntegrationVet(t *testing.T) {
 	out := dryGate(t, RealMake(repoRoot(t)))
 	vet := lineOf(out, "go run ./internal/testpolicy/cmd/integrationvet")
@@ -265,7 +264,7 @@ var rootLintLockWait = regexp.MustCompile(`(?m)^bash scripts/lint-lock-wait\.sh 
 // run alone still lints as before".
 // Mutation: drop the target-specific --allow-serial-runners from gate's lint
 // job and gate-lint, and two worktrees' gates fail instead of waiting their
-// turn (gt-uoppq); take the root lint line off scripts/lint-lock-wait.sh, and
+// turn; take the root lint line off scripts/lint-lock-wait.sh, and
 // a contended root lint is not retried.
 func TestIntegrationGateLintWaitsOnTheLock(t *testing.T) {
 	m := RealMake(repoRoot(t))
@@ -311,7 +310,7 @@ func TestIntegrationGateNeverTakesTheSlot(t *testing.T) {
 // TestIntegrationGateListsTheSlowTests checks "gate's tierwall run lists each
 // test of 5s or more under its package (-slow-tests)".
 // Mutation: drop -slow-tests from gate's tierwall line, and the gate log stops
-// naming the slow tests (gt-vijwck).
+// naming the slow tests.
 func TestIntegrationGateListsTheSlowTests(t *testing.T) {
 	out := dryGate(t, RealMake(repoRoot(t)))
 	if !strings.Contains(out, "cmd/tierwall -slow-tests") {

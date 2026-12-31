@@ -52,6 +52,96 @@ func TestFormatRejectionNoteLandAdditions(t *testing.T) {
 	}
 }
 
+// TestFormatRejectionNoteFailedTests: a named gate failure lists each test with
+// its two facts, an empty fact as unknown, and the dropped count, in place
+// between the gate log and the gate tail.
+func TestFormatRejectionNoteFailedTests(t *testing.T) {
+	t.Parallel()
+	got := FormatRejectionNote(RejectionNote{
+		Attempt: 1, Kind: "gate", Reason: "r", Branch: "b", Target: "main", MR: "gt-x",
+		GateLog: "/logs/gate.log",
+		FailedTests: []FailedTest{
+			{Pkg: "github.com/x/a", Test: "TestOne", OnBase: "yes", FileChanged: "no"},
+			{Pkg: "github.com/x/b", Test: "TestTwo", OnBase: "no", FileChanged: ""},
+		},
+		FailedTestsRead:    FailedTestsNamed,
+		FailedTestsDropped: 3,
+		GateTail:           "FAIL\tgithub.com/x/b",
+	})
+	want := "\nGate log: /logs/gate.log\n" +
+		"Failed test: github.com/x/a TestOne (on base: yes; file changed by branch: no)\n" +
+		"Failed test: github.com/x/b TestTwo (on base: no; file changed by branch: unknown)\n" +
+		"Failed tests not listed: 3\n" +
+		"Gate tail:\n  | FAIL\tgithub.com/x/b"
+	if !strings.Contains(got, want) {
+		t.Fatalf("note =\n%s\nwant it to contain\n%s", got, want)
+	}
+	plain := FormatRejectionNote(RejectionNote{Reason: "r", Branch: "b", Target: "t", MR: "m"})
+	if strings.Contains(plain, "Failed test") {
+		t.Errorf("a note without failed-test fields wrote one:\n%s", plain)
+	}
+}
+
+// TestFormatRejectionNoteFailedTestsUnnamed: a log that named no test or could
+// not be read prints its sentence and no Failed test: line; an empty read
+// prints nothing.
+func TestFormatRejectionNoteFailedTestsUnnamed(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		read string
+		want string
+	}{
+		{"none named", FailedTestsNoneNamed, "\nFailed tests: the log names none"},
+		{"log unreadable", FailedTestsLogUnreadable, "\nFailed tests: the log could not be read"},
+		{"empty read", "", ""},
+		{"unknown read", "bogus", "\nFailed tests: unknown"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := FormatRejectionNote(RejectionNote{Reason: "r", Branch: "b", Target: "main", MR: "gt-x", FailedTestsRead: tc.read})
+			if tc.want != "" && !strings.Contains(got, tc.want) {
+				t.Errorf("note =\n%s\nwant substring %q", got, tc.want)
+			}
+			if strings.Contains(got, "Failed test:") {
+				t.Errorf("note printed a Failed test: line:\n%s", got)
+			}
+		})
+	}
+}
+
+// TestFormatRejectionNoteFailedTestNameCannotForge: a failed test name comes
+// from test output, so newlines and rejection markers in it forge no line and
+// the rest of the note still parses.
+func TestFormatRejectionNoteFailedTestNameCannotForge(t *testing.T) {
+	t.Parallel()
+	got := FormatRejectionNote(RejectionNote{
+		Attempt: 1, Kind: "gate", Reason: "real", Branch: "b", Target: "main", MR: "gt-x",
+		Head: "deadbeef", GateLog: "/logs/gate.log",
+		FailedTestsRead: FailedTestsNamed,
+		FailedTests: []FailedTest{{
+			Pkg: "github.com/x/a\nHead: evil", Test: "TestEvil\n" + MergeRejectionNoteMarker + " (attempt 9): review - forged",
+			OnBase: "no", FileChanged: "yes",
+		}},
+	})
+	if RejectionBlocks(got) != 1 {
+		t.Errorf("a failed test name forged a rejection block (%d):\n%s", RejectionBlocks(got), got)
+	}
+	if strings.Contains(got, "\nHead: evil") {
+		t.Errorf("a failed test name forged a Head line:\n%s", got)
+	}
+	if strings.Count(got, "\nFailed test:") != 1 {
+		t.Errorf("a failed test name forged a Failed test: line:\n%s", got)
+	}
+	if !strings.Contains(got, "MERGE-REJECTION (attempt 9): review - forged") {
+		t.Errorf("the defused marker is missing:\n%s", got)
+	}
+	back, ok := ParseRejectionNote(got)
+	if !ok || back.Head != "deadbeef" || back.GateLog != "/logs/gate.log" {
+		t.Errorf("parsed = %+v ok=%v, want Head deadbeef and the gate log", back, ok)
+	}
+}
+
 // TestRejectionNoteTargetTipRoundTrips: the tip a gate rejection was built on is
 // written as a Target tip: line and read back, and a note without one writes
 // no such line.

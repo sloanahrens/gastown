@@ -144,18 +144,13 @@ func (b batchSling) params(beadID, rigName, townRoot, townBeadsDir, formulaName,
 	}
 }
 
-// runBatchSling handles slinging multiple beads to a rig.
+// runBatchSlingWith slings multiple beads to a rig with the options in opts.
 // Each bead gets its own freshly spawned polecat.
-func runBatchSling(beadIDs []string, rigName string, townBeadsDir string) error {
-	return runBatchSlingWith(slingOptionsFromFlags(), beadIDs, rigName, townBeadsDir)
-}
-
-// runBatchSlingWith is runBatchSling with opts in place of the flags.
 func runBatchSlingWith(opts slingOptions, beadIDs []string, rigName string, townBeadsDir string) error {
 	return realBatchSling(opts).run(beadIDs, rigName, townBeadsDir)
 }
 
-// run is runBatchSling with this batch sling's options and collaborators.
+// run is runBatchSlingWith with this batch sling's collaborators.
 func (b batchSling) run(beadIDs []string, rigName string, townBeadsDir string) error {
 	// Validate all beads exist before spawning any polecats. The cause is kept:
 	// a bd that failed for another reason (Dolt down, a timeout) must not read

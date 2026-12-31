@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"os"
 	"strings"
 )
 
@@ -20,12 +19,8 @@ const (
 	CloudReportsEnv = "GT_CLOUD_REPORTS_DIR"
 )
 
-// CloudReportsDir is the directory to read the patrol's report from:
-// $GT_CLOUD_REPORTS_DIR when it is set, and the patrol's own otherwise.
-func CloudReportsDir() string { return cloudReportsDir(os.Getenv) }
-
-// cloudReportsDir is CloudReportsDir with its environment injected, so a test
-// can pin the directory without mutating the process environment.
+// cloudReportsDir is the directory to read the patrol's report from:
+// $GT_CLOUD_REPORTS_DIR when getenv has it, and the patrol's own otherwise.
 func cloudReportsDir(getenv func(string) string) string {
 	return envDir(getenv, CloudReportsEnv, CloudReportsDefault)
 }
@@ -48,22 +43,14 @@ const (
 	CloudReleasesEnv = "GT_CLOUD_RELEASES_DIR"
 )
 
-// CloudOffDir is the directory to read the off markers from: $GT_OFF_DIR when it
-// is set, and the wrapper's own otherwise.
-func CloudOffDir() string { return cloudOffDir(os.Getenv) }
-
-// CloudReleasesDir is the directory to read the release bot's ledgers from:
-// $GT_CLOUD_RELEASES_DIR when it is set, and the bot's own otherwise.
-func CloudReleasesDir() string {
-	return cloudReleasesDir(os.Getenv)
-}
-
-// cloudOffDir is CloudOffDir with its environment injected.
+// cloudOffDir is the directory to read the off markers from: $GT_OFF_DIR when
+// getenv has it, and the wrapper's own otherwise.
 func cloudOffDir(getenv func(string) string) string {
 	return envDir(getenv, CloudOffEnv, CloudOffDefault)
 }
 
-// cloudReleasesDir is CloudReleasesDir with its environment injected.
+// cloudReleasesDir is the directory to read the release bot's ledgers from:
+// $GT_CLOUD_RELEASES_DIR when getenv has it, and the bot's own otherwise.
 func cloudReleasesDir(getenv func(string) string) string {
 	return envDir(getenv, CloudReleasesEnv, CloudReleasesDefault)
 }

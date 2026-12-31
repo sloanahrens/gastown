@@ -254,7 +254,7 @@ type Daemon struct {
 	// pluginRuns is the plugin run ledger; nil reads the town's beads database.
 	pluginRuns pluginRunSource
 
-	// cloudReportsDir names the cloud reports directory; nil reads config.CloudReportsDir.
+	// cloudReportsDir names the cloud reports directory; nil reads the source the town settings select.
 	cloudReportsDir func() string
 
 	// cloudDSN watches the Postgres DSN file: its empty-file state and the hour's log hold.

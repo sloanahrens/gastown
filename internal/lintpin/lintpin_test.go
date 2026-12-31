@@ -105,7 +105,7 @@ func TestVerifyAcceptsThePin(t *testing.T) {
 
 // TestInstallSkipsAnAlreadyPinnedLinter checks the gate runner's path: when
 // PATH carries the pin, nothing is installed. Mutation: install before
-// checking, and every gate run compiles the linter again (gt-zzo1g2).
+// checking, and every gate run compiles the linter again.
 func TestInstallSkipsAnAlreadyPinnedLinter(t *testing.T) {
 	t.Parallel()
 	run, calls := fakeRunner("2.13.2\n")

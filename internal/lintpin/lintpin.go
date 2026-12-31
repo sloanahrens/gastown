@@ -4,7 +4,7 @@
 // GOLANGCI_LINT_VERSION in the Makefile is the pin's one home; make lint and
 // make lint-tools pass it to cmd/lintpin, so no recipe repeats the version.
 // The gate runner's CI base image carries the pin, which is why the lint stage
-// compiles nothing there (gt-zzo1g2).
+// compiles nothing there.
 package lintpin
 
 import (

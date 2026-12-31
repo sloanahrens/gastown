@@ -22,10 +22,10 @@ import (
 // depth or the first commit of the clone the tests run in.
 //
 // Each test is named after its shell case and its comment names the mutation
-// that turns it red. The integration-vet cases (gt-edlvvt) have no shell case:
+// that turns it red. The integration-vet cases have no shell case:
 // the scratch checkout's second commit changes a .go file, so they pin the
 // vet's guarded call and its exit status against it; the vet's place in the
-// recipe is pinned against the checkout's Makefile source instead (gt-digv4n).
+// recipe is pinned against the checkout's Makefile source instead.
 // The make calls are processes, so this file is integration tier
 // (docs/standards/test-engineering.md, rule 2).
 
@@ -34,7 +34,7 @@ import (
 // neither tab-indented nor blank. The ordering case reads this source instead
 // of a dry run, because make runs a recipe line that holds $(MAKE) even under
 // -n and presubmit has one, so `make -n presubmit` builds and tests the
-// checkout (gt-digv4n).
+// checkout.
 func presubmitRecipe(makefile string) (string, error) {
 	lines := strings.Split(makefile, "\n")
 	for i, line := range lines {
@@ -56,8 +56,8 @@ func presubmitRecipe(makefile string) (string, error) {
 // gateStubGoInterrupt is the gate family's go stub with the interrupt path the
 // shell fixture's stub carries, built from gateStubGo's own pieces (its call
 // log, module marker, quota answer and failure switch) rather than copied. The
-// quota answer matters: the gate refuses an empty or non-numeric one
-// (gt-i84ty4), so without it the gate and test-slow cases run through
+// quota answer matters: the gate refuses an empty or non-numeric one,
+// so without it the gate and test-slow cases run through
 // newGateScratch stop at cpuquota. The unit tier's `go test` (the one carrying
 // -timeout 20m) under STUB_GO_INTERRUPT logs `go test interrupt`, signals its
 // parent recipe shell, and then blocks reading a fifo it opens read-write; any

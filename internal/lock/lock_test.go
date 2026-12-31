@@ -35,7 +35,7 @@ func TestNew(t *testing.T) {
 // TestLockInfo_IsStale covers the lock rule through a scripted process table:
 // a pid with no process behind it, and the two ways a live pid is or is not
 // the lock's writer. IsStale reads the real table, pinned on the hosts that
-// provide start tokens (gt-dj2lv4); the rule itself is decided here by what
+// provide start tokens; the rule itself is decided here by what
 // the lock recorded.
 func TestLockInfo_IsStale(t *testing.T) {
 	t.Parallel()
@@ -243,7 +243,7 @@ func TestLock_AcquireStaleLock(t *testing.T) {
 // the process that wrote the lock dies the kernel hands its number to the
 // next process, and a lock gt prime left behind then reads as held by a
 // stranger, which returns ErrLocked and delivers no role context in that
-// worktree (gt-xa65s). Acquire has to take such a lock.
+// worktree. Acquire has to take such a lock.
 //
 // The process table is scripted: the pid the lock names is live there and
 // carries a token other than the one the lock recorded, so the pid rule this
