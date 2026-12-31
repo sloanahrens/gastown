@@ -1729,8 +1729,8 @@ func (w *Worker) landOne(ctx context.Context, work land.Work, rep *Report) {
 }
 
 // settleLanding acts on one landing's result: everything landOne does once
-// Lander.Land has returned. A batch runs it with batched true for every member
-// that is not Left.
+// Lander.Land has returned. A batch passes batched true when one of its own
+// members landed, so the target is followed once for the batch's top commit.
 func (w *Worker) settleLanding(ctx context.Context, work land.Work, res land.Result, err error, rep *Report, batched bool) {
 	defer w.recoverLanding(rep, work)
 	st := w.bead(work.BeadID)

@@ -32,10 +32,11 @@ func batchPostLandPass(t *testing.T, fn func([]land.Work) ([]land.BatchOutcome, 
 }
 
 func stacked(ws []land.Work, bases [3]string) []land.BatchOutcome {
+	ids := []string{ws[0].BeadID, ws[1].BeadID, ws[2].BeadID}
 	return []land.BatchOutcome{
-		{Work: ws[0], Result: land.Result{LandedCommit: "aaa", Base: bases[0]}},
-		{Work: ws[1], Result: land.Result{LandedCommit: "bbb", Base: bases[1]}},
-		{Work: ws[2], Result: land.Result{LandedCommit: "ccc", Base: bases[2]}},
+		{Work: ws[0], Result: land.Result{LandedCommit: "aaa", Base: bases[0], BatchBeads: ids}},
+		{Work: ws[1], Result: land.Result{LandedCommit: "bbb", Base: bases[1], BatchBeads: ids}},
+		{Work: ws[2], Result: land.Result{LandedCommit: "ccc", Base: bases[2], BatchBeads: ids}},
 	}
 }
 
@@ -76,11 +77,20 @@ func TestBatchDirectPushCheckIsForTheBatchBase(t *testing.T) {
 		{
 			name: "a rejected member first still takes the first landed member's base",
 			fn: func(ws []land.Work) ([]land.BatchOutcome, error) {
-				out := stacked(ws, [3]string{"m2", "aaa", "bbb"})
+				out := stacked(ws, [3]string{"", "m2", "bbb"})
 				out[0].Result, out[0].Err = land.Result{}, reject()
 				return out, nil
 			},
 			want: []PostLand{direct, top},
+		},
+		{
+			name: "an earlier landing finished beside a landed batch gets no follow-up of its own",
+			fn: func(ws []land.Work) ([]land.BatchOutcome, error) {
+				out := stacked(ws, [3]string{"", "m1", "bbb"})
+				out[0].Result = land.Result{LandedCommit: "old", Base: "x"}
+				return out, nil
+			},
+			want: []PostLand{top},
 		},
 		{
 			name: "a record-incomplete top member is still the top",
