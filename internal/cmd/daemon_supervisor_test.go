@@ -257,7 +257,7 @@ func TestStartDaemon_UsesSystemdWhenProvisioned(t *testing.T) {
 // now, the same id daemon.DetectSelf reads from the environment there, so the
 // guard recognizes a restart of that unit. An id that cannot be read leaves
 // the owner's id empty and no error: the state the guard judges on the
-// recorded owner's heartbeat and probe (gt-h7iy7).
+// recorded owner's heartbeat and probe.
 func TestSystemdSupervisorOwner(t *testing.T) {
 	t.Parallel()
 	const kind = config.SupervisorSystemd
@@ -303,7 +303,7 @@ func TestSystemdSupervisorOwner(t *testing.T) {
 // A control built without a state seam answers unknown and runs nothing: the
 // host's own systemctl read from there is a live read its caller cannot see,
 // and the owner func names no invocation id for it, as it does for a state the
-// host cannot answer (gt-83faz).
+// host cannot answer.
 func TestSystemdSupervisorOwnerWithoutAStateSeam(t *testing.T) {
 	t.Parallel()
 	const kind = config.SupervisorSystemd
@@ -322,10 +322,10 @@ func TestSystemdSupervisorOwnerWithoutAStateSeam(t *testing.T) {
 
 // The owner the systemd supervisor reports is the one the real guard judges:
 // state.json naming the invocation the unit runs now, under a fresh
-// heartbeat, is this unit restarting itself, and any other id is refused
-// (gt-h7iy7). The TestRestartDaemon_Systemd prefix keeps it inside the narrow
+// heartbeat, is this unit restarting itself, and any other id is refused.
+// The TestRestartDaemon_Systemd prefix keeps it inside the narrow
 // -run filter the restart tests are gated with, which named TestSystemd alone
-// and so skipped this test (gt-83faz).
+// and so skipped this test.
 func TestRestartDaemon_SystemdOwnerPassesTheRealTakeoverGuard(t *testing.T) {
 	t.Parallel()
 	const running = "inv-2"
@@ -424,7 +424,7 @@ func TestStartDaemon_SupervisorFileWithoutWorkingDirectoryIsAnError(t *testing.T
 
 // A signal alone does not stop a supervised daemon: the loaded job respawns
 // what it manages. Stop must go through the supervisor so the job is left
-// unloaded, and must not signal the process as well (gt-sq9e).
+// unloaded, and must not signal the process as well.
 func TestRunDaemonStop_StopsTheJobThroughTheSupervisor(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -504,7 +504,7 @@ func TestRunDaemonStop_PodRefusesWithTheScaleStep(t *testing.T) {
 
 // A supervisor that cannot stop the job leaves the daemon's fate unproven:
 // the signal still goes out, so a stop is never a no-op, but the command must
-// not report the stop it could not confirm (gt-ojbb).
+// not report the stop it could not confirm.
 func TestRunDaemonStop_SupervisorFailureIsNotReportedAsSuccess(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -529,7 +529,7 @@ func TestRunDaemonStop_SupervisorFailureIsNotReportedAsSuccess(t *testing.T) {
 
 // A probe that fails says nothing about whether the job is loaded, so the
 // unreadable state is the same uncertainty as a failed stop — not the
-// "not loaded" reading that turns into a signal and a success report (gt-ojbb).
+// "not loaded" reading that turns into a signal and a success report.
 func TestRunDaemonStop_ProbeFailureIsNotReportedAsSuccess(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -555,7 +555,7 @@ func TestRunDaemonStop_ProbeFailureIsNotReportedAsSuccess(t *testing.T) {
 
 // Detection failing means the town may or may not have a KeepAlive job; the
 // daemon is still signaled, and the unknown is reported rather than assumed
-// away (gt-ojbb).
+// away.
 func TestRunDaemonStop_DetectionFailureIsNotReportedAsSuccess(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -585,7 +585,7 @@ func TestRunDaemonStop_DetectionFailureIsNotReportedAsSuccess(t *testing.T) {
 
 // A supervisor SIGTERM can land between the re-check and StopDaemon's own: the
 // daemon releases the lock, StopDaemon finds nothing to stop and reports "not
-// running", and the stop that did happen must not surface as a failure (gt-ojbb).
+// running", and the stop that did happen must not surface as a failure.
 func TestRunDaemonStop_DaemonReleasingTheLockMidStopIsNotAnError(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -607,7 +607,7 @@ func TestRunDaemonStop_DaemonReleasingTheLockMidStopIsNotAnError(t *testing.T) {
 }
 
 // Still holding the lock after a failed direct stop is a stop that did not
-// happen, and it stays an error (gt-ojbb).
+// happen, and it stays an error.
 func TestRunDaemonStop_StillRunningAfterTheDirectStopIsAnError(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -667,7 +667,7 @@ func stubRestart(t *testing.T, goos, file string, pids ...int) (*daemonControl, 
 // A restart of a supervised daemon goes through the supervisor's restart and
 // never through a hand stop: the stop path is systemctl stop, which unloads
 // the job, so a restart built from it leaves the town unsupervised between the
-// two commands (gt-oqbw).
+// two commands.
 func TestRestartDaemon_SupervisedRestartsInPlace(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -696,7 +696,7 @@ func TestRestartDaemon_SupervisedRestartsInPlace(t *testing.T) {
 // A restart of a systemd daemon asks the guard about the invocation the unit
 // runs now, read before anything is stopped, so the daemon coming back is this
 // unit's own and not a second daemon's start; a guard that refuses that owner
-// refuses the restart before any command runs (gt-h7iy7).
+// refuses the restart before any command runs.
 func TestRestartDaemon_SystemdNamesTheRunningInvocation(t *testing.T) {
 	t.Parallel()
 	running := daemon.Owner{Kind: config.SupervisorSystemd, ID: "inv-2"}
@@ -922,7 +922,7 @@ func TestRestartDaemon_WaitForRestartIgnoresPidZero(t *testing.T) {
 // shutdown stage (the Dolt server's own graceful-stop wait, 30s) plus the
 // incoming daemon's startup
 // preflight — the exact gap the original 10s budget (100 attempts) did not
-// cover (gt-oqbw). This simulates a restart that is genuinely slow,
+// cover. This simulates a restart that is genuinely slow,
 // not stuck: the lock keeps naming the outgoing PID for slowAttempts of
 // restartWaitAttempts before the new daemon takes it, comfortably inside the
 // budget but well past what the original one allowed. Under the old budget
@@ -1036,7 +1036,7 @@ func provisionedSystemd(t *testing.T) *daemonSupervisor {
 
 // A load that fails is retried until one takes. The job has to end up loaded
 // anyway: a load that gives up after one try leaves the town with no job and
-// no daemon (gt-4k3fj.11).
+// no daemon.
 func TestLoadJob_RetriesALoadUntilOneTakes(t *testing.T) {
 	t.Parallel()
 	sup := provisionedSystemd(t)
@@ -1073,7 +1073,7 @@ func TestLoadJob_GivesUpLoudlyWhenTheJobWillNotLoad(t *testing.T) {
 
 // A daemon running outside a job the manager does not know is replaced by the
 // job, not restarted (which fails) and not left beside a job loaded next to
-// it (gt-4k3fj.11, gt-3jrm).
+// it.
 func TestRestartDaemon_LoadsAJobTheManagerLostAndReplacesTheDaemonBesideIt(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -1097,7 +1097,7 @@ func TestRestartDaemon_LoadsAJobTheManagerLostAndReplacesTheDaemonBesideIt(t *te
 
 // IsRunning reports running with pid 0 while the daemon holds the lock but
 // has not written its PID file yet; waitForDaemon must poll past that window
-// rather than hand callers a PID of 0 to print (gt-2flp3).
+// rather than hand callers a PID of 0 to print.
 func TestWaitForDaemon_PollsPastPidZero(t *testing.T) {
 	t.Parallel()
 	type read struct {
@@ -1192,7 +1192,7 @@ func absentContainer(_ context.Context, argv []string) ([]byte, error) {
 // state, under the town's own container name and the explicit context. An
 // absent container is known and not running; a read that failed in any other
 // way is unknown, which is never the same as not running, and only stderr can
-// say the container is absent (gt-qpeei.18).
+// say the container is absent.
 func TestContainerJobState(t *testing.T) {
 	t.Parallel()
 	const name = "gt-town-daemon-1"
@@ -1436,7 +1436,7 @@ func statusExit(err error) int {
 
 // A container town whose settings do not name a container this binary may act
 // on has an unknown state and runs no docker command: the live default is
-// never the fallback for a name the town left out (gt-ix1kz).
+// never the fallback for a name the town left out.
 func TestDaemonStatus_ContainerTownWithoutNamesIsUnknown(t *testing.T) {
 	t.Parallel()
 	settings := []struct {
@@ -1479,12 +1479,12 @@ func TestDaemonStatus_ContainerTownWithoutNamesIsUnknown(t *testing.T) {
 
 // Settings that cannot be read leave the town's supervisor unknown: the file
 // reading describes the host's own manager, which a container town does not
-// run under, and "none" would claim the town has no supervisor (gt-qpeei.18).
+// run under, and "none" would claim the town has no supervisor.
 // They also leave the kind unknown, and the kind is what says whether the lock
 // answers the town at all: a town carrying the container install's compose file
 // has a daemon whose lock is not visible here, so status fails closed rather
-// than read it (gt-i2z9l). A town carrying no such marker is a town the lock
-// does answer, and keeps the reading it had before this change (gt-i2z9l).
+// than read it. A town carrying no such marker is a town the lock
+// does answer, and keeps the reading it had before this change.
 func TestDaemonStatus_UnreadableSettings(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -1554,7 +1554,7 @@ func TestDaemonStatus_UnreadableSettings(t *testing.T) {
 
 // A container town's restart never falls back to the hand stop: an absent
 // container runs no daemon to replace, and the lock PID of a container town is
-// not a process this host may signal (gt-qpeei.10).
+// not a process this host may signal.
 func TestRestartDaemon_ContainerAbsentContainerIsNotStoppedByHand(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -1683,8 +1683,7 @@ func TestDetectDaemonSupervisor_ContainerWithoutAComposeFileIsAnError(t *testing
 // live daemon's default for whichever it left out, and a scratch town that
 // acted on that default would stop or replace the live container. Every
 // command that would act on a container refuses instead, before any docker
-// argv is built, and the error names both fields and never the live project
-// (gt-ix1kz).
+// argv is built, and the error names both fields and never the live project.
 func TestContainerSupervisor_RefusesATownWithoutBothContainerSettings(t *testing.T) {
 	t.Parallel()
 	settings := []struct {
@@ -1827,7 +1826,7 @@ func TestRestartDaemon_ContainerFailedRestartLeavesTheDaemonAlone(t *testing.T) 
 	if calls.stopped {
 		t.Error("stopped the running daemon by hand after the container restart failed")
 	}
-	// The restart verb (gt-qpeei.39) names the daemon service alone, so a failed
+	// The restart verb names the daemon service alone, so a failed
 	// restart is still never a bootstrap of the whole project.
 	if len(calls.argv) != 1 || !strings.HasSuffix(calls.joined(), "up -d --force-recreate daemon") {
 		t.Errorf("ran %v, want the restart alone", calls.argv)
@@ -1837,7 +1836,7 @@ func TestRestartDaemon_ContainerFailedRestartLeavesTheDaemonAlone(t *testing.T) 
 // A container town's daemon runs in another namespace, so daemon.lock's PID
 // is not a process this host may signal. With the container's state unreadable,
 // the stop must refuse instead of falling through to that signal, the mop-up
-// the systemd kind may use (gt-qpeei.10).
+// the systemd kind may use.
 func TestRunDaemonStop_ContainerUnknownStateNeverSignalsTheLockPID(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -1863,7 +1862,7 @@ func TestRunDaemonStop_ContainerUnknownStateNeverSignalsTheLockPID(t *testing.T)
 
 // An absent container needs no supervisor command at all: docker proved the
 // daemon runs nowhere of this town's, so the lock is stale — and its PID is
-// still not a process this host may signal (gt-qpeei.18).
+// still not a process this host may signal.
 func TestRunDaemonStop_ContainerAbsentContainerNeverSignalsTheLockPID(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -2046,7 +2045,7 @@ func TestReadDaemonState(t *testing.T) {
 }
 
 // gt daemon enable-supervisor on a host with no supervisor kind refuses before
-// anything is written: a macOS host has no gt supervisor (gt-a2uug4.15), so a
+// anything is written: a macOS host has no gt supervisor, so a
 // unit there would be a job no gt command could act on.
 func TestEnableSupervisorOn_RefusesAHostWithoutASupervisor(t *testing.T) {
 	t.Parallel()
@@ -2061,7 +2060,7 @@ func TestEnableSupervisorOn_RefusesAHostWithoutASupervisor(t *testing.T) {
 
 // A setting gt does not run is refused rather than answered with the host's
 // own: driving systemd for a town that asked for launchd is not what the
-// setting says, and launchd is no longer an accepted kind (gt-o17leb).
+// setting says, and launchd is no longer an accepted kind.
 func TestDetectDaemonSupervisor_RefusesAKindThisHostCannotRun(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -2165,8 +2164,8 @@ func TestRestartDaemon_SupervisorFailureWithoutANewDaemonIsAnError(t *testing.T)
 
 // The container supervisor's restart is `up -d --force-recreate daemon` on the
 // same context, project and file as its start: `up -d` alone does not recreate
-// an unchanged service, so a restart on the same image would do nothing
-// (gt-qpeei.39). The file kinds have no restart verb of their own.
+// an unchanged service, so a restart on the same image would do nothing.
+// The file kinds have no restart verb of their own.
 func TestContainerSupervisorRestartRecreatesTheService(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -2258,8 +2257,8 @@ func newContainerRestartRig(t *testing.T, readings ...stateReading) *containerRe
 
 // restartDaemon over a running container runs the restart builder and never the
 // start builder, with nothing in the environment (a restart is not a takeover),
-// and judges the result by state.json, so there is no pid to return
-// (gt-qpeei.40): the owner is the town's container, running, with a start time
+// and judges the result by state.json, so there is no pid to return:
+// the owner is the town's container, running, with a start time
 // later than the one recorded before the restart.
 func TestRestartDaemon_ContainerRunsTheRestartBuilderNotTheStart(t *testing.T) {
 	t.Parallel()
@@ -2416,7 +2415,7 @@ func TestRestartedLine(t *testing.T) {
 
 // With container_name and compose_project unset the restart builder refuses with
 // errSupervisorRefused and nothing runs, so a scratch town can never recreate
-// the live container (gt-ix1kz).
+// the live container.
 func TestContainerSupervisorRestartRefusesAnUnsetTown(t *testing.T) {
 	t.Parallel()
 	town := startGuardTown(t)

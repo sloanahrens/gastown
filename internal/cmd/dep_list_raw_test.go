@@ -23,7 +23,7 @@ import (
 
 // The raw dependency query authenticates with the town's configured Dolt
 // password; a DSN that drops it made a password-protected server answer access
-// denied, and depListRawIDs fell back to the slower bd path (gt-napz3).
+// denied, and depListRawIDs fell back to the slower bd path.
 func TestDepListRawDSNCarriesPassword(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -52,7 +52,7 @@ func TestDepListRawDSNCarriesPassword(t *testing.T) {
 }
 
 // A dir outside any town has no Dolt config to read, so the raw query connects
-// as the default user with no password (gt-sktin).
+// as the default user with no password.
 func TestDepListRawUserInfoOutsideTownIsDefaultUser(t *testing.T) {
 	t.Parallel()
 	if got := depListRawUserInfo(t.TempDir()); got != doltserver.DefaultUser {
@@ -62,7 +62,7 @@ func TestDepListRawUserInfoOutsideTownIsDefaultUser(t *testing.T) {
 
 // A town whose Dolt config sets a user and no password connects as the bare
 // user. The user is not the default one, so the result shows the town's config
-// was read rather than the default user returned (gt-sktin).
+// was read rather than the default user returned.
 func TestDepListRawUserInfoWithoutPassword(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -352,7 +352,7 @@ func TestDepListRawIDsOnADoltRigIsNotHandledByTheSeam(t *testing.T) {
 // A town with no route table at all has no tracker rig: the Dolt rig keeps the
 // Dolt answer it always had. Only a table that exists and cannot be read is a
 // refusal (TestDepListRawIDsRefusesWhenTheSeamCannotReadTheTownOrRoutes), because
-// then the seam cannot tell the two kinds of rig apart (gt-p85pw.109).
+// then the seam cannot tell the two kinds of rig apart.
 func TestDepListRawIDsWithNoRouteTableKeepsTheDoltPath(t *testing.T) {
 	t.Parallel()
 	townRoot, _ := trackerTown(t)
