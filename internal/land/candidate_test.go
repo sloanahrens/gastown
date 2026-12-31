@@ -2404,7 +2404,7 @@ func TestCandidateGateRecordsARed(t *testing.T) {
 				return &fakeForgejo{runs: []forgejo.ActionRun{recordRun(sha, "failure")},
 					jobs: []forgejo.ActionRunJob{{ID: 9, RunID: 7, Name: "gate", Status: "failure"}}, log: recordLogRed}
 			},
-			want: GateRun{RunID: "7", QueueS: 10, RunS: 140, SetupS: 3, LintS: 2, BuildS: 4, UnitWallS: 139, FailedCheck: "unit tier"},
+			want: GateRun{RunID: "7", QueueS: 10, RunS: 140, SetupS: 3, LintS: 2, BuildS: 4, UnitWallS: 139, FailedCheck: "unit tier", FailedTestsRead: FailedTestsNoneNamed},
 		},
 		{
 			name: "failed log read",
@@ -2412,7 +2412,7 @@ func TestCandidateGateRecordsARed(t *testing.T) {
 				return &fakeForgejo{runs: []forgejo.ActionRun{recordRun(sha, "failure")},
 					jobs: []forgejo.ActionRunJob{{ID: 9, RunID: 7, Name: "gate", Status: "failure"}}, logErr: errors.New("log unreadable")}
 			},
-			want:       GateRun{RunID: "7", QueueS: 10, RunS: 140, FailedCheck: "unknown"},
+			want:       GateRun{RunID: "7", QueueS: 10, RunS: 140, FailedCheck: "unknown", FailedTestsRead: FailedTestsLogUnreadable},
 			wantLogged: "for its gate record: log unreadable",
 		},
 	}
@@ -2473,7 +2473,7 @@ func TestCandidateGateRecordsFailedRunRead(t *testing.T) {
 	if res.Err != nil || res.State != CandidateFailed {
 		t.Fatalf("Run = state %v err %v; want failed with no error: the verdict is the work's", res.State, res.Err)
 	}
-	want := GateRun{TS: at, Rig: "gastown", Bead: "gt-abc", SHA: sha, QueueS: -1, RunS: -1, FailedCheck: "unknown"}
+	want := GateRun{TS: at, Rig: "gastown", Bead: "gt-abc", SHA: sha, QueueS: -1, RunS: -1, FailedCheck: "unknown", FailedTestsRead: FailedTestsLogUnreadable}
 	if len(recs) != 1 || !reflect.DeepEqual(recs[0], want) {
 		t.Fatalf("recorded %+v; want exactly one row %+v", recs, want)
 	}
@@ -2822,4 +2822,61 @@ func TestCandidateRunRunReadFailureIsTheError(t *testing.T) {
 	if _, err := fastGate(&fakeForgejo{runs: []forgejo.ActionRun{{ID: 7, CommitSHA: "other"}}}).CandidateRun(context.Background(), "abc123"); err == nil {
 		t.Error("no run for the commit: error = nil, want an error")
 	}
+}
+
+// TestCandidateGateRecordsFailedTests: a red run's row carries the failed test its log names,
+// an unreadable log says log_unreadable, and a passed row carries none of the three fields.
+func TestCandidateGateRecordsFailedTests(t *testing.T) {
+	t.Parallel()
+	const redLog = "2026-11-19T10:00:00Z " + runnerTaskLine + "\n" +
+		"⭐ Run Main actions/checkout@v4\n" +
+		"2026-11-19T10:00:09Z gate: unit tier (every package)\n" +
+		"2026-11-19T10:01:00Z --- FAIL: TestThing (0.01s)\n2026-11-19T10:01:00Z FAIL\tgithub.com/x/a\t0.2s\n" +
+		"2026-11-19T10:02:28Z gate: FAILED at unit tier (Go suite, exit 1) after 139s wall\n"
+	tests := []struct {
+		name      string
+		logErr    error
+		wantTests []FailedTest
+		wantRead  string
+	}{
+		{"red run names its test", nil, []FailedTest{{Pkg: "github.com/x/a", Test: "TestThing"}}, FailedTestsNamed},
+		{"unreadable log says log_unreadable", errors.New("log unreadable"), nil, FailedTestsLogUnreadable},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newLandFixture(t)
+			sha := f.git.Commit(t, f.repo, "main", "candidate", map[string]string{"c.txt": "x\n"})
+			client := &fakeForgejo{
+				statuses: []forgejo.CommitStatus{status(forgejo.StateFailure, "ci / gate (push)")},
+				runs:     []forgejo.ActionRun{recordRun(sha, "failure")},
+				jobs:     []forgejo.ActionRunJob{{ID: 9, RunID: 7, Name: "gate", Status: "failure"}},
+				log:      redLog, logErr: tc.logErr,
+			}
+			var recs []GateRun
+			gate := fastGate(client)
+			gate.Recorder = func(r GateRun) { recs = append(recs, r) }
+			res := gate.Run(context.Background(), f.git.Open(f.repo), writeGateWorkflow(t, gateWorkflowYAML), f.work, sha)
+			if res.Err != nil || res.State != CandidateFailed {
+				t.Fatalf("Run = state %v err %v; want failed with no error", res.State, res.Err)
+			}
+			if len(recs) != 1 || !reflect.DeepEqual(recs[0].FailedTests, tc.wantTests) || recs[0].FailedTestsRead != tc.wantRead || recs[0].FailedTestsDropped != 0 {
+				t.Fatalf("recorded %+v; want one row with tests %v, read %q", recs, tc.wantTests, tc.wantRead)
+			}
+		})
+	}
+	t.Run("passed row carries none", func(t *testing.T) {
+		t.Parallel()
+		client := &fakeForgejo{runs: []forgejo.ActionRun{{ID: 7, CommitSHA: "c0ffee"}}, jobs: []forgejo.ActionRunJob{{ID: 9, RunID: 7, Name: "gate"}}, log: recordLogPass}
+		var recs []GateRun
+		gate := fastGate(client)
+		gate.Recorder = func(r GateRun) { recs = append(recs, r) }
+		gate.record(context.Background(), GateWorkflow{Job: "gate"}, Work{BeadID: "b"}, CandidateResult{
+			SHA: "c0ffee", State: CandidatePassed,
+			FailedTests: []FailedTest{{Pkg: "p", Test: "TestThing"}}, FailedTestsDropped: 2, FailedTestsRead: FailedTestsNamed,
+		})
+		if len(recs) != 1 || recs[0].FailedTests != nil || recs[0].FailedTestsDropped != 0 || recs[0].FailedTestsRead != "" {
+			t.Fatalf("recorded %+v; want one passed row with none of the three failed-test fields", recs)
+		}
+	})
 }

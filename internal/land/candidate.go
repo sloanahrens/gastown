@@ -229,6 +229,11 @@ type CandidateResult struct {
 	Context string
 	// Tail is the failing job's log tail, for CandidateFailed.
 	Tail string
+	// FailedTests are the tests the gate job log named failing, FailedTestsDropped the count
+	// past failedTestsKept, and FailedTestsRead tells named, none_named or log_unreadable.
+	FailedTests        []FailedTest
+	FailedTestsDropped int
+	FailedTestsRead    string
 	// GateLog is the job log the gate read, kept on disk for a rejected gate so
 	// the rework note's excerpt can be checked against it after the run record
 	// is gone. It is the whole log: a log longer than
@@ -376,7 +381,9 @@ func (g *CandidateGate) Run(ctx context.Context, wt Repo, dir string, w Work, he
 // log that cannot be read is logged and the row is still recorded with what was
 // read, so a failed read never drops a finished gate. A run that cannot be read
 // has no timestamps, so its queue_s and run_s are -1, unmeasured, never 0: a
-// zero would read as a run that started and stopped at once. The
+// zero would read as a run that started and stopped at once. A failed row copies
+// res.FailedTests, FailedTestsDropped and FailedTestsRead, reading an empty
+// FailedTestsRead as log_unreadable; a passed row carries none of the three. The
 // verdict is already decided and is not touched here.
 func (g *CandidateGate) record(parent context.Context, wf GateWorkflow, w Work, res CandidateResult) {
 	if g.Recorder == nil || res.Err != nil || res.State == CandidateSilent {
@@ -403,8 +410,14 @@ func (g *CandidateGate) record(parent context.Context, wf GateWorkflow, w Work, 
 	row.Passed = res.State == CandidatePassed
 	if row.Passed {
 		row.FailedCheck = ""
-	} else if row.FailedCheck == "" {
-		row.FailedCheck = "unknown" // the log named no check or could not be read
+	} else {
+		if row.FailedCheck == "" {
+			row.FailedCheck = "unknown" // the log named no check or could not be read
+		}
+		row.FailedTests, row.FailedTestsDropped, row.FailedTestsRead = res.FailedTests, res.FailedTestsDropped, res.FailedTestsRead
+		if row.FailedTestsRead == "" {
+			row.FailedTestsRead = FailedTestsLogUnreadable // the run could not be read
+		}
 	}
 	g.Recorder(row)
 }
@@ -707,9 +720,11 @@ func (g *CandidateGate) redVerdict(ctx context.Context, wf GateWorkflow, res *Ca
 	if logErr != nil {
 		// No log to read: the status-only signatures still apply, and the red
 		// stands without a note when none matches.
+		res.FailedTestsRead = FailedTestsLogUnreadable
 		g.logf("%s: the gate job log on %s could not be read: %v", wf.Context(), shortSHA(res.SHA), logErr)
 	} else {
 		facts.Log, facts.LogWhole = log, whole
+		res.FailedTests, res.FailedTestsDropped, res.FailedTestsRead = failedTestsFromLog(log)
 	}
 	if sig, ok := matchInfraSignature(facts); ok {
 		return CandidateSilent, fmt.Errorf("%w: %s is %s on %s; the run is %s: %s",
