@@ -32,7 +32,7 @@ import (
 //     Both referenced beads are status=deferred with no assignee, and `gt hook`
 //     run in either worktree renders "Nothing on hook - no work slung". The
 //     checker reported "has work on hook" anyway.
-//   - amber (gt-acdfp) and pearl (gt-tt8sg): status=hooked with
+//   - amber and pearl: status=hooked with
 //     gt:ready-to-land, assignee the polecat. gt done submitted both. The
 //     checker reported NEEDS_RECOVERY / lifecycle_state=submitted.
 //

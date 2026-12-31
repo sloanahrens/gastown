@@ -47,7 +47,7 @@ func (f *fakeGitState) ListRemoteRefsWithHashes(remote, prefix string) ([]git.Re
 // recovery gates: real uncommitted files (runtime artifacts do not count),
 // the branch's own stashes (other branches' stashes are only reported),
 // unpreserved commits, and a preservation check that could not run, which
-// fails closed (gt-14a).
+// fails closed.
 func TestGitStateVerdicts(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

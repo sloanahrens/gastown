@@ -15,7 +15,7 @@ import (
 
 // TestPolecatSafetyRecordSame: a working, a done and a stuck seat gives the same
 // blocked answer and reasons whether its facts are read from its intent record
-// or injected as the same fields (gt-u955yi).
+// or injected as the same fields.
 func TestPolecatSafetyRecordSame(t *testing.T) {
 	t.Parallel()
 	for _, state := range []string{"working", "done", "stuck"} {
@@ -50,7 +50,7 @@ func polecatSafetyRun(t *testing.T, state string, seatFields func(string, string
 
 // TestPolecatSafetyRecordUnreadable: an unreadable intent record blocks the seat
 // with a seat_record lookup_error reason even though the git-only fallback adds
-// nothing (no polecat is measured): the fallback is not taken (gt-u955yi).
+// nothing (no polecat is measured): the fallback is not taken.
 func TestPolecatSafetyRecordUnreadable(t *testing.T) {
 	t.Parallel()
 	readErr := errors.New("the record cannot be parsed")
@@ -64,7 +64,7 @@ func TestPolecatSafetyRecordUnreadable(t *testing.T) {
 // TestPolecatSafetyNoRecordNoPolecatRefuses: a seat with no intent record and
 // no polecat directory leaves the check nothing to read, so it refuses rather
 // than reading that as clear. The same absent record beside a clean polecat
-// still falls through to the git check (gt-3gdprg).
+// still falls through to the git check.
 func TestPolecatSafetyNoRecordNoPolecatRefuses(t *testing.T) {
 	t.Parallel()
 	const want = "no such seat: no seat record and no polecat directory, so no check read anything"
@@ -115,7 +115,7 @@ func TestPolecatSafetyNoRecordNoPolecatRefuses(t *testing.T) {
 // TestCheckPolecatSafetyClearsAHookAssignedElsewhere: a seat whose recorded
 // hook names a bead another seat now holds is not refused for the hook. The
 // assignment moved after the hook was recorded, so nuking the seat destroys no
-// work of its own, and the hook reads stale rather than absent (gt-yu895w).
+// work of its own, and the hook reads stale rather than absent.
 func TestCheckPolecatSafetyClearsAHookAssignedElsewhere(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -138,7 +138,7 @@ func TestCheckPolecatSafetyClearsAHookAssignedElsewhere(t *testing.T) {
 
 // TestCheckPolecatSafetyRefusesAHookAssignedToThisSeat: a recorded hook naming
 // a bead this seat still holds refuses the nuke, so that bead's work is not
-// destroyed. The same bead assigned elsewhere is cleared above (gt-yu895w).
+// destroyed. The same bead assigned elsewhere is cleared above.
 func TestCheckPolecatSafetyRefusesAHookAssignedToThisSeat(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -160,7 +160,7 @@ func TestCheckPolecatSafetyRefusesAHookAssignedToThisSeat(t *testing.T) {
 // TestCheckPolecatSafetyStaleCleanupHook: a sandbox seat whose cleanup_status
 // reads has_unpushed, whose last source issue is closed and whose sandbox
 // answers live and clean is not refused for a hook another seat now holds. The
-// same hook assigned to this seat still refuses it (gt-yu895w).
+// same hook assigned to this seat still refuses it.
 func TestCheckPolecatSafetyStaleCleanupHook(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

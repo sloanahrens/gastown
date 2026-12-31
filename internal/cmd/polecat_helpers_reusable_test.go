@@ -45,7 +45,7 @@ func TestReusableSeatBlockedOnlyByCleanup(t *testing.T) {
 }
 
 // A sling's claim refuses the nuke while it is under five minutes old with no
-// turn ended on it; each row breaks one of those (gt-gfxvut).
+// turn ended on it; each row breaks one of those.
 func TestCheckPolecatSafetySlingClaim(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 7, 14, 10, 0, 0, time.UTC)

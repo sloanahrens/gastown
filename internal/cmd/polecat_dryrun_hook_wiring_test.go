@@ -8,7 +8,7 @@ import (
 
 // TestDryRunHookWiring drives the listing's Hook line: with a stale result and
 // an open hooked bead it says stale, not has work, because the line comes from
-// the safety check rather than its own bead read (gt-d6tvve).
+// the safety check rather than its own bead read.
 func TestDryRunHookWiring(t *testing.T) {
 	t.Parallel()
 	target := dryRunVerdictTarget(t)

@@ -165,7 +165,7 @@ func TestDecideWorkstate_ClosedSourceWithSubmittableWork(t *testing.T) {
 	// beadTerminal=true (source issue CLOSED), HasSubmittableWork=true via
 	// gitState.UnpushedCommits fallback (no real worktree), no MR lookup needed.
 	// MQNotRequired must come back false so the terminality rule — not the
-	// no-merge-queue escape hatch — is what resolves this case (gt-nkyy).
+	// no-merge-queue escape hatch — is what resolves this case.
 	// A nil fake (no issue, no error) exercises exactly that: Show succeeds,
 	// ParseAttachmentFields finds no attachment, so isMQNotRequiredSource is
 	// false. Note the fake is a non-nil interface holding a zero struct; a
@@ -799,7 +799,7 @@ func TestRecoveryHookBeadFallsBackToCanonicalIssue(t *testing.T) {
 
 // TestCheckRecoveryNeverClearsAHookedWorkingPolecatWithEmptyCleanupStatus
 // drives the actual decision the live CLI makes end-to-end: given the exact
-// fixture the witness captured for gastown/amber (gt-14a) — a polecat
+// fixture the witness captured for gastown/amber — a polecat
 // mgr.Get() correctly classifies as StateWorking with an assigned issue,
 // legacy agent-bead hook_bead unset, and cleanup_status empty (the state
 // that produces the bug, per the refinery's pre-registered acceptance
@@ -1124,7 +1124,7 @@ func TestCheckRecoveryTextNamesRefusalPredicate(t *testing.T) {
 // TestCheckRecoveryTextRefusalWithoutBlockerReportsTheGap guards the renderer's
 // fallback: a NEEDS_RECOVERY status carrying no blocker did not come from
 // DecideWorkstate, and the text must say that concretely rather than present an
-// unnamed guard as an unknown risk (gt-3r1h).
+// unnamed guard as an unknown risk.
 func TestCheckRecoveryTextRefusalWithoutBlockerReportsTheGap(t *testing.T) {
 	t.Parallel()
 	status := RecoveryStatus{
@@ -1255,7 +1255,7 @@ func TestRecoveryActionsForBlockers(t *testing.T) {
 // nothing is to be cleaned up — but the actions synthesized from those blockers
 // read "preserve ... before cleanup". Emitting them on a verdict that says to
 // leave the seat alone sends a --json consumer to recover a seat that is not in
-// recovery (gt-eqiid).
+// recovery.
 func TestRecoveryActionsOnlyOnRefusingVerdicts(t *testing.T) {
 	t.Parallel()
 	stashBlockers := []string{"git_state=has_stash stash_count=1"}

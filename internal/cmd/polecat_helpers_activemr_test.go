@@ -12,8 +12,7 @@ import (
 )
 
 // A seat whose record names no active_mr adds no reason and sets no ActiveMR;
-// the field is not one a record holds, even with an open MR bead present
-// (gt-ckbj4y).
+// the field is not one a record holds, even with an open MR bead present.
 func TestPolecatSafetyActiveMRIgnored(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
