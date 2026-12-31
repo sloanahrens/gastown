@@ -1397,6 +1397,70 @@ func TestMaintCloudRefusesSettingsItCannotUse(t *testing.T) {
 	}
 }
 
+// TestMaintCloudTargetsOnARenderedHost pins that a rendered host skips its stale
+// settings copy while the pod and unrendered town read theirs and a stat error refuses.
+func TestMaintCloudTargetsOnARenderedHost(t *testing.T) {
+	t.Parallel()
+	const staleLine = "cloud target skipped: this host's settings file is not the town's copy"
+	const settings = `{"daemon":{"patrols":{"jev_triage":{"enabled":true}}}}`
+	cases := []struct {
+		name, wantRefused string
+		render, pod       bool
+		statErr           error
+	}{
+		{"a rendered host skips the stale copy", "", true, false, nil},
+		{"the pod reads the town's copy", "jev_triage", true, true, nil},
+		{"a town never rendered reads its own copy", "jev_triage", false, false, nil},
+		{"a render record that cannot be stat'ed refuses", "render record stat failed", false, false, errors.New("render record stat failed")},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			settingsDir := filepath.Join(town, "settings")
+			if err := os.MkdirAll(settingsDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, filepath.Join(settingsDir, "config.json"), settings)
+			if tc.render {
+				if err := saveRenderFlags(renderFlagsPathIn(town), clusterRenderFlags{namespace: "maint-test"}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			getenv := func(key string) string {
+				if tc.pod && key == podEnv {
+					return "10.0.0.1"
+				}
+				return ""
+			}
+			stat := os.Stat
+			if tc.statErr != nil {
+				stat = func(string) (os.FileInfo, error) { return nil, tc.statErr }
+			}
+			var out strings.Builder
+			ledger := diskmaint.NewLedger(filepath.Join(t.TempDir(), "ledger.jsonl"), maintLedgerMaxBytes)
+			targets, err := maintCloudTargets(town, getenv, stat, &out, (&fakeMaintRunner{}).run, ledger)
+			if err != nil {
+				t.Fatalf("maintCloudTargets() error = %v, want none", err)
+			}
+			if tc.wantRefused == "" {
+				if len(targets) != 0 || out.String() != staleLine+"\n" {
+					t.Fatalf("targets = %v, output = %q; want no target and the skip line", maintTargetNames(targets), out.String())
+				}
+				return
+			}
+			target, ok := targets[maintTargetCloud]
+			if !ok {
+				t.Fatalf("targets = %v, want the refused cloud target", maintTargetNames(targets))
+			}
+			plan, err := target.Plan(context.Background(), diskmaint.Policy{})
+			if err != nil || !strings.Contains(plan.Refused, tc.wantRefused) {
+				t.Fatalf("cloud plan = %+v, %v; want a refusal naming %q", plan, err, tc.wantRefused)
+			}
+		})
+	}
+}
+
 // TestMaintUnreadableCloudSettingsRefuseOnlyTheCloudTarget pins the scope of a
 // cloud setting the target cannot use: a run of another target passes, and a
 // run that includes cloud fails, naming the setting.
