@@ -17,8 +17,8 @@ import (
 // (internal/daemon/workspace_reconcile.go). A pod names the file inside
 // BdGatewayTokenDir, a read-only mount of one Secret that holds the token under
 // BdGatewayTokenKey and nothing else. The render names each Secret and never
-// creates it: the operator creates the tokens and their Secrets before the apply
-// (bd-container design, O2).
+// creates it: the operator creates the tokens and their Secrets before the
+// apply.
 const (
 	// BdGatewayURLEnv and BdGatewayTokenFileEnv are the forwarder's two names, and
 	// BdGatewayPushURLEnv is the pusher's.

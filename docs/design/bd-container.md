@@ -214,7 +214,7 @@ or point at another database (`--db`, `--dolt-*`, `--sandbox`). These stay a
 The program bead's "45 of 118" comes from the tracker design (line 21: 80,000
 recorded calls on 2026-10-25) and the design does not list the 45 verbs; the
 recorded-call table is not verified to survive. The list is therefore built, not
-quoted, in task G2, from three sources that exist on main:
+quoted, from three sources that exist on main:
 
 1. the shim's 23 handlers (`internal/bdshim/osmain.go:14`): `show list children
    ready blocked query search count create update close reopen delete defer
@@ -245,7 +245,7 @@ path, the flag names (not values) and bead ids found in argv, stdin byte count,
 stdout and stderr byte counts, exit status and duration. Free-text values
 (titles, descriptions, comment bodies) are never logged. `GET /v1/stats` (class
 `read`) returns the counters since the process started, per verb and per actor,
-which is the evidence for revisiting the 1 CPU and 1 GiB limit (decision 7).
+which is the evidence for revisiting the 1 CPU and 1 GiB limit.
 
 In the cluster the log is not on the pod's disk. It lives on its own claim,
 `bd-gateway-log` (512Mi, ReadWriteOnce), mounted at `/var/log/bdgw`, so it
@@ -330,7 +330,7 @@ Under B:
 
 Open: how `bd init` (a rig add) works under B. Init is not served over the
 network; `gt rig add` runs it once with `docker exec gt-bd bd.real init` against
-a temp workspace and then pushes the result, in task G8. Not verified: that bd
+a temp workspace and then pushes the result. Not verified: that bd
 accepts a workspace whose `redirect` was rewritten; the first gateway task proves
 it with a real bd before anything else is built on it.
 
@@ -350,13 +350,13 @@ write and frame copying; the call log writes through a buffered channel, never
 inline. The Mac path should get faster, not slower: `docker exec` into a
 resident container replaces a `kubectl exec` that cost 304 ms.
 
-The measurement that decides is task G13: a load run of 200 `show` calls and 50
+The measurement that decides is a load run of 200 `show` calls and 50
 `list --json` calls through the gateway from the daemon pod, recorded as p50, p95
 and p99 against the same calls through the in-pod bd.
 
 ## Images and CI
 
-One image (decision 6): `gt-bd` carries both the real bd and the gateway, and
+One image: `gt-bd` carries both the real bd and the gateway, and
 gastown's image CI builds it, because `cmd/bdgw` is gastown's; the beads repo
 builds no image.
 

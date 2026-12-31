@@ -1,6 +1,6 @@
 //go:build integration
 
-// The Phase 0 proof of docs/design/bd-container.md: a real bd reads a bead
+// The workspace proof for docs/design/bd-container.md: a real bd reads a bead
 // through a workspace tree laid out the way the gateway's PUT /v1/workspace
 // will push one, with the redirect and the Dolt endpoint rewritten into that
 // tree, and cooks the town's formula through the same tree, since a push
@@ -263,7 +263,7 @@ func writeProofWorkspace(t *testing.T, root string, s proofSetup) proofTree {
 	return proofTree{root: root, beadsDir: beadsDir}
 }
 
-// TestIntegrationWorkspaceProof is the Phase 0 proof: the gateway owns a temp
+// TestIntegrationWorkspaceProof is the workspace proof: the gateway owns a temp
 // workspace tree, and a real bd reads BD_PROOF_BEAD through it. The overseer
 // runs it on the host with BD_PROOF_BEAD set to a bead in the endpoint's Dolt
 // server; anywhere else it skips.

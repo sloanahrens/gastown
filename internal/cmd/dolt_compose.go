@@ -19,8 +19,8 @@ import (
 	"github.com/steveyegge/gastown/internal/style"
 )
 
-// doltComposeProject is the compose project the town's data unit runs as
-// (docs/design/bd-container.md, "The compose unit").
+// doltComposeProject is the compose project the town's data unit
+// runs as.
 const doltComposeProject = "gt-data"
 
 // doltComposeRelPath is the compose file, under the rig's gastown directory

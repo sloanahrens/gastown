@@ -17,8 +17,8 @@ import (
 // verb allowlist in deploy/bd/verbs.json, the class each verb belongs to, the
 // flags refused even for an allowed verb, and (env.go) the environment the
 // gateway forwards. The design is in docs/design/bd-container.md ("The verb
-// allowlist", "Environment allowlist"); the gateway command (G6 in that
-// design) will load the file and map the errors below to HTTP 403.
+// allowlist", "Environment allowlist"); the gateway command loads the file
+// and maps the errors below to HTTP 403.
 //
 // The file is the authority, never a default: a verb it does not list is
 // refused by name, and a token class or verb class the code does not know is
@@ -42,7 +42,7 @@ const (
 )
 
 // TokenClass is the class a gateway token authenticates its caller as; the
-// token file format (G3) names one of these values and the caller the token
+// token file format names one of these values and the caller the token
 // speaks as.
 type TokenClass string
 

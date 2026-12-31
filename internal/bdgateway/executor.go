@@ -35,7 +35,7 @@ const (
 
 	// DefaultTimeout bounds a call whose head names no timeout_ms. The design's
 	// class maximums (reads 30 s, writes 60 s, list and ready 120 s) are applied
-	// by the server that knows the token class (G6) before Exec; this is the
+	// by the server that knows the token class before Exec; this is the
 	// shortest of them, so a head that leaves timeout_ms out still cannot run
 	// without a bound.
 	DefaultTimeout = 30 * time.Second
@@ -60,7 +60,7 @@ const (
 )
 
 // The executor's named refusals. A caller matches these rather than message
-// text; the HTTP layer maps them to its statuses (G6).
+// text; the HTTP layer maps them to its statuses.
 var (
 	ErrUnconfigured        = errors.New("bdgateway: executor is not configured")
 	ErrBadRig              = errors.New("bdgateway: rig does not name one workspace")
