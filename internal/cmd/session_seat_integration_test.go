@@ -29,7 +29,7 @@ func sessionAddressVerbs() []struct {
 }
 
 // TestIntegrationSessionVerbsAgreeOnAnUnknownPolecat pins the contract this fix exists
-// for (gt-pud2g): one address gets one answer, so a caller cannot read success
+// for: one address gets one answer, so a caller cannot read success
 // or a live-but-stopped polecat out of a seat that does not exist.
 //
 // Before the shared resolver, `gt session restart` printed
@@ -52,7 +52,7 @@ func TestIntegrationSessionVerbsAgreeOnAnUnknownPolecat(t *testing.T) {
 			// A real command, as cobra passes one to RunE: a nil here would
 			// exercise a call shape production never makes, and the verb's
 			// own use of its command would then need a nil guard that only
-			// the harness justifies (gt-43ciz).
+			// the harness justifies.
 			var err error
 			stdout, _ := captureStdio(t, func() {
 				err = verb.run(&cobra.Command{Use: verb.name}, []string{"gastown/ghost"})

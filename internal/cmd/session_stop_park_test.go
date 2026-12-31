@@ -15,7 +15,7 @@ import (
 )
 
 // TestStopParksSeat is the one rule gt session stop applies to decide whether
-// it parks: a sandbox seat parks only when --park asks (gt-itmpq), a host seat
+// it parks: a sandbox seat parks only when --park asks, a host seat
 // parks as it always has, and a registry read that failed parks too, because
 // restarting a seat the operator stopped is the incident the park prevents.
 func TestStopParksSeat(t *testing.T) {
@@ -73,8 +73,8 @@ func recordSandboxSeat(t *testing.T, townRoot, rigName, polecatName string) stri
 }
 
 // TestSandboxSeatStopLeavesNoParkMarker: a plain stop of a sandbox seat records
-// nothing that parks it, so the reuse gate the next sling runs accepts the seat
-// (gt-itmpq). The host-seat control in the same test proves the gate can see a
+// nothing that parks it, so the reuse gate the next sling runs accepts the seat.
+// The host-seat control in the same test proves the gate can see a
 // park at all.
 func TestSandboxSeatStopLeavesNoParkMarker(t *testing.T) {
 	t.Parallel()
@@ -247,7 +247,7 @@ func (s fixedStopSeat) Stop(string, bool) error   { return s.stopErr }
 // TestSandboxStopErrorKeepsThePark drives gt session stop itself: a stop that
 // ended the session but left its sandbox behind returns
 // polecat.ErrSandboxNotRemoved, and the marker this run wrote stays, because
-// the seat really is stopped and the patrol must leave it down (gt-nbo3y). A
+// the seat really is stopped and the patrol must leave it down. A
 // stop error that stopped nothing still withdraws the marker, or a polecat
 // that was never stopped would read as deliberately stopped.
 //

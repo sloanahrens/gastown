@@ -2,7 +2,7 @@ package cmd
 
 // Unit-tier test helpers shared across this package. Those that run git live
 // in git_helpers_integration_test.go. They lived in merge-queue test
-// files until those were deleted with the merge queue (gt-v4ssj.6).
+// files until those were deleted with the merge queue.
 
 import (
 	"testing"
