@@ -17,7 +17,7 @@ import (
 // git runs it as `gt git-credential-forgejo --host H --token-file F get` and
 // reads username= and password= lines from its output. It exists so a daemon in
 // a container can push to a Forgejo with the landing bot's token, as the host's
-// shell helper does for the host daemon (gt-dhjz6).
+// shell helper does for the host daemon.
 //
 // It answers only `get`, only for http or https and only for a host on the
 // --host allowlist, and reads the token only from a mode-600 file. The token is

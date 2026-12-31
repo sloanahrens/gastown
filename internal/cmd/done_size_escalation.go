@@ -3,7 +3,7 @@ package cmd
 import "fmt"
 
 // raiseSizeRefusal escalates the size refusal gt done returned for bead, so
-// the overseer is told by the run that was refused (gt-35xgjt). The fingerprint
+// the overseer is told by the run that was refused. The fingerprint
 // names the seat: a repeat by the same seat records onto its open escalation,
 // and another seat raises its own. The refusal text is the reason, unchanged.
 func raiseSizeRefusal(r escalateRun, bead, refusal string) error {

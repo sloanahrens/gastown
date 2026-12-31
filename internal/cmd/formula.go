@@ -296,8 +296,8 @@ func writeFormulaShowRaw(out io.Writer, verbs beads.FormulaVerbs, formulaName st
 }
 
 // writeFormulaAnswer prints one formula verb's answer to out, then returns
-// the seam's error, so a failure reaches the operator as the command's error
-// (gt-p85pw.11). bd runs with its output piped rather than on the terminal, so
+// the seam's error, so a failure reaches the operator as the command's error.
+// bd runs with its output piped rather than on the terminal, so
 // its stderr arrives inside that error, not live as it writes it.
 func writeFormulaAnswer(out io.Writer, answer []byte, answerErr error) error {
 	if len(answer) > 0 {
@@ -364,8 +364,8 @@ func runFormulaRun(cmd *cobra.Command, args []string) error {
 		fmt.Printf("%s Using default formula: %s\n", style.Dim.Render("Note:"), formulaName)
 	}
 
-	// bd cooks the formula where pour would, with the --set vars substituted
-	// (gt-fd2cu.1.1): gastown parses no formula itself.
+	// bd cooks the formula where pour would, with the --set vars substituted:
+	// gastown parses no formula itself.
 	f, err := realFormulaCooker().cookForRender(formulaName, townRoot, targetRig, formulaRunSet)
 	if err != nil {
 		return err
@@ -492,12 +492,12 @@ func buildFormulaSyncReport(townRoot string, opts formula.SyncOptions) (*formula
 
 // fillFormulaDrift records whether formula fixes merged on the build branch are
 // missing from this binary. A sync cannot deliver those — only a rebuild can —
-// so the report has to say it or "synced" reads as "current" (gt-dt7r).
+// so the report has to say it or "synced" reads as "current".
 //
 // The checkout is resolved from townRoot rather than the ambient environment:
 // drift is a property of the town being synced, and the alternative resolves
 // (and, to report freshness, fetches) whichever source checkout the process
-// happens to be near (gt-vxjz).
+// happens to be near.
 func fillFormulaDrift(report *formulaSyncReport, townRoot string) {
 	repoDir, err := version.GetRepoRootForTown(townRoot)
 	if err != nil {
@@ -683,7 +683,7 @@ func dryRunFormula(w io.Writer, f *cookedFormula, formulaName, targetRig string)
 
 // executeWorkflowFormula creates step beads with dependency wiring and dispatches
 // ready steps (those with no unmet needs) to polecats on the target rig.
-// Subsequent steps are auto-dispatched when their dependencies close. (gt-jh68)
+// Subsequent steps are auto-dispatched when their dependencies close.
 func executeWorkflowFormula(f *cookedFormula, formulaName, targetRig string) error {
 	fmt.Printf("%s Executing workflow formula: %s\n\n",
 		style.Bold.Render("📋"), formulaName)
@@ -752,7 +752,7 @@ func executeWorkflowFormula(f *cookedFormula, formulaName, targetRig string) err
 
 // runFormulaStepSlingTimeout bounds one step's `gt sling`. A wedged store or a
 // target that never answers must fail the run, not hang it forever with no way
-// to say which step never arrived (gt-abr6v).
+// to say which step never arrived.
 const runFormulaStepSlingTimeout = 2 * time.Minute
 
 // runFormulaStepSling dispatches one workflow step by running `gt sling` with
@@ -775,7 +775,7 @@ func runFormulaStepSling(args []string) error {
 // workflowStepRun creates one workflow run's step beads and dispatches them.
 // executeWorkflowFormula resolves the town root and opens the real stores; a
 // test fills the same struct from a fake store, a no-op tracker and a scripted
-// sling, which is what exercises the dispatch without a town (gt-abr6v).
+// sling, which is what exercises the dispatch without a town.
 type workflowStepRun struct {
 	formula    *cookedFormula
 	workflowID string
@@ -818,7 +818,7 @@ func (r *workflowStepRun) hasFailed(stepID string) bool {
 // createBeads creates one bead per step and wires each step's needs. A step
 // that cannot be created, or whose needs cannot be wired, is recorded as
 // failed: dispatch must not sling a step as ready when the ordering that makes
-// it ready was never written (gt-abr6v).
+// it ready was never written.
 func (r *workflowStepRun) createBeads(w io.Writer) {
 	r.stepBeads = make(map[string]string)
 
@@ -890,7 +890,7 @@ func (r *workflowStepRun) dispatchStep(args []string) error {
 // could not dispatch, and prints no success line: a step whose bead was never
 // created, whose needs could not be wired or whose sling failed never reached a
 // polecat, so "Workflow dispatched!" over it would report a workflow that is
-// not running (gt-abr6v).
+// not running.
 func (r *workflowStepRun) dispatch(w io.Writer) error {
 	// Step 3: Identify and dispatch ready steps (those with no dependencies)
 	// Interactive steps are hooked to the current session; others are slung to polecats.

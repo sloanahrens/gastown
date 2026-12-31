@@ -19,7 +19,7 @@ type restartPlan struct {
 }
 
 // respawnHooks is the managed settings sync a respawn runs before the new
-// agent starts, as every first start does (gt-4k3fj.8.3): a handoff or
+// agent starts, as every first start does: a handoff or
 // mol-step cycle otherwise starts the successor on whatever settings the
 // predecessor started with, and never reports hooks:present|absent for it.
 type respawnHooks struct {

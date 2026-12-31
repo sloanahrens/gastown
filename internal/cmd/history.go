@@ -258,7 +258,7 @@ func (q doltQuerier) beadCreated(ctx context.Context, dbName, beadID string) (hi
 // tableVersioned reports whether Dolt versions the table a bead's row lives in.
 // A table matched by dolt_ignore is in no commit at all, so dolt_log holds no
 // snapshot of its rows — kept or discarded — and the floor about to be compared
-// against cannot say anything about them (gt-ivlh).
+// against cannot say anything about them.
 func (q doltQuerier) tableVersioned(ctx context.Context, dbName, table string) (bool, error) {
 	query := fmt.Sprintf(
 		"SELECT COUNT(*) FROM `%s`.dolt_ignore WHERE ignored = 1 AND ? LIKE pattern", dbName)
