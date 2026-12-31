@@ -8,8 +8,8 @@ import (
 	"strings"
 )
 
-// SweepHostEntry is one line of sweep-host.txt: a package the sweep runner
-// leaves to the host sweep, and the reason it cannot run in the container.
+// SweepHostEntry is one line of sweep-host.txt: a package whose tests reach
+// for the Mac, and the reason. No host sweep runs.
 type SweepHostEntry struct {
 	Package string
 	Reason  string
