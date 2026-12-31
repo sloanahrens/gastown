@@ -27,8 +27,7 @@ var gateWallLine = regexp.MustCompile(`gate: PASSED in [0-9]+s wall`)
 // inherited 1".
 // Mutation: drop GT_TEST_DOCKER=0 from the unit tier's two go test lines (the
 // main suite and the tracker loop), and the exact `go test GT_TEST_DOCKER=0`
-// call disappears while the inherited 1 shows through; add the shell tests to
-// the gate, and the `shell-tests` call appears.
+// call disappears while the inherited 1 shows through.
 func TestIntegrationGatePathsGreenStubs(t *testing.T) {
 	r := newGateSandbox(t).Run(nil)
 
@@ -43,9 +42,6 @@ func TestIntegrationGatePathsGreenStubs(t *testing.T) {
 	}
 	if !r.hasCall("integrationvet") {
 		t.Fatalf("the gate never ran the integration vet\ncalls:\n%s", r.callLog())
-	}
-	if r.hasCall("shell-tests") {
-		t.Fatalf("the gate ran the shell tests, which belong to test-slow\ncalls:\n%s", r.callLog())
 	}
 }
 

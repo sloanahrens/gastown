@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-// The test-slow, test-makefile and polecat sandbox cases: one test per case in
+// The test-slow and polecat sandbox cases: one test per case in
 // the block of the retired makefile-gate shell test (deleted by gt-u560q.28) that runs from `echo "test-slow"`
 // through the openshell-providers case. Each name carries the
 // TestIntegrationTargets prefix so the bead's
@@ -21,15 +21,11 @@ import (
 // exception is polecat-image's `$(MAKE)` line, which make runs even under -n;
 // MAKEFLAGS carries -n into that child, so the seed stage is printed, not run.
 
-// shellTestsLine is the one runner the shell tests have (gt-tqxdd), written as
-// test-slow and test-makefile both run it.
-const shellTestsLine = "GT_TEST_DOCKER=0 go run ./internal/shelltier/cmd/shelltier --all"
-
 // defaultsMake is a dry-run Make for the checkout at root that runs the way a
 // fresh shell would: the outer make's flags are unset, and so is every variable
-// the Makefile gives a `?=` default, so an ambient SHELL_TESTS or
-// PRESUBMIT_BASE cannot change the recipe a case reads. The names come from the
-// Makefile itself, so a default added later is covered without editing this.
+// the Makefile gives a `?=` default, so an ambient PRESUBMIT_BASE cannot
+// change the recipe a case reads. The names come from the Makefile itself, so a
+// default added later is covered without editing this.
 func defaultsMake(t *testing.T, root string) Make {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join(root, "Makefile"))
@@ -55,8 +51,7 @@ func dryTarget(t *testing.T, m Make, args ...string) string {
 }
 
 // TestIntegrationTargetsTestSlowDryRunExitsZero checks "make -n test-slow exits 0".
-// Mutation: a syntax error or a $(error ...) in test-slow's recipe makes make -n
-// exit non-zero.
+// Mutation: a syntax error in the Makefile makes make -n exit non-zero.
 func TestIntegrationTargetsTestSlowDryRunExitsZero(t *testing.T) {
 	dryTarget(t, defaultsMake(t, repoRoot(t)), "test-slow")
 }
@@ -68,16 +63,17 @@ var targetsContainerOptInOn = regexp.MustCompile(`GT_TEST_DOCKER=([^0]|$)`)
 // targetsSlotRun matches a recipe taking the container-gate slot.
 var targetsSlotRun = regexp.MustCompile(`slot +run`)
 
-// TestIntegrationTargetsTestSlowRunsTheGateThenTheShellTests checks "test-slow
-// runs the gate, then the shell tests, containers off, no slot".
-// Mutation: drop test-slow's gate prerequisite, swap the recipe's two stages,
-// write GT_TEST_DOCKER=1 on either line, or wrap a line in `gt slot run`.
-func TestIntegrationTargetsTestSlowRunsTheGateThenTheShellTests(t *testing.T) {
+// TestIntegrationTargetsTestSlowRunsTheGateAlone checks "test-slow runs the
+// gate alone, containers off, no slot".
+// Mutation: add a shell test runner to test-slow, write GT_TEST_DOCKER=1 on a
+// line, or wrap a line in `gt slot run`, and the matching check fails.
+func TestIntegrationTargetsTestSlowRunsTheGateAlone(t *testing.T) {
 	out := dryTarget(t, defaultsMake(t, repoRoot(t)), "test-slow")
-	gate := lineOf(out, "go test -p $q -timeout 20m ./...")
-	shell := lineOf(out, shellTestsLine)
-	if gate == 0 || shell == 0 || gate >= shell {
-		t.Fatalf("test-slow does not run the gate before the shell tests (gate line %d, shell line %d), want both present and the gate first\n%s", gate, shell, out)
+	if lineOf(out, "go test -p $q -timeout 20m ./...") == 0 {
+		t.Fatalf("test-slow does not run the gate\n%s", out)
+	}
+	if line := lineOf(out, "shelltier"); line != 0 {
+		t.Fatalf("test-slow runs a shell test runner at line %d\n%s", line, out)
 	}
 	if on := targetsContainerOptInOn.FindString(out); on != "" {
 		t.Fatalf("test-slow runs a line with the container opt-in on (%q)\n%s", on, out)
@@ -87,28 +83,16 @@ func TestIntegrationTargetsTestSlowRunsTheGateThenTheShellTests(t *testing.T) {
 	}
 }
 
-// TestIntegrationTargetsTestMakefileDryRunExitsZero checks "make -n test-makefile
-// exits 0".
-// Mutation: a syntax error or a $(error ...) in test-makefile's recipe makes
-// make -n exit non-zero.
-func TestIntegrationTargetsTestMakefileDryRunExitsZero(t *testing.T) {
-	dryTarget(t, defaultsMake(t, repoRoot(t)), "test-makefile")
-}
-
-// bashScriptCall matches a recipe line running a shell script by hand.
-var bashScriptCall = regexp.MustCompile(`bash\s+\S+`)
-
-// TestIntegrationTargetsTestMakefileRunsTheShelltierRunnerAlone checks
-// "test-makefile runs the shelltier runner alone, as test-slow does (gt-tqxdd)".
-// Mutation: give test-makefile a hand-written list (`bash scripts/x_test.sh`),
-// and the list drifts from the runner test-slow uses.
-func TestIntegrationTargetsTestMakefileRunsTheShelltierRunnerAlone(t *testing.T) {
-	out := dryTarget(t, defaultsMake(t, repoRoot(t)), "test-makefile")
-	if call := bashScriptCall.FindString(out); call != "" {
-		t.Fatalf("test-makefile runs a shell script by hand (%q); the shell tests have one runner\n%s", call, out)
+// TestIntegrationTargetsTestMakefileTargetIsGone checks "make -n test-makefile
+// fails: the shell tests and their only make target are deleted".
+// Mutation: restore a test-makefile target, and make -n test-makefile exits 0.
+func TestIntegrationTargetsTestMakefileTargetIsGone(t *testing.T) {
+	out, err := defaultsMake(t, repoRoot(t))("test-makefile")
+	if err == nil {
+		t.Fatalf("make -n test-makefile exited 0; the target is deleted\n%s", out)
 	}
-	if !strings.Contains(out, shellTestsLine) {
-		t.Fatalf("test-makefile does not run the shelltier runner test-slow runs\n%s", out)
+	if !strings.Contains(out, "No rule to make target") {
+		t.Fatalf("make -n test-makefile failed for another reason: %v\n%s", err, out)
 	}
 }
 

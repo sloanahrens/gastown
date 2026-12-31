@@ -111,9 +111,10 @@ func TestIntegrationGateCarriesOneTimeout(t *testing.T) {
 
 // retiredGateTargets are the entry points the gate series deleted: a caller
 // reaching one of these gets no tier at all.
-var retiredGateTargets = []string{"test-changed"}
+var retiredGateTargets = []string{"test-changed", "test-makefile"}
 
-// TestIntegrationGateRetiredTargetsAreGone checks "make test-changed is gone".
+// TestIntegrationGateRetiredTargetsAreGone checks "make test-changed and
+// make test-makefile are gone".
 // Mutation: leave a test-changed: target, or name it on a .PHONY line, and a
 // caller keeps reaching a gate target that runs nothing.
 //
@@ -148,8 +149,7 @@ func declaredPhony(text, target string) bool {
 }
 
 // TestIntegrationGateMakeTestOnlyChainsTheTiers checks "make test only chains
-// test-slow (the gate, then the shell tests) and test-integration, with no
-// recipe of its own".
+// test-slow (the gate) and test-integration, with no recipe of its own".
 // Mutation: add a third prerequisite or a tabbed recipe line under test:, and
 // `make test` runs a tier the gate never ran.
 func TestIntegrationGateMakeTestOnlyChainsTheTiers(t *testing.T) {

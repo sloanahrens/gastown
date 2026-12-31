@@ -274,9 +274,6 @@ entries:
   - path: .runtime/tier-sweep
     owner: daemon
     why: the tier sweep's per-rig records internal/daemon/tier_sweep.go writes
-  - path: .runtime/tiertiming
-    owner: shared
-    why: the shell timing log shelltier.TimingPath names (internal/shelltier/timing.go), which the shelltier runner appends to; the daemon's tier sweep (internal/daemon/tier_sweep.go tierSweepShellRunner) and make test-slow (Makefile SHELL_TESTS) both run that runner, so both write
   - path: .runtime/tiertrigger
     owner: daemon
     why: the tier trigger's state and per-tier run files cmd/tiertrigger writes through internal/tiertrigger/state.go

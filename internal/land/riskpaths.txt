@@ -49,7 +49,6 @@ internal/uninstallgt/**
 cmd/uninstall-gt/**
 cmd/tier-sweep/**
 internal/tiersweep/**
-internal/shelltier/**
 Makefile
 .om.json
 .golangci.yml

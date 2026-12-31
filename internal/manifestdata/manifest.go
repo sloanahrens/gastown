@@ -179,7 +179,6 @@ func Default(dirs DirNames) *Manifest {
 		{Path: ".runtime/spec-lint", Owner: OwnerDaemon, Why: "the manual lint ledger a retired gt spec lint append wrote (internal/cmd/spec.go), no longer written; nothing writes the file now, so existing towns may still hold it"},
 		{Path: ".runtime/supervisor", Owner: OwnerDaemon, Why: "the action log internal/supervisor/supervisor.go writes when it restarts a session"},
 		{Path: ".runtime/tier-sweep", Owner: OwnerDaemon, Why: "the tier sweep's per-rig records internal/daemon/tier_sweep.go writes"},
-		{Path: ".runtime/tiertiming", Owner: OwnerShared, Why: "the shell timing log shelltier.TimingPath names (internal/shelltier/timing.go), which the shelltier runner appends to; the daemon's tier sweep (internal/daemon/tier_sweep.go tierSweepShellRunner) and make test-slow (Makefile SHELL_TESTS) both run that runner, so both write"},
 		{Path: ".runtime/tiertrigger", Owner: OwnerDaemon, Why: "the tier trigger's state and per-tier run files cmd/tiertrigger writes through internal/tiertrigger/state.go"},
 		{Path: ".runtime/town-metrics.lock", Owner: OwnerDaemon, Why: "the lock gt metrics takes while it samples (internal/cmd/metrics_run.go), run by the town-metrics daemon plugin"},
 		{Path: ".runtime/townhealth.json", Owner: OwnerDaemon, Why: "the town health snapshot internal/townhealth/file.go records, the one file the daemon writes"},

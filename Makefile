@@ -1,4 +1,4 @@
-.PHONY: build install gt-installer install-local uninstall check-forward-only check-no-downgrade check-version-tag check-install-path clean test test-slow test-integration test-integration-wall test-makefile check-up-to-date lint lint-tools golangci-lint-version ci-base-image ci-browser-image docs-lint bd-command-tree gate gate-lint gate-branch-checks gate-test tier-check presubmit exec-tax-preflight polecat-image polecat-seed-stage polecat-seed-pins polecat-caches polecat-node-prune openshell-providers
+.PHONY: build install gt-installer install-local uninstall check-forward-only check-no-downgrade check-version-tag check-install-path clean test test-slow test-integration test-integration-wall check-up-to-date lint lint-tools golangci-lint-version ci-base-image ci-browser-image docs-lint bd-command-tree gate gate-lint gate-branch-checks gate-test tier-check presubmit exec-tax-preflight polecat-image polecat-seed-stage polecat-seed-pins polecat-caches polecat-node-prune openshell-providers
 
 # The gate (docs/testing.md, "The gate"). Three tiers, each one target, and
 # every caller runs them verbatim: CI, gt done, the land path and a human at a
@@ -39,13 +39,10 @@
 #                          runs. The landing worker runs `make gate` on the
 #                          merged tree, so this is the cheap first look, not
 #                          the gate. No containers, no slot.
-#   make test-slow         the post-landing check: the gate, then the shell
-#                          tests (the shelltier Go runner, which `make
-#                          test-makefile` also runs alone), with
-#                          GT_TEST_DOCKER=0. No containers, no slot. The
-#                          landing worker runs it as the rig's
-#                          merge_queue.post_land_command; the name is kept
-#                          for that setting (gt-ik4a1.9).
+#   make test-slow         the post-landing check: the gate alone, with no
+#                          containers and no slot. The landing worker runs it
+#                          as the rig's merge_queue.post_land_command; the name
+#                          is kept for that setting (gt-ik4a1.9).
 #   make test-integration  the integration tier: -tags integration over ./...,
 #                          then every package in internal/testpolicy/docker.txt
 #                          whole, with GT_TEST_DOCKER=1. It starts containers,
@@ -492,12 +489,6 @@ NESTED_MODULES := $(patsubst %/go.mod,%,$(shell find plugins tracker -name go.mo
 # reach them. tracker/ is the town tracker (ADR 0006).
 TESTED_MODULES := $(patsubst %/go.mod,%,$(wildcard tracker/go.mod))
 
-# The shell tests, run by test-slow after the gate: the shelltier Go runner runs
-# every manifest entry as `bash <path>` and exits 0 green, 1 red, 2 on a usage
-# or log-dir failure. A make variable only so the retired makefile-gate shell test (deleted by gt-u560q.28) can
-# drive the failure paths with a stub command.
-SHELL_TESTS ?= go run ./internal/shelltier/cmd/shelltier --all
-
 # The exec-tax preflight the gate runs first (gt-2ycne.1): it measures what an
 # exec of a fresh program costs in this process tree and warns, naming itself
 # on a "gate: WARNING" line, when the tree pays a macOS scan per new
@@ -811,16 +802,13 @@ presubmit: lint
 	rm -rf "$$gtdir"; \
 	echo "presubmit: PASSED in $$(( $$(date +%s) - $(GATE_START) ))s wall" >&2
 
-# test-slow is the post-landing check: the gate, then the shell tests. There
-# is no slow tier any more (gt-ik4a1.9); the name stays because the rig's
-# merge_queue.post_land_command names it.
+# test-slow is the post-landing check: the gate. There is no slow tier any more
+# (gt-ik4a1.9); the name stays because the rig's merge_queue.post_land_command
+# names it.
 test-slow: gate
-	@start=$$(date +%s); \
-	GT_TEST_DOCKER=0 $(SHELL_TESTS) || { echo "test-slow: FAILED at shell tests" >&2; exit 1; }; \
-	echo "test-slow: PASSED (shell tests in $$(( $$(date +%s) - start ))s wall, after the gate)" >&2
 
-# test runs every tier for a human: the gate and the shell tests (test-slow),
-# then test-integration. It starts containers, so run it under `gt slot run`.
+# test runs every tier for a human: the gate (test-slow), then
+# test-integration. It starts containers, so run it under `gt slot run`.
 test: test-slow test-integration
 
 # The Docker-backed packages (internal/testpolicy/docker.txt, kept exact by
@@ -883,9 +871,3 @@ test-integration-wall:
 		GT_TEST_DOCKER=1 GT_TEST_DOLT_INIT_CONCURRENCY=8 $(INTEGRATION_GO_TEST) -json -count=1 -tags integration -timeout 20m ./...; \
 		GT_TEST_DOCKER=1 GT_TEST_DOLT_INIT_CONCURRENCY=8 $(INTEGRATION_GO_TEST) -json -count=1 -timeout 20m $(DOCKER_PKGS); \
 	} | go run ./internal/testpolicy/cmd/tierwall $(TIERWALL_FLAGS)
-
-# test-makefile runs the shell tests alone: the same runner (SHELL_TESTS) that
-# test-slow runs too, so a second copy cannot drift from it and make
-# `make test-slow` run less than this target advertised (gt-tqxdd).
-test-makefile:
-	GT_TEST_DOCKER=0 $(SHELL_TESTS)

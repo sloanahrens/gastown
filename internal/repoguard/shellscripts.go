@@ -169,7 +169,7 @@ var boundReasons = map[string]func(path string) bool{
 		return ok && rest != ""
 	},
 	// The scripts that build and remove the gt-sbx kind cluster are pre-Go
-	// bootstrap; kind_test.sh is left with its port.
+	// bootstrap.
 	bootstrapKindReason: func(path string) bool {
 		return path == "deploy/k8s/kind/common.sh" || path == "deploy/k8s/kind/down.sh" || path == "deploy/k8s/kind/up.sh"
 	},
