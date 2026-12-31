@@ -10,8 +10,7 @@ import (
 )
 
 // TestPassRecordsTheBeadsSPEstimate: the landing request carries the sp:
-// estimate the bead holds when it lands, so the landings record names it
-// (gt-cdhagm).
+// estimate the bead holds when it lands, so the landings record names it.
 func TestPassRecordsTheBeadsSPEstimate(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -27,7 +26,7 @@ func TestPassRecordsTheBeadsSPEstimate(t *testing.T) {
 
 // TestPassLandsWithNoSPEstimate: a bead with no estimate, or with two that
 // conflict, lands with the estimate left nil and no log line, since nothing
-// failed. A read that fails logs one line and still lands (gt-cdhagm).
+// failed. A read that fails logs one line and still lands.
 func TestPassLandsWithNoSPEstimate(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -53,7 +52,7 @@ func TestPassLandsWithNoSPEstimate(t *testing.T) {
 			logs := h.captureLogs()
 			if tc.store != nil {
 				// Injected before the pass, so the test does not depend on where
-				// in the pass a bead read happens (gt-9rfjgs).
+				// in the pass a bead read happens.
 				h.w.Beads = tc.store(h)
 			}
 			rep := h.w.Pass(context.Background())
@@ -81,8 +80,7 @@ func TestPassLandsWithNoSPEstimate(t *testing.T) {
 
 // TestPassRepairKeepsTheRecordedSPEstimate: a repair rewrites the landing record
 // from the work it is given, so the estimate the record holds rides the repair.
-// The bead carries no sp: label now, so only the record can supply it
-// (gt-cdhagm).
+// The bead carries no sp: label now, so only the record can supply it.
 func TestPassRepairKeepsTheRecordedSPEstimate(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)

@@ -25,8 +25,7 @@ func (c countingShow) Show(id string) (*beads.Issue, error) {
 // its sp: estimate, its sp-minutes:<n> and its sp-slung:<reason> — come from
 // one Show of the bead, so a landing with those labels makes the same Show
 // calls as one without: two, one for the priority and one for the sp labels.
-// A read per value would make the labelled landing cost three or four
-// (gt-fqaj7z).
+// A read per value would make the labelled landing cost three or four.
 func TestWorkerSPMinutesOneShow(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -55,7 +54,7 @@ func TestWorkerSPMinutesOneShow(t *testing.T) {
 
 // TestWorkerSPMinutesRead: the landing carries the minutes its sp: estimate was
 // computed as and the reason the dispatcher recorded for slinging the bead, so
-// the landings record names both (gt-5eeqin).
+// the landings record names both.
 func TestWorkerSPMinutesRead(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -77,7 +76,7 @@ func TestWorkerSPMinutesRead(t *testing.T) {
 // that answers no issue and a read that fails all land with the fields empty,
 // as for the sp: estimate. A reasonless sp-slung label beside a real one is
 // skipped, not read as a conflict. A failed read logs one line for each label
-// it could not read, and the landing stands (gt-5eeqin).
+// it could not read, and the landing stands.
 func TestWorkerSPMinutesAbsent(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -110,7 +109,7 @@ func TestWorkerSPMinutesAbsent(t *testing.T) {
 			logs := h.captureLogs()
 			if tc.store != nil {
 				// Injected before the pass, so the test does not depend on where
-				// in the pass a bead read happens (gt-9rfjgs).
+				// in the pass a bead read happens.
 				h.w.Beads = tc.store(h)
 			}
 			rep := h.w.Pass(context.Background())
@@ -153,8 +152,7 @@ func TestWorkerSPMinutesAbsent(t *testing.T) {
 
 // TestWorkerSPMinutesRepair: a repair rewrites the landing record from the work
 // it is given, so the minutes and the reason the record holds ride the repair.
-// The bead carries no such labels now, so only the record can supply them
-// (gt-5eeqin).
+// The bead carries no such labels now, so only the record can supply them.
 func TestWorkerSPMinutesRepair(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)

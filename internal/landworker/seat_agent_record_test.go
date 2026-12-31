@@ -38,7 +38,7 @@ func seatLanding(t *testing.T, agent string, read func(string) (string, error)) 
 }
 
 // TestAgentBeadRetireSeatAgentBlank: a seat record naming no agent records no
-// agent, and the agent bead the seat wrote is not read in its place (gt-7ksq7i).
+// agent, and the agent bead the seat wrote is not read in its place.
 func TestAgentBeadRetireSeatAgentBlank(t *testing.T) {
 	t.Parallel()
 	if got, _ := seatLanding(t, "", nil); got != "" {
@@ -47,7 +47,7 @@ func TestAgentBeadRetireSeatAgentBlank(t *testing.T) {
 }
 
 // TestAgentBeadRetireSeatAgentRecord: a seat record that names an agent is
-// recorded, and an unreadable record is logged and records no agent (gt-7ksq7i).
+// recorded, and an unreadable record is logged and records no agent.
 func TestAgentBeadRetireSeatAgentRecord(t *testing.T) {
 	t.Parallel()
 	failed := func(string) (string, error) { return "", fmt.Errorf("unreadable record") }

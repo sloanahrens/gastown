@@ -15,19 +15,18 @@ import (
 )
 
 // LabelRevert marks a work bead the red-main owner filed to revert one
-// landing that turned main red (gt-v4ssj.4.1).
+// landing that turned main red.
 const LabelRevert = "gt:revert"
 
 // RevertWorker is the submitter a revert bead's READY TO LAND block records:
 // the daemon files and queues the revert itself, so there is no polecat or crew
 // session to name. The landing worker refuses a submission that records no
 // submitter, and one under the human's identity, so a revert with an empty
-// worker would never land and a red main would stay red (gt-4xvel).
+// worker would never land and a red main would stay red.
 const RevertWorker = "daemon"
 
 // LabelInstallNow marks a work bead whose landing an operator wants followed
-// by an install of gt at once, rather than at the next quiet point
-// (gt-3qmv4.2).
+// by an install of gt at once, rather than at the next quiet point.
 const LabelInstallNow = "gt:install-now"
 
 // RevertNoteMarker opens the notes block that names what a revert bead
@@ -41,8 +40,8 @@ type MainState struct {
 	// LastGreen is the newest commit a post-landing run passed at.
 	LastGreen string `json:"last_green,omitempty"`
 	// LastGreenAt is when a run first passed at LastGreen, the clock the
-	// townhealth promote field judges a waiting promotion candidate by
-	// (gt-fn9e6.39). It moves with LastGreen and never on its own, so a
+	// townhealth promote field judges a waiting promotion candidate by.
+	// It moves with LastGreen and never on its own, so a
 	// restarted worker re-running the same commit does not reset the wait.
 	LastGreenAt time.Time `json:"last_green_at,omitzero"`
 	// LastRun is the newest commit a post-landing run reached a verdict at.
@@ -50,17 +49,17 @@ type MainState struct {
 	LastRun string `json:"last_run,omitempty"`
 	// Revert is the revert this owner has in flight, nil when none is. A
 	// dispatcher outside this process reads it to leave the rig's red-main
-	// beads alone until the revert lands (gt-zkdwt).
+	// beads alone until the revert lands.
 	Revert *PendingRevert `json:"revert,omitempty"`
 	// PostLandPending is the status-mode verdicts still waiting on CI, oldest
-	// first, so a restarted worker resumes each one (gt-gg9hv.7.1).
+	// first, so a restarted worker resumes each one.
 	PostLandPending []PendingPostLand `json:"post_land_pending,omitempty"`
 	// PostLandDropped records pending entries the bound dropped, so the
 	// attention queue can say verdicts were lost instead of a log line only.
 	PostLandDropped *PostLandDropped `json:"post_land_dropped,omitempty"`
 	// UnknownRuns counts the consecutive post-landing runs that reached no
-	// verdict because a rerun could not run and none that ran failed
-	// (gt-4nz0bj). The attention item in gt-8ceklp reads the streak; this
+	// verdict because a rerun could not run and none that ran failed.
+	// The attention item in gt-8ceklp reads the streak; this
 	// record only keeps it.
 	UnknownRuns int `json:"unknown_runs,omitempty"`
 	// UnknownCommit is the newest commit an UNKNOWN run could not judge.
@@ -69,10 +68,9 @@ type MainState struct {
 	// newest UNKNOWN, scrubbed of credential shapes and cut to 160 bytes, so
 	// an attention item can say why main stayed unjudged.
 	UnknownCause string `json:"unknown_cause,omitempty"`
-	// promote.State is the rig's GitHub promotion record (gt-fn9e6.37),
+	// promote.State is the rig's GitHub promotion record,
 	// embedded so it lands in this same file: one rig, one main record, read
-	// by the red-main owner, the tier sweep and town health alike
-	// (gt-fn9e6.38).
+	// by the red-main owner, the tier sweep and town health alike.
 	promote.State
 }
 
@@ -85,7 +83,7 @@ type PendingRevert struct {
 	Bead    string `json:"bead,omitempty"`
 	// StartedAt is when the build was first recorded. A dispatcher reads a
 	// record still carrying no bead long past it as abandoned, so a crash
-	// mid-build cannot hold a rig's red-main beads forever (gt-wgyca). State
+	// mid-build cannot hold a rig's red-main beads forever. State
 	// written before the field reads as zero, which is equally stale.
 	StartedAt time.Time `json:"started_at,omitzero"`
 }
@@ -174,7 +172,7 @@ func (r *RedMain) recordVerdict(pl PostLand, green bool) {
 		return
 	}
 	st.LastRun = pl.Commit
-	// A decided verdict ends any UNKNOWN streak (gt-4nz0bj).
+	// A decided verdict ends any UNKNOWN streak.
 	st.UnknownRuns = 0
 	st.UnknownCommit = ""
 	st.UnknownCause = ""
@@ -190,7 +188,7 @@ func (r *RedMain) recordVerdict(pl PostLand, green bool) {
 }
 
 // recordUnknown remembers that a run at pl.Commit reached no verdict: a rerun
-// could not run and none that ran failed (gt-4nz0bj). It counts the streak and
+// could not run and none that ran failed. It counts the streak and
 // keeps the newest commit with the first line of the first rerun error, so an
 // attention item can say why main stayed unjudged. LastRun is left alone: an
 // UNKNOWN is not a verdict.
@@ -214,7 +212,7 @@ func (r *RedMain) recordUnknown(pl PostLand, cause string) {
 // setRevertInFlight records the revert this owner is building or has queued.
 // The state is what tells a dispatcher that this rig's breakage is already
 // being undone, so a polecat is not sent to fix forward in parallel with the
-// revert (gt-zkdwt). bead is "" until the revert work bead is filed.
+// revert. bead is "" until the revert work bead is filed.
 func (r *RedMain) setRevertInFlight(culprit, bead string) {
 	if r.State == nil {
 		return
@@ -315,8 +313,7 @@ func (r *RedMain) maybeRevert(ctx context.Context, pl PostLand, b blame) string 
 		// strandedClosed: the stranded bead is gone, so a revert is filed anew.
 	}
 	// The cancellation guard comes before the diff read: a run the stop cut
-	// short spends no git read on an attribution it will not act on
-	// (gt-40so9).
+	// short spends no git read on an attribution it will not act on.
 	if ctx.Err() != nil {
 		return ""
 	}
@@ -326,8 +323,7 @@ func (r *RedMain) maybeRevert(ctx context.Context, pl PostLand, b blame) string 
 	branch := RevertBranch(pl.BeadID, rec.LandedCommit)
 	// The build is the start of the revert, and it can take a while: a
 	// dispatcher that reads the state mid-build must already see the revert
-	// coming, or it fills a seat with the fix-forward this revert supersedes
-	// (gt-zkdwt).
+	// coming, or it fills a seat with the fix-forward this revert supersedes.
 	r.setRevertInFlight(pl.BeadID, "")
 	head, err := r.Revert(ctx, rec, branch)
 	if err != nil {
@@ -380,7 +376,7 @@ var goVerdictInputsRE = regexp.MustCompile(`(\.go$|go\.mod$|go\.sum$|Makefile$|^
 // package. Every Go input counts for every package (a package's dependencies
 // span the module), so the check over-approximates "downstream" instead of
 // guessing an import graph: only a landing that changed no Go code at all is
-// ruled out of a Go failure (gt-40so9).
+// ruled out of a Go failure.
 func unattributable(changed []string, b blame) string {
 	if len(b.packages) > 0 && !anyMatch(changed, goVerdictInputsRE) {
 		return fmt.Sprintf("%s: the landing changed no Go input (%s)", strings.Join(b.packages, ", "), pathsBrief(changed))
@@ -473,8 +469,8 @@ func (r *RedMain) fileRevert(rec land.LandingRecord, branch, head string) (strin
 
 // queueRevert puts the ready label on a revert bead, the only write that makes
 // the landing worker see it, then touches the rig's ready stamp so an idle
-// worker lists it on its next pass instead of waiting for its ceiling
-// (gt-flo7a). A failed stamp is logged and not returned: the label is what
+// worker lists it on its next pass instead of waiting for its ceiling.
+// A failed stamp is logged and not returned: the label is what
 // queues the work, and the ceiling bounds the delay the stamp would have
 // removed.
 func (r *RedMain) queueRevert(id string) error {
@@ -525,7 +521,7 @@ func (r *RedMain) requeueStranded(id string) strandedOutcome {
 	if err != nil || is == nil {
 		// Reading a bead this run cannot see is not evidence it is queued:
 		// counting it as queued holds the red-main beads on a guess, which
-		// is the stranding this repair exists to end (gt-th4gu).
+		// is the stranding this repair exists to end.
 		r.logf("reading the open revert %s: %v", id, err)
 		return strandedUnknown
 	}
@@ -594,7 +590,7 @@ func (r *RedMain) revertIn(is *beads.Issue) (culprit, landed string, ok bool) {
 
 // IsRevert reports whether beadID may be one of this owner's revert beads. It
 // reads the bead and writes nothing, so a deferred landing's bookkeeping job may
-// call it on the queue goroutine, where RevertLanded must not run (gt-dci9k8).
+// call it on the queue goroutine, where RevertLanded must not run.
 // A bead it cannot read answers true: RevertLanded reads it again on the
 // worker's goroutine and ignores any landing that is not a revert, while false
 // would leave a landed revert unfinished for good.
@@ -614,7 +610,7 @@ func (r *RedMain) IsRevert(beadID string) bool {
 // record is what survived the restart. RevertLanded clears it after the comment
 // and the reopen, so a stop inside those writes leaves the revert owed and the
 // call is made again; only once that clear is saved is a told revert never owed
-// again (gt-qxm7y3). It writes nothing.
+// again. It writes nothing.
 func (r *RedMain) RevertOwed() (land.Work, land.Result, bool, error) {
 	if r.State == nil || r.Landings == nil {
 		r.logf("no main state or landings file, so a revert whose completion a restart dropped cannot be found")
@@ -662,9 +658,9 @@ func (r *RedMain) RevertLanded(_ context.Context, work land.Work, res land.Resul
 		Force:     true,
 	}
 	// A human-only culprit keeps its holder, as a rejection does: only a
-	// person can produce its branch (gt-me800). An overseer-only or
-	// operator-only culprit is kept the same way (gt-4rivs). A culprit a bird
-	// holds keeps that bird, which submitted the branch (gt-lgg2ag). An
+	// person can produce its branch. An overseer-only or
+	// operator-only culprit is kept the same way. A culprit a bird
+	// holds keeps that bird, which submitted the branch. An
 	// unreadable culprit keeps its assignee too, since the holder is not known
 	// to be wrong.
 	if cul, err := r.Beads.Show(culprit); err != nil {
@@ -677,13 +673,12 @@ func (r *RedMain) RevertLanded(_ context.Context, work land.Work, res land.Resul
 		r.logf("reopening %s for rework: %v", culprit, err)
 	}
 	// The revert is told, so the red-main beads are a dispatcher's again: the
-	// fix forward is the reopened culprit's, not theirs (gt-zkdwt). The clear
+	// fix forward is the reopened culprit's, not theirs. The clear
 	// runs last, after the comment and the reopen whether or not they returned
 	// an error: while the record stands, a restart still sees the revert owed
 	// and tells it again, so a stop between these writes repeats the comment
 	// instead of losing the reopen. A bd call that failed is cleared too, or a
-	// revert it cannot write to would be retold on every start for ever
-	// (gt-qxm7y3).
+	// revert it cannot write to would be retold on every start for ever.
 	r.clearRevertInFlight()
 	r.status(fmt.Sprintf("main reverted %s's landing %s as %s; %s reopened for rework", culprit, short(landed), short(res.LandedCommit), culprit))
 }
@@ -697,7 +692,7 @@ func (r *RedMain) RevertRejected(work land.Work, rej *land.Rejection) bool {
 		return false
 	}
 	// No revert is in flight once it is rejected, so the red-main beads are
-	// the fix forward again (gt-zkdwt).
+	// the fix forward again.
 	r.clearRevertInFlight()
 	reason := fmt.Sprintf("revert of %s did not land (%s): %s; the red-main beads stand", culprit, rej.Kind, land.NoteField(rej.Reason))
 	if err := r.Beads.Update(work.BeadID, beads.UpdateOptions{RemoveLabels: []string{land.LabelRework}}); err != nil {

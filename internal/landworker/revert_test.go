@@ -88,7 +88,7 @@ func TestRedMainFilesARevertOfTheOnlyLandingSinceGreen(t *testing.T) {
 		t.Fatalf("landing request %+v (%v)", work, err)
 	}
 	// The landing worker refuses a submission that records no submitter, so the
-	// revert names the daemon as the one that submitted it (gt-4xvel).
+	// revert names the daemon as the one that submitted it.
 	if work.Worker != RevertWorker {
 		t.Fatalf("revert worker = %q, want %q: a revert with no submitter is refused and never lands", work.Worker, RevertWorker)
 	}
@@ -264,7 +264,7 @@ func TestRedMainRecordsARevertItIsStillBuilding(t *testing.T) {
 		t.Fatalf("state during the build %+v; want the build's start time recorded", seen)
 	}
 	// Filing the bead continues that build, so the start time it was recorded
-	// with is the one the dispatcher still counts from (gt-wgyca).
+	// with is the one the dispatcher still counts from.
 	if st, _ := h.state.Load(); st.Revert == nil || !st.Revert.StartedAt.Equal(seen.StartedAt) {
 		t.Fatalf("state after filing %+v; want the build's start time %v kept", st.Revert, seen.StartedAt)
 	}
@@ -315,8 +315,7 @@ func (unreadableShow) Show(string) (*beads.Issue, error) {
 }
 
 // TestRevertIsRevert: a revert bead answers true, any other bead false, and a
-// bead that cannot be read true, so its revert is not left unfinished
-// (gt-dci9k8).
+// bead that cannot be read true, so its revert is not left unfinished.
 func TestRevertIsRevert(t *testing.T) {
 	t.Parallel()
 	h := newRevertHarness(t, greenSHA)
@@ -400,8 +399,8 @@ func TestRevertLandedKeepsTheHolderOfAHumanOnlyCulprit(t *testing.T) {
 }
 
 // A culprit a bird holds keeps that bird through a revert: the bird submitted
-// the branch, so a polecat slung onto the rework would redo work it never wrote
-// (gt-lgg2ag). A polecat seat is not a bird, and with no BirdOwned set no
+// the branch, so a polecat slung onto the rework would redo work it never wrote.
+// A polecat seat is not a bird, and with no BirdOwned set no
 // assignee is one.
 func TestRevertLandedKeepsTheHolderOfABirdsCulprit(t *testing.T) {
 	t.Parallel()
@@ -440,7 +439,7 @@ func TestRevertLandedKeepsTheHolderOfABirdsCulprit(t *testing.T) {
 }
 
 // An overseer-only or operator-only culprit keeps its holder through a revert,
-// as a human-only one does (gt-4rivs). A label typed with other case or stray
+// as a human-only one does. A label typed with other case or stray
 // spaces is still the hold: the revert reads labels as the hold rule does.
 func TestRevertLandedKeepsTheHolderOfAnOverseerOrOperatorOnlyCulprit(t *testing.T) {
 	t.Parallel()
@@ -962,7 +961,7 @@ func TestRedMainLeavesARejectedRevertBeadAlone(t *testing.T) {
 }
 
 // A revert bead a person holds is past queueing whichever person label says
-// so: the old spelling and both overseer-first ones (gt-zjel5).
+// so: the old spelling and both overseer-first ones.
 func TestRedMainLeavesARevertBeadAlonePastEveryPersonLabel(t *testing.T) {
 	t.Parallel()
 	for _, label := range []string{land.LabelNeedsHuman, land.LabelNeedsOverseer, land.LabelNeedsOperator} {
@@ -1012,7 +1011,7 @@ func landedRevertRec(id string) land.LandingRecord {
 // TestRevertOwed: the owner answers with the revert whose landing is recorded
 // while the in-flight record still names it, and with no other; a state or
 // landings file it cannot read is an error, never the "not owed" that would
-// drop the call (gt-qxm7y3).
+// drop the call.
 func TestRevertOwed(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -1095,7 +1094,7 @@ func revertWorker(t *testing.T, h *revertHarness) *harness {
 // TestBookQueueWorkerRevertAcrossRestart: a deferred revert's RevertLanded is
 // stored for the worker's next pass, and a process that stops before it drops
 // the call; the restarted worker finds the revert still in flight and its
-// landing in the landings file, and makes the call exactly once (gt-qxm7y3).
+// landing in the landings file, and makes the call exactly once.
 func TestBookQueueWorkerRevertAcrossRestart(t *testing.T) {
 	t.Parallel()
 	ctx := waitCtx(t)
@@ -1149,7 +1148,7 @@ func TestBookQueueWorkerRevertAcrossRestart(t *testing.T) {
 
 // TestBookQueueWorkerRevertOwedRetry: a startup check that cannot read makes no
 // call and is asked again the next pass, and the call it then makes is made
-// once even though the owner keeps answering owed (gt-qxm7y3).
+// once even though the owner keeps answering owed.
 func TestBookQueueWorkerRevertOwedRetry(t *testing.T) {
 	t.Parallel()
 	ctx := waitCtx(t)
@@ -1175,7 +1174,7 @@ func TestBookQueueWorkerRevertOwedRetry(t *testing.T) {
 // in-flight record on disk, so the restarted worker still finds the revert owed
 // and finishes telling it. The record must outlive those writes: were it
 // cleared first, a stop between them would drop the reopen with nothing left
-// saying it is owed (gt-qxm7y3).
+// saying it is owed.
 func TestBookQueueWorkerRevertCrashInsideTheCallIsOwedAgain(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

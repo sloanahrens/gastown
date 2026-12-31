@@ -230,7 +230,7 @@ func TestReviewPoolReviewsEachWorkOnce(t *testing.T) {
 	t.Parallel()
 	ctx := waitCtx(t)
 	rev := newFakeAheadReviewer(t, ctx, nil)
-	// Room for both: the pool starts no more than Max reviews at once (gt-ginbeo).
+	// Room for both: the pool starts no more than Max reviews at once.
 	pool := &ReviewPool{Reviewer: rev, Max: 2}
 
 	pool.Offer(context.Background(), []land.Work{
@@ -323,7 +323,7 @@ func TestReviewPoolAwaitReturnsWhenDone(t *testing.T) {
 // TestReviewPoolAwaitIgnoresOtherHead pins that Await waits for a review of the
 // caller's head only: with a review of another head of the bead running, the
 // wait returns at once, because that verdict cannot judge the head the caller
-// holds (gt-rudbr6). It runs in a synctest bubble, whose barrier settles both
+// holds. It runs in a synctest bubble, whose barrier settles both
 // waiters before either is checked.
 func TestReviewPoolAwaitIgnoresOtherHead(t *testing.T) {
 	t.Parallel()
@@ -481,7 +481,7 @@ func TestReviewPoolAwaitReturnsOnCancel(t *testing.T) {
 // TestReviewPoolErrorNotRetried pins that the head whose review failed is not
 // offered again, while a new head of the same bead still is: the pool keeps the
 // head each bead's last review ended at, so a broken om call is not repeated on
-// every pass, and a seat that pushed a new commit is reviewed (gt-xa01yc).
+// every pass, and a seat that pushed a new commit is reviewed.
 func TestReviewPoolErrorNotRetried(t *testing.T) {
 	t.Parallel()
 	const (
@@ -527,7 +527,7 @@ func TestReviewPoolErrorNotRetried(t *testing.T) {
 // new head leaves the new head reviewable. The cancelled review records only
 // its own head as tried, so the next offer starts the new head; an offer of the
 // old head while the new review runs is a head the pool tried, so it starts
-// nothing and cancels nothing (gt-bnc6ah). A pool that read the running entry
+// nothing and cancels nothing. A pool that read the running entry
 // before the tried memo would cancel the new head's review here.
 func TestReviewPoolCancelledDoesNotBlockNewHead(t *testing.T) {
 	t.Parallel()
@@ -1210,7 +1210,7 @@ func TestReviewPoolNilBeginStarts(t *testing.T) {
 // offer start reviews again: while Begin answers false the offer starts nothing,
 // and the offer of the same works after Begin turns true starts one review per
 // work. Offer asks Begin afresh on each call, so a pool that latched the first
-// false and never asked again would start nothing here (gt-vb9qod).
+// false and never asked again would start nothing here.
 func TestReviewPoolHoldLiftedStartsAgain(t *testing.T) {
 	t.Parallel()
 	ctx := waitCtx(t)
@@ -1260,8 +1260,7 @@ func TestReviewPoolHoldLiftedStartsAgain(t *testing.T) {
 // the cancel of a stale review: with Begin answering false, an offer of a bead
 // whose seat has moved to a new head cancels the running review of the old head,
 // starts nothing and asks no Begin. A pool that returned on the hold before the
-// running check would leave the stale review running for the whole hold
-// (gt-sor91y).
+// running check would leave the stale review running for the whole hold.
 func TestReviewPoolHoldStillCancelsReplaced(t *testing.T) {
 	t.Parallel()
 	const (
@@ -1314,7 +1313,7 @@ func TestReviewPoolHoldStillCancelsReplaced(t *testing.T) {
 // exactly once, after the reviewer returned, on each way a review can end: a
 // normal return, an error and a cancelled context. The reviewer records its own
 // return, so an End called before the reviewer left fails by name; a nil End is
-// the no-op every other pool test here leaves unset (gt-oi5mmf).
+// the no-op every other pool test here leaves unset.
 func TestReviewPoolEndAlwaysCalled(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -1372,7 +1371,7 @@ func TestReviewPoolEndAlwaysCalled(t *testing.T) {
 // pool logs one line naming the bead and the panic, calls End once as for any
 // review that began, drops the entry so Wait returns, and still starts a later
 // offer. Without the recover the panic in the review goroutine ends the test
-// process, so no pool that does not contain it can pass (gt-4m0ccu).
+// process, so no pool that does not contain it can pass.
 func TestReviewPoolPanicIsRecovered(t *testing.T) {
 	t.Parallel()
 	const boom = "reviewer exploded"
