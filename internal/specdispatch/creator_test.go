@@ -105,7 +105,7 @@ func TestLintCreatorCite(t *testing.T) {
 }
 
 // TestLintCreatorCiteSelf: a bead waits on nothing for the file it creates
-// itself, so a cite of its own id passes in any recorded state (gt-qbav5c).
+// itself, so a cite of its own id passes in any recorded state.
 func TestLintCreatorCiteSelf(t *testing.T) {
 	t.Parallel()
 	const self = "A thing exists, created by bead gt-self."

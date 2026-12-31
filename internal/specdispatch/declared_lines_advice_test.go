@@ -15,7 +15,7 @@ func declaredLinesSpec(size string, labels ...string) Spec {
 	}
 }
 
-// TestDeclaredLinesAdvice pins the advisory (gt-82g9zr): a bead declaring fewer
+// TestDeclaredLinesAdvice pins the advisory: a bead declaring fewer
 // added lines than its band's median gets one line naming the median and the
 // refusal gt done applies, twice the median; a declaration at or above the
 // median, a missing label, a missing or unparsable Change line, and minutes

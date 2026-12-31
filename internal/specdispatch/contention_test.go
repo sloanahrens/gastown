@@ -7,7 +7,7 @@ import (
 )
 
 // The schedule answers each loss with the delay for that loss, measured from the
-// loss that set the previous retry, on a clock the test moves (gt-iv5n4l).
+// loss that set the previous retry, on a clock the test moves.
 func TestContentionNextSchedule(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -39,8 +39,7 @@ func TestContentionNextSchedule(t *testing.T) {
 }
 
 // The metadata contract is RFC 3339 UTC, so a loss dated on a caller's clock in
-// another location returns First and RetryAt in UTC, at the same instant
-// (gt-zkuid5).
+// another location returns First and RetryAt in UTC, at the same instant.
 func TestContentionNextUTC(t *testing.T) {
 	t.Parallel()
 	zone := time.FixedZone("IST", 5*60*60+30*60)
@@ -110,7 +109,7 @@ func TestContentionNextExhaustedAtWindow(t *testing.T) {
 
 // A record reads as no record when none of its keys are the contention keys, and
 // as a spent window when a contention key is present but cannot be read. Spent
-// reads exhausted, never as a bead with no losses (gt-iv5n4l).
+// reads exhausted, never as a bead with no losses.
 func TestContentionRecordReads(t *testing.T) {
 	t.Parallel()
 	firstT := time.Date(2026, 11, 19, 0, 0, 0, 0, time.UTC)
@@ -221,7 +220,7 @@ func TestContentionWaitingBoundary(t *testing.T) {
 // A record ContentionRecord cannot read is spent, and a spent record is neither
 // waiting nor over its pause: it carries no retry time to pass, so
 // ContentionPauseOver is false and a caller retries a spent bead only through
-// ContentionNext's exhausted answer (gt-7z6wtu).
+// ContentionNext's exhausted answer.
 func TestContentionSpentRecord(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 19, 0, 0, 0, 0, time.UTC)

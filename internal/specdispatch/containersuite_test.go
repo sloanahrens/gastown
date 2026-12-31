@@ -16,7 +16,7 @@ func specWithGate(gate string) Spec {
 // The runtime guard in internal/cmd/tap_guard_container_suite.go builds its
 // containerSuitePackages from ContainerSuitePackages, so this pins the one
 // source the guard and the Gate lint share. A package dropped or misspelled
-// here would otherwise leave the guard quietly (gt-hgt9j.4).
+// here would otherwise leave the guard quietly.
 func TestContainerSuitePackagesMatchesGuard(t *testing.T) {
 	t.Parallel()
 	want := []string{
@@ -79,7 +79,7 @@ func TestContainerSuiteGateAcceptsRun(t *testing.T) {
 
 // A Gate line may wrap the command in backticks or quotes, and it may chain
 // commands with shell operators. Wrapping must not hide the invocation, and a
-// -run on a later command must not excuse an earlier one (gt-hgt9j.4).
+// -run on a later command must not excuse an earlier one.
 func TestContainerSuiteGateStripsWrapping(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -117,7 +117,7 @@ func TestContainerSuiteGateStripsWrapping(t *testing.T) {
 
 // A whole Gate line wrapped in backticks is one quoted region to a shell
 // parser, but the lint deletes the wrapping and still splits the chain: the
-// first command has no -run, so it is refused (gt-hgt9j.4).
+// first command has no -run, so it is refused.
 func TestContainerSuiteGateWholeLineWrappedChain(t *testing.T) {
 	t.Parallel()
 	v := Lint(specWithGate("`go test ./internal/cmd -count=1 && go test ./internal/specdispatch -run TestX`"), defaultTemplate())
@@ -133,7 +133,7 @@ func TestContainerSuiteGateWholeLineWrappedChain(t *testing.T) {
 }
 
 // -tags run carries the word run as a flag value, not a test filter, so the
-// bare package is still refused (gt-hgt9j.4).
+// bare package is still refused.
 func TestContainerSuiteGateTagsValueRunIsNotAFilter(t *testing.T) {
 	t.Parallel()
 	v := Lint(specWithGate("go test ./internal/cmd -tags run"), defaultTemplate())
@@ -184,7 +184,7 @@ func TestContainerSuiteGateIgnoresOtherPackages(t *testing.T) {
 
 // Every shell separator ends a command, so a -run on a later command never
 // narrows an earlier one, and a narrowed command is not refused for its own
-// spelling of the flag (gt-hgt9j.4).
+// spelling of the flag.
 func TestContainerSuiteGateSeparatorsAndSpellings(t *testing.T) {
 	t.Parallel()
 	refused := []string{

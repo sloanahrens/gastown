@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// A box naming the whole lint, test or gate target is refused with a hint (gt-o9jb9a).
+// A box naming the whole lint, test or gate target is refused with a hint.
 func TestSpecLintMakeBox(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -42,7 +42,7 @@ func TestSpecLintMakeBox(t *testing.T) {
 }
 
 // A negated run, and a hyphenated or compound name that is a different target,
-// is not refused (gt-o9jb9a).
+// is not refused.
 func TestSpecLintMakeBoxAllowed(t *testing.T) {
 	t.Parallel()
 	for _, item := range []string{

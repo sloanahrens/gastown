@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// A negation introducing a make target quoted as code (backticks, double or single quotes) is not refused (gt-7oru66).
+// A negation introducing a make target quoted as code (backticks, double or single quotes) is not refused.
 func TestBoxCheckNegatedQuotedAllowed(t *testing.T) {
 	t.Parallel()
 	for _, item := range []string{
@@ -21,7 +21,7 @@ func TestBoxCheckNegatedQuotedAllowed(t *testing.T) {
 	}
 }
 
-// A quoted make target with no negation, with another word between the negation and it, or after a negated first command, is refused (gt-7oru66).
+// A quoted make target with no negation, with another word between the negation and it, or after a negated first command, is refused.
 func TestBoxCheckNegatedQuotedRefused(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ item, phrase string }{

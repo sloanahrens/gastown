@@ -151,7 +151,7 @@ func TestRunawayBeadReadsEveryChangeLine(t *testing.T) {
 }
 
 // A Size section with no line starting "Change:" is read through the declared-
-// line grammar the done gate refuses on (gt-hc43nx): a same-line budget, a
+// line grammar the done gate refuses on: a same-line budget, a
 // lead-in and a sentence inside the prose all declare, the smallest number is
 // the budget, and Files stays 0. A proper Change line still wins, and a
 // malformed one is still refused.
@@ -197,8 +197,8 @@ func TestParseChangeBudgetReadsTheGateForms(t *testing.T) {
 	}
 }
 
-// The lint's declared-lines advice reads the same forms the gate does
-// (gt-hc43nx, gt-82g9zr): a same-line budget or a lead-in declaring 30 added
+// The lint's declared-lines advice reads the same forms the gate does:
+// a same-line budget or a lead-in declaring 30 added
 // lines at 9.8 minutes gets the advice naming the band's median (99) and the
 // gate's refusal (198); a declaration at the median (99) or above gets none,
 // and a Size section with no number gets none. The band's median at 9.8 is 99.
@@ -237,8 +237,8 @@ func TestDeclaredLinesAdviceReadsTheGateForms(t *testing.T) {
 	}
 }
 
-// The declared-lines floor is advice only (gt-82g9zr), and it reads the same
-// forms the gate does (gt-hc43nx): a same-line budget and a lead-in declaring
+// The declared-lines floor is advice only, and it reads the same
+// forms the gate does: a same-line budget and a lead-in declaring
 // 30 added lines at 9.8 minutes get no size refusal from Lint, whatever the
 // declaration, so the author is never refused for a Change line below the
 // median. The rows are driven through Lint so a refusal put back in the lint

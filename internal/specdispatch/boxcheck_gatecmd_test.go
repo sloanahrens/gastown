@@ -7,7 +7,7 @@ import (
 
 const gateCommandHint = `the landing gate runs the Gate command after the seat submits, so it is not a box; tick the named tests, or write "(read it from the diff; the landing gate runs it)"`
 
-// A box saying the Gate command exits 0, passes, succeeds or is green is refused on acceptance, nested or not, with the hint (gt-gft3s0).
+// A box saying the Gate command exits 0, passes, succeeds or is green is refused on acceptance, nested or not, with the hint.
 func TestBoxCheckGateCommandRefused(t *testing.T) {
 	t.Parallel()
 	for _, text := range []string{
@@ -28,7 +28,7 @@ func TestBoxCheckGateCommandRefused(t *testing.T) {
 	}
 }
 
-// A named test, the diff, the Gate section or a narrow go vet is not refused, and a make-target refusal keeps its reason with no new hint (gt-gft3s0).
+// A named test, the diff, the Gate section or a narrow go vet is not refused, and a make-target refusal keeps its reason with no new hint.
 func TestBoxCheckGateCommandAllowed(t *testing.T) {
 	t.Parallel()
 	for _, item := range []string{"a named test passes", "(read it from the diff; the landing gate runs it)", "the Gate section names the test", "go vet ./internal/specdispatch passes"} {
