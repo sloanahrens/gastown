@@ -1,5 +1,5 @@
 // Package censustest asserts how many bd calls a function makes, so a cut to a
-// busy caller cannot quietly regress (gt-gojo0). FakeBD answers the calls
+// busy caller cannot quietly regress. FakeBD answers the calls
 // in-process, which is the fake bd the census counts.
 package censustest
 
@@ -39,7 +39,7 @@ func (r *Recorder) record(argv []string) {
 // bd binary, and the recorder that saw their argv. A nil answer replies "[]",
 // which every list-shaped read accepts. The store answers bd's --allow-stale
 // capability probe as a bd too old for the flag: the probe reaches neither the
-// recorder nor the census, so both count the caller's own calls (gt-gojo0).
+// recorder nor the census, so both count the caller's own calls.
 func FakeBD(dir string, answer Answer) (*beads.Beads, *Recorder) {
 	rec := &Recorder{}
 	store := beads.New(dir, beads.WithRunner(func(_ context.Context, argv []string) ([]byte, []byte, error) {

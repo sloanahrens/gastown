@@ -81,7 +81,7 @@ func TestHelpOffersVerb(t *testing.T) {
 
 // bdPodHelpNoSample holds the pod's bd --help "Sync & Data:" group, verbatim
 // (2026-11-18), under one ordinary "Working With Issues:" row; the pod's bd
-// predates the sample verb (gt-dtibiv).
+// predates the sample verb.
 const bdPodHelpNoSample = `Working With Issues:
   show             Show issue details
 
@@ -95,8 +95,8 @@ Sync & Data:
 
 // TestHelpOffersVerbRealBdHelp: the probe finds a verb in the groups real bd
 // help prints and ignores the rows that are not commands. The fixture is the
-// captured --help of the bd build the town pins (gt-c2tetm); the pod case is
-// the older help with no sample verb (gt-dtibiv).
+// captured --help of the bd build the town pins; the pod case is
+// the older help with no sample verb.
 func TestHelpOffersVerbRealBdHelp(t *testing.T) {
 	t.Parallel()
 	lines, err := readBdHelpFixture(bdHelpFixturePath)

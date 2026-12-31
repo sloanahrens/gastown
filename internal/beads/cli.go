@@ -56,7 +56,7 @@ func (b *Beads) ConfigSet(key, value string) error {
 // bd config set refuses issue_prefix, and a plain rename rewrites every issue
 // id. bd refuses that rename when an existing id would have to
 // be rewritten, and the refusal is what the caller gets — a prefix the ids
-// disagree with is not a state to write silently (gt-fcxe9.11).
+// disagree with is not a state to write silently.
 func (b *Beads) SetIssuePrefix(prefix string) error {
 	_, err := b.run("rename-prefix", "--config-only", prefix+"-")
 	return err
@@ -64,7 +64,7 @@ func (b *Beads) SetIssuePrefix(prefix string) error {
 
 // SQLCSV runs a declared read through bd sql --csv and returns its records,
 // header row included. Only stdout is parsed: bd writes diagnostics to
-// stderr, and merging them into the CSV breaks it (gt-m7t).
+// stderr, and merging them into the CSV breaks it.
 func (b *Beads) SQLCSV(query beadsql.Query) ([][]string, error) {
 	args, err := query.BdArgs("--csv")
 	if err != nil {

@@ -96,7 +96,7 @@ func TestCLIMethodsSendTheirArgv(t *testing.T) {
 // ConfigGet answers from the store the wrapper is pinned to: bd runs with
 // BEADS_DIR set to that store and any inherited BD_EVENTS_JOURNAL cleared, so
 // the caller's environment cannot make a store whose journal is off answer as
-// one whose journal is on (gt-7iwy0.7). An unset key is "" with no error —
+// one whose journal is on. An unset key is "" with no error —
 // bd's contract, which gt tail reports as a journal that is off — and a failed
 // bd is that failure, never "".
 func TestConfigGetPinsTheStoreAndPassesBdFailureThrough(t *testing.T) {

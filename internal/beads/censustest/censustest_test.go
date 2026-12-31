@@ -24,7 +24,7 @@ func (r *recordingTB) Errorf(format string, args ...any) {
 	r.failures = append(r.failures, fmt.Sprintf(format, args...))
 }
 
-// TestMain runs the helper's tests under the hermetic harness (gt-lwi): the
+// TestMain runs the helper's tests under the hermetic harness: the
 // fake answers bd in-process, and the poisoned Dolt ports refuse anything that
 // tries to reach a real one.
 func TestMain(m *testing.M) {
@@ -103,7 +103,7 @@ func TestCheckBudgetFailsOneCallTooMany(t *testing.T) {
 
 // TestAssertBudgetReportsOneCallTooMany: the assertion a package calls reports
 // the over-budget call to its testing.TB, naming the count and the budget,
-// while an under-budget call reports nothing (gt-gojo0).
+// while an under-budget call reports nothing.
 //
 //testpolicy:allow parallel — the census counters are process-wide, so a parallel test's calls would land in this assertion
 func TestAssertBudgetReportsOneCallTooMany(t *testing.T) {
@@ -136,7 +136,7 @@ func TestAssertBudgetReportsOneCallTooMany(t *testing.T) {
 
 // TestBudgetExcludesTheCapabilityProbe: the store probes the fake bd for
 // --allow-stale before every call, and that probe is not a call the caller
-// made, so a budget of one holds one verb (gt-gojo0).
+// made, so a budget of one holds one verb.
 //
 //testpolicy:allow parallel — the census counters are process-wide, so a parallel test's calls would land in this assertion
 func TestBudgetExcludesTheCapabilityProbe(t *testing.T) {

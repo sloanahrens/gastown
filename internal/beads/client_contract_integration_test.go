@@ -33,7 +33,7 @@ func TestIntegrationClientContract(t *testing.T) {
 	}
 	// The client cases run in parallel, but two of them writing one database
 	// at once fail bd's dolt commit with "Error 1213 (40001): serialization
-	// failure" (gt-6ox58.2, be-321), and a database per case costs a bd init
+	// failure", and a database per case costs a bd init
 	// each, which the single-core server runs one after another (27 inits:
 	// 2 min). So they share clientLanes databases, each held by one case at a
 	// time (each asserts only on its own issues). The admin cases run in
@@ -53,7 +53,7 @@ func TestIntegrationClientContract(t *testing.T) {
 			t.Fatalf("bd init on the test container: %v", err)
 		}
 		// Every store gastown makes turns the events journal on in its
-		// config (gt-7iwy0.7); the admin contract reads the journal.
+		// config; the admin contract reads the journal.
 		if _, err := beads.EnsureEventsJournal(b); err != nil {
 			t.Fatalf("events journal on: %v", err)
 		}
@@ -83,20 +83,20 @@ func TestIntegrationClientContract(t *testing.T) {
 		})
 	})
 	// RunShowTextContract names its own subtest, so a wrapper here would give
-	// the test a doubled name (gt-dm8xz).
+	// the test a doubled name.
 	beadsfake.RunShowTextContract(t, func(t *testing.T) beads.Client { return newDB(t, t.TempDir()) })
-	// RunDepListUpContract names its own subtest too (gt-dm8xz).
+	// RunDepListUpContract names its own subtest too.
 	beadsfake.RunDepListUpContract(t, func(t *testing.T) beads.Client { return newDB(t, t.TempDir()) })
 	t.Run("creator option", func(t *testing.T) {
 		t.Parallel()
 		beadsfake.RunCreatorOptionContract(t, func(t *testing.T) beads.Client { return newDB(t, t.TempDir()) })
 	})
-	// RunNotesFilterContract names its own subtest (gt-dm8xz).
+	// RunNotesFilterContract names its own subtest.
 	beadsfake.RunNotesFilterContract(t, func(t *testing.T) beads.Client { return newDB(t, t.TempDir()) })
 	t.Run("actor", func(t *testing.T) {
 		t.Parallel()
 		// The isolated client strips the inherited BD_ACTOR, so the actor
-		// bd records can only come from ActingAs (gt-0wkug).
+		// bd records can only come from ActingAs.
 		beadsfake.RunActorContract(t, func(t *testing.T, actor string) beads.Client {
 			return newDB(t, t.TempDir()).ActingAs(actor)
 		})

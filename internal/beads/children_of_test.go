@@ -9,7 +9,7 @@ import (
 // bd 1.2.2 writes a childless parent as [], never null (measured 2026-10-29:
 // cmd/bd/show_children.go initializes every resolved parent's list before it
 // reads the dependents). A null member is therefore not a shape bd emits, and
-// the reads must refuse it rather than count it as no children (gt-8f6m4).
+// the reads must refuse it rather than count it as no children.
 const childrenOfTestChild = `{"id":"gt-wisp-a.1","title":"A.1","status":"open","dependency_type":"parent-child"}`
 
 func TestChildrenOf_ChildlessAndNullMembers(t *testing.T) {
@@ -54,7 +54,7 @@ func TestChildrenOf_ChildlessAndNullMembers(t *testing.T) {
 }
 
 // Children reads one parent through the same parser. A childless parent is an
-// empty list (no children, no error); a null member is refused (gt-8f6m4).
+// empty list (no children, no error); a null member is refused.
 func TestChildren_SingleParentShapes(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

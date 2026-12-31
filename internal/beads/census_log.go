@@ -11,7 +11,7 @@ import (
 )
 
 // censusLogRows is how many of the busiest verb@caller rows a census line
-// names; the rest stay counted in the total (gt-7h3vm).
+// names; the rest stay counted in the total.
 const censusLogRows = 8
 
 // censusLogMarker opens each census record in daemon.log. A reader that
@@ -20,8 +20,8 @@ const censusLogRows = 8
 const censusLogMarker = "bd census:"
 
 // StartCensusLog blocks while it logs one line per receive from every naming
-// the bd subprocesses started since the previous one, most frequent first
-// (gt-7h3vm); it returns when ctx is done or every closes.
+// the bd subprocesses started since the previous one, most frequent first;
+// it returns when ctx is done or every closes.
 func StartCensusLog(ctx context.Context, every <-chan time.Time, logf func(format string, args ...any)) {
 	last := time.Now()
 	for {
@@ -39,7 +39,7 @@ func StartCensusLog(ctx context.Context, every <-chan time.Time, logf func(forma
 
 // censusLogWindowSafe runs censusLogWindow and recovers a panic in it: the
 // panic is logged and last is returned unchanged, so the next window spans the
-// missed one and the loop goes on (gt-ctdh54).
+// missed one and the loop goes on.
 func censusLogWindowSafe(tick, last time.Time, logf func(format string, args ...any)) (next time.Time) {
 	next = last
 	defer func() {
@@ -111,7 +111,7 @@ func CensusTopLabeled(label string, rows []CensusRow) string {
 
 // WriteCensusSink writes rows to path as one "verb@caller=count" line each, with
 // "/<ms>ms" after the count for a row the census timed, for the process that
-// started this one to log (gt-139dp, gt-mru4en). The rows are written to
+// started this one to log. The rows are written to
 // a temp file beside path and renamed over it, so a reader racing the writer
 // reads one whole snapshot or the other, never a line torn in half.
 func WriteCensusSink(path string, rows []CensusRow) error {
@@ -304,7 +304,7 @@ func censusRow(token string) (CensusRow, bool) {
 		text, found := strings.CutSuffix(value[slash+1:], "ms")
 		// The renderer writes the suffix only for a timed row, so a /0ms row is
 		// one it never produces; the parser accepts it on purpose, since
-		// refusing it would make a record read as torn for no gain (gt-c7zgft).
+		// refusing it would make a record read as torn for no gain.
 		ms, err := strconv.ParseInt(text, 10, 64)
 		if !found || err != nil || ms < 0 {
 			return CensusRow{}, false

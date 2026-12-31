@@ -19,7 +19,7 @@ type censusCall struct {
 
 // TestTickEffCensusMs: each started bd subprocess adds the wall time it spent
 // to its verb's row, read from the same injected clock as the call-time seam,
-// and a call the OS never launched adds none (gt-y9wvm0).
+// and a call the OS never launched adds none.
 //
 //testpolicy:allow parallel — it swaps the package-level callNow clock, so no test may run beside it
 func TestTickEffCensusMs(t *testing.T) {
@@ -156,7 +156,7 @@ func TestTickEffCensusMsStraddlesReset(t *testing.T) {
 // adds nothing to the row's milliseconds, and the call stays counted; a
 // backwards step after a real 10 ms call leaves the 10. Only the negative rows
 // depend on censusRecordEnd's ms <= 0 guard: a zero and a sub-millisecond call
-// truncate to 0 ms before it, so those two rows pin the truncation (gt-72x71m).
+// truncate to 0 ms before it, so those two rows pin the truncation.
 //
 //testpolicy:allow parallel — it swaps the package-level callNow clock, so no test may run beside it
 func TestCensusMsIgnoresAnElapsedTimeThatIsNotPositive(t *testing.T) {
