@@ -149,7 +149,7 @@ func TestCheckedInKindPolicyIsTheRender(t *testing.T) {
 }
 
 // The checked-in Services of each environment are exactly the render of that
-// environment's hosts file, so the host is written in one place (gt-ht5he).
+// environment's hosts file, so the host is written in one place.
 func TestCheckedInServicesAreTheRenderOfTheirHostsFile(t *testing.T) {
 	t.Parallel()
 	for _, env := range []string{"kind", "cloud"} {

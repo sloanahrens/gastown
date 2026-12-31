@@ -207,8 +207,8 @@ func TestRenderDoesNotDependOnLineOrder(t *testing.T) {
 	}
 }
 
-// TestRenderQuirkPendingBlockSwallowsLaterPort pins the quirk kept on purpose
-// (gt-ywwf2): a host line that no list item follows stays pending, so a `port:`
+// TestRenderQuirkPendingBlockSwallowsLaterPort pins the quirk kept on purpose:
+// a host line that no list item follows stays pending, so a `port:`
 // line from much later in the file settles it, and the lines between come out
 // after the pin. Fixing it is out of scope.
 func TestRenderQuirkPendingBlockSwallowsLaterPort(t *testing.T) {

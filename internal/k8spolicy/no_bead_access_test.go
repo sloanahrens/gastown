@@ -4,7 +4,7 @@ import "testing"
 
 // TestNoBeadAccessSandboxServicesHaveNoDolt renders the control-plane Services
 // of each environment and judges the documents by name, not by one text layout:
-// no environment names a dolt Service (gt-cgtvb8).
+// no environment names a dolt Service.
 func TestNoBeadAccessSandboxServicesHaveNoDolt(t *testing.T) {
 	t.Parallel()
 	for _, envName := range []string{"kind", "cloud"} {

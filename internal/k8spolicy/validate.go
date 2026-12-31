@@ -40,8 +40,7 @@ func isHostByte(c byte) bool {
 // no other character. Leading zeros are decimal, as the script's arithmetic
 // read them (010 is 10). A trailing dot is refused: the split here keeps the
 // empty field the script's word splitting dropped, and the script would have
-// rendered 1.2.3.4./32 for it, which is this port's first approved departure
-// (gt-tpg0p.81).
+// rendered 1.2.3.4./32 for it, which is this port's first approved departure.
 func ValidIPv4(addr string) bool {
 	if addr == "" {
 		return false

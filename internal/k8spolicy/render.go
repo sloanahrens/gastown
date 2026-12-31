@@ -99,7 +99,7 @@ var (
 //   - any other line, a blank line or an unindented key included, joins the
 //     buffer.
 //
-// Known quirk, kept on purpose (gt-ywwf2): only those three ends a block, so a
+// Known quirk, kept on purpose: only those three ends a block, so a
 // host line with no list item after it captures a `port:` line from much later
 // in the file, and the lines between come out after the pin.
 func Render(base string, p Params) (string, error) {

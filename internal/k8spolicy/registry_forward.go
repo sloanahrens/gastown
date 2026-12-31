@@ -25,7 +25,7 @@ var registryPortOK = regexp.MustCompile(`^[1-9][0-9]{0,4}$`)
 // forwarder listens on 127.0.0.1 of each node at the port of registry_host and
 // relays to control_plane_host on that same port, so a Job on the node can name
 // localhost:<port>/<image> with no node change. The host and the port come only
-// from the hosts file (gt-gg9hv.25).
+// from the hosts file.
 func RenderRegistryForward(env string, hostsYAML []byte) (string, error) {
 	var hosts struct {
 		ControlPlaneHost string `yaml:"control_plane_host"`

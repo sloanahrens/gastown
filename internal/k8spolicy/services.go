@@ -12,7 +12,7 @@ import (
 // plane. Each is an ExternalName Service to the environment's control-plane
 // host; moving a service into a cluster later replaces its ExternalName with a
 // selector Service of the same name. The dolt name is absent on purpose: the
-// sandbox holds no route to the data plane (gt-cgtvb8).
+// sandbox holds no route to the data plane.
 var ControlPlaneServiceNames = []string{"control-plane", "forgejo", "tracker"}
 
 // externalNameOK is what an environment's control_plane_host may be: a DNS name
@@ -43,7 +43,7 @@ func ControlPlaneHost(hostsYAML []byte) (string, error) {
 // RenderServices renders the control-plane Services of one environment from its
 // hosts.yaml (deploy/k8s/values/<env>/hosts.yaml): the file's control_plane_host
 // is the only place the host is written, so the checked-in Services cannot
-// drift from it (gt-ht5he).
+// drift from it.
 func RenderServices(env string, hostsYAML []byte) (string, error) {
 	host, err := ControlPlaneHost(hostsYAML)
 	if err != nil {
