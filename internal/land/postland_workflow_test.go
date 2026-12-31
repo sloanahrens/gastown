@@ -49,7 +49,7 @@ func postLandWorkflowSteps(t *testing.T) []gateStep {
 // The landing worker reads that setting from the rig's own
 // settings/config.json and nothing in the repo can derive it, so this test is
 // the only tie the two have: a rename of either half leaves the setting
-// orphaning and every landed commit's verdict UNKNOWN (gt-gg9hv.7.1).
+// orphaning and every landed commit's verdict UNKNOWN.
 func TestPostLandWorkflowContextIsTheRigSetting(t *testing.T) {
 	t.Parallel()
 	data := postLandWorkflowData(t)
@@ -66,10 +66,10 @@ func TestPostLandWorkflowContextIsTheRigSetting(t *testing.T) {
 }
 
 // TestPostLandWorkflowRunsOnTheAuxRunner holds the check job to the ci-aux
-// label, which keeps it off the runner the landing gate queues on (gt-kgdb8o).
+// label, which keeps it off the runner the landing gate queues on.
 // That runner's cache volumes must be writable by the job user; this test
 // cannot see them, and docs/guides/forgejo-runners.md (The two runners)
-// says how they are set (gt-n23opk).
+// says how they are set.
 func TestPostLandWorkflowRunsOnTheAuxRunner(t *testing.T) {
 	t.Parallel()
 	var doc struct {

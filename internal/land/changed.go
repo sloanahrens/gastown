@@ -14,7 +14,7 @@ import (
 
 // NameStatusArgs is the `git diff` argument list every name-status reader
 // runs: -z, so git writes each path as it is and never octal-quotes a
-// non-ASCII name (gt-fz8xk). The revs go after it.
+// non-ASCII name. The revs go after it.
 func NameStatusArgs(revs ...string) []string {
 	return append([]string{"diff", "--name-status", "-z", "-M"}, revs...)
 }
@@ -27,7 +27,7 @@ func NameStatusArgs(revs ...string) []string {
 // A .go file names its own directory, unless it sits in one the go tool skips
 // (testdata, or a name beginning with "." or "_"): a .go file there is a
 // fixture, not a package member, and names the owning package like any other
-// fixture (gt-f1ynu). A file of any other kind (an embedded template, a
+// fixture. A file of any other kind (an embedded template, a
 // fixture) names the nearest ancestor directory that holds Go files, because
 // that package is the one that reads it; a file with no such ancestor, such as
 // docs/x.md, names nothing. Both sides of a rename and a deleted file count,
@@ -36,7 +36,7 @@ func NameStatusArgs(revs ...string) []string {
 //
 // The guards that judge paths outside their own package are GuardSelects,
 // not this: testing the package a guard file lives in would run its whole
-// suite, minutes of it in internal/cmd and internal/polecat (gt-ydzwb).
+// suite, minutes of it in internal/cmd and internal/polecat.
 //
 // hasGo reports whether a repo-relative directory holds a non-test or test
 // .go file; tests replace it, PackageDirHasGo is the real one.
@@ -87,7 +87,7 @@ func GuardSelects(nameStatus string, hasGo func(dir string) bool) ([]GuardSelect
 // GuardSelectsWithContent is GuardSelects with a reader for each changed
 // file's two versions. A reader only narrows the one set of paths a guard names
 // in contentPaths: a record there selects the tokens guard when its gt and bd
-// invocations changed (gt-47cf12), judged from the base version for a deletion
+// invocations changed, judged from the base version for a deletion
 // or a rename out. Every other path rule is unchanged, so a record a path
 // selects without a reader still selects with one, including a rename out of a
 // path-judged file. With a nil reader the result is GuardSelects's.
@@ -108,7 +108,7 @@ func GuardSelectsWithContent(nameStatus string, hasGo func(dir string) bool, rea
 	// changed path (err wide). A package holding an always entry selects only
 	// its tripped entries: the always entry already selects the package on
 	// every non-empty diff, so the union would put every other entry's tests on
-	// every diff (gt-mzwho4).
+	// every diff.
 	trippedPkg := map[string]bool{}
 	alwaysPkg := map[string]bool{}
 	for i, g := range treeWideGuards {
@@ -164,7 +164,7 @@ func ChangedPaths(nameStatus string) ([]string, error) {
 // errNotNUL is returned for name-status output that has tab or newline
 // separators and no NUL: `git diff --name-status` without -z. Read as NUL
 // records it names no path, so package selection would fail open and select
-// nothing; the caller fails instead (gt-fz8xk).
+// nothing; the caller fails instead.
 var errNotNUL = errors.New("name-status output is not NUL-separated: run git diff with -z")
 
 // eachChange calls fn once per `git diff --name-status -z` record with every
@@ -253,7 +253,7 @@ func owningPackage(file string, hasGo func(dir string) bool) string {
 // go tool: `./...` skips a directory named testdata and one whose name begins
 // with "." or "_". A .go file there is a fixture, not a package member, so it
 // maps to the package that reads it — and a directory the go tool skips must
-// never be handed to `go test`, which cannot build it (gt-f1ynu).
+// never be handed to `go test`, which cannot build it.
 func isFixtureDir(dir string) bool {
 	if dir == "." || dir == "/" {
 		return false
@@ -272,7 +272,7 @@ func isFixtureDir(dir string) bool {
 // one: `go test` from the root cannot build it, and the Makefile tests those
 // modules in their own directory. A directory whose only Go files the build
 // excludes is not one either: it holds no package, and `go test` of it fails
-// with "build constraints exclude all Go files" (gt-zjwe5w).
+// with "build constraints exclude all Go files".
 func PackageDirHasGo(repoRoot, dir string) bool {
 	if inNestedModule(repoRoot, dir) {
 		return false
@@ -313,7 +313,7 @@ func inNestedModule(repoRoot, dir string) bool {
 // treeWideGuards are the repo's guard tests that read paths outside their own
 // package, each with the inputs that make it fail. presubmit runs the guard
 // tests a branch's changed paths trigger, so a branch that breaks one learns
-// it in seconds rather than at the landing gate minutes later (gt-ydzwb).
+// it in seconds rather than at the landing gate minutes later.
 //
 // Add an entry when a test reads a file its own package does not own, with
 // the paths it reads. Err wide: a predicate wider than the test only costs a
@@ -321,8 +321,8 @@ func inNestedModule(repoRoot, dir string) bool {
 //
 // A guard that scans the whole tree has no path predicate that can stand for
 // it — every file is its input, and the file that breaks it may be new — so an
-// always entry runs on every non-empty diff whatever the branch touched
-// (gt-t4rchq). Every presubmit pays that cost, so an entry earns its place
+// always entry runs on every non-empty diff whatever the branch touched.
+// Every presubmit pays that cost, so an entry earns its place
 // only with a landing miss the path predicates could not catch. An always
 // entry carries neither judges nor removal: it runs on every non-empty diff,
 // so a predicate it can never consult would be dead configuration.
@@ -344,7 +344,7 @@ var treeWideGuards = []treeWideGuard{
 	{
 		// The sandbox policy is data the openshell backend sends with every
 		// sandbox, and TestPolecatImageStandardDir pins what the polecat image
-		// puts under /etc/gt (gt-d45g4p). Both read their files, so a deletion fails.
+		// puts under /etc/gt. Both read their files, so a deletion fails.
 		pkg:   "internal/session",
 		tests: []string{"TestPolecatPolicyAllowsOnlyTheReviewedEgress", "TestPolecatPolicyLetsOnlyNodeReachTheNpmRegistryAndFonts", "TestPolecatImageStandardDir"},
 		judges: func(rel string) bool {
@@ -356,7 +356,7 @@ var treeWideGuards = []treeWideGuard{
 		// TestSecretsManifestNamesAreSecretShaped reads the secrets manifest's
 		// names against townstate.SecretShape, so a branch that adds a secret
 		// with an odd name runs the guard that refuses it. The test reads the
-		// file, so deleting it fails the test too (gt-4kf6kk).
+		// file, so deleting it fails the test too.
 		pkg:     "internal/townstate",
 		tests:   []string{"TestSecretsManifestNamesAreSecretShaped"},
 		judges:  func(rel string) bool { return rel == "deploy/daemon/secrets.yaml" },
@@ -367,7 +367,7 @@ var treeWideGuards = []treeWideGuard{
 		// daemon's tier_sweep.go and holds sweeprunner.TierResult to its fields, so a
 		// field added there fails a package the change does not touch: gt-jie24r
 		// passed presubmit twice and failed the gate. Deleting the file fails the
-		// test too (gt-vfdp6c).
+		// test too.
 		pkg:     "internal/sweeprunner",
 		tests:   []string{"TestTierResultCarriesTheDaemonShape"},
 		judges:  func(rel string) bool { return rel == "internal/daemon/tier_sweep.go" },
@@ -378,7 +378,7 @@ var treeWideGuards = []treeWideGuard{
 		// internal, cmd and deploy, so an integration test that imports pgtest
 		// in any of them is its input: a directory missing from
 		// sweepOnlyIntegrationDirs fails it before post-land runs the tests
-		// without PostgreSQL (gt-d78lda). A deleted file cannot fail it.
+		// without PostgreSQL. A deleted file cannot fail it.
 		pkg:   "internal/presubmit",
 		tests: []string{"TestEverySweepOnlyIntegrationDirIsListed"},
 		judges: func(rel string) bool {
@@ -389,7 +389,7 @@ var treeWideGuards = []treeWideGuard{
 	{
 		// TestHookTestsPatternMatchesATest reads the hook rule package's test
 		// files under internal/makegate, so a rename that silences a hook
-		// pattern fails it (gt-i0842r); a deletion can fail it too.
+		// pattern fails it; a deletion can fail it too.
 		pkg:     "internal/presubmit",
 		tests:   []string{"TestHookTestsPatternMatchesATest"},
 		judges:  func(rel string) bool { return strings.HasPrefix(rel, "internal/makegate/") },
@@ -400,7 +400,7 @@ var treeWideGuards = []treeWideGuard{
 	// that breaks them. Every non-empty diff runs them.
 	{
 		// TestRepoMayorRig walks every non-test Go file in the repo and holds
-		// the <rig>/mayor/rig uses it finds equal to the allowlist (gt-pyh5p6).
+		// the <rig>/mayor/rig uses it finds equal to the allowlist.
 		// A deleted file counts: its allowlist entry is stale once the use is
 		// gone. The allowlist itself is its input too.
 		pkg:    "internal/mayorrig",
@@ -410,8 +410,8 @@ var treeWideGuards = []treeWideGuard{
 	{
 		// TestEveryEngineSiteHasARowPerFunction scans every non-test Go file
 		// under internal/ for a docker exec site and holds
-		// docs/design/pod-engine.md's inventory to one row per site
-		// (gt-o9p1s1). A deletion counts: the guard opens each file the
+		// docs/design/pod-engine.md's inventory to one row per site.
+		// A deletion counts: the guard opens each file the
 		// inventory cites.
 		pkg:    "internal/podengine",
 		tests:  []string{"TestEveryEngineSiteHasARowPerFunction"},
@@ -421,8 +421,8 @@ var treeWideGuards = []treeWideGuard{
 		// TestTierSweepGateIsTheRegistrySetting reads
 		// internal/config/daemon_config.go for the field the document's tier
 		// sweep rows cite, so a change to it must run the test. The package's
-		// always entry runs only its own test, so the read needs an entry
-		// (gt-mzwho4). A deletion counts: the test opens the file.
+		// always entry runs only its own test, so the read needs an entry.
+		// A deletion counts: the test opens the file.
 		pkg:     "internal/podengine",
 		tests:   []string{"TestTierSweepGateIsTheRegistrySetting"},
 		judges:  func(rel string) bool { return rel == "internal/config/daemon_config.go" },
@@ -431,14 +431,14 @@ var treeWideGuards = []treeWideGuard{
 	{
 		// TestPolicy, TestUnitTierMain, TestDockerTier and friends walk every
 		// package directory in the module, so they judge test files the
-		// branch never touches (gt-gzmfs). A deletion counts: the lists they
+		// branch never touches. A deletion counts: the lists they
 		// ratchet (unconverted.txt and the rest) go stale when the last test
 		// file of a listed package is removed with it.
 		//
 		// TestUnionMergeOnlyOnGrowOnlyLists reads the repo-root .gitattributes
 		// and the lists it marks merge=union, so those paths are inputs too.
 		//
-		// always: its input is every test file in the tree (gt-t4rchq).
+		// always: its input is every test file in the tree.
 		pkg: "internal/testpolicy",
 		tests: []string{"TestPolicy", "TestUnitTierMain", "TestAllowedTools", "TestRealGit",
 			"TestGitFree", "TestDockerTier", "TestUnionMergeOnlyOnGrowOnlyLists"},
@@ -456,7 +456,7 @@ var treeWideGuards = []treeWideGuard{
 		// TestAgentFormulasTeachJSONForBeadReads lives in internal/formula but
 		// reads the polecat prime output in internal/cmd, so a change to that
 		// file must run it. The test opens the file, so deleting it fails the
-		// test too (gt-a6t3eb).
+		// test too.
 		pkg:     "internal/formula",
 		tests:   []string{"TestAgentFormulasTeachJSONForBeadReads"},
 		judges:  func(rel string) bool { return rel == "internal/cmd/prime_output.go" },
@@ -467,7 +467,7 @@ var treeWideGuards = []treeWideGuard{
 		// TestMakefileHandsTheContainerOptInToTheSuite reads the Makefile.
 		// Non-cmd Go under internal/ or cmd/ (contentPaths) is left to its
 		// gt and bd invocations when a reader is supplied, so an edit that
-		// changes none of them skips the test's build (gt-47cf12); Go under
+		// changes none of them skips the test's build; Go under
 		// internal/cmd and every other path keep their path rule.
 		pkg:           "internal/cmd",
 		tests:         []string{"TestCommandTokensResolve", "TestMakefileHandsTheContainerOptInToTheSuite"},
@@ -484,7 +484,7 @@ var treeWideGuards = []treeWideGuard{
 		// these three tests; the cost is compiling the internal/cmd test
 		// binary (about 10 to 30 seconds), paid only by a diff under these two
 		// paths. A deletion counts too: the tests import the Go packages under
-		// both paths, so a removed file there can break their build (gt-kymmes).
+		// both paths, so a removed file there can break their build.
 		// The rest of internal/cmd's guard tests stay out.
 		pkg: "internal/cmd",
 		tests: []string{
@@ -512,8 +512,7 @@ var treeWideGuards = []treeWideGuard{
 	},
 	{
 		// TestHelperRunsAsTheDaemonImageDoes reads the same Dockerfile to hold
-		// the seed helper's pinned user to the user the image runs as
-		// (gt-p194yr).
+		// the seed helper's pinned user to the user the image runs as.
 		pkg:     "deploy/k8s/daemon",
 		tests:   []string{"TestHelperRunsAsTheDaemonImageDoes"},
 		judges:  func(rel string) bool { return rel == "deploy/daemon/Dockerfile" },
@@ -524,7 +523,7 @@ var treeWideGuards = []treeWideGuard{
 		// flag names, so a non-test Go file under either root can break it: one
 		// that names a flag, or the deletion of the refusal's file. The source-read
 		// scan cannot see that file's read (it is a constant passed through
-		// FromSlash), so this entry is what judges it (gt-k4pezr).
+		// FromSlash), so this entry is what judges it.
 		pkg:   "deploy/k8s/daemon",
 		tests: []string{"TestClaudeDirGoneGuard"},
 		judges: func(rel string) bool {
@@ -535,7 +534,7 @@ var treeWideGuards = []treeWideGuard{
 	{
 		// TestPolecatImageRecipe and TestPolecatImagePluginDocMatchesTheRecipe
 		// read the Makefile's polecat-image recipe and the plugin doc an agent
-		// runs that recipe from (gt-gg9hv.33).
+		// runs that recipe from.
 		pkg:     "internal/makegate",
 		tests:   []string{"TestPolecatImageRecipe", "TestPolecatImagePluginDocMatchesTheRecipe"},
 		judges:  func(rel string) bool { return rel == "Makefile" || rel == "plugins/polecat-image/plugin.md" },
@@ -569,7 +568,7 @@ var treeWideGuards = []treeWideGuard{
 	},
 	{
 		// TestEnvArgsGuardOnTree reads every *_test.go in the module, so any
-		// Go change trips it (gt-6lh6sr).
+		// Go change trips it.
 		pkg:     "internal/modguard",
 		tests:   []string{"TestEnvArgsGuardOnTree", "TestNoNewRawBdSites"},
 		judges:  goFile,
@@ -590,11 +589,11 @@ var treeWideGuards = []treeWideGuard{
 			"TestNoAgentNamePresetLookups",
 			"TestRetiredConfigFilesAreReadThroughTheLoaders",
 			// Walks every non-test Go file under internal/ for a hand-built
-			// registry URL, so any such file is its input (gt-9grbnj).
+			// registry URL, so any such file is its input.
 			"TestImageRegistryBaseNotPrependedInSource",
 			// Walks the tree for every file that names a data file and holds
 			// the list of known readers, so a new file that names one is its
-			// input too (gt-re8efj).
+			// input too.
 			"TestOwnerPlaceholderFilesHaveOnlyKnownReaders",
 		},
 		judges:  underInternalOrCmd,
@@ -617,7 +616,7 @@ var treeWideGuards = []treeWideGuard{
 		// cmd, deploy and docs for the retired Docker Forgejo runner's name,
 		// skipping _test.go files and docs/plans, so any other file there is
 		// its input, Go or not: a name added in a package the change does not
-		// touch otherwise passes presubmit and fails later (gt-ntm1r4). A
+		// touch otherwise passes presubmit and fails later. A
 		// deletion is its input too: deleting the last file under one of
 		// those directories leaves WalkDir no base to open, and a scan that
 		// drops under 100 files fails, so the walk can fail on a deletion
@@ -637,7 +636,7 @@ var treeWideGuards = []treeWideGuard{
 		// TestNoLiteralPodTownRootOutsideTheConstant walks every non-test Go
 		// file under deploy, internal and cmd for a literal pod town root, so
 		// each of those is its input. It also fails when deploy/k8s/daemon/
-		// daemon.go is absent, so a deletion counts too (gt-08uq4b).
+		// daemon.go is absent, so a deletion counts too.
 		pkg:   "internal/manifestdata",
 		tests: []string{"TestNoLiteralPodTownRootOutsideTheConstant"},
 		judges: func(rel string) bool {
@@ -649,7 +648,7 @@ var treeWideGuards = []treeWideGuard{
 		// TestRoleOverridesHaveNoReader walks every non-test Go file under the
 		// repo root (skipping vendor and dot directories) and stats go.mod, so
 		// each of those is its input. The check's own file is its one allowed
-		// hit, so deleting that file fails it too (gt-kd1ich).
+		// hit, so deleting that file fails it too.
 		pkg:     "internal/doctor",
 		tests:   []string{"TestRoleOverridesHaveNoReader"},
 		judges:  func(rel string) bool { return nonTestGo(rel) || rel == "go.mod" },
@@ -661,7 +660,7 @@ var treeWideGuards = []treeWideGuard{
 		// guardlint package with its baseline, and fails when one of them
 		// imports callercwd or names GT_CALLER_CWD. The list is not a tree
 		// walk, so only those files select it. A deleted input fails its read,
-		// so a deletion is its input too (gt-wxvfzd).
+		// so a deletion is its input too.
 		pkg:     "internal/callercwd",
 		tests:   []string{"TestGuardPackagesDoNotReadTheVariable"},
 		judges:  callerReaderInput,
@@ -671,7 +670,7 @@ var treeWideGuards = []treeWideGuard{
 		// TestHoldSitesAreTheOnlyReaders walks every non-test Go file under
 		// internal/ except internal/ring, which it skips, so any such file is
 		// its input. A deleted hold site fails its one-call-per-site check, so
-		// a deletion is its input too (gt-amxhex).
+		// a deletion is its input too.
 		pkg:     "internal/ring",
 		tests:   []string{"TestHoldSitesAreTheOnlyReaders"},
 		judges:  func(rel string) bool { return underInternal(rel) && !strings.HasPrefix(rel, "internal/ring/") },
@@ -680,7 +679,7 @@ var treeWideGuards = []treeWideGuard{
 	{
 		// The os.Getwd ratchet reads every non-test Go file in the repo and the
 		// allowlist it checks against. A removed file can leave an entry that no
-		// longer calls os.Getwd, so a deletion is its input too (gt-s6icgn).
+		// longer calls os.Getwd, so a deletion is its input too.
 		pkg:     "internal/callercwd",
 		tests:   []string{"TestNoDirectGetwd", "TestGetwdAllowlistCanOnlyShrink"},
 		judges:  func(rel string) bool { return nonTestGo(rel) || rel == "internal/callercwd/testdata/getwd-allow.txt" },
@@ -690,9 +689,9 @@ var treeWideGuards = []treeWideGuard{
 		// TestRepoHostTools and TestRepoDarwinFiles walk every non-test Go file
 		// in the module and read the host-tools allowlist, so a non-test Go
 		// file's change or deletion, and a change to the allowlist, are their
-		// inputs. A deleted allowlist fails its read (gt-b2n8r3). repoRoot
+		// inputs. A deleted allowlist fails its read. repoRoot
 		// stats go.mod to find the root, so a deleted go.mod makes them fail
-		// or scan a parent's tree (gt-6z1ytg).
+		// or scan a parent's tree.
 		pkg:   "internal/hosttools",
 		tests: []string{"TestRepoHostTools", "TestRepoDarwinFiles"},
 		judges: func(rel string) bool {
@@ -724,7 +723,7 @@ var treeWideGuards = []treeWideGuard{
 		// TestNoExitStatusTextMatchUnderInternal parses every non-test Go
 		// file under internal/ for an error's text matched against an
 		// "exit status" literal, which reads a fatal exit 128 as the
-		// ordinary exit 1 (gt-7j89ny). It reads the whole tree, not its own
+		// ordinary exit 1. It reads the whole tree, not its own
 		// package, so any such file is its input.
 		pkg:    "internal/git",
 		tests:  []string{"TestNoExitStatusTextMatchUnderInternal"},
@@ -733,7 +732,7 @@ var treeWideGuards = []treeWideGuard{
 	{
 		// TestNoTerminalBackgroundProbe parses every non-test Go file under
 		// internal/ for a direct termenv or lipgloss terminal background
-		// query, so any such file is its input (gt-kfde9l). A deletion cannot
+		// query, so any such file is its input. A deletion cannot
 		// add a call, so it sets no removal rule.
 		pkg:    "internal/ui",
 		tests:  []string{"TestNoTerminalBackgroundProbe"},
@@ -755,8 +754,8 @@ var treeWideGuards = []treeWideGuard{
 	{
 		// The shipped-rubric tests read the repo-root .om.json, which no
 		// package owns, so a change to the rubric alone names no package in
-		// ChangedPackages and the guards would run only at the landing gate
-		// (gt-1zff). A deletion counts: the tests open the file, and a
+		// ChangedPackages and the guards would run only at the landing gate.
+		// A deletion counts: the tests open the file, and a
 		// landing that removed the rubric would take the gate with it.
 		pkg: "internal/land",
 		tests: []string{
@@ -773,7 +772,7 @@ var treeWideGuards = []treeWideGuard{
 		// scan it and holds each to a treeWideGuards entry or an exemption
 		// line, so a new scanner in any package, a _test.go file included, is
 		// its input. The exemption list is its other input. A deletion counts:
-		// a removed file leaves its test's exemption line stale (gt-xr4eke).
+		// a removed file leaves its test's exemption line stale.
 		pkg:   "internal/land",
 		tests: []string{"TestEveryTreeScanningTestIsRegistered"},
 		judges: func(rel string) bool {
@@ -783,8 +782,8 @@ var treeWideGuards = []treeWideGuard{
 	},
 	{
 		// Any .sh file is the guard's input: it holds the tracked scripts to
-		// the shrinking allowlist in internal/repoguard/shell-scripts.txt
-		// (gt-lpm8b). The real listing is git ls-files, so the tree check is
+		// the shrinking allowlist in internal/repoguard/shell-scripts.txt.
+		// The real listing is git ls-files, so the tree check is
 		// integration-tier — the unit tier runs no git (realgit.txt), and its
 		// guard takes an injected lister. A deletion or a rename counts too:
 		// the script's allowlist line must go in the same change.
@@ -794,13 +793,13 @@ var treeWideGuards = []treeWideGuard{
 		//
 		// Both allowlists are inputs a branch can change on its own: a line
 		// that lost its reason, or a line added for a script that is gone,
-		// would otherwise run no guard until the landing gate (gt-tpg0p.15).
+		// would otherwise run no guard until the landing gate.
 		pkg: "internal/repoguard",
 		tests: []string{
 			"TestIntegrationNoNewShellScripts",
 			"TestIntegrationPluginRunShTree",
 			// The control turns the guard red on each bad line shape, which
-			// the clean-tree guard cannot (gt-kpn39).
+			// the clean-tree guard cannot.
 			"TestIntegrationAllowlistRejectsRealTree",
 		},
 		judges: func(rel string) bool {
