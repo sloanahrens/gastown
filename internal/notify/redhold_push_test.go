@@ -103,7 +103,7 @@ func TestRedHoldPushEmail(t *testing.T) {
 }
 
 // The email names the rig of a rig-scoped reason, and a town reason of the same
-// kind stays bare, so both appear (gt-rjlrgd).
+// kind stays bare, so both appear.
 func TestRedHoldPushLineNamesRig(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)

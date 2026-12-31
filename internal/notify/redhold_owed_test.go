@@ -11,7 +11,7 @@ func sameMarker(a, b RedHoldMarker) bool {
 }
 
 // A 31 minute unacknowledged red hold owes nothing: the red hold is emailed,
-// never texted (gt-b28tuz).
+// never texted.
 func TestRedHoldOwesNoTextBeforeTheEmail(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
@@ -22,7 +22,7 @@ func TestRedHoldOwesNoTextBeforeTheEmail(t *testing.T) {
 }
 
 // A red hold owes its email at 3 hours, once; a hold with a later Since is a new
-// hold and owes it again (gt-s3rec.3).
+// hold and owes it again.
 func TestRedHoldPushesOwed(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)

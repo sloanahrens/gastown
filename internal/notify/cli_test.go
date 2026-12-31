@@ -194,7 +194,7 @@ func TestCLIErrorWithoutOutput(t *testing.T) {
 // TestCLIErrorIsOneLine: a cobra command answers a failure with its error and
 // then its whole usage block, and callers log the error verbatim. Carrying all
 // of it wrote gt nudge's usage into daemon.log every cycle the patrol watchdog
-// nudged a session that no longer existed (gt-7g14a), so the error keeps the
+// nudged a session that no longer existed, so the error keeps the
 // first line only — the exit status and the error itself.
 func TestCLIErrorIsOneLine(t *testing.T) {
 	t.Parallel()

@@ -235,7 +235,7 @@ func TestPushActionsReachTheHumanOnlyForTheHumansEscalation(t *testing.T) {
 // The push gate takes its owner from the escalation's address on every call and
 // stores nothing, so a human's escalation keeps the whole route through the two
 // functions together. No owner value from an older record can reach the gate
-// and drop the route (gt-rujis).
+// and drop the route.
 func TestAHumansEscalationKeepsItsWholePushRoute(t *testing.T) {
 	t.Parallel()
 	route := []string{"bead", "mail:gastown/overseer", "exec:imessage", "email:human", "sms:human", "slack", "log"}

@@ -16,8 +16,7 @@ func (failedList) List(beads.ListOptions) ([]*beads.Issue, error) {
 }
 
 // TestOpenByKey: a key reads open only while an escalation filed under it is
-// open. A blank key or a failed lookup is refused, not read as closed
-// (gt-il3out).
+// open. A blank key or a failed lookup is refused, not read as closed.
 func TestOpenByKey(t *testing.T) {
 	t.Parallel()
 	const key = "landing-needs-overseer:gt-abc#polecat"
