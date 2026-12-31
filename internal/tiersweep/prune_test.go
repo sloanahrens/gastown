@@ -259,15 +259,17 @@ func TestMakeWritable(t *testing.T) {
 	root, outside := t.TempDir(), t.TempDir()
 	ro, target := filepath.Join(root, "ro"), filepath.Join(outside, "target")
 	for _, err := range []error{
-		os.Mkdir(ro, 0o755), os.Mkdir(target, 0o755),
-		os.WriteFile(filepath.Join(ro, "file"), []byte("x"), 0o644),
-		os.Symlink(target, filepath.Join(ro, "link")),
-		//testpolicy:allow no-exec-files — the targets are fixture directories: a read-only dir needs its search bit
-		os.Chmod(ro, 0o555), os.Chmod(target, 0o555),
+		os.Mkdir(ro, 0o555), os.Mkdir(target, 0o555),
+		os.WriteFile(filepath.Join(root, "file"), []byte("x"), 0o644),
+		os.Symlink(target, filepath.Join(root, "link")),
 	} {
 		if err != nil {
 			t.Fatal(err)
 		}
+	}
+	targetBefore, err := os.Stat(target)
+	if err != nil {
+		t.Fatal(err)
 	}
 	if ProcessHost.MakeWritable == nil {
 		t.Error("ProcessHost.MakeWritable = nil, want makeWritable over chmodDirUnder")
@@ -293,7 +295,7 @@ func TestMakeWritable(t *testing.T) {
 	if info, err := os.Stat(ro); err != nil || info.Mode().Perm()&0o200 == 0 {
 		t.Errorf("%s after makeWritable = %v, %v, want the write bit", ro, info, err)
 	}
-	if info, err := os.Stat(target); err != nil || info.Mode().Perm() != 0o555 {
+	if info, err := os.Stat(target); err != nil || info.Mode() != targetBefore.Mode() {
 		t.Errorf("%s after makeWritable = %v, %v, want its mode unchanged", target, info, err)
 	}
 }
@@ -304,10 +306,8 @@ func TestMakeWritableKeepsSticky(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
 	dir := filepath.Join(root, "sticky")
-	for _, err := range []error{os.Mkdir(dir, 0o755), os.Chmod(dir, 0o555|fs.ModeSticky)} {
-		if err != nil {
-			t.Fatal(err)
-		}
+	if err := os.Mkdir(dir, 0o555|fs.ModeSticky); err != nil {
+		t.Fatal(err)
 	}
 	var got fs.FileMode
 	if err := makeWritable(root, func(_ string, mode fs.FileMode) error { got = mode; return nil }); err != nil {
@@ -331,9 +331,7 @@ func TestChmodDirUnder(t *testing.T) {
 	}
 	roDir := func(t *testing.T, dir string) {
 		t.Helper()
-		must(t, os.Mkdir(dir, 0o755))
-		//testpolicy:allow no-exec-files — the target is the fixture directory: a read-only dir needs its search bit
-		must(t, os.Chmod(dir, 0o555))
+		must(t, os.Mkdir(dir, 0o555))
 	}
 	tests := []struct {
 		name         string
@@ -341,7 +339,8 @@ func TestChmodDirUnder(t *testing.T) {
 		wantErr      bool
 		wantMsg      string
 		wantNotExist bool
-		wantPerm     fs.FileMode
+		wantPerm     fs.FileMode // the mode after the call; zero means not checked
+		wantSame     bool        // the mode after the call is the one before it
 	}{
 		{
 			name: "a read-only directory gains the mode",
@@ -364,7 +363,7 @@ func TestChmodDirUnder(t *testing.T) {
 			},
 			wantErr:  true,
 			wantMsg:  "escapes",
-			wantPerm: 0o555,
+			wantSame: true,
 		},
 		{
 			name: "a regular file is refused and keeps its mode",
@@ -401,6 +400,12 @@ func TestChmodDirUnder(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			root, path, checked := tc.setup(t)
+			var before fs.FileMode
+			if tc.wantSame {
+				info, err := os.Stat(checked)
+				must(t, err)
+				before = info.Mode().Perm()
+			}
 			err := chmodDirUnder(root, path, 0o755)
 			if (err != nil) != tc.wantErr {
 				t.Errorf("chmodDirUnder = %v, want an error: %t", err, tc.wantErr)
@@ -411,15 +416,19 @@ func TestChmodDirUnder(t *testing.T) {
 			if tc.wantNotExist && !errors.Is(err, fs.ErrNotExist) {
 				t.Errorf("chmodDirUnder = %v, want a not-exist error", err)
 			}
-			if tc.wantPerm == 0 {
+			want := tc.wantPerm
+			if tc.wantSame {
+				want = before
+			}
+			if want == 0 {
 				return
 			}
 			info, err := os.Stat(checked)
 			if err != nil {
 				t.Fatalf("stat %s: %v", checked, err)
 			}
-			if info.Mode().Perm() != tc.wantPerm {
-				t.Errorf("%s mode = %v, want %v", checked, info.Mode().Perm(), tc.wantPerm)
+			if info.Mode().Perm() != want {
+				t.Errorf("%s mode = %v, want %v", checked, info.Mode().Perm(), want)
 			}
 		})
 	}
