@@ -60,8 +60,7 @@ func TestBuildBdInitOptions_ConfigYAMLWithoutTownJSONEndpoint(t *testing.T) {
 }
 
 // bd's own default host is 127.0.0.1, so a remote endpoint has to name its
-// host or bd init would initialize a database on this machine instead
-// (gt-q0ppq).
+// host or bd init would initialize a database on this machine instead.
 func TestBuildBdInitOptions_RemoteEndpointNamesTheServer(t *testing.T) {
 	t.Parallel()
 	townDir := writeInstallTown(t, `{"type":"town","version":2,"name":"t","created_at":"2026-01-01T00:00:00Z","dolt":{"host":"dolt.example","port":3307}}`, "")
@@ -73,7 +72,7 @@ func TestBuildBdInitOptions_RemoteEndpointNamesTheServer(t *testing.T) {
 }
 
 // Neither transient running state nor a default makes an endpoint: a town
-// without one passes bd no port (gt-y3pgh.3).
+// without one passes bd no port.
 func TestBuildBdInitOptions_NoEndpointPassesNoPort(t *testing.T) {
 	t.Parallel()
 	townDir := t.TempDir()
@@ -109,7 +108,7 @@ func TestWithBeadsDirEnvUsesHardenedBDEnv(t *testing.T) {
 		t.Fatalf("BEADS_DOLT_SERVER_DATABASE = %q, want rigdb", got["BEADS_DOLT_SERVER_DATABASE"])
 	}
 	// Outside a town there is no endpoint: bd gets the endpoint it
-	// inherited, and GT_DOLT_* is never translated (gt-y3pgh.3).
+	// inherited, and GT_DOLT_* is never translated.
 	if got["BEADS_DOLT_SERVER_HOST"] != "inherited-host" {
 		t.Fatalf("BEADS_DOLT_SERVER_HOST = %q, want inherited-host", got["BEADS_DOLT_SERVER_HOST"])
 	}
@@ -458,7 +457,7 @@ func TestRunInstallEmptyPathArgErrors(t *testing.T) {
 }
 
 // A fresh install writes the tracker endpoint into town.json, and a re-install
-// over a town that names its own port keeps it (gt-p85pw.77).
+// over a town that names its own port keeps it.
 func TestRunInstallWritesTheTrackerEndpoint(t *testing.T) {
 	t.Parallel()
 	hqPath := filepath.Join(t.TempDir(), "hq")
@@ -497,7 +496,7 @@ func TestRunInstallWritesTheTrackerEndpoint(t *testing.T) {
 // recordingSteps are install steps that record what the install asked them to
 // do, so a test needs neither a Dolt server nor bd. Every Dolt step the local
 // path runs is here, startDolt included, so the same recorder drives both
-// branches and the remote test can tell them apart (gt-q0ppq).
+// branches and the remote test can tell them apart.
 type recordingSteps struct {
 	beadChecks      int
 	localDoltChecks int
@@ -552,7 +551,7 @@ func (r *recordingSteps) ranLocalDolt() []string {
 
 // An install with a Dolt host writes that endpoint to town.json, creates the hq
 // database on that server, and initializes the town's beads against it without
-// starting a local Dolt (gt-q0ppq).
+// starting a local Dolt.
 //
 // This test judges the install's wiring: which steps it runs, and that none of
 // the local-Dolt ones fire. What the real doltserver.InitRig does on that
@@ -616,8 +615,7 @@ func TestRunInstallDoltHostCreatesHQOnTheServer(t *testing.T) {
 }
 
 // A server that cannot create the hq database fails the install with the host
-// and port named, and the town's beads are never initialized against it
-// (gt-q0ppq).
+// and port named, and the town's beads are never initialized against it.
 func TestRunInstallDoltHostNamesAnUnreachableServer(t *testing.T) {
 	t.Parallel()
 	hqPath := filepath.Join(t.TempDir(), "hq")
@@ -642,7 +640,7 @@ func TestRunInstallDoltHostNamesAnUnreachableServer(t *testing.T) {
 }
 
 // A local install keeps the setup a remote one skips: the dolt preflights, the
-// port check, the hq database and the server start (gt-q0ppq).
+// port check, the hq database and the server start.
 func TestRunInstallKeepsLocalDoltSetup(t *testing.T) {
 	t.Parallel()
 	hqPath := filepath.Join(t.TempDir(), "hq")
@@ -672,7 +670,7 @@ func TestRunInstallKeepsLocalDoltSetup(t *testing.T) {
 }
 
 // A host that names a local Dolt, an empty one, and --dolt-host beside
-// --no-beads are each refused before the install writes anything (gt-i3ywa).
+// --no-beads are each refused before the install writes anything.
 func TestRunInstallRefusesADoltHostThatNamesNoRemote(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -705,7 +703,7 @@ func TestRunInstallRefusesADoltHostThatNamesNoRemote(t *testing.T) {
 
 // A local install is this machine's Dolt, so the remote host a town.json still
 // names is dropped: bd would otherwise dial that host on the local port. The
-// port is what the install writes, and the host is empty (gt-i3ywa).
+// port is what the install writes, and the host is empty.
 func TestRunInstallLocalDropsTheRemoteHostOfATown(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -750,7 +748,7 @@ func TestRunInstallLocalDropsTheRemoteHostOfATown(t *testing.T) {
 }
 
 // A local install that cannot clear the remote host from town.json fails rather
-// than reporting an endpoint it did not set (gt-i3ywa).
+// than reporting an endpoint it did not set.
 func TestRunInstallFailsWhenItCannotClearTheRemoteHost(t *testing.T) {
 	t.Parallel()
 	hqPath := filepath.Join(t.TempDir(), "hq")
@@ -766,7 +764,7 @@ func TestRunInstallFailsWhenItCannotClearTheRemoteHost(t *testing.T) {
 
 // A --dolt-host that is not a bare host name or IP address is refused before
 // the install writes anything. A port, a scheme or a path would otherwise go
-// into town.json as the host (gt-i3ywa).
+// into town.json as the host.
 func TestRunInstallRefusesADoltHostThatIsNotAHost(t *testing.T) {
 	t.Parallel()
 	for _, host := range []string{
@@ -794,7 +792,7 @@ func TestRunInstallRefusesADoltHostThatIsNotAHost(t *testing.T) {
 }
 
 // A bare host name or IP address is a valid --dolt-host: the validation refuses
-// malformed hosts and lets these through (gt-i3ywa).
+// malformed hosts and lets these through.
 func TestRunInstallAcceptsABareDoltHost(t *testing.T) {
 	t.Parallel()
 	for _, host := range []string{"scratch-dolt", "db.gt.example", "100.64.0.5", "2001:db8::5", "scratch_dolt"} {
@@ -824,7 +822,7 @@ func TestRunInstallAcceptsABareDoltHost(t *testing.T) {
 // re-install off the operator's endpoint. A local install cannot reach this
 // in the unit tier (its beads need a running Dolt), so the writer is called
 // directly; TestRunInstallDoltHostWritesTheRemoteEndpoint covers the install's
-// own call to it (gt-i3ywa).
+// own call to it.
 func TestStampTownDoltEndpointKeepsTheHostOfALocalInstall(t *testing.T) {
 	t.Parallel()
 	townPath := filepath.Join(t.TempDir(), "town.json")
@@ -868,7 +866,7 @@ func TestRunInstallFailsWhenItCannotWriteTheTrackerEndpoint(t *testing.T) {
 	}
 }
 
-// The --shell flag retired with the hook it installed (gt-lpsnp5).
+// The --shell flag retired with the hook it installed.
 func TestInstallHasNoShellOption(t *testing.T) {
 	t.Parallel()
 	if f := installCmd.Flags().Lookup("shell"); f != nil {

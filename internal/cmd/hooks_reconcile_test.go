@@ -120,7 +120,7 @@ func TestStripInterimHook(t *testing.T) {
 
 	// An entry stripInterimHook cannot read might carry the interim hook, so
 	// passing it through would report the target unchanged after a removal
-	// that never happened (gt-hbjly).
+	// that never happened.
 	t.Run("errors on an entry that cannot be inspected", func(t *testing.T) {
 		bad := []json.RawMessage{
 			json.RawMessage(`"not an object"`),
@@ -212,7 +212,7 @@ func TestReconcileTarget(t *testing.T) {
 
 	// The typed hooks.HooksConfig has no Notification field and hooks.Hook has
 	// no timeout, so a typed round-trip dropped both whenever reconcile removed
-	// the interim hook from a file that carried them (gt-wqvxe).
+	// the interim hook from a file that carried them.
 	t.Run("keeps hook events and hook keys the typed config lacks", func(t *testing.T) {
 		t.Parallel()
 		dir := t.TempDir()
@@ -325,7 +325,7 @@ func TestReconcileTarget(t *testing.T) {
 		target := hooks.Target{Path: filepath.Join(dir, ".claude", "settings.json"), Key: "test/target"}
 
 		// The dry run goes through the same os.IsNotExist narrowing, and the
-		// absence still has to read as "nothing to do", not an error (gt-hbjly).
+		// absence still has to read as "nothing to do", not an error.
 		for _, dryRun := range []bool{false, true} {
 			changed, err := reconcileTarget(target, dryRun)
 			if err != nil {
@@ -338,7 +338,7 @@ func TestReconcileTarget(t *testing.T) {
 	})
 
 	// The two other early returns: a settings.json with no "hooks" key, and
-	// one whose hooks carry no PreToolUse event (gt-hbjly).
+	// one whose hooks carry no PreToolUse event.
 	t.Run("unchanged when settings carries nothing to reconcile", func(t *testing.T) {
 		t.Parallel()
 		bodies := map[string]string{
@@ -364,7 +364,7 @@ func TestReconcileTarget(t *testing.T) {
 	})
 
 	// A PreToolUse entry this cannot read is a fail-closed integrity error,
-	// never a silent "unchanged" (gt-hbjly).
+	// never a silent "unchanged".
 	t.Run("uninspectable PreToolUse entry is an integrity error", func(t *testing.T) {
 		t.Parallel()
 		dir := t.TempDir()

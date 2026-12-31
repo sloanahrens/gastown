@@ -198,7 +198,7 @@ func TestJevSpendCommandRefusesBadFlags(t *testing.T) {
 
 // TestJevSpendPrintsTheLogCopyAge prints the newest write among the town's Jev
 // files above the table, the same line health prints, so a reader of 0.12 USD
-// can tell which copy it came from (gt-bgimh9).
+// can tell which copy it came from.
 func TestJevSpendPrintsTheLogCopyAge(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()

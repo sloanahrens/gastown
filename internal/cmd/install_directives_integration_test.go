@@ -15,7 +15,7 @@ import (
 
 // An install over a town whose gastown rig holds a real bare repo deploys the
 // directives at the commit it is given, and an unknown commit is a warning
-// that names it while the install still succeeds (gt-3lvcjz.13).
+// that names it while the install still succeeds.
 func TestIntegrationInstallDirectivesFromTheGastownRepo(t *testing.T) {
 	t.Parallel()
 	hqPath := filepath.Join(t.TempDir(), "hq")

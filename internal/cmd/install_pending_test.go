@@ -13,7 +13,7 @@ import (
 )
 
 // A gt install in flight stops a hand sling before it spawns anything, and a
-// marker that has aged out or no marker leaves the sling to run (gt-2rp64).
+// marker that has aged out or no marker leaves the sling to run.
 func TestSlingRefusesOnlyWhileAnInstallIsPending(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -50,7 +50,7 @@ func TestSlingRefusesOnlyWhileAnInstallIsPending(t *testing.T) {
 
 // The refusal names the pending install — when the cycle recorded it and the
 // daemon that recorded it — and carries the marker an automatic dispatcher
-// reads to defer the bead rather than count a failure (gt-2rp64).
+// reads to defer the bead rather than count a failure.
 func TestSlingInstallRefusalNamesThePendingInstall(t *testing.T) {
 	t.Parallel()
 	h := newSlingHarness(t)
@@ -75,7 +75,7 @@ func TestSlingInstallRefusalNamesThePendingInstall(t *testing.T) {
 }
 
 // A marker the reader cannot parse refuses too: a sling that must not race an
-// install never reads broken state as no install (gt-2rp64).
+// install never reads broken state as no install.
 func TestSlingRefusesOnAnUnreadableInstallMarker(t *testing.T) {
 	t.Parallel()
 	h := newSlingHarness(t)
@@ -87,8 +87,7 @@ func TestSlingRefusesOnAnUnreadableInstallMarker(t *testing.T) {
 }
 
 // A run with no pending-install reader wired refuses rather than reading the
-// guard as clear: it cannot see an install, so it starts nothing beside one
-// (gt-2rp64).
+// guard as clear: it cannot see an install, so it starts nothing beside one.
 func TestSlingRefusesWhenNoPendingInstallReaderIsWired(t *testing.T) {
 	t.Parallel()
 	h := newSlingHarness(t)
@@ -100,7 +99,7 @@ func TestSlingRefusesWhenNoPendingInstallReaderIsWired(t *testing.T) {
 }
 
 // A tick refuses under a live marker before it reads the board or spends a seat,
-// and proceeds on a marker that has aged out or none at all (gt-2rp64).
+// and proceeds on a marker that has aged out or none at all.
 func TestSpecDispatchRefusesOnlyWhileAnInstallIsPending(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -140,7 +139,7 @@ func TestSpecDispatchRefusesOnlyWhileAnInstallIsPending(t *testing.T) {
 }
 
 // A marker the tick cannot read stops the tick and reaches the daemon's log as
-// an error, not as a tick that found nothing to sling (gt-2rp64).
+// an error, not as a tick that found nothing to sling.
 func TestSpecDispatchReportsAnUnreadableInstallMarker(t *testing.T) {
 	t.Parallel()
 	f := newFakeSpecTown(cleanSpec("gt-a", 2, "2026-09-29T12:00:00Z"))
@@ -157,7 +156,7 @@ func TestSpecDispatchReportsAnUnreadableInstallMarker(t *testing.T) {
 }
 
 // The tick reads the marker at its own clock, so the marker is judged the same
-// way the tick judges its board (gt-2rp64).
+// way the tick judges its board.
 func TestSpecDispatchReadsTheMarkerAtTheTicksClock(t *testing.T) {
 	t.Parallel()
 	f := newFakeSpecTown(cleanSpec("gt-a", 2, "2026-09-29T12:00:00Z"))
@@ -175,7 +174,7 @@ func TestSpecDispatchReadsTheMarkerAtTheTicksClock(t *testing.T) {
 }
 
 // A background job reports a marker it cannot read as an error and runs no
-// sling, as a tick does (gt-2rp64).
+// sling, as a tick does.
 func TestSpecSlingJobReportsAnUnreadableInstallMarker(t *testing.T) {
 	t.Parallel()
 	f := newFakeSpecTown(cleanSpec("gt-a", 2, "2026-09-29T12:00:00Z"))
@@ -193,7 +192,7 @@ func TestSpecSlingJobReportsAnUnreadableInstallMarker(t *testing.T) {
 }
 
 // A background job refuses under a marker written after the tick planned it, and
-// runs on a marker that has aged out or none at all (gt-2rp64).
+// runs on a marker that has aged out or none at all.
 func TestSpecSlingJobRefusesOnlyWhileAnInstallIsPending(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -248,7 +247,7 @@ func specInstallMarkerAt(t *testing.T, at time.Time) func(time.Time) (*installpe
 }
 
 // unreadableInstallMarker is the reader over a marker file that does not parse,
-// so a tick or a sling job meets a marker it cannot read (gt-2rp64).
+// so a tick or a sling job meets a marker it cannot read.
 func unreadableInstallMarker(t *testing.T) func(time.Time) (*installpending.Marker, error) {
 	t.Helper()
 	store := installpending.StoreIn(filepath.Join(t.TempDir(), installpending.FileName))
@@ -259,7 +258,7 @@ func unreadableInstallMarker(t *testing.T) func(time.Time) (*installpending.Mark
 }
 
 // deadWriterPID names no process on any host, so a marker it wrote is an install
-// whose writer died mid-cycle (gt-2rp64).
+// whose writer died mid-cycle.
 const deadWriterPID = 1 << 30
 
 // writeInstallMarkerBy records an install due at at, written by pid, at the

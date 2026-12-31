@@ -13,7 +13,7 @@ import (
 
 // TestCreateAgentDirsMakesNoMayor: a newly initialized rig gets polecats/ and
 // crew/ and no mayor/ directory, since mayor/rig is no longer an agent
-// directory (gt-3lvcjz.30).
+// directory.
 func TestCreateAgentDirsMakesNoMayor(t *testing.T) {
 	t.Parallel()
 

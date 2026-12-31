@@ -34,8 +34,8 @@ func TestIntegrationSchedulerInitArgsKeepPortArgv(t *testing.T) {
 }
 
 // doltPortEnvKeys are the variables any one of which points bd at a Dolt
-// server; the guard refuses an init only when all three are empty
-// (gt-x0dmc). schedulerDoltPort carries the same list in
+// server; the guard refuses an init only when all three are empty.
+// schedulerDoltPort carries the same list in
 // scheduler_integration_test.go, which the gt-x0dmc guard owns.
 var doltPortEnvKeys = []string{"GT_DOLT_PORT", "BEADS_DOLT_SERVER_PORT", "BEADS_DOLT_PORT"}
 
@@ -76,8 +76,8 @@ const (
 
 // TestIntegrationDoltInitGuardStartsNoProcess proves end to end what
 // TestIntegrationDoltInitRefusesWithoutPort pins on the guard alone: with no
-// port set, initBeadsDBWithPrefix fails before any bd process starts
-// (gt-wtzzc). The child runs the real helper with no port and a fake bd first
+// port set, initBeadsDBWithPrefix fails before any bd process starts.
+// The child runs the real helper with no port and a fake bd first
 // on PATH, so a bd it reached would leave the marker file behind.
 func TestIntegrationDoltInitGuardStartsNoProcess(t *testing.T) {
 	if runtime.GOOS == "windows" {

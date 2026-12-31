@@ -42,7 +42,7 @@ func installWithDirectiveDeploy(t *testing.T, hqPath string, rec *directiveDeplo
 }
 
 // A deploy that fails is a warning the install's writer carries, naming the
-// error, while the install itself succeeds (gt-3lvcjz.13).
+// error, while the install itself succeeds.
 func TestInstallDirectivesDeployFailureWarnsThroughTheWriter(t *testing.T) {
 	t.Parallel()
 	hqPath := filepath.Join(t.TempDir(), "hq")
@@ -144,7 +144,7 @@ func TestInstallDirectivesDeploysIntoTheTownWhenTheRigExists(t *testing.T) {
 // The default wiring passes version.BuildCommit() as the commit argument of
 // config.DeployCentralDirectives. config cannot import version, so the call
 // site is where the build commit is supplied; this reads install.go to hold it
-// there (gt-3lvcjz.13).
+// there.
 func TestInstallDirectivesDefaultWiringPassesBuildCommit(t *testing.T) {
 	t.Parallel()
 	fset := token.NewFileSet()
