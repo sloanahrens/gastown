@@ -196,7 +196,7 @@ func TestDaemonComposeWriteTrimsTheImage(t *testing.T) {
 // --om-token-file puts the host's token file in the render: a read-only mount at
 // the one fixed path, and that path as the entrypoint's flag. The command never
 // reads the file, so its contents are in neither the compose file nor a line of
-// output; a relative path is refused and writes nothing (gt-yaqct).
+// output; a relative path is refused and writes nothing.
 func TestDaemonComposeWriteOMToken(t *testing.T) {
 	t.Parallel()
 	secret := "a-marker-that-is-not-a-token"
@@ -243,7 +243,7 @@ func TestDaemonComposeWriteOMToken(t *testing.T) {
 
 // --om-token-file also writes the om config the container reads, beside the
 // derived kubeconfig, and mounts it read-only at the XDG path om reads. The
-// config names the token's container path, never the host's (gt-gg9hv.13).
+// config names the token's container path, never the host's.
 func TestComposeWriteWithOMTokenWritesTheDerivedOMConfig(t *testing.T) {
 	t.Parallel()
 	tokenFile := filepath.Join(t.TempDir(), "om-token")
@@ -292,7 +292,7 @@ func TestComposeWriteWithoutOMTokenWritesNoOMConfig(t *testing.T) {
 }
 
 // A derivation that fails stops the command before any file is written, and
-// names the step, so the town keeps the compose file it had (gt-gg9hv.13).
+// names the step, so the town keeps the compose file it had.
 func TestComposeWriteRefusesWhenTheOMConfigCannotBeDerived(t *testing.T) {
 	t.Parallel()
 	tokenFile := filepath.Join(t.TempDir(), "om-token")
@@ -631,7 +631,7 @@ func TestDaemonComposeBlankTokenFlagIsRefusedThroughFlag(t *testing.T) {
 
 // --config-dir reaches the spec through the real command and the render writes
 // the town's config directory at its host path and at the container's XDG path,
-// with XDG_CONFIG_HOME naming the parent (gt-gg9hv.3).
+// with XDG_CONFIG_HOME naming the parent.
 func TestComposeWriteConfigDirFlagReachesSpec(t *testing.T) {
 	t.Parallel()
 	r := newComposeRig(t)
@@ -698,7 +698,7 @@ func TestComposeWriteConfigDirFlagReachesSpec(t *testing.T) {
 // --extra-host repeats: each flag adds one alias, the flags reach the spec in
 // the order they were given, and both entries reach the daemon service's
 // extra_hosts. The render sorts them, so the file shows sorted lines while the
-// flags keep their order here (gt-gg9hv.2).
+// flags keep their order here.
 func TestComposeWriteExtraHostFlagRepeats(t *testing.T) {
 	t.Parallel()
 	r := newComposeRig(t)
@@ -731,7 +731,7 @@ func TestComposeWriteExtraHostFlagRepeats(t *testing.T) {
 }
 
 // A malformed --extra-host is refused by the render, so the command writes no
-// file and keeps the one the town had (gt-jzeg6).
+// file and keeps the one the town had.
 func TestComposeWriteExtraHostMalformedIsRefused(t *testing.T) {
 	t.Parallel()
 	for _, entry := range []string{"git.example", "forgejo:"} {
@@ -761,8 +761,7 @@ func TestComposeWriteExtraHostMalformedIsRefused(t *testing.T) {
 }
 
 // --backup-dir reaches the spec through the real command, and the render mounts
-// the directory read-write at its own path and names it in GT_DOLT_BACKUP_ROOT
-// (gt-gg9hv.17).
+// the directory read-write at its own path and names it in GT_DOLT_BACKUP_ROOT.
 func TestComposeWriteBackupDirFlagReachesSpec(t *testing.T) {
 	t.Parallel()
 	r := newComposeRig(t)
@@ -822,7 +821,7 @@ func TestComposeWriteBackupDirRelativeIsRefused(t *testing.T) {
 
 // --claude-beads-dir reaches the spec through the real command, and the render
 // mounts the directory read-write at its own path, with no read_only key, so the
-// wisp_reaper can write the claude database from the container (gt-he92oj).
+// wisp_reaper can write the claude database from the container.
 func TestDaemonComposeClaudeBeadsFlag(t *testing.T) {
 	t.Parallel()
 	r := newComposeRig(t)
@@ -856,7 +855,7 @@ func TestDaemonComposeClaudeBeadsFlag(t *testing.T) {
 }
 
 // A --claude-beads-dir that is blank, relative, or not a directory is refused by
-// the command, so no file is written and the old render is kept (gt-he92oj).
+// the command, so no file is written and the old render is kept.
 func TestDaemonComposeClaudeBeadsFlagRefusals(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -903,7 +902,7 @@ func TestDaemonComposeClaudeBeadsFlagRefusals(t *testing.T) {
 
 // --bind-ro reaches the spec through the real command: each directory is mounted
 // read-only at its own path, and the mounts come out sorted by path whatever
-// order the flags were given in (gt-vqexg).
+// order the flags were given in.
 func TestComposeWriteBindRO(t *testing.T) {
 	t.Parallel()
 	r := newComposeRig(t)
@@ -1076,8 +1075,8 @@ func TestComposeWriteClaudeBeadsDirHelpStatesTheChecksOnce(t *testing.T) {
 }
 
 // The host's isDir is the stat the --bind-ro check reads: a directory is true, a
-// file is false, and a path that is not there is an error the command refuses
-// (gt-vqexg). Every path sits under t.TempDir(), so nothing outside it is read.
+// file is false, and a path that is not there is an error the command refuses.
+// Every path sits under t.TempDir(), so nothing outside it is read.
 func TestRealDaemonComposeIsDir(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

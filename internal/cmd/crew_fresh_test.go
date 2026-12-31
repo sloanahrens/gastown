@@ -12,7 +12,7 @@ import (
 )
 
 // A fetch that fails is the normal case on an unreachable remote, and its line
-// comes back from crewfresh.Decide with no error (gt-3jose).
+// comes back from crewfresh.Decide with no error.
 const fetchFailedMessage = "fetch failed so the numbers are as of the last fetch"
 
 // noSymlinks resolves every path as itself: the fixture paths are not on disk,
@@ -105,7 +105,7 @@ func TestCrewCloneRoot(t *testing.T) {
 		{
 			// The shape test passes; the entry itself points at a polecat
 			// worktree, which is exactly the path this guard exists to keep
-			// git out of (gt-tqd3b).
+			// git out of.
 			name: "a crew entry that is a symlink out of the crew directory",
 			cwd:  filepath.Join(town, "gastown", "crew", "dunlin"),
 			eval: crewSymlinks(map[string]string{
@@ -210,8 +210,7 @@ func crewFreshLookups(cwd, townRoot string) (func() (string, error), func() (str
 
 // TestCrewFreshPrintsTheReportAndExitsZeroOnFetchFailure drives the command's
 // own path with a fake runner: the fetch-failed line reaches the output and
-// the command still succeeds, because a failed fetch informs and never blocks
-// (gt-3jose).
+// the command still succeeds, because a failed fetch informs and never blocks.
 func TestCrewFreshPrintsTheReportAndExitsZeroOnFetchFailure(t *testing.T) {
 	t.Parallel()
 	town := filepath.Join(string(filepath.Separator), "town")

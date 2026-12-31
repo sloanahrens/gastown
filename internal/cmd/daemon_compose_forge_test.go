@@ -17,7 +17,7 @@ const (
 // The command's forge pair reaches the render: the file it writes carries the
 // entrypoint's flags and the read-only mount of the host's token file, at the
 // same fixed path the flags name. Removing the pair from the spec turns this
-// red, since the render then writes neither (gt-rpx80).
+// red, since the render then writes neither.
 func TestDaemonComposeWriteForgeCredential(t *testing.T) {
 	t.Parallel()
 	r := newComposeRig(t)

@@ -120,7 +120,7 @@ func TestPreRollGuardResults(t *testing.T) {
 
 // TestPreRollGuardBrokenTownConfigStillRunsHandshake runs the production town
 // config check against a town whose mayor/town.json does not parse, and pins
-// that the handshake still runs and its result is reported (gt-0mwjns).
+// that the handshake still runs and its result is reported.
 func TestPreRollGuardBrokenTownConfigStillRunsHandshake(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()

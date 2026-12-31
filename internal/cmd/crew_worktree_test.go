@@ -339,7 +339,7 @@ func TestCrewWorktreeReportsALookupFailure(t *testing.T) {
 // gives: a path that is there, one that is not, and a stat that fails for a
 // reason other than absence, which is an error rather than a free name. The
 // stat is the repo's own seam, so the test asks the production PathExists for
-// each answer without reading the host filesystem (gt-lcjtl).
+// each answer without reading the host filesystem.
 func TestCrewWorktreeRepoPathExists(t *testing.T) {
 	t.Parallel()
 	const path = "/town/gastown/crew/dunlin-topic"

@@ -1547,7 +1547,7 @@ func TestMergeEnv(t *testing.T) {
 
 // The scratch Dolt serves a port other than gt's default 3307, so the install
 // is given the port beside the host. Dropping the append in installArgv turns
-// this red (gt-i2ekc).
+// this red.
 func TestContainerEntrypointInstallArgv(t *testing.T) {
 	t.Parallel()
 	r := scratchRig()
@@ -1640,7 +1640,7 @@ func TestContainerEntrypointDoltPortFlagIsWired(t *testing.T) {
 
 // The restart after the install passes --dolt-port again. The port the town
 // already names goes on; a different one, or none, is refused rather than
-// dropped in silence, as a different host is (gt-i2ekc).
+// dropped in silence, as a different host is.
 func TestContainerEntrypointChecksTheDoltPortTheInstalledTownNames(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -1720,7 +1720,7 @@ const (
 // With both forge flags the container's git is told to ask the credential
 // helper for the forge host, before the install, so the landing worker's push
 // carries the bot's token. The config line carries the token file's path, never
-// a token. Dropping the git config call turns this red (gt-2d6f2).
+// a token. Dropping the git config call turns this red.
 func TestContainerEntrypointWritesTheForgeCredentialHelper(t *testing.T) {
 	t.Parallel()
 	r := scratchRig()
@@ -1763,8 +1763,7 @@ func TestContainerEntrypointWithoutForgeFlagsSetsNoCredentialHelper(t *testing.T
 }
 
 // The live container takes the pair too, so the same flags are accepted
-// without --scratch-town; a scratch-only requirement returning turns this red
-// (gt-rpx80).
+// without --scratch-town; a scratch-only requirement returning turns this red.
 func TestContainerEntrypointAcceptsTheForgeCredentialWithoutTheScratchFlag(t *testing.T) {
 	t.Parallel()
 	r := townRig()
