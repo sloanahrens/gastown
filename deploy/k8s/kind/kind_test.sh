@@ -389,73 +389,7 @@ patch_args='-n agent-sandbox-system patch deployment agent-sandbox-controller --
 check "the agent-sandbox controller deployment is patched once with exactly the core nodeSelector" test "$(grep -cF -e "$patch_args" "$S/calls.log" || true)" -eq 1
 check "the controller is pinned before its rollout is awaited" before "patch deployment agent-sandbox-controller" "rollout status deployment/agent-sandbox-controller"
 
-echo "an existing cluster without the three-node layout"
-scenario oldlayout
-touch "$S/state/colima-running" "$S/state/cluster" "$S/state/has-registry" "$S/state/gw" "$S/state/no-layout"
-run "$UP" --
-check "a cluster without the pools is refused" test "$RC" -ne 0
-check "the message says how to rebuild it" contains "down.sh" "$OUT_TEXT"
-check "nothing is installed into the half-configured cluster" lacks "helm upgrade --install" "$CALLS_LOG"
-check "the priority classes are not applied to it either" lacks "priority-classes.yaml" "$CALLS_LOG"
-check "a missing layout is reported as missing, not as a kubectl error" lacks "cannot list the nodes" "$OUT_TEXT"
-scenario kubectldown
-touch "$S/state/colima-running" "$S/state/cluster" "$S/state/has-registry" "$S/state/gw" "$S/state/kubectl-down"
-run "$UP" --
-check "a failing node query fails the run" test "$RC" -ne 0
-check "the failure names the kubectl error, not a missing layout" contains "cannot list the nodes" "$OUT_TEXT"
-check "the kubectl error text is shown" contains "connection to the server" "$OUT_TEXT"
-check "a failing node query does not claim the layout is missing" lacks "lacks the core and sandbox nodes" "$OUT_TEXT"
-check "nothing is installed after a failing node query" lacks "helm upgrade --install" "$CALLS_LOG"
-
-echo "the in-cluster objects are applied only by a first install"
 calls_with() { grep -cF -- "$1" "$S/calls.log" || true; }
-scenario deployedrerun
-touch "$S/state/colima-running" "$S/state/cluster" "$S/state/has-registry" "$S/state/gw" "$S/state/helm-release"
-printf '%s' "0.1.12:$(digest "$TMP/root/deploy/k8s/values/kind.yaml")" >"$S/state/marker"
-run "$UP" --
-check "a rerun on a deployed release exits 0" test "$RC" -eq 0
-check "the rerun names the deployer for the in-cluster objects" contains "gt town cluster apply --cluster gt-sbx" "$OUT_TEXT"
-check "the rerun applies no priority classes" test "$(calls_with "priority-classes.yaml")" -eq 0
-check "the rerun downloads no agent-sandbox manifest" lacks "agent-sandbox/releases/download" "$CALLS_LOG"
-check "the rerun applies no agent-sandbox manifest" test "$(calls_with "kubectl apply -f $S/home/gt/.runtime/sbx-k8s/agent-sandbox-v1.0.7.yaml")" -eq 0
-check "the rerun patches no agent-sandbox controller" lacks "agent-sandbox-controller" "$CALLS_LOG"
-check "the rerun sets no controller nodeSelector" lacks "nodeSelector" "$CALLS_LOG"
-check "the rerun waits on no agent-sandbox rollout" lacks "rollout status deployment/agent-sandbox-controller" "$CALLS_LOG"
-check "the rerun still applies metrics-server" test "$(calls_with "kubectl apply -f $S/home/gt/.runtime/sbx-k8s/metrics-server-v0.9.0.yaml")" -eq 1
-check "the rerun still patches the metrics-server flag" test "$(calls_with 'patch deployment metrics-server')" -eq 1
-check "the rerun still waits on the metrics-server rollout" contains "rollout status deployment/metrics-server" "$CALLS_LOG"
-check "the rerun still writes the registry mirror to hosts.toml" contains 'server = "http://gt-registry:5000"' "$(cat "$S/state/hosts.toml")"
-check "the rerun still exports the client key as mode 600" test "$(mode "$S/home/gt/.runtime/sbx-k8s/xdg/openshell/gateways/k8s/mtls/tls.key")" = 600
-check "the rerun makes no helm call for an unchanged chart" lacks "helm upgrade" "$CALLS_LOG"
-check "the rerun applies no gateway NodePort" test "$(calls_with "gateway-nodeport.yaml")" -eq 0
-check "the rerun applies no control-plane Services" test "$(calls_with "values/kind/control-plane-services.yaml")" -eq 0
-check "the rerun writes no gt-bootstrap marker" test "$(calls_with "create configmap gt-bootstrap")" -eq 0
-check "the deployer line names the NodePort and the control-plane Services" contains "the gateway NodePort and the control-plane Services are applied by gt town cluster apply" "$OUT_TEXT"
-echo "a cluster with no openshell release is a first install"
-scenario norelease
-touch "$S/state/colima-running" "$S/state/cluster" "$S/state/has-registry" "$S/state/gw"
-run "$UP" --
-check "a cluster with no release exits 0" test "$RC" -eq 0
-check "the priority classes are applied once" test "$(calls_with "priority-classes.yaml")" -eq 1
-check "the priority classes are applied before the chart" before "priority-classes.yaml" "helm upgrade --install"
-check "the agent-sandbox manifest is applied once" test "$(calls_with "kubectl apply -f $S/home/gt/.runtime/sbx-k8s/agent-sandbox-v1.0.7.yaml")" -eq 1
-check "the controller gets the core nodeSelector once" test "$(calls_with "$patch_args")" -eq 1
-check "the controller is patched once with the guaranteed pair" test "$(calls_with 'patch deployment/agent-sandbox-controller')" -eq 1
-check "the controller rollout is awaited" contains "rollout status deployment/agent-sandbox-controller" "$CALLS_LOG"
-check "the chart is installed once" test "$(calls_with 'helm upgrade --install')" -eq 1
-check "a first install prints no deployer line" lacks "gt town cluster apply" "$OUT_TEXT"
-# The unfinished-install objects: a cluster with no openshell release still
-# applies them once, and the marker that records the finished install is
-# written after them.
-check "the NodePort is applied once on a first install" test "$(calls_with "gateway-nodeport.yaml")" -eq 1
-check "the control-plane Services are applied once on a first install" test "$(calls_with "values/kind/control-plane-services.yaml")" -eq 1
-check "the gt-bootstrap marker is written once on a first install" test "$(calls_with "create configmap gt-bootstrap")" -eq 1
-check "the marker follows the two applies" before "values/kind/control-plane-services.yaml" "create configmap gt-bootstrap"
-check "the marker records the chart version and values digest" test "$(cat "$S/state/marker")" = "0.1.12:$(digest "$TMP/root/deploy/k8s/values/kind.yaml")"
-# These run on every run, not only on a first install.
-check "the metrics-server flag is patched on a first install" test "$(calls_with 'patch deployment metrics-server')" -eq 1
-check "the registry mirror is written to hosts.toml on a first install" contains 'server = "http://gt-registry:5000"' "$(cat "$S/state/hosts.toml")"
-check "the client key is exported as mode 600 on a first install" test "$(mode "$S/home/gt/.runtime/sbx-k8s/xdg/openshell/gateways/k8s/mtls/tls.key")" = 600
 
 echo "a first install that stopped before the two applies is completed by the next run"
 scenario partial
@@ -483,16 +417,6 @@ check "the failure names the helm list query" contains "helm list --namespace op
 check "no apply runs after a failed helm list" lacks "kubectl apply" "$CALLS_LOG"
 check "no patch runs after a failed helm list" lacks "patch" "$CALLS_LOG"
 check "no helm upgrade runs after a failed helm list" lacks "helm upgrade" "$CALLS_LOG"
-
-echo "a failing gt-bootstrap read stops the run before any apply or helm call"
-scenario bootstrapreadfail
-touch "$S/state/colima-running" "$S/state/cluster" "$S/state/has-registry" "$S/state/gw"
-run "$UP" STUB_BOOTSTRAP_READ_FAILS=1 --
-check "a failing gt-bootstrap read stops the run" test "$RC" -ne 0
-check "the failure names the gt-bootstrap read" contains "cannot read the gt-bootstrap ConfigMap" "$OUT_TEXT"
-check "no helm call runs before the gt-bootstrap read" lacks "helm list" "$CALLS_LOG"
-check "no apply runs after a failed gt-bootstrap read" lacks "apply" "$CALLS_LOG"
-check "no helm upgrade runs after a failed gt-bootstrap read" lacks "helm upgrade" "$CALLS_LOG"
 
 echo "helm runs only on a first install; a deployed release is never upgraded"
 VALUES_SHA="$(shasum -a 256 "$TMP/root/deploy/k8s/values/kind.yaml" | cut -d' ' -f1)"

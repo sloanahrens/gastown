@@ -232,10 +232,19 @@ func fakeKubectl(name, state, calls string, args []string) int {
 	case strings.Contains(joined, "patch deployment/agent-sandbox-controller"):
 		writeStateFile(state+"/patch-controller", patchBody(args))
 	case strings.Contains(joined, "get nodes -l gt.dev/pool"):
-		fmt.Fprint(os.Stdout, "node/core-node\nnode/sandbox-node\n")
+		if exists(state + "/kubectl-down") {
+			fmt.Fprintln(os.Stderr, "The connection to the server 127.0.0.1:1 was refused")
+			return 1
+		}
+		if !exists(state + "/no-layout") {
+			fmt.Fprint(os.Stdout, "node/core-node\nnode/sandbox-node\n")
+		}
 	case strings.Contains(joined, "get secret openshell-client-tls"):
 		secretValue(joined)
 	case strings.Contains(joined, "get configmap gt-bootstrap"):
+		if os.Getenv("STUB_BOOTSTRAP_READ_FAILS") != "" {
+			return 1
+		}
 		if exists(state + "/marker") {
 			fmt.Fprint(os.Stdout, "gt-bootstrap")
 		}
@@ -556,10 +565,11 @@ func TestIntegrationKindFakesRecordCalls(t *testing.T) {
 	t.Parallel()
 	h := newKindHarness(t)
 	cases := []struct {
-		name string
-		cmd  string
-		env  []string
-		want []string // one prefix per call-log line; nil expects an empty log
+		name  string
+		cmd   string
+		env   []string
+		state []string
+		want  []string // one prefix per call-log line; nil expects an empty log
 	}{
 		{name: "docker", cmd: "docker inspect gt-registry", want: []string{"docker inspect gt-registry ["}},
 		{name: "docker context use", cmd: "docker context use colima-gt-sbx", want: []string{"docker context use colima-gt-sbx ["}},
@@ -572,6 +582,9 @@ func TestIntegrationKindFakesRecordCalls(t *testing.T) {
 		{name: "go", cmd: "go version", want: []string{"go version [", "go-cwd=" + h.root}},
 		{name: "gt", cmd: "gt version", want: []string{"gt version ["}},
 		{name: "kubectl", cmd: "kubectl get nodes", want: []string{"kubectl get nodes ["}},
+		{name: "kubectl get nodes -l gt.dev/pool missing layout", cmd: "kubectl get nodes -l gt.dev/pool -o name", state: []string{"no-layout"}, want: []string{"kubectl get nodes -l gt.dev/pool -o name ["}},
+		{name: "kubectl get nodes -l gt.dev/pool failing read", cmd: "kubectl get nodes -l gt.dev/pool -o name", state: []string{"kubectl-down"}, want: []string{"kubectl get nodes -l gt.dev/pool -o name ["}},
+		{name: "kubectl get configmap gt-bootstrap read fails", cmd: "kubectl -n openshell get configmap gt-bootstrap --ignore-not-found", env: []string{"STUB_BOOTSTRAP_READ_FAILS=1"}, want: []string{"kubectl -n openshell get configmap gt-bootstrap --ignore-not-found ["}},
 		{name: "kubectl get statefulset/openshell", cmd: "kubectl -n openshell get statefulset/openshell -o 'jsonpath={.spec.template.spec.containers[*].name}'", want: []string{"kubectl -n openshell get statefulset/openshell -o jsonpath={.spec.template.spec.containers[*].name} ["}},
 		{name: "kubectl get deployment agent-sandbox-controller", cmd: "kubectl -n agent-sandbox-system get deployment/agent-sandbox-controller -o 'jsonpath={.spec.template.spec.containers[*].name}'", want: []string{"kubectl -n agent-sandbox-system get deployment/agent-sandbox-controller -o jsonpath={.spec.template.spec.containers[*].name} ["}},
 		{name: "kubectl get deployment metrics-server", cmd: "kubectl -n kube-system get deployment metrics-server", want: []string{"kubectl -n kube-system get deployment metrics-server ["}},
@@ -590,6 +603,9 @@ func TestIntegrationKindFakesRecordCalls(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			s := newKindScenario(t)
+			for _, name := range tc.state {
+				writeStateFile(s.state+"/"+name, "")
+			}
 			_, _, calls := s.run(t, h, tc.env, "-c", tc.cmd)
 			if len(tc.want) == 0 {
 				if calls != "" {
