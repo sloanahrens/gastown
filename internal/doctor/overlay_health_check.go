@@ -18,7 +18,7 @@ import (
 // step_id in an overlay names a step of the formula as bd cooks it (extends,
 // expansions and aspects applied), for a formula this binary ships.
 // 'gt doctor fix overlay-health' removes stale step-override entries.
-// A rig-level <rig>/formula-overlays dir is not read (gt-fd2cu.3), so one that
+// A rig-level <rig>/formula-overlays dir is not read, so one that
 // still holds overlays is reported for an operator to move or delete.
 type OverlayHealthCheck struct {
 	FixableCheck
@@ -44,7 +44,7 @@ func NewOverlayHealthCheck() *OverlayHealthCheck {
 
 // cookedStepIDs cooks formula name with the bd on PATH from the town root
 // (GT_ROOT the town, no overlay applied) and returns every step id in the
-// tree, children included. bd is the one formula engine (gt-fd2cu.1.1).
+// tree, children included. bd is the one formula engine.
 func cookedStepIDs(townRoot, name string) ([]string, error) {
 	env := beads.StripEnvKey(beads.StripEnvKey(os.Environ(), "GT_ROOT"), "BD_FORMULA_OVERLAY_DIR")
 	env = append(env, "GT_ROOT="+townRoot)
@@ -179,7 +179,7 @@ func (c *OverlayHealthCheck) runOverlayDir(townRoot string) *CheckResult {
 	}
 }
 
-// DestructiveFix marks this repair as destructive (gt-638go.3): it removes operator-authored overlay overrides.
+// DestructiveFix marks this repair as destructive: it removes operator-authored overlay overrides.
 func (c *OverlayHealthCheck) DestructiveFix() bool { return true }
 
 // Fix removes stale step-override entries from overlay files.

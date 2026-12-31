@@ -11,7 +11,7 @@ import (
 
 // reviewsLogWarnBytes is the point at which the monthly archive is shaped:
 // completed months move to reviews.YYYY-MM.jsonl beside the live log, and the
-// readers of the whole history read both (gt-rq2q4w).
+// readers of the whole history read both.
 const reviewsLogWarnBytes int64 = 100 << 20
 
 // ReviewsLogCheck reports the size and line count of the town's review log,

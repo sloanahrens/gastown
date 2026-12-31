@@ -469,7 +469,7 @@ func (k *killRecordingLister) KillSessionWithProcesses(name string) error {
 
 // TestOrphanSessionCheck_RigListUnloadableKillsNothing verifies that a rig
 // registry which cannot be loaded never makes a rig-bearing session an orphan,
-// so Fix kills nothing (gt-ivyd9).
+// so Fix kills nothing.
 func TestOrphanSessionCheck_RigListUnloadableKillsNothing(t *testing.T) {
 	t.Parallel()
 

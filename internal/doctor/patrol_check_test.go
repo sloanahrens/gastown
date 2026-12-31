@@ -445,7 +445,7 @@ func TestPatrolPluginDriftCheck_FixSyncsClean(t *testing.T) {
 }
 
 // The repair removes runtime plugin directories, so an agent running it must
-// record authorization first (gt-638go.3).
+// record authorization first.
 func TestPatrolPluginDriftCheck_FixIsDestructive(t *testing.T) {
 	t.Parallel()
 
@@ -483,7 +483,7 @@ func TestPatrolPluginDriftCheck_FixReportsSyncErrors(t *testing.T) {
 
 // A repair must not prune a plugin whose runtime copy holds edits the source
 // repo never had: the sync reports it in Protected and Fix surfaces it rather
-// than reporting a clean repair (gt-o848l).
+// than reporting a clean repair.
 func TestPatrolPluginDriftCheck_FixReportsProtected(t *testing.T) {
 	t.Parallel()
 

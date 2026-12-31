@@ -591,7 +591,7 @@ func NewBeadsRedirectCheck() *BeadsRedirectCheck {
 	}
 }
 
-// DestructiveFix marks this repair as destructive (gt-638go.3): it removes a local rig .beads directory.
+// DestructiveFix marks this repair as destructive: it removes a local rig .beads directory.
 func (c *BeadsRedirectCheck) DestructiveFix() bool { return true }
 
 // Run checks the rig-level beads redirect. Beads at <rig>/.beads need no
@@ -913,7 +913,7 @@ const (
 	// bareRepoUnverified: git could not confirm the repo (rev-parse failed
 	// for any reason, or it reports a non-bare repo). This is UNKNOWN, never
 	// corrupt: a broken git shim, fork exhaustion or a codesign kill fail
-	// rev-parse on a perfectly good repo (gt-fcxe9.1). Nothing acts on it.
+	// rev-parse on a perfectly good repo. Nothing acts on it.
 	bareRepoUnverified
 )
 
@@ -1271,7 +1271,7 @@ type BareRepoExistsCheck struct {
 	pushURLMismatch bool     // config.json push_url differs from .repo.git push URL
 	bareRepoCorrupt bool     // .repo.git exists and is missing HEAD (see bareRepoCorrupt state)
 	// bareRepoUnverified: .repo.git exists but git could not confirm it.
-	// Fix refuses to touch the repo or its worktree metadata (gt-fcxe9.1).
+	// Fix refuses to touch the repo or its worktree metadata.
 	bareRepoUnverified bool
 }
 
@@ -1288,14 +1288,14 @@ func NewBareRepoExistsCheck() *BareRepoExistsCheck {
 	}
 }
 
-// DestructiveFix marks this repair as destructive (gt-638go.3): it quarantines the shared .repo.git.
+// DestructiveFix marks this repair as destructive: it quarantines the shared .repo.git.
 func (c *BareRepoExistsCheck) DestructiveFix() bool { return true }
 
 // worktreeMetaMissing returns the files git needs in a worktree's registration
 // directory (.repo.git/worktrees/<name>/) but cannot find: gitdir, HEAD, and
 // commondir. A registration lacking any of them is one git cannot use, and
 // without commondir every git command in the worktree fails with "fatal: not a
-// git repository" (gt-ux2hv).
+// git repository".
 func worktreeMetaMissing(metaDir string) []string {
 	var missing []string
 	for _, name := range []string{"gitdir", "HEAD", "commondir"} {
@@ -1361,7 +1361,7 @@ func (c *BareRepoExistsCheck) Run(ctx *CheckContext) *CheckResult {
 
 			// A registration directory git cannot use leaves the worktree just
 			// as dead as a missing one, so a half-written entry must not pass
-			// for healthy (gt-ux2hv).
+			// for healthy.
 			if _, err := os.Stat(targetPath); os.IsNotExist(err) || len(worktreeMetaMissing(targetPath)) > 0 {
 				relPath, _ := filepath.Rel(rigPath, wtDir)
 				if relPath == "" {
@@ -1588,7 +1588,7 @@ func (c *BareRepoExistsCheck) Fix(ctx *CheckContext) error {
 	bareRepoPath := filepath.Join(rigPath, ".repo.git")
 
 	// An unverifiable repo is never touched: not removed, not re-registered
-	// into, not reconfigured (gt-fcxe9.1).
+	// into, not reconfigured.
 	if c.bareRepoUnverified {
 		return fmt.Errorf("refusing to modify %s: git could not verify it (see gt doctor output); fix git and re-run", bareRepoPath)
 	}
@@ -1598,7 +1598,7 @@ func (c *BareRepoExistsCheck) Fix(ctx *CheckContext) error {
 	// bare repo in place — git refuses to operate on it.
 	//
 	// It is never deleted. .repo.git is the object store every polecat worktree
-	// in the rig shares, and a corrupt shell still holds their objects (gt-fcxe9.1).
+	// in the rig shares, and a corrupt shell still holds their objects.
 	// Before moving it:
 	//   1. Re-classify to guard against stale state: the operator may have
 	//      repaired it between Run and Fix, or git may now be the thing failing.
@@ -1726,7 +1726,7 @@ func (c *BareRepoExistsCheck) Fix(ctx *CheckContext) error {
 	// Every file git needs has to land for the worktree to come back, so a
 	// skipped entry is a failed repair: report the stage at which it stopped
 	// instead of returning nil and leaving the operator with a Run that keeps
-	// failing and no reason (gt-9d3zt).
+	// failing and no reason.
 	register := func(relPath, stage string, err error) {
 		registerErrs = append(registerErrs, fmt.Errorf("registering worktree %s: %s: %w", relPath, stage, err))
 	}
@@ -1770,8 +1770,7 @@ func (c *BareRepoExistsCheck) Fix(ctx *CheckContext) error {
 		}
 
 		// commondir is what sends git to the shared object store two levels up;
-		// without it the worktree stays dead with gitdir and HEAD in place
-		// (gt-ux2hv).
+		// without it the worktree stays dead with gitdir and HEAD in place.
 		if err := os.WriteFile(filepath.Join(wtMetaDir, "commondir"), []byte("../..\n"), 0644); err != nil {
 			register(relPath, "writing commondir", err)
 			continue
@@ -1781,7 +1780,7 @@ func (c *BareRepoExistsCheck) Fix(ctx *CheckContext) error {
 		// the repair keeps the branch git last recorded instead of guessing.
 		// A copy in the entry under the bare repo is the fallback; when neither
 		// names a branch the entry is gone and the default branch is all that
-		// is left (gt-9d3zt).
+		// is left.
 		headContent := registrationHead(ctx.TownRoot, gitdir)
 		if headContent == "" {
 			headContent = registrationHead(ctx.TownRoot, wtMetaDir)
@@ -1807,7 +1806,7 @@ func (c *BareRepoExistsCheck) Fix(ctx *CheckContext) error {
 // gitdir comes from a worktree's .git file, which is worktree content and not
 // trusted input: the path is followed only inside the town, and only content
 // shaped like a HEAD is returned, so a crafted file cannot choose what lands
-// in the repaired entry (gt-9d3zt).
+// in the repaired entry.
 func registrationHead(townRoot, gitdir string) string {
 	root, err := filepath.EvalSymlinks(townRoot)
 	if err != nil {
