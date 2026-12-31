@@ -150,8 +150,8 @@ func TestReapAlertsOnePerBlockedSeat(t *testing.T) {
 		if a.source != "patrol-scan" {
 			t.Errorf("source = %q, want patrol-scan", a.source)
 		}
-		// One blocked seat is informational, not something that pages a person
-		// (gt-j2svz): it must not arrive at escalateAlertErr's HIGH.
+		// One blocked seat is informational, not something that pages a person:
+		// it must not arrive at escalateAlertErr's HIGH.
 		if a.severity != reapBlockedAlertSeverity {
 			t.Errorf("severity = %q, want %q", a.severity, reapBlockedAlertSeverity)
 		}
@@ -521,7 +521,7 @@ func TestReapAlertsEnabledCoversRigAndUsesConfigThreshold(t *testing.T) {
 		t.Fatalf("per-seat alert missing: %v", raisedKeys(r.rec))
 	}
 
-	// The rig-wide pile-up is worth a look, but still below HIGH (gt-j2svz).
+	// The rig-wide pile-up is worth a look, but still below HIGH.
 	for _, a := range r.rec.raised {
 		if a.key != reapThresholdKey("gastown") {
 			continue
@@ -534,7 +534,7 @@ func TestReapAlertsEnabledCoversRigAndUsesConfigThreshold(t *testing.T) {
 
 // TestDaemonAlertSinkRaisesAtTheGivenSeverity: the production sink must pass
 // the severity the pass chose through to escalateAlertSeverity, not the HIGH
-// that escalateAlertErr hard-codes (gt-j2svz).
+// that escalateAlertErr hard-codes.
 func TestDaemonAlertSinkRaisesAtTheGivenSeverity(t *testing.T) {
 	t.Parallel()
 	rec := notifyfake.New()

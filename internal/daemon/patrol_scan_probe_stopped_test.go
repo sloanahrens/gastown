@@ -26,7 +26,7 @@ func probeStoppedHost(answer func(gateway, name string) (sandbox.Status, error))
 
 // A sandbox whose session probe errored is Stopped only when its gateway says
 // so, in any case; every other phase, and an empty one, answers false and the
-// one ask is spent either way (gt-zqxlmu).
+// one ask is spent either way.
 func TestProbeErrorStopped(t *testing.T) {
 	t.Parallel()
 

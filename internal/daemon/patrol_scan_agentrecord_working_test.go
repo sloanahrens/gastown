@@ -34,7 +34,7 @@ func TestPatrolAgentRecordWorkingRecord(t *testing.T) {
 
 // TestPatrolAgentRecordWorkingSilent: a record that says nothing about the seat
 // answers the empty record with a nil error and reads no agent bead: the
-// record is the source of truth, and an empty State is unknown (gt-a58nn4).
+// record is the source of truth, and an empty State is unknown.
 func TestPatrolAgentRecordWorkingSilent(t *testing.T) {
 	t.Parallel()
 	const rig, name = "working", "silent"

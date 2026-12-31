@@ -5,8 +5,8 @@ import (
 	"time"
 )
 
-// TestPatrolScanCheckTick pins the patrol_scan ticker's check cadence
-// (gt-21gba2): a quarter of the configured interval, floored at a minute and
+// TestPatrolScanCheckTick pins the patrol_scan ticker's check cadence:
+// a quarter of the configured interval, floored at a minute and
 // capped at five.
 func TestPatrolScanCheckTick(t *testing.T) {
 	t.Parallel()

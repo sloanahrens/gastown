@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// TestRunPatrolScanCheck pins the boot scan (gt-3z6wd5): the first check after a
+// TestRunPatrolScanCheck pins the boot scan: the first check after a
 // boot scans now and never takes the due gate, and every later check takes the
 // due gate only.
 func TestRunPatrolScanCheck(t *testing.T) {

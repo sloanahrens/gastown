@@ -111,7 +111,7 @@ func TestPatrolScanBlockingDepsRefusesAnEmptyAnswer(t *testing.T) {
 // The deferral is one guarded write: the note lands on the bead, the status
 // becomes deferred and the assignment clears, and a bead another actor took
 // since the read is left to that actor. An empty expected assignee is refused,
-// because bd reads an empty guard as "still unassigned" (gt-otb5m3).
+// because bd reads an empty guard as "still unassigned".
 func TestPatrolScanDeferBlocked(t *testing.T) {
 	t.Parallel()
 	const seat = "myr/polecats/onyx"

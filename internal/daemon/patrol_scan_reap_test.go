@@ -162,7 +162,7 @@ func TestReapRecoveryMissingPolecatIsAnError(t *testing.T) {
 }
 
 // The batch is one exec per rig per tick even when the pass asks for a verdict
-// on every seat: 12 seats, one sweep (gt-b839).
+// on every seat: 12 seats, one sweep.
 func TestReapRecoveryIsOneBatchExecPerTick(t *testing.T) {
 	t.Parallel()
 	gt := newFakeCLI(func([]string) cliReply { return cliReply{stdout: readGolden(t)} })
@@ -212,7 +212,7 @@ func TestReapArgvNeverForces(t *testing.T) {
 }
 
 // The nuke's preserve line names the ref its self-preserve push parked the
-// seat's tip on, read from the captured output (gt-edepiy).
+// seat's tip on, read from the captured output.
 func TestReapReturnsPreservedRef(t *testing.T) {
 	t.Parallel()
 	out, err := os.ReadFile(reapNukePreserved)
@@ -234,7 +234,7 @@ func TestReapReturnsPreservedRef(t *testing.T) {
 
 // A nuke names no ref when it pushed nothing: the tip was already reachable, or
 // the sandbox seat's branch sits on origin. A refused, failed or unstarted nuke
-// returns its error and no ref, even with a push line in its output (gt-edepiy).
+// returns its error and no ref, even with a push line in its output.
 func TestReapReturnsNoRefWithoutPush(t *testing.T) {
 	t.Parallel()
 	push, err := os.ReadFile(reapNukePreserved)

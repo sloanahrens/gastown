@@ -20,7 +20,7 @@ import (
 // restartFailureOutput is what a failed `gt session restart` writes: the
 // child's own error line, then the usage block cobra prints after it. The
 // block's last line is a flag description, and a daemon that kept only the
-// last line logged that instead of the cause (gt-6hhp8).
+// last line logged that instead of the cause.
 const restartFailureOutput = `Starting session for gastown/goose...
 Error: starting session: pushing polecat branch: refused: non-fast-forward
 Usage:
@@ -32,7 +32,7 @@ Flags:
 `
 
 // A failed restart's error carries the child's own reason, not the tail of
-// the usage block that follows it in the child's output (gt-6hhp8).
+// the usage block that follows it in the child's output.
 func TestPatrolScanRestartReportsTheChildsErrorLine(t *testing.T) {
 	t.Parallel()
 	gt := newFakeCLI(cliBySub(map[string]cliReply{
@@ -65,8 +65,7 @@ func TestPatrolScanRestartReportsTheChildsErrorLine(t *testing.T) {
 }
 
 // A child whose error spans lines, as a refused push does, has every line in
-// the log line, joined with " | ", and not the usage block after them
-// (gt-0361s2).
+// the log line, joined with " | ", and not the usage block after them.
 func TestPatrolScanRestartJoinsEveryLineOfTheChildsError(t *testing.T) {
 	t.Parallel()
 	const output = `Starting session for gastown/toast...
@@ -107,7 +106,7 @@ Usage:
 
 // The error is its paragraph: the lines after a blank line are not the cause,
 // so a child that prints a tail after its error without a usage block has only
-// the error's own lines logged (gt-0361s2).
+// the error's own lines logged.
 func TestPatrolScanRestartStopsTheErrorAtItsBlankLine(t *testing.T) {
 	t.Parallel()
 	const output = `Error: starting session: pushing polecat branch: refused: non-fast-forward
@@ -144,7 +143,7 @@ main.trailing()
 
 // A seat whose restart fails with the same cause on two consecutive patrol
 // scans raises one escalation naming the seat and the cause, keeps it to one
-// however many scans follow, and clears it when a restart succeeds (gt-6hhp8).
+// however many scans follow, and clears it when a restart succeeds.
 func TestPatrolScanRestartEscalatesASeatThatKeepsFailing(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -354,7 +353,7 @@ func patrolRestartEscalations(rec *notifyfake.Recorder, key string) []notifyfake
 
 // A restart whose child printed no "Error:" line still logs the reason the
 // child gave: the last line before its usage block, or its last line when no
-// usage block follows (gt-6hhp8).
+// usage block follows.
 func TestPatrolScanRestartFallsBackToTheChildsOwnLine(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -401,7 +400,7 @@ func TestPatrolScanRestartFallsBackToTheChildsOwnLine(t *testing.T) {
 
 // A refusal is not a failed attempt: it neither escalates the seat nor
 // counts toward a run, and the supervisor's own refusal escalates under its
-// own key (gt-6hhp8).
+// own key.
 func TestPatrolScanRestartRefusalDoesNotEscalate(t *testing.T) {
 	t.Parallel()
 	failure := errors.New("restarting gastown/goose: exit status 1: push refused")
@@ -423,7 +422,7 @@ func TestPatrolScanRestartRefusalDoesNotEscalate(t *testing.T) {
 
 // A run counts consecutive scans, not attempts: a seat that fails once, is
 // not restarted on a later scan, and fails once more with the same cause is
-// not escalated, while the same cause on two consecutive scans is (gt-6hhp8).
+// not escalated, while the same cause on two consecutive scans is.
 func TestPatrolScanRestartQuietScanBreaksTheRun(t *testing.T) {
 	t.Parallel()
 	failure := errors.New("restarting gastown/goose: exit status 1: push refused")
@@ -463,7 +462,7 @@ func TestPatrolScanRestartQuietScanBreaksTheRun(t *testing.T) {
 
 // A seat the scan finds waiting for its dead samples is still down, so a scan
 // that did not restart it keeps its run: the failure two scans later is the
-// second consecutive failed scan and escalates (gt-p6ykpu). Any other finding
+// second consecutive failed scan and escalates. Any other finding
 // keeps no run, and a waiting seat with no run starts none.
 func TestPatrolScanRestartWaitingScanKeepsTheRun(t *testing.T) {
 	t.Parallel()
@@ -539,7 +538,7 @@ func TestPatrolScanRestartWaitingScanKeepsTheRun(t *testing.T) {
 // A restart the sandbox refused for a diverged branch opens the escalation on
 // its first failed scan, naming the seat, the branch and both heads: a second
 // scan may never come, and the seat cannot land until someone reads the heads.
-// Any other cause still waits for its second scan (gt-mqxa26).
+// Any other cause still waits for its second scan.
 func TestPatrolRestartDivergedEscalatesOnFirstScan(t *testing.T) {
 	t.Parallel()
 	const key = "patrol-restart:gastown/goose"
@@ -598,7 +597,7 @@ func TestPatrolRestartDivergedEscalatesOnFirstScan(t *testing.T) {
 }
 
 // A failed restart of a seat resumed on its closed escalation is counted per
-// bead, in a row (gt-wia9ff).
+// bead, in a row.
 func TestPatrolRestartEscalatedFailuresCountInARow(t *testing.T) {
 	t.Parallel()
 	d, _ := newPatrolRestartDaemon(t, 10, func(supervisor.Seat) error { return nil })
@@ -615,7 +614,7 @@ func TestPatrolRestartEscalatedFailuresCountInARow(t *testing.T) {
 }
 
 // The third failure in a row raises one alert naming the seat and the last
-// failure. The fourth and fifth raise nothing more (gt-wia9ff).
+// failure. The fourth and fifth raise nothing more.
 func TestPatrolRestartEscalatedThirdFailureAlertsOnce(t *testing.T) {
 	t.Parallel()
 	const alertKey = "patrol-restart-escalated:gastown/goose"
@@ -645,8 +644,7 @@ func TestPatrolRestartEscalatedThirdFailureAlertsOnce(t *testing.T) {
 }
 
 // A raise the town refuses is logged with the seat, bead and error, and the
-// next failure raises again, since only a raise that lands sets the flag
-// (gt-wia9ff).
+// next failure raises again, since only a raise that lands sets the flag.
 func TestPatrolRestartEscalatedRefusedRaiseIsLoggedAndRaisedAgain(t *testing.T) {
 	t.Parallel()
 	const alertKey = "patrol-restart-escalated:gastown/goose"
@@ -676,7 +674,7 @@ func TestPatrolRestartEscalatedRefusedRaiseIsLoggedAndRaisedAgain(t *testing.T) 
 
 // A successful restart clears the seat's escalated-restart alert and every
 // count of the seat, but not the count of another seat whose name starts with
-// the same letters (gt-wia9ff).
+// the same letters.
 func TestPatrolRestartEscalatedSuccessClearsTheRun(t *testing.T) {
 	t.Parallel()
 	const alertKey = "patrol-restart-escalated:gastown/goose"
@@ -712,7 +710,7 @@ func TestPatrolRestartEscalatedSuccessClearsTheRun(t *testing.T) {
 // The patrol reads a restart failure as a divergence only when the child
 // printed the shape session.BranchDivergedError renders: a ref after the word
 // "branch", then the marker. A failure that merely mentions the marker waits
-// for its second scan like any other cause (gt-qoqxzi).
+// for its second scan like any other cause.
 func TestPatrolScanRestartReadsOnlyTheRenderedDivergence(t *testing.T) {
 	t.Parallel()
 	diverged := &session.BranchDivergedError{
@@ -771,7 +769,7 @@ func TestPatrolScanRestartReadsOnlyTheRenderedDivergence(t *testing.T) {
 // A patrol-restart alert is filed in the town, not in the daemon, so the
 // daemon that restarts the seat may not be the one that raised it: the alert
 // raised before a daemon restart must still be cleared by the successful
-// restart that follows (gt-eu4ij).
+// restart that follows.
 func TestPatrolScanRestartClearsAnAlertRaisedBeforeADaemonRestart(t *testing.T) {
 	t.Parallel()
 	failure := errors.New("restarting gastown/goose: exit status 1: push refused")
@@ -799,7 +797,7 @@ func TestPatrolScanRestartClearsAnAlertRaisedBeforeADaemonRestart(t *testing.T) 
 
 // A successful restart with no alert open under the seat's key closes nothing
 // but that key, files no escalation and reports no error, so a restart can
-// clear without first asking whether an alert exists (gt-eu4ij).
+// clear without first asking whether an alert exists.
 func TestPatrolScanRestartSuccessWithNoAlertOpenClearsOnlyItsKey(t *testing.T) {
 	t.Parallel()
 	const key = "patrol-restart:gastown/goose"
@@ -823,7 +821,7 @@ func TestPatrolScanRestartSuccessWithNoAlertOpenClearsOnlyItsKey(t *testing.T) {
 
 // Once this process has cleared a seat's alert, a later successful restart
 // with no failure in between has nothing to close, so it does not ask the
-// town again: a seat restarted every scan costs no clear per restart (gt-7tz5f).
+// town again: a seat restarted every scan costs no clear per restart.
 func TestPatrolScanRestartSteadySuccessAsksTheTownNoClear(t *testing.T) {
 	t.Parallel()
 	d, rec := newPatrolRestartDaemon(t, 10, func(supervisor.Seat) error { return nil })
@@ -839,7 +837,7 @@ func TestPatrolScanRestartSteadySuccessAsksTheTownNoClear(t *testing.T) {
 }
 
 // A failure after a clean run can raise an alert this process owns, so the
-// next successful restart clears it (gt-7tz5f).
+// next successful restart clears it.
 func TestPatrolScanRestartClearsAnAlertRaisedAfterACleanRun(t *testing.T) {
 	t.Parallel()
 	failure := errors.New("restarting gastown/goose: exit status 1: push refused")
@@ -867,7 +865,7 @@ func TestPatrolScanRestartClearsAnAlertRaisedAfterACleanRun(t *testing.T) {
 }
 
 // A clear the town refuses leaves the alert open, so the next successful
-// restart tries the clear again instead of trusting the refused one (gt-7tz5f).
+// restart tries the clear again instead of trusting the refused one.
 func TestPatrolScanRestartRetriesARefusedClear(t *testing.T) {
 	t.Parallel()
 	failure := errors.New("restarting gastown/goose: exit status 1: push refused")
@@ -898,7 +896,7 @@ func TestPatrolScanRestartRetriesARefusedClear(t *testing.T) {
 }
 
 // An escalation stays open through a quiet scan, and the restart that
-// succeeds afterwards clears it (gt-6hhp8).
+// succeeds afterwards clears it.
 func TestPatrolScanRestartClearsAnAlertAfterAQuietScan(t *testing.T) {
 	t.Parallel()
 	failure := errors.New("restarting gastown/goose: exit status 1: push refused")
