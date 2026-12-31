@@ -2021,7 +2021,7 @@ func postLandRun(repo, workRoot, logRoot, townRoot, rigName, remote string, time
 		}()
 		// Named "test" so the slot, when taken, is held around it. A command
 		// that leads every segment with GT_TEST_DOCKER=0 starts no containers
-		// and takes no slot, so an install is not blocked by the shell tier.
+		// and takes no slot, so an install is not blocked.
 		// Any other command takes the slot under a gate-class role
 		// (slot.IsGateRole): that run is the red-main detector, so it takes
 		// reserved slots and crew yield to it.
