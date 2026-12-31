@@ -29,22 +29,21 @@ type Run struct {
 	// exec.LookPath.
 	Found func(name string) bool
 	// Getenv reads the INSTALL_GT_IMAGE_* settings the sandbox image step
-	// takes; nil reads the process's (gt-tpg0p.12).
+	// takes; nil reads the process's.
 	Getenv func(key string) string
 	// ImageRunner runs the sandbox image build; nil runs it for real, in this
-	// process before the swap and as a worker process after it (gt-tpg0p.12).
+	// process before the swap and as a worker process after it.
 	ImageRunner ImageRunner
 	// ImageSupervisor runs one supervised build in this process; nil runs
 	// imagebuild.Run itself. It is a seam below ImageRunner, so a test can
-	// check what a build before the swap is started with without starting it
-	// (gt-tpg0p.12).
+	// check what a build before the swap is started with without starting it.
 	ImageSupervisor func(imagebuild.Config) int
 	// SlingDeferral reads whether a gt sling runs, the reason a build before the
 	// swap waits on: "" when none does. Nil asks pgrep through Cmd. A test sets
-	// it so no process is started (gt-rfwr4).
+	// it so no process is started.
 	SlingDeferral func() string
 	// ImageSleep is the clock the wait between sling reads runs on; nil uses
-	// time.Sleep (gt-rfwr4).
+	// time.Sleep.
 	ImageSleep func(time.Duration)
 }
 

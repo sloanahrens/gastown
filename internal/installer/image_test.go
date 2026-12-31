@@ -19,7 +19,7 @@ import (
 // build output, and whose image builds are recorded instead of run. Its
 // settings come from the case's map, never the host's environment, and its
 // files are answered rather than written, so the case starts no process and
-// writes no executable file (gt-tpg0p.12).
+// writes no executable file.
 type imageRun struct {
 	*testRun
 	builds []ImageBuild
@@ -48,7 +48,7 @@ func newImageRun(t *testing.T) *imageRun {
 		return ir.code, ir.err
 	}
 	// No sling runs and the clock does not wait, so no case starts pgrep or
-	// sleeps unless it says so (gt-rfwr4).
+	// sleeps unless it says so.
 	ir.Run.SlingDeferral = func() string { return "" }
 	ir.Run.ImageSleep = func(time.Duration) {}
 	return ir
@@ -120,7 +120,7 @@ func (ir *imageRun) fingerprint() string {
 
 // The image is built at the target commit before the swap, on the build output
 // rather than the installed binary, and the step reports no result of its own:
-// the install carries on (gt-tpg0p.12).
+// the install carries on.
 func TestImageStepBuildsBeforeTheSwap(t *testing.T) {
 	t.Parallel()
 	ir := newImageRun(t)
@@ -166,7 +166,7 @@ func TestImageStepBuildsBeforeTheSwap(t *testing.T) {
 
 // A build that does not finish fails the install closed: the run ends
 // failed/build-failed with the plugin's own reason repeated from the log, and
-// the old binary is untouched because nothing was swapped (gt-xzo8a).
+// the old binary is untouched because nothing was swapped.
 func TestImageStepFailsTheInstallWhenTheBuildFails(t *testing.T) {
 	t.Parallel()
 	ir := newImageRun(t)
@@ -198,7 +198,7 @@ func TestImageStepFailsTheInstallWhenTheBuildFails(t *testing.T) {
 
 // Without a SlingDeferral seam the sling is asked of pgrep for SlingPattern, and
 // the exit status decides: no match builds, a match defers to the bound, and a
-// pgrep that cannot answer defers too, so it fails closed (gt-jie3d).
+// pgrep that cannot answer defers too, so it fails closed.
 func TestImageSlingProbeUsesPgrep(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -242,7 +242,7 @@ func TestImageSlingProbeUsesPgrep(t *testing.T) {
 // The sling wait comes out of the build's alarm: a build before the swap runs
 // within INSTALL_GT_IMAGE_ALARM as a whole, so the wait cannot run the install
 // past the window the alarm names. A wait that leaves no time fails the step,
-// since an alarm of zero would leave the build with no bound (gt-jie3d).
+// since an alarm of zero would leave the build with no bound.
 func TestImageSlingWaitIsWithinAlarm(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -311,7 +311,7 @@ func TestImageSlingWaitIsWithinAlarm(t *testing.T) {
 // the first deferral. The sling reads are the clock's only input: a build that
 // is not deferred never polls, one deferred twice builds after the second poll,
 // and one still deferred past imageSlingBound fails with the image's own error
-// and runs no build (gt-rfwr4).
+// and runs no build.
 func TestImageWaitsForSling(t *testing.T) {
 	t.Parallel()
 	const deferred = "sandbox sling in progress"
@@ -507,8 +507,7 @@ func TestImageStepDaemonEnv(t *testing.T) {
 		wantEnv []string
 		notEnv  []string
 		// wantFailed says the config could not be read, so the fail-closed
-		// step before the swap ends the install rather than build local-only
-		// (gt-tpg0p.12).
+		// step before the swap ends the install rather than build local-only.
 		wantFailed bool
 	}{
 		{
@@ -599,7 +598,7 @@ func TestImageStepDaemonEnv(t *testing.T) {
 			if tc.wantFailed {
 				// A config that cannot be read leaves the registry unknown, so
 				// the fail-closed step ends the install instead of building an
-				// image no one publishes (gt-tpg0p.12).
+				// image no one publishes.
 				if code := ir.step(t); code != ExitFailed {
 					t.Fatalf("ImageStep() = %d, want %d:\n%s", code, ExitFailed, ir.output())
 				}
@@ -648,8 +647,7 @@ func TestImageStepDaemonEnv(t *testing.T) {
 }
 
 // A registry the daemon already exported reaches the build through the
-// environment it inherits, so the step does not call that build local-only
-// (gt-ijudv).
+// environment it inherits, so the step does not call that build local-only.
 func TestImageStepAmbientRegistryIsNotLocalOnly(t *testing.T) {
 	t.Parallel()
 	ir := newImageRun(t)
@@ -739,7 +737,7 @@ func TestImageStepSettingsOverrides(t *testing.T) {
 
 // --no-image-first starts the build after the swap, detached and best effort:
 // it escalates under its own fingerprint, is not told to fail closed, and never
-// changes what the run reports (gt-vhn89, gt-efupr).
+// changes what the run reports.
 func TestImageAfterStartsADetachedBuild(t *testing.T) {
 	t.Parallel()
 	ir := newImageRun(t)
@@ -793,7 +791,7 @@ func TestImageAfterSpawnFailureEscalates(t *testing.T) {
 
 // A detached rebuild its preflight refuses never fails the install, but it does
 // escalate under the build's own fingerprint: nothing else reports a rebuild that
-// never ran, and the image stays stale until someone notices (gt-tpg0p.12).
+// never ran, and the image stays stale until someone notices.
 func TestImageAfterWithoutAProgramOrBuildOutputEscalates(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -852,7 +850,7 @@ func TestImageAfterWithoutAProgramOrBuildOutputEscalates(t *testing.T) {
 // A rebuild after the swap cannot fail the install, so an unreadable registry
 // is a log line and the build still runs, local-only: the binary is already in
 // place and the registry keeps the old image until a later install reads the
-// settings (gt-tpg0p.12).
+// settings.
 func TestImageAfterWithAnUnreadableRegistryLogsAndCarriesOn(t *testing.T) {
 	t.Parallel()
 	ir := newImageRun(t)
@@ -917,7 +915,7 @@ func TestFinalizeRebuildsTheImageAfterTheSwapWhenAsked(t *testing.T) {
 
 // A detached rebuild that never runs escalates without changing the install's
 // own result: the binary is already in place, so the run still reports
-// installed, and the escalation is what says the image is stale (gt-tpg0p.12).
+// installed, and the escalation is what says the image is stale.
 func TestFinalizeStatesInstalledWhenTheRebuildNeverRuns(t *testing.T) {
 	t.Parallel()
 	ir := newImageRun(t)
@@ -955,7 +953,7 @@ func TestRunImageBuildCannotOpenTheLog(t *testing.T) {
 
 // A build before the swap runs in this process under the supervisor, with the
 // log as its streams and the settings the step gave it; the supervisor is the
-// seam, so the case starts no build (gt-tpg0p.12).
+// seam, so the case starts no build.
 func TestRunImageBuildRunsUnderTheSupervisor(t *testing.T) {
 	t.Parallel()
 	tr := newTestRun(t)

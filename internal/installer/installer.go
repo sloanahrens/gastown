@@ -1,4 +1,4 @@
-// Package installer is the town's install path in Go (gt-tpg0p).
+// Package installer is the town's install path in Go.
 // `make install` builds and runs cmd/gt-installer, and the daemon's rebuild_gt
 // job runs the same program.
 //

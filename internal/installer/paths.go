@@ -29,7 +29,7 @@ type Paths struct {
 	LaunchdDir string
 	// SelfDir is the running program's own directory, the script's $SCRIPT_DIR
 	// and the gateway template's fallback. Empty means the program cannot name
-	// it, and then there is no fallback (gt-tpg0p.9).
+	// it, and then there is no fallback.
 	SelfDir string
 }
 

@@ -116,7 +116,7 @@ func TestRollbackWithoutAPrevious(t *testing.T) {
 
 // A rollback whose rename fails leaves the installed binary as it was, takes
 // the temporary copy away, and still restores the flag so the broken binary is
-// protected while a human answers the CRITICAL escalation (gt-vya0s).
+// protected while a human answers the CRITICAL escalation.
 func TestRollbackRenameFails(t *testing.T) {
 	t.Parallel()
 	tr := newTestRun(t)

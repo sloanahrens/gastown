@@ -8,14 +8,14 @@ import (
 )
 
 // DefaultLockWait is how long a run waits for the install lock when it sets no
-// wait: 300 seconds (gt-tpg0p.13).
+// wait: 300 seconds.
 const DefaultLockWait = 300 * time.Second
 
 // InstallLock is the exclusive lock a run takes before it swaps the binary.
 //
 // The image build runs before the lock is taken and holds only its own
 // polecat-image lock, so an install queued behind a build waits this wait, not
-// the build (gt-tpg0p.13).
+// the build.
 type InstallLock struct {
 	// Path is the lock file, <daemon>/install-gt.lock.
 	Path string
@@ -47,8 +47,8 @@ func (l InstallLock) take() (func(), error) {
 
 // Swap is the install's lock boundary: image builds the sandbox image first
 // with no install lock held, then the install lock is taken and guarded — the
-// binary swap and everything the lock covers after it — runs under it
-// (gt-tpg0p.13). A failed image build returns before any lock is taken.
+// binary swap and everything the lock covers after it — runs under it.
+// A failed image build returns before any lock is taken.
 func (c *Contract) Swap(l InstallLock, image, guarded func() Exit) Exit {
 	if code := image(); code != ExitOK {
 		return code

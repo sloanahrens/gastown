@@ -33,7 +33,7 @@ func (r *Run) KeepPrevious() error {
 // Rollback puts gt.prev back over the installed binary atomically. An
 // OS-immutable binary cannot be renamed over until its flag is off, and the
 // restored file gets the flag back — whether the rename worked or not, so a
-// failed rollback still leaves the broken binary protected (gt-vya0s).
+// failed rollback still leaves the broken binary protected.
 func (r *Run) Rollback() error {
 	prev := r.Paths.Prev()
 	if !r.Files.isFile(prev) {

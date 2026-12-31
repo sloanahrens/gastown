@@ -20,7 +20,7 @@ func (f *fakeExec) run(name string, args ...string) ([]byte, error) {
 }
 
 // The calls that can fork auto maintenance would inherit the install lock and
-// hold it past the run, so they carry the flags that turn it off (gt-1jgci).
+// hold it past the run, so they carry the flags that turn it off.
 func TestGitRepoDisablesAutoMaintenanceWhereItCanFork(t *testing.T) {
 	t.Parallel()
 	f := &fakeExec{}
