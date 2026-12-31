@@ -10,7 +10,7 @@ import (
 )
 
 // TestReadReturnsWrittenEventsInOrder covers the round trip gt log depends on:
-// what LogFeedTo appends is what Read hands back, payload intact (gt-i057g).
+// what LogFeedTo appends is what Read hands back, payload intact.
 func TestReadReturnsWrittenEventsInOrder(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -101,7 +101,7 @@ func TestReadSkipsMalformedLines(t *testing.T) {
 
 // TestReadBoundedRefusesALogPastItsBound: a reader that needs the whole log
 // gets it while it fits, and an error when it does not — never a window of it,
-// which a caller could take for the log (gt-v7ptp).
+// which a caller could take for the log.
 func TestReadBoundedRefusesALogPastItsBound(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -147,8 +147,7 @@ func TestReadBoundedRefusesALogPastItsBound(t *testing.T) {
 // TestReadBoundedReturnsTheEventsBeforeAnUnreadableLine: a line past the
 // scanner's ceiling makes the rest of the log unreadable, and the events before
 // it still come back with the error — a partial view beats none, and the caller
-// is told the view is partial rather than handed it as the whole log
-// (gt-v7ptp).
+// is told the view is partial rather than handed it as the whole log.
 func TestReadBoundedReturnsTheEventsBeforeAnUnreadableLine(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()

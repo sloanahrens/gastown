@@ -22,7 +22,7 @@ const tailAnchorDepth = 8
 // A plain tail keeps reading the descriptor it opened. When the file is
 // replaced (tmp + rename) the descriptor keeps pointing at the old inode,
 // which no writer ever touches again, so the tail goes deaf. That was the
-// 19:42 "missed events" incident (claude-9jq).
+// 19:42 "missed events" incident.
 //
 // Poll detects two kinds of rotation:
 //   - replacement: the path now names a different file (os.SameFile compares
