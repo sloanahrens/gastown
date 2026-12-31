@@ -626,40 +626,6 @@ func prWorkflowScriptNamesGhOrGit(script shellparse.Script) bool {
 // masks each substitution of a parsed word with it (sandboxSecretsParsedWord).
 const prWorkflowSubstitutionWord = "__gt_substitution__"
 
-// prWorkflowSpanUnterminated reports whether the text never closes a
-// substitution: the span of an unterminated one runs its body to the end of the
-// text, so bodyEnd is the text's length.
-func prWorkflowSpanUnterminated(text string, span substitutionSpan) bool {
-	return span.bodyEnd >= len(text)
-}
-
-// prWorkflowSplitBodyParen returns body with a space in front of each ")" it
-// ends on, so every word they were glued to is judged whole.
-//
-// The body of a substitution the text leaves unterminated runs to the end of
-// the text, so a ")" there lands inside the body and hides the word it touches:
-// "x=$(echo `gh pr create)" hands "gh pr create)" over one level down, whose
-// last word is not the "create" the line would have run, and the gh inside it
-// went unjudged. A run of them hides a word per ")", so the whole
-// run is split.
-func prWorkflowSplitBodyParen(body string) string {
-	last := len(body) - 1
-	if last < 1 || body[last] != ')' {
-		return body
-	}
-	first := last
-	for first > 1 && body[first-1] == ')' {
-		first--
-	}
-	var b strings.Builder
-	b.Grow(len(body) + 2*(len(body)-first))
-	b.WriteString(body[:first])
-	for range last + 1 - first {
-		b.WriteString(" )")
-	}
-	return b.String()
-}
-
 // prWorkflowNamesGhOrGit finds gh or git as a word of its own, path-qualified
 // or not, so "github" and "gh-pages" are not mistaken for the commands.
 var prWorkflowNamesGhOrGit = regexp.MustCompile(`(?i)(^|[^A-Za-z0-9_.-])(gh|git)([^A-Za-z0-9_.-]|$)`)

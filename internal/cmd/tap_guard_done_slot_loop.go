@@ -537,15 +537,9 @@ func doneSlotLoopWrapperPayload(wrapper string, args []string) []string {
 	return args[i:]
 }
 
-// doneSlotLoopExecutesGate reports whether a command line — a command word plus
-// its arguments — runs the gate, reading every payload it splits out through
-// doneSlotLoopReadTokens.
-func doneSlotLoopExecutesGate(tokens []string) bool {
-	return doneSlotLoopExecutesGateWith(tokens, doneSlotLoopReadTokens)
-}
-
-// doneSlotLoopExecutesGateWith is doneSlotLoopExecutesGate over the reading read
-// gives. A quoted payload arrives as ONE token (`xargs -I{} bash -c 'gt done'`
+// doneSlotLoopExecutesGateWith reports whether a command line (a command word
+// plus its arguments) runs the gate, over the reading read gives. A quoted
+// payload arrives as ONE token (`xargs -I{} bash -c 'gt done'`
 // tokenizes its payload to `gt done`), so a token that still holds several
 // words is split again and judged as the command line it is. Launchers are
 // followed the same way nestedCommands follows them.
