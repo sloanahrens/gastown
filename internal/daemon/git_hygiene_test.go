@@ -70,7 +70,7 @@ func TestGitHygieneRepoPath(t *testing.T) {
 					mustMkdirAll(t, filepath.Join(rigRoot, ".repo.git"))
 					writeFile(t, filepath.Join(rigRoot, ".repo.git", "HEAD"), "ref: refs/heads/main\n")
 				case "emptybare":
-					// The directory name with nothing behind it (gt-nm4b9).
+					// The directory name with nothing behind it.
 					mustMkdirAll(t, filepath.Join(rigRoot, ".repo.git"))
 				case "legacy":
 					mustMkdirAll(t, filepath.Join(rigRoot, "mayor", "rig", ".git"))
@@ -306,7 +306,7 @@ func TestRunGitHygiene_CleansARigThatHasOnlyTheSharedBareRepo(t *testing.T) {
 
 // A polecat that committed and never pushed leaves its branch ref in the shared
 // bare repo with no worktree; the patrol must not make those commits
-// unreachable (gt-a0jxl).
+// unreachable.
 func TestRunGitHygiene_KeepsOrphanPolecatBranchWithUnpushedCommits(t *testing.T) {
 	t.Parallel()
 	d, feed, logs := newGitHygieneDaemon(t, "r1")
@@ -380,7 +380,7 @@ func (cherryFails) Cherry(upstream, head string) (string, error) {
 
 // The force-delete is not polecat/*'s alone, so the unpushed-work check is not
 // either: origin drops fix/ and dog/ branches too, and one of them can hold the
-// only copy of its commits (gt-era1g).
+// only copy of its commits.
 func TestRunGitHygiene_KeepsOrphansOfOtherPrefixesWithUnpushedCommits(t *testing.T) {
 	t.Parallel()
 	d, _, logs := newGitHygieneDaemon(t, "r1")
@@ -424,7 +424,7 @@ func TestRunGitHygiene_KeepsOrphansOfOtherPrefixesWithUnpushedCommits(t *testing
 
 // A polecat branch whose work reached origin's integration branch carries
 // nothing unpushed, though origin dropped the branch itself: cherry reads the
-// patch on that base, the branch an epic's polecats merge through (gt-era1g).
+// patch on that base, the branch an epic's polecats merge through.
 func TestRunGitHygiene_DeletesAnOrphanWhoseWorkIsOnAnIntegrationBranch(t *testing.T) {
 	t.Parallel()
 	d, _, logs := newGitHygieneDaemon(t, "r1")
@@ -459,7 +459,7 @@ func TestRunGitHygiene_DeletesAnOrphanWhoseWorkIsOnAnIntegrationBranch(t *testin
 
 // An integration branch created before its first child lands sits at main's
 // tip, so the merged test calls it merged on both sides. Reaping it leaves the
-// next child with no branch to target, and it lands on main instead (gt-t9vl4).
+// next child with no branch to target, and it lands on main instead.
 func TestCleanRigRepoKeepsIntegrationBranchAtMainTip(t *testing.T) {
 	t.Parallel()
 	d, _, _ := newGitHygieneDaemon(t, "r1")
@@ -480,8 +480,7 @@ func TestCleanRigRepoKeepsIntegrationBranchAtMainTip(t *testing.T) {
 
 	// The prune fetch and each settle run under the rig's stored lander lock,
 	// and no other step does: the default and integration bases are two settle
-	// entries, the sweep's ls-remote, branch list, deletes and gc are outside
-	// (gt-0a5kea, gt-qrh6y5).
+	// entries, the sweep's ls-remote, branch list, deletes and gc are outside.
 	locked := 0
 	d.rigGitLocks.Store("r1", func(fn func() error) error { locked++; return fn() })
 	d.cleanRigRepo("r1", bare)
@@ -506,7 +505,7 @@ func TestCleanRigRepoKeepsIntegrationBranchAtMainTip(t *testing.T) {
 // The check reads the bases through this repository's remote-tracking refs, so
 // it cannot depend on the cycle's fetch having written them: a failed fetch is
 // logged and the cleanup goes on, and cherry then fails on a missing base, which
-// keeps every orphan forever (gt-era1g).
+// keeps every orphan forever.
 func TestRunGitHygiene_ResolvesABaseTheFailedFetchNeverWrote(t *testing.T) {
 	t.Parallel()
 	d, _, logs := newGitHygieneDaemon(t, "r1")
@@ -554,7 +553,7 @@ func (fetchPruneFails) FetchPruneWithTimeout(remote string, _ time.Duration) err
 
 // A base ref the failed fetch left stale judges a branch by an old tip and
 // reads landed work as unpushed, keeping the branch; the check refreshes it to
-// the tip ls-remote reported (gt-era1g).
+// the tip ls-remote reported.
 func TestRunGitHygiene_RefreshesABaseTheFailedFetchLeftStale(t *testing.T) {
 	t.Parallel()
 	d, _, _ := newGitHygieneDaemon(t, "r1")
@@ -590,7 +589,7 @@ func TestRunGitHygiene_RefreshesABaseTheFailedFetchLeftStale(t *testing.T) {
 }
 
 // The working clone the installer merges into is left alone while the shared
-// bare repo beside it is cleaned (gt-ckoau).
+// bare repo beside it is cleaned.
 func TestRunGitHygiene_CleansTheBareRepoWhenTheRigAlsoHasAClone(t *testing.T) {
 	t.Parallel()
 	d, _, logs := newGitHygieneDaemon(t, "r1")
@@ -634,7 +633,7 @@ func TestRunGitHygiene_CleansTheBareRepoWhenTheRigAlsoHasAClone(t *testing.T) {
 
 // A rig that has only the legacy mayor/rig clone has no repository the patrol
 // cleans. The pass logs it, counts it in the summary and leaves its clone alone,
-// while the rig with a shared bare repo is still cleaned (gt-3lvcjz.30).
+// while the rig with a shared bare repo is still cleaned.
 func TestRunGitHygiene_LogsAndCountsALegacyMayorOnlyRig(t *testing.T) {
 	t.Parallel()
 	d, feed, logs := newGitHygieneDaemon(t, "r1", "legacy")
@@ -695,8 +694,7 @@ func TestRunGitHygiene_NoRigRepositoryIsAFailedCycle(t *testing.T) {
 }
 
 // A rig whose .repo.git carries the name and no repository behind it has no
-// repository to clean, so its cycle fails like a rig with no layout at all
-// (gt-nm4b9).
+// repository to clean, so its cycle fails like a rig with no layout at all.
 func TestRunGitHygiene_EmptyBareRepoDirectoryIsAFailedCycle(t *testing.T) {
 	t.Parallel()
 	d, feed, _ := newGitHygieneDaemon(t, "r1")
@@ -728,7 +726,7 @@ func (r *hygieneLockRecorder) FetchRefspecWithTimeout(_, refspec string, _ time.
 }
 
 // TestHygieneBasesSettleUnderTheRigGitLock: the settle fetch waits for the rig's
-// lock to be released and then fetches (gt-0a5kea).
+// lock to be released and then fetches.
 func TestHygieneBasesSettleUnderTheRigGitLock(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -791,7 +789,7 @@ func (r *hygienePruneRecorder) FetchPruneWithTimeout(_ string, timeout time.Dura
 }
 
 // TestHygienePruneFetchWaitsForTheRigGitLock: the prune fetch waits for the
-// rig's lander lock to be released, then runs once with its bound (gt-qrh6y5).
+// rig's lander lock to be released, then runs once with its bound.
 func TestHygienePruneFetchWaitsForTheRigGitLock(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -946,7 +944,7 @@ func TestRunGitHygiene_EmptyCrewBranchIsDeletedOnlyOnceOlderThanTheInterval(t *t
 // git cherry lists non-merge commits only: a crew branch whose every commit
 // beyond the default is a merge prints nothing, and the interval rule must not
 // read that as an empty branch. Its merge can carry content no patch on the
-// default branch reproduces, so it is kept and the log says why (gt-eyy06f).
+// default branch reproduces, so it is kept and the log says why.
 func TestRunGitHygiene_KeepsMergeOnlyCrewBranch(t *testing.T) {
 	t.Parallel()
 	d, _, logs := newGitHygieneDaemon(t, "r1")
@@ -1004,7 +1002,7 @@ func TestRunGitHygiene_KeepsMergeOnlyCrewBranch(t *testing.T) {
 // A crew branch can hold both a patch-landed non-merge commit, which cherry
 // prints as "-", and a merge beyond the base, which cherry never prints. The
 // non-empty cherry output must not hide the merge: the branch is kept and the
-// log names the merge (gt-eyy06f).
+// log names the merge.
 func TestRunGitHygiene_KeepsLandedCrewBranchThatAlsoHoldsAMerge(t *testing.T) {
 	t.Parallel()
 	d, _, logs := newGitHygieneDaemon(t, "r1")
@@ -1055,7 +1053,7 @@ func TestRunGitHygiene_KeepsLandedCrewBranchThatAlsoHoldsAMerge(t *testing.T) {
 }
 
 // A crew branch whose cherry check errors is kept with the reason in the log,
-// and so is the integration branch, which the sweep never deletes (gt-t9vl4).
+// and so is the integration branch, which the sweep never deletes.
 func TestRunGitHygiene_KeepsCrewBranchWhoseCherryFailsAndLogsTheIntegrationBranch(t *testing.T) {
 	t.Parallel()
 	d, _, logs := newGitHygieneDaemon(t, "r1")
@@ -1157,7 +1155,7 @@ func TestRunGitHygiene_KeepsEmptyCrewBranchWhenTheMergeCheckFails(t *testing.T) 
 // A crew branch whose non-merge commits were all landed on main by patch (so
 // cherry marks each "-") and which holds no merge beyond the base is reaped
 // without an age gate: the branch does hold commits beyond the base, and every
-// one of them has landed (gt-eyy06f).
+// one of them has landed.
 func TestRunGitHygiene_ReapsRebaseLandedCrewBranch(t *testing.T) {
 	t.Parallel()
 	d, _, logs := newGitHygieneDaemon(t, "r1")
@@ -1249,9 +1247,9 @@ func TestRunGitHygiene_KeepsLandedCrewBranchWhenTheDeleteIsRefused(t *testing.T)
 
 // The sweeps re-read a branch's tip before deleting it: the cycle's one ls-remote
 // is a snapshot, and a branch deleted since must not be pushed at the stale hash,
-// which git refuses with "(stale info)" (gt-4xu2q4). A branch whose tip moved is
-// kept for the next cycle to judge (gt-8adp1t). The crew sweep does the same for
-// its landed branches (gt-dhb1ua).
+// which git refuses with "(stale info)". A branch whose tip moved is
+// kept for the next cycle to judge. The crew sweep does the same for
+// its landed branches.
 func TestRunGitHygiene_ReReadsOriginTipBeforeDelete(t *testing.T) {
 	t.Parallel()
 	d, _, logs := newGitHygieneDaemon(t, "r1")
@@ -1402,7 +1400,7 @@ func TestGitHygieneConfig(t *testing.T) {
 	}
 }
 
-// panicGit panics at git_hygiene's first git call, the prune fetch (gt-ocpn7i).
+// panicGit panics at git_hygiene's first git call, the prune fetch.
 type panicGit struct{ daemonGit }
 
 func (panicGit) FetchPruneWithTimeout(string, time.Duration) error {

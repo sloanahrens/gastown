@@ -34,8 +34,8 @@ func TestHeartbeatOutsideSteps(t *testing.T) {
 	}
 }
 
-// The pending seat-end store and the step that retried it are removed
-// (gt-guq8tj), so no heartbeat step is named sandbox-seat-ends. This fails on
+// The pending seat-end store and the step that retried it are removed,
+// so no heartbeat step is named sandbox-seat-ends. This fails on
 // a registration of that step, whatever its flags.
 func TestHeartbeatHasNoSandboxSeatEndsStep(t *testing.T) {
 	t.Parallel()

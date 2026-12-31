@@ -10,7 +10,7 @@ import (
 )
 
 // The gate check of a rig runs against that rig's own database, and any other
-// database is routed from the town root (gt-p85pw.8). The env builder is read
+// database is routed from the town root. The env builder is read
 // directly: the check's bd call itself needs a bd binary this tier does not
 // start.
 func TestGateCheckEnvPinsARigToItsDatabase(t *testing.T) {

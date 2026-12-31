@@ -24,7 +24,7 @@ func gateRunLogSources() *attentionSources {
 
 // TestGateRunLogAttention: a failing AppendGateRun raises one gate-run-log item
 // naming the error, the next success clears it, and a second failure with another
-// error keeps one item under the same key (gt-nwea8n). The failures are real
+// error keeps one item under the same key. The failures are real
 // appends through the recorder, to paths under a device file; a success is the
 // recorder's report(nil), which TestGateRunRecorderAppends shows a real append makes.
 func TestGateRunLogAttention(t *testing.T) {
@@ -83,7 +83,7 @@ func TestGateRunLogAttention(t *testing.T) {
 // landing builds (newForgejoLanding) reports to the daemon's own failure state, so
 // one append that fails raises the gate-run-log item through the registered
 // collector; a landing that dropped the report argument would log the failure and
-// raise nothing, which looks like a healthy log (gt-nwea8n).
+// raise nothing, which looks like a healthy log.
 func TestGateRunLogAttentionThroughTheProductionLanding(t *testing.T) {
 	t.Parallel()
 	src := gateRunLogSources()

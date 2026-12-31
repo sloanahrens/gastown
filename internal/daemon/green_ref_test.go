@@ -174,7 +174,7 @@ func greenRefLogLines(logs *bytes.Buffer) []string {
 
 // Only a cycle that covered every tier green marks its commit for the image
 // build. A red tier, a stage that deferred and a tier the cycle never reached
-// each leave the ref alone (gt-gg9hv.61).
+// each leave the ref alone.
 func TestGreenRefPushedOnlyForAFullyGreenCycle(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
@@ -300,7 +300,7 @@ func TestGreenRefPushedOnlyForAFullyGreenCycle(t *testing.T) {
 
 // A rig named in image_rigs whose settings name no Forgejo remote has nothing
 // to publish to: the push is refused rather than sent to origin, and the
-// cycle's verdict is untouched (gt-gg9hv.61).
+// cycle's verdict is untouched.
 func TestGreenRefPublishRefusesARigWithNoForgejoRemote(t *testing.T) {
 	t.Parallel()
 	fx := newGreenRefFixture(t, atHour(time.Now(), 15))
@@ -323,7 +323,7 @@ func TestGreenRefPublishRefusesARigWithNoForgejoRemote(t *testing.T) {
 // config and a remote_url that names none of the repository's remotes each
 // publish nothing, and the cycle keeps its verdict. The log and the item name
 // the failure's class, never the resolution error's text, which names the
-// configured URL and can carry its credential (gt-gg9hv.61, gt-atcddq).
+// configured URL and can carry its credential.
 func TestGreenRefPublishRefusesAnUnresolvableRemote(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -394,7 +394,7 @@ func TestGreenRefPublishRefusesAnUnresolvableRemote(t *testing.T) {
 
 // A ref already at the green commit is success and no second push; a ref the
 // remote holds at another commit is refused, raises one conflict item and is
-// never force-updated (gt-gg9hv.61).
+// never force-updated.
 func TestGreenRefIsIdempotentAndNeverForced(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
@@ -450,7 +450,7 @@ func TestGreenRefIsIdempotentAndNeverForced(t *testing.T) {
 	// The conflict is about the tip the sweep could not mark. Once the rig
 	// publishes a different commit the image build is marked, so the old
 	// tip's item must not stand: nothing else would ever clear it, because
-	// the ref is never force-updated (gt-atcddq).
+	// the ref is never force-updated.
 	t.Run("a conflict clears when the rig publishes a different commit", func(t *testing.T) {
 		t.Parallel()
 		fx := newGreenRefFixture(t, now)
@@ -483,7 +483,7 @@ func TestGreenRefIsIdempotentAndNeverForced(t *testing.T) {
 // remote is asked about that exact name. ls-remote matches its pattern as a
 // path suffix, so a remote that holds refs/heads/x/green/<sha12> at another
 // commit must not read as the green ref held: the green ref is pushed, not
-// refused (gt-xmomer).
+// refused.
 func TestGreenRefNamesTheTwelveCharacterPrefixAndMatchesTheExactRef(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
@@ -542,7 +542,7 @@ func TestGreenRefNamesTheTwelveCharacterPrefixAndMatchesTheExactRef(t *testing.T
 // A push that fails leaves the cycle's verdict alone: the sweep is green, the
 // failure is logged once an hour, retried on the next cycle for the same
 // commit, and the third consecutive failure raises one low item that the next
-// success clears (gt-gg9hv.61).
+// success clears.
 func TestGreenRefPushFailureIsNotRed(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
@@ -607,7 +607,7 @@ func TestGreenRefPushFailureIsNotRed(t *testing.T) {
 }
 
 // A ref read that fails is a failed attempt too: nothing is pushed, the
-// reason is logged, and the cycle keeps its green verdict (gt-gg9hv.61).
+// reason is logged, and the cycle keeps its green verdict.
 func TestGreenRefReadFailureIsNotARedSweep(t *testing.T) {
 	t.Parallel()
 	fx := newGreenRefFixture(t, atHour(time.Now(), 15))
@@ -637,7 +637,7 @@ func (e greenRefExitError) ExitCode() int { return int(e) }
 
 // When the remote says nothing, the logged reason names the failure's class
 // rather than echoing git's error text, which can carry the remote URL and its
-// credential (gt-gg9hv.61).
+// credential.
 func TestGreenRefPushFailureReasonIsAClassTheRemoteSpokeNot(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -669,7 +669,7 @@ func TestGreenRefPushFailureReasonIsAClassTheRemoteSpokeNot(t *testing.T) {
 
 // A remote's message is cut to 200 runes in the log line, so one long message
 // cannot make an hourly line unbounded. The cut counts runes: the message is
-// multi-byte, so a byte cut would keep only 100 of them (gt-xmomer).
+// multi-byte, so a byte cut would keep only 100 of them.
 func TestGreenRefPushFailureReasonIsCutToTwoHundredRunes(t *testing.T) {
 	t.Parallel()
 	fx := newGreenRefFixture(t, atHour(time.Now(), 15))
@@ -689,7 +689,7 @@ func TestGreenRefPushFailureReasonIsCutToTwoHundredRunes(t *testing.T) {
 
 // A publish retains the newest greenRefKeep refs, oldest first, deletes one
 // ref at a time, counts a failed delete without stopping the rest, and never
-// touches a ref outside refs/heads/green/ (gt-gg9hv.61).
+// touches a ref outside refs/heads/green/.
 func TestGreenRefRetentionKeepsTheNewest20(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
@@ -843,7 +843,7 @@ func TestGreenRefRetentionKeepsTheNewest20(t *testing.T) {
 
 // Retention runs only after a push. The unchanged-main heartbeat retries the
 // publish, and with the ref already at the commit there is no write, so the
-// listing that dates every green ref is not run (gt-atcddq).
+// listing that dates every green ref is not run.
 func TestGreenRefUnchangedHeartbeatSkipsRetention(t *testing.T) {
 	t.Parallel()
 	fx := newGreenRefFixture(t, atHour(time.Now(), 15))

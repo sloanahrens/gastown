@@ -8,7 +8,7 @@ import (
 // TestDoltEndpointKeys pins which variables name a Dolt endpoint. The gateway
 // variables are absent from doltEndpointKeys on purpose: a daemon environment
 // that names only a gateway must not count as naming a Dolt endpoint, or
-// pluginChildEnv skips the town's endpoint resolution (gt-vhhqzk).
+// pluginChildEnv skips the town's endpoint resolution.
 func TestDoltEndpointKeys(t *testing.T) {
 	t.Parallel()
 	for _, key := range []string{"BD_GATEWAY_URL", "BD_GATEWAY_TOKEN_FILE"} {

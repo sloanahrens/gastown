@@ -66,7 +66,7 @@ func reached(t *testing.T, what string, ch <-chan struct{}) {
 // A SIGTERM during a heartbeat step that stops on the daemon context shuts the
 // daemon down within the limit, with the state recorded as not running. The
 // grace is far longer than the limit, so only the context cancel can end the
-// wait in time (gt-lbqgz).
+// wait in time.
 func TestSignalDuringBlockedHeartbeatShutsDownWithinLimit(t *testing.T) {
 	t.Parallel()
 	d, logs := signalTestDaemon(t)
@@ -379,7 +379,7 @@ func TestHeartbeatStepPanicRecoversTheDefaultRunner(t *testing.T) {
 }
 
 // A recovered heartbeat step panic raises one heartbeat-step-panic item keyed by
-// the step, and the heartbeat's next step still runs (gt-2gtjpn).
+// the step, and the heartbeat's next step still runs.
 func TestHeartbeatStepPanicRaisesItsItem(t *testing.T) {
 	t.Parallel()
 	d := &Daemon{

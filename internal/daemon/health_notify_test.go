@@ -359,7 +359,7 @@ func TestHealthNotifyCommand_ReadsTheOperatorConfig(t *testing.T) {
 
 // The notice fires from the heartbeat's own tick, off the report the tick
 // wrote, exactly once for the crossing however many green ticks came before
-// it and however many red ones follow (gt-s3rec.3).
+// it and however many red ones follow.
 func TestWriteTownHealth_NotifiesOnceOnTheCrossingToRed(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)

@@ -32,7 +32,7 @@ func writeTestPlugin(t *testing.T, townRoot, name, pluginMD string) {
 
 // A manual-gate plugin never runs from the heartbeat, and a plugin with
 // nothing to execute is logged as skipped: with the dog pack retired
-// (gt-ckunw) nothing runs it, and the log line is what keeps that visible.
+// nothing runs it, and the log line is what keeps that visible.
 // Neither starts a script run.
 func TestDispatchPlugins_RunsOnlyScriptPlugins(t *testing.T) {
 	t.Parallel()
@@ -253,7 +253,7 @@ func startedPlugins(calls []cliCall) []string {
 
 // Every cooldown gate in a tick is answered from one read of the run ledger,
 // back through the longest window any of them uses. Listing the ledger once
-// per plugin was one bd call per plugin per heartbeat (gt-3bqfy).
+// per plugin was one bd call per plugin per heartbeat.
 func TestDispatchPlugins_OneLedgerReadAnswersEveryCooldownGate(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()

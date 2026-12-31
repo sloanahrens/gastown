@@ -17,7 +17,7 @@ import (
 	"github.com/steveyegge/gastown/internal/townhealth"
 )
 
-// seat.finished_lingering (gt-klpqb3): a seat whose last turn ended and whose
+// seat.finished_lingering: a seat whose last turn ended and whose
 // bead is closed, still in the walk past the linger bound, is a finished seat
 // nobody ended.
 
@@ -356,7 +356,7 @@ func TestSeatFinishedLingeringSkipsSeatsItCannotJudge(t *testing.T) {
 
 // One seat the rule cannot judge does not freeze the collection: the rule
 // skips that seat and judges the others, so one broken seat no longer hides
-// every item the collector would raise (gt-ujxfez).
+// every item the collector would raise.
 func TestSeatFinishedLingeringOneBrokenSeatDoesNotFreezeTheOthers(t *testing.T) {
 	t.Parallel()
 	f := newAttentionFixture(t, keptSeatAttentionNow)
@@ -383,7 +383,7 @@ func TestSeatFinishedLingeringOneBrokenSeatDoesNotFreezeTheOthers(t *testing.T) 
 // A skipped seat keeps its own previous item from s.prev, so an item a seat
 // raised before its read broke outlives the break; a broken seat with no
 // previous item raises nothing. Every seat read the rule makes is a row: the
-// skipped seat is the only one whose item survives (gt-ujxfez).
+// skipped seat is the only one whose item survives.
 func TestSeatFinishedLingeringBrokenSeatKeepsItsPreviousItem(t *testing.T) {
 	t.Parallel()
 	readFails := errors.New("bedrock: bd unavailable")
