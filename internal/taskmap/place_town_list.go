@@ -1,6 +1,6 @@
 package taskmap
 
-// Placement for gt town list (gt-86l5qf), which prints the names, sizes and
+// Placement for gt town list, which prints the names, sizes and
 // times of one listed town folder. It takes host, as the town-state commands do.
 func init() {
 	Register(

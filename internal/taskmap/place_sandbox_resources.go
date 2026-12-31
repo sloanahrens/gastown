@@ -1,6 +1,6 @@
 package taskmap
 
-// The entry for gt sandbox set-resources (gt-mb54kg), which came after the P
+// The entry for gt sandbox set-resources, which came after the P
 // batches were cut.
 func init() {
 	Register(

@@ -1,6 +1,6 @@
 package taskmap
 
-// Placement for gt town read (gt-m4suar), which prints the last lines of one
+// Placement for gt town read, which prints the last lines of one
 // listed town log or record file. It takes host, as the town-state commands do.
 func init() {
 	Register(

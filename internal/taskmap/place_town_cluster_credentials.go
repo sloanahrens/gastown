@@ -1,6 +1,6 @@
 package taskmap
 
-// Placement for gt town cluster credentials (gt-tfdewi): the command that has
+// Placement for gt town cluster credentials: the command that has
 // sbxcreds issue a deployer's kubeconfig for one role on the gt-sbx cluster. It
 // sits in host, beside the other commands that inspect or change the machine.
 func init() {

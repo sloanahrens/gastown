@@ -1,6 +1,6 @@
 package taskmap
 
-// The entry for gt sandbox per-seat (gt-dmeph9), the way back of the per-seat
+// The entry for gt sandbox per-seat, the way back of the per-seat
 // Forgejo switch.
 func init() {
 	Register(

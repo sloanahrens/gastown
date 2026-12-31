@@ -1,6 +1,6 @@
 package taskmap
 
-// Placements for batch P9, half A (gt-j669b4.13): gt mail through gt mail group
+// Placements for batch P9, half A: gt mail through gt mail group
 // create. Sending goes with nudge in dispatch, and a mail group and a queue
 // claim are both ways of giving work to an agent. Reading mail, a channel and
 // the address directory is orient, as is closing out a handled message, where
@@ -9,7 +9,7 @@ package taskmap
 // Group judgement: mail channel create and mail channel delete administer a
 // channel rather than read it or dispatch through it, and no task group
 // describes channel administration, so they take internal's fallback for
-// plumbing no task group fits (gt-jii0vu). Inbox upkeep that no task group
+// plumbing no task group fits. Inbox upkeep that no task group
 // describes (mail clear, mail drain) and the Claude Code hook helper
 // (mail check) sit there for the same reason, while the reads beside them
 // (mail channel, mail channel list, show, subscribe, subscribers,
