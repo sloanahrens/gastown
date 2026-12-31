@@ -106,7 +106,9 @@ func tapPolecatStopRunE(getenv func(string) string, cwd func() (string, error)) 
 		}
 
 		// A sandbox seat that parked on notes with no result is blocked once.
-		if err := parkedSeatStop(getenv, parkedSeatRootFrom(cwd), cmd.InOrStdin(), cmd.ErrOrStderr()); err != nil {
+		// The seat root is resolved lazily, only after the backend check passes.
+		seatRoot := func() (string, error) { return parkedSeatRootFrom(cwd) }
+		if err := parkedSeatStop(getenv, seatRoot, cmd.InOrStdin(), cmd.ErrOrStderr()); err != nil {
 			cmd.SilenceErrors = true
 			return err
 		}

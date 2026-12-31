@@ -139,43 +139,53 @@ func TestTapPolecatStopRunEParkedSeat(t *testing.T) {
 	}
 	getenv := func(key string) string { return env[key] }
 	seatErr := errors.New("caller directory is gone")
+	// parkedSeatTownDir builds a parked files-mode seat (notes, no result) and
+	// returns its sandbox town root, the directory the hook is run from.
+	parkedSeatTownDir := func(t *testing.T) string {
+		t.Helper()
+		root := t.TempDir()
+		marker := filepath.Join(root, taskfile.SeatTaskDir, taskfile.ModeFile)
+		if err := os.MkdirAll(filepath.Dir(marker), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(marker, []byte(taskfile.ModeFiles), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		outboxDir := filepath.Join(root, outbox.Dir)
+		if err := os.MkdirAll(outboxDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(outboxDir, outbox.NotesFile), []byte("question"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		townDir := filepath.Join(root, taskfile.SeatTownDir)
+		if err := os.MkdirAll(townDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return townDir
+	}
 	cases := []struct {
 		name    string
 		cwd     func(t *testing.T) func() (string, error)
-		wantErr error // non-nil: parkedSeatRootFrom(cwd) returns it
+		wantErr error // non-nil: parkedSeatRootFrom(cwd) returns it and RunE does not block
 		block   bool  // silent exit 2 with the message, not nil
 	}{
 		{
 			name: "parked seat blocks",
 			cwd: func(t *testing.T) func() (string, error) {
-				t.Helper()
-				root := t.TempDir()
-				marker := filepath.Join(root, taskfile.SeatTaskDir, taskfile.ModeFile)
-				if err := os.MkdirAll(filepath.Dir(marker), 0o755); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.WriteFile(marker, []byte(taskfile.ModeFiles), 0o644); err != nil {
-					t.Fatal(err)
-				}
-				outboxDir := filepath.Join(root, outbox.Dir)
-				if err := os.MkdirAll(outboxDir, 0o755); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.WriteFile(filepath.Join(outboxDir, outbox.NotesFile), []byte("question"), 0o644); err != nil {
-					t.Fatal(err)
-				}
-				townDir := filepath.Join(root, taskfile.SeatTownDir)
-				if err := os.MkdirAll(townDir, 0o755); err != nil {
-					t.Fatal(err)
-				}
+				townDir := parkedSeatTownDir(t)
 				return func() (string, error) { return townDir, nil }
 			},
 			block: true,
 		},
 		{
+			// The same parked seat as the blocking row, with only cwd erroring:
+			// reading the directory without checking its error would resolve the
+			// seat and block, so this row isolates the error return.
 			name: "unresolvable seat root lets the stop through",
-			cwd: func(*testing.T) func() (string, error) {
-				return func() (string, error) { return "", seatErr }
+			cwd: func(t *testing.T) func() (string, error) {
+				townDir := parkedSeatTownDir(t)
+				return func() (string, error) { return townDir, seatErr }
 			},
 			wantErr: seatErr,
 		},
@@ -185,8 +195,8 @@ func TestTapPolecatStopRunEParkedSeat(t *testing.T) {
 			t.Parallel()
 			cwd := tc.cwd(t)
 			if tc.wantErr != nil {
-				if got, err := parkedSeatRootFrom(cwd); !errors.Is(err, tc.wantErr) {
-					t.Fatalf("parkedSeatRootFrom(cwd) = %q, %v; want %v", got, err, tc.wantErr)
+				if got, err := parkedSeatRootFrom(cwd); got != "" || !errors.Is(err, tc.wantErr) {
+					t.Fatalf("parkedSeatRootFrom(cwd) = %q, %v; want empty and %v", got, err, tc.wantErr)
 				}
 			}
 			cmd := &cobra.Command{}
@@ -195,8 +205,8 @@ func TestTapPolecatStopRunEParkedSeat(t *testing.T) {
 			cmd.SetErr(&stderr)
 			err := tapPolecatStopRunE(getenv, cwd)(cmd, nil)
 			if !tc.block {
-				if err != nil || stderr.Len() != 0 {
-					t.Errorf("err = %v, stderr = %q; want nil and no output", err, stderr.String())
+				if err != nil || stderr.Len() != 0 || cmd.SilenceErrors {
+					t.Errorf("err = %v, stderr = %q, SilenceErrors = %v; want nil, no output, false", err, stderr.String(), cmd.SilenceErrors)
 				}
 				return
 			}
