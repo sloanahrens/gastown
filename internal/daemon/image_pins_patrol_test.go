@@ -172,11 +172,11 @@ func TestImagePinsTick(t *testing.T) {
 // TestImagePinsPatrolNamesWhenTheTipsWereRead: the refresh bead the tick files
 // says when its tips were read, at the tick's one clock read, the instant it
 // also hands the planner, so a seat can tell a tip from the one it would find an
-// hour later (gt-fcsoy8). The name carries the patrol prefix because the
+// hour later. The name carries the patrol prefix because the
 // assertion sat in TestImagePinsTick's table, and the filing change's gate
 // pattern, -run
 // 'TestImagePinsRefreshBead|TestImagePinsFileRefreshBead|TestImagePinsPatrol',
-// selects a table by its own name, so it never ran there (gt-5autio).
+// selects a table by its own name, so it never ran there.
 func TestImagePinsPatrolNamesWhenTheTipsWereRead(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 15, 12, 0, 0, 0, time.UTC)
@@ -400,7 +400,7 @@ func TestImagePinsTickStopsAtTheFailedRead(t *testing.T) {
 	}
 }
 
-// TestImagePinsPatrolIsOffUnlessEnabled holds the opt-in default (gt-01lcq2): a
+// TestImagePinsPatrolIsOffUnlessEnabled holds the opt-in default: a
 // town that never names image_pins runs no tick, and a town that names it runs
 // one unless disabled_patrols holds it off.
 func TestImagePinsPatrolIsOffUnlessEnabled(t *testing.T) {
@@ -460,8 +460,7 @@ func TestImagePinsInterval(t *testing.T) {
 }
 
 // TestStartImagePinsTicker: the patrol gets its own ticker when it is on, at the
-// interval its config entry names, and none when the town does not name it
-// (gt-01lcq2).
+// interval its config entry names, and none when the town does not name it.
 func TestStartImagePinsTicker(t *testing.T) {
 	t.Parallel()
 	var intervals []time.Duration
@@ -474,7 +473,7 @@ func TestStartImagePinsTicker(t *testing.T) {
 	}
 
 	// The ticker exists with the patrol off, so a reload that switches it on
-	// runs from the next tick (gt-1swg7k).
+	// runs from the next tick.
 	if channel, stop := d.startImagePinsTicker(); channel == nil || stop == nil {
 		t.Error("a town that does not name image_pins started no ticker")
 	}
@@ -532,8 +531,8 @@ func imagePinsTestDaemon(t *testing.T, logged io.Writer) *Daemon {
 	return d
 }
 
-// TestTriggerImagePinsTicksThroughTheTownSeams is the patrol's wiring test
-// (gt-01lcq2): one trigger runs the tick over the seams built for the town, and
+// TestTriggerImagePinsTicksThroughTheTownSeams is the patrol's wiring test:
+// one trigger runs the tick over the seams built for the town, and
 // the bead the planner asks for is filed and named in the log.
 func TestTriggerImagePinsTicksThroughTheTownSeams(t *testing.T) {
 	t.Parallel()
@@ -588,8 +587,7 @@ func TestTriggerImagePinsOffBuildsNoSeams(t *testing.T) {
 }
 
 // TestTriggerImagePinsLogsAFailedTick: a tick that cannot read the pins ends in
-// a log line naming the failure, never the silence of a town with nothing due
-// (gt-01lcq2).
+// a log line naming the failure, never the silence of a town with nothing due.
 func TestTriggerImagePinsLogsAFailedTick(t *testing.T) {
 	t.Parallel()
 	var logged bytes.Buffer
@@ -613,8 +611,7 @@ func TestTriggerImagePinsLogsAFailedTick(t *testing.T) {
 
 // TestTriggerImagePinsRecordsTheLastRun: a tick that returns no error records
 // image_pins as the patrol's last run at the daemon clock's time, so gt jobs
-// reads the row as run; a failed tick and a switched-off patrol record nothing
-// (gt-70hjvv).
+// reads the row as run; a failed tick and a switched-off patrol record nothing.
 func TestTriggerImagePinsRecordsTheLastRun(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -658,7 +655,7 @@ func TestTriggerImagePinsRecordsTheLastRun(t *testing.T) {
 
 // TestImagePinsSkipsATickWhileOneRuns: a tick that arrives while the previous
 // one still reads is skipped and logged, and the guard is released when that
-// tick ends so the next one runs (gt-01lcq2).
+// tick ends so the next one runs.
 func TestImagePinsSkipsATickWhileOneRuns(t *testing.T) {
 	t.Parallel()
 	var logged bytes.Buffer
@@ -703,7 +700,7 @@ func imagePinsCollected(t *testing.T, d *Daemon, kind attention.Kind) []attentio
 
 // TestImagePinsFailedTickRaisesUnreadable: a tick that cannot read the pins is
 // image-pins-unreadable in the attention queue, never silence, and the next
-// tick that reads cleanly clears it (gt-01lcq2).
+// tick that reads cleanly clears it.
 func TestImagePinsFailedTickRaisesUnreadable(t *testing.T) {
 	t.Parallel()
 	var logged bytes.Buffer
@@ -742,7 +739,7 @@ func TestImagePinsFailedTickRaisesUnreadable(t *testing.T) {
 // TestImagePinsBDFloorFailureRaisesUnreadable: a bd tip that does not contain
 // the samples build is that pin's Err, so the tick files no refresh bead and
 // the attention source raises image-pins-unreadable for bd; a bd tip that holds
-// the floor reads clean, files nothing and raises nothing (gt-2f8n6k).
+// the floor reads clean, files nothing and raises nothing.
 func TestImagePinsBDFloorFailureRaisesUnreadable(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -893,7 +890,7 @@ func TestImagePinsItemsClearOnTheNextTickThatFindsThemGone(t *testing.T) {
 
 // TestImagePinsPlannerItemsReachTheirCollectors: each planner item reaches the
 // collector for its own kind, keyed by its pin, and raises nothing under
-// another kind (gt-01lcq2).
+// another kind.
 func TestImagePinsPlannerItemsReachTheirCollectors(t *testing.T) {
 	t.Parallel()
 	var logged bytes.Buffer
@@ -930,7 +927,7 @@ func TestImagePinsPlannerItemsReachTheirCollectors(t *testing.T) {
 
 // TestImagePinsCollectorIsEmptyWhileThePatrolIsOff: a patrol the town switches
 // off has no read to publish, so the items it raised clear rather than outlive
-// the setting (gt-01lcq2).
+// the setting.
 func TestImagePinsCollectorIsEmptyWhileThePatrolIsOff(t *testing.T) {
 	t.Parallel()
 	var logged bytes.Buffer
@@ -952,8 +949,7 @@ func TestImagePinsCollectorIsEmptyWhileThePatrolIsOff(t *testing.T) {
 }
 
 // TestImagePinsAttentionRefusesAnUnknownItemKey: a planner key the collectors
-// cannot name is an error the collector returns, never an item dropped
-// (gt-01lcq2).
+// cannot name is an error the collector returns, never an item dropped.
 func TestImagePinsAttentionRefusesAnUnknownItemKey(t *testing.T) {
 	t.Parallel()
 	var a imagePinsAttention
@@ -971,7 +967,7 @@ func TestImagePinsAttentionRefusesAnUnknownItemKey(t *testing.T) {
 
 // TestStopImagePinsPatrolJoinsTheRunningTick: Run's return stops the ticker and
 // waits for the tick it started, and a tick still running at the bound is
-// logged and left (gt-01lcq2).
+// logged and left.
 func TestStopImagePinsPatrolJoinsTheRunningTick(t *testing.T) {
 	t.Parallel()
 	t.Run("the tick the ticker started is joined", func(t *testing.T) {
@@ -1045,7 +1041,7 @@ func TestStopImagePinsPatrolJoinsTheRunningTick(t *testing.T) {
 
 // TestReadImagePinsFile: the pins file is read from the gt checkout the ensure
 // seam names, and a checkout that cannot be resolved or a file that is not there
-// is the read's error, never an empty file (gt-01lcq2).
+// is the read's error, never an empty file.
 func TestReadImagePinsFile(t *testing.T) {
 	t.Parallel()
 	checkout := t.TempDir()
@@ -1084,7 +1080,7 @@ func TestReadImagePinsFile(t *testing.T) {
 }
 
 // TestImagePinsCompareRefusesATownWithNoForgejo: a tick that cannot build the
-// compare reports it instead of a read that can count no pin's lag (gt-01lcq2).
+// compare reports it instead of a read that can count no pin's lag.
 // Each case asserts the cause it names: a town with a readable registry and no
 // rig is the empty rig list, and a rig with no remote is the URL the compare
 // cannot be built from.
@@ -1134,7 +1130,7 @@ func TestImagePinsCompareRefusesATownWithNoForgejo(t *testing.T) {
 }
 
 // TestReadImagePinTipsRefusesWithoutACompare: a tip read that cannot build the
-// compare reports it, instead of reading the file back at zero lag (gt-01lcq2).
+// compare reports it, instead of reading the file back at zero lag.
 func TestReadImagePinTipsRefusesWithoutACompare(t *testing.T) {
 	t.Parallel()
 	d := imagePinsTestDaemonFor(&Config{TownRoot: t.TempDir()}, io.Discard)
@@ -1150,7 +1146,7 @@ func TestReadImagePinTipsRefusesWithoutACompare(t *testing.T) {
 // TestImagePinsTipGit: the tip read runs the ls-remote of the source's main,
 // answers git's stdout on success, and reports a failed call by the call and its
 // bound, never by git's output, which a failed fetch can fill with the URL it was
-// given (gt-01lcq2).
+// given.
 func TestImagePinsTipGit(t *testing.T) {
 	t.Parallel()
 	const url = "https://forge.example.com/town/bd"
@@ -1243,7 +1239,7 @@ func imagePinsPathCountResult(t *testing.T, run cmdRunFunc) (int, error) {
 // TestImagePinsPathCountRunsFilteredFetchThenRevList: the production path count
 // fetches the source's main, filtered to no blobs, into the scratch ref of the
 // patrol's scratch repository (created first when missing), reads that it is complete, counts the commits from the pin
-// to the tip that touch the paths (gt-wz5ct4, gt-6bits7).
+// to the tip that touch the paths.
 func TestImagePinsPathCountRunsFilteredFetchThenRevList(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -1287,7 +1283,7 @@ func TestImagePinsPathCountRunsFilteredFetchThenRevList(t *testing.T) {
 // TestImagePinsPathCountUnshallowsBeforeCounting: a shallow clone's boundary
 // commit has no local parent, so rev-list answers 2 where the pin touches it
 // once; the unshallow the is-shallow read leads to makes it answer 1 and
-// carries the refspec of the counted tip (gt-6bits7).
+// carries the refspec of the counted tip.
 func TestImagePinsPathCountUnshallowsBeforeCounting(t *testing.T) {
 	t.Parallel()
 	var unshallow []string
@@ -1313,7 +1309,7 @@ func TestImagePinsPathCountUnshallowsBeforeCounting(t *testing.T) {
 // TestImagePinsPathCountFailedUnshallowIsAnError: when the unshallow a shallow
 // clone needs fails, the count is an error carrying git's stderr and no
 // rev-list runs, so the pin reads Err and never a count from a shallow
-// boundary commit (gt-lk437u).
+// boundary commit.
 func TestImagePinsPathCountFailedUnshallowIsAnError(t *testing.T) {
 	t.Parallel()
 	const fatal = "fatal: cannot unshallow this repository"
@@ -1333,8 +1329,8 @@ func TestImagePinsPathCountFailedUnshallowIsAnError(t *testing.T) {
 	if !errors.Is(err, boom) || n != 0 || err == nil {
 		t.Fatalf("the path count after a failed unshallow = %d, %v; want no count and git fetch's error", n, err)
 	}
-	// The error's substance is the contract, not its wrap's punctuation
-	// (gt-nvd7jd): it names the call and carries git's first stderr line only,
+	// The error's substance is the contract, not its wrap's punctuation:
+	// it names the call and carries git's first stderr line only,
 	// so the pin reports a refusal and never the URL a fuller stderr can repeat.
 	msg := err.Error()
 	if !strings.Contains(msg, "git fetch") || !strings.Contains(msg, fatal) {
@@ -1349,7 +1345,7 @@ func TestImagePinsPathCountFailedUnshallowIsAnError(t *testing.T) {
 }
 
 // TestImagePinsPathCountSkipsTheUnshallowForAFullClone: a complete clone gets
-// no unshallow call, and the count is the one git answers (gt-7gww7r).
+// no unshallow call, and the count is the one git answers.
 func TestImagePinsPathCountSkipsTheUnshallowForAFullClone(t *testing.T) {
 	t.Parallel()
 	got, err := imagePinsPathCountResult(t, func(cmd *exec.Cmd) ([]byte, []byte, error) {
@@ -1368,7 +1364,7 @@ func TestImagePinsPathCountSkipsTheUnshallowForAFullClone(t *testing.T) {
 
 // TestImagePinsPathCountShallowReadFailureIsAnError: a failed is-shallow read,
 // and an answer that is neither true nor false, are errors carrying git's
-// stderr; no unshallow or rev-list runs, so the pin never counts (gt-7gww7r).
+// stderr; no unshallow or rev-list runs, so the pin never counts.
 func TestImagePinsPathCountShallowReadFailureIsAnError(t *testing.T) {
 	t.Parallel()
 	const fatal = "fatal: not a git repository"
@@ -1396,7 +1392,7 @@ func TestImagePinsPathCountShallowReadFailureIsAnError(t *testing.T) {
 
 // TestImagePinsPathCountFetchFailureIsAnError: a fetch, an is-shallow read, an
 // unshallow or a count that fails is an error naming the call and carrying
-// git's first stderr line, and no count follows a failed read (gt-6bits7).
+// git's first stderr line, and no count follows a failed read.
 func TestImagePinsPathCountFetchFailureIsAnError(t *testing.T) {
 	t.Parallel()
 	const fatal = "fatal: could not read username for 'http://forgejo:3000'"
@@ -1434,7 +1430,7 @@ func TestImagePinsPathCountFetchFailureIsAnError(t *testing.T) {
 
 // TestImagePinsPathCountNonNumberIsAnError: a count git answers with anything but
 // a count of commits, a non-number or a negative one, is an error, never a zero
-// that reads as a pin touching none of its inputs (gt-wz5ct4).
+// that reads as a pin touching none of its inputs.
 func TestImagePinsPathCountNonNumberIsAnError(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct{ name, answer, want string }{
@@ -1457,8 +1453,7 @@ func TestImagePinsPathCountNonNumberIsAnError(t *testing.T) {
 }
 
 // TestImagePinsPathCountRefusesANegativeCount: a count git answers below zero is
-// an error that names the count, never a count a caller could read as a lag
-// (gt-yeiehx).
+// an error that names the count, never a count a caller could read as a lag.
 func TestImagePinsPathCountRefusesANegativeCount(t *testing.T) {
 	t.Parallel()
 	n, err := imagePinsPathCountResult(t, func(cmd *exec.Cmd) ([]byte, []byte, error) {
@@ -1488,7 +1483,7 @@ func imagePinsPathCountCalled(t *testing.T, pin, tip string) (int, int, error) {
 
 // imagePinsRefusedShas are the values a pin or tip must refuse before git sees
 // them: an option git would parse, a hyphen-led value, a short sha, an upper-case
-// sha and an empty value (gt-yeiehx).
+// sha and an empty value.
 var imagePinsRefusedShas = []struct{ name, sha string }{
 	{"an option-shaped value", "--upload-pack=x"},
 	{"a hyphen-led value", "-4444444444444444444444444444444444444444"},
@@ -1499,7 +1494,7 @@ var imagePinsRefusedShas = []struct{ name, sha string }{
 
 // TestImagePinsPathCountRefusesAPinThatIsNotFortyLowercaseHex: a pin that is not
 // 40 lowercase hex is an error naming the pin, and no git call runs, the fetch
-// included (gt-yeiehx).
+// included.
 func TestImagePinsPathCountRefusesAPinThatIsNotFortyLowercaseHex(t *testing.T) {
 	t.Parallel()
 	for _, tt := range imagePinsRefusedShas {
@@ -1518,7 +1513,7 @@ func TestImagePinsPathCountRefusesAPinThatIsNotFortyLowercaseHex(t *testing.T) {
 
 // TestImagePinsPathCountRefusesATipThatIsNotFortyLowercaseHex: a tip that is not
 // 40 lowercase hex is an error naming the tip, and no git call runs, the fetch
-// included (gt-yeiehx).
+// included.
 func TestImagePinsPathCountRefusesATipThatIsNotFortyLowercaseHex(t *testing.T) {
 	t.Parallel()
 	for _, tt := range imagePinsRefusedShas {
@@ -1678,7 +1673,7 @@ func (c *ownerRewritingClock) Now() time.Time {
 // placeholder resolves once. The clock is read after the parse and before any
 // tip read, and the hook there rewrites the town's forge owner; a second parse
 // would address the tip reads at the new owner. Every tip read must address the
-// owner the one parse resolved (gt-wdg0a3).
+// owner the one parse resolved.
 func TestImagePinsParsedOnce(t *testing.T) {
 	t.Parallel()
 	d := newImagePinsForgejo(t)
@@ -1740,7 +1735,7 @@ func TestImagePinsParsedOnce(t *testing.T) {
 // TestImagePinsPatrolWiresThePathCountSeam: the patrol's production read passes
 // the path count, so a devops pin's lag is the count the seam answers through
 // git, and the same read fills devops's Age through the age seam; a read wired
-// with no seam reports that pin's Err instead (gt-wz5ct4, gt-ojtslh).
+// with no seam reports that pin's Err instead.
 func TestImagePinsPatrolWiresThePathCountSeam(t *testing.T) {
 	t.Parallel()
 	d := newImagePinsForgejo(t)
@@ -1816,7 +1811,7 @@ func TestImagePinsPatrolWiresThePathCountSeam(t *testing.T) {
 // TestImagePinsPatrolCountsTheInputListGap: the devops pin's Behind counts the commits
 // that touch its static input list and the directories the images build's gap note
 // names, read from the gt source repository; a failed gap read is that pin's Err with
-// no count, and the other pins are read as before (gt-t5lpkq).
+// no count, and the other pins are read as before.
 func TestImagePinsPatrolCountsTheInputListGap(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -1887,7 +1882,7 @@ func TestImagePinsPatrolCountsTheInputListGap(t *testing.T) {
 
 // TestFillImagePinAgesSetsAgeOnlyForATrailingPin: the age read runs for a pin
 // that trails its tip and for no other: a pin at its tip has not aged against
-// it, and a pin whose read failed is already unreadable (gt-ojtslh).
+// it, and a pin whose read failed is already unreadable.
 func TestFillImagePinAgesSetsAgeOnlyForATrailingPin(t *testing.T) {
 	t.Parallel()
 	states := []ImagePinState{
@@ -1913,7 +1908,7 @@ func TestFillImagePinAgesSetsAgeOnlyForATrailingPin(t *testing.T) {
 
 // TestFillImagePinAgesFailedReadSetsAgeErr: an age read that fails is that
 // pin's AgeErr with no Age, leaving Err nil so the commit count still counts,
-// and the pin after it still gets its age (gt-t7nf9s).
+// and the pin after it still gets its age.
 func TestFillImagePinAgesFailedReadSetsAgeErr(t *testing.T) {
 	t.Parallel()
 	states := []ImagePinState{
@@ -1940,7 +1935,7 @@ func TestFillImagePinAgesFailedReadSetsAgeErr(t *testing.T) {
 // TestFillImagePinAgesLogsOneLinePerFailedRead: a failed age read is logged
 // once, naming the pin and the error, and an age read that succeeds logs
 // nothing: the log is the alarm a pin below the file threshold would otherwise
-// lose (gt-t7nf9s).
+// lose.
 func TestFillImagePinAgesLogsOneLinePerFailedRead(t *testing.T) {
 	t.Parallel()
 	var logs strings.Builder
@@ -1987,7 +1982,7 @@ func TestFillImagePinAgesLogsOneLinePerFailedRead(t *testing.T) {
 }
 
 // TestReadImagePinTipsFillsTheAgeThroughTheProductionRead: the production tip
-// read fills a trailing pin's Age and costs a pin at its tip no age read (gt-ojtslh).
+// read fills a trailing pin's Age and costs a pin at its tip no age read.
 func TestReadImagePinTipsFillsTheAgeThroughTheProductionRead(t *testing.T) {
 	t.Parallel()
 	d := newImagePinsForgejo(t)
@@ -2021,7 +2016,7 @@ func TestReadImagePinTipsFillsTheAgeThroughTheProductionRead(t *testing.T) {
 	}
 	// Devops's count, its age read and its behind-since read each fetch, and
 	// each must fetch devops's own URL as the file names it, never a fixed URL
-	// or another pin's (gt-svlajt, gt-wubekc).
+	// or another pin's.
 	wantURL := pinsReadPinURL("devops")
 	if len(fetches) != 3 || fetches[0] != wantURL || fetches[1] != wantURL || fetches[2] != wantURL {
 		t.Fatalf("the pin fetches = %v, want devops's own URL %s for its count, its age read and its behind-since read, never another pin's", fetches, wantURL)
@@ -2074,7 +2069,7 @@ func imagePinsBDFailureTicks(t *testing.T, fails []bool, tips []string, logw io.
 // TestImagePinsReadHoldsTheMostRecentGoodState: bd's source tip moves between
 // two good reads, and the two failed ticks after them read the state at the
 // second tip, not the first: the hold stores every good read, so a failed tick
-// does not go back to a state from before the tip moved (gt-9n2hj7).
+// does not go back to a state from before the tip moved.
 func TestImagePinsReadHoldsTheMostRecentGoodState(t *testing.T) {
 	t.Parallel()
 	reads := imagePinsBDFailureTicks(t, []bool{false, false, true, true},
@@ -2091,7 +2086,7 @@ func TestImagePinsReadHoldsTheMostRecentGoodState(t *testing.T) {
 }
 
 // TestImagePinsReadKeepsALastGoodStateForTwoFailedTicks: a bd pin that reads well
-// and fails twice keeps its good state on both ticks, each logged (gt-tvtrx1).
+// and fails twice keeps its good state on both ticks, each logged.
 func TestImagePinsReadKeepsALastGoodStateForTwoFailedTicks(t *testing.T) {
 	t.Parallel()
 	var logs strings.Builder
@@ -2105,7 +2100,7 @@ func TestImagePinsReadKeepsALastGoodStateForTwoFailedTicks(t *testing.T) {
 }
 
 // TestImagePinsReadRaisesOnTheThirdConsecutiveFailure: the third failed tick in a
-// row carries the read's error, which raises image-pins-unreadable (gt-tvtrx1).
+// row carries the read's error, which raises image-pins-unreadable.
 func TestImagePinsReadRaisesOnTheThirdConsecutiveFailure(t *testing.T) {
 	t.Parallel()
 	reads := imagePinsBDFailureTicks(t, []bool{false, true, true, true}, nil, io.Discard)
@@ -2117,7 +2112,7 @@ func TestImagePinsReadRaisesOnTheThirdConsecutiveFailure(t *testing.T) {
 	}
 }
 
-// TestImagePinsReadWithNoGoodStateRaisesAtOnce: a pin whose first read fails has no good state to hold, so that tick carries its error at once (gt-81kpyv).
+// TestImagePinsReadWithNoGoodStateRaisesAtOnce: a pin whose first read fails has no good state to hold, so that tick carries its error at once.
 func TestImagePinsReadWithNoGoodStateRaisesAtOnce(t *testing.T) {
 	t.Parallel()
 	reads := imagePinsBDFailureTicks(t, []bool{true}, nil, io.Discard)
@@ -2126,7 +2121,7 @@ func TestImagePinsReadWithNoGoodStateRaisesAtOnce(t *testing.T) {
 	}
 }
 
-// TestImagePinsReadAGoodReadResetsTheFailureCount: two failed ticks after a good read are held again, and the third raises, so the good read in between started the count over (gt-81kpyv).
+// TestImagePinsReadAGoodReadResetsTheFailureCount: two failed ticks after a good read are held again, and the third raises, so the good read in between started the count over.
 func TestImagePinsReadAGoodReadResetsTheFailureCount(t *testing.T) {
 	t.Parallel()
 	reads := imagePinsBDFailureTicks(t, []bool{false, true, true, false, true, true, true}, nil, io.Discard)
@@ -2143,8 +2138,7 @@ func TestImagePinsReadAGoodReadResetsTheFailureCount(t *testing.T) {
 // TestImagePinsReadHoldsATransportErrorForExactlyTwoTicks: a bd pin that reads
 // well and then fails to transport on three ticks keeps its last good state on
 // the first two and carries its transport Err on the third: a refusal is the
-// only failure the hold skips (gt-rtxkwt), and a failed call is still held
-// (gt-p1bm5i).
+// only failure the hold skips, and a failed call is still held.
 func TestImagePinsReadHoldsATransportErrorForExactlyTwoTicks(t *testing.T) {
 	t.Parallel()
 	reads := imagePinsBDFailureTicks(t, []bool{false, true, true, true}, nil, io.Discard)
@@ -2167,7 +2161,7 @@ func TestImagePinsReadHoldsATransportErrorForExactlyTwoTicks(t *testing.T) {
 
 // TestImagePinsReadHoldsOnlyTheSamePinCommit: after the pins file moves a pin, a
 // failed read at the new commit stands at once; it is not replaced by the old
-// commit's good state, which the planner would file a second refresh from (gt-ki0ir9).
+// commit's good state, which the planner would file a second refresh from.
 func TestImagePinsReadHoldsOnlyTheSamePinCommit(t *testing.T) {
 	t.Parallel()
 	d, moved := newImagePinsForgejo(t), new(bool)
@@ -2204,7 +2198,7 @@ func TestImagePinsReadHoldsOnlyTheSamePinCommit(t *testing.T) {
 }
 
 // TestImagePinsReadLogsAGoodReadWithItsDuration: each pin a tick read is logged
-// with its count and duration, and a failed read is not logged as a good one (gt-i55nc5).
+// with its count and duration, and a failed read is not logged as a good one.
 func TestImagePinsReadLogsAGoodReadWithItsDuration(t *testing.T) {
 	t.Parallel()
 	var logs strings.Builder
@@ -2243,7 +2237,7 @@ func TestImagePinsReadLogsAGoodReadWithItsDuration(t *testing.T) {
 }
 
 // TestImagePinsReadLogsATrailingPinWithItsCount: a pin that trails its tip logs
-// its path count, never the compare total or zero, and the pins at their tips log zero (gt-6jwchb).
+// its path count, never the compare total or zero, and the pins at their tips log zero.
 func TestImagePinsReadLogsATrailingPinWithItsCount(t *testing.T) {
 	t.Parallel()
 	var logs strings.Builder
@@ -2276,7 +2270,7 @@ func TestImagePinsReadLogsATrailingPinWithItsCount(t *testing.T) {
 
 // TestImagePinsReadLogsAFailedReadWithItsFirstErrorLine: a pin whose read fails
 // is logged with its name, the tick's duration and the first line of its error,
-// so every failure is in daemon.log, one line each (gt-t0qdx4).
+// so every failure is in daemon.log, one line each.
 func TestImagePinsReadLogsAFailedReadWithItsFirstErrorLine(t *testing.T) {
 	t.Parallel()
 	var logs strings.Builder
@@ -2309,7 +2303,7 @@ func TestImagePinsReadLogsAFailedReadWithItsFirstErrorLine(t *testing.T) {
 
 // TestImagePinsAgeRunsFetchThenShowAndReturnsTipMinusPin: the age read creates
 // the patrol's scratch repository when missing, fetches the filtered main into
-// it, then answers the tip's committer time minus the pin's (gt-tb48vu).
+// it, then answers the tip's committer time minus the pin's.
 func TestImagePinsAgeRunsFetchThenShowAndReturnsTipMinusPin(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -2349,7 +2343,7 @@ func TestImagePinsAgeRunsFetchThenShowAndReturnsTipMinusPin(t *testing.T) {
 
 // TestImagePinsAgeRefusesAShaThatIsNotFullHex: a pin or tip that is not 40
 // lowercase hex is an error naming the value, and no git call runs, the fetch
-// included: both are spliced into the show's argv (gt-qi51ka).
+// included: both are spliced into the show's argv.
 func TestImagePinsAgeRefusesAShaThatIsNotFullHex(t *testing.T) {
 	t.Parallel()
 	for _, tt := range imagePinsRefusedShas {
@@ -2414,7 +2408,7 @@ func TestImagePinsAgeErrorsOnAFailedOrNonNumericAnswer(t *testing.T) {
 
 // TestImagePinsCompareForRefusesAMissingToken: the compare needs the viewer's
 // token, and a token file that is not there is the build's error, never a client
-// that reads as anonymous (gt-01lcq2).
+// that reads as anonymous.
 func TestImagePinsCompareForRefusesAMissingToken(t *testing.T) {
 	t.Parallel()
 	cmp, err := imagePinsCompareFor("https://forge.example.com/api/v1", filepath.Join(t.TempDir(), "forgejo-viewer.env"))
@@ -2437,8 +2431,8 @@ type bdCallRecord struct {
 	args []string
 }
 
-// TestImagePinsBeadsOpensTheGTSourceRigDatabase is the client's test
-// (gt-fu9c8a): the patrol panicked the daemon on its first tick because
+// TestImagePinsBeadsOpensTheGTSourceRigDatabase is the client's test:
+// the patrol panicked the daemon on its first tick because
 // imagePinsBeads called WithTimeout on a NewPinned wrapper, so this test calls
 // the constructor itself and drives one bd call through the client it returns.
 // That call must run in the gt source rig's .beads directory, and a client whose
@@ -2470,10 +2464,10 @@ func TestImagePinsBeadsOpensTheGTSourceRigDatabase(t *testing.T) {
 
 // TestImagePinsBeadsRoutesWithTheRigsBeadsDir: the client's bd calls start from
 // the town's mutation routing environment over the gt source rig's .beads, not
-// the process one (gt-ff9cxi). BEADS_DIR names that rig's .beads — the store
+// the process one. BEADS_DIR names that rig's .beads — the store
 // the call reads, which the gateway forwarder places the call in — so a refresh
-// bead created with no ID prefix files into the rig's database, not the town's
-// (gt-dl9ug0). No database pin reaches bd, so prefix routing chooses the
+// bead created with no ID prefix files into the rig's database, not the town's.
+// No database pin reaches bd, so prefix routing chooses the
 // database the refresh bead is filed into, and the endpoint the town names is
 // the server the call dials.
 func TestImagePinsBeadsRoutesWithTheRigsBeadsDir(t *testing.T) {
@@ -2533,7 +2527,7 @@ func writeImagePinsTownDolt(t *testing.T, root, extra string) {
 }
 
 // TestImagePinsCompareForBuildsTheViewerClient: a readable viewer token builds
-// the compare the tick counts a pin's lag with (gt-01lcq2).
+// the compare the tick counts a pin's lag with.
 func TestImagePinsCompareForBuildsTheViewerClient(t *testing.T) {
 	t.Parallel()
 	tokenFile := filepath.Join(t.TempDir(), "forgejo-viewer.env")
@@ -2654,10 +2648,9 @@ func imagePinsPathCountResultIn(t *testing.T, town string, run cmdRunFunc) (int,
 }
 
 // TestImagePinsReadDoesNotHoldARefusal: a failed read that is a refusal (the bd
-// tip lacks the samples build) is kept at once, not read as the last good state
-// (gt-rtxkwt). It is still stored as the pin's last state, so a transport
-// failure after it holds the refusal rather than the good read from before it
-// (gt-yfvld4).
+// tip lacks the samples build) is kept at once, not read as the last good state.
+// It is still stored as the pin's last state, so a transport
+// failure after it holds the refusal rather than the good read from before it.
 func TestImagePinsReadDoesNotHoldARefusal(t *testing.T) {
 	t.Parallel()
 	good := ImagePinState{Name: "bd", Pin: "p1", Tip: "t1", Behind: 2}
@@ -2699,7 +2692,7 @@ func TestImagePinsReadDoesNotHoldARefusal(t *testing.T) {
 
 // TestPatrolGuardImagePins: a panic at the image_pins tick's seam ends the pass,
 // not the daemon. The pass goroutine defers the guard, so the panic is recorded as
-// patrol:image_pins and the running flag resets (gt-5s29no). Without the guard the
+// patrol:image_pins and the running flag resets. Without the guard the
 // panic is unrecovered in the pass goroutine and the test binary crashes. The seam
 // panics before any read, so the bubble sees no I/O.
 func TestPatrolGuardImagePins(t *testing.T) {

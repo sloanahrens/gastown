@@ -191,7 +191,7 @@ func TestIntegrationHMSkewRealCloneIgnoresADocsOnlyChange(t *testing.T) {
 
 // TestIntegrationHMSkewRealCloneReadsTheEmbedDirectives: a commit that changes only
 // a testdata file is no skew until a //go:embed directive of the hm source names
-// that file, read from the real clone by git grep, and then it is one (gt-pcixw3).
+// that file, read from the real clone by git grep, and then it is one.
 // The installed commit is dated past the planner's age threshold, so the rule
 // alone decides each row and the lag never does.
 func TestIntegrationHMSkewRealCloneReadsTheEmbedDirectives(t *testing.T) {

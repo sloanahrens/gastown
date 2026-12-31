@@ -28,7 +28,7 @@ var holdStaleLabels = []string{
 }
 
 // holdStaleReleaseLogLabel marks an append-only release log, which keeps its
-// hold label by design (dv-2d7z, dv-f6pe); the alert would otherwise raise it
+// hold label by design; the alert would otherwise raise it
 // every day. It is not a hold label: a bead wearing it is skipped, not judged.
 const holdStaleReleaseLogLabel = "release-log"
 

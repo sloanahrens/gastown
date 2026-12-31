@@ -95,7 +95,7 @@ func goalPinLine(description, name string) string {
 
 // TestImagePinsRefreshBeadNamesTheAgeOfAnAgeFiledPin: a pin whose age is at or
 // past imagePinsFileAge says how old it is and how near the guard's 7-day bound
-// that is, and the goal names both bounds the guard refuses over (gt-yroxx2).
+// that is, and the goal names both bounds the guard refuses over.
 func TestImagePinsRefreshBeadNamesTheAgeOfAnAgeFiledPin(t *testing.T) {
 	t.Parallel()
 	pin := refreshPin("hm", pinHM, tipHM, 6)
@@ -115,7 +115,7 @@ func TestImagePinsRefreshBeadNamesTheAgeOfAnAgeFiledPin(t *testing.T) {
 
 // TestImagePinsRefreshBeadKeepsTodaysWordingWithoutAnAge: a pin with no age
 // read, or one under imagePinsFileAge, keeps today's bullet byte for byte: the
-// age text is for a pin past that threshold, not every pin (gt-yroxx2).
+// age text is for a pin past that threshold, not every pin.
 func TestImagePinsRefreshBeadKeepsTodaysWordingWithoutAnAge(t *testing.T) {
 	t.Parallel()
 	want := "- hm: pinned at " + pinHM + "; its source's origin/main is " + tipHM + ", 6 commits behind. Set the hm commit column in deploy/daemon/image-pins."
@@ -144,7 +144,7 @@ func TestImagePinsRefreshBeadKeepsTodaysWordingWithoutAnAge(t *testing.T) {
 
 // TestImagePinsRefreshBeadNamesWhenTheTipsWereRead: the description says the
 // instant the tips were read, in RFC 3339 UTC whatever zone the patrol's clock
-// is in (gt-fcsoy8).
+// is in.
 func TestImagePinsRefreshBeadNamesWhenTheTipsWereRead(t *testing.T) {
 	t.Parallel()
 	read := time.Date(2026, 11, 15, 12, 0, 0, 0, time.UTC)
@@ -216,7 +216,7 @@ func refreshSpec(draft imagePinsRefreshDraft) specdispatch.Spec {
 // TestImagePinsRefreshDeclaresBudget: the drafted bead, linted with the change
 // budget required, earns no size refusal, with the bd pin and without it. The
 // Size section states the budget the lint reads, so the dispatcher does not hold
-// the refresh bead for a missing budget (gt-bk2f69).
+// the refresh bead for a missing budget.
 func TestImagePinsRefreshDeclaresBudget(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -291,7 +291,7 @@ func TestImagePinsRefreshBeadNamesTheFilesAndLinesToSetByHand(t *testing.T) {
 // TestImagePinsSeedLinesNameTheSeededPins: the seed-line map is hard-coded, so
 // it is checked against the planner's four pins and the shipped seed file: every
 // key is a pin, every value is a rig deploy/polecat/seed-pins names, and only bd
-// and devops carry a line, since the seed pins no om or hm source (gt-a09nc8).
+// and devops carry a line, since the seed pins no om or hm source.
 func TestImagePinsSeedLinesNameTheSeededPins(t *testing.T) {
 	t.Parallel()
 	seed, err := os.ReadFile(filepath.Join("..", "..", "deploy", "polecat", "seed-pins"))
@@ -715,7 +715,7 @@ func TestImagePinsFileRefreshBeadFilesTheDraft(t *testing.T) {
 }
 
 // TestImagePinsRefreshBeadNamesRelevantAndTotalCounts: a devops pin with an input
-// list and a Total says both counts in its Goal bullet and its title (gt-a682mo).
+// list and a Total says both counts in its Goal bullet and its title.
 func TestImagePinsRefreshBeadNamesRelevantAndTotalCounts(t *testing.T) {
 	t.Parallel()
 	pin := refreshPin("devops", pinDevops, tipDevops, 1)
@@ -735,7 +735,7 @@ func TestImagePinsRefreshBeadNamesRelevantAndTotalCounts(t *testing.T) {
 
 // TestImagePinsTextKeepsTodaysWordingWithoutATotal: a pin with no Total, and a
 // pin with no input list whose Total is its Behind, keep today's Goal bullet and
-// title (gt-a682mo).
+// title.
 func TestImagePinsTextKeepsTodaysWordingWithoutATotal(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -775,7 +775,7 @@ func sectionBody(description, heading string) string {
 // TestImagePinsRefreshBeadNamesBDPin: with bd among the pins, alone or with
 // others, the bd Goal line, the Constraints, the Gate and the acceptance field
 // name the bdPin constant and its ctxlabels test, and the field is the
-// description's list (gt-h51lnb).
+// description's list.
 func TestImagePinsRefreshBeadNamesBDPin(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -825,7 +825,7 @@ func TestImagePinsRefreshBeadNamesBDPin(t *testing.T) {
 
 // TestImagePinsRefreshBeadWithoutBDUnchanged: with no bd among the pins the
 // Constraints, Gate, acceptance and each pin's Goal line are the text the bead
-// carried before the bd move, byte for byte (gt-h51lnb).
+// carried before the bd move, byte for byte.
 func TestImagePinsRefreshBeadWithoutBDUnchanged(t *testing.T) {
 	t.Parallel()
 	draft, err := imagePinsRefreshBead([]ImagePinState{
@@ -855,7 +855,7 @@ func TestImagePinsRefreshBeadWithoutBDUnchanged(t *testing.T) {
 // TestImagePinsRefreshBoxesNeedNoRun: a seat that runs nothing must be able to
 // tick every box of the refresh bead, so each draft, with bd and without it, has
 // one acceptance box, the box holds no go test, and its Gate names the tests the
-// landing gate runs (gt-e6b2xq).
+// landing gate runs.
 func TestImagePinsRefreshBoxesNeedNoRun(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

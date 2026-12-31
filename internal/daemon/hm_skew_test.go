@@ -338,7 +338,7 @@ func TestHMSkewOpenRefreshBeadIsInHand(t *testing.T) {
 
 // TestHMSkewLSPassesTheURLAfterADoubleDash: the hm probe's ls-remote passes the
 // url the bare repo printed after "--", so a url beginning with "-" is read as
-// a url, not an option (gt-3wj5wq).
+// a url, not an option.
 func TestHMSkewLSPassesTheURLAfterADoubleDash(t *testing.T) {
 	t.Parallel()
 	var argv []string
@@ -385,7 +385,7 @@ func TestHMSkewEscalatesWhenBehindOnACodePath(t *testing.T) {
 
 // TestHMSkewEscalatesOnlyAnUnfiledSkewSeenTwice: with no landed pin and no
 // open refresh bead, the first check neither escalates nor clears, and the
-// second raises one MEDIUM hm-skew escalation (gt-udqp2y).
+// second raises one MEDIUM hm-skew escalation.
 func TestHMSkewEscalatesOnlyAnUnfiledSkewSeenTwice(t *testing.T) {
 	t.Parallel()
 	d, rec, _ := hmSkewDaemon(t, hmSkewBehindAnswers())
@@ -412,7 +412,7 @@ func TestHMSkewEscalatesOnlyAnUnfiledSkewSeenTwice(t *testing.T) {
 // TestHMSkewInHandReadingRestartsTheCount: a current reading and an in-hand open
 // refresh bead clear the unfiled sighting, so the skew after either escalates on
 // its second check; an error reading keeps it, so the next skew escalates at
-// once (gt-udqp2y).
+// once.
 func TestHMSkewInHandReadingRestartsTheCount(t *testing.T) {
 	t.Parallel()
 	const openBead = `[{"id":"gt-r2","status":"open","created_at":"2026-12-25T10:00:00Z"}]`
@@ -476,7 +476,7 @@ func TestHMSkewInHandReadingRestartsTheCount(t *testing.T) {
 
 // TestHMSkewMessageNamesThePinRefresh: the skew message names the image pin and
 // the planner's refresh bead, not `make install`, which does nothing for a pod's
-// hm (gt-uweo7r). Both short shas stay in it.
+// hm. Both short shas stay in it.
 func TestHMSkewMessageNamesThePinRefresh(t *testing.T) {
 	t.Parallel()
 	msg := hmSkewMessage(hmSkewTestInstalled, hmSkewTestRemote)
@@ -495,7 +495,7 @@ func TestHMSkewMessageNamesThePinRefresh(t *testing.T) {
 
 // TestHMSkewBinaryPathTable: a test file, a testdata path and markdown cannot reach
 // the hm binary and are not binary paths; every other path is, including the
-// migrations and the compose file the hm rig embeds (gt-pcixw3).
+// migrations and the compose file the hm rig embeds.
 func TestHMSkewBinaryPathTable(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -523,7 +523,7 @@ func TestHMSkewBinaryPathTable(t *testing.T) {
 
 // TestHMSkewBinaryPathTestOnlyDiffIsNotASkew: a reading whose only changed files
 // are a test file and a testdata file is not a skew, through hmSkewBehind and the
-// git fake: nothing escalates (gt-pcixw3).
+// git fake: nothing escalates.
 func TestHMSkewBinaryPathTestOnlyDiffIsNotASkew(t *testing.T) {
 	t.Parallel()
 	a := hmSkewBehindAnswers()
@@ -540,8 +540,8 @@ func TestHMSkewBinaryPathTestOnlyDiffIsNotASkew(t *testing.T) {
 // TestHMSkewEscalatesOnlyAtThePlannersThresholds: a code-path diff escalates only
 // when the installed hm is imagePinsFileBehind commits or imagePinsFileAge behind,
 // the two measures the image-pins planner files its refresh at, so one landing in
-// the hm rig raises no second alarm for a state the planner already owns
-// (gt-g7tfxp). A commit the clone lacks stays a skew by itself.
+// the hm rig raises no second alarm for a state the planner already owns.
+// A commit the clone lacks stays a skew by itself.
 func TestHMSkewEscalatesOnlyAtThePlannersThresholds(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -577,7 +577,7 @@ func TestHMSkewEscalatesOnlyAtThePlannersThresholds(t *testing.T) {
 
 // TestHMSkewLagFailureRaisesNoEscalation: a skewLag that fails makes the reading an
 // error and raises no escalation: a reading that cannot be taken is a log line, not
-// an alarm (gt-g7tfxp).
+// an alarm.
 func TestHMSkewLagFailureRaisesNoEscalation(t *testing.T) {
 	t.Parallel()
 	for _, call := range []string{"rev-list", "show"} {
@@ -599,7 +599,7 @@ func TestHMSkewLagFailureRaisesNoEscalation(t *testing.T) {
 	}
 }
 
-// TestHMSkewUnderThresholdLogNamesTheLag: a code-path diff 14 commits and 96 hours behind logs one line naming both once; a docs-only diff logs none (gt-foq47k).
+// TestHMSkewUnderThresholdLogNamesTheLag: a code-path diff 14 commits and 96 hours behind logs one line naming both once; a docs-only diff logs none.
 func TestHMSkewUnderThresholdLogNamesTheLag(t *testing.T) {
 	t.Parallel()
 	a := hmSkewBehindAnswers()
@@ -623,7 +623,7 @@ func TestHMSkewUnderThresholdLogNamesTheLag(t *testing.T) {
 
 // TestSkewLagFailureAndMissingCommitEscalates: a commit the clone lacks is a skew
 // by itself, judged before any lag, so it escalates even at a one-commit,
-// one-hour lag that is under the planner's thresholds (gt-g7tfxp).
+// one-hour lag that is under the planner's thresholds.
 func TestSkewLagFailureAndMissingCommitEscalates(t *testing.T) {
 	t.Parallel()
 	a := hmSkewBehindAnswers()

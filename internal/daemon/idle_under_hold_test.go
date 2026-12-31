@@ -9,7 +9,7 @@ import (
 )
 
 // TestJudgeIdleUnderHold pins the raise and escalate decisions, the age from the
-// oldest reason, and the unreadable and future-start refusals (gt-a01c7y).
+// oldest reason, and the unreadable and future-start refusals.
 func TestJudgeIdleUnderHold(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
@@ -56,7 +56,7 @@ func TestJudgeIdleUnderHold(t *testing.T) {
 
 // TestJudgeIdleUnderHoldSummaryText pins the exact Summary text: both labels with
 // whole-minute ages, the closing sentence, an unreadable reason named instead of
-// reading as a quiet hold, and no negative age (gt-a01c7y).
+// reading as a quiet hold, and no negative age.
 func TestJudgeIdleUnderHoldSummaryText(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)

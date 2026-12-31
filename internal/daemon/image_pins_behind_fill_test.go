@@ -12,7 +12,7 @@ import (
 // TestFillImagePinBehindSince: the behind-since read runs for a pin that trails
 // its tip and for no other — a pin at its tip has trailed nothing, and a pin
 // whose read failed is already unreadable — and the time it answers is the
-// trailing pin's BehindSince (gt-wubekc).
+// trailing pin's BehindSince.
 func TestFillImagePinBehindSince(t *testing.T) {
 	t.Parallel()
 	states := []ImagePinState{
@@ -39,7 +39,7 @@ func TestFillImagePinBehindSince(t *testing.T) {
 
 // TestFillImagePinBehindSinceFailure: a behind-since read that fails is that
 // pin's AgeErr with no BehindSince, leaving Err nil so the commit count still
-// counts, and the pin after it still gets its time (gt-wubekc).
+// counts, and the pin after it still gets its time.
 func TestFillImagePinBehindSinceFailure(t *testing.T) {
 	t.Parallel()
 	states := []ImagePinState{
