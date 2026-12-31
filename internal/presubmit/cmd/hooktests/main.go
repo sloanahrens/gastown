@@ -1,4 +1,4 @@
-// Command hooktests runs the integration test a branch's .githooks/ change requires (gt-jezdsr).
+// Command hooktests runs the integration test a branch's .githooks/ change requires.
 package main
 
 import (

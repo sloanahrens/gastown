@@ -1,5 +1,5 @@
-// Command testwaits fails a branch that adds a test wait with no bound, one of `make presubmit`'s checks
-// (gt-4ndz7z). The Makefile hands it the branch's own diff against PRESUBMIT_BASE; internal/presubmit judges
+// Command testwaits fails a branch that adds a test wait with no bound, one of `make presubmit`'s checks.
+// The Makefile hands it the branch's own diff against PRESUBMIT_BASE; internal/presubmit judges
 // the added test lines, so a polecat learns of the unbounded wait in its own presubmit rather than from om.
 package main
 
@@ -56,7 +56,7 @@ func run(args []string, w io.Writer, git presubmit.Runner) int {
 	if len(res.Findings) == 0 {
 		return 0
 	}
-	// One closing hint names the forms that bound a wait, for every finding, a test-context Done arm included (gt-13rkmi, gt-65qqq0).
+	// One closing hint names the forms that bound a wait, for every finding, a test-context Done arm included.
 	fmt.Fprintln(w, "testwaits: bound each wait with a select case on a timer or clock (a time.After arm needs //testpolicy:allow no-sleep, as in buildsrc_test.go), a loop condition, a Wait call inside a synctest.Test literal, synctest.Wait, or a non-select form; a select of only data channels and the test's own context counts as no bound")
 	return 1
 }

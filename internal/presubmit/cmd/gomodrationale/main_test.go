@@ -42,7 +42,7 @@ func (f fakeGit) run(args []string) ([]byte, error) {
 
 // TestRunFailsACommitThatChangesAModuleFileWithoutAReason: the unexplained
 // change exits non-zero and the report names the commit, its module file and
-// the amend that fixes it (gt-b9j3o.6).
+// the amend that fixes it.
 func TestRunFailsACommitThatChangesAModuleFileWithoutAReason(t *testing.T) {
 	t.Parallel()
 	git := fakeGit{

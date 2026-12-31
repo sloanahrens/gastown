@@ -54,7 +54,7 @@ func diffAdding(path, text string, n int) string {
 	return fmt.Sprintf("diff --git a/%s b/%s\n--- a/%s\n+++ b/%s\n@@ -%d,0 +%d,1 @@\n+%s\n", path, path, path, path, n-1, n, text)
 }
 
-// TestRun judges the command's exit code and report for a finding, a clean branch, and each way it cannot judge the branch (gt-4ndz7z).
+// TestRun judges the command's exit code and report for a finding, a clean branch, and each way it cannot judge the branch.
 func TestRun(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

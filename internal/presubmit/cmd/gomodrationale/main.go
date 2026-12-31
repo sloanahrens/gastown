@@ -1,6 +1,6 @@
 // Command gomodrationale fails a branch whose commit changes a go.mod or
 // go.sum file without a rationale line in its message, one of `make
-// presubmit`'s checks (gt-b9j3o.6). The Makefile hands it the branch's base;
+// presubmit`'s checks. The Makefile hands it the branch's base;
 // internal/presubmit reads the commits and judges them, so a polecat learns
 // that its dependency change is unexplained in its own presubmit rather than
 // from om at landing.

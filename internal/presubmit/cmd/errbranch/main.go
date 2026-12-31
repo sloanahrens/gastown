@@ -1,5 +1,5 @@
 // Command errbranch fails a branch that adds an error return no unit test
-// drives, one of `make presubmit`'s checks (gt-b9j3o.5). The Makefile hands it
+// drives, one of `make presubmit`'s checks. The Makefile hands it
 // the branch's own diff against PRESUBMIT_BASE and the cover profile `go test`
 // wrote for the packages the branch changed; internal/presubmit judges them,
 // so a polecat learns of the untested failure path in its own presubmit rather
@@ -187,7 +187,7 @@ func nestedModuleIn(root string) func(path string) bool {
 
 // buildExcludedIn returns the predicate that reports whether the build constraints of ctx (GOOS,
 // GOARCH, build tags, //go:build lines) exclude a file of root: a file no build on this platform
-// compiles can never be in the profile, so it is reported rather than failed (gt-b9j3o.5).
+// compiles can never be in the profile, so it is reported rather than failed.
 func buildExcludedIn(root string, ctx *build.Context) func(path string) bool {
 	return func(p string) bool {
 		dir := filepath.Join(root, filepath.FromSlash(pathDir(p)))
