@@ -2,7 +2,7 @@
 
 Complete setup guide for Gas Town multi-agent orchestrator.
 
-For the shortest path, use `brew install gastown` on macOS or the Docker setup in [docker.md](docker.md). Homebrew installs `gt`, `bd`, and `dolt` together. Docker supplies the runtime tools inside the container. The native/source paths below are for hosts where you install and run `gt` directly.
+Build `gt` from a checkout of this repository ([Installing Gas Town](#installing-gas-town)), or use the Docker setup in [docker.md](docker.md). Docker supplies the runtime tools inside the container. The native/source paths below are for hosts where you install and run `gt` directly.
 
 ## The live town is not a host install
 
@@ -14,7 +14,7 @@ The steps below are for a person who runs Gas Town on their own machine. Where t
 
 ### Required
 
-Native source installs require these host tools. Homebrew and Docker installs provide some of them for you, as noted in the platform sections below. Docker installs only require Docker Compose on the host; the container supplies Go, Dolt, `bd`, tmux, and CLI utilities.
+Native source installs require these host tools. A Docker install provides them for you. Docker installs only require Docker Compose on the host; the container supplies Go, Dolt, `bd`, tmux, and CLI utilities.
 
 | Tool | Version | Check | Install |
 |------|---------|-------|---------|
@@ -22,7 +22,7 @@ Native source installs require these host tools. Homebrew and Docker installs pr
 | **Git** | 2.20+ | `git --version` | See below |
 | **ICU4C dev headers** | varies | `pkg-config --modversion icu-uc`, `dpkg -l libicu-dev`, `rpm -q libicu-devel`, or `brew --prefix icu4c` | Source builds need Debian/Ubuntu `libicu-dev`, Fedora/RHEL `libicu-devel` with `pkgconf-pkg-config`, macOS `icu4c`, or native Windows MSYS2 ICU/toolchain/pkg-config packages |
 | **Dolt** | >= 2.0.7 | `dolt version` | macOS: `brew install dolt`; other platforms: see [dolthub/dolt](https://github.com/dolthub/dolt?tab=readme-ov-file#installation) |
-| **Beads** | the beads fork build whose `bd version --json` reports `build_id`, `contract_version` 1 and a `db_schema_version` equal to the town database's level (no minimum semver) | `bd version --json` | Installed by `brew install gastown`, or from source with `go install github.com/steveyegge/beads/cmd/bd@latest` |
+| **Beads** | the beads fork build whose `bd version --json` reports `build_id`, `contract_version` 1 and a `db_schema_version` equal to the town database's level (no minimum semver) | `bd version --json` | Built from a clone of the [beads fork](https://github.com/sloanahrens/beads), following its README |
 | **Docker Compose** | v2+ | `docker compose version` | Docker setup only. Install Docker Desktop or Docker Engine with the Compose plugin. |
 
 ### Optional (for Full Stack Mode)
@@ -38,20 +38,10 @@ Native source installs require these host tools. Homebrew and Docker installs pr
 
 ### macOS
 
-Use Homebrew for the normal macOS install. It installs `gt`, `bd`, and `dolt` together.
+Homebrew installs the host tools. `gt` and `bd` are built from source (below).
 
 ```bash
-# Install Homebrew if needed
-/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-
-# Recommended install
-brew install gastown
-
-# Optional: source builds also need Go, Dolt, and ICU4C
 brew install go dolt icu4c
-
-# Optional: Docker setup only
-# Install Docker Desktop or another Docker Engine with Compose v2.
 
 # Optional (for full stack mode)
 brew install tmux
@@ -93,13 +83,13 @@ sudo dnf install -y tmux
 
 ### Windows
 
-Install Go and Dolt first, then install `gt` and `bd` with Go. The binaries land in `%USERPROFILE%\go\bin`; put that directory before older `gt` or `bd` install locations on `PATH`, then open a new shell. For Docker setup, install Docker Desktop with Compose support.
+Install Go and Dolt first, then build `gt` from a checkout and `bd` from a clone of the beads fork; put the directory holding each binary before older `gt` or `bd` install locations on `PATH`, then open a new shell. For Docker setup, install Docker Desktop with Compose support.
 
 Native Windows source builds that compile the ICU-backed query layer need an MSYS2 UCRT64 or MinGW64 shell with matching `icu`, `toolchain`, and `pkg-config` packages. The repository's Windows CI uses `pacboy -S icu:p toolchain:p pkg-config:p` before running Go commands; plain PowerShell/MSVC is not enough for that CGO build.
 
 ```powershell
-git clone https://github.com/steveyegge/gastown && make -C gastown install
-go install github.com/steveyegge/beads/cmd/bd@latest
+git clone https://github.com/sloanahrens/gastown && make -C gastown install-local
+git clone https://github.com/sloanahrens/beads   # then follow its README to build bd
 ```
 
 Use WSL or another Linux environment for tmux-backed workflows. Native Windows shells are best suited to minimal CLI-only use.
@@ -122,40 +112,16 @@ tmux -V           # (Optional) Should show 3.0 or higher
 
 ### Step 1: Install the Binaries
 
-If you used `brew install gastown`, the binaries are already installed. Verify them:
+Build `bd` from a clone of the [beads fork](https://github.com/sloanahrens/beads), following its README. Then build `gt`. On macOS, do not install `gt` with `go install`: unsigned binaries may be killed by the OS. `make install-local` builds the checkout and swaps the binary into `~/.local/bin` atomically. It is for this first install only; once a town exists, update with `make install` (see [Updating](#updating)). Make sure `~/.local/bin` comes before older install locations on `PATH`. After a first macOS install, add the Developer Tools grant in [macOS: keep the exec tax off the landing gate](#macos-keep-the-exec-tax-off-the-landing-gate).
 
 ```bash
+export PATH="$HOME/.local/bin:$PATH"
+git clone https://github.com/sloanahrens/gastown.git
+cd gastown
+make install-local
 gt version
 bd version
 dolt version
-```
-
-On Linux and Windows, after installing Dolt separately, build `gt` from a checkout and install `bd` with Go:
-
-```bash
-git clone https://github.com/steveyegge/gastown && make -C gastown install
-go install github.com/steveyegge/beads/cmd/bd@latest
-```
-
-Homebrew installs the runtime dependencies declared by the core formula. The
-`gastownhall/gastown` tap is reserved for emergency updates. If you build from
-source instead, install `dolt` and ICU4C first, install `bd` with Go, and ensure both
-`~/.local/bin` and `$GOPATH/bin` (usually `~/go/bin`) appear before older
-install locations. On macOS, do not install `gt` with `go install`:
-unsigned binaries may be killed by the OS. Clone the repository and use
-`make install-local` instead: it builds the checkout and swaps the binary into
-`~/.local/bin` atomically. It is for this first install only; once a town
-exists, update with `make install` (see [Updating](#updating)). After that first
-macOS install, add the Developer Tools grant in
-[macOS: keep the exec tax off the landing gate](#macos-keep-the-exec-tax-off-the-landing-gate).
-
-```bash
-brew install dolt icu4c
-go install github.com/steveyegge/beads/cmd/bd@latest
-export PATH="$HOME/.local/bin:$HOME/go/bin:$PATH"
-git clone https://github.com/steveyegge/gastown.git
-cd gastown
-make install-local
 ```
 
 ### macOS: keep the exec tax off the landing gate
@@ -420,8 +386,7 @@ Gas Town is modular. Enable only what you need:
 
 ### `gt: command not found`
 
-The Gas Town binary directory is not in PATH. Homebrew usually handles this for
-Homebrew installs. Source installs place `gt` in `~/.local/bin`:
+The Gas Town binary directory is not in PATH. An install puts `gt` in `~/.local/bin`:
 
 ```bash
 # Add to your shell config (~/.bashrc, ~/.zshrc)
@@ -429,15 +394,11 @@ export PATH="$HOME/.local/bin:$PATH"
 source ~/.bashrc  # or restart terminal
 ```
 
-If you also installed Beads with Go, keep `$HOME/go/bin` in PATH for `bd`.
+Keep the directory that holds `bd` on PATH too.
 
 ### `bd: command not found`
 
-Beads CLI not installed:
-
-```bash
-go install github.com/steveyegge/beads/cmd/bd@latest
-```
+Build `bd` from a clone of the [beads fork](https://github.com/sloanahrens/beads), following its README.
 
 ### `gt doctor` shows errors
 
@@ -486,18 +447,7 @@ bd doctor                  # Run beads health check
 
 ## Updating
 
-Update Gas Town through the same channel you used to install it. For the
-recommended Homebrew install:
-
-```bash
-brew update
-brew upgrade gastown
-command -v gt              # Should be Homebrew's gt, e.g. /opt/homebrew/bin/gt
-gt version
-gt doctor                  # Post-update health checks (read-only)
-```
-
-If you installed from source and a town is running, `make install` is the one
+If a town is running, `make install` is the one
 way to update `gt`, whether you are a human, a crew session or an automation.
 Run it from any gastown clone in the town, with no arguments. It builds the
 Go installer (`cmd/gt-installer`) and runs it; it installs the latest
@@ -544,11 +494,7 @@ gt version                 # the installed commit
 gt doctor                  # read-only checks after the update
 ```
 
-If you maintain Beads separately from Homebrew, update `bd` from its own source:
-
-```bash
-go install github.com/steveyegge/beads/cmd/bd@latest
-```
+Update `bd` from your clone of the beads fork, following its README.
 
 Run the `command -v gt` and `gt version` checks before `gt doctor` so a
 stale shadow binary does not run the checks first.
