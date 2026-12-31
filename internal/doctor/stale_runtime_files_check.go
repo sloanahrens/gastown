@@ -10,7 +10,7 @@ import (
 )
 
 // buildPrefixSet builds a set of all known rig prefixes from rigs.json.
-// This maps prefix→true for efficient lookup. (gt-85w7)
+// This maps prefix→true for efficient lookup.
 func buildPrefixSet(registeredRigs map[string]bool, townRoot string) map[string]bool {
 	prefixes := make(map[string]bool)
 	for rigName := range registeredRigs {
@@ -73,10 +73,10 @@ func (c *StaleRuntimeFilesCheck) Run(ctx *CheckContext) *CheckResult {
 	}
 
 	// Build prefix set that includes both rig names and their beads prefixes.
-	// Some rigs use prefix as DB/PID name (e.g., "lc" for laneassist). (gt-85w7)
+	// Some rigs use prefix as DB/PID name (e.g., "lc" for laneassist).
 	knownPrefixes := buildPrefixSet(registeredRigs, ctx.TownRoot)
 	// Town-level agents (hq, gt) are always valid. They join the set so they
-	// match by the same rule as rig prefixes. (gt-0x9p2)
+	// match by the same rule as rig prefixes.
 	for _, prefix := range townLevelPrefixes {
 		knownPrefixes[prefix] = true
 	}
@@ -94,7 +94,7 @@ func (c *StaleRuntimeFilesCheck) Run(ctx *CheckContext) *CheckResult {
 			// PID files are named like: sw-crew-max.pid, pir-nux.pid, hq-overseer.pid
 			// Match the file name against the known prefixes: rig prefixes may
 			// themselves contain hyphens, so cutting at the first separator would
-			// read my-app-nux.pid as prefix "my" and delete a live file. (gt-a4po7)
+			// read my-app-nux.pid as prefix "my" and delete a live file.
 			rigPrefix, known := matchKnownPrefix(name, knownPrefixes)
 			if known || rigPrefix == "" {
 				// Registered rigs and town-level agents are always valid
@@ -173,7 +173,7 @@ func (c *StaleRuntimeFilesCheck) Fix(ctx *CheckContext) error {
 // A PID file is named <session-id>.pid, and the session id starts with the rig
 // prefix followed by a hyphen. Prefixes may contain hyphens themselves, so the
 // longest known prefix that matches is the owner — never the text before the
-// first separator. (gt-a4po7)
+// first separator.
 //
 // When no known prefix matches, known is false and prefix falls back to
 // extractRigPrefix, which is what the caller reports as stale.

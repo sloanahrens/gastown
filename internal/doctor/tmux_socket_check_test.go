@@ -266,8 +266,7 @@ func TestSocketSplitBrainCheck_Fix_KillsStale(t *testing.T) {
 // default-socket names through both kill paths: gt doctor's split-brain check
 // (Run, then Fix, over fake listers) and the legacy default-socket cleanup
 // (session.CleanupDefaultSocketForTest, over a scripted tmux). Each must kill
-// exactly the table's stale rows, so neither can start deciding for itself
-// (gt-2n5go).
+// exactly the table's stale rows, so neither can start deciding for itself.
 func TestSocketSplitBrainCheck_AgreesWithLegacyCleanup(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -384,7 +383,7 @@ func legacyCleanupKills(t *testing.T, reg *session.PrefixRegistry, onDefault []s
 // gt doctor's split-brain check used to kill every IsKnownSession match on the
 // default socket, the live overseer included. The shared predicate narrows
 // that: the overseer is running, and unregistered gt-, bd- and gthq- names are
-// not town sessions. Nothing here is stale (gt-2n5go).
+// not town sessions. Nothing here is stale.
 func TestSocketSplitBrainCheck_LeavesLiveAndUnregisteredSessions(t *testing.T) {
 	t.Parallel()
 

@@ -43,7 +43,7 @@ func NewStaleDoltPortCheck() *StaleDoltPortCheck {
 }
 
 // Run checks for stale Dolt port files. metadata.json carries no port this
-// check judges: bd reads the port from the port file (gt-49f3pn).
+// check judges: bd reads the port from the port file.
 func (c *StaleDoltPortCheck) Run(ctx *CheckContext) *CheckResult {
 	c.stalePorts = nil
 
@@ -113,7 +113,7 @@ func (c *StaleDoltPortCheck) Run(ctx *CheckContext) *CheckResult {
 }
 
 // Fix removes stale Dolt port files and removes the deprecated dolt_server_port
-// key from metadata.json files that carry it (gt-49f3pn). The key goes only
+// key from metadata.json files that carry it. The key goes only
 // where the same beads directory has a port file, which Fix writes from the
 // town's endpoint when none is left; with neither, the key is bd's only port
 // source and is kept, and the file is reported.
@@ -128,7 +128,7 @@ func (c *StaleDoltPortCheck) Fix(ctx *CheckContext) error {
 	correctPort := c.getCorrectPort(ctx)
 
 	// Every file is tried: one unparseable metadata.json is reported but does
-	// not stop the key coming out of the others (gt-49f3pn).
+	// not stop the key coming out of the others.
 	var errs []error
 	for _, metaFile := range c.findMetadataFiles(ctx.TownRoot) {
 		if err := c.removeDeprecatedPort(metaFile, correctPort); err != nil {
@@ -143,7 +143,7 @@ func (c *StaleDoltPortCheck) Fix(ctx *CheckContext) error {
 // (mayor/town.json, then .dolt-data/config.yaml), or 0 when it names none.
 // A town.json dolt block that names no port is not an endpoint: LoadTownConfig
 // rejects a dolt.port outside 1..65535, so ResolveDoltEndpoint falls through to
-// config.yaml exactly as it does for an absent block (gt-co6me).
+// config.yaml exactly as it does for an absent block.
 func (c *StaleDoltPortCheck) getCorrectPort(ctx *CheckContext) int {
 	ep, ok := config.ResolveDoltEndpoint(ctx.TownRoot)
 	if !ok || ep.Port <= 0 {

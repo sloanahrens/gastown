@@ -12,7 +12,7 @@ import (
 // before their cleanup, and the socket files every test server leaves behind.
 // A leftover server's sessions are test-named, which is the shape the roster
 // reads as a phantom polecat: no worktree, no agent bead, and a candidate for
-// auto-nuke (gt-2bj).
+// auto-nuke.
 //
 // The sweep itself lives in internal/tmuxsweep so the daemon can run it on a
 // cadence; this check is its on-demand presentation.
@@ -127,13 +127,13 @@ func firstFew(names []string, n int) []string {
 }
 
 // unprobedDetail names the sockets the scan could not ask, so a reader of a
-// residue report can tell the count it is missing from (gt-ri37).
+// residue report can tell the count it is missing from.
 func unprobedDetail(unprobed []string) string {
 	return fmt.Sprintf("plus %d socket file(s) that could not be probed: %s",
 		len(unprobed), strings.Join(firstFew(unprobed, 5), ", "))
 }
 
-// DestructiveFix marks this repair as destructive (gt-638go.3): it kills leftover tmux servers.
+// DestructiveFix marks this repair as destructive: it kills leftover tmux servers.
 func (c *TmuxTestSocketCheck) DestructiveFix() bool { return true }
 
 // Fix kills each abandoned server and unlinks the socket files. A server
@@ -141,8 +141,7 @@ func (c *TmuxTestSocketCheck) DestructiveFix() bool { return true }
 // that died between Run and Fix, and the files whose server had already exited.
 //
 // Nothing unprobed is touched: those are the sockets Run could not make a
-// finding about, and a fix has no more evidence than the scan it follows
-// (gt-ri37).
+// finding about, and a fix has no more evidence than the scan it follows.
 func (c *TmuxTestSocketCheck) Fix(ctx *CheckContext) error {
 	err := tmuxsweep.Reap(c.options(), c.report)
 	c.report = tmuxsweep.Report{}

@@ -106,7 +106,7 @@ func (c *LinkedPaneCheck) Run(ctx *CheckContext) *CheckResult {
 	}
 }
 
-// DestructiveFix marks this repair as destructive (gt-638go.3): it kills tmux sessions with linked panes.
+// DestructiveFix marks this repair as destructive: it kills tmux sessions with linked panes.
 func (c *LinkedPaneCheck) DestructiveFix() bool { return true }
 
 // Fix kills sessions with linked panes.

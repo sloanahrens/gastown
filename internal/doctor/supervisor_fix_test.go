@@ -34,7 +34,7 @@ func TestZombieSessionCheck_FixHonorsAParkedSeat(t *testing.T) {
 	town := t.TempDir()
 	lister := &fakeZombieLister{alive: map[string]bool{}}
 	check := NewZombieSessionCheckWithLister(lister)
-	// The mayor session retired with its role (gt-rwp7z), so the free seat the
+	// The mayor session retired with its role, so the free seat the
 	// check may kill is a rig seat; the town's only remaining session, the
 	// overseer, is the parked one.
 	check.zombieSessions = []string{"hq-overseer", "gt-flint"}

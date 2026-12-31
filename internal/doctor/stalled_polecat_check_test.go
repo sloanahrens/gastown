@@ -885,7 +885,7 @@ func TestStalledPolecatCheck_FixDoesNotResurrectSupersededBranch(t *testing.T) {
 	}
 }
 
-// --- the shared landed-work predicate (gt-wlc9d) ---
+// --- the shared landed-work predicate ---
 
 // TestStalledPolecatCheck_VerdictReasonReachesTheDetail drives the check with
 // each verdict land.WorkLandedOnTarget can give: only a proof clears the
