@@ -29,7 +29,7 @@ const (
 	DefaultCandidatePollInterval = 3 * time.Second
 	// DefaultCandidateErrorPollInterval is the wait after a failed status read:
 	// 15 s keeps three consecutive errors riding out about 45 s of a Forgejo
-	// hiccup, where the poll interval would ride out 9 s (gt-ecez9b).
+	// hiccup, where the poll interval would ride out 9 s.
 	DefaultCandidateErrorPollInterval = 15 * time.Second
 	// DefaultCandidateCallTimeout bounds one Forgejo API call.
 	DefaultCandidateCallTimeout = 30 * time.Second
@@ -37,7 +37,7 @@ const (
 	// wait. A gate here takes 30 seconds to 3 minutes, so 20 minutes is a hung
 	// or lost runner, not slow work. The landing's own deadline has to outlive
 	// it (the daemon's landingRigLandTimeout: this wait, plus the om timeout,
-	// plus the merge slack), or this window is unreachable (gt-fn9e6.26).
+	// plus the merge slack), or this window is unreachable.
 	DefaultCandidateWaitTimeout = 20 * time.Minute
 	// candidateTailBytes is the tail the rework note's excerpt is read from when
 	// that tail already names a failure: the note carries the failure the
@@ -46,15 +46,15 @@ const (
 	// candidateFullLogBytes bounds the one job log read behind a red verdict. It
 	// is the log kept for a rejection, and the whole of it is what the note's
 	// excerpt falls back to when the tail names no failure: the failure can sit
-	// far enough from the end that 16 KiB of passing packages hides it
-	// (gt-fn9e6.25, gt-wwqx8). The bound is a ceiling on the request, not its
+	// far enough from the end that 16 KiB of passing packages hides it.
+	// The bound is a ceiling on the request, not its
 	// size: the server returns a shorter log whole, so only a log longer than
-	// this transfers this much (gt-zua7o).
+	// this transfers this much.
 	candidateFullLogBytes = 2 << 20
 	// candidateStatusErrorTolerance is how many consecutive status read errors
 	// the wait absorbs before it gives up. A read error says nothing about the
 	// run, so the count is consecutive and a good read resets it; the wait
-	// window still bounds the retry (gt-394h5).
+	// window still bounds the retry.
 	candidateStatusErrorTolerance = 3
 )
 
@@ -66,10 +66,10 @@ const (
 var ErrCISilence = errors.New("the candidate gate reported no verdict")
 
 // ErrCIStillRunning is why the gate reports no verdict when its run was still
-// running as the window closed: progress, not a dead runner (gt-bvnowt).
+// running as the window closed: progress, not a dead runner.
 var ErrCIStillRunning = errors.New("the candidate gate was still running")
 
-// StillRunningError is a run still going at window close; it wraps ErrCIStillRunning, never ErrCISilence (gt-bvnowt).
+// StillRunningError is a run still going at window close; it wraps ErrCIStillRunning, never ErrCISilence.
 type StillRunningError struct {
 	SHA     string
 	RunID   int64
@@ -223,7 +223,7 @@ type CandidateResult struct {
 	// Pushed is set when this run put the branch on the remote and read it back
 	// at SHA. A run that failed before the push, or whose push did not take,
 	// leaves it false, and the branch that may already be there is some other
-	// landing's to delete (gt-k796q).
+	// landing's to delete.
 	Pushed bool
 	// Context is the required commit status polled.
 	Context string
@@ -231,19 +231,19 @@ type CandidateResult struct {
 	Tail string
 	// GateLog is the job log the gate read, kept on disk for a rejected gate so
 	// the rework note's excerpt can be checked against it after the run record
-	// is gone (gt-wwqx8). It is the whole log: a log longer than
+	// is gone. It is the whole log: a log longer than
 	// candidateFullLogBytes is kept as its last candidateFullLogBytes bytes
-	// behind a first line that says so (gt-nbo3fw), the widest read this bead
+	// behind a first line that says so, the widest read this bead
 	// allows. Empty when no log was kept: a gate built
 	// with no log directory, an unreadable log, or a write that failed.
 	GateLog string
 	// RunStatus is the status of the run that tested SHA: for a red context,
 	// whether it ran or ended without judging the work; for a silent context
 	// whose run was still going, "running". It is "unknown" when no run could
-	// be read, so a red verdict never claims a run it did not see (gt-fn9e6.16).
+	// be read, so a red verdict never claims a run it did not see.
 	RunStatus string
 	// contextStatus is the status the required context carried on SHA when
-	// state read it, "" when the context had not reported (gt-ki68xf).
+	// state read it, "" when the context had not reported.
 	contextStatus forgejo.CommitState
 	// Err is why no verdict was reached — the workflow file, the push, the API
 	// — or that the wait ended with nothing reported. A result carrying Err is
@@ -253,22 +253,20 @@ type CandidateResult struct {
 
 // Candidate is the rig's gate: the merged tree pushed as w's candidate branch,
 // and the rig's Forgejo CI verdict on that commit. *CandidateGate is the
-// production one; tests pass a fake. It is required on every Lander
-// (gt-fn9e6.32).
+// production one; tests pass a fake. It is required on every Lander.
 type Candidate interface {
 	// Run pushes head as w's merge candidate from the worktree wt, then returns
 	// the gate workflow's verdict on that commit. dir is wt's tree, where the
 	// gate workflow is read from.
 	Run(ctx context.Context, wt Repo, dir string, w Work, head string) CandidateResult
 	// Discard deletes the branch res pushed, for a landing that ends without
-	// merging its candidate (gt-k796q). Best-effort.
+	// merging its candidate. Best-effort.
 	Discard(ctx context.Context, w Work, res CandidateResult)
 }
 
 // CandidateGate pushes a landing's merge candidate as land/<bead> and reads
 // the gate workflow's verdict on that commit from Forgejo. It is the gate
-// path: the local gate it replaced was removed once every rig was cut over
-// (gt-fn9e6.32).
+// path: the local gate it replaced was removed once every rig was cut over.
 type CandidateGate struct {
 	// Client is the Forgejo API.
 	Client CandidateStatus
@@ -282,32 +280,32 @@ type CandidateGate struct {
 	Workflow string
 	// Remote is the git remote the candidate is pushed to; "" means origin.
 	// It is a remote name, not merge_queue.forgejo.remote_url: the daemon
-	// resolves the configured URL to the remote that carries it and sets this
-	// (gt-fn9e6.9), so a cut-over rig's candidate reaches the CI that gates it.
+	// resolves the configured URL to the remote that carries it and sets this,
+	// so a cut-over rig's candidate reaches the CI that gates it.
 	Remote string
 	// PollInterval, CallTimeout and WaitTimeout bound the poll; a zero means
 	// the DefaultCandidate* constant; a set PollInterval covers both waits.
 	PollInterval, CallTimeout, WaitTimeout time.Duration
 	// waitTimer is the timer the poll waits on; nil means time.After. Tests
-	// inject one that returns at once and records each wait (gt-ecez9b).
+	// inject one that returns at once and records each wait.
 	waitTimer func(time.Duration) <-chan time.Time
 	// windowContext is the context the wait window is made from, given the
 	// gate's WaitTimeout; nil means context.WithTimeout. Tests inject one that is
 	// already canceled or never expires, so a test that does not assert the
-	// window does not depend on the wall clock (gt-16e434).
+	// window does not depend on the wall clock.
 	windowContext func(parent context.Context, d time.Duration) (context.Context, context.CancelFunc)
 	// GateLogDir is where a rejected gate's job log is kept, the rig's
 	// GateLogDir(townRoot, rig). Empty keeps no log.
 	GateLogDir string
 	// Now is the clock a kept log is named and dated with; nil means time.Now.
 	// It is one clock for both, so retention reads the time the name carries
-	// and never a filesystem mtime (gt-zua7o).
+	// and never a filesystem mtime.
 	Now func() time.Time
 	// Out, when set, receives one line per poll, so a long wait is visible
 	// beside the rest of the landing's output.
 	Out io.Writer
 	// Recorder, when set, receives one GateRun per gate run with a verdict, pass
-	// or red. It never changes the verdict (gt-r0fnmo).
+	// or red. It never changes the verdict.
 	Recorder func(GateRun)
 }
 
@@ -350,7 +348,7 @@ func (g *CandidateGate) Run(ctx context.Context, wt Repo, dir string, w Work, he
 	res.Context = wf.Context()
 	// A previous attempt may have left a gate still running on PendingGate: read
 	// its verdict before pushing, so a red it judged is this landing's and a run
-	// still going holds the landing with nothing pushed (gt-bvnowt).
+	// still going holds the landing with nothing pushed.
 	if w.PendingGate != "" {
 		if prior, ok := g.earlier(ctx, wf, w.PendingGate); ok {
 			// The verdict is about the earlier attempt's SHA, but it is this
@@ -359,7 +357,7 @@ func (g *CandidateGate) Run(ctx context.Context, wt Repo, dir string, w Work, he
 			return prior
 		}
 	}
-	// A rebuilt-merge candidate already on the remote is adopted, not pushed over (gt-ki68xf).
+	// A rebuilt-merge candidate already on the remote is adopted, not pushed over.
 	if sha, ok := g.adopt(ctx, wf, w, wt, res.Branch, head); ok {
 		res.SHA = sha
 	} else if err := g.push(wt, res.Branch, head); err != nil {
@@ -372,13 +370,13 @@ func (g *CandidateGate) Run(ctx context.Context, wt Repo, dir string, w Work, he
 	return res
 }
 
-// record hands the finished gate run to Recorder (gt-r0fnmo). The run is the
+// record hands the finished gate run to Recorder. The run is the
 // one that tested res.SHA; its job log gives the stage times, and its timestamps
 // give the queue and run seconds. Passed is res.State, never the log's. A run or
 // log that cannot be read is logged and the row is still recorded with what was
 // read, so a failed read never drops a finished gate. A run that cannot be read
 // has no timestamps, so its queue_s and run_s are -1, unmeasured, never 0: a
-// zero would read as a run that started and stopped at once (gt-pjdykg). The
+// zero would read as a run that started and stopped at once. The
 // verdict is already decided and is not touched here.
 func (g *CandidateGate) record(parent context.Context, wf GateWorkflow, w Work, res CandidateResult) {
 	if g.Recorder == nil || res.Err != nil || res.State == CandidateSilent {
@@ -413,7 +411,7 @@ func (g *CandidateGate) record(parent context.Context, wf GateWorkflow, w Work, 
 
 // runningRuns counts the repository's running runs for a gate record, at most
 // candidateRunningPage. A failed list is -1 and logged; the verdict, already
-// decided, does not change (gt-cwr9n9).
+// decided, does not change.
 func (g *CandidateGate) runningRuns(parent context.Context, bead, sha string) int {
 	ctx, cancel := context.WithTimeout(parent, g.callTimeout())
 	defer cancel()
@@ -442,7 +440,7 @@ func secondsBetween(from, to string) float64 {
 // Discard deletes the candidate branch res pushed, so a landing that ends red
 // or infra does not leave it on the remote for good: only a later attempt's
 // force-push would replace it, and a bead that is rejected or abandoned never
-// gets one (gt-k796q). A result whose run never pushed the branch is left
+// gets one. A result whose run never pushed the branch is left
 // alone — a branch already there belongs to whatever put it there. It is
 // best-effort: a failed delete is logged and the landing's outcome, already
 // decided, does not change.
@@ -471,7 +469,7 @@ func (g *CandidateGate) CancelRun(ctx context.Context, runID int64) error {
 }
 
 // adopt returns the remote candidate under branch when it is the rebuilt merge
-// and its gate passed or is still running (gt-ki68xf); otherwise it logs why
+// and its gate passed or is still running; otherwise it logs why
 // (unless the remote has no branch at all) and returns false to push head.
 func (g *CandidateGate) adopt(ctx context.Context, wf GateWorkflow, w Work, wt Repo, branch, head string) (string, bool) {
 	sha, why := adoptableCandidate(wt, g.remote(), branch, head)
@@ -490,7 +488,7 @@ func (g *CandidateGate) adopt(ctx context.Context, wf GateWorkflow, w Work, wt R
 }
 
 // gateReason is why the candidate at sha must not be adopted, or "" when its
-// gate passed or a queued or running run is live (gt-ki68xf). It reads the
+// gate passed or a queued or running run is live. It reads the
 // status once, through state, on a scratch result.
 func (g *CandidateGate) gateReason(ctx context.Context, wf GateWorkflow, sha string) string {
 	res := &CandidateResult{SHA: sha}
@@ -517,7 +515,7 @@ func (g *CandidateGate) gateReason(ctx context.Context, wf GateWorkflow, sha str
 // push force-updates the candidate branch to head and reads it back. The
 // branch belongs to the landing bot (land/** is push-whitelisted to it), and
 // every retry rebuilds it, so the new tip replaces the old rather than racing
-// it. Run skips push when it adopts a remote candidate (gt-ki68xf).
+// it. Run skips push when it adopts a remote candidate.
 func (g *CandidateGate) push(wt Repo, branch, head string) error {
 	remote := g.remote()
 	if err := wt.Push(remote, head+":refs/heads/"+branch, true); err != nil {
@@ -537,13 +535,13 @@ func (g *CandidateGate) push(wt Repo, branch, head string) error {
 // with nothing reported (silence). A status read that comes back an error is
 // not a verdict on the run, so the wait retries it up to
 // candidateStatusErrorTolerance times in a row; a status that reported a
-// failure is a verdict on the first read (gt-394h5).
+// failure is a verdict on the first read.
 func (g *CandidateGate) wait(parent context.Context, wf GateWorkflow, res CandidateResult) CandidateResult {
 	ctx, cancel := g.waitWindow(parent, g.waitTimeout())
 	defer cancel()
 	blips := 0
 	// unreported counts the consecutive reads with no verdict: the poll line is
-	// written on the first and every fifth of them (gt-72qo4k).
+	// written on the first and every fifth of them.
 	unreported := 0
 	for {
 		interval := g.pollInterval()
@@ -613,13 +611,13 @@ func (g *CandidateGate) waitedOut(parent context.Context, wf GateWorkflow, res C
 
 // earlier reads the verdict a gate left on sha after the landing that pushed it
 // deleted the candidate branch: a run still going at that landing's window close
-// may report after the delete, and its red is otherwise never seen (gt-q6okcx).
+// may report after the delete, and its red is otherwise never seen.
 // It reads the status once and the run list at most once, and never waits. A
 // red the run judged is the work's, and res carries the job log tail. A pending
 // or absent status is held only while that run is still running and started
 // under two CI windows ago: the earlier attempt's window ended when it left the
 // run going, and this landing's is the second, so a run past both is lost, not
-// slow (gt-aguy3b). The age counts from Started, since the worker keeps no
+// slow. The age counts from Started, since the worker keeps no
 // time. A pass is not adopted: the caller's rebuilt merge commit is another
 // SHA, and nothing proves the trees equal, so it runs a fresh gate. A read
 // error, an infrastructure red (state returns ErrCISilence), a red whose run
@@ -688,8 +686,8 @@ func (g *CandidateGate) state(parent context.Context, wf GateWorkflow, res *Cand
 // infrastructure signature table (signatures.go). A signature match is
 // infrastructure -- the runner or the environment failed before the work was
 // judged -- and returns ErrCISilence, so the worker takes the infra backoff
-// instead of sending the polecat a rework for a run it did not fail
-// (gt-fn9e6.16, gt-fn9e6.30). No match leaves the red a verdict on the work,
+// instead of sending the polecat a rework for a run it did not fail.
+// No match leaves the red a verdict on the work,
 // and the result carries the job's log for the rework note.
 func (g *CandidateGate) redVerdict(ctx context.Context, wf GateWorkflow, res *CandidateResult, contextState forgejo.CommitState) (CandidateState, error) {
 	run, err := g.runFor(ctx, res.SHA)
@@ -722,8 +720,8 @@ func (g *CandidateGate) redVerdict(ctx context.Context, wf GateWorkflow, res *Ca
 }
 
 // keepGateLog keeps the job log the red verdict was read from and records where
-// the note names it (gt-wwqx8). A log the read cut short (not whole) opens with
-// a marker line naming its bytes (gt-nbo3fw). A write that fails is logged and
+// the note names it. A log the read cut short (not whole) opens with
+// a marker line naming its bytes. A write that fails is logged and
 // leaves the rejection and its excerpt as they are, so a full disk costs the
 // log, never the verdict.
 func (g *CandidateGate) keepGateLog(res *CandidateResult, log string, whole bool) {
@@ -798,8 +796,8 @@ func (g *CandidateGate) CandidateRun(parent context.Context, sha string) (Candid
 // excerpt. It also returns whether the read reached the log's start (the server
 // returned fewer bytes than the cap), so the head -- where the runner prints a
 // step marker -- is in hand. One read serves both: a kept log wider than the one
-// the verdict was read from would cost a second Forgejo request on every red
-// (gt-fn9e6.25, gt-wwqx8, gt-zua7o). It is also the cheapest read that holds the
+// the verdict was read from would cost a second Forgejo request on every red.
+// It is also the cheapest read that holds the
 // whole log: the old tail-then-widen pair could spend two requests where this
 // spends one, and a log under the cap is returned at its own length.
 func (g *CandidateGate) jobLog(parent context.Context, wf GateWorkflow, run forgejo.ActionRun) (string, bool, error) {
@@ -819,10 +817,10 @@ func (g *CandidateGate) jobLog(parent context.Context, wf GateWorkflow, run forg
 // excerptSource is the text failureExcerpt reads: the capped tail when that tail
 // already names a failing test, so the note carries the failure the verdict
 // rested on and not the earlier ones, and the whole log when the tail names
-// none, so a failure far enough from the end is still named (gt-fn9e6.25). A
+// none, so a failure far enough from the end is still named. A
 // tail holding only the summary lines every red ends with -- the gate's FAILED
 // line, make's Error line, the build-failed marker -- names no failing test, so
-// it is not a source: the cause sits above it (gt-8bpwpx).
+// it is not a source: the cause sits above it.
 func excerptSource(log string) string {
 	if len(log) <= candidateTailBytes {
 		return log
@@ -885,7 +883,7 @@ func (g *CandidateGate) Packages(parent context.Context, dir string, res Candida
 // the test printed under it up to the next block -- plus a few lines of
 // context, de-duplicated and in log order. A log with no marker at all falls
 // back to its last lines. The excerpt is at most budget lines, each with the
-// Forgejo timestamp prefix stripped (gt-fn9e6.25).
+// Forgejo timestamp prefix stripped.
 func failureExcerpt(log string, budget int) string {
 	lines := logLines(log)
 	if len(lines) == 0 || budget <= 0 {
@@ -919,7 +917,7 @@ func logHasFailure(log string) bool {
 // unit-tier rule report: a marker whose own line says what failed. A log ending
 // only in the summary lines every red ends with -- make's Error line, the
 // build-failed marker -- names no failing test, so it cannot stand as the
-// excerpt's source (gt-8bpwpx).
+// excerpt's source.
 func logHasTestFailure(log string) bool {
 	for _, line := range logLines(log) {
 		if isTestFailureMarker(line) {
@@ -933,7 +931,7 @@ func logHasTestFailure(log string) bool {
 // names a test, a rule or a finding: the markers a capped tail must hold to be
 // read as the excerpt's source. The gate's verdict is not one: it names no
 // failure by itself, and counting it would let a tail holding only the summary
-// lines stand as the source (gt-8bpwpx, gt-b8mpxb).
+// lines stand as the source.
 func isTestFailureMarker(line string) bool {
 	return failedTestRE.MatchString(line) || failLineRE.MatchString(line) ||
 		panicLineRE.MatchString(line) || ruleReportRE.MatchString(line) ||
@@ -942,23 +940,23 @@ func isTestFailureMarker(line string) bool {
 }
 
 // shellFailRowRE is the row a shell test prints when it fails: "FAIL: <name>"
-// after optional leading spaces, as the tier-sweep shell tests do (gt-t2amjn).
+// after optional leading spaces, as the tier-sweep shell tests do.
 // A "PASS:" row, a "FAILED" summary and prose that only contains FAIL do not
 // match.
 var shellFailRowRE = regexp.MustCompile(`^ *FAIL: `)
 
 // stalePinRE is the pin check's "STALE: sha256-<arch> is ..." line, which names
-// the digest a rework copies (gt-93f5n1). STALE after other text does not match.
+// the digest a rework copies. STALE after other text does not match.
 var stalePinRE = regexp.MustCompile(`^STALE: `)
 
 // fileLineRE matches a finding's own line: a path with a file extension, a
 // line number and an optional column, as golangci-lint, go vet and a compile
 // error print. Anchored at the line's first character, the indented output a
-// test prints inside its --- FAIL block is no marker (gt-b8mpxb).
+// test prints inside its --- FAIL block is no marker.
 var fileLineRE = regexp.MustCompile(`^[A-Za-z0-9_./-]+\.[A-Za-z0-9_]+:[0-9]+(?::[0-9]+)?:`)
 
 // gateFailedRE matches the gate's verdict, its log's last line, whose stage
-// report ends above it in lines that may name no file and line (gt-b8mpxb).
+// report ends above it in lines that may name no file and line.
 var gateFailedRE = regexp.MustCompile(`^gate: FAILED at `)
 
 // gateFailedLines is how many lines above the verdict the excerpt keeps.
@@ -1019,7 +1017,7 @@ func failureSpan(lines []string, at int) (int, int) {
 // precedingBlockEnd is where the nearest "--- FAIL" block or unit-tier rule
 // report before at ends. The verdict's window starts after it, so an earlier
 // failure's block is neither repeated nor cut, and the report the verdict
-// closes keeps its whole run (gt-b8mpxb). A single-line marker -- a finding, a
+// closes keeps its whole run. A single-line marker -- a finding, a
 // "FAIL" package line -- names one line and does not shorten the window.
 func precedingBlockEnd(lines []string, at int) (int, bool) {
 	for i := at - 1; i >= 0; i-- {
@@ -1098,7 +1096,7 @@ var (
 // TestMain helpers print, and the rule line they put above and below
 // themselves. A package that breaks a tier rule prints no failing test, only
 // the report, so without these markers a rule-only red showed none of its
-// reason in the note (gt-sz2rp, gt-mypuq).
+// reason in the note.
 var (
 	ruleReportRE = regexp.MustCompile(`^(SUBPROCESS TRIPWIRE|GOROUTINE LEAK|HERMETIC TRIPWIRE|DOLT CATALOG GUARD): `)
 	ruleLineRE   = regexp.MustCompile(`^={72}$`)
@@ -1117,11 +1115,11 @@ const failureContextLines = 2
 // header that does carries the rule line through failureSpan. Reading a bare
 // rule line as a failure would stop the note reading the whole log when a tail
 // is cut inside a report, leaving the note with the report's guidance text and
-// none of its reason (gt-hqw8m). A shell test's "   FAIL: <name>" row is one by
+// none of its reason. A shell test's "   FAIL: <name>" row is one by
 // itself: it names the failing row, so the excerpt keeps it even when no go
-// test or make line sits near it (gt-t2amjn). A finding's "path:line:col:" line
+// test or make line sits near it. A finding's "path:line:col:" line
 // is one too, and so is the gate's verdict, whose span carries the report above
-// it (gt-b8mpxb).
+// it.
 func isFailureMarker(line string) bool {
 	return failedTestRE.MatchString(line) || failLineRE.MatchString(line) ||
 		panicLineRE.MatchString(line) || makeErrorRE.MatchString(line) ||
@@ -1190,7 +1188,7 @@ func (g *CandidateGate) pollInterval() time.Duration {
 	return nonZero(g.PollInterval, DefaultCandidatePollInterval)
 }
 
-// errorPollInterval is the wait after a failed status read (gt-ecez9b).
+// errorPollInterval is the wait after a failed status read.
 func (g *CandidateGate) errorPollInterval() time.Duration {
 	return nonZero(g.PollInterval, DefaultCandidateErrorPollInterval)
 }

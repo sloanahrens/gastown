@@ -17,7 +17,7 @@ import (
 // a row, when the worker will try again, and the last error's first line. The
 // landing worker writes it into the rig's backoff file so a landing that keeps
 // failing is visible in the dashboard and in town health, not only in
-// daemon.log (gt-fn9e6.44).
+// daemon.log.
 type BackoffRecord struct {
 	BeadID string `json:"bead"`
 	// Stage is the landing stage the last attempt failed at, the text after

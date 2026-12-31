@@ -931,7 +931,7 @@ func aheadRunInWindow(t *testing.T, store *AheadStore, bead string, first, secon
 // record: the older Put holds its bead's lock across its read and its write (the
 // window check fails at once without it), so the later review's Put, which runs
 // after the older one returns here, can only come after the older write and the
-// later record stays (gt-guahwz). A second Put started inside the window would
+// later record stays. A second Put started inside the window would
 // block on that same non-reentrant lock, so it is not started there.
 func TestAheadStorePutKeepsNewerUnderRace(t *testing.T) {
 	t.Parallel()
@@ -972,7 +972,7 @@ func TestAheadStoreDeleteHoldsThePutLock(t *testing.T) {
 
 // TestAheadStoreDeleteRemovesUnderTheStoreLock: Delete removes the record only
 // while it holds the store lock, so a remove cannot race a Put's read-to-write
-// window (gt-guahwz). The check runs inside the remove, where the lock is held.
+// window. The check runs inside the remove, where the lock is held.
 func TestAheadStoreDeleteRemovesUnderTheStoreLock(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()

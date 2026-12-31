@@ -23,7 +23,7 @@ const omHelpWithAcceptedRisks = omHelpWithCriteria +
 
 // TestAcceptedRisksTextTakesOnlyAllowlistedAuthors: the record is the decisions
 // of the operator and the overseer, matched exactly, so no other author's
-// ACCEPTED-RISK line reaches om (gt-lauly).
+// ACCEPTED-RISK line reaches om.
 func TestAcceptedRisksTextTakesOnlyAllowlistedAuthors(t *testing.T) {
 	t.Parallel()
 	const at = "2026-10-23T18:00:00Z"
@@ -145,7 +145,7 @@ func TestAcceptedRisksTextJoinsOldestFirst(t *testing.T) {
 
 // TestAcceptedRisksTextCapsTheJoinAndDropsTheOldestFirst: a bead recording more
 // than the cap hands om the newest entries, since those are the ones the running
-// review is judged against (gt-lauly).
+// review is judged against.
 func TestAcceptedRisksTextCapsTheJoinAndDropsTheOldestFirst(t *testing.T) {
 	t.Parallel()
 	var comments []beads.Comment
@@ -192,7 +192,7 @@ func TestAcceptedRisksTextCutsOneEntryLargerThanTheCap(t *testing.T) {
 }
 
 // TestAcceptedRisksTextKeepsWhatExactlyFitsTheCap: a join of exactly the cap
-// keeps every entry, and one byte more drops the oldest (gt-lauly).
+// keeps every entry, and one byte more drops the oldest.
 func TestAcceptedRisksTextKeepsWhatExactlyFitsTheCap(t *testing.T) {
 	t.Parallel()
 	older := beads.Comment{Author: "town/crew/overseer", Text: "ACCEPTED-RISK: older", CreatedAt: "2026-10-23T18:00:00Z"}
@@ -216,7 +216,7 @@ func TestAcceptedRisksTextKeepsWhatExactlyFitsTheCap(t *testing.T) {
 
 // TestAcceptedRisksTextKeepsListOrderWhenADateDoesNotParse: no date can say where
 // a comment with an unreadable one belongs, so the list's own order stands
-// rather than a sort that puts it first by accident (gt-lauly).
+// rather than a sort that puts it first by accident.
 func TestAcceptedRisksTextKeepsListOrderWhenADateDoesNotParse(t *testing.T) {
 	t.Parallel()
 	comments := []beads.Comment{
@@ -233,7 +233,7 @@ func TestAcceptedRisksTextKeepsListOrderWhenADateDoesNotParse(t *testing.T) {
 }
 
 // TestAcceptedRisksTextKeepsEachHeaderOnItsLine: a date carrying a newline or a
-// control character cannot open a second line of the attribution (gt-lauly).
+// control character cannot open a second line of the attribution.
 func TestAcceptedRisksTextKeepsEachHeaderOnItsLine(t *testing.T) {
 	t.Parallel()
 	got := acceptedRisksText(t, []beads.Comment{{
@@ -251,7 +251,7 @@ func TestAcceptedRisksTextKeepsEachHeaderOnItsLine(t *testing.T) {
 }
 
 // TestAcceptedRisksTextCapsEachHeaderField: a date too long for its line is cut
-// to headerFieldCap bytes, on a rune boundary (gt-lauly).
+// to headerFieldCap bytes, on a rune boundary.
 func TestAcceptedRisksTextCapsEachHeaderField(t *testing.T) {
 	t.Parallel()
 	got := acceptedRisksText(t, []beads.Comment{{
@@ -276,7 +276,7 @@ func TestAcceptedRisksTextHandlesNoComments(t *testing.T) {
 
 // TestAcceptedRisksUsedNamesEachKeptComment: the audit entry carries the
 // comment's id, author, date and an excerpt of its text, and a comment that
-// AcceptedRisksText ignores has no entry either (gt-vvo9l).
+// AcceptedRisksText ignores has no entry either.
 func TestAcceptedRisksUsedNamesEachKeptComment(t *testing.T) {
 	t.Parallel()
 	got := acceptedRisksUsed(t, []beads.Comment{
@@ -295,7 +295,7 @@ func TestAcceptedRisksUsedNamesEachKeptComment(t *testing.T) {
 }
 
 // TestAcceptedRisksUsedKeepsTheTextOrder: the audit entries are the same
-// comments, in the same order, that AcceptedRisksText hands om (gt-vvo9l).
+// comments, in the same order, that AcceptedRisksText hands om.
 func TestAcceptedRisksUsedKeepsTheTextOrder(t *testing.T) {
 	t.Parallel()
 	comments := []beads.Comment{
@@ -321,7 +321,7 @@ func TestAcceptedRisksUsedKeepsTheTextOrder(t *testing.T) {
 
 // TestAcceptedRisksUsedKeepsListOrderWhenADateDoesNotParse: the audit reads the
 // same filter as the text, so a comment with an unreadable date leaves both in
-// the list's own order rather than sorted (gt-vvo9l).
+// the list's own order rather than sorted.
 func TestAcceptedRisksUsedKeepsListOrderWhenADateDoesNotParse(t *testing.T) {
 	t.Parallel()
 	comments := []beads.Comment{
@@ -339,7 +339,7 @@ func TestAcceptedRisksUsedKeepsListOrderWhenADateDoesNotParse(t *testing.T) {
 }
 
 // TestAcceptedRisksUsedCutsTheExcerptAtEightyRunes: the excerpt is the first 80
-// runes of the comment, cut on a rune boundary (gt-vvo9l).
+// runes of the comment, cut on a rune boundary.
 func TestAcceptedRisksUsedCutsTheExcerptAtEightyRunes(t *testing.T) {
 	t.Parallel()
 	const marker = "ACCEPTED-RISK: "
@@ -360,7 +360,7 @@ func TestAcceptedRisksUsedCutsTheExcerptAtEightyRunes(t *testing.T) {
 }
 
 // TestAcceptedRisksUsedFlattensNewlinesInTheExcerpt: a multi-line comment
-// becomes one line in the audit entry (gt-vvo9l).
+// becomes one line in the audit entry.
 func TestAcceptedRisksUsedFlattensNewlinesInTheExcerpt(t *testing.T) {
 	t.Parallel()
 	got := acceptedRisksUsed(t, []beads.Comment{{
@@ -455,7 +455,7 @@ func TestOMReviewerPassesBothFilesFromOneProbe(t *testing.T) {
 }
 
 // TestOMReviewerOmitsContextWithoutAcceptedRisks: a bead recording none runs the
-// argv it ran before the flag existed (gt-lauly).
+// argv it ran before the flag existed.
 func TestOMReviewerOmitsContextWithoutAcceptedRisks(t *testing.T) {
 	t.Parallel()
 	bin, dir := omBinary(t), t.TempDir()
@@ -475,7 +475,7 @@ func TestOMReviewerOmitsContextWithoutAcceptedRisks(t *testing.T) {
 
 // TestOMReviewerOmitsContextTheHelpDoesNotList: an om that does not take the
 // flag is never handed it, so a landing does not fail on an om older than the
-// flag (om-pp3).
+// flag.
 func TestOMReviewerOmitsContextTheHelpDoesNotList(t *testing.T) {
 	t.Parallel()
 	bin, dir := omBinary(t), t.TempDir()
@@ -515,7 +515,7 @@ func TestOMReviewerRunsWithoutContextWhenTheWriteFails(t *testing.T) {
 
 // TestLandGivesTheReviewerTheAcceptedRisks: the landing hands the reviewer the
 // ACCEPTED-RISK comments an overseer wrote on the bead it is landing, and never
-// one a polecat wrote (gt-lauly).
+// one a polecat wrote.
 func TestLandGivesTheReviewerTheAcceptedRisks(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -582,7 +582,7 @@ func (b *commentFailingBeads) Comments(string) ([]beads.Comment, error) {
 
 // TestLandAcceptedRiskAuditRecordsOneNoteAndOneAlert: a review given a kept
 // accepted risk leaves one landing note naming its comment, author, date and
-// excerpt, and raises one attention item keyed to the bead (gt-tvhg8).
+// excerpt, and raises one attention item keyed to the bead.
 func TestLandAcceptedRiskAuditRecordsOneNoteAndOneAlert(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -653,7 +653,7 @@ func TestLandAcceptedRiskAuditStaysSilentWithNoKeptRisk(t *testing.T) {
 
 // TestLandAcceptedRiskAuditWriteFailureWarnsAndLands: a landing note or an
 // attention item that cannot be written logs a line and lands the change
-// anyway (gt-tvhg8).
+// anyway.
 func TestLandAcceptedRiskAuditWriteFailureWarnsAndLands(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -681,7 +681,7 @@ func TestLandAcceptedRiskAuditWriteFailureWarnsAndLands(t *testing.T) {
 
 // TestRecordAcceptedRisksLeavesTheNoteOnce: a review recorded again for the same
 // head and the same entries, as a landing retried after a failure past the
-// review is, leaves one landing note, not two (gt-tvhg8).
+// review is, leaves one landing note, not two.
 func TestRecordAcceptedRisksLeavesTheNoteOnce(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)

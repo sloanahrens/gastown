@@ -11,7 +11,7 @@ import (
 
 // Packages reads the gate job's per-package ok and FAIL lines from the run that
 // tested the candidate's commit, up to the full-log cap. It reads only: the
-// verdict the gate already reached does not depend on it (gt-bp9qd).
+// verdict the gate already reached does not depend on it.
 func TestCandidateGatePackagesReadsTheGateJobLog(t *testing.T) {
 	t.Parallel()
 	dir := writeGateWorkflow(t, gateWorkflowYAML)
@@ -51,7 +51,7 @@ func TestCandidateGatePackagesNeedsTheRunThatTestedTheCommit(t *testing.T) {
 
 // The Forgejo job log API prefixes every line with a timestamp. The parser
 // read none of those lines while its pattern was anchored at the line start,
-// so every landing's per-package results came back empty (gt-6hp28).
+// so every landing's per-package results came back empty.
 func TestParseGoTestOutputReadsAForgejoJobLog(t *testing.T) {
 	t.Parallel()
 	log := "2026-10-21T14:02:11.1234567Z gate: unit tier (every package)\r\n" +

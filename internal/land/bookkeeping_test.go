@@ -134,7 +134,7 @@ func TestBookkeepingRecordDurable(t *testing.T) {
 // the record — the landed ref and the landings line — and hands the record back
 // in Result.Deferred, leaving the bead open and un-noted and the follow-up feed
 // unrun. The same landing with the flag off records both halves in one pass and
-// files the follow-up its approved review earned (gt-i4kqoa).
+// files the follow-up its approved review earned.
 func TestBookkeepingDeferred(t *testing.T) {
 	t.Parallel()
 
@@ -259,7 +259,7 @@ func (updateFails) Update(string, beads.UpdateOptions) error { return errors.New
 // the ready label off and the close — and only then runs the follow-up feed the
 // approved landing earned. A Result with no deferred record is an error, and a
 // failed bead write is a *RecordError that leaves the feed unrun and the bead
-// untouched (gt-w36i8z).
+// untouched.
 func TestBookkeepingFinish(t *testing.T) {
 	t.Parallel()
 

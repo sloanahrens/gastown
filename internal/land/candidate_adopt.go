@@ -7,8 +7,8 @@ import (
 )
 
 // adoptableCandidate says whether the remote candidate under branch is the
-// merge the landing rebuilt: the same parents and tree, under any sha
-// (gt-ot88mz). An empty why means it may be adopted; otherwise sha is empty.
+// merge the landing rebuilt: the same parents and tree, under any sha.
+// An empty why means it may be adopted; otherwise sha is empty.
 func adoptableCandidate(wt Repo, remote, branch, merged string) (sha, why string) {
 	tip, why := remoteCandidateTip(wt, remote, branch)
 	if tip == "" {
@@ -40,7 +40,7 @@ func adoptableCandidate(wt Repo, remote, branch, merged string) (sha, why string
 
 // remoteCandidateTip returns the commit refs/heads/<branch> holds on remote,
 // fetching and verifying it when the worktree lacks it; a refusal returns an
-// empty tip and the reason for "not adopted:" (gt-wxdb38).
+// empty tip and the reason for "not adopted:".
 func remoteCandidateTip(wt Repo, remote, branch string) (tip, why string) {
 	if !validCandidateBranch(branch) {
 		return "", fmt.Sprintf("the candidate branch is not a valid name: %q", branch)
@@ -73,7 +73,7 @@ func remoteCandidateTip(wt Repo, remote, branch string) (tip, why string) {
 }
 
 // validCandidateBranch applies the git check-ref-format --branch rules so
-// branch cannot alter the refspec or option (gt-wxdb38).
+// branch cannot alter the refspec or option.
 func validCandidateBranch(branch string) bool {
 	if branch == "" || branch == "HEAD" || branch == "@" || strings.HasPrefix(branch, "-") ||
 		strings.ContainsFunc(branch, func(r rune) bool { return r < 0x20 || r == 0x7f || strings.ContainsRune(" ~^:?*[\\", r) }) {
