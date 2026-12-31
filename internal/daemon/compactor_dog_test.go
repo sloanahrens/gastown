@@ -348,14 +348,14 @@ func compactorClearReason(rep compactorReport, key string) string {
 // passes (runCompactorDogWith), so what is pinned here is the real 1 GiB line
 // and not a stand-in.
 //
-// The commit count over its line is the run's advisory and not an alarm
-// (gt-3mu6q): it is reported, and its key is withdrawn as advisory so an
+// The commit count over its line is the run's advisory and not an alarm:
+// it is reported, and its key is withdrawn as advisory so an
 // escalation an older build opened for it is closed.
 func TestCompactorDogFindingsChecksEveryDatabase(t *testing.T) {
 	t.Parallel()
 	const commitThreshold = 20000
 
-	// The commit count the patrol never reported: hq on 2026-10-12 (gt-7yejc).
+	// The commit count the patrol never reported: hq on 2026-10-12.
 	const commits = 31335
 
 	p := compactorProbes{
@@ -473,7 +473,7 @@ func TestCompactorDogFindingsSaysWhenSizesAreUnreadable(t *testing.T) {
 // records it for the status line; a second cycle with the size over its line
 // escalates exactly as before. The withdrawals carry the per-database key
 // `gt escalate` dedupes on, so the same condition over successive cycles
-// leaves one open escalation, not one per cycle (gt-vwry).
+// leaves one open escalation, not one per cycle.
 func TestCompactorDogCycleAdvisesOnCommitsAndEscalatesOnSize(t *testing.T) {
 	t.Parallel()
 	var buf bytes.Buffer
@@ -489,7 +489,7 @@ func TestCompactorDogCycleAdvisesOnCommitsAndEscalatesOnSize(t *testing.T) {
 	}
 
 	// Commits over the line at 31335, the reading that opened the daily
-	// escalation (hq-9kasl), with a store 1024 bytes large.
+	// escalation, with a store 1024 bytes large.
 	if ok := d.runCompactorDogWith(probes(31335, 1024)); !ok {
 		t.Fatalf("a cycle that read every database reported itself unclean; log:\n%s", buf.String())
 	}
@@ -718,7 +718,7 @@ func TestLoadCompactorAdvisoriesWithoutARecord(t *testing.T) {
 // TestCompactorDogCycleFailsOnDiscoveredFailure checks that a cycle which
 // could not inspect everything reports itself unclean, so runCompactorDog's
 // caller does not record a last-run time and the next check retries rather
-// than waiting out the interval (gt-4uxs).
+// than waiting out the interval.
 func TestCompactorDogCycleFailsOnDiscoveredFailure(t *testing.T) {
 	t.Parallel()
 	var buf bytes.Buffer
@@ -810,7 +810,7 @@ func writeDoltDB(t *testing.T, dataDir, db string, storeBytes, journalBytes int)
 }
 
 // TestCompactorDogSizeLineReadsTheStoreNotTheJournal is the 2026-10-12 reading
-// (gt-7yejc) as a test. It walks the production path — discovery of the data
+// as a test. It walks the production path — discovery of the data
 // directory, the maintenance size measure, the 1 GiB line — over a temp tree,
 // so the databases are found the way a real cycle finds them and measured by
 // the code that read 1,708.9 MiB against hq's 235 MB on disk.
@@ -954,8 +954,7 @@ func TestCompactorDogCycleSaysWhenSizesWereNotChecked(t *testing.T) {
 }
 
 // compactorOpenDB authenticates with the town's configured Dolt password; a
-// DSN that drops it makes a password-protected server answer access denied
-// (gt-napz3).
+// DSN that drops it makes a password-protected server answer access denied.
 func TestCompactorOpenDBCarriesPassword(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -981,8 +980,8 @@ func TestCompactorOpenDBCarriesPassword(t *testing.T) {
 
 // compactorDSN reaches the town's Dolt host through the same bracketed
 // host:port as the other Dolt clients, so an IPv6 host such as ::1 dials
-// instead of failing with "too many colons" (gt-80xqv).
-// TestTickWhileOffT1CompactorDog: a tick while compactor_dog is off runs no cycle; the same tick with the patrol on runs one (gt-d1v12f).
+// instead of failing with "too many colons".
+// TestTickWhileOffT1CompactorDog: a tick while compactor_dog is off runs no cycle; the same tick with the patrol on runs one.
 func TestTickWhileOffT1CompactorDog(t *testing.T) {
 	t.Parallel()
 	for _, on := range []bool{false, true} {

@@ -22,7 +22,7 @@ import (
 	"github.com/steveyegge/gastown/internal/rig"
 )
 
-// The deploy watch (gt-hcbft): the landing worker's land/* gate sees only the
+// The deploy watch: the landing worker's land/* gate sees only the
 // candidate it merges, so the workflow that ships an app afterwards —
 // staging.yml on main, deploy.yml or teardown.yml on a release tag,
 // health.yml's staging check and its prod smoke — can fail with nobody
@@ -92,7 +92,7 @@ const (
 // landing deploys main to staging, a release deploys a version tag, and
 // health.yml checks both the staging deploy and the released artifact. Each
 // class carries its own alert, because a green staging check says nothing
-// about the released artifact (gt-hcbft).
+// about the released artifact.
 var deployWorkflows = []deployWorkflow{
 	{File: deployWorkflowStaging, Classes: []string{deployRefMain}},
 	{File: deployWorkflowDeploy, Classes: []string{deployRefTag}},
@@ -108,7 +108,7 @@ const (
 	deployWorkflowHealth   = "health.yml"
 )
 
-// health.yml runs two jobs with different meanings (dv-4qtt): the post-landing
+// health.yml runs two jobs with different meanings: the post-landing
 // staging check, and the released artifact's smoke test. A named prod smoke
 // raises the alert's severity wherever the run happened; no job name lowers it
 // (deploySeverity).
@@ -658,10 +658,10 @@ func (w *deployWatch) failingJobs(ctx context.Context, repo deployRepo, run forg
 // the run's jobs. deploySeverity raises a health.yml failure to high only when
 // the prod smoke is named, so an unread list is no reading at all: reported as
 // the medium of a class without one, it corrects a standing high alert — and
-// the bead the key names — down on the strength of a daemon restart (gt-xkikw).
+// the bead the key names — down on the strength of a daemon restart.
 // The standing high is carried only onto the run that earned it; a key with
 // nothing open, or open for another run, keeps what the workflow and the class
-// imply (gt-t2u66).
+// imply.
 func (w *deployWatch) standingSeverity(key string, runID int64, severity string) string {
 	if open, known := w.open[key]; known && open.Run == runID && open.Severity == config.SeverityHigh && severity != config.SeverityHigh {
 		return config.SeverityHigh
@@ -671,7 +671,7 @@ func (w *deployWatch) standingSeverity(key string, runID int64, severity string)
 
 // note raises or re-raises the alert for f. A repeated failure of the same run
 // at the same severity is not a new alert: gt escalate records the repeat on
-// the bead the key already names (gt-vwry).
+// the bead the key already names.
 //
 // A run whose severity is read differently than last poll re-raises, so the
 // bead the key names is corrected rather than left at what a first partial

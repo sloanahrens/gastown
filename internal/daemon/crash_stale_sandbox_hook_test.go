@@ -463,9 +463,9 @@ func TestReapStaleSandboxHookWithoutSettingsReapsNothing(t *testing.T) {
 
 // A released claim on a rejected bead, one that wears the rework or needs-overseer
 // label and is not closed, leaves the seat's cleanup status clean, so the rework
-// is not refused its resume (gt-gw4l9o). A released claim on any other bead, and
+// is not refused its resume. A released claim on any other bead, and
 // a claim the reap does not release, record no status. A closed bead records it
-// only when the host's outbox copy shows the seat submitted that bead (gt-qmxmpa).
+// only when the host's outbox copy shows the seat submitted that bead.
 func TestReapStaleSandboxHookRecordsCleanStatusForRejectedWork(t *testing.T) {
 	t.Parallel()
 	const sandboxAgent = "deepseek-flash-sandbox"
@@ -505,7 +505,7 @@ func TestReapStaleSandboxHookRecordsCleanStatusForRejectedWork(t *testing.T) {
 }
 
 // A no-changes closed bead frees its seat: outbox copied, sandbox and record
-// deleted, hook and claim released, cleanup recorded clean (gt-isz1lu). Any
+// deleted, hook and claim released, cleanup recorded clean. Any
 // other closed bead keeps the sandbox, hook and claim.
 func TestNoChangeClosedBeadReleasesTheSeat(t *testing.T) {
 	t.Parallel()

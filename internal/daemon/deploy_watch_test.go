@@ -317,7 +317,7 @@ func TestDeployWatch_HealthAlertsOncePerEnvironment(t *testing.T) {
 
 // TestDeployWatch_AGreenHealthRunOnlyClearsItsOwnEnvironment: the staging
 // check and the released artifact are one workflow and two deploys, so a green
-// run of either is no answer about the other (gt-hcbft).
+// run of either is no answer about the other.
 func TestDeployWatch_AGreenHealthRunOnlyClearsItsOwnEnvironment(t *testing.T) {
 	t.Parallel()
 	prod := deployTestRun(9, deployWorkflowHealth, "v0.1.3", deployRunFailed, deployTestNow.Add(-time.Hour), "release smoke")
@@ -627,7 +627,7 @@ func TestDeployWatch_ABlindClearThatDidNotLandIsRetried(t *testing.T) {
 // the daemon that raised it. The read comes back while no watch remembers
 // raising it, so the bead it left open has to be closed by the watch that
 // reads the rig again — nothing else closes that key, and an open bead says
-// the rig's deploys go unseen (gt-snyd1).
+// the rig's deploys go unseen.
 func TestDeployWatch_ABlindAlertSurvivesARestart(t *testing.T) {
 	t.Parallel()
 	wantKey := deployWatchBrokenKeyPrefix + "fractals"
@@ -941,7 +941,7 @@ func TestDeployWatch_AStateFileThatRecordedAPushLoads(t *testing.T) {
 // says health.yml on main is high because its prod smoke failed, and the
 // daemon that restarts into that state cannot read the jobs. The read is
 // best-effort, so it may not talk the standing alert down: an unread list is
-// not an answer that the prod job was fine (gt-xkikw).
+// not an answer that the prod job was fine.
 func TestDeployWatch_RestartWithFailedJobsReadKeepsHighSeverity(t *testing.T) {
 	t.Parallel()
 	run := deployTestRun(9, deployWorkflowHealth, deployRefMain, deployRunFailed, deployTestNow.Add(-time.Minute), "release smoke")
@@ -972,7 +972,7 @@ func TestDeployWatch_RestartWithFailedJobsReadKeepsHighSeverity(t *testing.T) {
 // TestDeployWatch_UnreadJobsOfANewRunDoNotCarryAnotherRunsHigh: the open
 // alert is high because run 9's prod smoke failed. Run 10 then fails under the
 // same key and its jobs cannot be read. The standing high was earned by run 9,
-// so run 10 alerts at the level the workflow alone implies, not high (gt-t2u66).
+// so run 10 alerts at the level the workflow alone implies, not high.
 func TestDeployWatch_UnreadJobsOfANewRunDoNotCarryAnotherRunsHigh(t *testing.T) {
 	t.Parallel()
 	first := deployTestRun(9, deployWorkflowHealth, deployRefMain, deployRunFailed, deployTestNow.Add(-time.Hour), "release smoke")
@@ -1564,7 +1564,7 @@ func TestCollectDeployFailures_ItemsCarryTheRuleAndOwner(t *testing.T) {
 	}
 }
 
-// TestPatrolGuardDeployWatch: a panic in one poll ends that poll, not the watch (gt-u78x2k).
+// TestPatrolGuardDeployWatch: a panic in one poll ends that poll, not the watch.
 func TestPatrolGuardDeployWatch(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -1593,7 +1593,7 @@ func TestPatrolGuardDeployWatch(t *testing.T) {
 	})
 }
 
-// TestDeployWatchPanicHookRecords: the hook wireDeployWatchPanic sets records a poll panic as patrol:deploy_watch (gt-7h7g7l).
+// TestDeployWatchPanicHookRecords: the hook wireDeployWatchPanic sets records a poll panic as patrol:deploy_watch.
 func TestDeployWatchPanicHookRecords(t *testing.T) {
 	t.Parallel()
 	d, _ := daemonWithRecorder(t)
@@ -1605,7 +1605,7 @@ func TestDeployWatchPanicHookRecords(t *testing.T) {
 	}
 }
 
-// TestDeployWatchPanicHookNilSafe: with no hook set, a poll panic is recovered and does not panic again (gt-7h7g7l).
+// TestDeployWatchPanicHookNilSafe: with no hook set, a poll panic is recovered and does not panic again.
 func TestDeployWatchPanicHookNilSafe(t *testing.T) {
 	t.Parallel()
 	w := newDeployWatch()

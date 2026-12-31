@@ -9,7 +9,7 @@ import (
 )
 
 // daemon.container_off is honoured only by the container daemon: the launchd
-// daemon runs every name as before (gt-1oz0t).
+// daemon runs every name as before.
 func TestContainerOffSkipsOnlyInContainerMode(t *testing.T) {
 	t.Parallel()
 	cfg := &DaemonPatrolConfig{

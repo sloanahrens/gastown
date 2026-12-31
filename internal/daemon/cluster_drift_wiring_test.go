@@ -12,8 +12,7 @@ import (
 // TestClusterDriftCompareFailureIsUnreadable: the collector, fed the real
 // compare over a start that answers an error, raises exactly the unreadable
 // item, never a clear. Mutation: a compare that swallows the start's error
-// answers an empty result with no error, and the collector raises nothing
-// (gt-ji7lad).
+// answers an empty result with no error, and the collector raises nothing.
 func TestClusterDriftCompareFailureIsUnreadable(t *testing.T) {
 	t.Parallel()
 	startErr := errors.New("fork/exec /opt/gt/bin/gt: no such file or directory")
