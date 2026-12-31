@@ -39,7 +39,7 @@ func TestVerdict(t *testing.T) {
 
 // TestVerdictNegativeWall: a wall read earlier at the end of the run than at its start (the
 // clock stepped back) prints as 0 so the line keeps the format the gate's readers parse, and a
-// note on stderr says why (gt-5qfrbu).
+// note on stderr says why.
 func TestVerdictNegativeWall(t *testing.T) {
 	t.Parallel()
 	const steppedBack = "gate: the clock stepped back during the run; the wall reads 0s"

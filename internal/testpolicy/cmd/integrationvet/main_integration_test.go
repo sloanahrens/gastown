@@ -14,7 +14,7 @@ import (
 // The unit tests drive the runner seam, which cannot show that the go tool
 // accepts the argv the command builds or that the module directory resolves
 // the packages. These two run the real binary on a fixture module under the
-// integration tier, where a subprocess is allowed (gt-w3aby).
+// integration tier, where a subprocess is allowed.
 
 // writeModule writes files under a fresh module directory.
 func writeModule(t *testing.T, files map[string]string) string {

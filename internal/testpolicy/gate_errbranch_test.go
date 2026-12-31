@@ -9,16 +9,16 @@ import (
 	"github.com/steveyegge/gastown/internal/testutil/modroot"
 )
 
-// gateFailedErrbranch is the failed-unit-tier errbranch call: passed packages only, status ignored (gt-vhbq09).
+// gateFailedErrbranch is the failed-unit-tier errbranch call: passed packages only, status ignored.
 const gateFailedErrbranch = `if [ $$go_rc -ne 0 ]; then go run ./internal/presubmit/cmd/errbranch -base $(PRESUBMIT_BASE) -cover "$$cover" -stream "$$stream" || true; fi;`
 
 // gateErrbranchProblem returns why makefile's gate-test recipe does not write
 // the unit tier's cover profile and judge it for added error branches after a
-// passing unit tier and integration vet, in that order, or "" (gt-2jcpvh). The
+// passing unit tier and integration vet, in that order, or "". The
 // cover file is made before the stream file, so a failed cover file leaks
 // nothing, and the unit tier carries no -count flag, which would turn go test's
 // result cache off. When the unit tier fails, errbranch also runs with -stream
-// before the stream file is removed, ignoring its status (gt-vhbq09).
+// before the stream file is removed, ignoring its status.
 func gateErrbranchProblem(makefile string) string {
 	m := gateRecipe.FindStringSubmatch(makefile)
 	if m == nil {

@@ -16,7 +16,7 @@
 // an unconverted package, so the runner splits the package list: the
 // converted packages run first through the exec wrapper, then the
 // unconverted ones through plain go test, cache and all, with the same
-// arguments. The two halves run side by side (gt-qe4b0): run one after the
+// arguments. The two halves run side by side: run one after the
 // other, the unconverted half added its whole wall to every gate, 14-41 s.
 // They share go test's -p cap (GOMAXPROCS unless the arguments set it) so
 // the host sees no more test processes than one go test would start: the
@@ -176,7 +176,7 @@ func run() int {
 // reportIdle prints the "packages mostly waiting" warning. A tier whose
 // packages ran long without computing was waiting on the host -- a macOS scan
 // per executable, a throttled process, a lock -- and its wall time says
-// nothing about the tree (gt-2ycne.1). The warning fails nothing: a loaded
+// nothing about the tree. The warning fails nothing: a loaded
 // host is not a defect in the branch under test.
 func reportIdle(times []testpolicy.PkgTime) {
 	rep := testpolicy.IdleJudged(times)

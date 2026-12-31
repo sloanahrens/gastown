@@ -212,7 +212,7 @@ func TestRunRejectsZeroJobs(t *testing.T) {
 // fake vet blocks on a channel of its own, the test takes both entries before
 // releasing either, and releases them in the opposite order of start. A
 // serialized vetAll never delivers the second entry, so the test hangs instead
-// of passing (gt-w3aby).
+// of passing.
 func TestRunVetsModulesAtOnce(t *testing.T) {
 	t.Parallel()
 	bound := awaitBound(t)
@@ -254,7 +254,7 @@ func TestRunVetsModulesAtOnce(t *testing.T) {
 
 // TestRunRemovesTheReportOnInterrupt pins the interrupt path: the cancelled
 // context stops the vets, run returns 130, and the report file is gone, which
-// the report file is removed on that path too (gt-w3aby).
+// the report file is removed on that path too.
 func TestRunRemovesTheReportOnInterrupt(t *testing.T) {
 	t.Parallel()
 	root := fixtureTree(t)
@@ -303,7 +303,7 @@ func TestRunRemovesTheReportWhenSelectionFails(t *testing.T) {
 
 // TestCommandKillsTheVetProcessGroup pins that cancellation reaches the vet
 // tool go vet spawns: the command runs in a process group of its own and has a
-// Cancel hook that signals the group (gt-w3aby).
+// Cancel hook that signals the group.
 func TestCommandKillsTheVetProcessGroup(t *testing.T) {
 	t.Parallel()
 	var got *exec.Cmd
@@ -377,7 +377,7 @@ func awaitWithin[T any](ctx context.Context, ch <-chan T) error {
 }
 
 // TestSpoolReportsAFailedWrite: a report line that cannot be written is an error at copyTo, so the
-// report never reads as clean when lines were dropped (gt-w3aby).
+// report never reads as clean when lines were dropped.
 func TestSpoolReportsAFailedWrite(t *testing.T) {
 	t.Parallel()
 	s, err := createSpoolIn(t.TempDir())

@@ -94,7 +94,7 @@ type BudgetResult struct {
 	SlowWall []SlowRun
 	// Judged is every judged package that ran, for the gate's idle check
 	// (IdleJudged): a gate whose packages wait rather than compute names
-	// the host, which no single package's measurement can (gt-2ycne.1).
+	// the host, which no single package's measurement can.
 	Judged []PkgTime
 }
 
@@ -104,7 +104,7 @@ const IdleTop = 5
 // IdleRatioFactor and IdleWall are the gate's idle check: judged packages
 // whose median waited IdleRatioFactor times its CPU time for over IdleWall of
 // wall were waiting on the host, not computing, and the gate's wall time
-// reads as a verdict on the tree when it is not one (gt-2ycne.1).
+// reads as a verdict on the tree when it is not one.
 const (
 	IdleRatioFactor = 10
 	IdleWall        = 20 * time.Second
@@ -265,12 +265,12 @@ const StrictBudgetEnv = "GATE_STRICT_BUDGET"
 // EnforceBudget reports whether a run's user-CPU overruns fail it, and why.
 // User CPU depends on load far less than wall time, but not on nothing: an
 // oversubscribed host shares cores and caches, so a package can cross the
-// budget beside six other gates and not alone (gt-ik4a1.1). The budget is
+// budget beside six other gates and not alone. The budget is
 // enforced when the host had a core to spare as the run started — at least
 // one core's worth of its CPU idle, cpuIdle >= 100/ncpu — or when strict
 // (GATE_STRICT_BUDGET=1) is set; otherwise the overruns are reported and the
 // run passes. cpuIdle is nil when the sample could not take it: an unread
-// reading is no evidence of a quiet host, so it reports too (gt-6rieh).
+// reading is no evidence of a quiet host, so it reports too.
 func EnforceBudget(cpuIdle *float64, ncpu int, strict bool) (bool, string) {
 	switch {
 	case strict:

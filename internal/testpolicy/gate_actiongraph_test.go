@@ -26,7 +26,7 @@ func commandFrom(sh, start string) string {
 	return sh[i:]
 }
 
-// TestGateUnitTierPassesTheActionGraph checks the one go test call writes the graph and the tierwall call reading the stream reads it (gt-p11qnl).
+// TestGateUnitTierPassesTheActionGraph checks the one go test call writes the graph and the tierwall call reading the stream reads it.
 func TestGateUnitTierPassesTheActionGraph(t *testing.T) {
 	t.Parallel()
 	sh := gateUnitTierRecipe(t)
@@ -48,7 +48,7 @@ func TestGateUnitTierPassesTheActionGraph(t *testing.T) {
 	}
 }
 
-// TestGateUnitTierGraphMktempFailureContinues checks a failed mktemp leaves the graph variable empty, turning both flags off, and the gate goes on (gt-p11qnl).
+// TestGateUnitTierGraphMktempFailureContinues checks a failed mktemp leaves the graph variable empty, turning both flags off, and the gate goes on.
 func TestGateUnitTierGraphMktempFailureContinues(t *testing.T) {
 	t.Parallel()
 	sh := gateUnitTierRecipe(t)

@@ -11,19 +11,19 @@
 // Failing tests keep their output and passing ones do not, so a red tier stays
 // readable. The exit code is go test's verdict: 1 when anything failed, 0
 // otherwise. Wall time depends on host load, so nothing fails on it by
-// default (gt-z7qtk); -max-wall turns the tier's wall into a failure on
+// default; -max-wall turns the tier's wall into a failure on
 // request.
 //
 // -slow-tests lists, after the package lines, each top-level test that took
 // tiersweep.SlowTest (5s) or more, under the package that ran it, so a slow
-// package can be explained test by test from the gate's log alone (gt-vijwck).
+// package can be explained test by test from the gate's log alone.
 // With -jsonl the same tests are appended to the series as timings lines.
 // A test cannot outlast the package that ran it, so a test whose elapsed is
 // larger than its package's is kept out of that list and out of the series.
 // Instead, after the list, `tierwall: warning: <package> <test> reports <x>s
 // inside a package of <y>s` names it, and the line after is the raw go test
 // -json event the figure came from, so the gate log shows what the stream
-// carried (gt-5bkkl8).
+// carried.
 //
 // -slow-tests also prints, after that list, a phases line for each of the three
 // slowest packages: `tierwall: phases <package> serial <a>s parallel <b>s`. go
@@ -31,11 +31,11 @@
 // and releases the paused parallel tests only after them. So serial is the sum
 // of the elapsed of the top-level tests that never reported pause, and parallel
 // is the package wall minus that sum, floored at 0, and 0 for a package that ran
-// no test (gt-0vbi8h).
+// no test.
 //
 // -jsonl <path> -run <id> also appends one line per package to a series, and
 // one per slow test with -slow-tests, so "where does the gate's time go" can be
-// read over weeks rather than from one run's report (gt-u0up0). An absolute
+// read over weeks rather than from one run's report. An absolute
 // path is used as given; a relative one is taken from the town root the
 // checkout sits in, so the gate names the town's series without being told
 // where the town is. A package go test served from its result cache is still
@@ -43,7 +43,7 @@
 // nothing. A run with no town root above it, as in a CI gate, has no file to
 // append to: when it is CI (GITHUB_ACTIONS=true) it prints the same lines to
 // stdout under `tierwall-series: `, then a notice, so the job log carries the
-// series (gt-0fwgr3). The report and the exit code do not change for that: the
+// series. The report and the exit code do not change for that: the
 // gate's verdict is go test's alone. A series the tool cannot write, and a
 // no-town run outside CI, still exit 4, the gate's incomplete-series alarm.
 //
@@ -51,22 +51,22 @@
 // without reading stdin; an unreadable load says load1=unavailable. Every
 // report prints the same line with at=end beside the report. The loop is one
 // fixed single-threaded CPU loop, so a slow loop says the host is slow and a
-// steady loop with slow packages says the code (gt-caf5pu).
+// steady loop with slow packages says the code.
 //
 // The last line of the report is the cpus line (cpuLine), which says what CPUs
-// the run had, so a gate log shows the limits it ran under (gt-50ujsx). It
+// the run had, so a gate log shows the limits it ran under. It
 // prints on every run and fails nothing.
 //
 // -actiongraph <file> prints, after the report, the five longest build, link and
 // vet actions of a go -debug-actiongraph file, longest first, with start and end
 // in seconds from its first start, so the gate log shows what fills the time
-// before the packages' tests start (gt-9i86t3). A graph that is missing,
+// before the packages' tests start. A graph that is missing,
 // unreadable or malformed prints one line and changes nothing else. A package
 // over 10s also gets a line with its build, link (and ready) and vet actions.
 // A graph with no timed build, link or vet actions prints one line saying so.
 //
 // A package over 40 percent of the tier wall gets a WARNING line after the tier
-// line (gt-3k1qoy). It changes no exit code.
+// line. It changes no exit code.
 package main
 
 import (
@@ -526,7 +526,7 @@ func (r *report) print(bar time.Duration, hostLn, cpus, cpuTime, seriesLog strin
 }
 
 // poleWarnPercent is the share of the tier wall one package may take before
-// the report names it as the pole (gt-3k1qoy).
+// the report names it as the pole.
 const poleWarnPercent = 40
 
 // poleWarnings writes a WARNING line per package over poleWarnPercent of the
@@ -879,7 +879,7 @@ func mkdirAll(dir string) error {
 }
 
 // hostLoad1 reads the host's 1-minute load average, the number a slow wall is
-// read against, through the host reading the rest of the town uses (gt-auiji).
+// read against, through the host reading the rest of the town uses.
 func hostLoad1() (float64, bool) {
 	load1, _, _ := hoststat.SampleLoad(context.Background())
 	if load1 == nil {
@@ -918,7 +918,7 @@ func townRootAt(getwd func() (string, error), commonDir func() (string, error)) 
 
 // townAbove returns the outermost ancestor of dir holding mayor/town.json, or
 // "" when none does. The outermost marker is the town: a rig can carry a
-// mayor/ of its own (gt-y3pgh.2).
+// mayor/ of its own.
 func townAbove(dir string) string {
 	root, err := workspace.Find(dir)
 	if err != nil || root == "" {

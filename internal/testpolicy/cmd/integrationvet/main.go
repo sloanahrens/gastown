@@ -1,5 +1,5 @@
 // Command integrationvet runs go vet with the integration build tag over every package the tag adds
-// files to, so an integration-only file that stops compiling is reported by the vet (gt-w3aby).
+// files to, so an integration-only file that stops compiling is reported by the vet.
 //
 //	go run ./internal/testpolicy/cmd/integrationvet
 //
@@ -71,7 +71,7 @@ func runWith(ctx context.Context, args []string, out io.Writer, run runner, newS
 	}
 	// The report prints as one block when the run ends, so the unit tier's
 	// lines running beside it never split a module's diagnostics, and every
-	// exit path removes the file, an interrupted run included (gt-w3aby).
+	// exit path removes the file, an interrupted run included.
 	defer func() {
 		if err := report.copyTo(out); err != nil {
 			fmt.Fprintf(out, "integration vet: writing the report: %v\n", err)
