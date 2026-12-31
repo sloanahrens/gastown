@@ -630,9 +630,9 @@ func (r *Runner) testElapsed(log string) int64 {
 // addSlowTests writes one test line per top-level test that took SlowTest or
 // longer, so the next sweep can name the tests inside a slow package
 // (gt-juo5e). A test's time is recorded even when the package failed: the test
-// that took the minutes is the one to look at.
+// that took the minutes is the one to look at. Only integration records them.
 func (r *Runner) addSlowTests(tier, name string, tests []TestTime) {
-	if r.Timings == nil {
+	if r.Timings == nil || tier != TierIntegration {
 		return
 	}
 	for _, tt := range SlowTests(tests) {

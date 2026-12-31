@@ -181,6 +181,7 @@ func (s *Sweep) raceTier(runs []raceRun) (line string, red bool) {
 		Jobs:     s.Opts.Jobs,
 		Walls:    s.Walls,
 		Resume:   s.Resume,
+		JSON:     true,
 	}
 	passed, failed, skipped := 0, 0, 0
 	var names []string
@@ -193,5 +194,6 @@ func (s *Sweep) raceTier(runs []raceRun) (line string, red bool) {
 		skipped += c.Skipped
 		names = append(names, c.FailedNames...)
 	}
+	fmt.Fprintln(s.Stderr, skippedLine(TierRace, runner.SkippedTests()))
 	return Summary(TierRace, s.Opts.LogDir, passed, failed, skipped, strings.Join(names, " "), elapsed())
 }

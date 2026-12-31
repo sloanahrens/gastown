@@ -166,10 +166,8 @@ func (s *Sweep) Integration() (line string, red bool) {
 		Shards:    s.Shards,
 		TestWalls: s.TestWalls,
 	}
-	// The host-side tagged packages read go test's -json stream, so the slow tests
-	// inside them reach the next sweep's timings. The container list keeps the
-	// plain output it logs today: its wall is the container slot's, and the bead
-	// that added the test timings stops at this tier.
+	// The host-side packages, the container list and nested modules read go
+	// test's -json stream: host slow tests reach timings and skips join the line.
 	root := runner.TierJSON(true, TierIntegration, ".", slotPrefix(s.Opts.Nice, s.Opts.NoSlot), taggedArgs, plan.root)
 	// The container tier runs its packages whole, so the shard plan is lifted for
 	// that call and put back for the nested modules' calls.
@@ -182,7 +180,7 @@ func (s *Sweep) Integration() (line string, red bool) {
 			fmt.Fprintf(s.Stderr, "%s: %s: shard plan: %s runs whole, the container tier does not shard\n", Name, TierDocker, pkg)
 		}
 	}
-	docker := runner.TierJSON(false, TierDocker, ".", slotPrefix(s.Opts.Nice, s.Opts.NoSlot), nil, plan.docker)
+	docker := runner.TierJSON(true, TierDocker, ".", slotPrefix(s.Opts.Nice, s.Opts.NoSlot), nil, plan.docker)
 	runner.Shards = shards
 	// Only a passing container run at a named commit earns the record. A red
 	// one leaves the state alone, so the next sweep runs those packages again,
@@ -202,7 +200,7 @@ func (s *Sweep) Integration() (line string, red bool) {
 		skipped += c.Skipped
 		names = append(names, c.FailedNames...)
 	}
-	fmt.Fprintln(s.Stderr, skippedLine(runner.SkippedTests()))
+	fmt.Fprintln(s.Stderr, skippedLine(TierIntegration, runner.SkippedTests()))
 	if len(docker.FailedNames) > 0 {
 		names = append(names, "untagged:"+docker.FailedNames[0])
 		names = append(names, docker.FailedNames[1:]...)
@@ -210,10 +208,9 @@ func (s *Sweep) Integration() (line string, red bool) {
 	return Summary(TierIntegration, s.Opts.LogDir, passed, failed, skipped, strings.Join(names, " "), elapsed())
 }
 
-// skippedLine is the integration tier's closing line: every test it skipped, by
-// package, forty named at most and then a count of the rest.
-func skippedLine(skipped []string) string {
-	line := fmt.Sprintf("%s: %s: %d test(s) skipped in all", Name, TierIntegration, len(skipped))
+// skippedLine is a tier's closing line: every skipped test, forty named at most.
+func skippedLine(tier string, skipped []string) string {
+	line := fmt.Sprintf("%s: %s: %d test(s) skipped in all", Name, tier, len(skipped))
 	if len(skipped) == 0 {
 		return line
 	}
