@@ -79,7 +79,7 @@ func TestTownSettings_WithoutNewFields_LoadsDefaults(t *testing.T) {
 }
 
 // TestTownSettings_RemovedFeedCuratorKeyStillLoads: towns written before the
-// feed curator was deleted (gt-3vdcx) carry a feed_curator section; strict
+// feed curator was deleted carry a feed_curator section; strict
 // decoding still accepts it.
 func TestTownSettings_RemovedFeedCuratorKeyStillLoads(t *testing.T) {
 	t.Parallel()
@@ -170,8 +170,8 @@ func TestTownSettings_DisabledPatrols_OmitemptyWhenNil(t *testing.T) {
 // TestNonClaudeProviderGetsClaudeRuntime: the Claude CLI is the only runtime
 // (D4). A live town agent carries provider "deepseek" (a backend, not a
 // harness) and a backend wrapper's command is not literally "claude"; both
-// once took the no-hooks path and started without --settings or guards
-// (gt-be0z). Both must now resolve to Claude's defaults and settings.
+// once took the no-hooks path and started without --settings or guards.
+// Both must now resolve to Claude's defaults and settings.
 func TestNonClaudeProviderGetsClaudeRuntime(t *testing.T) {
 	t.Parallel()
 	rc := normalizeRuntimeConfig(&RuntimeConfig{Provider: "deepseek", Command: "claude"})
@@ -191,7 +191,7 @@ func TestNonClaudeProviderGetsClaudeRuntime(t *testing.T) {
 }
 
 // TestForgejoConfigAccessors pins the nil-safe readers on the
-// merge_queue.forgejo block (gt-fn9e6.3): a rig that never configured
+// merge_queue.forgejo block: a rig that never configured
 // Forgejo must get the default workflow name and no bots rather than a panic,
 // because ResolveForgejoConfig returns a nil block for exactly that rig.
 func TestForgejoConfigAccessors(t *testing.T) {
@@ -299,7 +299,7 @@ func TestForgejoConfigIgnoresAnUndeclaredKey(t *testing.T) {
 }
 
 // A min_spawn_gap the dispatcher cannot parse reads as no stagger
-// (MinSpawnGapD returns 0), so Validate refuses it at load instead (gt-71dgi).
+// (MinSpawnGapD returns 0), so Validate refuses it at load instead.
 func TestPolecatPoolValidateRejectsBadMinSpawnGap(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
