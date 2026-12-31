@@ -26,7 +26,7 @@ func (p *gitLockProbe) RefreshRemoteDefaultBranch(remote string) error {
 	return p.daemonGit.RefreshRemoteDefaultBranch(remote)
 }
 
-// TestLandingGitLockAuthorSeatRefresh pins the fix (gt-vwfzey): the author
+// TestLandingGitLockAuthorSeatRefresh pins the fix: the author
 // seat's worktree is linked to the rig's shared repository, so its refresh
 // writes the same remote-tracking ref the landing's target fetch writes, and a
 // deferred landing runs it beside a landing's fetch. Without the worker's
@@ -144,8 +144,7 @@ func TestLandingGitLock(t *testing.T) {
 		{"Contains", func(r gitRemote) error { _, err := r.Contains("main", head); return err }, []string{"fetch"}},
 		{"FetchTarget", func(r gitRemote) error { return r.FetchTarget("main") }, []string{"fetch"}},
 		// The sweep fetches the target itself, once per slice, so the merge
-		// test is no ref write for a command the repository already holds
-		// (gt-mcs1uj).
+		// test is no ref write for a command the repository already holds.
 		{"BranchLandedOn", func(r gitRemote) error { _, err := r.BranchLandedOn("main", "polecat/x", head); return err }, nil},
 		{"DeleteRemoteBranchIfAt", func(r gitRemote) error { return r.DeleteRemoteBranchIfAt("polecat/x", head) }, []string{"delete remote"}},
 		{"DeleteLocalBranch", func(r gitRemote) error { _, err := r.DeleteLocalBranch("polecat/x", head); return err }, []string{"delete local"}},

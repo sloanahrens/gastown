@@ -4,7 +4,7 @@ import "testing"
 
 // TestLandingHoldsReleaseOnlyTheirOwnName pins the shared drain both jobs use:
 // a released hold leaves the other one on, so a restart that gives up does not
-// free a pass while rebuild_om is still swapping the om (gt-0hsf6).
+// free a pass while rebuild_om is still swapping the om.
 func TestLandingHoldsReleaseOnlyTheirOwnName(t *testing.T) {
 	t.Parallel()
 	var holds landingHolds
@@ -29,7 +29,7 @@ func TestLandingHoldsReleaseOnlyTheirOwnName(t *testing.T) {
 	}
 }
 
-// TestLandingHoldAnyReason pins the reason the attention patrol gives for a hold (gt-ivhcmr).
+// TestLandingHoldAnyReason pins the reason the attention patrol gives for a hold.
 func TestLandingHoldAnyReason(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -83,8 +83,7 @@ func TestLandingHoldWakesWhenThePassInFlightEnds(t *testing.T) {
 
 // TestBeginLandingPassRefusesAPassAfterAHoldGoesOn pins the recheck that closes
 // the drain's window: a pass whose first check ran before the hold does not
-// start beside the install the holder waits for, and it leaves no count behind
-// (gt-0hsf6).
+// start beside the install the holder waits for, and it leaves no count behind.
 func TestBeginLandingPassRefusesAPassAfterAHoldGoesOn(t *testing.T) {
 	t.Parallel()
 	d := &Daemon{}
@@ -109,7 +108,7 @@ func TestBeginLandingPassRefusesAPassAfterAHoldGoesOn(t *testing.T) {
 // TestLandingPassDrainsUnderAnyHold pins what the pass in flight stops on: a
 // hold by either job stops it claiming beads, and no hold lets it go on. The
 // in-pass drain once read only the upgrade restart's hold, so a pass kept
-// claiming through rebuild_om's wait (gt-0hsf6).
+// claiming through rebuild_om's wait.
 func TestLandingPassDrainsUnderAnyHold(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

@@ -167,8 +167,7 @@ func TestLandingInfraProbesTheInstanceAndTheRunQueue(t *testing.T) {
 }
 
 // TestLandingInfraNoForgejoRigMeansNoFieldsAndNoProbe: a town where no rig
-// carries merge_queue.forgejo makes no request and reports no field at all
-// (gt-fn9e6.11).
+// carries merge_queue.forgejo makes no request and reports no field at all.
 func TestLandingInfraNoForgejoRigMeansNoFieldsAndNoProbe(t *testing.T) {
 	t.Parallel()
 	prober := &fakeProber{}
@@ -190,7 +189,7 @@ func TestLandingInfraNoForgejoRigMeansNoFieldsAndNoProbe(t *testing.T) {
 // TestLandingInfraRaisesOneEscalationWhenForgejoTurnsRed: an instance that
 // does not answer is degraded at first, escalates once when the failure
 // passes the red threshold, does not escalate again while it holds, and is
-// cleared when it answers again (gt-fn9e6.11).
+// cleared when it answers again.
 func TestLandingInfraRaisesOneEscalationWhenForgejoTurnsRed(t *testing.T) {
 	t.Parallel()
 	down := errors.New("dial tcp 127.0.0.1:3000: connect: connection refused")
@@ -240,8 +239,7 @@ func TestLandingInfraRaisesOneEscalationWhenForgejoTurnsRed(t *testing.T) {
 // TestLandingInfraRaisesAndClearsTheRunnerCondition: a run nobody picks up
 // degrades at first, escalates once when its wait passes the red threshold,
 // does not escalate again while it holds, and is cleared when CI picks it up.
-// The escalation names the run, which is what an operator opens
-// (gt-fn9e6.56).
+// The escalation names the run, which is what an operator opens.
 func TestLandingInfraRaisesAndClearsTheRunnerCondition(t *testing.T) {
 	t.Parallel()
 	prober := &fakeProber{
@@ -289,7 +287,7 @@ func TestLandingInfraRaisesAndClearsTheRunnerCondition(t *testing.T) {
 // run whoever reads it cancels to free the queue — the repository, the
 // workflow, the run's id and its number in the repository, the ref, the job
 // holding the runner and the URL — read through the viewer credential once for
-// the raise, not once per pass (gt-koxwa).
+// the raise, not once per pass.
 func TestLandingInfraNamesTheRunHoldingTheRunner(t *testing.T) {
 	t.Parallel()
 	prober := &fakeProber{
@@ -341,7 +339,7 @@ func TestLandingInfraNamesTheRunHoldingTheRunner(t *testing.T) {
 
 // TestLandingInfraHoldingRunThatCannotBeRead: an escalation whose holding run
 // cannot be read says so and is raised anyway — CI not moving is the alarm,
-// and a viewer credential is not what makes it one (gt-koxwa).
+// and a viewer credential is not what makes it one.
 func TestLandingInfraHoldingRunThatCannotBeRead(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -393,7 +391,7 @@ func TestLandingInfraHoldingRunThatCannotBeRead(t *testing.T) {
 // TestLandingInfraUnreadableRunQueueIsUnknown: a run list the landing bot
 // cannot read is an unanswerable question, never a runner verdict — the 403 a
 // non-owner gets on the repository runner API is exactly what this signal
-// replaced (gt-fn9e6.56).
+// replaced.
 func TestLandingInfraUnreadableRunQueueIsUnknown(t *testing.T) {
 	t.Parallel()
 	forbidden := errors.New("forgejo: GET /repos/gastown/gastown/actions/runs returned 403: user should be the owner of the repo")
@@ -420,7 +418,7 @@ func TestLandingInfraUnreadableRunQueueIsUnknown(t *testing.T) {
 
 // TestLandingInfraUnanswerableProbeNeverEscalates: a missing token file and a
 // rig whose block names no base URL read UNKNOWN and raise nothing, however
-// long they stay that way (gt-fn9e6.11).
+// long they stay that way.
 func TestLandingInfraUnanswerableProbeNeverEscalates(t *testing.T) {
 	t.Parallel()
 	tgts := []landingInfraTarget{{
@@ -449,7 +447,7 @@ func TestLandingInfraUnanswerableProbeNeverEscalates(t *testing.T) {
 
 // TestLandingInfraRigWithoutABaseURLIsUnknown: a rig that carries
 // merge_queue.forgejo but names no usable remote URL reads unknown with the
-// reason, and neither probe is made (gt-fn9e6.11).
+// reason, and neither probe is made.
 func TestLandingInfraRigWithoutABaseURLIsUnknown(t *testing.T) {
 	t.Parallel()
 	tgts := []landingInfraTarget{{
@@ -476,7 +474,7 @@ func TestLandingInfraRigWithoutABaseURLIsUnknown(t *testing.T) {
 
 // TestLandingInfraInstanceIsProbedOncePerPass: two rigs on one instance make
 // one version request between them; the runner list is per repository, so
-// each rig still asks its own (gt-fn9e6.11).
+// each rig still asks its own.
 func TestLandingInfraInstanceIsProbedOncePerPass(t *testing.T) {
 	t.Parallel()
 	tokenPath := infraTokenFile(t, config.ForgejoRoleLanding, "token-from-file")
@@ -505,7 +503,7 @@ func TestLandingInfraInstanceIsProbedOncePerPass(t *testing.T) {
 
 // TestRunLandingInfraProbeRecordsTheLastRun: a finished pass records
 // landing_infra at the daemon clock's time, Forgejo down or not; an inactive
-// patrol records nothing (gt-7nylnl).
+// patrol records nothing.
 func TestRunLandingInfraProbeRecordsTheLastRun(t *testing.T) {
 	t.Parallel()
 	recordedAt := infraNow.Add(7 * time.Minute) // the daemon clock, not the pass's now
@@ -549,7 +547,7 @@ func TestRunLandingInfraProbeRecordsTheLastRun(t *testing.T) {
 
 // TestLandingInfraTokenNeverLeavesThePass: the landing bot's token is read
 // from its file, handed to the probe, and appears in no field, no detail and
-// no escalation (gt-fn9e6.11).
+// no escalation.
 func TestLandingInfraTokenNeverLeavesThePass(t *testing.T) {
 	t.Parallel()
 	const token = "s3cr3t-landing-token"
@@ -583,7 +581,7 @@ func TestLandingInfraTokenNeverLeavesThePass(t *testing.T) {
 }
 
 // TestLandingInfraEscalationClearsWhenNoRigLandsThroughForgejo: a rig the
-// operator removes must not leave an alarm nothing can clear (gt-fn9e6.11).
+// operator removes must not leave an alarm nothing can clear.
 func TestLandingInfraEscalationClearsWhenNoRigLandsThroughForgejo(t *testing.T) {
 	t.Parallel()
 	prober := &fakeProber{
@@ -606,7 +604,7 @@ func TestLandingInfraEscalationClearsWhenNoRigLandsThroughForgejo(t *testing.T) 
 }
 
 // TestLandingInfraIntervalDefaultsToAMinute pins the probe cadence and its
-// config key (gt-fn9e6.11).
+// config key.
 func TestLandingInfraIntervalDefaultsToAMinute(t *testing.T) {
 	t.Parallel()
 	if got := landingInfraInterval(nil); got != time.Minute {
@@ -624,7 +622,7 @@ func TestLandingInfraIntervalDefaultsToAMinute(t *testing.T) {
 
 // TestIsPatrolEnabledLandingInfraDefaultsOn: the probe is on unless the
 // operator turns it off; it makes no request where no rig lands through
-// Forgejo, so leaving it on costs a town nothing (gt-fn9e6.11).
+// Forgejo, so leaving it on costs a town nothing.
 func TestIsPatrolEnabledLandingInfraDefaultsOn(t *testing.T) {
 	t.Parallel()
 	if !IsPatrolEnabled(nil, "landing_infra") {
@@ -645,7 +643,7 @@ func TestIsPatrolEnabledLandingInfraDefaultsOn(t *testing.T) {
 // TestLandingInfraTargetsHonorLandingWorkerRigs: the probe covers only the
 // rigs the landing worker serves. Rig B carries a Forgejo block but is not in
 // landing_worker.rigs, so nothing lands through it and the probe must not
-// watch its instance or runner queue (gt-mbw6s).
+// watch its instance or runner queue.
 func TestLandingInfraTargetsHonorLandingWorkerRigs(t *testing.T) {
 	t.Parallel()
 	d, _ := daemonWithRecorder(t)
@@ -669,7 +667,7 @@ func TestLandingInfraTargetsHonorLandingWorkerRigs(t *testing.T) {
 // TestLandingInfraTargetsEmptyAllowlistWatchesEveryForgejoRig: with no
 // landing_worker.rigs allowlist, every known rig is served, so the probe covers
 // each rig whose Forgejo block resolves. Rig C has no Forgejo block and lands
-// through GitHub, so it is still not watched (gt-mbw6s).
+// through GitHub, so it is still not watched.
 func TestLandingInfraTargetsEmptyAllowlistWatchesEveryForgejoRig(t *testing.T) {
 	t.Parallel()
 	d, _ := daemonWithRecorder(t)
@@ -713,7 +711,7 @@ func infraVerdictOf(t *testing.T, d *Daemon, name string, now time.Time) townhea
 	return townhealth.InfraVerdict(rep.Rigs[0].Forgejo, now)
 }
 
-// TestPatrolGuard2LandingInfraSurvivesAPanic: a panic in the rig read ends the pass, not the daemon (gt-5s29no).
+// TestPatrolGuard2LandingInfraSurvivesAPanic: a panic in the rig read ends the pass, not the daemon.
 func TestPatrolGuard2LandingInfraSurvivesAPanic(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {

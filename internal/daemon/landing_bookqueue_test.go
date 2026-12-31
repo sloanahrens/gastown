@@ -19,8 +19,7 @@ import (
 )
 
 // TestDeferredBookkeepingWiring: a listed rig's Lander gets the deferred flag
-// and its Worker the queue, while an unlisted or unconfigured rig gets neither
-// (gt-jz0tp6).
+// and its Worker the queue, while an unlisted or unconfigured rig gets neither.
 func TestDeferredBookkeepingWiring(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -112,7 +111,7 @@ func builtWorker(t *testing.T, rigs ...string) *landworker.Worker {
 
 // TestDeferredBookkeepingBuilt: the worker the daemon builds for a rig the
 // switch lists carries the queue and a Lander that defers, while a rig it does
-// not list carries neither (gt-libhdq). It drives newRigLandingWorker, the
+// not list carries neither. It drives newRigLandingWorker, the
 // production construction path, so deleting the wiring turns the listed case
 // red.
 func TestDeferredBookkeepingBuilt(t *testing.T) {
@@ -165,7 +164,7 @@ func wiredBookQueue(t *testing.T, cfg *config.LandingWorkerConfig) (*Daemon, *la
 // TestDeferredBookkeepingHold: the queue's first job takes a landing pass slot
 // and its last job gives it back, so a hold taken while a queued job runs waits
 // for it to end, and a job added under a hold is counted as a pass in flight so
-// the hold waits for that job too (gt-k7glkk).
+// the hold waits for that job too.
 func TestDeferredBookkeepingHold(t *testing.T) {
 	t.Parallel()
 	cfg := &config.LandingWorkerConfig{DeferredBookkeeping: &config.DeferredBookkeepingConfig{
@@ -279,7 +278,7 @@ func overdueBookRig(t *testing.T) (*landworker.Worker, *notifyfake.Recorder, cha
 }
 
 // TestDeferredBookkeepingOverdue: a job past its bound raises one escalation
-// naming the rig, the bead and the bound, under a key per bead (gt-mxfezc).
+// naming the rig, the bead and the bound, under a key per bead.
 func TestDeferredBookkeepingOverdue(t *testing.T) {
 	t.Parallel()
 

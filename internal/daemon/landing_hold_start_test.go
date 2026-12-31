@@ -16,7 +16,7 @@ func canceledDaemonCtx() context.Context {
 }
 
 // TestStartLandingWorkersTakesTheHoldFileFirst pins the start-up read of the
-// overseer's landing.hold file (gt-a5ys86): startLandingWorkers has taken the
+// overseer's landing.hold file: startLandingWorkers has taken the
 // file's hold by the time it returns, so a worker's first pass — which runs as
 // its loop starts, before any heartbeat — is refused while the file stands.
 func TestStartLandingWorkersTakesTheHoldFileFirst(t *testing.T) {
@@ -37,7 +37,7 @@ func TestStartLandingWorkersTakesTheHoldFileFirst(t *testing.T) {
 
 // TestStartLandingWorkersLeavesAQuietTownFree: a start with no landing.hold
 // under the town root takes no hold, so the workers still run their first pass
-// at once (gt-a5ys86).
+// at once.
 func TestStartLandingWorkersLeavesAQuietTownFree(t *testing.T) {
 	t.Parallel()
 	d, _ := landingHoldFileDaemon(t)

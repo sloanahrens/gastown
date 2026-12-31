@@ -561,7 +561,7 @@ func TestFilterTestPollution_EmptyInput(t *testing.T) {
 // pollution record before it, and real records on either side. A 1 MiB scanner
 // cap stops at the long line, so the records after it are dropped and — because
 // a pollution record was removed — the truncated buffer is written back over
-// the export (gt-q6ljl).
+// the export.
 func longLineIssuesJSONL() (content string, records []string) {
 	records = []string{
 		`{"id":"gt-aaa1","title":"First real bead"}`,
@@ -757,7 +757,7 @@ func TestPollutionFilterNamesWhatItDrops(t *testing.T) {
 
 // The per-shard loop keeps filtering the shards it can read: a shard that fails
 // is named and the others still lose their pollution, so one unreadable file
-// does not quietly disable the filter for the whole export (gt-fhcwe).
+// does not quietly disable the filter for the whole export.
 func TestApplyPollutionFilter_OneUnreadableShardStillFiltersTheRest(t *testing.T) {
 	t.Parallel()
 	repo := filepath.Join(t.TempDir(), "backup")
@@ -795,7 +795,7 @@ func TestApplyPollutionFilter_OneUnreadableShardStillFiltersTheRest(t *testing.T
 // A shard the post-scrub check cannot read, and a database whose export it
 // cannot find, leave the export unverified instead of reading as clean: the
 // caller passes the databases this cycle exported, so nothing to read is the
-// export missing rather than a database that never had one (gt-fhcwe).
+// export missing rather than a database that never had one.
 func TestVerifyNoPollution_UnreadableShardIsAnError(t *testing.T) {
 	t.Parallel()
 	repo := filepath.Join(t.TempDir(), "backup")
@@ -820,7 +820,7 @@ func TestVerifyNoPollution_UnreadableShardIsAnError(t *testing.T) {
 }
 
 // A removed count above the export's total cannot come from one export; the
-// recount reports it and leaves the count alone rather than clamp it (gt-q6ljl).
+// recount reports it and leaves the count alone rather than clamp it.
 func TestRecountAfterFilter_RejectsRemovedAboveTotal(t *testing.T) {
 	t.Parallel()
 	counts := map[string]int{"gt": 7}
@@ -835,7 +835,7 @@ func TestRecountAfterFilter_RejectsRemovedAboveTotal(t *testing.T) {
 // A rejected removal leaves every count as it arrived, not just its own. The
 // recount used to adjust each database as it reached it, so which counts a
 // rejected tick had already changed came down to map order — the counts it
-// returned were neither the old ones nor the new ones (gt-83c3w).
+// returned were neither the old ones nor the new ones.
 func TestRecountAfterFilter_RejectsWithoutAdjustingAnyCount(t *testing.T) {
 	t.Parallel()
 	counts := map[string]int{"hq": 100, "gt": 50, "longeye": 20, "beads": 8, "other": 9}
@@ -876,8 +876,7 @@ func TestRecountAfterFilterKeepsCountMetric(t *testing.T) {
 
 // TestJSONLSupplementalExportBudget pins the supplemental bound to one shared
 // budget per database rather than a timeout per table: six tables at five
-// minutes each held a database for half an hour, well past a 15-minute tick
-// (gt-4nqej).
+// minutes each held a database for half an hour, well past a 15-minute tick.
 func TestJSONLSupplementalExportBudget(t *testing.T) {
 	t.Parallel()
 	d := &Daemon{}
@@ -1432,7 +1431,7 @@ func TestRecomputeSpikeBaseline_CommitHistoryOutranksWarmCache(t *testing.T) {
 // is 0 has no ratio to divide by — |current-0|/0 is +Inf, which beat every
 // threshold — and since a halted tick commits nothing, the level stayed 0, so
 // every later run halted on the same non-measurement and the database could
-// never back up at all (gt-ttqq8). Growth is measured against the small-change
+// never back up at all. Growth is measured against the small-change
 // floor instead: finite, and a bulk load into an empty database still halts for
 // an operator to accept.
 func TestVerifyExportCounts_ZeroBaselineGrowth(t *testing.T) {
@@ -2476,7 +2475,7 @@ var seedSubjectPrefix = fmt.Sprintf("backup 2026-01-01 00:00 m%d: ", countMetric
 // commitAndPushJsonlBackup — the rolling spike baseline derives its window from
 // these subject lines (gt-tj-he). The subject carries the current
 // countMetricVersion (seedSubjectPrefix), so the commit enters the window; a
-// test of older history writes its subject with commitAll instead (gt-26qqh).
+// test of older history writes its subject with commitAll instead.
 func commitBackup(t *testing.T, d *Daemon, gitRepo, db string, n int) {
 	t.Helper()
 	writeNLines(t, filepath.Join(gitRepo, db, "issues.jsonl"), n)
@@ -2605,7 +2604,7 @@ func TestEscalateMakesOneAttempt(t *testing.T) {
 // already ended, so escalateAlertSeverityCtx abandons it before reaching the
 // notifier. Nothing is recorded and no escalation_dropped line is written: the
 // alert's state is left for the next pass to decide, rather than spent on a
-// send nobody is waiting for (gt-gg9hv.48).
+// send nobody is waiting for.
 func TestEscalateCancelledBaseSendsNothing(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -2737,7 +2736,7 @@ func TestEscalate_FallsBackToFeedOnPermanentFailure(t *testing.T) {
 // TestEscalate_TimedOutAttemptsAreLoggedAsTimeouts: notify.CLI reports a
 // killed gt escalate as an error wrapping context.DeadlineExceeded, with gt's
 // output after it. escalateAlertErr must recognise the wrapped deadline, log
-// each attempt as a timeout (gt-tlwv), and record the final drop in the feed
+// each attempt as a timeout, and record the final drop in the feed
 // as "context deadline exceeded" rather than as an ordinary failure.
 func TestEscalate_TimedOutAttemptsAreLoggedAsTimeouts(t *testing.T) {
 	t.Parallel()
@@ -2917,7 +2916,7 @@ var indexLockErr = errors.New("git add: fatal: Unable to create '/repo/.git/inde
 
 func TestRunGitIndexOp_RecoversFromStaleLock(t *testing.T) {
 	t.Parallel()
-	// A lock orphaned by a dead tick must not fail the next one (gt-1aj2).
+	// A lock orphaned by a dead tick must not fail the next one.
 	gitRepo := lockTestRepo(t)
 	lockPath := ageIndexLock(t, gitRepo, 2*gitIndexLockGracePeriod)
 
@@ -2994,7 +2993,7 @@ func TestRunGitIndexOp_OtherFailuresAreNotRetried(t *testing.T) {
 // TestCommitAndPushJsonlBackup_RefusesWhenUnstagingAWithheldDatabaseFails: a
 // failed unstage must abort the commit. The withheld database's export was
 // rejected by the spike guard, and a commit that still carried it would advance
-// the baseline past the halt (gt-5tpas2).
+// the baseline past the halt.
 func TestCommitAndPushJsonlBackup_RefusesWhenUnstagingAWithheldDatabaseFails(t *testing.T) {
 	t.Parallel()
 	d, f := backupTestDaemon(t)
@@ -3132,7 +3131,7 @@ func TestPartialWithheldPaths(t *testing.T) {
 // TestStageGit_ReReadsTheBudgetForEachAttempt: runGitIndexOp retries an op that
 // lost a race for the index lock, so a budget read once for the phase would let
 // the retry outlive the deadline — and the command it then runs carries no
-// deadline at all (gt-ttqq8).
+// deadline at all.
 func TestStageGit_ReReadsTheBudgetForEachAttempt(t *testing.T) {
 	t.Parallel()
 	gitRepo := lockTestRepo(t)
@@ -3285,8 +3284,7 @@ func TestCommitAndPushJsonlBackup_PushesUnpushedCommitWhenNothingStaged(t *testi
 // GitHub's per-file refusal is recognized, and the other push failures the
 // backup sees are not — a non-fast-forward rejection is not a reason to
 // replace the unpushed range. Each phrase is the refusal itself, so a lone
-// fragment of one is not a match either: arming this recovery drops commits
-// (gt-bodcw).
+// fragment of one is not a match either: arming this recovery drops commits.
 func TestIsOversizeFilePushError(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
@@ -3337,7 +3335,7 @@ func oversizeBackupFixture(t *testing.T) (d *Daemon, f *gitfake.Fake, gitRepo, r
 //
 // A tick whose export was just fixed still cannot push: the remote weighs the
 // objects the push sends, and the commit made before the export sharded its
-// tables (gt-4btp4) keeps its over-limit blob reachable from HEAD. The tick
+// tables keeps its over-limit blob reachable from HEAD. The tick
 // must replace that unpushed range with one commit on origin's tip, whose tree
 // holds no such file, and push it.
 func TestCommitAndPushJsonlBackup_ReplacesUnpushedHistoryOverAnOversizeFile(t *testing.T) {
@@ -3393,8 +3391,7 @@ func TestCommitAndPushJsonlBackup_ReplacesUnpushedHistoryOverAnOversizeFile(t *t
 		}
 	}
 	// The replacing commit keeps this tick's subject, counts and metric
-	// version included: the spike baseline is read back out of these lines
-	// (gt-26qqh).
+	// version included: the spike baseline is read back out of these lines.
 	if subject := backupSubjects(t, d, gitRepo)[0]; !strings.HasPrefix(subject, "backup ") || !strings.Contains(subject, ": hq=5") {
 		t.Errorf("commit subject = %q; want this tick's counts", subject)
 	}
@@ -3440,7 +3437,7 @@ func TestCommitAndPushJsonlBackup_KeepsHistoryWhenTheExportIsStillOversize(t *te
 // TestOverLimitFilesBoundary pins the daemon's size check to the boundary the
 // remote uses: a file of exactly limit bytes is one a push carries, so only a
 // bigger one is over the limit — read the other way round, the recovery
-// declines the drop that would let the push through (gt-bodcw).
+// declines the drop that would let the push through.
 func TestOverLimitFilesBoundary(t *testing.T) {
 	t.Parallel()
 	const limit = 1024
@@ -3466,7 +3463,7 @@ func TestOverLimitFilesBoundary(t *testing.T) {
 }
 
 // TestCommitAndPushJsonlBackup_RecoversWhenTheExportSitsAtTheLimit is the
-// boundary half of the recovery's size guard (gt-bodcw): a tree whose largest
+// boundary half of the recovery's size guard: a tree whose largest
 // file is exactly the limit is one the remote accepts, so the tick must
 // replace the unpushed range and push rather than decline as though the export
 // were too big.
@@ -3505,7 +3502,7 @@ func TestCommitAndPushJsonlBackup_RecoversWhenTheExportSitsAtTheLimit(t *testing
 
 // TestRecoverOversizeBackupPush_DeclinesWhenOriginTipIsUnknown pins the first
 // guard: without origin/<branch>'s tip there is no telling which commits are
-// unpushed, so the range under HEAD stays (gt-bodcw).
+// unpushed, so the range under HEAD stays.
 func TestRecoverOversizeBackupPush_DeclinesWhenOriginTipIsUnknown(t *testing.T) {
 	t.Parallel()
 	d, f, gitRepo, _, _, _ := oversizeBackupFixture(t)
@@ -3524,8 +3521,7 @@ func TestRecoverOversizeBackupPush_DeclinesWhenOriginTipIsUnknown(t *testing.T) 
 
 // TestRecoverOversizeBackupPush_DeclinesWhenOriginAlreadyCarriesHead pins the
 // guard against a refusal that is not about the unpushed range at all: with
-// origin's tip at HEAD there is nothing for a replacing commit to carry
-// (gt-bodcw).
+// origin's tip at HEAD there is nothing for a replacing commit to carry.
 func TestRecoverOversizeBackupPush_DeclinesWhenOriginAlreadyCarriesHead(t *testing.T) {
 	t.Parallel()
 	d, f, gitRepo, _, _, _ := oversizeBackupFixture(t)
@@ -3546,7 +3542,7 @@ func TestRecoverOversizeBackupPush_DeclinesWhenOriginAlreadyCarriesHead(t *testi
 // TestRecoverOversizeBackupPush_DeclinesWhenOriginHoldsUnaccountedCommits is
 // the gt-63sz hazard: origin's branch moved on without this clone, so the
 // commits HEAD cannot account for would go with a replacement the clone has no
-// standing to make. HEAD and origin both stay where they are (gt-bodcw).
+// standing to make. HEAD and origin both stay where they are.
 func TestRecoverOversizeBackupPush_DeclinesWhenOriginHoldsUnaccountedCommits(t *testing.T) {
 	t.Parallel()
 	d, f, gitRepo, remote, _, _ := oversizeBackupFixture(t)
@@ -3613,7 +3609,7 @@ func TestSyncJsonlGitBackup_AllExportsFailedEscalates(t *testing.T) {
 // The tick is asserted to commit, and the assertion is on that commit: a filter
 // tick whose export is byte-identical to the previous one commits nothing, so
 // checking whatever commits happen to exist passes without ever reading a
-// filter-tick count (gt-83c3w).
+// filter-tick count.
 func TestSyncJsonlGitBackupFilterTickDoesNotHalt(t *testing.T) {
 	t.Parallel()
 	const (
@@ -3626,7 +3622,7 @@ func TestSyncJsonlGitBackupFilterTickDoesNotHalt(t *testing.T) {
 	// bead, so its filtered export still differs from the previous commit and
 	// the tick commits a count to check. Without the extra row the two exports
 	// are byte-identical, the tick has nothing to commit, and the count metric
-	// this test exists to guard is never exercised (gt-83c3w).
+	// this test exists to guard is never exercised.
 	realIssues := cleanIssues
 	filteredCount := cleanIssues + 1 + supplemental
 
@@ -3814,7 +3810,7 @@ func partialExportDaemon(t *testing.T, faults *partialExportFaults) (*Daemon, *n
 // TestBackupCycleWithholdsAPartialExport: a database whose full events export
 // is still in progress is held back like a failed one — its files unstaged and
 // the subject naming it [PARTIAL: db] — without raising the export alert or
-// clearing one that is standing (gt-j0xvc3).
+// clearing one that is standing.
 func TestBackupCycleWithholdsAPartialExport(t *testing.T) {
 	t.Parallel()
 
@@ -3889,7 +3885,7 @@ func TestBackupCycleWithholdsAPartialExport(t *testing.T) {
 
 // TestBackupCycleCommitsAPartialDatabasesOtherTables: a counted partial database
 // commits its non-events tables with its count in the subject, while one with
-// no issues shard halts the cycle before committing anything (gt-po933c).
+// no issues shard halts the cycle before committing anything.
 func TestBackupCycleCommitsAPartialDatabasesOtherTables(t *testing.T) {
 	t.Parallel()
 
@@ -3944,7 +3940,7 @@ func TestBackupCycleCommitsAPartialDatabasesOtherTables(t *testing.T) {
 
 // TestBackupCyclePartialCountIsGuarded: the spike guard still judges a partial
 // database's count: a jump far above the spike growth cap, or no count at all,
-// withholds that database whole (gt-5m031).
+// withholds that database whole.
 func TestBackupCyclePartialCountIsGuarded(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -4057,7 +4053,7 @@ func TestBackupCycleAgedPartialExportIsFailed(t *testing.T) {
 }
 
 // TestEventsFullPassIsWeekly: a finished events export 6 days 23 hours old
-// still appends, and one 7 days old is read in full (gt-k493s0).
+// still appends, and one 7 days old is read in full.
 func TestEventsFullPassIsWeekly(t *testing.T) {
 	t.Parallel()
 	d, _ := backupTestDaemon(t)
@@ -4094,7 +4090,7 @@ func TestEventsFullPassIsWeekly(t *testing.T) {
 	}
 }
 
-// TestEventsWeightWindowStaysADay: with no record, fullExportWeightRows counts only rows newer than 24 hours before now (gt-k493s0).
+// TestEventsWeightWindowStaysADay: with no record, fullExportWeightRows counts only rows newer than 24 hours before now.
 func TestEventsWeightWindowStaysADay(t *testing.T) {
 	t.Parallel()
 	d, _ := backupTestDaemon(t)
@@ -4143,7 +4139,7 @@ func TestFullEventsPartialErrorCarriesThePassStart(t *testing.T) {
 // because exported > 0 — and the second failing tick must not raise it again.
 // `gt escalate` records a repeat on the open escalation bead, a Dolt write and
 // a subprocess per call, so a failure that stays broken would spend one every
-// 15-minute tick (gt-ga9hx, gt-vwry).
+// 15-minute tick.
 func TestSyncJsonlGitBackupPartialFailureKeepsAlert(t *testing.T) {
 	t.Parallel()
 	faults := &partialExportFaults{failing: map[string]bool{"hq": true}}
@@ -4170,7 +4166,7 @@ func TestSyncJsonlGitBackupPartialFailureKeepsAlert(t *testing.T) {
 
 // TestSyncJsonlGitBackupAllExportedClearsAlert: a database that recovers clears
 // the export alert — the failing tick has to raise it for this to be about the
-// recovery path at all (gt-ga9hx) — and the same failure returning after that
+// recovery path at all — and the same failure returning after that
 // healthy tick is raised again, not matched against the alert the healthy tick
 // took down.
 func TestSyncJsonlGitBackupAllExportedClearsAlert(t *testing.T) {
@@ -4199,7 +4195,7 @@ func TestSyncJsonlGitBackupAllExportedClearsAlert(t *testing.T) {
 // TestSyncJsonlGitBackupPartialFailureAfterAllFailedRaisesAgain: an all-failed
 // cycle replaces the alert's text, so a partial failure that returns unchanged
 // is raised again rather than matched against a detail that no longer describes
-// what is failing (gt-ga9hx).
+// what is failing.
 func TestSyncJsonlGitBackupPartialFailureAfterAllFailedRaisesAgain(t *testing.T) {
 	t.Parallel()
 	faults := &partialExportFaults{failing: map[string]bool{"hq": true}}
@@ -4227,7 +4223,7 @@ func TestSyncJsonlGitBackupPartialFailureAfterAllFailedRaisesAgain(t *testing.T)
 // "<database>: <error>" line under it. Asserting on the names the alert
 // carries, in both places it carries them, is what lets "the database that
 // exported is not named as failing" fail when a reason names it — a phrase
-// search for "gt:" passes on any rewording that drops the colon (gt-ga9hx).
+// search for "gt:" passes on any rewording that drops the colon.
 func exportAlertFailures(t *testing.T, reason string) (listed []string, failed map[string]string) {
 	t.Helper()
 	summary, detail, ok := strings.Cut(reason, "\n")
@@ -4293,7 +4289,7 @@ func TestExportDatabaseToJsonlSupplementalFailureIsReported(t *testing.T) {
 	}
 }
 
-// TestSupplementalError: only a lone partial events error matches errEventsExportPartial; any other failure matches nothing new (gt-ixh1fn).
+// TestSupplementalError: only a lone partial events error matches errEventsExportPartial; any other failure matches nothing new.
 func TestSupplementalError(t *testing.T) {
 	t.Parallel()
 	partial := fmt.Errorf("hq: 4 rows so far: %w: %w", errEventsExportPartial, errors.New("context deadline exceeded"))
@@ -4395,7 +4391,7 @@ func TestPartialExportCount(t *testing.T) {
 
 // TestPartialPassIsLoggedAsProgress: a partial events pass is logged as an
 // export in progress, not a failed export, while an ordinary events error is
-// still logged as export failed (gt-afg96x).
+// still logged as export failed.
 func TestPartialPassIsLoggedAsProgress(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -4451,7 +4447,7 @@ func TestPartialPassIsLoggedAsProgress(t *testing.T) {
 // supplemental tables share one bound per database, so a dolt that stops
 // answering costs the cycle that bound and no more. Before the fix each table
 // had its own timeout, and such a dolt held one database — and the cycle's
-// doltMaintMu read lock — for half an hour (gt-4nqej). Every table still gets
+// doltMaintMu read lock — for half an hour. Every table still gets
 // its floor, so each is attempted, but together they cannot outrun the bound.
 func TestExportDatabaseToJsonlSupplementalBudgetIsPerDatabase(t *testing.T) {
 	t.Parallel()
@@ -4573,8 +4569,8 @@ func samplesExportFake(t *testing.T, clk *clockwork.FakeClock, rows map[string]i
 }
 
 // TestJSONLBackupRecordsSamples: a backup cycle remembers each table export it
-// completed, so a later cycle can compare its own duration against that sample
-// (gt-vnazln). A failed export must record nothing: the sample is the last read
+// completed, so a later cycle can compare its own duration against that sample.
+// A failed export must record nothing: the sample is the last read
 // that finished, not a partial one.
 func TestJSONLBackupRecordsSamples(t *testing.T) {
 	t.Parallel()
@@ -4674,7 +4670,7 @@ func ratioExportFake(t *testing.T, clk *clockwork.FakeClock, rows map[string]int
 
 // TestJSONLBackupCollectsRatios: each successful table export records the ratio
 // of its duration to the table's previous sample, so the budget bead can tell
-// how much slower than normal the cycle ran (gt-d85v5p). A first export and a
+// how much slower than normal the cycle ran. A first export and a
 // failed export add nothing. The events table's ratios are in
 // TestJSONLBackupEventsRatios.
 func TestJSONLBackupCollectsRatios(t *testing.T) {
@@ -4774,8 +4770,7 @@ func TestJSONLBackupCollectsRatios(t *testing.T) {
 // TestJSONLBackupEventsRatios: the events table is read whole by a full export
 // and from a boundary by an incremental one. Only the whole read is remembered
 // as a sample, and only it is compared with a later one: the two durations are
-// not the same quantity, so an incremental read's ratio is not a slowdown
-// (gt-mzkucw).
+// not the same quantity, so an incremental read's ratio is not a slowdown.
 func TestJSONLBackupEventsRatios(t *testing.T) {
 	t.Parallel()
 	start := time.Date(2026, 10, 21, 12, 0, 0, 0, time.UTC)
@@ -4894,7 +4889,7 @@ func TestJSONLBackupEventsRatios(t *testing.T) {
 // TestJSONLBackupRatiosResetEachCycle: the ratio list belongs to one cycle, so
 // a cycle starts with it empty and its budget never reads the last cycle's
 // slowdown. The test reads the list at the first export, so the reset must have
-// happened by then (gt-sctvqf).
+// happened by then.
 func TestJSONLBackupRatiosResetEachCycle(t *testing.T) {
 	t.Parallel()
 	d, f := backupTestDaemon(t)
@@ -4986,7 +4981,7 @@ func TestSyncJsonlGitBackupSupplementalFailureNoFalseSpike(t *testing.T) {
 
 // TestSyncJsonlGitBackupRaisesOnAColumnRefusal: a column read the guard refuses
 // fails the database's export and raises the export alert, naming the missing
-// column (gt-dyr2j2).
+// column.
 func TestSyncJsonlGitBackupRaisesOnAColumnRefusal(t *testing.T) {
 	t.Parallel()
 	d, _ := backupTestDaemon(t)
@@ -5227,7 +5222,7 @@ func metricChangeDaemon(t *testing.T, seedSubject string, exportLines *int, logs
 // version 1 (no token) holds nothing comparable to a run counting under the
 // current version. The run commits its counts under the new token with one log
 // line and no escalation, and the tick after finds same-version history, so it
-// neither logs again nor skips the spike check (gt-26qqh).
+// neither logs again nor skips the spike check.
 func TestSyncJsonlGitBackupMetricChangeRebaselinesOnce(t *testing.T) {
 	t.Parallel()
 	lines := 5000 // 4900% over the 100 the old metric recorded
@@ -5282,8 +5277,8 @@ func TestSyncJsonlGitBackupSpikeWithinVersionStillHalts(t *testing.T) {
 	lines := 5000
 	var logs strings.Builder
 	d, rec, gitRepo := metricChangeDaemon(t, seedSubjectPrefix+"hq=100", &lines, &logs)
-	// A jump from 100 sits under the default floor and would not be judged
-	// (gt-5tpas2). This test is about the ratio rule within a version, so it
+	// A jump from 100 sits under the default floor and would not be judged.
+	// This test is about the ratio rule within a version, so it
 	// judges every jump.
 	zero := 0
 	d.patrolConfig.Patrols.JsonlGitBackup.SpikeFloor = &zero
@@ -5296,8 +5291,7 @@ func TestSyncJsonlGitBackupSpikeWithinVersionStillHalts(t *testing.T) {
 	}
 	// A halted tick commits nothing, so the next tick derives the level the
 	// report names and halts again — every tick, until a newer count-bearing
-	// commit exists. The escalation is where the operator reads how to land one
-	// (gt-ttqq8).
+	// commit exists. The escalation is where the operator reads how to land one.
 	for _, want := range []string{gitRepo, "commit --allow-empty", fmt.Sprintf(" m%d: ", countMetricVersion)} {
 		if !strings.Contains(open[0].Reason, want) {
 			t.Errorf("the halt escalation must name the way to accept the export, missing %q:\n%s", want, open[0].Reason)
@@ -5311,7 +5305,7 @@ func TestSyncJsonlGitBackupSpikeWithinVersionStillHalts(t *testing.T) {
 	}
 
 	// The halt log line itself names what clears it, for an operator reading
-	// the daemon log rather than the escalation bead (gt-5tpas2).
+	// the daemon log rather than the escalation bead.
 	for _, want := range []string{"commit --allow-empty", "spike_threshold", "spike_floor", "spike_growth_cap"} {
 		if !strings.Contains(logs.String(), want) {
 			t.Errorf("the halt log line must name the clearing action, missing %q:\n%s", want, logs.String())
@@ -5488,7 +5482,7 @@ func TestRecomputeSpikeBaseline_LegacySubjectsAreVersionOne(t *testing.T) {
 // TestVerifyExportCounts_RebaselinesOnlyTheChangedDatabase: gt was last counted
 // under version 1 while hq has same-version history. gt's count has nothing
 // comparable and is rebaselined, with a log line naming it; hq keeps its spike
-// check, so a jump in hq still halts (gt-7p9aj).
+// check, so a jump in hq still halts.
 func TestVerifyExportCounts_RebaselinesOnlyTheChangedDatabase(t *testing.T) {
 	t.Parallel()
 	d, _ := backupTestDaemon(t)
@@ -5520,7 +5514,7 @@ func TestVerifyExportCounts_RebaselinesOnlyTheChangedDatabase(t *testing.T) {
 
 // TestRecomputeSpikeBaseline_VersionedCacheIsTrusted: a cache written under the
 // current version seeds the window as before, with nothing rebaselined, so the
-// cache path rebaselines only a version mismatch (gt-7p9aj).
+// cache path rebaselines only a version mismatch.
 func TestRecomputeSpikeBaseline_VersionedCacheIsTrusted(t *testing.T) {
 	t.Parallel()
 	d, _ := backupTestDaemon(t)
@@ -5551,8 +5545,7 @@ func TestRecomputeSpikeBaseline_VersionedCacheIsTrusted(t *testing.T) {
 
 // TestRecomputeSpikeBaseline_MixedVersionCacheRebaselinesStaleDatabaseOnly: hq's
 // cached level is current and gt's predates versioning. The cache keeps hq and
-// rebaselines gt alone, instead of trusting gt's level or discarding hq's
-// (gt-7p9aj).
+// rebaselines gt alone, instead of trusting gt's level or discarding hq's.
 func TestRecomputeSpikeBaseline_MixedVersionCacheRebaselinesStaleDatabaseOnly(t *testing.T) {
 	t.Parallel()
 	d, _ := backupTestDaemon(t)
@@ -5612,7 +5605,7 @@ func TestRecomputeSpikeBaseline_UnversionedCacheIsVersionOne(t *testing.T) {
 
 // TestJSONLBackupIssuesBudgetNoSample: the issues export is handed the 60 s floor
 // when the table has no remembered sample, so a town's first cycle runs as it did
-// before the budget followed the table's size (gt-o1euzs).
+// before the budget followed the table's size.
 func TestJSONLBackupIssuesBudgetNoSample(t *testing.T) {
 	t.Parallel()
 	d, _ := backupTestDaemon(t)
@@ -5637,7 +5630,7 @@ func TestJSONLBackupIssuesBudgetNoSample(t *testing.T) {
 
 // TestJSONLBackupIssuesBudgetSeededSample: the issues export's budget follows
 // the table's remembered size and this cycle's slowdown — 10,886 rows at 150µs
-// under a median slowdown of 140 is 457.212 s (gt-qgg9x1).
+// under a median slowdown of 140 is 457.212 s.
 func TestJSONLBackupIssuesBudgetSeededSample(t *testing.T) {
 	t.Parallel()
 	d, _ := backupTestDaemon(t)
@@ -5668,7 +5661,7 @@ func TestJSONLBackupIssuesBudgetSeededSample(t *testing.T) {
 
 // The export runs under the daemon's own context: a SIGTERM ends the table in
 // flight instead of letting the full export run on into the drain, and the
-// failure it reports still names the table (gt-3kcbst).
+// failure it reports still names the table.
 func TestJSONLExportStopsWithTheDaemon(t *testing.T) {
 	t.Parallel()
 
@@ -5855,7 +5848,7 @@ func TestJSONLGitBackupAlertsWhileTheRepoStaysLoosePastItsBound(t *testing.T) {
 	}
 }
 
-// TestPatrolGuard2JsonlGitBackupSurvivesAPanic: a panic in the export ends the cycle, not the daemon (gt-5s29no).
+// TestPatrolGuard2JsonlGitBackupSurvivesAPanic: a panic in the export ends the cycle, not the daemon.
 func TestPatrolGuard2JsonlGitBackupSurvivesAPanic(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -5884,7 +5877,7 @@ func TestPatrolGuard2JsonlGitBackupSurvivesAPanic(t *testing.T) {
 	})
 }
 
-// TestTickWhileOffT1JsonlGitBackup: a tick while jsonl_git_backup is off exports nothing; the same tick with the patrol on exports (gt-d1v12f).
+// TestTickWhileOffT1JsonlGitBackup: a tick while jsonl_git_backup is off exports nothing; the same tick with the patrol on exports.
 func TestTickWhileOffT1JsonlGitBackup(t *testing.T) {
 	t.Parallel()
 	for _, on := range []bool{false, true} {

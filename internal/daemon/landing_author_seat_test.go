@@ -11,7 +11,7 @@ import (
 	"github.com/steveyegge/gastown/internal/git/gitfake"
 )
 
-// The facts the landing worker's author-seat refresh rests on (gt-fn9e6.55):
+// The facts the landing worker's author-seat refresh rests on:
 // it refreshes the seat's remote-tracking default branch, it skips a seat that
 // has no worktree, and a refresh that cannot run is a reportable error, never
 // a panic and never anything the landing waits on.

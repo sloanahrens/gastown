@@ -98,7 +98,7 @@ func infraExtraTarget(rig landingInfraTarget, owner, repo string) landingInfraTa
 }
 
 // TestLandingInfraExtraRunnerRed: an app repository's run waiting 7 minutes is
-// red and the rig's is not; 4 minutes is red for neither (gt-9mr11b).
+// red and the rig's is not; 4 minutes is red for neither.
 func TestLandingInfraExtraRunnerRed(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -139,7 +139,7 @@ func TestLandingInfraExtraRunnerRed(t *testing.T) {
 }
 
 // TestLandingInfraExtraRunnerRedClears: a stalled app repository's escalation
-// names it, and the escalation clears once it reads green (gt-9mr11b).
+// names it, and the escalation clears once it reads green.
 func TestLandingInfraExtraRunnerRedClears(t *testing.T) {
 	t.Parallel()
 	rig := infraTargets(t)[0]
