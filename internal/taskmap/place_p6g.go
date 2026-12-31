@@ -1,6 +1,6 @@
 package taskmap
 
-// Placements for batch P6 piece G (gt-2c3q4r): the molecule step commands that
+// Placements for batch P6 piece G: the molecule step commands that
 // wait on the activity feed and leave an event on a channel, and the promote
 // command that ships a green commit to a rig's GitHub target. Group judgement:
 // await-signal sits in internal beside its sibling gt mol await-signal, because

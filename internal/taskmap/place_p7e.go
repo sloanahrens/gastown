@@ -1,6 +1,6 @@
 package taskmap
 
-// Placements for batch P7, part 5 (gt-r0rt3q): the town-state archive pair and
+// Placements for batch P7, part 5: the town-state archive pair and
 // the migrate family that moves the same set into a named Docker volume.
 //
 // Group judgement: no task group names the town root or its volume cut-over, so

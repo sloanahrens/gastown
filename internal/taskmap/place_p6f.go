@@ -1,6 +1,6 @@
 package taskmap
 
-// Placements for batch P6 piece F (gt-rj0k05): the molecule commands that
+// Placements for batch P6 piece F: the molecule commands that
 // show what is on a hook, close a molecule out as a digest, and group the step
 // wait and event commands. Group judgement: status sits in orient beside
 // current and progress, because it reads the hook and says what to do next;

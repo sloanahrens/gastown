@@ -1,6 +1,6 @@
 package taskmap
 
-// Placements for batch P7, part 1 (gt-j669b4.11): the gt land family.
+// Placements for batch P7, part 1: the gt land family.
 // land om-stats and land om-lessons report om's rejections and findings and
 // never move work onto main, so they sit in review beside land verdict and
 // land rework-stats rather than in land.

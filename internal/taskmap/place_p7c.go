@@ -1,6 +1,6 @@
 package taskmap
 
-// Placements for batch P7, part 3 (gt-dxznv4): the gt reaper commands that
+// Placements for batch P7, part 3: the gt reaper commands that
 // are runnable by hand, and the gt town parent and its cluster subtree.
 //
 // Group judgement: the reaper commands read and edit the beads databases, so
