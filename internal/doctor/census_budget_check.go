@@ -17,8 +17,7 @@ import (
 
 const (
 	// censusBudgetWindows is how many of the log's newest census records the
-	// check measures: an hour at one record a minute, the baseline's window
-	// (gt-gojo0).
+	// check measures: an hour at one record a minute, the baseline's window.
 	censusBudgetWindows = 60
 	// censusBudgetMinWindows is the fewest records that say anything about a
 	// caller's average. Below it the check reports not enough data rather than
@@ -26,7 +25,7 @@ const (
 	censusBudgetMinWindows = 20
 	// censusBudgetStale is how old the newest record may be before the check
 	// reads the log as stopped: the daemon logs a record a minute, so five
-	// missed ticks mean the census is no longer measuring (gt-gojo0).
+	// missed ticks mean the census is no longer measuring.
 	censusBudgetStale = 5 * time.Minute
 	// censusBudgetTailBytes bounds the read: an hour of census records is a
 	// few tens of kilobytes, so a megabyte covers the window with the daemon's
@@ -36,9 +35,9 @@ const (
 
 // CensusBudgetCheck fails when a bd caller's average rate in the daemon's
 // census exceeds the budget internal/beads/census_budgets.go records for it,
-// and warns about a caller the table does not name (gt-gojo0). The census names
+// and warns about a caller the table does not name. The census names
 // the landing step that decided to read rather than the retry wrapper it used
-// to name, so those reads are summed onto the wrapper's row (gt-krmal).
+// to name, so those reads are summed onto the wrapper's row.
 //
 // A window lists only its eight busiest rows. For a caller the table names
 // directly, an average is a floor: calls the log leaves out are never counted
@@ -47,7 +46,7 @@ const (
 // reads behind it spreads over many keys that mostly miss the window's eight
 // rows. When a window's listed rows account for fewer calls than its total, the
 // folded rows are reported but neither passed nor failed, and the check reports
-// the window incomplete (gt-krmal).
+// the window incomplete.
 type CensusBudgetCheck struct {
 	BaseCheck
 	// Now is the clock the staleness guard reads; nil is time.Now.
@@ -346,7 +345,7 @@ func censusWrapperRows(budgets map[string]float64) map[censusReadKey]string {
 
 // censusReadRows charges every read to the budget row it counts against: its
 // own caller when the table budgets that name, else the retry-wrapper row whose
-// call sites the census names instead (gt-krmal). A read no row names is folded
+// call sites the census names instead. A read no row names is folded
 // by caller for the unbudgeted report.
 func censusReadRows(calls map[censusReadKey]int, budgets map[string]float64, folded map[censusReadKey]string) (rowCalls, unbudgeted map[string]int) {
 	rowCalls = make(map[string]int)
@@ -368,7 +367,7 @@ func censusReadRows(calls map[censusReadKey]int, budgets map[string]float64, fol
 // censusSpanMinutes is the time the records cover: first stamp to last. A
 // minute with no calls logs nothing, so dividing by the records' own windows
 // would charge a caller's calls to the few minutes that happened to log and
-// overstate its rate (gt-gojo0). The span never falls below one minute per
+// overstate its rate. The span never falls below one minute per
 // record, so records written inside the same minute still average over it.
 func censusSpanMinutes(samples []censusSample) float64 {
 	minutes := samples[len(samples)-1].At.Sub(samples[0].At).Minutes()

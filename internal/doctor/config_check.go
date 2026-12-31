@@ -205,7 +205,7 @@ func NewLegacyGastownCheck() *LegacyGastownCheck {
 	}
 }
 
-// DestructiveFix marks this repair as destructive (gt-638go.3): it removes the legacy town-root .gastown/ directory.
+// DestructiveFix marks this repair as destructive: it removes the legacy town-root .gastown/ directory.
 func (c *LegacyGastownCheck) DestructiveFix() bool { return true }
 
 // Run checks for a legacy .gastown/ directory at the town root.

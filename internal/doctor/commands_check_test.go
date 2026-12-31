@@ -42,7 +42,7 @@ func TestCommandsCheck_Current(t *testing.T) {
 }
 
 // A copy that predates a template edit must warn, or Fix never runs and the
-// agent keeps reading the old body (gt-w9afa).
+// agent keeps reading the old body.
 func TestCommandsCheck_StaleCommandIsReportedAndFixed(t *testing.T) {
 	t.Parallel()
 	town := provisionedTown(t)

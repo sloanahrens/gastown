@@ -39,7 +39,7 @@ func (c *CommandsCheck) Run(ctx *CheckContext) *CheckResult {
 	missing := templates.MissingCommands(ctx.TownRoot)
 
 	// A copy that predates a template edit is as broken as an absent one: the
-	// agent reads the old body (gt-w9afa).
+	// agent reads the old body.
 	stale := templates.StaleCommands(ctx.TownRoot)
 
 	if len(missing) == 0 && len(stale) == 0 {

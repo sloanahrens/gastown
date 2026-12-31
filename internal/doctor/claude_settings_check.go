@@ -518,7 +518,7 @@ func (c *ClaudeSettingsCheck) hookHasPattern(hooks map[string]any, hookName, pat
 	return false
 }
 
-// DestructiveFix marks this repair as destructive (gt-638go.3): it deletes settings files.
+// DestructiveFix marks this repair as destructive: it deletes settings files.
 func (c *ClaudeSettingsCheck) DestructiveFix() bool { return true }
 
 // Fix deletes stale settings files. Agents auto-install correct settings on restart.
@@ -563,7 +563,7 @@ func (c *ClaudeSettingsCheck) Fix(ctx *CheckContext) error {
 		// Only remove the parent .claude directory for wrong-location files.
 		// For correct-location stale files, the directory is the RIGHT place —
 		// removing it creates a race window where the daemon could recreate
-		// settings before the fix does (gt-99u).
+		// settings before the fix does.
 		if sf.wrongLocation {
 			_ = os.Remove(claudeDir) // Best-effort, will fail if not empty
 		}

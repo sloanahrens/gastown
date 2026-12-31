@@ -43,8 +43,8 @@ func dockerInfoCPUMem() (ncpu int, memBytes int64, err error) {
 }
 
 // minContainerVMMemBytes is the smallest Docker VM that runs two full -p=8
-// suites at once: one suite starts ~11 Dolt servers at 140-400 MiB each
-// (claude-yfj). The VM reports ~3% less than its Docker Desktop setting, so
+// suites at once: one suite starts ~11 Dolt servers at 140-400 MiB each.
+// The VM reports ~3% less than its Docker Desktop setting, so
 // 15 GiB here means "set at least 16 GiB".
 const minContainerVMMemBytes int64 = 15 << 30
 

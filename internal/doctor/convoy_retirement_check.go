@@ -7,7 +7,7 @@ import (
 )
 
 // ConvoyRetirementCheck closes the convoy beads left open when convoys were
-// retired (gt-gzhin.6). The daemon's convoy feeder and gt sling's auto-convoys
+// retired. The daemon's convoy feeder and gt sling's auto-convoys
 // are deleted, so nothing feeds or completes a convoy any more and an open one
 // is work no agent can finish. The beads a convoy tracked are untouched: each
 // keeps its own status and holder.
@@ -45,7 +45,7 @@ func NewConvoyRetirementCheck() *ConvoyRetirementCheck {
 	}
 }
 
-// DestructiveFix marks the repair destructive (gt-638go.3): it closes beads.
+// DestructiveFix marks the repair destructive: it closes beads.
 func (c *ConvoyRetirementCheck) DestructiveFix() bool { return true }
 
 // Run lists the town's open convoy beads and reports them.
