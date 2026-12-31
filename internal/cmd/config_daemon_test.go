@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -901,6 +902,71 @@ func TestConfigDaemonNeedsTheTown(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestConfigDaemonRefusesOnAHostWhoseTownIsInTheCluster: on a host whose town was
+// rendered to a cluster each verb refuses before it reads the settings file.
+func TestConfigDaemonRefusesOnAHostWhoseTownIsInTheCluster(t *testing.T) {
+	t.Parallel()
+	const refusal = "gt config daemon: this town runs in the cluster and this host's settings file is not the town's copy"
+	verbs := map[string]func(configDaemonEnv) error{
+		"get":   func(e configDaemonEnv) error { return configDaemonGet(e, nil) },
+		"set":   func(e configDaemonEnv) error { return configDaemonSet(e, "cli_theme", `"light"`, "theme") },
+		"unset": func(e configDaemonEnv) error { return configDaemonUnset(e, "cli_theme", "theme") },
+		"diff":  configDaemonDiff,
+	}
+	for name, run := range verbs {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			townRoot, path := daemonConfigTown(t, daemonConfigFixture)
+			if err := saveRenderFlags(renderFlagsPathIn(townRoot), clusterRenderFlags{namespace: "config-daemon-ns"}); err != nil {
+				t.Fatal(err)
+			}
+			env, _, _ := daemonConfigTestEnv(townRoot, time.Now())
+			env.getenv = func(string) string { return "" }
+			before := daemonConfigMustRead(t, path)
+			if err := run(env); err == nil || !strings.Contains(err.Error(), refusal) {
+				t.Fatalf("%s = %v, want the host refusal", name, err)
+			}
+			if !bytes.Equal(before, daemonConfigMustRead(t, path)) {
+				t.Errorf("%s changed the settings file", name)
+			}
+		})
+	}
+
+	t.Run("a render record that cannot be stat'ed refuses and names the record", func(t *testing.T) {
+		t.Parallel()
+		townRoot, _ := daemonConfigTown(t, daemonConfigFixture)
+		env, _, _ := daemonConfigTestEnv(townRoot, time.Now())
+		env.getenv = func(string) string { return "" }
+		env.stat = func(string) (fs.FileInfo, error) { return nil, fs.ErrPermission }
+		if err := configDaemonGet(env, nil); err == nil || !strings.Contains(err.Error(), renderFlagsPathIn(townRoot)) || !errors.Is(err, fs.ErrPermission) {
+			t.Fatalf("get = %v, want the record path and the permission error", err)
+		}
+	})
+
+	t.Run("the pod and a town never rendered answer as before", func(t *testing.T) {
+		t.Parallel()
+		townRoot, _ := daemonConfigTown(t, daemonConfigFixture)
+		env, out, _ := daemonConfigTestEnv(townRoot, time.Now())
+		env.getenv = func(string) string { return "" }
+		if err := configDaemonGet(env, []string{"cli_theme"}); err != nil || out.String() != "\"dark\"\n" {
+			t.Fatalf("get with no render record = %q, %v, want the value", out.String(), err)
+		}
+		if err := saveRenderFlags(renderFlagsPathIn(townRoot), clusterRenderFlags{namespace: "config-daemon-ns"}); err != nil {
+			t.Fatal(err)
+		}
+		env.getenv = func(key string) string {
+			if key == podEnv {
+				return "10.0.0.1"
+			}
+			return ""
+		}
+		out.Reset()
+		if err := configDaemonGet(env, []string{"cli_theme"}); err != nil || out.String() != "\"dark\"\n" {
+			t.Fatalf("get in the pod = %q, %v, want the value", out.String(), err)
+		}
+	})
 }
 
 func TestConfigDaemonRefusesABadValue(t *testing.T) {

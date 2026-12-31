@@ -50,13 +50,14 @@ func snapshotFixture(t *testing.T) string {
 		t.Fatalf("write the image values file: %v", err)
 	}
 	writeTestFile(t, config.DaemonEnvPath(root), "GT_SNAPSHOT_TWO=2\nDS_TOKEN=secret-value\nGT_SNAPSHOT_ONE=1\n")
+	writeTestFile(t, config.TownSettingsPath(root), "{\"cli_theme\": \"dark\"}\n")
 	return root
 }
 
 func TestDeployerSnapshotFiles(t *testing.T) {
 	t.Parallel()
 	root := snapshotFixture(t)
-	files, err := deployerSnapshotFiles(root, snapshotContainerEnv)
+	files, err := deployerSnapshotFiles(root, snapshotContainerEnvFrom(os.ReadFile))
 	if err != nil {
 		t.Fatalf("deployerSnapshotFiles: %v", err)
 	}
@@ -98,15 +99,15 @@ func TestDeployerSnapshotFilesRefusals(t *testing.T) {
 		daemonEnv string // replaces settings/daemon.env, read through the real reader
 		env       snapshotEnvReader
 	}{
-		{name: "record missing", missing: true, env: snapshotContainerEnv,
+		{name: "record missing", missing: true, env: snapshotContainerEnvFrom(os.ReadFile),
 			wantFile: func(root string) string { return renderFlagsPathIn(root) }},
-		{name: "record without mounted secrets", flags: &clusterRenderFlags{namespace: "snapshot-ns"}, env: snapshotContainerEnv,
+		{name: "record without mounted secrets", flags: &clusterRenderFlags{namespace: "snapshot-ns"}, env: snapshotContainerEnvFrom(os.ReadFile),
 			wantFile: func(root string) string { return renderFlagsPathIn(root) }},
-		{name: "record unreadable", path: "record", env: snapshotContainerEnv,
+		{name: "record unreadable", path: "record", env: snapshotContainerEnvFrom(os.ReadFile),
 			wantFile: func(root string) string { return renderFlagsPathIn(root) }},
-		{name: "image values unreadable", path: "images", env: snapshotContainerEnv,
+		{name: "image values unreadable", path: "images", env: snapshotContainerEnvFrom(os.ReadFile),
 			wantFile: func(root string) string { return imagevalues.PathIn(filepath.Join(root, "gastown")) }},
-		{name: "secrets manifest unreadable", path: "manifest", env: snapshotContainerEnv,
+		{name: "secrets manifest unreadable", path: "manifest", env: snapshotContainerEnvFrom(os.ReadFile),
 			wantFile: func(root string) string { return filepath.Join(root, "gastown", secretsManifestRelPath) }},
 		{name: "environment unreadable", env: func(string) (map[string]string, error) { return nil, errors.New("unreadable") },
 			wantFile: func(root string) string { return config.DaemonEnvPath(root) }},
@@ -122,7 +123,7 @@ func TestDeployerSnapshotFilesRefusals(t *testing.T) {
 				return map[string]string{"GT_SNAPSHOT_ONE": "snapshot-first-7c31\nsnapshot-second-9a2d"}, nil
 			}},
 		{name: "daemon.env line without '='", daemonEnv: "GT_SNAPSHOT_ONE=1\nsnapshot-marker-6b2e\n",
-			markers: []string{"snapshot-marker-6b2e"}, wantLine: "line 2", env: snapshotContainerEnv,
+			markers: []string{"snapshot-marker-6b2e"}, wantLine: "line 2", env: snapshotContainerEnvFrom(os.ReadFile),
 			wantFile: func(root string) string { return config.DaemonEnvPath(root) }},
 	}
 	for _, tt := range tests {
@@ -194,7 +195,7 @@ func TestTownDeployerSnapshotWrites(t *testing.T) {
 	if err := runTownDeployerSnapshotIn(snapshotCommandEnv(root, out, &printed)); err != nil {
 		t.Fatalf("runTownDeployerSnapshotIn: %v", err)
 	}
-	files, err := deployerSnapshotFiles(root, snapshotContainerEnv)
+	files, err := deployerSnapshotFiles(root, snapshotContainerEnvFrom(os.ReadFile))
 	if err != nil {
 		t.Fatalf("deployerSnapshotFiles: %v", err)
 	}
@@ -271,8 +272,24 @@ func TestTownDeployerSnapshotRefuses(t *testing.T) {
 			return "setting the mode of the snapshot directory"
 		}, 0},
 		{"the pod read fails", func(e *townDeployerSnapshotEnv, root string) string {
-			e.podReadFile = func(context.Context, string, string) ([]byte, error) { return nil, errors.New("exec refused") }
+			images := imagevalues.PathIn(filepath.Join(root, "gastown"))
+			e.podReadFile = func(_ context.Context, _, path string) ([]byte, error) {
+				if path == images {
+					return nil, errors.New("exec refused")
+				}
+				return os.ReadFile(path)
+			}
 			return "reading the image values file"
+		}, 0},
+		{"the pod read of the settings fails", func(e *townDeployerSnapshotEnv, root string) string {
+			settings := config.TownSettingsPath(root)
+			e.podReadFile = func(_ context.Context, _, path string) ([]byte, error) {
+				if path == settings {
+					return nil, errors.New("exec refused")
+				}
+				return os.ReadFile(path)
+			}
+			return settings
 		}, 0},
 		{"a file cannot be written", func(e *townDeployerSnapshotEnv, _ string) string {
 			e.write = func(string, []byte) error { return errors.New("disk full") }
@@ -366,7 +383,12 @@ func TestTownDeployerSnapshotFollowsThePod(t *testing.T) {
 			}
 			var printed bytes.Buffer
 			env := snapshotCommandEnv(root, out, &printed)
-			env.podReadFile = func(context.Context, string, string) ([]byte, error) { return []byte(tc.pod), nil }
+			env.podReadFile = func(_ context.Context, _, path string) ([]byte, error) {
+				if path == imagesPath {
+					return []byte(tc.pod), nil
+				}
+				return os.ReadFile(path)
+			}
 			if tc.edit != nil {
 				tc.edit(&env)
 			}
@@ -403,6 +425,33 @@ func TestTownDeployerSnapshotFollowsThePod(t *testing.T) {
 				t.Errorf("the refusal wrote the temporary copy %s", imagesPath+".tmp")
 			}
 		})
+	}
+}
+
+// TestTownDeployerSnapshotScansThePodsSettings: a name only the pod's
+// settings/config.json references is dropped, and one only the host's copy
+// references is kept.
+func TestTownDeployerSnapshotScansThePodsSettings(t *testing.T) {
+	t.Parallel()
+	root, out := snapshotFixture(t), t.TempDir()
+	writeTestFile(t, config.DaemonEnvPath(root), "HOST_ONLY_NAME=1\nPOD_ONLY_NAME=2\n")
+	writeTestFile(t, config.TownSettingsPath(root), "{\"cli_theme\": \"${HOST_ONLY_NAME}\"}\n")
+	env := snapshotCommandEnv(root, out, io.Discard)
+	env.podReadFile = func(_ context.Context, _, path string) ([]byte, error) {
+		if path == config.TownSettingsPath(root) {
+			return []byte("{\"cli_theme\": \"${POD_ONLY_NAME}\"}\n"), nil
+		}
+		return os.ReadFile(path)
+	}
+	if err := runTownDeployerSnapshotIn(env); err != nil {
+		t.Fatalf("runTownDeployerSnapshotIn: %v", err)
+	}
+	got, err := os.ReadFile(filepath.Join(out, config.DaemonEnvPath("")))
+	if err != nil {
+		t.Fatalf("reading the snapshot's daemon.env: %v", err)
+	}
+	if want := "HOST_ONLY_NAME=1\n"; string(got) != want {
+		t.Errorf("the snapshot's daemon.env = %q, want %q: the pod's copy drops POD_ONLY_NAME and the host's copy does not drop HOST_ONLY_NAME", got, want)
 	}
 }
 

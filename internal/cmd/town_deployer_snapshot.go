@@ -150,10 +150,24 @@ func snapshotPodList(run func(*exec.Cmd) error) func(ctx context.Context, kubeco
 	}
 }
 
-// snapshotContainerEnv is the snapshot's environment read: containerEnvFor
-// over the host's filesystem, which drops secrets and referenced values.
-func snapshotContainerEnv(root string) (map[string]string, error) {
-	return containerEnvFor(root, config.LoadDaemonEnv, settingsFS{readDir: os.ReadDir, read: os.ReadFile, eval: filepath.EvalSymlinks})
+// snapshotContainerEnvFrom is containerEnvFor over the host's settings, except
+// settings/config.json, which podRead reads from the daemon pod: the pod's copy
+// is the town's, and a link to the file is read at its target.
+func snapshotContainerEnvFrom(podRead func(path string) ([]byte, error)) func(string) (map[string]string, error) {
+	return func(root string) (map[string]string, error) {
+		configPath := config.TownSettingsPath(root)
+		configTarget, err := filepath.EvalSymlinks(configPath)
+		if err != nil {
+			configTarget = configPath
+		}
+		return containerEnvFor(root, config.LoadDaemonEnv, settingsFS{readDir: os.ReadDir, eval: filepath.EvalSymlinks,
+			read: func(path string) ([]byte, error) {
+				if path == configPath || path == configTarget {
+					return podRead(path)
+				}
+				return os.ReadFile(path)
+			}})
+	}
 }
 
 // snapshotWrite writes one snapshot file at path with mode 0644.
@@ -180,7 +194,14 @@ func runTownDeployerSnapshotIn(env townDeployerSnapshotEnv) error {
 	if err != nil {
 		return fmt.Errorf("finding the town root: %w", err)
 	}
-	files, err := deployerSnapshotFiles(townRoot, snapshotContainerEnv)
+	kubeconfig := env.kubeconfig
+	if kubeconfig == "" {
+		kubeconfig = filepath.Join(townRoot, ".runtime", "overseer", "deployer-ops-current", "gt-deployer-ops.kubeconfig")
+	}
+	containerEnv := snapshotContainerEnvFrom(func(path string) ([]byte, error) {
+		return env.podReadFile(context.Background(), kubeconfig, path)
+	})
+	files, err := deployerSnapshotFiles(townRoot, containerEnv)
 	if err != nil {
 		return err
 	}
@@ -194,10 +215,6 @@ func runTownDeployerSnapshotIn(env townDeployerSnapshotEnv) error {
 	// The Mac's copy must match the daemon pod's, the live one: a plan from a
 	// stale copy would roll the town back to older images (gt-t6sb8j).
 	imagesPath := filepath.Join(townRoot, imagevalues.PathIn("gastown"))
-	kubeconfig := env.kubeconfig
-	if kubeconfig == "" {
-		kubeconfig = filepath.Join(townRoot, ".runtime", "overseer", "deployer-ops-current", "gt-deployer-ops.kubeconfig")
-	}
 	// A roll between plans and applies the images out from under the plan, so a
 	// gt-update pod still Pending or Running refuses before any write (gt-l6nlxq).
 	podList, err := env.podList(context.Background(), kubeconfig)
