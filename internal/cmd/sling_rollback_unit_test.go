@@ -147,7 +147,7 @@ func TestSlingRollbackClearsRawMetadataAfterMoleculeBurnSucceeds(t *testing.T) {
 // TestSlingRollbackWithoutASpawnTouchesNothing: a failure before any polecat
 // was spawned has no sandbox and no seat claim to undo. A seat claim belongs to
 // a spawn — the store travels on the spawn record — so there is nothing for a
-// spawnless rollback to give back (gt-t8q5).
+// spawnless rollback to give back.
 func TestSlingRollbackWithoutASpawnTouchesNothing(t *testing.T) {
 	t.Parallel()
 	f := newRollbackFixture(t, nil, nil)

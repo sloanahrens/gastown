@@ -298,12 +298,12 @@ func TestSlingAlreadyAssigned(t *testing.T) {
 	})
 }
 
-// TestSlingRollsBackOnlyWhatItSpawned (gt-7evi4): a refusal costs no side
+// TestSlingRollsBackOnlyWhatItSpawned: a refusal costs no side
 // effect, so the guards a dispatch runs before its spawn leave nothing to undo.
 // Once a polecat exists, every failure short of the commit point rolls it back
 // exactly once: the rollback names the bead only once the sling has written to
 // it, and leaves the auto-convoy open for the feeder except where raw metadata
-// failed (gt-yg24).
+// failed.
 func TestSlingRollsBackOnlyWhatItSpawned(t *testing.T) {
 	t.Parallel()
 	injected := errors.New("injected failure")
@@ -388,11 +388,11 @@ func TestSlingRollsBackOnlyWhatItSpawned(t *testing.T) {
 	}
 }
 
-// TestSlingRollsBackAnInlineTargetsSpawn (gt-7evi4): the inline path still
+// TestSlingRollsBackAnInlineTargetsSpawn: the inline path still
 // owns every target the engine does not dispatch, and the one it can spawn for
 // — a named polecat whose session is gone — is rolled back exactly once when a
 // step after the spawn fails. The cases above are the engine's, which the rig
-// target takes (gt-hk555); this is run's own deferred guard.
+// target takes; this is run's own deferred guard.
 func TestSlingRollsBackAnInlineTargetsSpawn(t *testing.T) {
 	t.Parallel()
 	h := newSlingHarness(t)
@@ -408,7 +408,7 @@ func TestSlingRollsBackAnInlineTargetsSpawn(t *testing.T) {
 	h.wantCalls("restore raw fields", "restore raw fields "+slingBead)
 }
 
-// TestSlingForcedSpawnRollbackRestoresTheHolder (gt-ct2ob): a forced re-sling
+// TestSlingForcedSpawnRollbackRestoresTheHolder: a forced re-sling
 // onto a named polecat that spawns, failing before the hook, gives the bead
 // back to the holder it was taken from. The force block leaves the bead open
 // and unassigned, and the spawn rollback only hands work back to a polecat
@@ -446,7 +446,7 @@ func TestSlingForcedSpawnRollbackRestoresTheHolder(t *testing.T) {
 	}
 }
 
-// TestSlingForcedSpawnRollbackKeepsAnotherHoldersWork (gt-ct2ob): the restore
+// TestSlingForcedSpawnRollbackKeepsAnotherHoldersWork: the restore
 // above is a compare-and-swap, so a bead another actor hooked while the sling
 // was failing stays with that actor.
 func TestSlingForcedSpawnRollbackKeepsAnotherHoldersWork(t *testing.T) {
@@ -485,8 +485,8 @@ func TestSlingForcedSpawnRollbackKeepsAnotherHoldersWork(t *testing.T) {
 	}
 }
 
-// TestSlingForcedSpawnRollbackDeclinedUnhookRestoreLeavesTheRawFields
-// (gt-idly3): when the guarded unhook restore declines because another actor
+// TestSlingForcedSpawnRollbackDeclinedUnhookRestoreLeavesTheRawFields:
+// when the guarded unhook restore declines because another actor
 // holds the bead, the unguarded raw-field restore must not run over that
 // actor's bead either.
 func TestSlingForcedSpawnRollbackDeclinedUnhookRestoreLeavesTheRawFields(t *testing.T) {
@@ -567,8 +567,8 @@ func TestSlingDryRunWritesNothing(t *testing.T) {
 
 // TestSlingWritesInOrder: the success path of a bare bead to a rig. The
 // formula is applied before the hook, which comes after any raw metadata, and
-// the session starts last (gt-jn40ft). A rig target is the engine's dispatch
-// (gt-hk555), so this checks those milestones in order rather than the
+// the session starts last. A rig target is the engine's dispatch,
+// so this checks those milestones in order rather than the
 // engine's full call list, which internal/sling's callers pin in
 // sling_execute_test.go.
 func TestSlingWritesInOrder(t *testing.T) {
@@ -605,7 +605,7 @@ func TestSlingWritesInOrder(t *testing.T) {
 
 // TestSlingRigTargetWakesTheRig: booting the rig's agents is the caller's job,
 // the engine documents it so, and a dispatch that landed is what earns it —
-// --no-boot asks for none (gt-hk555).
+// --no-boot asks for none.
 func TestSlingRigTargetWakesTheRig(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -758,8 +758,8 @@ func TestSlingStoresRequestInBead(t *testing.T) {
 
 // TestSlingNudgesTheTarget: an existing agent is nudged in its pane, and a
 // fresh polecat and a self-sling are not nudged. No target gets a queued hook
-// notice any more: the queue existed to reach the retired town singleton
-// (gt-rwp7z.11), whose session heard about a hook change between turns.
+// notice any more: the queue existed to reach the retired town singleton,
+// whose session heard about a hook change between turns.
 func TestSlingNudgesTheTarget(t *testing.T) {
 	t.Parallel()
 	t.Run("crew", func(t *testing.T) {
@@ -948,7 +948,7 @@ func TestSlingInputNormalization(t *testing.T) {
 	})
 }
 
-// TestSlingClearsOrphanEpisodeLabelsOnHook (gt-vm5g4): a sling that hooks
+// TestSlingClearsOrphanEpisodeLabelsOnHook: a sling that hooks
 // the bead ends any witness orphan episode, once, after the hook lands.
 func TestSlingClearsOrphanEpisodeLabelsOnHook(t *testing.T) {
 	t.Parallel()
@@ -983,7 +983,7 @@ func TestSlingClearsOrphanEpisodeLabelsOnHook(t *testing.T) {
 	}
 }
 
-// TestSlingDuplicateContent (gt-mcq): live work sharing a test refuses the
+// TestSlingDuplicateContent: live work sharing a test refuses the
 // sling before the target is resolved; --force skips the check, and a dry
 // run reports the refusal without refusing.
 func TestSlingDuplicateContent(t *testing.T) {
@@ -1045,7 +1045,7 @@ func TestSlingBatchGetsTheResolvedRequest(t *testing.T) {
 	}
 }
 
-// TestSlingRefusalSilencesUsage (gt-fudap): a refusal prints its own reason and
+// TestSlingRefusalSilencesUsage: a refusal prints its own reason and
 // remediation, not cobra's usage block. An automatic dispatcher logs only the
 // last line of a failed sling, and the usage block was the whole of what that
 // log showed; the last line must instead carry the remediation.
@@ -1086,7 +1086,7 @@ func TestSlingRefusalSilencesUsage(t *testing.T) {
 	}
 
 	// A failure that is not a refusal either (an unknown bead, a store that
-	// cannot answer) prints its one error line too (gt-thnbp).
+	// cannot answer) prints its one error line too.
 	failCmd := &cobra.Command{Use: "sling"}
 	if err := h.run.run(context.Background(), failCmd, []string{"gt-missing", "gastown"}); err == nil {
 		t.Fatal("an unknown bead must fail")

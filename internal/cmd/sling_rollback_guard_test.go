@@ -123,7 +123,7 @@ func TestCleanupSpawnedPolecatWorkNeverUnhooksAnotherAssignee(t *testing.T) {
 
 // A restore that fails must not drop the bead from release: the bead is still
 // hooked to the polecat being removed, so it is released instead of left
-// wedged there (gt-34z9v).
+// wedged there.
 func TestCleanupSpawnedPolecatWorkReleasesWhenRestoreFails(t *testing.T) {
 	t.Parallel()
 	const toast = "gastown/polecats/Toast"
@@ -158,7 +158,7 @@ func TestCleanupSpawnedPolecatWorkZeroProvenanceKeepsEverything(t *testing.T) {
 	}
 }
 
-// --- runFormula: one deferred rollback guard (gt-7evi4) ---------------------
+// --- runFormula: one deferred rollback guard ---------------------
 
 var errInjected = errors.New("injected failure")
 

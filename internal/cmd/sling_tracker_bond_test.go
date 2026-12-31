@@ -24,7 +24,7 @@ func (s *sqlCountingStore) SQLCSV(query beadsql.Query) ([][]string, error) {
 }
 
 // TestSlingTrackerBond: a bond check on a tracker rig runs no bd sql and finds
-// no molecule, since a tracker sling pours none (gt-hu77qt). A Dolt rig reads
+// no molecule, since a tracker sling pours none. A Dolt rig reads
 // its bonds as before. A backend that is neither fails the check, naming it,
 // before any read.
 func TestSlingTrackerBond(t *testing.T) {

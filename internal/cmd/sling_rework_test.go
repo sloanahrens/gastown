@@ -14,8 +14,7 @@ import (
 // reworkSlingFake is namedSlingFake plus what the rework path asks of the
 // seat: the options each ReuseIdlePolecat call carried, and seats whose reuse
 // the workstate gate refuses unless recovery was allowed — the verdict the
-// real manager reaches for a seat with unmerged commits on its branch
-// (gt-lid6d).
+// real manager reaches for a seat with unmerged commits on its branch.
 type reworkSlingFake struct {
 	*namedSlingFake
 	reuseOpts      map[string]polecat.AddOptions
@@ -98,7 +97,7 @@ func reuseForRework(t *testing.T, fake idlePolecatReuse, opts SlingSpawnOptions,
 // TestReworkSling_KeepsEpicIntegrationTarget: a rework resumes the rejected
 // attempt's branch but still merges into its epic's integration branch. Where
 // the work sits is not where it lands, so detection must run for the rework
-// path too (gt-9jj8i).
+// path too.
 func TestReworkSling_KeepsEpicIntegrationTarget(t *testing.T) {
 	t.Parallel()
 	fake := authorSeat(nil)

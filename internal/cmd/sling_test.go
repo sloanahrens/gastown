@@ -363,7 +363,7 @@ func TestTargetRigDatabaseLookupFailsClosedWithoutTownRoot(t *testing.T) {
 // target rig's database, so a rig this town's routes name but whose workspace
 // it does not hold is refused before any store is pinned to that address. A
 // seat's skeleton leaves its sibling rigs out, and pinning bd to an absent
-// workspace would send it at whatever it fell back to (gt-dmtmv).
+// workspace would send it at whatever it fell back to.
 func TestTargetRigVerificationRefusesAnAbsentWorkspace(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -454,7 +454,7 @@ func (s updateRecordingStore) Update(id string, opts beads.UpdateOptions) error 
 }
 
 // TestSlingRawWorkflowRestoreGuardsOnTheHolder: the rollback names the holder it
-// read as --if-assignee, or "" for an unassigned bead (gt-l0jqwx).
+// read as --if-assignee, or "" for an unassigned bead.
 func TestSlingRawWorkflowRestoreGuardsOnTheHolder(t *testing.T) {
 	t.Parallel()
 	current := strings.Join([]string{"no_merge: true", "review_only: true", "", "Keep this body."}, "\n")
@@ -477,7 +477,7 @@ func TestSlingRawWorkflowRestoreGuardsOnTheHolder(t *testing.T) {
 }
 
 // TestSlingStoreFieldsGuardsOnTheHolder: the description write names the holder
-// it read as --if-assignee, or "" for an unassigned bead (gt-l0jqwx).
+// it read as --if-assignee, or "" for an unassigned bead.
 func TestSlingStoreFieldsGuardsOnTheHolder(t *testing.T) {
 	t.Parallel()
 	for _, row := range []struct{ status, holder string }{{"hooked", "gastown/polecats/dementus"}, {"open", ""}} {
@@ -525,7 +525,7 @@ func (s *nilRevisionStore) Show(id string) (*beads.Issue, error) {
 	return issue, err
 }
 
-// TestSlingStoreFieldsKeepsEditBetweenReadAndWrite: an edit between read and write survives beside the fields (gt-7dlzj4).
+// TestSlingStoreFieldsKeepsEditBetweenReadAndWrite: an edit between read and write survives beside the fields.
 func TestSlingStoreFieldsKeepsEditBetweenReadAndWrite(t *testing.T) {
 	t.Parallel()
 	work := storeFieldBead("gt-storeedit")
@@ -837,7 +837,7 @@ func TestCheckCrossRigGuard(t *testing.T) {
 		{
 			// Known town-root prefix: warn but allow. A crew member with a broken
 			// redirect chain may create hq-* beads that legitimately target a rig
-			// polecat (gt-gbu). Hard-rejecting silently drops all their polecat work.
+			// polecat. Hard-rejecting silently drops all their polecat work.
 			name:        "town-level: hq bead to rig (warns but allows — gt-gbu)",
 			beadID:      "hq-abc123",
 			targetAgent: "gastown/polecats/Toast",
@@ -1067,7 +1067,7 @@ func TestBuildSlingFieldUpdates(t *testing.T) {
 }
 
 // TestStoreFieldsInBeadWritesNoConvoyFields: a sling writes no convoy
-// membership onto the bead (gt-gzhin.4).
+// membership onto the bead.
 func TestStoreFieldsInBeadWritesNoConvoyFields(t *testing.T) {
 	t.Parallel()
 	text := applyBeadFieldUpdates(&beads.Issue{}, beadFieldUpdates{

@@ -26,9 +26,9 @@ func (f *rollbackFixture) seedSeatHeldBead(t *testing.T, rigName, polecatName, w
 // TestSlingRollbackLeavesASeatAnotherSlingHolds: the intent record a spawn
 // writes names the bead that spawn was for. When it names a different bead,
 // another sling has claimed the seat since, so the deferred sling's rollback
-// must not remove the sandbox and branch under it (gt-7izlwj). Its own seat
+// must not remove the sandbox and branch under it. Its own seat
 // claim still goes back: a claim belongs to one spawn, so releasing it cannot
-// drop the sling that holds the seat (gt-tnoa6f).
+// drop the sling that holds the seat.
 func TestSlingRollbackLeavesASeatAnotherSlingHolds(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -87,7 +87,7 @@ func TestSlingRollbackUndoesTheSeatThisSlingHolds(t *testing.T) {
 		{name: "fresh spawn: claim and created branch removed", hookBead: "", fresh: true, wantRemoved: true, wantBranchRm: true},
 		{name: "reused seat: claim released", hookBead: "gt-ug7zed", fresh: false},
 		// A seat with no record names no other claimant, so the rollback keeps
-		// none of the reserved steps (gt-7izlwj).
+		// none of the reserved steps.
 		{name: "no record: claim and created branch removed", fresh: true, noRecord: true, wantRemoved: true, wantBranchRm: true},
 	}
 	for _, tc := range cases {
@@ -122,9 +122,9 @@ func TestSlingRollbackUndoesTheSeatThisSlingHolds(t *testing.T) {
 
 // TestSlingRollbackKeepsTheBranchWhenTheHolderIsUnknown: an intent record
 // that cannot be read, or a rollback with no town root to read it in, does not
-// say who holds the seat, so the rollback leaves the branch and warns
-// (gt-7izlwj). The seat claim still goes back, because no session will ever
-// exist for this spawn (gt-t8q5).
+// say who holds the seat, so the rollback leaves the branch and warns.
+// The seat claim still goes back, because no session will ever
+// exist for this spawn.
 func TestSlingRollbackKeepsTheBranchWhenTheHolderIsUnknown(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

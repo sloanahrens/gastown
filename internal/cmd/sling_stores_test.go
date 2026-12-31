@@ -41,7 +41,7 @@ func dirSlingStores(dbs map[string]*beadsfake.Fake, routed *beadsfake.Fake) slin
 
 // TestRecordBlockerOverrideWritesTheComment: the --ignore-blockers record is
 // a comment on the bead, authored by the actor and naming the blockers, so a
-// person reading the bead later can see who dispatched over what (gt-e3hl2).
+// person reading the bead later can see who dispatched over what.
 func TestRecordBlockerOverrideWritesTheComment(t *testing.T) {
 	t.Parallel()
 	db := beadsfake.New()
