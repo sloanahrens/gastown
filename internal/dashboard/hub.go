@@ -297,7 +297,7 @@ func (h *Hub) Run(ctx context.Context) {
 // due there too compared the wall clock against the last run, which the tick
 // lands on within scheduler jitter: roughly every other tick fell a hair short
 // of a whole interval and was thrown away, halving every reader's real rate
-// (gt-faml5, measured live on the 10s machine worker).
+// (measured live on the 10s machine worker).
 func (h *Hub) work(ctx context.Context, ticks <-chan time.Time, every time.Duration, fn func()) {
 	h.workFrom(ctx, ticks, h.wakeChan(), every, fn)
 }

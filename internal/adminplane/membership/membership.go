@@ -1,5 +1,5 @@
 // Package membership is the admin plane's organization and membership model
-// (plan row O1, gt-hqmhf): the organizations a hosted workspace belongs to, the
+// (plan row O1): the organizations a hosted workspace belongs to, the
 // people in them, and which workspaces each person owns.
 //
 // A member is keyed on the Google subject, never on the email. The email is

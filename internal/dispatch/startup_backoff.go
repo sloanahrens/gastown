@@ -14,7 +14,7 @@ import (
 // failure they re-sling it on their next tick: the retry spends one of the
 // bead's respawn attempts, holds the per-bead sling flock so the operator's
 // own retry is refused as "already being slung", and fails the same way again
-// (gt-wacl, seen on gt-g8kr 2026-09-16). `gt sling` records the failure here
+// (seen on 2026-09-16). `gt sling` records the failure here
 // and clears it on success; the automatic dispatchers consult it before
 // slinging.
 

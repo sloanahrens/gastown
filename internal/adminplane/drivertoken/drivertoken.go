@@ -1,5 +1,5 @@
-// Package drivertoken is the admin plane's driver credential (plan row O4,
-// gt-uodsl): a token scoped to exactly one workspace, shown once when it is
+// Package drivertoken is the admin plane's driver credential (plan row
+// O4): a token scoped to exactly one workspace, shown once when it is
 // issued, and stored only as a SHA-256 hash and an id so no later read of the
 // store can present it again.
 //

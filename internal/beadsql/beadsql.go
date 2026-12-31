@@ -1,5 +1,5 @@
 // Package beadsql is gastown's one door for raw SQL against bd's tables
-// (ADR 0001, D1; gt-7iwy0.5). bd owns its schema and every write: gastown
+// (ADR 0001, D1). bd owns its schema and every write: gastown
 // changes beads only through bd verbs. Where a read needs SQL (the reaper's
 // candidate selection, health counts, history, raw dependency rows), it goes
 // through a DB from this package, which

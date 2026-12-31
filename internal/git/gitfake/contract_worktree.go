@@ -131,7 +131,7 @@ func RunWorkTreeContract(t *testing.T, newEnv func(t *testing.T) Env) {
 		// commit HEAD now names. That is the whole point of a soft reset, and
 		// what a caller replacing a branch's unpushed range reads back out —
 		// reading HEAD's tree instead would lose the export (the JSONL
-		// backup's oversize recovery, gt-q30zx).
+		// backup's oversize recovery).
 		writeFile(t, filepath.Join(fx.clone, "b.txt"), "work\n")
 		if err := g.Add("-A", "."); err != nil {
 			t.Fatal(err)

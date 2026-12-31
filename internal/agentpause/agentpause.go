@@ -21,7 +21,7 @@
 // The agent bead's agent_state=paused is a MIRROR, written for display
 // (dashboards) after the marker file, and it is never consulted as a
 // fallback — a two-layer design let the marker and the bead disagree
-// (gt-ahik, om kgx0). One layer, one answer.
+// (om kgx0). One layer, one answer.
 //
 // Every reader here fails CLOSED. A marker that exists but cannot be read or
 // parsed is reported as a pause, because the callers are don't-touch guards:

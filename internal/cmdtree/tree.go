@@ -1,6 +1,6 @@
 // Package cmdtree checks the gt and bd commands that formulas, templates,
 // plugins, hook scripts and Go exec literals invoke against the real command
-// trees (gt-fcxe9.5, deep review G4-03/B1-08/B5-11). Those callers are prose
+// trees (deep review G4-03/B1-08/B5-11). Those callers are prose
 // or untyped argv: nothing else notices when a command they name is renamed
 // or removed, and an agent handed "unknown command" improvises.
 //

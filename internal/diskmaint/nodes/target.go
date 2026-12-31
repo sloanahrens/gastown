@@ -4,7 +4,7 @@
 // crictl commands, turns that decision into a plan, and removes exactly the
 // images the plan named.
 //
-// The target is the fold of cmd/nodeprune into gt maint (gt-z6qre.6, slice 3).
+// The target is the fold of cmd/nodeprune into gt maint (slice 3).
 package nodes
 
 import (

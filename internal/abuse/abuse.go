@@ -5,7 +5,7 @@
 // whatever the bucket holds; a gateway request is metered by tokens alone. The
 // cap is the Level the spend-cap package reports, so a caller that never read
 // the cap passes the zero Level and its dispatch is refused rather than let
-// past (plan row S5, gt-29ca2).
+// past (plan row S5).
 //
 // The clock is injected and no goroutine is started, so a Limiter is safe for
 // one goroutine at a time; a caller sharing one across goroutines needs its own

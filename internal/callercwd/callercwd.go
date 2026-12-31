@@ -1,8 +1,8 @@
 // Package callercwd is the one reader of the working directory gt acts for.
 //
 // gt normally runs where the caller stands, so os.Getwd answers. When it runs
-// as a target somewhere else (the Mac wrapper execs into the daemon container,
-// gt-yjzepk.10), the caller's Mac path can be absent from that process; the
+// as a target somewhere else (the Mac wrapper execs into the daemon
+// container), the caller's Mac path can be absent from that process; the
 // wrapper names it in GT_CALLER_CWD.
 //
 // The variable's only job is identity and display: who am I, which seat's

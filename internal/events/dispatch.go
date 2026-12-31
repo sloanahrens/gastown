@@ -10,7 +10,7 @@ import (
 // repeating internal/cmd's SpecDispatchActor (a test in internal/cmd holds the
 // two equal). It is not a seat: its sling to a seat other than the bead's last
 // one starts a fresh dispatch run, and a repeat sling to the seat that already
-// holds the bead keeps the run (DispatchStart, gt-m14shr).
+// holds the bead keeps the run (DispatchStart).
 const SpecDispatchActor = "daemon/spec-dispatch"
 
 // DispatchStart returns when bead's current run was dispatched: the earliest
@@ -48,8 +48,8 @@ func DispatchStarts(evs []Event) map[string]time.Time {
 // DispatchClock is the dispatch clock built from events added in log order. It
 // holds what DispatchStart reads, one event at a time, so a reader that polls
 // the log can keep the clock current from the lines appended since its last
-// read instead of re-reading the whole file (the dashboard's summary poll,
-// gt-tzbtf). The run a bead's clock dates ends at a done, a close or an overrun
+// read instead of re-reading the whole file (the dashboard's summary
+// poll). The run a bead's clock dates ends at a done, a close or an overrun
 // stop, at a dispatcher sling that moves the bead to another seat, and at a
 // sling by any actor that is neither a seat nor the dispatcher.
 type DispatchClock struct {
@@ -242,7 +242,7 @@ func (c *DispatchClock) StartSince(bead string, end time.Time) (time.Time, bool)
 // for, the sling of the run still open at before. It is the clock a landing
 // reads, where the seat's own done event has already ended the run the landing
 // came from — a done ends a run, so the clock read at the landing would be the
-// empty run after it (DispatchedBy, gt-v7ptp). A bead with no run at all at
+// empty run after it (DispatchedBy). A bead with no run at all at
 // before has no clock from this call.
 func (c *DispatchClock) StartBefore(bead string, before time.Time) (time.Time, bool) {
 	if end, ok := c.ends[bead]; ok && !end.After(before) {

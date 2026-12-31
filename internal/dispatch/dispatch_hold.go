@@ -48,8 +48,8 @@ const (
 //
 // humanHoldLabels are the holds no polecat can settle, however the bead came
 // to wear one: the landings the worker left for a person (om gave no verdict,
-// a stage timed out, a policy refusal, or land.MaxReworkAttempts rejections;
-// gt-hpca9, gt-28ibg), the hand-applied needs-split — a polecat stopped on the
+// a stage timed out, a policy refusal, or land.MaxReworkAttempts rejections),
+// the hand-applied needs-split — a polecat stopped on the
 // bead for running past its time, and the bead is cut smaller before anyone
 // takes it again (polecat.HandBack) — HumanOnlyLabel, and the overseer-first
 // labels that replace it and needs-human, plus LabelQuestionHeld and LabelUnvetted: a follow-up the landing feed filed that no person has vetted

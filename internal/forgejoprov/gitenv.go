@@ -15,7 +15,7 @@ var gitScrubbedVars = []string{"GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE"}
 // credential or a repository pin. A credential is a name ending in _TOKEN. HOME and
 // PATH are kept: the rig's hooks, ssh and the credential helpers need the real ones.
 //
-// Recorded departure (overseer, gt-tpg0p.93): the approved scrub was the admin
+// Recorded departure (overseer): the approved scrub was the admin
 // token's two names; this drops every *_TOKEN name, deny by default. It is safe
 // because no git child here reads a credential from a *_TOKEN variable: git
 // takes its credential from the remote URL or from a credential helper, and the
