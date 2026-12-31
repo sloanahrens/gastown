@@ -15,14 +15,14 @@ import (
 )
 
 const (
-	// sweepCacheRoot is where the tier sweep Job mounts the shared cache claim
-	// (gt-hlo07.1). A runner started outside that Job has no such directory and
+	// sweepCacheRoot is where the tier sweep Job mounts the shared cache claim.
+	// A runner started outside that Job has no such directory and
 	// its trim finds nothing.
 	sweepCacheRoot = "/var/cache/gt-sweep"
 	// sweepCacheCapBytes is the size a run brings the claim under: 10 GiB, so a
-	// sweep's cache cannot fill the host without bound (gt-hlo07). The claim it
+	// sweep's cache cannot fill the host without bound. The claim it
 	// trims stays smaller on purpose: its local-path storage class does not
-	// enforce a claim's size (gt-fp66p0), so the cap needs no claim change. Do
+	// enforce a claim's size, so the cap needs no claim change. Do
 	// not raise the claim to match: the class cannot resize a bound claim, and
 	// every launch applies the claim.
 	sweepCacheCapBytes int64 = 10 << 30
@@ -32,14 +32,14 @@ const (
 	// cacheTrimStatsName is the file that records what a trim saw and took.
 	cacheTrimStatsName = "cache-trim-stats.log"
 	// workDirName is the directory run.go's stableWorkDir puts the sweeps'
-	// clones under: claim bytes that are never a trim's to remove (gt-410jh4).
+	// clones under: claim bytes that are never a trim's to remove.
 	workDirName = "work"
 )
 
 // CacheTrim is the trim a run ends with: the shared cache claim's root, the
 // claim's files as a read-only filesystem, and the removal of one planned path.
 // A test points Claim at a fake filesystem and Remove at a recorder, so no test
-// reads or removes a real cache (gt-hlo07.2).
+// reads or removes a real cache.
 type CacheTrim struct {
 	// Root is the claim's mount, holding the GOCACHE and GOMODCACHE trees.
 	Root string
@@ -70,7 +70,7 @@ func diskCacheTrim(root string) *CacheTrim {
 // cap, or is not mounted) clears one an earlier run left there. A failure writes
 // to the run's log directory. The result is already on disk, so the run's verdict
 // stands whatever the trim does: a failure here is evidence beside the result, not
-// a change to it (gt-hlo07.2, gt-fp66p0).
+// a change to it.
 func recordTrim(trim *CacheTrim, logDir string, stderr io.Writer) {
 	// logDir is the output directory's logs subdirectory (options.logDir), so the
 	// record goes in its parent, the directory the result is written into.
