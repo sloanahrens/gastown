@@ -12,7 +12,7 @@ import (
 func planServerSideCreate(ctx context.Context, kube update.RunFunc, read planLiveDeployment) (bool, error) {
 	// A client-side create carries no name, which deployer-policy's resourceNames rule
 	// refuses. Not verified: how a later client-side apply treats such a Role, which has
-	// no last-applied annotation (the plan skips that warning, gt-96pctr).
+	// no last-applied annotation (the plan skips that warning).
 	resource, cluster := "role/"+read.Name, false
 	if read.Kind == clusterRoleKind && read.Name != planPolicyName {
 		resource, cluster = "clusterrole/"+read.Name, true

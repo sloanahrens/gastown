@@ -52,7 +52,7 @@ func isPolecatContext(proc guardProcess) bool {
 // guard reads through: a segment, a payload, a substitution and a
 // here-document body come from the shell's own grammar. This guard is a hint,
 // so a command the parser cannot read is left unjudged — no reason, nothing
-// printed — rather than refused (operator ruling 11-05, gt-flnd7m).
+// printed — rather than refused (operator ruling 11-05).
 //
 // Segment directories come from segmentWalkRoot, so cd-ing into a heavy
 // package and running it there is judged in that package.

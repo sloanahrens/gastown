@@ -54,9 +54,8 @@ func runTapList(cmd *cobra.Command, args []string) error {
 			description: "Block PR creation and feature branches",
 			event:       "PreToolUse",
 			// Self-filters on tool_input.command directly — no "if" needed
-			// (gt-3mp1: an If-gated leading-* glob fires on unrelated
-			// commands whenever Claude Code's "if" evaluator can't resolve
-			// the command text).
+			// (an If-gated leading-* glob fires on unrelated commands
+			// whenever Claude Code's "if" evaluator can't resolve the command text).
 			conditions:  nil,
 			implemented: true,
 		},

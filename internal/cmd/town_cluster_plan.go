@@ -63,8 +63,8 @@ const (
 // reads, and the object's resourceVersion, beside that hash. A rendered StatefulSet
 // records the revision its ControllerRevision names, and no resourceVersion. One
 // the cluster does not hold is marked absent with neither. The dry-run output is
-// recorded only for a run that passed or was deferred to phase P (DryRunDeferred,
-// gt-havumo): a failed dry run ends the plan before plan.json is written.
+// recorded only for a run that passed or was deferred to phase P
+// (DryRunDeferred): a failed dry run ends the plan before plan.json is written.
 type planRecordFile struct {
 	Name            string `json:"name"`
 	Phase           string `json:"phase"`

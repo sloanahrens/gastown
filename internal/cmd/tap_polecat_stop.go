@@ -254,7 +254,7 @@ func polecatStopVerificationRunning(townRoot, rigName, polecatName, sessionName 
 // polecatStopSuite is that decision over its reads.
 //
 // It is the Stop guard's side of the one check the daemon's overrun guard also
-// asks (polecat.LiveSuite, gt-a1xhd). An unreadable read is "not busy" here,
+// asks (polecat.LiveSuite). An unreadable read is "not busy" here,
 // the turn-boundary reading: the grace period and the next turn's reads both
 // still stand between this Stop event and an auto gt done, and a later Stop
 // re-runs them. The overrun guard maps the same error the other way, and the

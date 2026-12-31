@@ -294,7 +294,7 @@ func writePermissionRequestDenial(stdout io.Writer, hook permissionRequestInput,
 // the caller leaves its steer only on a call a person will not read. Each
 // failure path returns its own sentence rather than "" so a silent bookkeeping
 // or delivery failure is never indistinguishable from a deny that carries no
-// escalation note at all (gt-8stz review, finding 4ce05cf3cf09). The marker
+// escalation note at all (finding 4ce05cf3cf09). The marker
 // lives in tempDir; escalate files the bead.
 func escalateParkedPromptOnce(hook permissionRequestInput, tempDir string, escalate parkedPromptEscalator) (string, bool) {
 	shape := promptShape(hook)
@@ -352,7 +352,7 @@ func commentParkedPromptSteer(seat, text string, steer parkedPromptSteerFunc) {
 // waiting the full bound. The write runs on the caller's goroutine under that
 // deadline rather than in a goroutine the return could orphan: a store call
 // started here is killed by ctx when the bound passes, so nothing writes after
-// the hook returns (gt-cg96w review, finding baac2cfec612).
+// the hook returns (finding baac2cfec612).
 func commentParkedPromptSteerWithin(ctx context.Context, seat, text string, steer parkedPromptSteerFunc, timeout time.Duration) {
 	if seat == "" || steer == nil {
 		return
@@ -367,7 +367,7 @@ func commentParkedPromptSteerWithin(ctx context.Context, seat, text string, stee
 // A role that is not a polecat returns "" rather than falling back to the cwd:
 // a crew member working inside a polecat worktree is not that polecat. A
 // candidate of another shape is also "": the seat becomes a directory under
-// the town, so only the exact shape may pass (gt-cg96w review, finding
+// the town, so only the exact shape may pass (finding
 // c5e71b55f417).
 func promptSeat(cwd string, getenv func(string) string) string {
 	seat := seatFromPolecatPath(cwd)
@@ -387,7 +387,7 @@ func promptSeat(cwd string, getenv func(string) string) string {
 // part usable as a single path segment. GT_ROLE comes from the session's
 // environment, and the steer resolves the rig store as a directory under the
 // town, so a part holding ".." or a separator would put the store outside it
-// (gt-cg96w review, finding c5e71b55f417).
+// (finding c5e71b55f417).
 func validPolecatSeat(seat string) bool {
 	parts := strings.Split(seat, "/")
 	if len(parts) != 3 || parts[1] != "polecats" {
@@ -511,7 +511,7 @@ func promptShape(hook permissionRequestInput) string {
 // A missing session_id must not fall back to a bare empty string: every
 // session missing it would then share one marker, so the first one to park
 // would silently suppress every later, unrelated session's report of the same
-// shape (gt-8stz review, finding 8de95c69660d). The cwd is stable for one
+// shape (finding 8de95c69660d). The cwd is stable for one
 // session and distinct across polecats, so it is the first fallback; a
 // process-local key is the last resort when even that is empty, which trades
 // per-session dedup for never colliding with another session. The marker lives
@@ -542,14 +542,14 @@ var secretLikeToken = regexp.MustCompile(`[A-Za-z0-9_\-+/=]{20,}`)
 // escalation bead a person reads. It is deliberately over-eager — a false
 // positive over a long non-secret string costs nothing, a leaked token is a
 // real credential exposure — so this must run on any command text this guard
-// files, never the raw string (gt-8stz review, finding 36adb619b71a).
+// files, never the raw string (finding 36adb619b71a).
 func redactSecrets(s string) string {
 	return secretLikeToken.ReplaceAllString(s, "[REDACTED]")
 }
 
 // cwdClass buckets a session's cwd into the shape a person needs to judge the
 // report, without repeating the full path into the escalation the way the
-// denied command no longer is (gt-8stz review, finding 36adb619b71a).
+// denied command no longer is (finding 36adb619b71a).
 func cwdClass(cwd string) string {
 	switch {
 	case cwd == "":
@@ -567,7 +567,7 @@ func cwdClass(cwd string) string {
 // secret-redacted preview of the call plus its full hash — enough for a person
 // to judge whether the deny is right or the shape should be steered away from,
 // without the raw command (which may carry a credential) ever landing in the
-// escalation (gt-8stz review, finding 36adb619b71a).
+// escalation (finding 36adb619b71a).
 func promptEscalationBody(hook permissionRequestInput, shape string) string {
 	dispatch := hook.ToolInput.Command
 	if dispatch == "" {
@@ -599,7 +599,7 @@ legitimate, steer the worker to a formulation that does not ask.`,
 // parkedPromptEscalator files the escalation and reports whether it was
 // recorded. A parameter so tests can pass a fake and verify
 // escalateParkedPromptOnce reaches the escalate call without ever touching the
-// town's beads (gt-8stz review, finding d1058e444298).
+// town's beads (finding d1058e444298).
 type parkedPromptEscalator func(subject, body string) bool
 
 // defaultParkedPromptEscalator raises the parked prompt as an escalation

@@ -15,7 +15,7 @@ import (
 
 // tap_guard_polecat_paths.go implements `gt tap guard polecat-paths`.
 //
-// The incident: on 2026-09-16 a polecat (obsidian, gt-8yx2) edited
+// The incident: on 2026-09-16 a polecat (obsidian) edited
 // internal/cmd/rig_config.go inside CORAL's worktree instead of its own. A
 // cross-worktree edit corrupts another polecat's branch in a way its owner
 // cannot see, and cheaper models do it more often — the same lack of path
@@ -848,7 +848,7 @@ func shellPayload(command string, args []string) (string, bool) {
 }
 
 // checkBashIndirection denies a write target that names its destination through
-// a value this process cannot know (rule 6, gt-tt8sg). It runs for the words
+// a value this process cannot know (rule 6). It runs for the words
 // that can name a write target — a write-capable command's arguments, an
 // interpreter's payload, a redirection — and not for the rest: a read through
 // an unknowable path is not a hazard, so it stays allowed (see
@@ -1238,8 +1238,8 @@ type polecatLayout struct {
 // splitPolecatLayout decomposes a path containing a "<rig>/polecats/<name>"
 // component. Structural rather than registry-based on purpose: this runs on
 // every Bash call in a session, and mayor/rigs.json is missing or stale often
-// enough to matter (the live-fire probe for gt-6e2l ran against a town with no
-// rigs.json at all).
+// enough to matter (the live-fire probe ran against a town with no rigs.json
+// at all).
 //
 // The worktree is the first directory level below the polecat's slot (rigs keep
 // their checkout at polecats/<name>/<repo>); deeper paths resolve to that same
@@ -1574,7 +1574,7 @@ func isWithinPath(target, root string) bool {
 
 // commandVars is what one command line does to shell variables. The guard
 // expands a target's variable from its OWN environment, which is stale the
-// moment the line assigns that name itself (rule 6, gt-tt8sg), so the names a
+// moment the line assigns that name itself (rule 6), so the names a
 // line assigns are collected before any target is judged.
 type commandVars struct {
 	assigned map[string]bool // `NAME=...`, `for NAME in ...`, `read NAME` in this line
@@ -2147,8 +2147,8 @@ func trimShellKeywords(segment []string) []string {
 
 // segmentCommandWord returns a segment's command word and its arguments,
 // skipping leading VAR=value assignments and the launchers that carry the real
-// command behind them (env VAR=x cmd, time cmd, sudo cmd, exec cmd — gt-tt8sg:
-// `exec rm -rf X` named exec and the rm went unseen). Every launcher in
+// command behind them (env VAR=x cmd, time cmd, sudo cmd, exec cmd: `exec rm
+// -rf X` named exec and the rm went unseen). Every launcher in
 // prWorkflowLaunchers is one of them except xargs; see skipsToCommand. A leading
 // "(" opens a subshell whose first command is the command word. A
 // launcher's own flags are stepped over too, so `env -i bash` and `nice -n 5

@@ -257,7 +257,7 @@ func dangerousReadTokens(command string) []string {
 //     separator, parsedTokens emits none, and a backslash before that newline
 //     is read by each on its own rule;
 //   - an ANSI-C string opened across a backslash-newline, which bash joins
-//     and the parser does not (dangerousANSICContinuation, gt-javvg).
+//     and the parser does not (dangerousANSICContinuation).
 func dangerousParsedUnsafe(command string) bool {
 	if dangerousANSICContinuation(command) || dangerousGroupMarker(command) {
 		return true
@@ -1347,7 +1347,7 @@ func heredocLineOperator(op string) bool {
 // way.
 //
 // The parser's Raw is the body as written, so a backquote body keeps the escapes
-// the shell removes when it cuts the body (substitutionBody, gt-h3312). A body
+// the shell removes when it cuts the body (substitutionBody). A body
 // whose cut differs from Raw is returned both ways, so a nested command the shell
 // runs (an escaped inner backquote, an escaped dollar the cut unescapes) is
 // judged. The parser does not say which substitutions are backquotes,
@@ -1713,7 +1713,7 @@ func splitSpacedCommand(command, spaced string) []string {
 		return strings.Fields(spaced)
 	}
 	// shlex returning nothing for text that still has words in it means it
-	// swallowed them (a comment it saw but this pass did not, gt-vonb1). Fail
+	// swallowed them (a comment it saw but this pass did not). Fail
 	// toward checking: split naively so the matchers still see every word.
 	if len(tokens) == 0 && strings.TrimSpace(strings.Trim(spaced, " ;")) != "" {
 		return strings.Fields(spaced)
@@ -1833,7 +1833,7 @@ func lenientShellSplit(command string, separators bool) []string {
 // ONE segment: "cd /tmp" + newline + "gh pr create" read as a single "cd"
 // call, so only the first line was ever compared against the
 // command-prefix matchers and a blocked command on any later line failed
-// open (gt-3j8u; the same hole hid a later line's command from
+// open (the same hole hid a later line's command from
 // checkBashCommand and the suite gates, which are keyed on
 // shellCommandSeparators too).
 //
@@ -1938,7 +1938,7 @@ func spaceOutShellOperators(command string) string {
 			// quote, so \' does not end the string. shlex has no such quote,
 			// so the string is re-emitted double-quoted with the escapes
 			// shlex does understand: a quote hidden in it can no longer swallow
-			// the commands behind it (deep-review gt-dilqk).
+			// the commands behind it (deep review).
 			switch {
 			case r == '\\' && i+1 < len(runes):
 				next := runes[i+1]
@@ -2097,7 +2097,7 @@ func spaceOutShellOperators(command string) string {
 // opened inside a double-quoted word (escapeForShlex). A subshell's parentheses
 // are grouping only there: inside `$( ... )` or a backtick body they nest in
 // the substitution, and inside such a substitution's own quoted stretch they
-// are literal text (see spaceOutShellOperators, gt-n8ir, gt-5eniu).
+// are literal text (see spaceOutShellOperators).
 func plainGroupScope(sc shellQuoteScope) bool {
 	return sc.quote == 0 && !sc.subst && !sc.tick && !sc.escapeForShlex
 }
@@ -3073,7 +3073,7 @@ const (
 // walk root cdWalkRoot tracks. A bare `cd` goes to the home directory, and a
 // pushd -n leaves the shell where it is. The status separates a change the
 // shell refuses from one whose result this guard cannot know, which the "||"
-// rule has to tell apart (gt-0lzdi; see the cdStatus constants).
+// rule has to tell apart (see the cdStatus constants).
 //
 // base is "" when the walk has already lost the directory, which is also what
 // an unreadable working directory gives, and then only an absolute target
@@ -3151,7 +3151,7 @@ func dirChangeTarget(proc guardProcess, name string, args []string, base string,
 // component — which is a directory the guard cannot place. A path that does
 // not exist is returned unchanged with ok true: there is nothing to resolve,
 // and its callers judge a missing directory by the tree that would enclose it
-// (goModuleRoot, gt-dieu9).
+// (goModuleRoot).
 //
 // A relative path is returned unchanged as well: EvalSymlinks would answer
 // with a relative path resolved against this process's own directory, which is
@@ -4074,7 +4074,7 @@ func idleGateAlternative(heldAction string) string {
 // It detects an unwrapped full-suite start: 'go test ./...', 'go build ./...',
 // or a 'make test'/'make build' whose target is the whole-module Go action
 // (makeActsOnWholeGoModule — a non-Go rig's own target costs the host a
-// per-rig build, not the shared module's, so it is not gated; gt-mjfir).
+// per-rig build, not the shared module's, so it is not gated).
 // Heredoc bodies are stripped first (stripHeredocBodies)
 // so prose written to a file — "cat > note.md <<'EOF'\nRun make test\nEOF" —
 // is never misread as a live invocation, the same rule evaluateDangerousCommand
