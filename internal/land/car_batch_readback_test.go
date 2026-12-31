@@ -69,7 +69,7 @@ func TestLandBatchReadBackThenLand(t *testing.T) {
 			t.Errorf("Land(%s) landed %s; want its own merge commit %s", w.BeadID, res.LandedCommit, want[w.BeadID])
 		}
 		b := bw.bead(t, w.BeadID)
-		if b.Status != "closed" || strings.Count(b.Notes, LandingNoteMarker) != 1 || CountRejections(b.Notes) != 0 ||
+		if b.Status != "closed" || strings.Count(b.Notes, LandingNoteMarker) != 1 || RejectionBlocks(b.Notes) != 0 ||
 			beads.HasLabel(b, LabelNeedsOverseer) || beads.HasLabel(b, LabelRework) {
 			t.Errorf("bead %s after Land: status=%s labels=%v notes=%q; want one closed, unrejected record", w.BeadID, b.Status, b.Labels, b.Notes)
 		}
@@ -119,13 +119,13 @@ func TestLandBatchForgedStatusRejectsTheTop(t *testing.T) {
 		t.Errorf("other outcome = %+v; want Left with nothing written", out[0])
 	}
 	if after := bw.bead(t, w1.BeadID); after.Status != before.Status || !slices.Equal(after.Labels, before.Labels) || after.Notes != before.Notes {
-		t.Errorf("gt-one changed: status %s->%s labels %v->%v", before.Status, after.Status, before.Labels, after.Labels)
+		t.Errorf("%s changed: status %s->%s labels %v->%v", w1.BeadID, before.Status, after.Status, before.Labels, after.Labels)
 	}
 	if b := bw.bead(t, w2.BeadID); b.Status != "open" || b.Assignee != "" || !beads.HasLabel(b, LabelNeedsOverseer) ||
-		beads.HasLabel(b, LabelRework) || beads.HasLabel(b, LabelReadyToLand) || CountRejections(b.Notes) != 1 ||
+		beads.HasLabel(b, LabelRework) || beads.HasLabel(b, LabelReadyToLand) || RejectionBlocks(b.Notes) != 1 ||
 		!strings.Contains(b.Notes, "forged_status") {
-		t.Errorf("gt-two after rejection: status=%s assignee=%q labels=%v notes=%q; want one forged-status rejection for a person",
-			b.Status, b.Assignee, b.Labels, b.Notes)
+		t.Errorf("%s after rejection: status=%s assignee=%q labels=%v notes=%q; want one forged-status rejection for a person",
+			w2.BeadID, b.Status, b.Assignee, b.Labels, b.Notes)
 	}
 	if got := bw.f.originMain(); got != bw.f.base || len(bw.f.landingLines()) != 0 {
 		t.Errorf("main = %s, landings = %q; want %s and no record", got, bw.f.landingLines(), bw.f.base)
