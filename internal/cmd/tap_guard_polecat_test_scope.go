@@ -16,8 +16,8 @@ import (
 // 175s, internal/daemon 385s; under contention 500-700s). A polecat has no
 // reason to run one whole: the refinery runs the full suite once per
 // submission (and `gt done` tests the light changed packages). Five polecats doing it anyway
-// put ~81 of 185 agent-minutes into the test loop in one afternoon
-// (gt-pxlg), and the formula text asking them not to was not enough.
+// put ~81 of 185 agent-minutes into the test loop in one afternoon,
+// and the formula text asking them not to was not enough.
 var heavyTestPackages = map[string]bool{
 	"internal/cmd":     true,
 	"internal/daemon":  true,
@@ -31,7 +31,7 @@ func isPolecatContext(proc guardProcess) bool {
 	// GT_ROLE is the signal every spawn carries ("gastown/polecats/topaz") and
 	// it decides first, as it does for the rest of the guard family: a
 	// refinery or crew session whose environment still carries a GT_POLECAT
-	// from the polecat that started it is not a polecat (gt-pb77k).
+	// from the polecat that started it is not a polecat.
 	if role := strings.TrimSpace(proc.getenv("GT_ROLE")); role != "" {
 		return strings.Contains(role, "/polecats/") || role == "polecat" || isPolecatRole(role)
 	}
@@ -49,32 +49,31 @@ func isPolecatContext(proc guardProcess) bool {
 // cost of a filtered run is the compile, seconds not minutes.
 //
 // The command is read by shellparse.Parse, the parser the container-suite
-// guard reads through (gt-fs6l3g): a segment, a payload, a substitution and a
+// guard reads through: a segment, a payload, a substitution and a
 // here-document body come from the shell's own grammar. This guard is a hint,
 // so a command the parser cannot read is left unjudged — no reason, nothing
 // printed — rather than refused (operator ruling 11-05, gt-flnd7m).
 //
 // Segment directories come from segmentWalkRoot, so cd-ing into a heavy
-// package and running it there is judged in that package (gt-5mc21, gt-n7ksl).
+// package and running it there is judged in that package.
 // A directory the walk cannot place is refused rather than read as a light one,
-// the reading an unplaceable make -C already gets (gt-ofj05).
+// the reading an unplaceable make -C already gets.
 //
 // A make goal that runs the whole suite (make test, gate, test-slow,
-// test-integration) is refused on the same ground (gt-gl3jb).
+// test-integration) is refused on the same ground.
 //
 // A command substitution and an eval string are command lines of their own,
 // judged like a -c payload: "out=$(go test ./internal/cmd)" and
-// `eval "make gate"` run the suite though no segment word is a go binary
-// (gt-t1pct).
+// `eval "make gate"` run the suite though no segment word is a go binary.
 //
 // A here-document body is data, not a live invocation, so a body that merely
 // spells "make test" — a bead description, a doc, a formula — is not judged. A
 // body a shell reads as its script is the exception and is judged as the nested
-// script it is (gt-ohe8n), in the directory the reading segment runs in
-// (gt-1cvqj, gt-v02wh); a directory the walk cannot place is carried to the
-// body as unplaced, as a -c payload's is (gt-jj3or). The shell expands a
+// script it is, in the directory the reading segment runs in;
+// a directory the walk cannot place is carried to the
+// body as unplaced, as a -c payload's is. The shell expands a
 // $(...) written in an unquoted body while reading it, so those substitutions
-// are judged too; a quoted tag keeps its body literal (gt-6fkng).
+// are judged too; a quoted tag keeps its body literal.
 func evaluatePolecatTestScope(proc guardProcess, command string) (reason string, matched []string) {
 	cwd, _ := proc.getwd()
 	return evaluatePolecatTestScopeDepth(proc, command, cwd, true, 0)
@@ -84,10 +83,10 @@ func evaluatePolecatTestScope(proc guardProcess, command string) (reason string,
 // the invocation's directory, or the directory a shell-fed heredoc's body
 // runs in, one level down. cwdKnown is false for a -c payload whose segment
 // directory the walk could not place: cwd then only stands in for that
-// directory, and nothing in the payload is judged against it (gt-rws47).
+// directory, and nothing in the payload is judged against it.
 //
 // A command the parser cannot read returns no reason: the hint stays silent on
-// it (gt-flnd7m).
+// it.
 func evaluatePolecatTestScopeDepth(proc guardProcess, command, cwd string, cwdKnown bool, depth int) (reason string, matched []string) {
 	script, err := shellparse.Parse(command)
 	if err != nil {
@@ -122,7 +121,7 @@ func evaluatePolecatTestScopeScript(proc guardProcess, script shellparse.Script,
 	// A shell a segment starts runs in the segment's directory. When the walk
 	// cannot place that directory, the shell is judged as unplaced, so one
 	// that runs the suite is refused rather than read against the base, which
-	// is no evidence of where the shell is (gt-y1zks, gt-ofj05, gt-rws47).
+	// is no evidence of where the shell is.
 	nestedDir := func(i int) (string, bool) {
 		if !dirs[i].known {
 			return cwd, false
@@ -211,7 +210,7 @@ func evaluatePolecatTestScopeScript(proc guardProcess, script shellparse.Script,
 // integration ./...` and tier-check is the budget runner over the whole
 // module. gate-lint, lint, build and presubmit are not here — they run no
 // whole-suite test (presubmit tests the changed packages). gt done runs its own
-// gate, so no polecat flow needs these (gt-gl3jb, gt-9udxk).
+// gate, so no polecat flow needs these.
 var polecatWholeSuiteMakeGoals = []string{"test", "gate", "gate-test", "test-slow", "test-integration", "test-integration-wall", "tier-check"}
 
 // findPolecatWholeSuiteMakeGoal returns the index of the first make invocation
@@ -230,10 +229,10 @@ func findPolecatWholeSuiteMakeGoal(tokens []string) (int, string) {
 // evaluatePolecatTestScopeSegment judges one shell segment in cwd, the
 // directory the walk placed it in (cwdKnown says whether it could). The go
 // case is located through findGoSubcommand, so a global -C flag between `go`
-// and `test` does not hide the run (gt-zn7ma). A '.', './' or bare target is
-// judged in the -C directory, where Go runs it (gt-tzdpe); an unfiltered
+// and `test` does not hide the run. A '.', './' or bare target is
+// judged in the -C directory, where Go runs it; an unfiltered
 // package argument relative to a shell-expanded -C is refused because that
-// directory cannot be placed (gt-tgwt7).
+// directory cannot be placed.
 func evaluatePolecatTestScopeSegment(tokens []string, cwd string, cwdKnown bool) (reason string, matched []string) {
 	lower := make([]string, len(tokens))
 	for i, t := range tokens {
@@ -242,9 +241,8 @@ func evaluatePolecatTestScopeSegment(tokens []string, cwd string, cwdKnown bool)
 	// Every goal in polecatWholeSuiteMakeGoals starts the whole-repo `go test`
 	// in a Go tree. A gt slot run wrapper or an env prefix does not change
 	// what that costs the host. A rig outside every Go module has no such
-	// goals, so its `make test` is left alone (gt-dieu9) — unless the
-	// directory cannot be placed at all, which leaves that question open
-	// (gt-ofj05).
+	// goals, so its `make test` is left alone — unless the
+	// directory cannot be placed at all, which leaves that question open.
 	if i, goal := findPolecatWholeSuiteMakeGoal(lower); i >= 0 {
 		treeDir := makeTreeDir(cwd, cwdKnown)
 		if !makeActsOnWholeGoModule(tokens[i:], treeDir) {
@@ -267,7 +265,7 @@ func evaluatePolecatTestScopeSegment(tokens []string, cwd string, cwdKnown bool)
 	// place ("cd \"$(git rev-parse --show-toplevel)/internal\" && go test
 	// ./cmd") reads as a module-root package that is not heavy, though go runs
 	// it in that directory. Like the expanded -C below, a -run filter is the
-	// way through (gt-ff2l8).
+	// way through.
 	if !hasRun && unplacedDirRelativeArg(pkgArgs, runCwdKnown, heavyTestPackageList()) {
 		return "polecat 'go test' runs in a directory the guard cannot place", nil
 	}
@@ -280,7 +278,7 @@ func evaluatePolecatTestScopeSegment(tokens []string, cwd string, cwdKnown bool)
 	// hook cannot see into, so polecatHeavyTarget reads it as the literal text
 	// and finds no heavy package. Without a -run filter the set is refused when
 	// it can include one, the way the container rule refuses it for its own
-	// list (gt-ff2l8).
+	// list.
 	if !hasRun {
 		for _, arg := range pkgArgs {
 			if packageArgWildcard(arg) && packageWildcardMayReach(arg, runCwd, heavyTestPackageList()) {
@@ -292,11 +290,10 @@ func evaluatePolecatTestScopeSegment(tokens []string, cwd string, cwdKnown bool)
 	// package argument spelled relative to it ("./cmd") is read as the
 	// module-root package "cmd", which is not heavy. Without a -run filter
 	// the run could be any package in any tree, so it is refused as the
-	// container rule refuses it (gt-tgwt7). The refusal is blanket: a light
+	// container rule refuses it. The refusal is blanket: a light
 	// package ("./style") is refused as well as a heavy one, because the
 	// directory it is relative to is the thing the guard cannot place. A
-	// -run filter, a literal -C or a cd into the package is the way through
-	// (gt-k4lsy).
+	// -run filter, a literal -C or a cd into the package is the way through.
 	if !hasRun && goDirFlagShellExpanded(tokens, lower, i) && runDirTargetsUnknownDir(pkgArgs) {
 		return "polecat 'go test' runs in a -C directory the shell expands, which the guard cannot place", nil
 	}
@@ -340,10 +337,10 @@ func leadingLetterProbes() []string {
 // runLongNameTails are the endings runLongNameProbeSets put after "Test" and a
 // leading letter. Every name above has one character after "Test", so a
 // pattern that needs more ("Test.." "Test.{2,}") matches none of them and would
-// be judged bounded while it selects every real test, whose names run longer
-// (gt-uh7hy). The tails differ in length and in shape so a pattern that needs a
+// be judged bounded while it selects every real test, whose names run longer.
+// The tails differ in length and in shape so a pattern that needs a
 // long name ("Test.{30,}") or a mixed-case, underscored or numbered one
-// ("Test[A-Za-z]+_") is read against a name that fits it (gt-ylkm2).
+// ("Test[A-Za-z]+_") is read against a name that fits it.
 //
 // The probes stay a heuristic. A pattern that needs more than the longest tail,
 // or a shape none of them has, still passes as bounded, so the guard cannot
@@ -386,7 +383,7 @@ func matchesMostLongNameProbes(re *regexp.Regexp) bool {
 // wins, as in go. A pattern that selects every test bounds nothing. A -run with
 // no value is go's own usage error and leaves nothing to run. A value the shell
 // expands, or one the guard cannot compile, is a pattern the hook cannot read,
-// so it bounds nothing (gt-ff2l8). The probes are a heuristic: a pattern that
+// so it bounds nothing. The probes are a heuristic: a pattern that
 // matches most of them but not every real test name is refused, which costs one
 // more -run edit.
 func goTestRunFilterBounds(rest []string) bool {
@@ -566,11 +563,11 @@ func matchesAllProbes(re *regexp.Regexp, probes []string) bool {
 // cwd are resolved here, through cwdHeavyPackages, by the same rule as any
 // other argument — one function judges every spelling, so no caller can
 // resolve the argument form and miss the cwd form, and a polecat cannot dodge
-// the rule by cd-ing into the package and running "go test ." (gt-1lko).
+// the rule by cd-ing into the package and running "go test .".
 // cwd is the directory the invocation runs in, so an argument spelled as a
 // path under it is judged there too (packageArgsUnderRunDir) and an absolute
 // directory by the module-relative path it names (moduleRelativePackageArgs),
-// the reading containerSuiteTarget gives the same arguments (gt-q82x1).
+// the reading containerSuiteTarget gives the same arguments.
 func polecatHeavyTarget(pkgArgs []string, cwd string) (wholeRepo bool, matched []string) {
 	var heavy []string
 	for _, p := range packageArgsUnderRunDir(moduleRelativePackageArgs(pkgArgs), cwd) {
@@ -605,7 +602,7 @@ func heavyPackagesCoveredBy(arg string) []string {
 
 // cwdHeavyPackages returns the heavy packages the invocation's cwd reaches —
 // the cwd form of heavyPackagesCoveredBy, so a polecat cannot dodge the rule
-// by cd-ing into the package and running "go test ." (gt-1lko). It walks up
+// by cd-ing into the package and running "go test .". It walks up
 // to the enclosing go.mod rather than matching the checkout's directory name,
 // so it resolves from the refinery worktree (…/gastown/refinery/rig) as well
 // as from a polecat's.

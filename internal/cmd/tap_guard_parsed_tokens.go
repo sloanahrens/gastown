@@ -41,7 +41,7 @@ func parsedTokens(command string) (tokens []string, readable bool) {
 // inside that compound command do not get it as a token.
 //
 // The split of prefix assignments from declaration arguments follows
-// sandboxSecretsAssignSplit. It is copied here (gt-8sg8to) rather than called,
+// sandboxSecretsAssignSplit. It is copied here rather than called,
 // because that walk belongs to the sandbox-secrets guard, which is retired on
 // its own bead.
 func parsedSegmentTokens(command string, seg shellparse.Segment) []string {

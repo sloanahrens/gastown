@@ -8,7 +8,7 @@ import (
 	"github.com/steveyegge/gastown/internal/shellparse"
 )
 
-// Loops and watchers around `gt done` / `gt slot` (gt-7dxw).
+// Loops and watchers around `gt done` / `gt slot`.
 //
 // The sanctioned path is to run `gt done` ONCE — it waits for the container
 // gate itself and is bounded — so a scripted retry around it only holds the
@@ -28,7 +28,7 @@ import (
 //     (which repeats the whole `&&` / `||` / `|` list), `repeat N do … done`,
 //     `repeat N { … }`, `foreach NAME (…) … end`, `foreach NAME (…) { … }`,
 //     and the `do`-less `for` forms: `for NAME (…) { … }`, `for NAME in …; { … }`,
-//     `for NAME (…) cmd` and `for NAME in …; cmd` (gt-yx8jn). Each sits
+//     `for NAME (…) cmd` and `for NAME in …; cmd`. Each sits
 //     behind a `noglob` / `nocorrect` / `builtin` / `exec` modifier.
 //  2. A repeat wrapper — `xargs` / `watch` — whose OWN payload runs the gate.
 //     The gate is looked for in that wrapper's arguments, never in the command
@@ -70,7 +70,7 @@ var doneSlotLoopRepeaters = map[string]bool{"xargs": true, "watch": true}
 // doneSlotLoopLeadWords open a clause or group and are followed by a command:
 // `then for ...`, `else while ...`, `{ until ...; }`, `( watch ... )`. The
 // command behind them is a segment's command word for this rule, so a loop or
-// repeater placed there is policed like one that starts the line (gt-dilqk).
+// repeater placed there is policed like one that starts the line.
 var doneSlotLoopLeadWords = map[string]bool{"then": true, "do": true, "else": true, "elif": true, "{": true, "(": true}
 
 // doneSlotLoopSkipLead drops the clause and group openers a segment begins with.
@@ -278,8 +278,8 @@ func doneSlotLoopHasBlockingLoop(tokens, lowerTokens []string) bool {
 // doneSlotLoopHasZshLoop reports whether a zsh `repeat`, `foreach` or `for`
 // without `do` at a command position runs the gate in its body. zsh closes
 // these with `}`, `done` or `end`, and a `repeat COUNT gt done` line has no
-// closer at all, so the depth walk above never sees them close (gt-yjep0,
-// gt-yx8jn). Each body is found on its own and judged as the command line it is.
+// closer at all, so the depth walk above never sees them close.
+// Each body is found on its own and judged as the command line it is.
 func doneSlotLoopHasZshLoop(tokens, lowerTokens []string, read doneSlotLoopReader) bool {
 	commandWords := doneSlotLoopSegmentCommandWords(tokens)
 	for i := range lowerTokens {
@@ -352,7 +352,7 @@ func doneSlotLoopZshForBody(tokens, lowerTokens []string, name int) []string {
 	start := end + 1
 	if !isIn && tokens[start] == ";" {
 		// `for f (a b); CMD` is valid zsh: the `;` after the closing paren only
-		// separates the list from its body (gt-0a957).
+		// separates the list from its body.
 		start++
 		if start >= len(tokens) {
 			return nil
@@ -375,7 +375,7 @@ func doneSlotLoopZshForBody(tokens, lowerTokens []string, name int) []string {
 // the quotes), not a substitution's paren, so it leaves the depth at zero.
 // The tokenizer cannot say which spelling a paren had, but a valid list cannot
 // hold a bare unquoted paren outside a substitution, so every such paren is a
-// quoted or escaped word (gt-upi7n).
+// quoted or escaped word.
 func doneSlotLoopInListEnd(tokens []string, from int) int {
 	depth := 0
 	for k := from; k < len(tokens); k++ {
@@ -691,7 +691,7 @@ func doneSlotLoopLineWritesFile(script shellparse.Script, index int) bool {
 // `dd of=FILE`. Each stage is judged on its own command word, so
 // `cat <<EOF | tee FILE` counts: the `cat` passes the body through to the
 // `tee` that writes it. A redirection ahead of the stage is stepped over, so
-// `2>/dev/null tee FILE` writes the body just as `tee FILE` does (gt-cwi1q).
+// `2>/dev/null tee FILE` writes the body just as `tee FILE` does.
 func doneSlotLoopSegmentWritesFile(seg shellparse.Segment) bool {
 	for _, r := range seg.Redirs {
 		if r.N != "" && r.N != "1" {
@@ -762,9 +762,9 @@ func doneSlotLoopSkipToCommandWord(tokens []string, j int) int {
 	end := doneSlotLoopSegmentEnd(tokens, j)
 	for j < end {
 		// One reading of a leading assignment, shared with segmentCommandWord,
-		// so a substitution's tokens are stepped over whole here too (gt-pnly6).
+		// so a substitution's tokens are stepped over whole here too.
 		// An unclosed substitution's command word is in this token, which
-		// doneSlotLoopLower reads as its text (gt-9ujo2).
+		// doneSlotLoopLower reads as its text.
 		if next, opened, ok := envAssignmentSkip(tokens[:end], j); ok {
 			if opened != "" {
 				return j
@@ -774,7 +774,7 @@ func doneSlotLoopSkipToCommandWord(tokens []string, j int) int {
 		}
 		// A redirection ahead of the command is setup, not the command, so the
 		// loop keyword behind it is still the command word: `2>/dev/null for i
-		// in 1 2; do gt done; done` loops like the unprefixed line (gt-cwi1q).
+		// in 1 2; do gt done; done` loops like the unprefixed line.
 		// The same reading answers prWorkflowCommand and
 		// segmentCommandWordPastRedirections.
 		if skip := redirectionSkip(tokens[j:end]); skip != 0 {

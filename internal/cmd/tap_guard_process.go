@@ -22,7 +22,7 @@ type guardProcess struct {
 	hostTemp []string
 	// checkoutBound is the directory the checkout walk stops at, inclusive; ""
 	// walks to the filesystem root (production). A test sets its fake root, so
-	// the walk never reads the real filesystem above it (gt-b43ra).
+	// the walk never reads the real filesystem above it.
 	checkoutBound string
 	// originURL is `git remote get-url origin` for the process's cwd.
 	originURL func() (string, error)

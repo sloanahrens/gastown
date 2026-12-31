@@ -25,7 +25,7 @@ import (
 // tap_guard_permission_request.go implements `gt tap guard permission-request`:
 // a PermissionRequest hook that denies, rather than leaves standing, a prompt
 // an unattended session (polecat, dog) has nobody to answer — the denial names
-// a retry formulation instead of parking the session silently (gt-8stz).
+// a retry formulation instead of parking the session silently.
 // Interactive roles carry no PermissionRequest entry, so their prompts still
 // reach a person.
 const (
@@ -143,7 +143,7 @@ func unattendedPromptRole(role string) bool {
 // isShellTool reports whether a tool carries a shell command in
 // tool_input.command: Bash, and Monitor, which runs the same command shape as
 // a background watch. It mirrors shellExecutingToolMatcher in internal/hooks,
-// the registration this guard answers for (gt-nol0q).
+// the registration this guard answers for.
 func isShellTool(name string) bool {
 	return name == "Bash" || name == "Monitor"
 }
@@ -166,7 +166,7 @@ func promptRequestSummary(hook permissionRequestInput) string {
 // promptDeniedMessage composes the model-facing denial: why the session cannot
 // answer, what was denied, the formulation that needs no approval, and the
 // escalation outcome. The first retry succeeds only if it names that
-// formulation, so the guidance is the load-bearing half (gt-8stz).
+// formulation, so the guidance is the load-bearing half.
 func promptDeniedMessage(hook permissionRequestInput, escalation string) string {
 	return fmt.Sprintf(
 		"Denied by the unattended-prompt guard: this session has nobody at the pane, so a permission prompt would park it with no way to answer (gt-8stz). Denied: %s. %s%s",
@@ -199,7 +199,7 @@ func promptRetryGuidance(hook permissionRequestInput) string {
 // commandSegments splits a command into its per-segment token runs, the unit
 // Claude Code's own Bash permission rules are judged in. readable is false when
 // parsedTokens cannot read command; there are then no segments, and the caller
-// takes the unreadable reading rather than guessing at the shape (gt-mh2pm3).
+// takes the unreadable reading rather than guessing at the shape.
 func commandSegments(command string) (segments [][]string, readable bool) {
 	command = stripHeredocBodies(strings.TrimSpace(command))
 	tokens, readable := parsedTokens(command)
@@ -251,7 +251,7 @@ func hasWriteRedirection(segment []string) bool {
 	return false
 }
 
-// segmentsGlobRemoval reports the shape of the second live park (gt-8stz): a
+// segmentsGlobRemoval reports the shape of the second live park: a
 // removal whose target is a glob the analyzer cannot resolve to a directory.
 func segmentsGlobRemoval(segments [][]string) bool {
 	for _, segment := range segments {
@@ -302,7 +302,7 @@ func escalateParkedPromptOnce(hook permissionRequestInput, tempDir string, escal
 	if info, err := os.Stat(marker); err == nil {
 		// A marker left by a FAILED escalation suppresses retries only for
 		// parkedPromptRetryAfter, so one Dolt hiccup does not silence the
-		// shape for the rest of the session (gt-pb77k). A success is final.
+		// shape for the rest of the session. A success is final.
 		if !markerRecordsFailure(marker) || time.Since(info.ModTime()) < parkedPromptRetryAfter {
 			return " This call was already reported once this session.", false
 		}
@@ -342,7 +342,7 @@ const parkedPromptSteerTimeout = 5 * time.Second
 
 // commentParkedPromptSteer leaves the steer on the session's active bead when
 // one is known. The error is dropped: the denial is already the model's
-// signal, and a bead write must not change it (gt-cg96w).
+// signal, and a bead write must not change it.
 func commentParkedPromptSteer(seat, text string, steer parkedPromptSteerFunc) {
 	commentParkedPromptSteerWithin(context.Background(), seat, text, steer, parkedPromptSteerTimeout)
 }
@@ -526,7 +526,7 @@ func promptEscalationMarker(hook permissionRequestInput, shape, tempDir string) 
 		}
 	}
 	// Every unreadable command shares the shape label, so the call keys its marker:
-	// distinct unreadable calls are distinct incidents (gt-dmponl).
+	// distinct unreadable calls are distinct incidents.
 	if shape == "bash unreadable" {
 		key += "\x00" + hook.ToolInput.Command
 	}
@@ -603,7 +603,7 @@ legitimate, steer the worker to a formulation that does not ask.`,
 type parkedPromptEscalator func(subject, body string) bool
 
 // defaultParkedPromptEscalator raises the parked prompt as an escalation
-// bead — escalations are bead-only (gt-rwp7z.6) — bounded so a slow or hung
+// bead — escalations are bead-only — bounded so a slow or hung
 // Dolt cannot hold the hook open.
 func defaultParkedPromptEscalator(subject, body string) bool {
 	townRoot, err := workspace.FindFromCwdOrError()
