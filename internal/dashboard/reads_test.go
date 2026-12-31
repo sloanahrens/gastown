@@ -142,6 +142,36 @@ func TestFailedReadyReadKeepsTheStuckQueueAlertArmed(t *testing.T) {
 	}
 }
 
+// A failed spend read keeps the last good report and the time it was read at,
+// so the page ages that figure instead of reading the failure as empty.
+func TestFailedSpendReadKeepsItsReadTime(t *testing.T) {
+	t.Parallel()
+	base := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
+	now := base
+	first := json.RawMessage(`{"balance":12}`)
+	calls := 0
+	h := NewHub(Config{
+		Now: func() time.Time { return now },
+		Spend: func() json.RawMessage {
+			calls++
+			if calls == 1 {
+				return first
+			}
+			return nil
+		},
+	})
+	h.pollSpend()
+	now = now.Add(10 * time.Minute)
+	h.pollSpend()
+	st := h.State()
+	if r := st.Reads[SourceSpend]; !r.At.Equal(base) || !r.Error {
+		t.Errorf("Reads[spend] = %+v, want error at the first read's time %v", r, base)
+	}
+	if string(st.Spend) != string(first) {
+		t.Errorf("Spend = %s, want the first report %s", st.Spend, first)
+	}
+}
+
 // Machine, Spend, OM and Queue each keep the last good value when their read
 // fails, and the payload says so: the pane ages and greys that value instead of
 // showing it as current.
