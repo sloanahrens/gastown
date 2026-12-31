@@ -9,7 +9,7 @@ import (
 
 // A seat's mode is the MODE marker in its task directory: ModeFiles reads as
 // file mode, and every other state as dolt mode, which is what a sandbox with
-// no route to Dolt fails loudly on (gt-3qkaws).
+// no route to Dolt fails loudly on.
 func TestNoBeadAccessFileMode(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -84,8 +84,7 @@ func TestNoBeadAccessFileModeWithoutATaskDirectory(t *testing.T) {
 
 // ReadFileMode answers dolt mode for a marker that is not there, and refuses
 // to guess when one is there but cannot be read: a caller that would open the
-// bead store on a false answer must not read an unreadable marker as dolt mode
-// (gt-w1mzol).
+// bead store on a false answer must not read an unreadable marker as dolt mode.
 func TestNoBeadAccessReadFileModeRefusesAnUnreadableMarker(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
