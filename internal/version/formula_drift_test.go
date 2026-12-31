@@ -17,7 +17,7 @@ const sourceFile = "internal/cmd/formula.go"
 
 // TestCheckEmbeddedFormulaDrift_NamesFormulaFilesChangedSinceBuild verifies the
 // check names exactly the formula files a build is missing, which is what tells
-// an operator a "synced" line is not "current" (gt-dt7r).
+// an operator a "synced" line is not "current".
 func TestCheckEmbeddedFormulaDrift_NamesFormulaFilesChangedSinceBuild(t *testing.T) {
 	t.Parallel()
 	g, r := newRepo(t)
