@@ -42,7 +42,7 @@ func TestTickEffRigDatabases(t *testing.T) {
 // TestTickEffRigHeads: the parsed rows are keyed by rig name, each rig's two
 // hashes found through the database its metadata names — gastown reads gt and
 // beads reads be, so keying by database would name neither rig — and a rig
-// whose metadata names no database is keyed nowhere (gt-j3vdg4).
+// whose metadata names no database is keyed nowhere.
 func TestTickEffRigHeads(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -235,7 +235,7 @@ func TestTickEffRigHeadsOneCall(t *testing.T) {
 // TestTickEffRigHeadsUnknownDatabase: a database the server does not know —
 // Dolt's 1105 "Unknown system variable '@@<database>_head'" — is dropped by its
 // exact name and the statement sent once more without it, so its rig is absent
-// and the other rigs are answered (gt-a8ak44). The refusal's words are matched
+// and the other rigs are answered. The refusal's words are matched
 // case-insensitively; a name that only starts with one of the databases asked
 // for or goes on past its variable, a 1105 that names no database asked for,
 // that same text under another error code or a longer one that starts with
@@ -474,7 +474,7 @@ func TestTickEffRigHeadsFailure(t *testing.T) {
 // TestTickEffRigHeadsParse: the SQLCSV header and row pair by column name into
 // one rig per database — the row interleaves two databases, so positional
 // pairing misattributes it — and a result that is not a parseable header and
-// one row is refused (gt-5v8y37).
+// one row is refused.
 func TestTickEffRigHeadsParse(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()

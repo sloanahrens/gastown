@@ -13,8 +13,7 @@ import (
 // TestTickEffQuietRecordsOneRig drives the board closure the tick builds over one
 // rig that is read and one that is parked: afterwards the quiet-rig memory holds
 // the read rig under its own name, with the hash the tick held, the time of the
-// read and the number of ready beads, and holds nothing for the parked rig
-// (gt-eu5n6o).
+// read and the number of ready beads, and holds nothing for the parked rig.
 func TestTickEffQuietRecordsOneRig(t *testing.T) {
 	t.Parallel()
 	town := quietWiringTown(t)
@@ -54,7 +53,7 @@ func TestTickEffQuietRecordsOneRig(t *testing.T) {
 
 // TestTickEffQuietRecordsTwoRigs drives the board closure over two rigs read in
 // one tick, their hashes from one hashes store: the quiet-rig memory holds each
-// under its own name with its own hashes (gt-kgm2oa).
+// under its own name with its own hashes.
 func TestTickEffQuietRecordsTwoRigs(t *testing.T) {
 	t.Parallel()
 	town := quietWiringTown(t)
@@ -93,7 +92,7 @@ func TestTickEffQuietRecordsTwoRigs(t *testing.T) {
 
 // TestTickEffQuietRecordsEachRigsCount drives the board closure over two rigs of
 // which one lists a ready bead: the quiet-rig memory holds a ready count of 1 for
-// that rig and 0 for the empty one (gt-g9xlnw).
+// that rig and 0 for the empty one.
 func TestTickEffQuietRecordsEachRigsCount(t *testing.T) {
 	t.Parallel()
 	town := quietWiringTown(t)

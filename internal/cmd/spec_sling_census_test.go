@@ -17,7 +17,7 @@ import (
 const censusSlingJob = `{"bead":"gt-a","rig":"gastown","agent":"claude-sonnet"}`
 
 // A background sling reports the bd calls it made to the per-run file the
-// daemon named, so the daemon can fold them into its census line (gt-3y319).
+// daemon named, so the daemon can fold them into its census line.
 //
 // The town holds the rig, so the sling stops at the hold without spawning a
 // session: the test is about the census the sling writes on its way out.
@@ -44,7 +44,7 @@ func TestSlingWritesCensusSinkAtExit(t *testing.T) {
 }
 
 // A census the sling cannot write costs the census and nothing else: the sling
-// still reports its outcome, and the failure is named once (gt-3y319).
+// still reports its outcome, and the failure is named once.
 func TestSlingCensusWriteFailureDoesNotFailSling(t *testing.T) {
 	t.Parallel()
 	town := censusSlingTown(t)

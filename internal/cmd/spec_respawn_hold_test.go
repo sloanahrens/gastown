@@ -15,7 +15,7 @@ import (
 // A bead a kill at the bound left labeled is retried only while its respawn
 // budget lasts. The spawn refuses a bead at the limit after the sling has paid
 // for its duplicate check and seat decision, so a retry of one is a sling that
-// cannot succeed (gt-s6a0i).
+// cannot succeed.
 
 func respawnRetryBoard() func(string) ([]*beads.Issue, error) {
 	return func(string) ([]*beads.Issue, error) {
@@ -188,7 +188,7 @@ func respawnLimitedRetry(townRoot string, stores slingStores, cleared *[]string)
 
 // A rework bead at its respawn limit whose last round reached a submission is
 // admitted: the guard applies the same discount the sling does, so the retry
-// read clears the failed label and plans the sling (gt-gil3z). Without the
+// read clears the failed label and plans the sling. Without the
 // discount the guard reads the count bare and holds the bead.
 func TestTimeoutRetryClearsABeadWhoseLastRoundSubmitted(t *testing.T) {
 	t.Parallel()
@@ -211,7 +211,7 @@ func TestTimeoutRetryClearsABeadWhoseLastRoundSubmitted(t *testing.T) {
 
 // The same count with the submission older than the last spawn is the rework
 // bead whose polecat has been dying since its last refusal: the guard holds it
-// and the tick names it (gt-gil3z).
+// and the tick names it.
 func TestTimeoutRetryHoldsABeadWhoseSubmissionIsOlderThanItsLastSpawn(t *testing.T) {
 	t.Parallel()
 	townRoot, stores := respawnLimitedRetryTown(t, time.Now().UTC().Add(-time.Hour))
@@ -232,7 +232,7 @@ func TestTimeoutRetryHoldsABeadWhoseSubmissionIsOlderThanItsLastSpawn(t *testing
 }
 
 // A bead at its respawn limit with no readable submission keeps the count: the
-// guard holds it, as the spawn would (gt-gil3z).
+// guard holds it, as the spawn would.
 func TestTimeoutRetryHoldsABeadWithNoReadableSubmission(t *testing.T) {
 	t.Parallel()
 	townRoot, stores := respawnLimitedRetryTown(t, time.Time{})
@@ -254,7 +254,7 @@ func TestTimeoutRetryHoldsABeadWithNoReadableSubmission(t *testing.T) {
 
 // A comment read that fails while the round still carries a READY TO LAND stamp
 // clears the count as usual, and the failed read reaches the tick's errors: the
-// gate prints nothing from inside itself (gt-51dmz).
+// gate prints nothing from inside itself.
 func TestTimeoutRetryReportsAFailedCommentReadOnTheTick(t *testing.T) {
 	t.Parallel()
 	townRoot, stores := respawnLimitedRetryTown(t, pastTheLastSpawn())

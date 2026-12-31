@@ -15,7 +15,7 @@ import (
 // asks bd about a rig's revert bead once in a tick, however many times the
 // tick asks whether the revert is still in flight. The hook is the tick's own
 // — specRevertInFlight — so a wiring that dropped the cache fails here, not
-// only the cache behind it (gt-zl5yq).
+// only the cache behind it.
 func TestTickReadsRevertBeadOncePerBead(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()

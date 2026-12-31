@@ -46,7 +46,7 @@ func specTickRoster(t *testing.T, root string) string {
 
 // A seat the file gains, moves or loses is the seat the next tick runs with: the
 // tick reads the seat map on every run, so a seat change made by gt pool set
-// needs no daemon restart (gt-jdnab, gt-mukgk).
+// needs no daemon restart.
 func TestSpecDispatchSeatsFollowTheFileOnTheNextTick(t *testing.T) {
 	t.Parallel()
 	root := poolTestTown(t, specTickSettings, specTickDaemon)
@@ -84,7 +84,7 @@ func TestSpecDispatchSeatsFollowTheFileOnTheNextTick(t *testing.T) {
 
 // The tick's read tells an absent patrol block from one that does not parse: a
 // block that does not parse stops the tick, where the read that returns nil for
-// both would tick on defaults silently (gt-jdnab).
+// both would tick on defaults silently.
 func TestReadSpecDispatchConfigTellsAbsentFromBroken(t *testing.T) {
 	t.Parallel()
 
@@ -116,7 +116,7 @@ const specTickBrokenDaemon = `{"type": "daemon-patrol-config", "version": 1, "pa
 
 // A patrol file the tick cannot read stops the tick: the tick returns the error
 // instead of slinging on a picture that lost its knobs, and the error names the
-// settings so the operator knows what to fix (gt-jdnab).
+// settings so the operator knows what to fix.
 func TestSpecDispatchStopsOnASeatFileItCannotRead(t *testing.T) {
 	t.Parallel()
 	root := poolTestTown(t, specTickSettings, specTickBrokenDaemon)

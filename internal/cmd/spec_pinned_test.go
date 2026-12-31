@@ -26,7 +26,7 @@ func (f docReadFails) ShowFileAtRev(ref, path string) (string, error) {
 
 // TestSpecTargetTreePinnedBy checks the PinnedBy fill: the document read at the
 // tree's ref pins its Go files, and an absent or unreadable document pins nothing
-// with no error on the tree (gt-g3axjd.3).
+// with no error on the tree.
 func TestSpecTargetTreePinnedBy(t *testing.T) {
 	t.Parallel()
 	const ref = "origin/main"
