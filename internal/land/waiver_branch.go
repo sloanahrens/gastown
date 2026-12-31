@@ -12,9 +12,9 @@ func IsCrewBranch(branch string) bool {
 	return ok && rest != ""
 }
 
-// WaiverHonoured reports whether the overseer's review of head waives om for a
-// landing from branch. A seat cannot push a crew/ branch, so only a crew
-// member's landing can carry the waiver.
+// WaiverHonoured reports whether the overseer's review of head counts on
+// branch: it releases the .om.json hold and skips om only for a workflow
+// change, which only a crew member's push can carry.
 func WaiverHonoured(issue *beads.Issue, branch, head string) bool {
 	return IsCrewBranch(branch) && OverseerReviewed(issue, head)
 }

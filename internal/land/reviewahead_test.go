@@ -86,9 +86,10 @@ func TestVerdictReuseAheadSkips(t *testing.T) {
 			i.AcceptanceCriteria = "- [ ] add b"
 			return i
 		}, AheadSkipped, 0, ""},
-		// The landing honors a waiver only on a crew/ branch, so the pool skips
-		// the review of a waived head there, as the landing does.
-		{"waived head on a crew branch", true, aheadWaivedIssue, AheadSkipped, 0, "crew/opal/gt-abc"},
+		// The landing honors a waiver only on a crew/ branch and only for a
+		// workflow change; a reviewed head that changes no .forgejo/ path is
+		// still reviewed, so the pool makes that review too.
+		{"waived head on a crew branch", true, aheadWaivedIssue, AheadStored, 2, "crew/opal/gt-abc"},
 		// The same waiver on a polecat/ branch is not honored: the landing runs
 		// om, so the pool makes the review rather than skipping it.
 		{"waived head on a polecat branch", true, aheadWaivedIssue, AheadStored, 2, ""},
@@ -105,6 +106,7 @@ func TestVerdictReuseAheadSkips(t *testing.T) {
 			w := f.work
 			if tc.branch != "" {
 				w.Branch = tc.branch
+				f.git.SetRef(t, f.origin, "refs/heads/"+tc.branch, w.Head)
 			}
 			aheadSeedBead(f, tc.issue(w))
 			// aheadSeedBead replaces the store the fixture's lander was built with.
@@ -141,6 +143,53 @@ func TestVerdictReuseAheadSkips(t *testing.T) {
 				l.gitMu.Unlock()
 			}
 		})
+	}
+}
+
+func TestReviewAheadReviewsAReviewedHead(t *testing.T) {
+	t.Parallel()
+	f, l, _ := aheadKeyFixture(t)
+	f.onCrewBranch()
+	w := f.work
+	aheadSeedBead(f, aheadWaivedIssue(w))
+	l.Beads = f.bd
+	l.Ahead = TownAheadStore(f.town, "gastown")
+	got, err := l.ReviewAhead(context.Background(), w)
+	if err != nil || got != AheadStored {
+		t.Fatalf("ReviewAhead = %q, %v, want %q and no error", got, err, AheadStored)
+	}
+}
+
+func TestReviewAheadSkipsAWorkflowChangeWaiver(t *testing.T) {
+	t.Parallel()
+	f, l, _ := aheadKeyFixture(t)
+	f.crewWorkflowHead()
+	w := f.work
+	aheadSeedBead(f, aheadWaivedIssue(w))
+	l.Beads = f.bd
+	l.Ahead = TownAheadStore(f.town, "gastown")
+	got, err := l.ReviewAhead(context.Background(), w)
+	if err != nil || got != AheadSkipped {
+		t.Fatalf("ReviewAhead = %q, %v, want %q and no error", got, err, AheadSkipped)
+	}
+}
+
+func TestReviewAheadWaiverDiffReadFailureReviews(t *testing.T) {
+	t.Parallel()
+	f, l, _ := aheadKeyFixture(t)
+	f.onCrewBranch()
+	aheadSeedBead(f, aheadWaivedIssue(f.work))
+	l.Beads = f.bd
+	l.Ahead = TownAheadStore(f.town, "gastown")
+	l.openRepo = func(dir string) Repo { return diffFailsRepo{Repo: f.git.Open(dir)} }
+	var out strings.Builder
+	l.Out = &out
+	got, err := l.ReviewAhead(context.Background(), f.work)
+	if got != "" || err == nil {
+		t.Fatalf("ReviewAhead = %q, %v; want the changed-paths error, not a skip", got, err)
+	}
+	if !strings.Contains(out.String(), "waiver check") {
+		t.Errorf("the failed waiver diff read was not logged:\n%s", out.String())
 	}
 }
 

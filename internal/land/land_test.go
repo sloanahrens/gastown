@@ -1897,44 +1897,17 @@ func TestStageLineStaysParseable(t *testing.T) {
 	}
 }
 
-// TestOverseerWaiverStillSkipsOMBeforeTheGate: a bead whose exact head the
-// overseer reviewed skips om — read before om runs — lands through the gate
-// it still gets, recording the overseer's verdict, and the stage line says
-// why no om time follows; a review of another head runs om as usual.
-func TestOverseerWaiverStillSkipsOMBeforeTheGate(t *testing.T) {
+func TestOverseerWaiverWithoutWorkflowChangeRunsOM(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
 	f.onCrewBranch()
-	if err := f.bd.AppendNotes("gt-abc", OverseerReviewedMarker+" "+f.work.Head); err != nil {
-		t.Fatal(err)
-	}
-	if err := f.bd.Update("gt-abc", beads.UpdateOptions{AddLabels: []string{LabelOverseerReviewed}}); err != nil {
-		t.Fatal(err)
-	}
-	gated := false
-	f.gate.fn = func(string) GateResult {
-		gated = true
-		return GateResult{Passed: true, Steps: []StepResult{{Name: "gate"}}}
-	}
-	f.review.fn = func(string) (Verdict, error) {
-		t.Error("om ran on a head the overseer reviewed")
-		return Verdict{}, errors.New("unreachable")
-	}
-	var out strings.Builder
-	l := f.lander()
-	l.Out = &out
-	res, err := l.Land(context.Background(), f.work)
+	f.reviewHead()
+	res, err := f.lander().Land(context.Background(), f.work)
 	if err != nil {
 		t.Fatalf("Land: %v", err)
 	}
-	if !gated {
-		t.Error("the gate did not run: an overseer review skips om only")
-	}
-	if !strings.HasPrefix(res.Verdict.Verdict, VerdictOverseerPrefix) || f.originMain() != res.LandedCommit {
-		t.Fatalf("verdict %q landed=%v, want overseer:<sha> and a landing", res.Verdict.Verdict, f.originMain() == res.LandedCommit)
-	}
-	if want := "om skipped (overseer-reviewed)"; !strings.Contains(out.String(), want) {
-		t.Errorf("landing log lacks %q:\n%s", want, out.String())
+	if res.Verdict.Verdict != VerdictApprove || f.originMain() != res.LandedCommit {
+		t.Fatalf("verdict %q, want approve and a landing", res.Verdict.Verdict)
 	}
 
 	other := newLandFixture(t)
@@ -1944,12 +1917,12 @@ func TestOverseerWaiverStillSkipsOMBeforeTheGate(t *testing.T) {
 	if err := other.bd.Update("gt-abc", beads.UpdateOptions{AddLabels: []string{LabelOverseerReviewed}}); err != nil {
 		t.Fatal(err)
 	}
-	reviewed := false
-	other.review.fn = func(string) (Verdict, error) { reviewed = true; return Verdict{Verdict: VerdictApprove}, nil }
+	otherReviewed := false
+	other.review.fn = func(string) (Verdict, error) { otherReviewed = true; return Verdict{Verdict: VerdictApprove}, nil }
 	if _, err := other.lander().Land(context.Background(), other.work); err != nil {
 		t.Fatalf("Land: %v", err)
 	}
-	if !reviewed {
+	if !otherReviewed {
 		t.Error("om did not run although the overseer reviewed a different head")
 	}
 }
@@ -1970,6 +1943,23 @@ func (f *landFixture) onCrewBranch() {
 	const branch = "crew/opal/gt-abc"
 	f.git.SetRef(f.t, f.origin, "refs/heads/"+branch, f.work.Head)
 	f.work.Branch = branch
+}
+
+func (f *landFixture) crewWorkflowHead() {
+	f.t.Helper()
+	f.onCrewBranch()
+	head := f.git.Commit(f.t, f.origin, f.work.Branch, "feat: edit the gate workflow", map[string]string{heldGateWorkflow: "on: push\n"})
+	f.work.Head = head
+}
+
+func (f *landFixture) reviewHead() {
+	f.t.Helper()
+	if err := f.bd.AppendNotes(f.work.BeadID, FormatOverseerReviewedNote(f.work.Head)); err != nil {
+		f.t.Fatal(err)
+	}
+	if err := f.bd.Update(f.work.BeadID, beads.UpdateOptions{AddLabels: []string{LabelOverseerReviewed}}); err != nil {
+		f.t.Fatal(err)
+	}
 }
 
 // diffFailsRepo is a landing repo whose changed-paths read fails.
@@ -2005,27 +1995,161 @@ func TestLandOMJSONEditWaitsForOverseerReview(t *testing.T) {
 }
 
 // TestLandOMJSONWaivedHeadLandsWithoutTheRefusal: the same .om.json edit lands
-// once the overseer has reviewed that exact head: the waiver skips om, and the
-// refusal above is not written for it.
+// once the overseer has reviewed that exact head: the waiver releases the
+// .om.json hold, the refusal above is not written for it, and om reviews the
+// head.
 func TestLandOMJSONWaivedHeadLandsWithoutTheRefusal(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
 	f.branchEditing(omConfigFile, "{\"threshold\": 0.8}\n")
 	f.onCrewBranch()
-	if err := f.bd.AppendNotes("gt-abc", OverseerReviewedMarker+" "+f.work.Head); err != nil {
-		t.Fatal(err)
-	}
-	if err := f.bd.Update("gt-abc", beads.UpdateOptions{AddLabels: []string{LabelOverseerReviewed}}); err != nil {
-		t.Fatal(err)
-	}
+	f.reviewHead()
 
 	res, err := f.lander().Land(context.Background(), f.work)
 	if err != nil {
 		t.Fatalf("Land: %v; a waived config edit must land", err)
 	}
-	if !strings.HasPrefix(res.Verdict.Verdict, VerdictOverseerPrefix) || f.originMain() != res.LandedCommit {
-		t.Fatalf("verdict %q landed=%v, want overseer:<sha> and a landing", res.Verdict.Verdict, f.originMain() == res.LandedCommit)
+	if res.Verdict.Verdict != VerdictApprove || f.originMain() != res.LandedCommit {
+		t.Fatalf("verdict %q landed=%v, want approve and a landing", res.Verdict.Verdict, f.originMain() == res.LandedCommit)
 	}
+}
+
+func TestOverseerCannotReplaceAnOMVerdict(t *testing.T) {
+	t.Parallel()
+	rows := []struct {
+		name      string
+		verdict   Verdict
+		wantKind  RejectionKind // "" means the landing succeeds
+		diffFails bool
+	}{
+		{"approve lands on om's verdict", Verdict{Verdict: VerdictApprove, Score: 0.9}, "", false},
+		{"request changes refuses on om's verdict", Verdict{Verdict: VerdictRequestChanges, Score: 0.4}, RejectReview, false},
+		{"a blocking finding refuses on om's verdict", Verdict{Verdict: VerdictApprove, Score: 0.9,
+			Findings: []Finding{{ID: "f-1", Severity: "major", Path: "b.txt", Line: 1, Title: "racy"}}}, RejectReview, false},
+		{"an unreadable diff runs om", Verdict{Verdict: VerdictApprove, Score: 0.9}, "", true},
+	}
+	for _, tc := range rows {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newLandFixture(t)
+			f.onCrewBranch()
+			f.reviewHead()
+			verdict := tc.verdict
+			f.review.fn = func(string) (Verdict, error) { return verdict, nil }
+			l := f.lander()
+			if tc.diffFails {
+				l.openRepo = func(dir string) Repo { return diffFailsRepo{Repo: f.git.Open(dir)} }
+			}
+			var out strings.Builder
+			l.Out = &out
+			res, err := l.Land(context.Background(), f.work)
+			if tc.wantKind == "" {
+				if err != nil {
+					t.Fatalf("Land: %v, want the landing", err)
+				}
+				if res.Verdict.Verdict != tc.verdict.Verdict || f.originMain() != res.LandedCommit {
+					t.Fatalf("verdict %q landed=%v, want %q and a landing", res.Verdict.Verdict, f.originMain() == res.LandedCommit, tc.verdict.Verdict)
+				}
+			} else if rej := f.assertRejected(t, err, tc.wantKind, LabelRework); rej.ReviewVerdict != tc.verdict.Verdict {
+				t.Errorf("rejection verdict = %q, want %q", rej.ReviewVerdict, tc.verdict.Verdict)
+			}
+			if n := len(f.review.calls); n != 1 {
+				t.Errorf("om ran %d time(s), want 1", n)
+			}
+			if tc.diffFails && !strings.Contains(out.String(), ".forgejo/ waiver check") {
+				t.Errorf("the failed diff read was not logged:\n%s", out.String())
+			}
+			recorded := f.bead().Notes + "\n" + strings.Join(commentTexts(f.beadComments()), "\n") + "\n" + strings.Join(f.landingLines(), "\n")
+			if strings.Contains(recorded, VerdictOverseerPrefix) {
+				t.Errorf("an overseer verdict was recorded:\n%s", recorded)
+			}
+		})
+	}
+}
+
+func TestWorkflowChangeWaiverSkipsOM(t *testing.T) {
+	t.Parallel()
+	f := newLandFixture(t)
+	f.crewWorkflowHead()
+	f.reviewHead()
+	f.review.fn = func(string) (Verdict, error) {
+		t.Error("om ran on a reviewed head that changes a workflow file")
+		return Verdict{}, errors.New("unreachable")
+	}
+	res, err := f.lander().Land(context.Background(), f.work)
+	if err != nil {
+		t.Fatalf("Land: %v", err)
+	}
+	want := VerdictOverseerPrefix + shortSHA(f.work.Head)
+	if res.Verdict.Verdict != want || f.originMain() != res.LandedCommit {
+		t.Fatalf("verdict %q landed=%v, want %q and a landing", res.Verdict.Verdict, f.originMain() == res.LandedCommit, want)
+	}
+	if n := len(f.review.calls); n != 0 {
+		t.Errorf("om ran %d time(s) on a reviewed workflow change, want 0", n)
+	}
+}
+
+func TestReviewedHeadFallsBackWhenOMHasNoVerdict(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name                         string
+		reviewed, crew, failNote, fb bool
+		omErr                        error
+	}{
+		{"reviewed head times out", true, true, false, true, ErrOMTimeout},
+		{"reviewed head after the retry", true, true, false, true, omError("backend exited 1")},
+		{"unreviewed head", false, false, false, false, ErrOMTimeout},
+		{"head off a crew/ branch", true, false, false, false, ErrOMTimeout},
+		{"failed note write", true, true, true, false, ErrOMTimeout},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newLandFixture(t)
+			if tc.crew {
+				f.onCrewBranch()
+			}
+			if tc.reviewed {
+				f.reviewHead()
+			}
+			omErr := tc.omErr
+			f.review.fn = func(string) (Verdict, error) { return Verdict{}, omErr }
+			l := f.lander()
+			if tc.failNote {
+				l.Beads = &noVerdictNoteFailsBeads{Fake: f.bd}
+			}
+			res, err := l.Land(context.Background(), f.work)
+			if !tc.fb {
+				var infra *InfraError
+				if !errors.As(err, &infra) {
+					t.Fatalf("Land error = %T %v, want an *InfraError", err, err)
+				}
+				if strings.Contains(f.bead().Notes, "OM NO VERDICT:") {
+					t.Errorf("a denied fallback wrote the note:\n%s", f.bead().Notes)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Land: %v", err)
+			}
+			want := VerdictOverseerPrefix + shortSHA(f.work.Head)
+			if res.Verdict.Verdict != want || f.originMain() != res.LandedCommit {
+				t.Fatalf("verdict %q, want %q and a landing", res.Verdict.Verdict, want)
+			}
+			line := "OM NO VERDICT: overseer verdict stands for head " + f.work.Head + ": " + reviewErrorReason(tc.omErr)
+			if !strings.Contains(f.bead().Notes, line) {
+				t.Errorf("bead notes lack %q:\n%s", line, f.bead().Notes)
+			}
+		})
+	}
+}
+
+type noVerdictNoteFailsBeads struct{ *beadsfake.Fake }
+
+func (b *noVerdictNoteFailsBeads) Update(id string, opts beads.UpdateOptions) error {
+	if strings.HasPrefix(opts.AppendNotes, "OM NO VERDICT:") {
+		return errors.New("database is locked")
+	}
+	return b.Fake.Update(id, opts)
 }
 
 // TestForgedWaiverOnPolecatBranchReachesOM: a seat writes the waiver label and
