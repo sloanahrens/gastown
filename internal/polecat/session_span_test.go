@@ -51,7 +51,7 @@ func (c *spanStopClock) Now() time.Time { return c.at }
 
 // TestStopEndsTheSpanOfTheSeatItStops: a stop is the last the host sees of a
 // seat that reports no end of its own — a sandboxed one cannot write this
-// town's log — so the stop closes the attempt it held (gt-8yk78).
+// town's log — so the stop closes the attempt it held.
 func TestStopEndsTheSpanOfTheSeatItStops(t *testing.T) {
 	t.Parallel()
 	m, store := spanStopFixture(t)
@@ -77,7 +77,7 @@ func TestStopEndsTheSpanOfTheSeatItStops(t *testing.T) {
 
 // TestStopStampsTheEndWithTheManagersClock: the end is dated at the stop, not
 // at a time of the store's choosing, so the seconds a landing reports are the
-// time the seat was held (gt-8yk78).
+// time the seat was held.
 func TestStopStampsTheEndWithTheManagersClock(t *testing.T) {
 	t.Parallel()
 	m, store := spanStopFixture(t)
@@ -98,7 +98,7 @@ func TestStopStampsTheEndWithTheManagersClock(t *testing.T) {
 
 // TestStopThroughTheStopHookAlsoEndsTheSpan: the operator verbs that stop a
 // seat route the kill through the supervisor's stop hook, and the span ends
-// whichever way the kill went (gt-4k3fj.4.1, gt-8yk78).
+// whichever way the kill went.
 func TestStopThroughTheStopHookAlsoEndsTheSpan(t *testing.T) {
 	t.Parallel()
 	m, store := spanStopFixture(t)
@@ -119,7 +119,7 @@ func TestStopThroughTheStopHookAlsoEndsTheSpan(t *testing.T) {
 
 // TestStopWritesNoEndForASeatThatReportedItsOwn: a seat that ran gt done
 // already ended its attempt, and a repeat stop on a bead with no open attempt
-// appends no second end (gt-liseq).
+// appends no second end.
 func TestStopWritesNoEndForASeatThatReportedItsOwn(t *testing.T) {
 	t.Parallel()
 	m, store := spanStopFixture(t)
@@ -141,7 +141,7 @@ func TestStopWritesNoEndForASeatThatReportedItsOwn(t *testing.T) {
 }
 
 // TestStopWithNoOpenSpanWritesNothing: a seat holding no bead has no attempt to
-// end, so the stop writes nothing to the log (gt-8yk78).
+// end, so the stop writes nothing to the log.
 func TestStopWithNoOpenSpanWritesNothing(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -167,7 +167,7 @@ func TestStopWithNoOpenSpanWritesNothing(t *testing.T) {
 // TestStopSurvivesASpanStoreItCannotRead: the span is a measurement, so a store
 // that cannot answer costs the time and not the stop the operator asked for,
 // and the operator can see that it did: the failed end is warned with the seat
-// it could not close (gt-8yk78).
+// it could not close.
 func TestStopSurvivesASpanStoreItCannotRead(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()

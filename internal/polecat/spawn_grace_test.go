@@ -130,7 +130,7 @@ func TestSessionDownState(t *testing.T) {
 
 // A dead session whose hooked bead is gt:ready-to-land is a polecat that
 // finished (gt done ended the session), never a stall, and outranks the spawn
-// grace (gt-obbx2).
+// grace.
 func TestSessionDownState_SubmittedWork(t *testing.T) {
 	t.Parallel()
 	submitted := &beads.Issue{ID: "gt-x", Status: "hooked", Labels: []string{"d4", "gt:ready-to-land"}}

@@ -148,7 +148,7 @@ func TestHasPolecat(t *testing.T) {
 	}
 
 	// The exported form is what gt session stop gates its deliberate-stop
-	// marker on (gt-fojqs): a marker written for a name that is not a polecat
+	// marker on: a marker written for a name that is not a polecat
 	// directory would park nothing and mislead gt status.
 	if !m.HasPolecat("Toast") {
 		t.Error("expected HasPolecat(Toast) = true")
@@ -210,7 +210,7 @@ func TestSessionManagerListEmpty(t *testing.T) {
 
 // TestSessionManagerListPolecatsEmpty: a rig with no sessions, or no tmux
 // server at all (ListSessions maps that to nil, nil), lists as empty rather
-// than as an error, so gt rig shutdown/stop treat it as stopped (gt-ev685).
+// than as an error, so gt rig shutdown/stop treat it as stopped.
 func TestSessionManagerListPolecatsEmpty(t *testing.T) {
 	t.Parallel()
 
@@ -257,8 +257,8 @@ func (c *countingIssuer) Issue(context.Context, string) (string, error) {
 }
 
 // Stopping a polecat revokes nothing: its worktree survives and the seat
-// restarts with the token it was given, so only a removal ends that token
-// (gt-p85pw.85). A SessionManager holds no tracker credential and no revoker —
+// restarts with the token it was given, so only a removal ends that token.
+// A SessionManager holds no tracker credential and no revoker —
 // revocation lives on Manager alone — so the test watches the two things a
 // revocation takes survive the stop: the seat's token file, handed back
 // untouched, and the intent record releaseSeat clears beside it. The other
@@ -318,7 +318,7 @@ func TestStopKeepsTheSeatToken(t *testing.T) {
 	}
 }
 
-// gt down routes Stop's kill through the supervisor (gt-4k3fj.4.1): with a
+// gt down routes Stop's kill through the supervisor: with a
 // stop hook set, Stop kills only through it.
 func TestStopKillsThroughTheStopHook(t *testing.T) {
 	t.Parallel()
@@ -342,7 +342,7 @@ func TestStopKillsThroughTheStopHook(t *testing.T) {
 }
 
 // A stop's pusher is the injected one, else the linked one. With neither, the
-// push is refused, so the sandbox is kept and its commits survive (gt-hwpfq).
+// push is refused, so the sandbox is kept and its commits survive.
 func TestSandboxPusherOrLinkedRefusesWhenNothingPushes(t *testing.T) {
 	t.Parallel()
 	errInjected := errors.New("injected")
@@ -373,7 +373,7 @@ func TestSandboxPusherOrLinkedRefusesWhenNothingPushes(t *testing.T) {
 
 // A stop pushes a sandboxed seat's commits to origin before it deletes the
 // sandbox, since the sandbox's clone is the only copy of what the seat never
-// pushed (gt-hwpfq). A refused push keeps the sandbox and its record, and the
+// pushed. A refused push keeps the sandbox and its record, and the
 // stop still ends the session.
 func TestStopPushesTheSandboxWorkBeforeDeletingIt(t *testing.T) {
 	t.Parallel()
@@ -774,7 +774,7 @@ func TestPolecatAgentEnvConfigCarriesTheAgentGOFLAGS(t *testing.T) {
 
 // The helper's test cannot show that launch() fills it from the resolved
 // agent config; this drives launch itself, so a launch call that drops
-// runtimeConfig leaves the seat at the cap and fails here (gt-y2mad).
+// runtimeConfig leaves the seat at the cap and fails here.
 //
 //testpolicy:allow parallel — sets the spawning environment through t.Setenv, which a parallel test must not do, and points the process-wide sandbox routing at a temp town
 func TestLaunchGivesTheSessionTheAgentConfigGOFLAGS(t *testing.T) {
@@ -810,7 +810,7 @@ func TestLaunchGivesTheSessionTheAgentConfigGOFLAGS(t *testing.T) {
 }
 
 // The seat's -p is its share of the pool launch reads: 12 cpus over 6 seats
-// plan 2 packages each instead of the default 8 (gt-3ueid). A launch that
+// plan 2 packages each instead of the default 8. A launch that
 // stops passing the pool leaves the session at 8 and fails here.
 func TestLaunchSizesTheSeatFromThePool(t *testing.T) {
 	t.Parallel()
@@ -851,7 +851,7 @@ func TestLaunchSizesTheSeatFromThePool(t *testing.T) {
 
 // A spawn for the seat whose go_flags name -trimpath carries them in the
 // session's GOFLAGS and logs the one seat line; a spawn for another seat keeps
-// today's value (gt-gg9hv.42).
+// today's value.
 //
 //testpolicy:allow parallel — sets the spawning environment through t.Setenv, which a parallel test must not do
 func TestSeatGoFlagsReachTheSpawnEnv(t *testing.T) {
@@ -910,7 +910,7 @@ func TestSeatGoFlagsReachTheSpawnEnv(t *testing.T) {
 
 // A seat whose go_flags the loader would refuse fails the spawn instead of
 // reaching a GOFLAGS: the spawn reads the pool without the loader's Seats()
-// pass (gt-gg9hv.42).
+// pass.
 func TestLaunchRefusesUnacceptedSeatGoFlags(t *testing.T) {
 	t.Parallel()
 
@@ -943,8 +943,8 @@ func TestLaunchRefusesUnacceptedSeatGoFlags(t *testing.T) {
 }
 
 // The production pool read takes the polecat_pool block from the town
-// settings, and a file it cannot parse is an error and not an empty pool
-// (gt-3ueid): an empty pool would hand every seat the default -p.
+// settings, and a file it cannot parse is an error and not an empty pool:
+// an empty pool would hand every seat the default -p.
 func TestLaunchSeatPoolReadsTownSettings(t *testing.T) {
 	t.Parallel()
 
@@ -976,7 +976,7 @@ func TestLaunchSeatPoolReadsTownSettings(t *testing.T) {
 
 // A pool that will not load refuses the launch before a session exists,
 // rather than starting the seat on the default -p the operator's cpus was
-// there to lower (gt-3ueid).
+// there to lower.
 func TestLaunchRefusesWhenTheSeatPoolWillNotLoad(t *testing.T) {
 	t.Parallel()
 
@@ -1290,7 +1290,7 @@ func TestEnsureCanonicalSessionBranch_CheckoutRefusedFailsOnBaseBranch(t *testin
 // TestEnsureCanonicalSessionBranch_RecordsRepairFailure asserts the feed event
 // that carries the failure past the witness restart path, where
 // `gt session restart` runs under util.ExecRun and its stderr is discarded on
-// exit 0 (gt-ns8t).
+// exit 0.
 func TestEnsureCanonicalSessionBranch_RecordsRepairFailure(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -1339,7 +1339,7 @@ func TestEnsureCanonicalSessionBranch_RecordsRepairFailure(t *testing.T) {
 // TestEnsureCanonicalSessionBranch_OtherSeatSameIssueCutsOwnBranchAtItsTip covers
 // a worktree left on another seat's branch for the bead: the seat cuts its own
 // branch at that tip, so the other seat's commits come along and its branch
-// stays where it was (gt-2mkkj0).
+// stays where it was.
 func TestEnsureCanonicalSessionBranch_OtherSeatSameIssueCutsOwnBranchAtItsTip(t *testing.T) {
 	t.Parallel()
 	workDir, repoGit, w := setupSessionBranchTestRepo(t)
@@ -1377,8 +1377,7 @@ func (noDefaultBranchGit) RemoteDefaultBranch() string { return "" }
 
 // TestEnsureCanonicalSessionBranch_OtherSeatSameIssueCutsWithoutStartPoint covers
 // the same shape when no start point resolves: the cut is at HEAD and needs no
-// base, so the seat still gets its own branch and another seat's branch stays put
-// (gt-2mkkj0).
+// base, so the seat still gets its own branch and another seat's branch stays put.
 func TestEnsureCanonicalSessionBranch_OtherSeatSameIssueCutsWithoutStartPoint(t *testing.T) {
 	t.Parallel()
 	workDir, repoGit, w := setupSessionBranchTestRepo(t)
@@ -1466,7 +1465,7 @@ func (r refusingCutGit) CheckoutNewBranch(branch, startPoint string) error {
 
 // TestEnsureCanonicalSessionBranch_OtherSeatRefusedCutFailsOnOtherBranch covers
 // a refused cut of the seat's own branch: the error names both branches, and the
-// worktree stays on the other seat's branch (gt-2mkkj0).
+// worktree stays on the other seat's branch.
 func TestEnsureCanonicalSessionBranch_OtherSeatRefusedCutFailsOnOtherBranch(t *testing.T) {
 	t.Parallel()
 	workDir, repoGit, w := setupSessionBranchTestRepo(t)

@@ -30,7 +30,7 @@ func recordLockHeld(t *testing.T, path string) bool {
 }
 
 // The append lock refuses a symlink at its path: it is never followed to a file
-// the store does not own (gt-rm0ab).
+// the store does not own.
 func TestLockLog_RefusesASymlinkAtTheLockPath(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -50,7 +50,7 @@ func TestLockLog_RefusesASymlinkAtTheLockPath(t *testing.T) {
 }
 
 // A lock whose directory does not exist is an error, not a silent no-op: an
-// append that cannot take its lock must not write (gt-rm0ab).
+// append that cannot take its lock must not write.
 func TestLockLog_ErrorsWhenTheDirectoryIsMissing(t *testing.T) {
 	t.Parallel()
 	lockPath := filepath.Join(t.TempDir(), "no-such-dir", "gt-abc.jsonl.lock")
@@ -65,7 +65,7 @@ func TestLockLog_ErrorsWhenTheDirectoryIsMissing(t *testing.T) {
 }
 
 // Summarize refuses a named pipe at the log's path, and returns: a FIFO with no
-// writer would otherwise hold the read until one appears (gt-rm0ab).
+// writer would otherwise hold the read until one appears.
 func TestSummarize_DoesNotBlockOnAFIFO(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
