@@ -878,6 +878,73 @@ func costProviderRow(t *testing.T, rows []CostProvider, id string) CostProvider 
 	return CostProvider{}
 }
 
+// TestCostFirstReadRow: a row says not read yet only while its source has never
+// been read. A failed read or a stamped one keeps the row's own reason, and so
+// does the Claude row, whose source is not this one.
+func TestCostFirstReadRow(t *testing.T) {
+	t.Parallel()
+
+	failed := ReadStatus{Error: true}
+	stamped := ReadStatus{At: costProvidersNow}
+	const jevFailed = "the Jev spend could not be read"
+	const deepSeekFailed = "open balance.log: permission denied"
+	cases := []struct {
+		name  string
+		row   CostProvider
+		reads map[string]ReadStatus
+		want  string
+	}{
+		{name: "jev never read", row: CostProvider{ID: costProviderJev, Why: jevFailed}, reads: map[string]ReadStatus{}, want: jevNotReadWhy},
+		{name: "jev read failed", row: CostProvider{ID: costProviderJev, Why: jevFailed}, reads: map[string]ReadStatus{SourceJevSpend: failed}, want: jevFailed},
+		{name: "jev read ok", row: CostProvider{ID: costProviderJev, Why: "the read went stale"}, reads: map[string]ReadStatus{SourceJevSpend: stamped}, want: "the read went stale"},
+		{name: "jev with no reason", row: CostProvider{ID: costProviderJev}, want: ""},
+		{name: "jev with a nil map", row: CostProvider{ID: costProviderJev, Why: jevFailed}, want: jevNotReadWhy},
+		{name: "deepseek never read", row: CostProvider{ID: costProviderDeepSeek, Why: deepSeekUnreadWhy}, reads: map[string]ReadStatus{}, want: deepSeekNotReadWhy},
+		{name: "deepseek read failed", row: CostProvider{ID: costProviderDeepSeek, Why: deepSeekFailed}, reads: map[string]ReadStatus{SourceSpend: failed}, want: deepSeekFailed},
+		{name: "deepseek read ok", row: CostProvider{ID: costProviderDeepSeek, Why: "the watcher has gone quiet"}, reads: map[string]ReadStatus{SourceSpend: stamped}, want: "the watcher has gone quiet"},
+		{name: "deepseek with a nil map", row: CostProvider{ID: costProviderDeepSeek, Why: deepSeekUnreadWhy}, want: deepSeekNotReadWhy},
+		{name: "claude is never changed", row: CostProvider{ID: costProviderClaude, Why: "the Claude plan has not been read yet"}, want: "the Claude plan has not been read yet"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := costFirstReadRow(tc.row, tc.reads).Why; got != tc.want {
+				t.Errorf("why = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestCostRowsSayNotReadUntilTheFirstRead: before any poll the Jev and DeepSeek
+// rows say they have not been read yet. The first poll's failure then says they
+// could not be read, from the rows the hub kept before it.
+func TestCostRowsSayNotReadUntilTheFirstRead(t *testing.T) {
+	t.Parallel()
+
+	h := NewHub(Config{
+		Spend:    func() json.RawMessage { return nil },
+		JevSpend: func() *JevSpend { return nil },
+	})
+	st := h.State()
+	if p := costProviderRow(t, st.CostProviders, costProviderJev); p.Why != "the Jev spend has not been read yet" {
+		t.Errorf("before the first read the Jev row says %q", p.Why)
+	}
+	if p := costProviderRow(t, st.CostProviders, costProviderDeepSeek); p.Why != "the spend report has not been read yet" {
+		t.Errorf("before the first read the DeepSeek row says %q", p.Why)
+	}
+
+	h.pollSpend()
+	h.pollJevSpend()
+	st = h.State()
+	if p := costProviderRow(t, st.CostProviders, costProviderJev); p.Why != "the Jev spend could not be read" {
+		t.Errorf("after a failed first read the Jev row says %q", p.Why)
+	}
+	if p := costProviderRow(t, st.CostProviders, costProviderDeepSeek); p.Why != "the spend report could not be read" {
+		t.Errorf("after a failed first read the DeepSeek row says %q", p.Why)
+	}
+}
+
 // A Jev read that failed or merely aged keeps its row, but the row says why and
 // carries no figures: the last good ones would read as today's. They stay in
 // the row's hover. The row is built against the hub's own read stamps, so it
