@@ -4,7 +4,7 @@ import "strings"
 
 // derivedInputPaths turns the output of `go list -deps -f '{{.Dir}}'` (one
 // absolute directory per line) into the module-relative directories the image
-// builds from, in order without duplicates (gt-j3354t). root is the module root
+// builds from, in order without duplicates. root is the module root
 // in the same path form go list prints. A directory that is not root or under
 // it is dropped: the standard library, another module, and a sibling whose path
 // only starts with root's text (/src/devopsx is not under /src/devops).
@@ -24,7 +24,7 @@ func derivedInputPaths(out, root string) []string {
 
 // missingFromInputList returns, in order, each derived directory that neither
 // PinInputPaths("devops") nor extra covers, and nil when they cover them all, so
-// the guard can name the directory a static list lacks (gt-tjfeqp). extra is the
+// the guard can name the directory a static list lacks. extra is the
 // directories the closure walk found; no caller passes any yet (gt-ee9y96 does).
 func missingFromInputList(derived, extra []string) []string {
 	paths := PinInputPaths("devops")

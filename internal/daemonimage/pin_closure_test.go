@@ -22,7 +22,7 @@ func answerTool(f *pinsGit, tool, file, src string) {
 // closureTree answers the reads the walk makes for every directory in files
 // (directory to the source of its one file, <dir>/main.go), so a test is one map
 // literal; the walk reads each directory it reaches, an unanswered one fails the
-// fake and not the assertion (gt-rxxk4s).
+// fake and not the assertion.
 func closureTree(f *pinsGit, files map[string]string) {
 	for dir, src := range files {
 		answerTool(f, dir, dir+"/main.go", src)
@@ -154,7 +154,7 @@ import "gt.local/devops/internal/onlytest"
 // countListings wraps the fake git to count the ls-tree listing of each
 // directory the walk makes, and returns an error at the second listing of a
 // directory or past 20 listings: a walk with no visited set fails there instead
-// of running on (gt-rblgfn). reads holds the count per directory.
+// of running on. reads holds the count per directory.
 func countListings(f *pinsGit) (bdbuild.Git, map[string]int) {
 	reads := map[string]int{}
 	total := 0
@@ -177,7 +177,7 @@ func countListings(f *pinsGit) (bdbuild.Git, map[string]int) {
 // TestInputClosureVisitsEachDirectoryOnce pins the visited set: a three-directory
 // import cycle ends and the walk lists each directory once, counting the
 // listings as they happen so a walk without the visited set fails at the second
-// read of pkg/patrol rather than running on (gt-rblgfn).
+// read of pkg/patrol rather than running on.
 func TestInputClosureVisitsEachDirectoryOnce(t *testing.T) {
 	t.Parallel()
 	f := newPinsGit()
@@ -228,7 +228,7 @@ func TestInputClosureReportsADeeperImportOutsideTheList(t *testing.T) {
 // walk reports no gap for a second-level import the input list covers:
 // cmd/reporter imports pkg/patrol, pkg/patrol imports pkg/releasebot, and
 // pkg/releasebot is in the devops input list, so reaching it deeper is not
-// drift (gt-vkka60).
+// drift.
 func TestInputClosureCoversATwoLevelImportInsideTheList(t *testing.T) {
 	t.Parallel()
 	f := newPinsGit()
@@ -250,7 +250,7 @@ func TestInputClosureCoversATwoLevelImportInsideTheList(t *testing.T) {
 
 // chainTree answers a chain of n directories under pkg/chain: cmd/reporter
 // imports pkg/chain/d0 and each d<i> imports d<i+1>, the last imports nothing.
-// With the two leaf tools the walk visits n+3 directories (gt-tly3py).
+// With the two leaf tools the walk visits n+3 directories.
 func chainTree(f *pinsGit, n int) {
 	closureTree(f, map[string]string{"cmd/release-reporter": "package main\n", "cmd/cloudcheck": "package main\n"})
 	answerTool(f, "cmd/reporter", "cmd/reporter/main.go", "package main\nimport \"gt.local/devops/pkg/chain/d0\"\n")
@@ -265,7 +265,7 @@ func chainTree(f *pinsGit, n int) {
 }
 
 // TestInputClosureErrorsAtTheDirectoryBound pins the bound: 200 directories
-// finish, and the 201st ends the walk with an error naming it (gt-tly3py).
+// finish, and the 201st ends the walk with an error naming it.
 func TestInputClosureErrorsAtTheDirectoryBound(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

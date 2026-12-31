@@ -7,7 +7,7 @@ package daemonimage
 // the cloud-check file and the plugin tree that tools.go names
 // (devopsBuildPaths). The packages the commands import and the module files are
 // kept by hand: when cmd/reporter, cmd/release-reporter or cmd/cloudcheck changes
-// its imports, read them in the devops repository and update this list (gt-f3rjtl).
+// its imports, read them in the devops repository and update this list.
 var devopsInputPaths = []string{
 	"cmd/reporter", "cmd/release-reporter", "cmd/cloudcheck", "apps", "internal/forgeowner", "internal/ledgerdb",
 	"internal/runnerlive", "pkg/appregistry", "pkg/manifest", "pkg/patrol", "pkg/releasebot", "ops/cloud-check.apps", "ops/plugins", "go.mod", "go.sum",

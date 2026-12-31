@@ -14,7 +14,7 @@ import (
 // pin..main` prints, whatever order git lists them in. A failed log, a line
 // that is not a number and a list with no commit in it are errors: an empty
 // list means main is not ahead of the pin, so there is no oldest commit to
-// measure how long the pin has trailed from (gt-136ek8).
+// measure how long the pin has trailed from.
 func oldestMissingCommitTime(git bdbuild.Git, dir, pin, main string) (time.Time, error) {
 	out, err := git(dir, "log", "--format=%ct", pin+".."+main)
 	if err != nil {

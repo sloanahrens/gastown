@@ -274,7 +274,7 @@ func checkPinAgainstMain(git bdbuild.Git, goList goListRunner, dir string, pin P
 				return nil, behindRefusal(pin, pinsPath, main, behind, counted)
 			}
 			// A gap the note cannot carry is refused before the note is ever
-			// written, naming the bad directory (gt-u5g0oe). A complete walk's
+			// written, naming the bad directory. A complete walk's
 			// gaps are counted above, so a note that can be written reports them
 			// instead of refusing the pin.
 			note, err := inputGapNote(pin, gaps)
@@ -305,7 +305,7 @@ func behindRefusal(pin Pin, pinsPath, main string, behind, touching int) error {
 
 // derivedGapsRefusal names every directory go list derived that the input list
 // lacks in one error, in the order missingFromInputList found them; a single
-// directory keeps the singular sentence (gt-d598qu).
+// directory keeps the singular sentence.
 func derivedGapsRefusal(pinName string, missing []string) error {
 	if len(missing) == 1 {
 		return fmt.Errorf("pin-drift guard: %s input list lacks %s, which go list derives from the build: add it to PinInputPaths", pinName, missing[0])
@@ -376,7 +376,7 @@ func withDirs(static, dirs []string) []string {
 
 // countPaths is what the guard recounts with once the closure walk finds
 // directories the static list lacks: the static list, then each gap directory
-// it does not cover, in the walk's order, once each (gt-cgndi1).
+// it does not cover, in the walk's order, once each.
 func countPaths(static []string, gaps []importGap) []string {
 	return withDirs(static, gapDirs(gaps))
 }

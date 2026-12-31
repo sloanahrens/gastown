@@ -22,7 +22,7 @@ var gapName = regexp.MustCompile(`^[A-Za-z0-9._/+-]+$`)
 // refuses an empty gap list and a directory or importer outside gapName, so a
 // note the daemon cannot read back is never written. Its caller is
 // checkPinAgainstMain, wired by the last bead of this chain; the daemon reads
-// InputListGapNoteMarker (gt-tgn3sv), splitting the list on ", " and cutting
+// InputListGapNoteMarker, splitting the list on ", " and cutting
 // each piece at " (imported by ".
 func inputGapNote(pin Pin, gaps []importGap) (string, error) {
 	if len(gaps) == 0 {

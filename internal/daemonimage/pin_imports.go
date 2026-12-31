@@ -14,7 +14,7 @@ const devopsModulePath = "gt.local/devops/"
 
 // devopsImports returns the devops directories one source file imports, in
 // order without duplicates, or an error and no list when the source does not
-// parse as Go anywhere or an import literal cannot be decoded (gt-886zbx).
+// parse as Go anywhere or an import literal cannot be decoded.
 func devopsImports(src string) ([]string, error) {
 	f, err := parser.ParseFile(token.NewFileSet(), "", src, 0)
 	if err != nil {

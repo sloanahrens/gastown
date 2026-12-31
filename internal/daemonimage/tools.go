@@ -50,7 +50,7 @@ var releaseReporterVersionShape = regexp.MustCompile(`^v([0-9]+)\.([0-9]+)\.([0-
 
 // abbreviatedPinNote ends the hm plan line when the pin is not a full sha: the
 // plan prints the pin as written, and the build stamps the full sha git resolves
-// it to (gt-uh6u2g).
+// it to.
 const abbreviatedPinNote = "(pin not a full sha: the build stamps its resolved full sha)"
 
 // fullSHAShape is the form of a pin a build stamps as written: hm's pin, like
@@ -63,7 +63,7 @@ var toolNames = []string{"hm", "devops-reporter", "release-reporter", "cloudchec
 
 // hmLdflags is the stamp the hm build carries: the -X target versionVar names, set
 // to the commit the pin resolved, so the image's `hm version` answers the skew
-// monitor instead of "dev"; an empty versionVar stamps nothing (gt-q81f1j).
+// monitor instead of "dev"; an empty versionVar stamps nothing.
 func hmLdflags(versionVar, commit string) string {
 	if versionVar == "" {
 		return ""
@@ -378,9 +378,9 @@ func mainModuleVersion(info string) string {
 // toolPlanLines are Plan's lines for BuildTools: the argv each build runs, and the
 // check that reads release-reporter's version back from its binary. hm's line
 // carries the stamp its build carries, from HMVersionVar and the pin as written:
-// a full sha is the commit pinnedCommit resolves (gt-k8u7ap), and a shorter pin
+// a full sha is the commit pinnedCommit resolves, and a shorter pin
 // adds abbreviatedPinNote because the build stamps the sha git resolves rather
-// than the plan's text (gt-uh6u2g). hmSrc and devopsSrc are the directories the
+// than the plan's text. hmSrc and devopsSrc are the directories the
 // tools are built from: the named checkouts, or the directories their pins are
 // fetched into.
 func (b Builder) toolPlanLines(hmSrc, devopsSrc string) []string {

@@ -406,7 +406,7 @@ func inputCountKey() string {
 }
 
 // gapCountKey is the fake git key of the recount with the gap directories the
-// closure walk found appended to the static list (gt-cgndi1).
+// closure walk found appended to the static list.
 func gapCountKey(gaps ...string) string {
 	paths := append(append([]string{}, devopsInputs...), gaps...)
 	return pinsTestDir + " rev-list --count " + pinsTestPin + ".." + pinsTestMain + " -- " + strings.Join(paths, " ")
@@ -459,7 +459,7 @@ func TestCheckPinsRefusesWhenTheStaticListLacksADerivedDirectory(t *testing.T) {
 
 // TestCheckPinsNamesEveryDerivedDirectoryInOneRefusal: the go list refusal names
 // every derived directory the input list lacks in one error, with the count and
-// in the order missingFromInputList finds them (gt-d598qu).
+// in the order missingFromInputList finds them.
 func TestCheckPinsNamesEveryDerivedDirectoryInOneRefusal(t *testing.T) {
 	t.Parallel()
 	f := newPinsGit()
@@ -479,7 +479,7 @@ func TestCheckPinsNamesEveryDerivedDirectoryInOneRefusal(t *testing.T) {
 // TestCheckPinsAFurtherDerivedDirectoryIsStillRefusedWithAGap: with a gap the
 // closure walk found and a directory only go list derives, the wired cross-check
 // still refuses the further directory by name and does not name the gap the note
-// passed (gt-u4s2im).
+// passed.
 func TestCheckPinsAFurtherDerivedDirectoryIsStillRefusedWithAGap(t *testing.T) {
 	t.Parallel()
 	f := newPinsGit()
@@ -773,7 +773,7 @@ func TestCheckPinsRefusesAnInputCountItCannotRead(t *testing.T) {
 // the static list is counted with it, so a pin the gap alone pushes over the
 // bound is refused with the recount; a recount inside the bound passes with the
 // note, and a recount git cannot read is refused naming the count; a failed walk
-// is refused as before with no recount (gt-cgndi1, gt-rzdax8, gt-ee9y96).
+// is refused as before with no recount.
 func TestCheckPinsCountsGapDirectories(t *testing.T) {
 	t.Parallel()
 	recount := gapCountKey("internal/newthing")
@@ -860,8 +860,7 @@ func TestCheckPinsCountsGapDirectories(t *testing.T) {
 // TestCheckPinsFailsLoudlyOnAnImportOutsideTheDevopsList: a tool that imports a
 // directory the input list lacks no longer refuses a complete walk: the guard
 // counts that directory's commits, passes, and returns the loud note naming the
-// directory and its importer, so the daemon turns it into an attention item
-// (gt-ee9y96).
+// directory and its importer, so the daemon turns it into an attention item.
 func TestCheckPinsFailsLoudlyOnAnImportOutsideTheDevopsList(t *testing.T) {
 	t.Parallel()
 	f := newPinsGit()
@@ -897,7 +896,7 @@ func TestCheckPinsFailsLoudlyOnAnImportOutsideTheDevopsList(t *testing.T) {
 // TestCheckPinsGapDirectoriesAreNotBlindSpots: a directory the closure walk
 // found is counted with the input list, so a go list that also derives it is
 // not refused; replacing gapDirs(gaps) with nil would refuse the very directory
-// the note just passed (gt-ee9y96).
+// the note just passed.
 func TestCheckPinsGapDirectoriesAreNotBlindSpots(t *testing.T) {
 	t.Parallel()
 	f := newPinsGit()
@@ -928,7 +927,7 @@ func TestCheckPinsGapDirectoriesAreNotBlindSpots(t *testing.T) {
 
 // TestCheckPinsRefusesAGapItCannotNote: a gap whose directory the note cannot
 // carry is refused before the note would be written, naming that directory and
-// not as the gap refusal (gt-u5g0oe).
+// not as the gap refusal.
 func TestCheckPinsRefusesAGapItCannotNote(t *testing.T) {
 	t.Parallel()
 	f := newPinsGit()
