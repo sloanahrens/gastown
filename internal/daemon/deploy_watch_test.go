@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -38,39 +39,71 @@ const (
 
 // fakeDeployForgejo is one repository's runs and jobs, as the API answers.
 type fakeDeployForgejo struct {
-	runs    []forgejo.ActionRun
-	jobs    map[int64][]forgejo.ActionRunJob
-	listErr error
-	jobErr  error
-	lists   int
-	limits  []int
-	pages   []int
+	runs       []forgejo.ActionRun
+	jobs       map[int64][]forgejo.ActionRunJob
+	listErr    error
+	listErrFor map[string]error
+	jobErr     error
+	lists      int
+	pages      []int
+	filters    []forgejo.RunFilter
 
 	logs     map[int64]string
 	logErr   error
 	logBytes []int64
 }
 
-// ListRuns answers a page of the repository's runs, newest first, which is the
-// order the API pages them in.
+// ListRuns answers a page of the runs matching filter, newest first, and like
+// the API filters by workflow id and status before paging.
 func (f *fakeDeployForgejo) ListRuns(_ context.Context, _, _ string, filter forgejo.RunFilter) (*forgejo.RunList, error) {
 	f.lists++
-	f.limits = append(f.limits, filter.Limit)
 	f.pages = append(f.pages, filter.Page)
+	f.filters = append(f.filters, filter)
 	if f.listErr != nil {
 		return nil, f.listErr
 	}
+	if err := f.listErrFor[filter.WorkflowID]; err != nil {
+		return nil, err
+	}
+	runs := f.filteredRuns(filter)
 	if filter.Limit <= 0 {
-		return &forgejo.RunList{TotalCount: len(f.runs), Runs: f.runs}, nil
+		return &forgejo.RunList{TotalCount: len(runs), Runs: runs}, nil
 	}
 	start := max(filter.Page-1, 0) * filter.Limit
-	if start >= len(f.runs) {
-		return &forgejo.RunList{TotalCount: len(f.runs)}, nil
+	if start >= len(runs) {
+		return &forgejo.RunList{TotalCount: len(runs)}, nil
 	}
 	return &forgejo.RunList{
-		TotalCount: len(f.runs),
-		Runs:       f.runs[start:min(start+filter.Limit, len(f.runs))],
+		TotalCount: len(runs),
+		Runs:       runs[start:min(start+filter.Limit, len(runs))],
 	}, nil
+}
+
+// filteredRuns is the runs the API's workflow_id and status filters select;
+// workflow_id matches on the workflow's path, so a base name answers too.
+func (f *fakeDeployForgejo) filteredRuns(filter forgejo.RunFilter) []forgejo.ActionRun {
+	out := make([]forgejo.ActionRun, 0, len(f.runs))
+	for _, run := range f.runs {
+		if filter.WorkflowID != "" && workflowFileBase(run.WorkflowID) != workflowFileBase(filter.WorkflowID) {
+			continue
+		}
+		if len(filter.Status) > 0 && !slices.Contains(filter.Status, run.Status) {
+			continue
+		}
+		out = append(out, run)
+	}
+	return out
+}
+
+// pagesFor is the page numbers listed for one workflow, in call order.
+func (f *fakeDeployForgejo) pagesFor(workflow string) []int {
+	var pages []int
+	for i, filter := range f.filters {
+		if filter.WorkflowID == workflow {
+			pages = append(pages, f.pages[i])
+		}
+	}
+	return pages
 }
 
 func (f *fakeDeployForgejo) ListRunJobs(_ context.Context, _, _ string, runID int64) ([]forgejo.ActionRunJob, error) {
@@ -209,8 +242,14 @@ func TestDeployWatch_StagingFailureOnMainRaisesOneMediumAlert(t *testing.T) {
 			t.Errorf("message %q does not name %q", got.Message, want)
 		}
 	}
-	if len(api.limits) != 1 || api.limits[0] != deployWatchRunLimit {
-		t.Errorf("list limits = %v, want one list at %d", api.limits, deployWatchRunLimit)
+	if len(api.filters) != len(deployWorkflows) {
+		t.Fatalf("list calls = %d, want one per followed workflow", len(api.filters))
+	}
+	wantStatuses := []string{deployRunSucceeded, deployRunFailed, deployRunCancelled}
+	for i, filter := range api.filters {
+		if filter.WorkflowID != deployWorkflows[i].File || !slices.Equal(filter.Status, wantStatuses) || filter.Limit != 10 {
+			t.Errorf("list %d = %+v, want workflow %q, statuses %v and limit 10", i, filter, deployWorkflows[i].File, wantStatuses)
+		}
 	}
 }
 
@@ -794,6 +833,34 @@ func TestDeployWatch_TwoBlindRigsAreTwoLogLines(t *testing.T) {
 	}
 }
 
+// TestDeployWatch_OneFailedWorkflowListLeavesTheRigUnread: one page failing
+// ends that rig's read with ok false, so runs already read are not judged:
+// nothing is raised or cleared, and the blind count moves.
+func TestDeployWatch_OneFailedWorkflowListLeavesTheRigUnread(t *testing.T) {
+	t.Parallel()
+	failedDeploy := deployTestRun(80, deployWorkflowDeploy, "v0.1.3", deployRunFailed, deployTestNow.Add(-time.Hour), "release")
+	greenDeploy := deployTestRun(81, deployWorkflowDeploy, "v0.1.3", deployRunSucceeded, deployTestNow.Add(-time.Minute), "release fix")
+	failedStaging := deployTestRun(82, deployWorkflowStaging, "main", deployRunFailed, deployTestNow.Add(-time.Minute), "staging")
+	api := &fakeDeployForgejo{runs: []forgejo.ActionRun{failedDeploy}}
+	w, rec := newTestDeployWatch(t, api)
+
+	w.poll(context.Background())
+	if raised := rec.raisedAlerts(); len(raised) != 1 {
+		t.Fatalf("raised = %+v, want the deploy failure first", raised)
+	}
+
+	api.runs = []forgejo.ActionRun{greenDeploy, failedStaging, failedDeploy}
+	api.listErrFor = map[string]error{deployWorkflowHealth: fmt.Errorf("forgejo returned 500")}
+	w.poll(context.Background())
+
+	if raised, cleared := rec.raisedAlerts(), rec.clearedAlerts(); len(raised) != 1 || len(cleared) != 0 {
+		t.Errorf("raised = %+v, cleared = %+v; want nothing new from an unread rig", raised, cleared)
+	}
+	if got := w.blind["fractals"].polls; got != 1 {
+		t.Errorf("blind polls = %d, want 1: the failed read moved the blind count", got)
+	}
+}
+
 // TestDeployWatch_AReadFailureKeepsTheOpenAlert is the other half: a Forgejo
 // that is down answers nothing, which is not a green deploy.
 func TestDeployWatch_AReadFailureKeepsTheOpenAlert(t *testing.T) {
@@ -842,16 +909,17 @@ func TestDeployWatch_ARigThatLeavesTheWatchLosesItsItem(t *testing.T) {
 }
 
 // TestDeployWatch_AFailureBeyondTheFirstRunPageIsStillSeen: the run list is
-// paged, and a page full of runs the watch does not follow must not hide the
-// deploy that failed behind them.
+// paged, and more than a page of newer green health.yml runs on main must not
+// hide a failed health.yml run on a tag behind them: the tag class has no run
+// yet, so the next page is read.
 func TestDeployWatch_AFailureBeyondTheFirstRunPageIsStillSeen(t *testing.T) {
 	t.Parallel()
 	var runs []forgejo.ActionRun
-	for i := range deployWatchRunLimit {
-		runs = append(runs, deployTestRun(int64(2000+i), "gate.yml", fmt.Sprintf("land/gt-%03d", i),
-			deployRunSucceeded, deployTestNow.Add(-time.Duration(i)*time.Minute), "candidate"))
+	for i := range deployWatchRunLimit + 1 {
+		runs = append(runs, deployTestRun(int64(2000+i), deployWorkflowHealth, "main",
+			deployRunSucceeded, deployTestNow.Add(-time.Duration(i)*time.Minute), "staging check"))
 	}
-	runs = append(runs, deployTestRun(1153, deployWorkflowStaging, "main", deployRunFailed, deployTestNow.Add(-time.Hour), "fix: guard the retry"))
+	runs = append(runs, deployTestRun(1153, deployWorkflowHealth, "v0.1.3", deployRunFailed, deployTestNow.Add(-time.Hour), "release smoke"))
 	api := &fakeDeployForgejo{runs: runs}
 	w, rec := newTestDeployWatch(t, api)
 
@@ -861,56 +929,59 @@ func TestDeployWatch_AFailureBeyondTheFirstRunPageIsStillSeen(t *testing.T) {
 	if len(raised) != 1 {
 		t.Fatalf("raised = %+v, want the failure the second page holds", raised)
 	}
-	if want := deployFailedKeyPrefix + deployTestRepo + ":" + deployWorkflowStaging; raised[0].Key != want {
+	if want := deployFailedKeyPrefix + deployTestRepo + ":" + deployWorkflowHealth + ":" + deployRefTag; raised[0].Key != want {
 		t.Errorf("key = %q, want %q", raised[0].Key, want)
 	}
-	if api.lists != 2 {
-		t.Errorf("list calls = %d (%v), want the second page read", api.lists, api.pages)
+	if got := api.pagesFor(deployWorkflowHealth); !slices.Equal(got, []int{1, 2}) {
+		t.Errorf("%s pages = %v, want the second page read for the unseen tag class", deployWorkflowHealth, got)
 	}
 }
 
 // TestDeployWatch_AWindowWiderThanThePageBudgetIsSaid: paging stops at a
-// budget, and a repository that fills it with runs inside the window is a
-// repository the watch cannot see all of. It says so rather than passing for a
-// quiet one.
+// budget per workflow, and a workflow that fills it with runs inside the
+// window while a class is still unanswered is one the watch cannot see all of.
+// It says so, naming the workflow, rather than passing for a quiet one.
 func TestDeployWatch_AWindowWiderThanThePageBudgetIsSaid(t *testing.T) {
 	t.Parallel()
 	var runs []forgejo.ActionRun
 	for i := range deployWatchRunLimit * deployWatchRunPages {
-		runs = append(runs, deployTestRun(int64(3000+i), "gate.yml", fmt.Sprintf("land/gt-%03d", i),
-			deployRunSucceeded, deployTestNow.Add(-time.Duration(i)*time.Minute), "candidate"))
+		runs = append(runs, deployTestRun(int64(3000+i), deployWorkflowHealth, "main",
+			deployRunSucceeded, deployTestNow.Add(-time.Duration(i)*time.Minute), "staging check"))
 	}
 	api := &fakeDeployForgejo{runs: runs}
 	w, _ := newTestDeployWatch(t, api)
+	seedDeployState(t, w)
 	var logged []string
 	w.Logf = func(format string, args ...any) { logged = append(logged, fmt.Sprintf(format, args...)) }
 
 	w.poll(context.Background())
 
-	if api.lists != deployWatchRunPages {
-		t.Errorf("list calls = %d (%v), want the page budget spent once", api.lists, api.pages)
+	if got := api.pagesFor(deployWorkflowHealth); !slices.Equal(got, []int{1, 2, 3, 4, 5}) {
+		t.Errorf("%s pages = %v, want the page budget spent once", deployWorkflowHealth, got)
 	}
-	if len(logged) != 1 || !strings.Contains(logged[0], "24h0m0s") {
-		t.Errorf("log = %v, want one line naming the window the pages reach back", logged)
+	if len(logged) != 1 || !strings.Contains(logged[0], "24h0m0s") || !strings.Contains(logged[0], deployWorkflowHealth) {
+		t.Errorf("log = %v, want one line naming the workflow and the window the pages reach back", logged)
 	}
 }
 
 // TestDeployWatch_AFailureBehindThePageBudgetGoesUnalarmed pins the cost of
-// that budget: the read stops after deployWatchRunPages pages, so a deploy
-// that failed behind them is one no verdict covers. The watch says the reads
-// stop short instead, and raises nothing rather than a failure it guessed at.
+// that budget: the read stops after deployWatchRunPages pages for a workflow,
+// so a deploy that failed behind them is one no verdict covers. The watch says
+// the reads stop short instead, and raises nothing rather than a failure it
+// guessed at.
 func TestDeployWatch_AFailureBehindThePageBudgetGoesUnalarmed(t *testing.T) {
 	t.Parallel()
 	pages := deployWatchRunLimit * deployWatchRunPages
 	var runs []forgejo.ActionRun
 	for i := range pages {
-		runs = append(runs, deployTestRun(int64(3000+i), "gate.yml", fmt.Sprintf("land/gt-%03d", i),
-			deployRunSucceeded, deployTestNow.Add(-time.Duration(i)*time.Minute), "candidate"))
+		runs = append(runs, deployTestRun(int64(3000+i), deployWorkflowHealth, "main",
+			deployRunSucceeded, deployTestNow.Add(-time.Duration(i)*time.Minute), "staging check"))
 	}
-	runs = append(runs, deployTestRun(1153, deployWorkflowStaging, "main", deployRunFailed,
-		deployTestNow.Add(-time.Duration(pages)*time.Minute), "fix: guard the retry"))
+	runs = append(runs, deployTestRun(1153, deployWorkflowHealth, "v0.1.3", deployRunFailed,
+		deployTestNow.Add(-time.Duration(pages)*time.Minute), "release smoke"))
 	api := &fakeDeployForgejo{runs: runs}
 	w, rec := newTestDeployWatch(t, api)
+	seedDeployState(t, w)
 	var logged []string
 	w.Logf = func(format string, args ...any) { logged = append(logged, fmt.Sprintf(format, args...)) }
 
@@ -919,14 +990,78 @@ func TestDeployWatch_AFailureBehindThePageBudgetGoesUnalarmed(t *testing.T) {
 	if raised := rec.raisedAlerts(); len(raised) != 0 {
 		t.Errorf("raised = %+v, want nothing: the failed run sits past the pages a poll reads", raised)
 	}
+	if cleared := rec.clearedAlerts(); len(cleared) != 0 {
+		t.Errorf("cleared = %+v, want nothing: main is green and the failure behind the pages says nothing about it", cleared)
+	}
 	if failures := w.failures(); len(failures) != 0 {
 		t.Errorf("failures = %+v, want an empty picture", failures)
 	}
-	if api.lists != deployWatchRunPages {
-		t.Errorf("list calls = %d (%v), want the budget spent and no more", api.lists, api.pages)
+	if got := api.pagesFor(deployWorkflowHealth); !slices.Equal(got, []int{1, 2, 3, 4, 5}) {
+		t.Errorf("%s pages = %v, want the budget spent and no more", deployWorkflowHealth, got)
 	}
-	if len(logged) != 1 || !strings.Contains(logged[0], "full pages") {
-		t.Errorf("log = %v, want one line saying the reads stop short of the window", logged)
+	if len(logged) != 1 || !strings.Contains(logged[0], "full pages") || !strings.Contains(logged[0], deployWorkflowHealth) {
+		t.Errorf("log = %v, want one line saying the reads stop short of the window, naming the workflow", logged)
+	}
+}
+
+// TestDeployWatch_TwoWorkflowsThatStopShortAreTwoLogLines: the spent-cap line
+// is remembered per workflow, so two workflows of one rig that both stop short
+// each say so once, rather than overwrite each other and repeat every poll.
+func TestDeployWatch_TwoWorkflowsThatStopShortAreTwoLogLines(t *testing.T) {
+	t.Parallel()
+	var runs []forgejo.ActionRun
+	for i := range deployWatchRunLimit * deployWatchRunPages {
+		runs = append(runs,
+			deployTestRun(int64(5000+i), deployWorkflowStaging, "feature/overtime",
+				deployRunSucceeded, deployTestNow.Add(-time.Duration(i)*time.Minute), "branch build"),
+			deployTestRun(int64(6000+i), deployWorkflowHealth, deployRefMain,
+				deployRunSucceeded, deployTestNow.Add(-time.Duration(i)*time.Minute), "staging check"))
+	}
+	api := &fakeDeployForgejo{runs: runs}
+	w, _ := newTestDeployWatch(t, api)
+	seedDeployState(t, w)
+	var logged []string
+	w.Logf = func(format string, args ...any) { logged = append(logged, fmt.Sprintf(format, args...)) }
+
+	w.poll(context.Background())
+	w.poll(context.Background())
+
+	if len(logged) != 2 {
+		t.Fatalf("log = %v, want two lines over two polls, one per workflow", logged)
+	}
+	for _, wf := range []string{deployWorkflowStaging, deployWorkflowHealth} {
+		if !slices.ContainsFunc(logged, func(line string) bool { return strings.Contains(line, wf) }) {
+			t.Errorf("log = %v, want a line naming %s", logged, wf)
+		}
+	}
+}
+
+// TestDeployWatch_AFullPageThatAnswersEveryClassStopsPaging: a full page that
+// answers every class of the workflow is not followed by a second page.
+func TestDeployWatch_AFullPageThatAnswersEveryClassStopsPaging(t *testing.T) {
+	t.Parallel()
+	var runs []forgejo.ActionRun
+	for i := range deployWatchRunLimit {
+		ref := "main"
+		if i%2 == 1 {
+			ref = "v0.1.3"
+		}
+		runs = append(runs, deployTestRun(int64(4000+i), deployWorkflowHealth, ref, deployRunSucceeded,
+			deployTestNow.Add(-time.Duration(i)*time.Minute), "health check"))
+	}
+	runs = append(runs, deployTestRun(4200, deployWorkflowHealth, "v0.1.2", deployRunFailed,
+		deployTestNow.Add(-2*time.Hour), "old release"))
+	api := &fakeDeployForgejo{runs: runs}
+	w, rec := newTestDeployWatch(t, api)
+	seedDeployState(t, w)
+
+	w.poll(context.Background())
+
+	if got := api.pagesFor(deployWorkflowHealth); !slices.Equal(got, []int{1}) {
+		t.Errorf("%s pages = %v, want only page 1: the full page already answered both classes", deployWorkflowHealth, got)
+	}
+	if raised := rec.raisedAlerts(); len(raised) != 0 {
+		t.Errorf("raised = %+v, want nothing: both classes were green on the page read", raised)
 	}
 }
 
@@ -964,20 +1099,20 @@ func TestDeployWatch_APageWhoseStampsNoneParseIsNotFollowed(t *testing.T) {
 	t.Parallel()
 	var runs []forgejo.ActionRun
 	for i := range deployWatchRunLimit {
-		run := deployTestRun(int64(3000+i), "gate.yml", fmt.Sprintf("land/gt-%03d", i),
-			deployRunSucceeded, deployTestNow.Add(-time.Duration(i)*time.Minute), "candidate")
+		run := deployTestRun(int64(3000+i), deployWorkflowHealth, "main",
+			deployRunSucceeded, deployTestNow.Add(-time.Duration(i)*time.Minute), "staging check")
 		run.Created = ""
 		runs = append(runs, run)
 	}
-	runs = append(runs, deployTestRun(1153, deployWorkflowStaging, "main", deployRunFailed,
-		deployTestNow.Add(-time.Hour), "fix: guard the retry"))
+	runs = append(runs, deployTestRun(1153, deployWorkflowHealth, "v0.1.3", deployRunFailed,
+		deployTestNow.Add(-time.Hour), "release smoke"))
 	api := &fakeDeployForgejo{runs: runs}
 	w, rec := newTestDeployWatch(t, api)
 
 	w.poll(context.Background())
 
-	if api.lists != 1 {
-		t.Errorf("list calls = %d (%v), want the one page: no stamp on it places the window", api.lists, api.pages)
+	if got := api.pagesFor(deployWorkflowHealth); !slices.Equal(got, []int{1}) {
+		t.Errorf("%s pages = %v, want only page 1: no stamp on it places the window", deployWorkflowHealth, got)
 	}
 	if raised := rec.raisedAlerts(); len(raised) != 0 {
 		t.Errorf("raised = %+v, want nothing: the read stopped at a page it cannot judge", raised)
@@ -1567,10 +1702,10 @@ func TestDeployWatch_EachRepositoryIsReadThroughItsOwnInstance(t *testing.T) {
 
 	w.poll(context.Background())
 
-	if one.lists != 1 || two.lists != 1 {
-		t.Errorf("lists = %d and %d, want each repository read once through its own instance", one.lists, two.lists)
+	if one.lists != len(deployWorkflows) || two.lists != len(deployWorkflows) {
+		t.Errorf("lists = %d and %d, want each repository read once per workflow through its own instance", one.lists, two.lists)
 	}
-	// Two asks per repository: its runs, then the failed run's jobs.
+	// Each repository asks its own instance for one list per workflow, then for the failed run's jobs.
 	instances := map[string]bool{}
 	for _, base := range asked {
 		instances[base] = true
