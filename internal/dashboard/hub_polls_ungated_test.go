@@ -10,7 +10,7 @@ import (
 
 // Poll health is the poll an /api/state request waits for, so it takes no
 // pollGate slot: with every slot held it runs and returns, and its timing is
-// recorded in State.Polls (gt-8j4bci). The slots stay held for the whole test,
+// recorded in State.Polls. The slots stay held for the whole test,
 // so wantSignal's guard is the bound a gated pollHealth would overrun.
 func TestPollHealthRunsWithEveryPollGateSlotHeld(t *testing.T) {
 	t.Parallel()
@@ -48,7 +48,7 @@ func TestPollHealthRunsWithEveryPollGateSlotHeld(t *testing.T) {
 }
 
 // A pollHealth whose context has ended does not run, even though it takes no
-// gate slot (gt-8j4bci).
+// gate slot.
 func TestPollHealthDoesNotRunAfterContextEnds(t *testing.T) {
 	t.Parallel()
 
@@ -75,7 +75,7 @@ func TestPollHealthDoesNotRunAfterContextEnds(t *testing.T) {
 
 // Poll summary is the seat poll an /api/state request waits for, so it takes no
 // pollGate slot: with every slot held it runs and returns, and its timing is
-// recorded in State.Polls (gt-97bdqv). The slots stay held for the whole test,
+// recorded in State.Polls. The slots stay held for the whole test,
 // so wantSignal's guard is the bound a gated pollSummary would overrun.
 func TestPollSummaryRunsWithEveryPollGateSlotHeld(t *testing.T) {
 	t.Parallel()
@@ -115,7 +115,7 @@ func TestPollSummaryRunsWithEveryPollGateSlotHeld(t *testing.T) {
 }
 
 // Every other poll keeps the pollGate limit: with every slot held, pollTrend
-// does not run until a slot is freed (gt-97bdqv).
+// does not run until a slot is freed.
 func TestPollOtherThanHealthAndSummaryStillWaitsForPollGateSlot(t *testing.T) {
 	t.Parallel()
 

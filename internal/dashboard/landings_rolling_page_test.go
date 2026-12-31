@@ -7,7 +7,7 @@ import (
 
 // rollingTrendReading's buckets hold 5 landings and 1 rejection; landed and
 // rejected are the feed's rolling 24 hour counts, or nil for an older feed
-// that carries none (gt-xwpct3).
+// that carries none.
 func rollingTrendReading(landed, rejected any) map[string]any {
 	hour := func(i int) string { return velocityPaneHour(i).Format(time.RFC3339) }
 	trend := map[string]any{"hours": []map[string]any{
@@ -41,7 +41,7 @@ func drawnBars(t *testing.T, p *pageDOM) string {
 // first-pass figures show the feed's rolling 24 hours, not the buckets'
 // clock-hour sum, and the per-hour figure is that count over 24; a feed that
 // carries no counts reads the buckets, and the bars are the buckets' shape in
-// both readings (gt-xwpct3, gt-ptyj8h).
+// both readings.
 func TestLandingsShowsRollingCounts(t *testing.T) {
 	t.Parallel()
 

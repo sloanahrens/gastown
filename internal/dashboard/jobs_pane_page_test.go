@@ -166,7 +166,7 @@ func TestJobsPaneDrawsARowPerJobWithItsColour(t *testing.T) {
 // TestJobsPaneDrawsAnOffJob is the page's side of gt-jukudk: a state off draws
 // grey with ○ and the word off, never the grey "?" unknown, and a pane of only
 // off jobs earns no amber heading icon. The off row now sits behind the folded
-// line (gt-ckjgki), so the test opens it before reading the chip.
+// line, so the test opens it before reading the chip.
 func TestJobsPaneDrawsAnOffJob(t *testing.T) {
 	t.Parallel()
 
@@ -677,7 +677,7 @@ func TestJobsPaneOpensAFailedFamilyOnFirstDraw(t *testing.T) {
 	}
 }
 
-// TestJobsPaneFamilyOfOkAndNoCadenceReadsOk: no cadence ranks as ok (gt-8c9wde), so
+// TestJobsPaneFamilyOfOkAndNoCadenceReadsOk: no cadence ranks as ok, so
 // a family of ok and no-cadence rows reads ok whichever of them comes first.
 func TestJobsPaneFamilyOfOkAndNoCadenceReadsOk(t *testing.T) {
 	t.Parallel()

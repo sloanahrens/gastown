@@ -12,7 +12,7 @@ import (
 )
 
 // The Landings pane draws every finished landing it is given, inside a scroll
-// container whose header row stays fixed (gt-1kttu). These render the pane in the
+// container whose header row stays fixed. These render the pane in the
 // page harness and count what it drew.
 func TestLandingsPaneDrawsEveryLandingInAScrollBox(t *testing.T) {
 	t.Parallel()
@@ -83,7 +83,7 @@ func TestLandingsPaneDrawsEveryLandingInAScrollBox(t *testing.T) {
 }
 
 // Each poll rebuilds the landings rows in a scroll box that opens at the top; the
-// redraw must keep the reader's place (gt-tjlu6).
+// redraw must keep the reader's place.
 func TestLandingsPaneKeepsItsScrollAcrossARedraw(t *testing.T) {
 	t.Parallel()
 
@@ -130,7 +130,7 @@ func TestLandingsPaneKeepsItsScrollAcrossARedraw(t *testing.T) {
 // A redraw whose saved position is the top writes nothing: the new scroll box
 // already stands there, and the write made WebKit lay the whole landings table
 // out inside the stream's event handler, even in a hidden tab. A reader who has
-// scrolled still gets exactly one write of their place (gt-h3ze01).
+// scrolled still gets exactly one write of their place.
 func TestLandingsPaneDoesNotWriteScrollTopAtTheTop(t *testing.T) {
 	t.Parallel()
 
@@ -223,7 +223,7 @@ func queuedBeads(now time.Time, n int) []map[string]any {
 // and rejected counts: the operator sees the depth of the queue without opening
 // anything. The count is the waiting rows the table lists first, and it sits in
 // the heading rather than in the foldable head, so closing the head leaves it
-// in view (gt-q4cac).
+// in view.
 func TestLandingsHeaderCarriesTheQueuedCount(t *testing.T) {
 	t.Parallel()
 
@@ -337,7 +337,7 @@ func readLandingsHead(t *testing.T, p *pageDOM) landingsHeadView {
 
 // The stats row sits above one head the reader can fold away; the bars and the
 // stage, load and follow-up lines fold away under it. The landings table below
-// never folds, so the rows stay in view while the figures are put away (gt-q4cac).
+// never folds, so the rows stay in view while the figures are put away.
 func TestLandingsHeadFoldsTheFiguresAndBarsButNotTheTable(t *testing.T) {
 	t.Parallel()
 
@@ -401,8 +401,7 @@ func TestLandingsHeadFoldsTheFiguresAndBarsButNotTheTable(t *testing.T) {
 
 // The head's choice is remembered per viewer, so a reader who puts the figures
 // away finds them away after a reload; a browser that refuses storage reads as
-// no choice, the head starts open, and folding still works for the session
-// (gt-q4cac).
+// no choice, the head starts open, and folding still works for the session.
 func TestLandingsHeadKeepsTheReadersChoice(t *testing.T) {
 	t.Parallel()
 
@@ -438,7 +437,7 @@ func TestLandingsHeadKeepsTheReadersChoice(t *testing.T) {
 
 // The gate-and-om chart and the hourly load chart are gone, and the
 // landings-per-hour bars stand exactly as they were: one column per hour with
-// the landed part blue and the rejected part red (gt-q4cac).
+// the landed part blue and the rejected part red.
 func TestLandingsPaneDropsTheTwoLowerChartsAndKeepsTheBars(t *testing.T) {
 	t.Parallel()
 
@@ -501,7 +500,7 @@ func TestLandingsPaneDropsTheTwoLowerChartsAndKeepsTheBars(t *testing.T) {
 
 // With nothing landed in the window the pane is the queue alone, and its
 // header still says how deep the queue is — the figure the operator opened the
-// pane for (gt-q4cac).
+// pane for.
 func TestLandingsHeaderCountsTheQueueWhenOnlyTheQueueIsShown(t *testing.T) {
 	t.Parallel()
 
@@ -526,7 +525,7 @@ func TestLandingsHeaderCountsTheQueueWhenOnlyTheQueueIsShown(t *testing.T) {
 // over the landings in the window, and the load now, the average of the hours
 // on record and the peak hour over them. The values are read back from fixed
 // input, so a line that stopped reading the fields fails on the figure that
-// changed (gt-q4cac).
+// changed.
 func TestLandingsCompactStatsReadTheWindow(t *testing.T) {
 	t.Parallel()
 
@@ -566,7 +565,7 @@ func TestLandingsCompactStatsReadTheWindow(t *testing.T) {
 
 // With no stage line or no load reading the compact lines say so rather than
 // reading as a zero: an empty window is not a fast landing and not an idle
-// machine (gt-q4cac).
+// machine.
 func TestLandingsCompactStatsRefuseAnEmptyWindow(t *testing.T) {
 	t.Parallel()
 
@@ -599,7 +598,7 @@ func TestLandingsCompactStatsRefuseAnEmptyWindow(t *testing.T) {
 // as a full day of history (dashboard audit 2026-12-01, item 10). It names the
 // hours it averaged instead, from the same count it states, and the highest
 // reading is the peak hour. With one hour the hour is singular, and with none
-// there is no line, as before (gt-86418v).
+// there is no line, as before.
 func TestLandingsLoadLineNamesItsHours(t *testing.T) {
 	t.Parallel()
 
@@ -643,7 +642,7 @@ func TestLandingsLoadLineNamesItsHours(t *testing.T) {
 
 // With nothing landed in the window the pane is the queue alone, and renderTrend
 // takes its own early return to draw it. That redraw must keep the reader's place
-// too (gt-tjlu6). Ten queued beads plus the header are 264px of rows in a 200px
+// too. Ten queued beads plus the header are 264px of rows in a 200px
 // viewport, so a scroll of 40 is inside the range the page can reach.
 func TestLandingsPaneKeepsItsScrollWhenOnlyTheQueueIsShown(t *testing.T) {
 	t.Parallel()
@@ -759,8 +758,7 @@ func TestLandingsPaneShowsFollowupFlow(t *testing.T) {
 // A reading with no follow-up flow draws no line, rather than a zero flow.
 // drawnFollowupLine answers "" for a pane that drew no line and for a walk that
 // reached nothing, so this reading draws a flow first: the same walk must find
-// that line, and only then does "" from the nil reading mean the pane is silent
-// (gt-0tbkct).
+// that line, and only then does "" from the nil reading mean the pane is silent.
 func TestLandingsPaneOmitsFollowupFlowWhenNil(t *testing.T) {
 	t.Parallel()
 
@@ -778,7 +776,7 @@ func TestLandingsPaneOmitsFollowupFlowWhenNil(t *testing.T) {
 }
 
 // The follow-up line says filing is off with no feeding rig, says the state is
-// unknown when feeding_rigs is absent, and keeps the counts line otherwise (gt-my7eh0).
+// unknown when feeding_rigs is absent, and keeps the counts line otherwise.
 func TestLandingsPaneFollowupFeedingWording(t *testing.T) {
 	t.Parallel()
 	for _, row := range []struct {
@@ -802,8 +800,7 @@ func TestLandingsPaneFollowupFeedingWording(t *testing.T) {
 }
 
 // TestLandingsAttemptsLandedTile pins the Landings share figure to its own
-// words: "first pass" names the om review header's share, a different thing
-// (gt-wlq3ww).
+// words: "first pass" names the om review header's share, a different thing.
 func TestLandingsAttemptsLandedTile(t *testing.T) {
 	t.Parallel()
 

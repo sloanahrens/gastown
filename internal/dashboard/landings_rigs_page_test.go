@@ -30,7 +30,7 @@ func landingRigSeriesOf(t *testing.T, p *pageDOM, expr string) []rigSegment {
 
 // The chart's rigs come out in table order with their table colors and window
 // totals, unlisted rigs follow by name in grey, and a rig with no landing or a
-// day with no rigs list adds nothing (gt-hbvh95).
+// day with no rigs list adds nothing.
 func TestLandingsRigSeries(t *testing.T) {
 	t.Parallel()
 
@@ -66,7 +66,7 @@ func TestLandingsRigSeries(t *testing.T) {
 // the day bars, the rules are scoped under .ldays: the stack fills its column and
 // ends at the bottom, a segment keeps a 3px floor, and the legend is a muted row
 // of swatches that wraps. Each row fails when its rule is removed or a
-// declaration changes (gt-i95xlf).
+// declaration changes.
 func TestLandingsRigStyle(t *testing.T) {
 	t.Parallel()
 
@@ -138,7 +138,7 @@ func landingDayStackOf(t *testing.T, p *pageDOM, expr string) *dayStack {
 // A day's stack holds a segment per series rig that landed that day, in series
 // order, each as tall as its share of the day's total and titled with its rig. A
 // day with no total, no largest day or no counted rig draws nothing, and the
-// shares of a day sum to 100 (gt-sq1rk7).
+// shares of a day sum to 100.
 func TestLandingsRigDayStack(t *testing.T) {
 	t.Parallel()
 

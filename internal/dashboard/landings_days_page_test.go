@@ -61,7 +61,7 @@ func wantColumns(t *testing.T, bars *dayBars, want ...dayColumn) {
 // The landings-per-day chart draws one column per day in feed order: its count,
 // a bar as tall as its share of the largest day, and its date as MM-DD. A day
 // with no landings draws its count and date and no bar. The last column is
-// today, and every hover names the full date and the count (gt-y0ed1a).
+// today, and every hover names the full date and the count.
 func TestLandingsDayBars(t *testing.T) {
 	t.Parallel()
 
@@ -148,7 +148,7 @@ func dayBarRule(t *testing.T, sel string) map[string]string {
 // The landings-per-day chart is styled as a bar chart: a fixed-height flex row
 // of equal-width columns aligned to the bottom, each bar with a 1px floor, the
 // today column's bar muted, and the count and date in the pane's muted text.
-// Each row fails when its rule is removed or changed (gt-6kxpvc).
+// Each row fails when its rule is removed or changed.
 func TestLandingsDayBarsStyle(t *testing.T) {
 	t.Parallel()
 
@@ -246,7 +246,7 @@ func estimateSplitOf(t *testing.T, p *pageDOM, day, bands, chart string) *splitB
 // block and then the band block, and its second child is the chart. A block that
 // is null is left out of estleft and the chart is still the second child. Each row
 // pins one placement: a dropped block, the two blocks in the other order, or the
-// chart moved into estleft (gt-03bioh).
+// chart moved into estleft.
 func TestLandingsEstimateSplit(t *testing.T) {
 	t.Parallel()
 
@@ -278,7 +278,7 @@ func TestLandingsEstimateSplit(t *testing.T) {
 
 // With a null or missing chart, estimateSplit returns null whatever the two blocks
 // are, and it never throws: a missing argument reads the same as a null one. The
-// rows cover a null and a missing chart with each combination of blocks (gt-03bioh).
+// rows cover a null and a missing chart with each combination of blocks.
 func TestLandingsEstimateSplitWithoutChart(t *testing.T) {
 	t.Parallel()
 
@@ -303,7 +303,7 @@ func TestLandingsEstimateSplitWithoutChart(t *testing.T) {
 
 // landingDaysPane is the velocity reading with one estimate day, the Mango bands
 // and a follow-up line. A nil landing leaves landing_days out, as a feed written
-// before the field existed does (gt-zabmlv).
+// before the field existed does.
 func landingDaysPane(landing []any) map[string]any {
 	st := velocityPaneReading()
 	trend := st["trend"].(map[string]any)
@@ -357,7 +357,7 @@ func landingDaysBody(t *testing.T, p *pageDOM) landingDaysShape {
 }
 
 // The estimate blocks and the day chart are one split after the difference rows,
-// with nothing else of the pane inside it (gt-zabmlv).
+// with nothing else of the pane inside it.
 func TestLandingsDaySplit(t *testing.T) {
 	t.Parallel()
 
@@ -428,7 +428,7 @@ func TestLandingsDaySplit(t *testing.T) {
 // The estimate split is a two-column grid: the estimate text on the left and the
 // landings-per-day chart on the right, two equal tracks, a 24 px gap and each
 // block at the top. Below 900 px the split stacks to one track. Each row fails
-// when its declaration is removed or changed (gt-ckl5aq).
+// when its declaration is removed or changed.
 func TestLandingsDaySplitStyle(t *testing.T) {
 	t.Parallel()
 

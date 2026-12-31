@@ -12,7 +12,7 @@ import (
 // column as narrow as 470 px. At that width the table must stay readable: the
 // .lrows box scrolls it sideways (the Cost table's own fade marks the cut
 // edge), a When cell reads as one value, and a title keeps a floor instead of
-// breaking into fragments (gt-u7xe9).
+// breaking into fragments.
 //
 // These tests read the stylesheet. The page harness has no layout engine, so a
 // test cannot see what a browser draws: it asserts the declarations that
@@ -20,7 +20,7 @@ import (
 // one. Each test fails when its declaration is removed or changed to a value
 // that draws a different table. The rendered check — that the table really
 // scrolls and the title really keeps its floor in a 470 px column — is a live
-// check the overseer owes after install (gt-o7z1j).
+// check the overseer owes after install.
 
 // landingsBodyRow is one body row of the Landings table as the page drew it:
 // its class and each cell's class, text, hover and column span.
@@ -162,7 +162,7 @@ func TestLandingsWhenCellNeverWraps(t *testing.T) {
 // A landing's bead cell keeps a floor: the cell is at least 200 px wide and its
 // id, priority and title clip with an ellipsis past it, so a narrow column does
 // not shred the title into one- and two-letter lines, and the whole of it stays
-// readable on the cell's hover (gt-ultode).
+// readable on the cell's hover.
 func TestLandingsTitleCellKeepsAReadableWidth(t *testing.T) {
 	t.Parallel()
 
@@ -202,7 +202,7 @@ func TestLandingsTitleCellKeepsAReadableWidth(t *testing.T) {
 // The table lays out the eleven columns in the order its header and rows draw
 // them, and only the bead takes what is left of the width: a row states no
 // columns of its own, so a header cell and the cells under it cannot start at
-// different places (gt-ultode).
+// different places.
 func TestTheLandingsTableLaysOutItsColumns(t *testing.T) {
 	t.Parallel()
 
@@ -245,7 +245,7 @@ func TestTheLandingsTableLaysOutItsColumns(t *testing.T) {
 
 // The landings header row is class "ltrow hrow", and it is laid out by the
 // .ltrow subgrid. A rule that sets display or flex-wrap on hrow and comes after
-// .ltrow overrides that grid, and the headings bunch at the left (gt-c4n09u). The existing tests read
+// .ltrow overrides that grid, and the headings bunch at the left. The existing tests read
 // one rule at a time, so this one reads every rule whose subject is hrow. The
 // Deploys health rows take the flex layout under their own class, dhrow.
 func TestLandingsHeaderRowHasNoForeignLayout(t *testing.T) {
@@ -371,7 +371,7 @@ func TestLandingsLayoutRulesHoldAtEveryWidth(t *testing.T) {
 }
 
 // At 480 px `1fr` (minmax(auto,1fr)) cannot shrink below its content, so
-// content wider than the one column widened the page to 506 px (gt-mnb9co).
+// content wider than the one column widened the page to 506 px.
 // The narrow track and self-scrolling panes keep it inside the viewport.
 func TestNarrowGridDoesNotWidenThePage(t *testing.T) {
 	t.Parallel()
@@ -426,8 +426,8 @@ func landingsHeaderCells(t *testing.T, p *pageDOM) int {
 // Polecat, Model, Bead, State, Polecat time, Score, Gate, om and Ship, every cell
 // one column wide. The holder sits in the Polecat column, so the Bead cell
 // carries no "by <name>" text, and the columns with no queued reading hold the
-// dash a running row uses for a column it has no value for (gt-duuq1,
-// gt-ultode). Mutation: drop the queued row's Model cell or one of its dashes and
+// dash a running row uses for a column it has no value for.
+// Mutation: drop the queued row's Model cell or one of its dashes and
 // the row no longer covers the header's columns.
 func TestAQueuedRowDrawsTheRunningRowsCells(t *testing.T) {
 	t.Parallel()
@@ -505,7 +505,7 @@ func queuedRow(t *testing.T, p *pageDOM) queuedRowParts {
 // The layout costs the row no field: the When cell ages the wait from the bead's
 // last update, the Bead cell keeps the bead id, its priority pill, the rig and
 // title of the bead, the State cell the queued tag and why it says that, and the
-// Polecat cell names the holder with the store it names (gt-duuq1, gt-ultode).
+// Polecat cell names the holder with the store it names.
 func TestAQueuedRowKeepsEveryField(t *testing.T) {
 	t.Parallel()
 
@@ -548,7 +548,7 @@ func TestAQueuedRowKeepsEveryField(t *testing.T) {
 }
 
 // A bead nobody holds draws the dash every other row draws for a holder, never
-// a placeholder name, and the Bead cell carries no "by" reading (gt-duuq1).
+// a placeholder name, and the Bead cell carries no "by" reading.
 func TestAQueuedRowWithNoHolderDrawsTheDash(t *testing.T) {
 	t.Parallel()
 
@@ -574,7 +574,7 @@ func TestAQueuedRowWithNoHolderDrawsTheDash(t *testing.T) {
 
 // The Polecat column's dev time is one computation, polecatTimeCell, over the
 // reading a row carries: a running row's polecat_secs renders through polecatDur,
-// its floor keeping the + (gt-duuq1). A queued row takes the same cell over its
+// its floor keeping the +. A queued row takes the same cell over its
 // QueueBead, so its reading draws there too
 // (TestQueuedRowPolecatTimeDrawsTheTime).
 // Mutation: hard-code the cell's dash and this row reads "–" where the reading
@@ -609,7 +609,7 @@ func TestTheRunningRowsPolecatCellDrawsTheSharedDevTime(t *testing.T) {
 // no closed span for the bead, so PolecatSecs is absent — reads the dash the
 // shared cell draws for a row with no reading. The wait is aged from updated_at,
 // and that is not a start the polecat worked from, so the cell never shows a
-// figure guessed from the wait (gt-duuq1, gt-p77nun). The payload's keys are
+// figure guessed from the wait. The payload's keys are
 // QueueBead's json tags, so the page reads the shape production sends.
 // Mutation: derive the cell from updated_at and this row reads an age where the
 // dash belongs.
@@ -641,7 +641,7 @@ func TestQueuedRowPolecatTimeReadsTheDashWhenAbsent(t *testing.T) {
 // on it when the spans log holds a closed span (QueueBead.PolecatSecs,
 // gt-du2p9d), and the shared Polecat time cell draws it through polecatDur in
 // the column a running row's reading sits in — never the dash a row with no
-// reading draws (gt-p77nun).
+// reading draws.
 // Mutation: hard-code the queued cell's dash, or stop handing the cell the
 // QueueBead, and this row reads "–" where the reading says 9m.
 func TestQueuedRowPolecatTimeDrawsTheTime(t *testing.T) {
@@ -666,7 +666,7 @@ func TestQueuedRowPolecatTimeDrawsTheTime(t *testing.T) {
 
 // A queued row whose PolecatSecs is a lower bound keeps the + polecatDur draws
 // for it (QueueBead.PolecatLowerBound, gt-v1a0zo): the mark that says the time
-// may understate the work reaches the page with the figure (gt-p77nun).
+// may understate the work reaches the page with the figure.
 // Mutation: drop row.polecat_lower_bound from the shared cell and this row
 // reads 9m where the reading says 9m+.
 func TestQueuedRowPolecatTimeKeepsTheLowerBoundMark(t *testing.T) {
@@ -748,8 +748,8 @@ func hasClassToken(attr, class string) bool {
 }
 
 // The Landings pane is the one the operator reads daily, so it sits below the
-// panel grid at the full page width and last on the page (gt-bqxpz). Only
-// Hacker News and Landings start open (gt-lpo20, gt-jh34cr).
+// panel grid at the full page width and last on the page. Only
+// Hacker News and Landings start open.
 func TestLandingsIsFullWidthAndOnlyOpenPanel(t *testing.T) {
 	t.Parallel()
 
@@ -795,7 +795,7 @@ func TestLandingsIsFullWidthAndOnlyOpenPanel(t *testing.T) {
 // and every other cell named by its column because the header row is hidden.
 // Nothing is cut and the page does not scroll sideways. The harness has no
 // layout engine, so the test reads the declarations and the cells' labels; the
-// rendered 470 px check is the overseer's, live (gt-bqxpz, gt-ultode).
+// rendered 470 px check is the overseer's, live.
 func TestLandingsFitsANarrowViewport(t *testing.T) {
 	t.Parallel()
 
@@ -877,7 +877,7 @@ func TestLandingsFitsANarrowViewport(t *testing.T) {
 // label, but the numeric cells' right alignment is the more specific rule and
 // outranks the row-wide left alignment; the stacked layout needs its own
 // left-alignment rule for them, or only the figures read right and pull away
-// from their labels (gt-1wygvr).
+// from their labels.
 func TestNumericCellsReadLeftInTheStackedLayout(t *testing.T) {
 	t.Parallel()
 
@@ -902,7 +902,7 @@ func TestNumericCellsReadLeftInTheStackedLayout(t *testing.T) {
 // The stub's element.children answers what a browser's HTMLCollection does: a
 // length, an index and iteration, and no array methods. The Landings pane once
 // called children.forEach, which throws in a browser and stopped the table
-// drawing while every page test passed on an array-backed stub (gt-bqxpz).
+// drawing while every page test passed on an array-backed stub.
 func TestStubChildrenIsACollectionWithNoArrayMethods(t *testing.T) {
 	t.Parallel()
 

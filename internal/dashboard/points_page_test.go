@@ -13,7 +13,7 @@ import (
 // how long the bead has been dispatched, and the Landings table has one that
 // reads a landing's estimate then its measured points. The page draws only what
 // the feed sends: no Fibonacci scale or minutes-to-points conversion is in the
-// page, so the points are the feed's own figures (gt-drlxcn).
+// page, so the points are the feed's own figures.
 
 // pointsCell is one landings row's Points cell as the page drew it, with the
 // bead the row draws and the attribute the stacked layout labels it by.
@@ -306,7 +306,7 @@ var numberRunNumber = regexp.MustCompile(`\d+`)
 // "" when script carries none. A copied scale is caught however it is ordered
 // and delimited: the guard this replaces matched only ascending,
 // comma-separated triples, so a reversed or space-separated scale slipped past
-// it (gt-drlxcn).
+// it.
 func fibonacciScaleRun(script string) string {
 	for _, run := range numberRun.FindAllString(script, -1) {
 		nums := numberRunNumber.FindAllString(run, -1)
@@ -325,7 +325,7 @@ func fibonacciScaleRun(script string) string {
 // TestThePageCarriesNoPointsScaleOrConversion reads the page's script and fails
 // on a Fibonacci run, the scale the feed's points are rounded onto. The page
 // draws the points the feed sends; a copy of the scale would let it convert
-// minutes itself (gt-drlxcn).
+// minutes itself.
 func TestThePageCarriesNoPointsScaleOrConversion(t *testing.T) {
 	t.Parallel()
 

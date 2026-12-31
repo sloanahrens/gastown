@@ -6,8 +6,8 @@ import (
 	"testing"
 )
 
-// A window's reused count rides beside its neighbouring counts under `reused`
-// (gt-lz4gu3): the landings that reused a stored review instead of running om
+// A window's reused count rides beside its neighbouring counts under `reused`:
+// the landings that reused a stored review instead of running om
 // are counted apart from the ones it ran.
 func TestReviewPoolOMWindowReusedJSON(t *testing.T) {
 	t.Parallel()
@@ -27,7 +27,7 @@ func TestReviewPoolOMWindowReusedJSON(t *testing.T) {
 
 // omWindowsTable reads every row of the om panel's windows table as its cells'
 // text — the table whose header carries a Landed column — so a test reads the
-// rendered table rather than the source that draws it (gt-q83zwr).
+// rendered table rather than the source that draws it.
 func omWindowsTable(t *testing.T, dom *pageDOM) [][]string {
 	t.Helper()
 
@@ -62,8 +62,8 @@ func omWindowsTable(t *testing.T, dom *pageDOM) [][]string {
 	return rows
 }
 
-// A window that reused a stored review draws its count beside the other counts
-// (gt-q83zwr): the column appears once any window has one, so each window reads
+// A window that reused a stored review draws its count beside the other counts:
+// the column appears once any window has one, so each window reads
 // its own number and a window with none reads 0. A table with no reused landing
 // is the table it drew before the count existed.
 func TestReviewPoolOMPanelRendersReused(t *testing.T) {
@@ -122,7 +122,7 @@ func TestReviewPoolOMPanelRendersReused(t *testing.T) {
 
 // The om panel opens with what is running now and the last five om ran, then
 // folds its Stats, Rework and Scores sections under details/summary lines built
-// like the polecats panel's idle line (gt-hmthk).
+// like the polecats panel's idle line.
 func TestOMPanelOpensWithRunningAndLastFiveAboveItsFolds(t *testing.T) {
 	t.Parallel()
 
@@ -132,7 +132,7 @@ func TestOMPanelOpensWithRunningAndLastFiveAboveItsFolds(t *testing.T) {
 	last := strings.Index(body, `om.last`)
 	stats := strings.Index(body, `fold("Stats`)
 	// The last call is the one on the om-present path: renderOM also draws the
-	// fold before returning from an absent om read (gt-ddxrq).
+	// fold before returning from an absent om read.
 	rework := strings.LastIndex(body, "omRework(box, s.rework)")
 	scores := strings.Index(body, `fold("Scores`)
 	if running < 0 || last < 0 || stats < 0 || rework < 0 || scores < 0 {
@@ -201,7 +201,7 @@ func TestOMFoldsAreRememberedByNameAndSurviveBadStorage(t *testing.T) {
 }
 
 // omStatsFold reads the om panel's Stats fold after a render: the Rejected
-// cell, the summary and its warnc figure, every chip and the panel's text (gt-k0ou6m).
+// cell, the summary and its warnc figure, every chip and the panel's text.
 func omStatsFold(t *testing.T, dom *pageDOM) map[string]string {
 	t.Helper()
 	v := pageExpr(t, dom, `JSON.stringify((function () {

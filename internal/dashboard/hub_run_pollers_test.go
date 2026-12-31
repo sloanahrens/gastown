@@ -9,7 +9,7 @@ import (
 // Run starts the jobs poller when a reader is wired: a page that connects after
 // Run starts reads the job list. The test waits on the read itself, not on the
 // page frame, so it stays red when the wiring line in Run goes away while
-// pollJobs keeps being tested directly (gt-m1tv32). The short interval is the
+// pollJobs keeps being tested directly. The short interval is the
 // poller's own clock, not a wait in the test: the hub's ticker drives the read
 // once a page is watching.
 func TestHubRunStartsJobsPoller(t *testing.T) {
@@ -39,8 +39,7 @@ func TestHubRunStartsJobsPoller(t *testing.T) {
 // when ctx ends. The feed poller is the control: its read shows the hub's workers
 // ran with a page watching, so a jobs source left unread is one no worker was
 // started for rather than one the hub had no chance to read. Deleting the nil
-// check in Run starts the jobs worker, which calls the missing reader and panics
-// (gt-b0dk1a).
+// check in Run starts the jobs worker, which calls the missing reader and panics.
 func TestHubRunNilJobsStartsNoPoller(t *testing.T) {
 	t.Parallel()
 
@@ -75,7 +74,7 @@ func TestHubRunNilJobsStartsNoPoller(t *testing.T) {
 // Run starts the Dolt poller when a reader is wired: a page that connects after
 // Run starts reads the panel, and the test waits on the read itself rather than
 // on a page frame, so the Dolt wiring line in Run going away turns it red while
-// pollDolt keeps being tested directly (gt-asjuo1). The short interval is the
+// pollDolt keeps being tested directly. The short interval is the
 // poller's own clock, not a wait in the test: the hub reads a wired reader once
 // a page is watching.
 func TestHubRunStartsDoltPoller(t *testing.T) {

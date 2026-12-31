@@ -8,7 +8,7 @@ import (
 )
 
 // The Polecats section is the seats table, drawn in the Landings body between
-// its figures and notes and its landing rows (gt-xdrt5y). A landings redraw
+// its figures and notes and its landing rows. A landings redraw
 // draws around it and never moves it, so its fold and its text stay put.
 
 // checkLandingsIsLastBlock holds the Landings section as the last block of the
@@ -196,7 +196,7 @@ func TestTheStandalonePolecatsPaneIsGone(t *testing.T) {
 // TestThePolecatsSectionCollapsesAndIsRememberedInLandings opens the section
 // from the closed default, reads the table it draws, then closes it and
 // reloads: the same key the other sections use, saved in gt-fold-2, so the choice
-// holds across a reload (gt-jh34cr).
+// holds across a reload.
 func TestThePolecatsSectionCollapsesAndIsRememberedInLandings(t *testing.T) {
 	t.Parallel()
 

@@ -15,7 +15,7 @@ type omCell struct {
 
 // omCellsByBead reads every drawn landings row's om cell (the tenth cell) back
 // by the row's bead id, so a test reads the drawn page rather than the source
-// that draws it (gt-qr62xp).
+// that draws it.
 func omCellsByBead(t *testing.T, p *pageDOM) map[string]omCell {
 	t.Helper()
 
@@ -47,7 +47,7 @@ func omCellsByBead(t *testing.T, p *pageDOM) map[string]omCell {
 }
 
 // A landed row's om cell reads the review's time followed by "reused" when the
-// landing reused a stored review (gt-qr62xp). A reused row with no time reads
+// landing reused a stored review. A reused row with no time reads
 // "reused" alone, a run row reads its time alone, and a landing with no review
 // reads the dash. A reused review over 240 s keeps the warn class a run has.
 func TestLandingsOMCellReadsAReusedReviewsTime(t *testing.T) {

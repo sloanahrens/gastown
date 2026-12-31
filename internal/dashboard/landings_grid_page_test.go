@@ -11,7 +11,7 @@ import (
 // landing: the bead's id, its priority pill and its title all sit in the Bead
 // cell, and nothing a row used to print on a second line is drawn there. These
 // read the drawn page back, so a row that grows a second line again fails here
-// rather than in a browser (gt-ultode).
+// rather than in a browser.
 
 // landingsOutcomes is a reading with every outcome the table draws: a bead
 // waiting to land, the landing the worker is running, one it rejected, one
@@ -82,7 +82,7 @@ func oneLineRows(t *testing.T, p *pageDOM) []oneLineRow {
 // A landings row is one line whatever the outcome: queued, running, rejected,
 // failing and landed rows all draw the Bead cell as the id, the priority pill
 // (or the dash a row the feed gives no priority draws) and the title, and no
-// row holds a <br> for a second line (gt-ultode).
+// row holds a <br> for a second line.
 func TestLandingsRowsDrawOneLinePerOutcome(t *testing.T) {
 	t.Parallel()
 
@@ -124,7 +124,7 @@ func TestLandingsRowsDrawOneLinePerOutcome(t *testing.T) {
 // Bead, State, Age and Points, the Landings table heads When, then the same
 // Polecat, Model, Bead and State columns, then Polecat time, Points, Score,
 // Gate, om and Ship;
-// and every drawn row fills exactly the columns its table heads (gt-ultode).
+// and every drawn row fills exactly the columns its table heads.
 func TestTheLandingsTableHeadsTheSeatTablesColumns(t *testing.T) {
 	t.Parallel()
 
@@ -201,7 +201,7 @@ func everyFigureReading(now time.Time) map[string]any {
 // The one-line row drops no figure: the whole title, the commit and the stage
 // times ride the Bead cell's hover, the risk flag stays beside the bead id, the
 // Polecat time cell keeps its attempts on hover, and the Score, Gate, om and
-// Ship cells keep their readings (gt-ultode).
+// Ship cells keep their readings.
 func TestEveryLandingsFigureSurvivesTheOneLine(t *testing.T) {
 	t.Parallel()
 
@@ -261,7 +261,7 @@ func TestEveryLandingsFigureSurvivesTheOneLine(t *testing.T) {
 
 // A rejected or parked row keeps its detail, which used to be a second line:
 // it reads on the State pill's hover and on the row's hover, so nothing the row
-// explained is dropped when the line goes (gt-ultode).
+// explained is dropped when the line goes.
 func TestRejectedAndFailingRowsKeepTheirDetailOnHover(t *testing.T) {
 	t.Parallel()
 
@@ -318,7 +318,7 @@ func TestRejectedAndFailingRowsKeepTheirDetailOnHover(t *testing.T) {
 }
 
 // A backoff row that carries next_try names no next try and no retrying: the
-// landing is parked, not retried on a timer (gt-r7gui3). The shared reading's
+// landing is parked, not retried on a timer. The shared reading's
 // backoff row carries next_try for this.
 func TestParkedRowNamesNoRetry(t *testing.T) {
 	t.Parallel()
@@ -357,7 +357,7 @@ func TestParkedRowNamesNoRetry(t *testing.T) {
 // the grid draws carries the ltrow and live classes together, and the stylesheet
 // paints that pair rather than only a <tr>. Mutation: drop ".ltrow.live" from
 // the rule and nothing paints the running row in a browser, while every other
-// test still passes (gt-1wygvr).
+// test still passes.
 func TestARunningLandingsRowIsPaintedLive(t *testing.T) {
 	t.Parallel()
 
@@ -418,7 +418,7 @@ func TestARunningLandingsRowIsPaintedLive(t *testing.T) {
 // The Polecat and Model tracks take their width from one set of custom
 // properties the two tables declare together: a rule that sets either width
 // must name both tables, and both templates must use them, so neither table can
-// size its own copy of the two columns (gt-ultode).
+// size its own copy of the two columns.
 func TestTheTwoTablesShareTheirTrackWidths(t *testing.T) {
 	t.Parallel()
 

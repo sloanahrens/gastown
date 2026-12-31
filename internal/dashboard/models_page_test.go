@@ -8,8 +8,7 @@ import (
 
 // The strip sits in the header, where a glance at the page finds it, and keeps
 // the elements the watcher reads by id: the verdict, the health line and the
-// connection state. The tiles grid it replaced is gone, numbers and all
-// (gt-ywlei).
+// connection state. The tiles grid it replaced is gone, numbers and all.
 func TestTheStripIsInTheHeader(t *testing.T) {
 	t.Parallel()
 
@@ -39,8 +38,7 @@ func TestTheStripIsInTheHeader(t *testing.T) {
 }
 
 // The models line folds the seat and role tables it carries into one line of
-// the strip. It is closed until the viewer opens it, and the choice persists
-// (gt-ywlei).
+// the strip. It is closed until the viewer opens it, and the choice persists.
 func TestTheModelsLineFoldsTheTablesUnderIt(t *testing.T) {
 	t.Parallel()
 
@@ -67,7 +65,7 @@ func TestTheModelsLineFoldsTheTablesUnderIt(t *testing.T) {
 	// The choice is the viewer's and survives the load, in a key of its own:
 	// the panes' folds sit in gt-collapsed keyed by their titles, where a
 	// stored true means collapsed, and a key of its own needs no reader to
-	// invert it (gt-ywlei).
+	// invert it.
 	for _, want := range []string{
 		`const MODELS_OPEN_KEY = "gt-models-open";`,
 		`modelsOpen = localStorage.getItem(MODELS_OPEN_KEY) === "1";`,
@@ -97,7 +95,7 @@ func TestTheModelsLineFoldsTheTablesUnderIt(t *testing.T) {
 		}
 	}
 	// A closed line keeps no table in the DOM, and one with nothing to open
-	// says so in a line rather than showing an empty box (gt-ywlei).
+	// says so in a line rather than showing an empty box.
 	for _, want := range []string{"if (!modelsOpen) { box.replaceChildren(); return; }", `el("div", "empty", "no seats and no roles have been read yet")`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("renderModelsPanel has no %q", want)
@@ -108,8 +106,7 @@ func TestTheModelsLineFoldsTheTablesUnderIt(t *testing.T) {
 // The strip's seat counts are the dispatcher's roster: the live working seats
 // a sling is refused against, never every polecat the inventory names. A
 // polecat queued for landing or spawning holds no working seat, so a 3-cap
-// seat with three working and two queued polecats reads 3/3, not 5/3
-// (gt-ly90n).
+// seat with three working and two queued polecats reads 3/3, not 5/3.
 func TestTheHeaderStripCountsTheDispatchersRoster(t *testing.T) {
 	t.Parallel()
 
@@ -159,7 +156,7 @@ func TestTheHeaderStripCountsTheDispatchersRoster(t *testing.T) {
 }
 
 // A seat count the strip does not have says which way it is missing: a roster
-// read that failed is unknown, not a read still to come (gt-ly90n).
+// read that failed is unknown, not a read still to come.
 func TestTheHeaderStripTellsAFailedRosterReadFromOneNotMade(t *testing.T) {
 	t.Parallel()
 
@@ -204,7 +201,7 @@ func TestTheHeaderStripTellsAFailedRosterReadFromOneNotMade(t *testing.T) {
 }
 
 // The models panel's seat table prints the two sandbox seats by their short
-// names and keeps each full name on hover (gt-2mnrl).
+// names and keeps each full name on hover.
 func TestTheModelsPanelNamesTheSandboxSeatsByTheirShortNames(t *testing.T) {
 	t.Parallel()
 
@@ -231,7 +228,7 @@ func TestTheModelsPanelNamesTheSandboxSeatsByTheirShortNames(t *testing.T) {
 
 // The models panel's activity table names each agent by the short name the seat
 // table above it prints and keeps the whole name on hover, so a row's counts are
-// on the seat they name (gt-14gjd).
+// on the seat they name.
 func TestTheModelsPanelActivityTableNamesAgentsByTheirShortNames(t *testing.T) {
 	t.Parallel()
 
@@ -264,7 +261,7 @@ func TestTheModelsPanelActivityTableNamesAgentsByTheirShortNames(t *testing.T) {
 	}
 }
 
-// A working polecat's row names the model its session runs (gt-lqa6p).
+// A working polecat's row names the model its session runs.
 func TestThePolecatPaneNamesEachPolecatsModel(t *testing.T) {
 	t.Parallel()
 
@@ -275,7 +272,7 @@ func TestThePolecatPaneNamesEachPolecatsModel(t *testing.T) {
 
 // The panel's live count is each seat's slice of the dispatcher's roster: a
 // seat the roster names no live polecat for reads 0, never a count of its own,
-// and a closed seat has no count (gt-lqa6p, gt-ly90n).
+// and a closed seat has no count.
 func TestTheModelsPanelKeepsTheRostersPerSeatCount(t *testing.T) {
 	t.Parallel()
 
@@ -309,7 +306,7 @@ func TestTheModelsPanelKeepsTheRostersPerSeatCount(t *testing.T) {
 
 // The activity table counts only the landings and rejections a seat agent's
 // record names: a crew or overseer landing names no seat agent and is not
-// counted, so each heading says so in its text and its tooltip (gt-8hklr9).
+// counted, so each heading says so in its text and its tooltip.
 func TestModelsActivityHeadingsNameSeatLandings(t *testing.T) {
 	t.Parallel()
 

@@ -23,7 +23,7 @@ import (
 
 // The first poll on a busy town returns the whole 2h preface at once. A page
 // already subscribed holds 64 frames, so a frame per entry dropped it before it
-// drew anything (gt-bfh09); the batch must reach it whole.
+// drew anything; the batch must reach it whole.
 func TestPollFeedFirstBurstNotDropped(t *testing.T) {
 	t.Parallel()
 
@@ -64,7 +64,7 @@ func TestPollFeedFirstBurstNotDropped(t *testing.T) {
 // The Claude samples the plan poll reads reach the Cost charts, which is what
 // makes the plan-equivalent series appear beside the DeepSeek bars at all; a
 // chart rebuilt without them would be absent in the town and present in every
-// builder test (gt-yxx98).
+// builder test.
 func TestClaudePollPutsTheSamplesOnTheCostCharts(t *testing.T) {
 	t.Parallel()
 
@@ -114,7 +114,7 @@ func frameData(frames [][]byte, event string) (string, bool) {
 
 // The queue and landing lists leave the state frame and go out as their own
 // events, and only when their bytes changed: a poll that leaves them as they were
-// sends the state alone, and the next change sends the list again (gt-6ecd0).
+// sends the state alone, and the next change sends the list again.
 func TestHubSendsTheListEventsOnlyWhenTheyChange(t *testing.T) {
 	t.Parallel()
 
@@ -161,7 +161,7 @@ func TestHubSendsTheListEventsOnlyWhenTheyChange(t *testing.T) {
 
 // Each queue list holds at most queueMaxRows rows per store, so a reader that
 // counts the rows of queue.ready or queue.blocked undercounts a longer queue.
-// queue.totals carries the true counts beside the capped rows (gt-8hdkh5).
+// queue.totals carries the true counts beside the capped rows.
 func TestQueueTotalsCountPastTheRowCap(t *testing.T) {
 	t.Parallel()
 
@@ -198,7 +198,7 @@ func TestQueueTotalsCountPastTheRowCap(t *testing.T) {
 
 // A list that will not encode is left out of its event: a null in its place would
 // read as an empty list. The page keeps the list it had, and the next poll sends
-// the list once it encodes again (gt-w346j).
+// the list once it encodes again.
 func TestHubDoesNotSendAListThatFailsToEncode(t *testing.T) {
 	t.Parallel()
 
@@ -229,7 +229,7 @@ func TestHubDoesNotSendAListThatFailsToEncode(t *testing.T) {
 }
 
 // A state frame that will not encode is left out of the page's first frames: a
-// null in its place would read as an empty state (gt-utjwd).
+// null in its place would read as an empty state.
 func TestHubDoesNotSendAStateFrameThatFailsToEncodeOnSubscribe(t *testing.T) {
 	t.Parallel()
 
@@ -248,7 +248,7 @@ func TestHubDoesNotSendAStateFrameThatFailsToEncodeOnSubscribe(t *testing.T) {
 
 // A state frame that will not encode is left out of a poll's frames too: the
 // page keeps the state it had, and the next poll sends the state once it encodes
-// again (gt-utjwd).
+// again.
 func TestHubDoesNotSendAStateFrameThatFailsToEncodeOnPoll(t *testing.T) {
 	t.Parallel()
 
@@ -278,7 +278,7 @@ func TestHubDoesNotSendAStateFrameThatFailsToEncodeOnPoll(t *testing.T) {
 
 // The frame table takes the state, the entries, the alerts and the backlog
 // alike, so each of them that will not encode is left out rather than sent as
-// null, which the page reads as an empty entry, alert or feed (gt-hndxa).
+// null, which the page reads as an empty entry, alert or feed.
 func TestHubDoesNotSendAnEntryThatFailsToEncode(t *testing.T) {
 	t.Parallel()
 
@@ -300,7 +300,7 @@ func TestHubDoesNotSendAnEntryThatFailsToEncode(t *testing.T) {
 }
 
 // The backlog frame is framed by the same table, so a ring that will not encode
-// is left out too, and the page keeps the feed it drew (gt-hndxa).
+// is left out too, and the page keeps the feed it drew.
 func TestHubDoesNotSendABacklogThatFailsToEncode(t *testing.T) {
 	t.Parallel()
 
@@ -326,7 +326,7 @@ func TestHubDoesNotSendABacklogThatFailsToEncode(t *testing.T) {
 }
 
 // An alert takes the same table, so one whose reading will not encode is left
-// out rather than sent as null (gt-hndxa).
+// out rather than sent as null.
 func TestHubDoesNotSendAnAlertThatFailsToEncode(t *testing.T) {
 	t.Parallel()
 
@@ -358,7 +358,7 @@ func TestHubDoesNotSendAnAlertThatFailsToEncode(t *testing.T) {
 
 // A state the page cannot draw is not dropped in silence: the hub raises an
 // alert for it, once per cooldown, so a state that stays broken does not fill
-// the feed with the same line (gt-hndxa).
+// the feed with the same line.
 func TestHubRaisesAnAlertWhenTheStateWillNotEncode(t *testing.T) {
 	t.Parallel()
 
@@ -382,7 +382,7 @@ func TestHubRaisesAnAlertWhenTheStateWillNotEncode(t *testing.T) {
 
 // A page that connects while the state will not encode starts from the last
 // state that did, so it draws a state instead of waiting for the poll that
-// makes the live one encode (gt-hndxa).
+// makes the live one encode.
 func TestHubNewPageStartsWithTheLastStateThatEncoded(t *testing.T) {
 	t.Parallel()
 
@@ -420,7 +420,7 @@ func framesText(frames [][]byte) string {
 // A page that connects late gets both lists in its first frames. The state frame
 // it gets keeps each list's parent, the queue's totals and landing list and the
 // trend's hours, but not the lists themselves, and /api/state still returns the
-// whole state, lists included (gt-6ecd0).
+// whole state, lists included.
 func TestHubLateSubscriberGetsBothListsAndTheStateWithoutThem(t *testing.T) {
 	t.Parallel()
 
@@ -492,7 +492,7 @@ func fieldNames(m map[string]any) []string {
 
 // The list events carry every field a row has in /api/state, so a row loses no
 // information when it leaves the state frame. Each row is fully populated, so the
-// omitempty fields are in the comparison too (gt-6ecd0).
+// omitempty fields are in the comparison too.
 func TestHubListEventRowsCarryEveryFieldOfTheirStateRows(t *testing.T) {
 	t.Parallel()
 

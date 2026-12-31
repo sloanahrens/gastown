@@ -21,7 +21,7 @@ func startedWithoutRun(t *testing.T, cfg Config) *Hub {
 }
 
 // A started poller is listed in a /api/state answer's unread until its run lands
-// in Polls. A poll whose read failed has run, so it is not listed (gt-f1i1bp).
+// in Polls. A poll whose read failed has run, so it is not listed.
 func TestAPIStateListsAStartedPollerUntilItRuns(t *testing.T) {
 	t.Parallel()
 
@@ -56,7 +56,7 @@ func TestAPIStateListsAStartedPollerUntilItRuns(t *testing.T) {
 }
 
 // Only the started poller is listed. Once every started poller has run the answer
-// has no unread key, and State() never carries one (gt-f1i1bp).
+// has no unread key, and State() never carries one.
 func TestAPIStateUnreadKeyIsAbsentOnceEveryStartedPollerRuns(t *testing.T) {
 	t.Parallel()
 

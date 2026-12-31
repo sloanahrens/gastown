@@ -7,7 +7,7 @@ import (
 
 // The strip's host reading: CPU idle leads it, the Dolt server's cores and the
 // load average follow. Leading with the load average is what read a 24-core
-// host at load 30 — half its CPU idle — as a drowning machine (gt-auiji).
+// host at load 30 — half its CPU idle — as a drowning machine.
 //
 // How the host is read and how it is colored is Go's, and it is run there:
 // hostState decides the color against a failing reading, and both branches it
@@ -26,7 +26,7 @@ func TestTheStripDrawsTheHostsReadingTheReaderTook(t *testing.T) {
 	}
 	// The color is the verdict the reader decided, drawn as it stands: the
 	// strip holds no threshold of its own, and the viewer's core count — which
-	// is another machine's — decides nothing (gt-auiji).
+	// is another machine's — decides nothing.
 	if !strings.Contains(draw, `cls: m.cpu_idle == null ? "" : (m.host_state || "v")`) {
 		t.Error("the strip does not draw the host_state the reader decided")
 	}
@@ -63,7 +63,7 @@ func TestTheStripDrawsTheHostsReadingTheReaderTook(t *testing.T) {
 }
 
 // The Machine pane draws the load line alone: the process table that listed the
-// pod's own work beside the node's load is gone (gt-bhr313).
+// pod's own work beside the node's load is gone.
 func TestMachinePaneDrawsNoProcessTable(t *testing.T) {
 	t.Parallel()
 

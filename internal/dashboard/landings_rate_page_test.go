@@ -25,7 +25,7 @@ func landingsRateReading(lastHour any) map[string]any {
 
 // The figures row carries the landing rate right after the day's count: the
 // 24-hour average per hour to one decimal, and the rolling last hour as the
-// feed sent it, each with a tooltip saying what it counts (gt-n89i71).
+// feed sent it, each with a tooltip saying what it counts.
 func TestLandingsRateFigures(t *testing.T) {
 	t.Parallel()
 

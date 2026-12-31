@@ -7,8 +7,8 @@ import (
 	"testing"
 )
 
-// The Beads panel's header and its chips read one partition of the ready list
-// (gt-xwul0): a bead is in exactly one piece, the pieces add up to the ready
+// The Beads panel's header and its chips read one partition of the ready list:
+// a bead is in exactly one piece, the pieces add up to the ready
 // total, and each piece says what it counts. The tests below draw the page over
 // a reading holding one bead of every piece and read the drawn header and chips
 // back, so a renderer that mentions a piece in its source but draws nothing
@@ -123,7 +123,7 @@ func clickQueueChipExact(t *testing.T, dom *pageDOM, label string) {
 // the fixture's own, they sum to the ready total, and the chips count the same
 // beads. A bead counted in two pieces (or in none) makes the sum wrong, and a
 // chip that counts differently from the header splits the one partition into
-// two (gt-xwul0).
+// two.
 func TestQueuePartitionCoversEveryReadyBeadOnce(t *testing.T) {
 	t.Parallel()
 
@@ -170,9 +170,9 @@ func TestQueuePartitionCoversEveryReadyBeadOnce(t *testing.T) {
 // back: their seven counts sum to the ready total, each chip filters the list to
 // exactly its own beads, and a second click clears it. The town store's piece
 // chip lists the town's ready beads, as the store chip beside it does; the
-// shape chips never count them (gt-xwul0). Each listed row wears the piece it
+// shape chips never count them. Each listed row wears the piece it
 // is counted in: the claimed bead is tagged "claimed", not the "held" its
-// shape would give it, and a hold-labelled bead is tagged "held" (gt-ejkvre).
+// shape would give it, and a hold-labelled bead is tagged "held".
 func TestQueueChipsSumToTheReadyTotal(t *testing.T) {
 	t.Parallel()
 
@@ -192,7 +192,7 @@ func TestQueueChipsSumToTheReadyTotal(t *testing.T) {
 		{"held", false, []string{"gt-held"}},
 		{"town store", true, []string{"hq-town"}},
 	}
-	// A row's tag wears the piece, so a claimed bead is not tagged "held" (gt-ejkvre).
+	// A row's tag wears the piece, so a claimed bead is not tagged "held".
 	rowTag := map[string]string{"claimed": "claimed", "held": "held"}
 	sum := 0
 	for _, c := range cases {
@@ -253,7 +253,7 @@ func TestQueueChipsSumToTheReadyTotal(t *testing.T) {
 // back as a whole: the tiles are exactly the seven pieces in the partition's
 // order and then the ready total, each piece's tooltip names the
 // rule it counts, and a piece counting nothing is left out rather than drawn
-// as a zero (gt-xwul0). Reading the whole row, not one label at a time, is what
+// as a zero. Reading the whole row, not one label at a time, is what
 // catches a second tile counting a piece the header already names.
 func TestQueueHeaderNamesWhatItCounts(t *testing.T) {
 	t.Parallel()
@@ -306,7 +306,7 @@ func TestQueueHeaderNamesWhatItCounts(t *testing.T) {
 // piece chip and then picks a single rig: the all-stores view's town piece is
 // the one filter a single rig cannot satisfy and whose chip that view no longer
 // draws, so picking a rig clears it rather than leaving the list empty with no
-// chip to clear (gt-xwul0).
+// chip to clear.
 func TestQueueTownPieceClearsWithTheRig(t *testing.T) {
 	t.Parallel()
 

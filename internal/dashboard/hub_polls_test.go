@@ -58,7 +58,7 @@ func (p *timingPoll) poll() {
 }
 
 // runPoll keeps each poll's wait for a pollGate slot and its run time in
-// State.Polls under the poll's method name (gt-uywol3). A clock the test states
+// State.Polls under the poll's method name. A clock the test states
 // drives both times, so a poll that finds a slot free waits none while a fourth
 // poll behind three held slots waits exactly what the clock advanced while it
 // stood there.
