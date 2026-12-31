@@ -8,7 +8,7 @@ import (
 
 // The fake records the environment ListRemoteRefsWithHashesEnv was given, so
 // a consumer's test can assert a deploy key's GIT_SSH_COMMAND reached the
-// read (gt-4tc05).
+// read.
 func TestListRemoteRefsWithHashesEnvRecordsEnv(t *testing.T) {
 	t.Parallel()
 	f := New()
@@ -29,7 +29,7 @@ func TestListRemoteRefsWithHashesEnvRecordsEnv(t *testing.T) {
 }
 
 // An env-less listing after an env-carrying one reports no env, so a consumer
-// never reads the previous call's deploy key as this call's (gt-4tc05).
+// never reads the previous call's deploy key as this call's.
 func TestListRemoteRefsWithHashesEnvLessListingClearsEnv(t *testing.T) {
 	t.Parallel()
 	f := New()

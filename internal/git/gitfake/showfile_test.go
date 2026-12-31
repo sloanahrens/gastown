@@ -8,7 +8,7 @@ import (
 )
 
 // A directory that is no repository fails the byte read as a real error, not as
-// an absent path: the caller must not read it as "not tracked" (gt-3lvcjz.16).
+// an absent path: the caller must not read it as "not tracked".
 func TestFakeShowFileBytesAtRevOutsideARepository(t *testing.T) {
 	t.Parallel()
 	_, err := New().Open(t.TempDir()).ShowFileBytesAtRev("main", ".beads/config.yaml")

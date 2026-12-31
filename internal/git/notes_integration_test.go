@@ -94,7 +94,7 @@ func TestIntegrationPatchID_StableAcrossNoOpRebase(t *testing.T) {
 // with the excluded paths removed, so it equals the id of the same change made
 // without them; no exclusion is the whole-range id; excluding every path is no
 // id at all; and an exclude entry with glob characters names only that literal
-// path. (gt-d8rpw0)
+// path.
 func TestIntegrationPatchIDExcluding_LeavesOutOnlyTheExcludedPaths(t *testing.T) {
 	t.Parallel()
 	dir := initTestRepo(t)
@@ -263,7 +263,7 @@ func TestIntegrationPatchIDs_PerCommitAndStableAcrossRebase(t *testing.T) {
 }
 
 // TestFirstParentPatchIDs_MergeCommitCarriesBranchPatchID pins the property
-// the refinery's landed-commit lookup depends on (gt-9t0p): a landing merge
+// the refinery's landed-commit lookup depends on: a landing merge
 // commit's own patch-id, measured against its first parent, is the whole
 // merged branch's cumulative patch-id — the value a reviewed range's note is
 // keyed to. Without that, the commit that landed an MR whose sha a rebase

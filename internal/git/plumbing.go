@@ -12,7 +12,7 @@ import (
 // --soft <remote-tracking-ref>` over a stale checkout moves HEAD to the remote
 // tip while keeping the old index and working tree, so the next commit records
 // (old tree) - (new tip) — a revert of everything merged since the checkout was
-// cut — under a message describing unrelated work (gt-63sz). Nothing in
+// cut — under a message describing unrelated work. Nothing in
 // git merge-base/ancestry can see that, because ancestry says the branch
 // contains every one of those commits. Only the per-file blob content says
 // otherwise, so these helpers expose exactly that: blob shas per tree, blob
@@ -47,7 +47,7 @@ type CommitFileChange struct {
 // parent tree to diff against, git prints that commit's ENTIRE tree as
 // creations, which for the graft boundary of a shallow clone describes content
 // the commit never touched. Reporting it lets a caller read the clone's
-// baseline as a change (gt-zeuip).
+// baseline as a change.
 //
 // Paths are read with -z so files with spaces, quotes or newlines in their
 // names come through verbatim instead of being C-quoted.

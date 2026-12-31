@@ -12,7 +12,7 @@ import (
 // which ends the revisions so a rev that is also a path is never read as one.
 // It refuses before git runs on an empty rev, a rev beginning with "-", no
 // needle, an empty needle, and a needle holding a newline or NUL: git grep does
-// not honor --end-of-options (gt-uc1aan), so the rev guard is what keeps a
+// not honor --end-of-options, so the rev guard is what keeps a
 // dash-prefixed rev from reading as an option. Exit status 1 is git grep's
 // "no match" and yields an empty list; any other failure is an error naming the
 // command and wrapping the cause.

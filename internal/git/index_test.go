@@ -42,7 +42,7 @@ func TestWriteTreeReturnsTheTreeID(t *testing.T) {
 }
 
 // CommitPaths names the paths after `--`, so the commit records only those and
-// leaves anything else staged in the shared index (gt-2czgm).
+// leaves anything else staged in the shared index.
 func TestCommitPathsNamesOnlyTheGivenPaths(t *testing.T) {
 	t.Parallel()
 	s := newScripted(map[string]reply{"commit -m msg -- mayor/rigs.json .beads/routes.jsonl": ok("")})

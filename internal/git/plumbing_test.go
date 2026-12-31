@@ -34,7 +34,7 @@ const rawLogTwoCommits = "C e7f26ec0b89deda338c0b84786b888b2057a0c0a 7d964c86c09
 //
 // It also pins the parentless rule: a root commit, or a shallow clone's graft
 // boundary, prints its whole tree as creations, which describe content the
-// commit never added (gt-zeuip), so it contributes nothing.
+// commit never added, so it contributes nothing.
 func TestCommitFileChanges_ReportsEveryFileOfEveryCommit(t *testing.T) {
 	t.Parallel()
 	s := newScripted(map[string]reply{"log --raw --no-abbrev --no-renames -z --format=C %H %P HEAD -n 10": ok(rawLogTwoCommits)})
@@ -262,8 +262,8 @@ func TestParents(t *testing.T) {
 	}
 }
 
-// FirstParentContains is membership of the first-parent chain, not ancestry
-// (gt-ljn8): the chain is what git prints; the test pins the exact-line match.
+// FirstParentContains is membership of the first-parent chain, not ancestry:
+// the chain is what git prints; the test pins the exact-line match.
 func TestFirstParentContains(t *testing.T) {
 	t.Parallel()
 	s := newScripted(map[string]reply{"rev-list --first-parent main": ok("mmm\nbase\n")})
@@ -364,7 +364,7 @@ func TestPatchIDNoOutputIsAnError(t *testing.T) {
 // PatchIDExcluding sends the excluded paths as literal exclude pathspecs after
 // "--", and each failure of its two git calls is returned, not read as an id.
 // An empty diff once the paths are left out is "" with no error, and patch-id
-// is not run for it. (gt-d8rpw0)
+// is not run for it.
 func TestPatchIDExcludingSendsPathspecsAndReturnsEveryFailure(t *testing.T) {
 	t.Parallel()
 	const diffArgs = "diff a..b -- . :(exclude,literal)x.txt"
@@ -480,7 +480,7 @@ func TestCommitAuthorSubjectUnknownCommit(t *testing.T) {
 }
 
 // CommitIdentity reads one commit's author name and email in a single call, so
-// a landing takes the head's author from that commit alone (gt-vuv2n).
+// a landing takes the head's author from that commit alone.
 func TestCommitIdentity(t *testing.T) {
 	t.Parallel()
 	s := newScripted(map[string]reply{
@@ -496,7 +496,7 @@ func TestCommitIdentity(t *testing.T) {
 }
 
 // An unknown commit is an error, never an empty identity a landing could sign
-// with (gt-vuv2n).
+// with.
 func TestCommitIdentityUnknownCommit(t *testing.T) {
 	t.Parallel()
 	s := newScripted(map[string]reply{
@@ -511,7 +511,7 @@ func TestCommitIdentityUnknownCommit(t *testing.T) {
 }
 
 // CommitAuthorship reads one commit's author and committer together, so gt
-// done judges both identities from that commit alone (gt-dvotr).
+// done judges both identities from that commit alone.
 func TestCommitAuthorship(t *testing.T) {
 	t.Parallel()
 	s := newScripted(map[string]reply{
@@ -531,7 +531,7 @@ func TestCommitAuthorship(t *testing.T) {
 }
 
 // A line that does not carry all four fields is an error: a partly parsed
-// identity is never read as an author who names nobody (gt-dvotr).
+// identity is never read as an author who names nobody.
 func TestCommitAuthorshipMalformedLine(t *testing.T) {
 	t.Parallel()
 	s := newScripted(map[string]reply{
@@ -546,7 +546,7 @@ func TestCommitAuthorshipMalformedLine(t *testing.T) {
 }
 
 // An unknown commit is an error, never an empty identity a caller could read
-// as naming nobody (gt-dvotr).
+// as naming nobody.
 func TestCommitAuthorshipUnknownCommit(t *testing.T) {
 	t.Parallel()
 	s := newScripted(map[string]reply{
@@ -636,7 +636,7 @@ func TestAuthorEmailReadsTheWorktreeIdentity(t *testing.T) {
 // headers come before its first @@ and must not read as changes, a line whose
 // own content starts with -- or ++ is a change, and a second file's headers
 // after the first file's hunk are headers again. The literal pathspec keeps a
-// path with glob characters naming only itself. (gt-d8rpw0)
+// path with glob characters naming only itself.
 func TestDiffLineChangesReturnsOnlyHunkLines(t *testing.T) {
 	t.Parallel()
 	const diff = "diff --git a/allow[1].txt b/allow[1].txt\n" +
@@ -670,7 +670,7 @@ func TestDiffLineChangesReturnsOnlyHunkLines(t *testing.T) {
 }
 
 // An unchanged path has an empty diff: no lines, and no error. A failed diff
-// returns its error rather than an empty change set. (gt-d8rpw0)
+// returns its error rather than an empty change set.
 func TestDiffLineChangesEmptyAndFailure(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -704,7 +704,7 @@ func TestDiffLineChangesEmptyAndFailure(t *testing.T) {
 
 // CommitSubject reads one commit's subject line. The revision follows
 // --end-of-options, so a revision that starts with "-" stays a revision and
-// never becomes a git option (gt-6q7i82). `git grep -n 'log -1 --format=%s'
+// never becomes a git option. `git grep -n 'log -1 --format=%s'
 // -- internal` finds no earlier scripted call of the old argv to update.
 func TestCommitSubject(t *testing.T) {
 	t.Parallel()

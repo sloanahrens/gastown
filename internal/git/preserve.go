@@ -63,7 +63,7 @@ func (g *Git) PreserveBranch(branch, remote, workRoot string) (PreserveResult, e
 	if refs, err := g.RemoteRefsContaining(tip); err == nil && len(refs) > 0 {
 		// The branch's own remote copy names the seat's work; the target branch
 		// may hold only an older local tip, so reporting refs[0] can call work
-		// merged that merged nothing (gt-ylga4f).
+		// merged that merged nothing.
 		ref := refs[0]
 		for _, candidate := range refs {
 			if candidate == remote+"/"+branch {
@@ -111,7 +111,7 @@ func (g *Git) PreserveBranch(branch, remote, workRoot string) (PreserveResult, e
 // the local ref whatever HEAD is, and the repo's pre-push guard refuses that
 // push from a session standing on another branch — which is what the bare
 // repository (HEAD on the default branch) and a reused worktree are, so their
-// pushes were refused and the seat could not be replaced (gt-7cps5).
+// pushes were refused and the seat could not be replaced.
 func (g *Git) preserveCheckout(branch, workRoot string) (*Git, func(), error) {
 	trees, err := g.WorktreeList()
 	if err != nil {

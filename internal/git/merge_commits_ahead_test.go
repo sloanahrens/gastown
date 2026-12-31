@@ -4,7 +4,7 @@ import "testing"
 
 // MergeCommitsAhead counts the merge commits in base..branch. A failed
 // rev-list and an unreadable count are both errors: zero is the answer only
-// when git said so, never when the read failed (gt-eyy06f).
+// when git said so, never when the read failed.
 func TestMergeCommitsAhead(t *testing.T) {
 	t.Parallel()
 
