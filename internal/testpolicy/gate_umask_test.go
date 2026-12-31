@@ -49,7 +49,7 @@ func gateUmaskProblem(makefile string) string {
 	return ""
 }
 
-// TestGateUmask holds the Makefile's gate-test recipe to gateUmaskProblem's rule (gt-nmd2xg).
+// TestGateUmask holds the Makefile's gate-test recipe to gateUmaskProblem's rule.
 func TestGateUmask(t *testing.T) {
 	t.Parallel()
 	data := readMakefile(t)
