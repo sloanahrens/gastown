@@ -69,6 +69,7 @@ type GateRun struct {
 	ReturnCallNotDriven *int `json:"return_call_not_driven,omitempty"`
 	// FailedTests are the tests a failed job log named, FailedTestsDropped the count past
 	// failedTestsKept, and FailedTestsRead tells named, none_named or log_unreadable.
+	// record sets all three from the candidate result; ParseGateRunLog leaves them zero.
 	FailedTests        []FailedTest `json:"failed_tests,omitempty"`
 	FailedTestsDropped int          `json:"failed_tests_dropped,omitempty"`
 	FailedTestsRead    string       `json:"failed_tests_read,omitempty"`

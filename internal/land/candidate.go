@@ -381,7 +381,9 @@ func (g *CandidateGate) Run(ctx context.Context, wt Repo, dir string, w Work, he
 // log that cannot be read is logged and the row is still recorded with what was
 // read, so a failed read never drops a finished gate. A run that cannot be read
 // has no timestamps, so its queue_s and run_s are -1, unmeasured, never 0: a
-// zero would read as a run that started and stopped at once. The
+// zero would read as a run that started and stopped at once. A failed row copies
+// res.FailedTests, FailedTestsDropped and FailedTestsRead, reading an empty
+// FailedTestsRead as log_unreadable; a passed row carries none of the three. The
 // verdict is already decided and is not touched here.
 func (g *CandidateGate) record(parent context.Context, wf GateWorkflow, w Work, res CandidateResult) {
 	if g.Recorder == nil || res.Err != nil || res.State == CandidateSilent {
