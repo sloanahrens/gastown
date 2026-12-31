@@ -110,7 +110,7 @@ func pruneMake(t *testing.T, root, stub, logPath string, failImages bool) Make {
 }
 
 // TestIntegrationNodePrunePolecatImageLeavesNodesAloneByDefault checks
-// "polecat-image does not call polecat-node-prune by default (gt-06ni7)".
+// "polecat-image does not call polecat-node-prune by default".
 // Mutation: default POLE_NODE_PRUNE to 1, or drop polecat-image's ifeq guard,
 // and the dry run prints the prune.
 func TestIntegrationNodePrunePolecatImageLeavesNodesAloneByDefault(t *testing.T) {

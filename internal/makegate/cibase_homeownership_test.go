@@ -9,7 +9,7 @@ import (
 )
 
 // ciBaseHomeDirs are the dirs a runner mounts a named volume at; a foreign-owned
-// entry copied into an empty volume leaves it unwritable by the job user (gt-n23opk).
+// entry copied into an empty volume leaves it unwritable by the job user.
 var ciBaseHomeDirs = []string{"/home/ci/go", "/home/ci/.cache/go-build", "/home/ci/.npm"}
 
 func ciBaseHomeDirList(dirs []string) string { return strings.Join(dirs, " ") }
@@ -100,7 +100,7 @@ func withStep(t *testing.T, layer, old, new string) string {
 
 // TestCIBaseDockerfileHomeOwnership checks the step that leaves the home-volume
 // dirs writable by the job user; each mutation breaks one requirement and the
-// check must refuse it (gt-n23opk).
+// check must refuse it.
 func TestCIBaseDockerfileHomeOwnership(t *testing.T) {
 	t.Parallel()
 	shipped := readCIBaseDockerfile(t)

@@ -19,7 +19,7 @@ import (
 // gt at stale (relative to HOME) and INSTALL_DIR at installDir (relative to
 // HOME). It returns HOME and make's output. Every path is under t.TempDir.
 // The build and source checks are declared up to date, and INSTALL_GT_SIGN_DIR
-// names a directory never created, so the installer signs ad hoc (gt-ykots).
+// names a directory never created, so the installer signs ad hoc.
 func runInstallLocal(t *testing.T, stale, installDir string) (home, out string) {
 	t.Helper()
 	root := repoRoot(t)
@@ -30,7 +30,7 @@ func runInstallLocal(t *testing.T, stale, installDir string) (home, out string) 
 		t.Fatalf("read cmd/install-binary/main.go: %v", err)
 	}
 	base := t.TempDir()
-	// The installer leaves the binary OS-immutable (gt-vya0s), which blocks the
+	// The installer leaves the binary OS-immutable, which blocks the
 	// TempDir removal. Cleanups run last in, first out, so this runs first. The
 	// absent one of chflags (Linux) and chattr (macOS) fails harmlessly.
 	t.Cleanup(func() {
@@ -72,7 +72,7 @@ func runInstallLocal(t *testing.T, stale, installDir string) (home, out string) 
 
 // TestIntegrationInstallLocalKeepsItsOwnOutput installs into $HOME/go/bin, the
 // first path of the stale-shadow list. The new binary must stay, and the
-// cleanup must not name it for removal (gt-tqxdd).
+// cleanup must not name it for removal.
 func TestIntegrationInstallLocalKeepsItsOwnOutput(t *testing.T) {
 	t.Parallel()
 	home, out := runInstallLocal(t, "go/bin/gt", "go/bin")

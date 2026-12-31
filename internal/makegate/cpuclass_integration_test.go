@@ -14,7 +14,7 @@ import (
 )
 
 // cpuClassWrapper is the invocation that fronts a gate or presubmit Go step
-// with the CPU class (gt-bq68w), as the Makefile's own default spells it.
+// with the CPU class, as the Makefile's own default spells it.
 const cpuClassWrapper = "go run ./internal/slot/cmd/cpuslot"
 
 // cpuClassStep matches a recipe line running a Go build, vet or test step: the
@@ -30,7 +30,7 @@ var (
 	cpuClassErr  error
 )
 
-// TestMain removes the binaries the cases built (gt-0h1w5j).
+// TestMain removes the binaries the cases built.
 func TestMain(m *testing.M) {
 	code := m.Run()
 	if cpuClassBin != "" {
@@ -149,7 +149,7 @@ func TestIntegrationCPUClassFrontsTheGatesStepsInACrewCheckout(t *testing.T) {
 // TestIntegrationCPUClassFrontsPresubmitsIntegrationVet runs presubmit from a
 // crew checkout with the real wrapper: the stub go logs the GOFLAGS the
 // wrapper set for the integration vet, so the vet is seen to run under the
-// class beside the presubmit's other Go steps (gt-51jcto).
+// class beside the presubmit's other Go steps.
 // Mutation: drop $(CPU_CLASS) from the vet line, and the vet's call has no
 // GOFLAGS line.
 func TestIntegrationCPUClassFrontsPresubmitsIntegrationVet(t *testing.T) {

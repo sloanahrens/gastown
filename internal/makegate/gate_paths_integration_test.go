@@ -83,7 +83,7 @@ func TestIntegrationGatePathsLintWaitsOnTheLock(t *testing.T) {
 }
 
 // TestIntegrationGatePathsTaxedHostWarnsAndPasses checks "a taxed host: the
-// gate warns on the exec tax and still passes (gt-2ycne.1)".
+// gate warns on the exec tax and still passes".
 // Mutation: drop the exec-tax-preflight prerequisite from gate-lint, and the
 // preflight stub is never called; send the preflight's stderr to /dev/null in
 // the recipe, and the warning never reaches the operator.
@@ -146,7 +146,7 @@ func TestIntegrationGatePathsBuildFailsStopsTheUnitTier(t *testing.T) {
 // TestIntegrationGatePathsIntegrationVetFailsNamesTheVet checks "the
 // integration vet fails: non-zero, names the vet stage".
 // Mutation: drop -vet $$vet_rc from the gateverdict line, or the wait that
-// captures the vet's status, and a red vet passes (gt-0h1w5j).
+// captures the vet's status, and a red vet passes.
 func TestIntegrationGatePathsIntegrationVetFailsNamesTheVet(t *testing.T) {
 	r := newGateSandbox(t).Run([]string{"-o", "lint"}, "STUB_VET_FAIL=1")
 

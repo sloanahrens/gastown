@@ -224,7 +224,7 @@ func dryRunAlarms(calls []dryRunTargetCall) []string {
 // module root, which modroot finds by walking up from go test's working
 // directory (the package directory, with or without -trimpath), and appends
 // this package's path, so the guard checks this package even when a caller
-// starts the binary from elsewhere in the module (gt-fb04i3).
+// starts the binary from elsewhere in the module.
 func packageTestDir(t *testing.T) string {
 	t.Helper()
 	return filepath.Join(modroot.Root(t), "internal", "makegate")
