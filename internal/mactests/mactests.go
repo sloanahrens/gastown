@@ -3,6 +3,7 @@
 package mactests
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -256,4 +257,43 @@ func Env(scratch, goBin, goCache, goModCache, goEnv string) ([]string, error) {
 		"GOCACHE=" + goCache, "GOMODCACHE=" + goModCache, "GOENV=" + goEnv,
 		"PATH=" + bin + string(os.PathListSeparator) + "/usr/bin:/bin:/usr/sbin:/sbin",
 	}, nil
+}
+
+// Runner runs one process in dir with the caller's environment and returns
+// its stdout; an error means it did not start or exited non-zero.
+type Runner func(ctx context.Context, dir, name string, args ...string) ([]byte, error)
+
+// Checkout clones repoURL into filepath.Join(dir, "repo") when absent, otherwise
+// fetches every branch from repoURL into refs/remotes/origin/* (the bare URL
+// form would fetch only the remote's HEAD, hiding commits on other branches),
+// then checks out commit detached and returns the full sha of HEAD; every git
+// command goes through run.
+func Checkout(ctx context.Context, dir, repoURL, commit string, run Runner) (string, error) {
+	if len(commit) < 4 || len(commit) > 64 || strings.Trim(commit, "0123456789abcdefABCDEF") != "" {
+		return "", fmt.Errorf("mactests: commit %q is not a full or abbreviated sha", commit)
+	}
+	repo := filepath.Join(dir, "repo")
+	_, err := os.Stat(repo)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return "", fmt.Errorf("mactests: stat %s: %w", repo, err)
+	}
+	if errors.Is(err, fs.ErrNotExist) {
+		if _, err := run(ctx, dir, "git", "clone", "--quiet", "--no-checkout", "--", repoURL, repo); err != nil {
+			return "", fmt.Errorf("mactests: clone %s into %s: %w", repoURL, repo, err)
+		}
+	} else if _, err := run(ctx, repo, "git", "fetch", "--quiet", "--prune", "--", repoURL, "+refs/heads/*:refs/remotes/origin/*"); err != nil {
+		return "", fmt.Errorf("mactests: fetch %s: %w", repo, err)
+	}
+	if _, err := run(ctx, repo, "git", "checkout", "--quiet", "--force", "--detach", commit, "--"); err != nil {
+		return "", fmt.Errorf("mactests: checkout %s in %s: %w", commit, repo, err)
+	}
+	out, err := run(ctx, repo, "git", "rev-parse", "HEAD")
+	if err != nil {
+		return "", fmt.Errorf("mactests: rev-parse HEAD in %s: %w", repo, err)
+	}
+	sha := strings.TrimSpace(string(out))
+	if (len(sha) == 40 || len(sha) == 64) && strings.Trim(sha, "0123456789abcdef") == "" {
+		return sha, nil
+	}
+	return "", fmt.Errorf("mactests: rev-parse HEAD in %s printed no full sha", repo)
 }
