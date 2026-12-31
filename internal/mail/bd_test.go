@@ -324,7 +324,7 @@ func TestBdSubprocessEnv_AllowsRoutingWhenBeadsDirEmpty(t *testing.T) {
 		t.Fatalf("expected BEADS_NO_AUTO_IMPORT=1 in env, got %d entries", len(got))
 	}
 	// Outside a town the inherited bd endpoint passes through; GT_DOLT_* is
-	// never translated (gt-y3pgh.3).
+	// never translated.
 	if !envContains(got, "BEADS_DOLT_SERVER_HOST=wrong-host") || !envContains(got, "BEADS_DOLT_SERVER_PORT=9999") || envContains(got, "BEADS_DOLT_SERVER_PORT=5507") {
 		t.Fatalf("expected the inherited bd endpoint for routed command, got %d entries", len(got))
 	}

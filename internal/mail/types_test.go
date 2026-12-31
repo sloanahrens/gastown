@@ -16,7 +16,7 @@ func TestAddressToIdentity(t *testing.T) {
 		// carried through unchanged (mayor retired, gt-rwp7z).
 		{"mayor", "mayor"},
 		{"mayor/", "mayor"},
-		{"deacon", "deacon"}, // deacon role retired (gt-4k3fj.6.1)
+		{"deacon", "deacon"}, // deacon role retired
 		{"deacon/", "deacon"},
 
 		// Rig-scoped town-level roles are no longer town-level singletons
@@ -57,7 +57,7 @@ func TestIdentityToAddress(t *testing.T) {
 		// gt-rwp7z).
 		{"mayor", "mayor"},
 		{"mayor/", "mayor/"},
-		{"deacon", "deacon"}, // deacon role retired (gt-4k3fj.6.1)
+		{"deacon", "deacon"}, // deacon role retired
 		{"deacon/", "deacon/"},
 
 		// Rig-level agents: crew/ and polecats/ normalized
@@ -952,7 +952,7 @@ func TestSuppressNotifyNotSerialized(t *testing.T) {
 func TestNewMessageValidatesForCrossRigAddresses(t *testing.T) {
 	t.Parallel()
 	// Regression test: cross-rig addresses like "beads/crew/emma" must have
-	// auto-generated ID and pass validation (gt-rud3p).
+	// auto-generated ID and pass validation.
 	crossRigAddresses := []string{
 		"beads/crew/emma",
 		"gastown/polecats/Toast",
@@ -981,7 +981,7 @@ func TestNewMessageValidatesForCrossRigAddresses(t *testing.T) {
 func TestNewMessageFanOutCopiesGetUniqueIDs(t *testing.T) {
 	t.Parallel()
 	// When fanning out to multiple recipients, copies with cleared IDs
-	// should get unique IDs from sendToSingle (gt-rud3p).
+	// should get unique IDs from sendToSingle.
 	msg := NewMessage("gastown/dag", "beads/crew/emma", "Test", "Body")
 	originalID := msg.ID
 

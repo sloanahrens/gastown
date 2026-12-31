@@ -55,8 +55,7 @@ func bdCloseStore(run bdAnswer, workDir, beadsDir, actor string) beads.Client {
 }
 
 // bdThreadStore is bdStore for a thread read: BD_IDENTITY names the mailbox
-// the thread is read as, which the raw message-thread command passed too
-// (gt-p85pw.18).
+// the thread is read as, which the raw message-thread command passed too.
 func bdThreadStore(run bdAnswer, workDir, beadsDir, identity string) beads.Client {
 	if identity == "" {
 		return bdStore(run, workDir, beadsDir)

@@ -73,7 +73,7 @@ func TestIntegrationValidateRecipient(t *testing.T) {
 	}
 
 	// A leftover kennel directory must not make a retired dog addressable
-	// through the workspace fallback (gt-29q6g).
+	// through the workspace fallback.
 	dogDir := filepath.Join(townRoot, "deacon", "dogs", "fido")
 	if err := os.MkdirAll(dogDir, 0755); err != nil {
 		t.Fatalf("creating dog dir: %v", err)
@@ -81,7 +81,7 @@ func TestIntegrationValidateRecipient(t *testing.T) {
 
 	// The production layout keeps a mayor/ clone in every rig, and the town
 	// keeps a mayor/ marker. Neither directory makes the retired mayor role
-	// addressable, in town form or rig-scoped form (gt-rwp7z.5).
+	// addressable, in town form or rig-scoped form.
 	for _, dir := range []string{
 		filepath.Join(townRoot, "mayor"),
 		filepath.Join(townRoot, "testrig", "mayor", "rig"),
