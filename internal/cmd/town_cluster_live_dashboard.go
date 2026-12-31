@@ -7,12 +7,13 @@ import (
 )
 
 // liveDashboardFlags is the dashboard Deployment's recorded flags: whether the
-// live render carries the dashboard, its CPU request (empty when it has none),
-// and its gateway URL (empty when it is the in-cluster default).
+// live render carries the dashboard, its CPU and memory requests (empty when it
+// has none), and its gateway URL (empty when it is the in-cluster default).
 type liveDashboardFlags struct {
-	dashboard           bool
-	dashboardCPURequest string
-	bdGatewayURL        string
+	dashboard              bool
+	dashboardCPURequest    string
+	dashboardMemoryRequest string
+	bdGatewayURL           string
 }
 
 // liveDashboard reads the dashboard Deployment's flags from obj, decoded as
@@ -54,5 +55,6 @@ func liveDashboard(obj map[string]any, namespace string) (liveDashboardFlags, er
 		url = ""
 	}
 	request, _ := liveResource(container, "requests", "cpu")
-	return liveDashboardFlags{dashboard: true, dashboardCPURequest: request, bdGatewayURL: url}, nil
+	memoryRequest, _ := liveResource(container, "requests", "memory")
+	return liveDashboardFlags{dashboard: true, dashboardCPURequest: request, dashboardMemoryRequest: memoryRequest, bdGatewayURL: url}, nil
 }

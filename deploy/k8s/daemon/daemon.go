@@ -1010,6 +1010,11 @@ type Values struct {
 	// under contention. Empty renders no resources, as the dashboard did before the
 	// request. A value cpuRE does not read is refused, with or without Dashboard.
 	DashboardCPURequest string
+	// DashboardMemoryRequest is the dashboard container's memory request, a
+	// quantity such as 512Mi as storageRE reads it. It sets requests.memory only:
+	// the dashboard carries no memory limit. Empty renders no memory request. A
+	// value storageRE does not read is refused, with or without Dashboard.
+	DashboardMemoryRequest string
 	// IncludeStatic renders the six static control-cluster manifests
 	// (deploy/k8s/static.go) right after the ServiceAccount: the cluster-scoped
 	// objects first, then the namespaced ones, each as its reviewed bytes. Off by
@@ -2692,6 +2697,9 @@ func (v Values) validate() error {
 	if err := v.validateDashboardCPURequest(); err != nil {
 		return err
 	}
+	if err := v.validateDashboardMemoryRequest(); err != nil {
+		return err
+	}
 	if err := v.validateBdGateway(); err != nil {
 		return err
 	}
@@ -2758,14 +2766,34 @@ func (v Values) validateDashboardCPURequest() error {
 	return fmt.Errorf("Values.DashboardCPURequest %q: want a positive whole number of cores or millicores, such as 2 or 100m, or empty for no request", v.DashboardCPURequest)
 }
 
-// dashboardResources is the dashboard container's share: a CPU request when
-// Values.DashboardCPURequest is set, and no limit, so the container is Burstable. Empty
-// is nil, so the container renders no resources block, as it did before the request.
-func dashboardResources(v Values) *ContainerResources {
-	if v.DashboardCPURequest == "" {
+// validateDashboardMemoryRequest refuses a memory request storageRE does not read: a
+// positive whole number of Ki, Mi, Gi or Ti. Empty is no request. It runs with or
+// without Dashboard, as validateDashboardCPURequest does, so a value is refused
+// rather than ignored.
+func (v Values) validateDashboardMemoryRequest() error {
+	if v.DashboardMemoryRequest == "" || storageRE.MatchString(v.DashboardMemoryRequest) {
 		return nil
 	}
-	return &ContainerResources{Requests: map[string]string{"cpu": v.DashboardCPURequest}}
+	return fmt.Errorf("Values.DashboardMemoryRequest %q: want a positive whole number of Ki, Mi, Gi or Ti, such as 512Mi, or empty for no request", v.DashboardMemoryRequest)
+}
+
+// dashboardResources is the dashboard container's share: a CPU request when
+// Values.DashboardCPURequest is set and a memory request when
+// Values.DashboardMemoryRequest is set, and no limit, so the container is
+// Burstable. Both empty is nil, so the container renders no resources block, as
+// it did before the requests.
+func dashboardResources(v Values) *ContainerResources {
+	requests := map[string]string{}
+	if v.DashboardCPURequest != "" {
+		requests["cpu"] = v.DashboardCPURequest
+	}
+	if v.DashboardMemoryRequest != "" {
+		requests["memory"] = v.DashboardMemoryRequest
+	}
+	if len(requests) == 0 {
+		return nil
+	}
+	return &ContainerResources{Requests: requests}
 }
 
 // validateTracker refuses the tracker values its pod cannot render: a DSN Secret

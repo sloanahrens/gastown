@@ -15,7 +15,7 @@ import (
 func liveFlagsParts() liveParts {
 	return liveParts{
 		tracker:             liveTrackerFlags{tracker: true, trackerDSNSecret: "tracker-dsn", trackerBackup: true, trackerBackupImage: "dump:1"},
-		dashboard:           liveDashboardFlags{dashboard: true, dashboardCPURequest: "100m", bdGatewayURL: "http://bd.example"},
+		dashboard:           liveDashboardFlags{dashboard: true, dashboardCPURequest: "100m", dashboardMemoryRequest: "512Mi", bdGatewayURL: "http://bd.example"},
 		sizes:               liveSizes{cpu: "4", cpuRequest: "2", memory: "8Gi", hostGateway: "192.168.64.1", forgeHost: "forge.example"},
 		hostPaths:           liveHostPaths{doltBackup: k8sdaemon.DoltBackupPath, townStateBackup: "/t", cloudReports: "/r", cloudReleases: "/l"},
 		relays:              liveRelays{proxyImage: "proxy@sha256:1", gatewayProxyCPU: "1", registryProxyCPU: "1", polecatImage: "polecat@sha256:2"},
@@ -70,6 +70,7 @@ func liveFlagsWant(configDir, openShellConfigDir string) clusterRenderFlags {
 		bdGatewayGoMemLimit:               "7GiB",
 		bdGatewayChildMemoryLimit:         "512MiB",
 		dashboardCPURequest:               "100m",
+		dashboardMemoryRequest:            "512Mi",
 		daemonClaudeDir:                   "",
 		tracker:                           true,
 		trackerDSNSecret:                  "tracker-dsn",

@@ -191,12 +191,15 @@ type clusterRenderFlags struct {
 	// dashboardCPURequest is the dashboard container's CPU request, written as its
 	// requests.cpu with no limit; empty renders no request, as the dashboard did before.
 	dashboardCPURequest string
-	daemonClaudeDir     string
-	tracker             bool
-	trackerDSNSecret    string
-	trackerBackup       bool
-	trackerBackupImage  string
-	daemonBdGatewayURL  string
+	// dashboardMemoryRequest is the dashboard container's memory request, written
+	// as its requests.memory with no limit; empty renders no request.
+	dashboardMemoryRequest string
+	daemonClaudeDir        string
+	tracker                bool
+	trackerDSNSecret       string
+	trackerBackup          bool
+	trackerBackupImage     string
+	daemonBdGatewayURL     string
 
 	// trackerBackupHostPath is the host directory the dump pod mounts in place
 	// of the tracker-backup claim; empty mounts the claim and writes the reader.
@@ -473,6 +476,8 @@ func init() {
 		"the GOMEMLIMIT each bd child of the gateway runs under, a number with an optional B, KiB, MiB, GiB or TiB suffix; empty, the default, sets none; a malformed value, or one at or above --bd-gateway-memory-limit, is refused")
 	townClusterRenderCmd.Flags().StringVar(&clusterRender.dashboardCPURequest, "dashboard-cpu-request", "",
 		"the dashboard container's CPU request, whole cores or millicores such as 2 or 100m, with no CPU limit so the dashboard is Burstable; empty, the default, renders no request; a value that is not whole cores or millicores is refused")
+	townClusterRenderCmd.Flags().StringVar(&clusterRender.dashboardMemoryRequest, "dashboard-memory-request", "",
+		"the dashboard container's memory request, a quantity such as 512Mi, with no memory limit; empty, the default, renders no request; a value the quantity grammar does not read is refused")
 	townClusterRenderCmd.Flags().BoolVar(&clusterRender.includeStatic, "include-static", false,
 		"also write the static control-cluster manifests deploy/k8s embeds, after the ServiceAccount, so one command writes one desired set; a static Secret is written as its reviewed document and gets no create line")
 	townClusterRenderCmd.Flags().BoolVar(&clusterRenderRecord.record, "record-flags", false,
@@ -682,6 +687,7 @@ func (f clusterRenderFlags) withRecorded(r clusterRenderFlags, named func(flag s
 		{"bd-gateway-gomemlimit", &f.bdGatewayGoMemLimit, r.bdGatewayGoMemLimit},
 		{"bd-gateway-child-memory-limit", &f.bdGatewayChildMemoryLimit, r.bdGatewayChildMemoryLimit},
 		{"dashboard-cpu-request", &f.dashboardCPURequest, r.dashboardCPURequest},
+		{"dashboard-memory-request", &f.dashboardMemoryRequest, r.dashboardMemoryRequest},
 		{"cluster", &f.cluster, r.cluster},
 		{"sbx-manifests", &f.sbxManifests, r.sbxManifests},
 		{"sbx-chart", &f.sbxChart, r.sbxChart},
@@ -1228,6 +1234,7 @@ func clusterRenderValues(d clusterRenderDeps, f clusterRenderFlags, findTown fun
 		BdGatewayMemoryLimit:    strings.TrimSpace(f.bdGatewayMemoryLimit),
 		BdGatewayGoMemLimit:     strings.TrimSpace(f.bdGatewayGoMemLimit),
 		DashboardCPURequest:     strings.TrimSpace(f.dashboardCPURequest),
+		DashboardMemoryRequest:  strings.TrimSpace(f.dashboardMemoryRequest),
 	}
 	v.BdGatewayChildMemoryLimit = strings.TrimSpace(f.bdGatewayChildMemoryLimit)
 	if f.peopleEaterImage != "" {
