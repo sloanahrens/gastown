@@ -147,8 +147,7 @@ func TestJevProgressTranscriptsStayInTheTown(t *testing.T) {
 	}
 }
 
-// The log and the Caller name are the ones the scorecard and the usage ledger
-// read.
+// The log and the Caller name are the ones the usage ledger reads.
 func TestJevProgressLogPathAndCaller(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()

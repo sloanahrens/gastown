@@ -439,10 +439,9 @@ type Rejection struct {
 	PriorEscalated bool
 	// TargetTip is the target commit the merge was built on, set on a conflict
 	// and on a gate refusal. The rejection line carries it for a conflict only:
-	// a conflicted merge writes no merge line, and the conflict scorecard reads
-	// a conflict's target from that line (gt-0nvhe). The rejection note carries
-	// it too, so gt done can tell whether the target moved since a gate
-	// rejection (gt-xzu8hp).
+	// a conflicted merge writes no merge line, so that line is the one record
+	// of the target. The rejection note carries it too, so gt done can tell
+	// whether the target moved since a gate rejection (gt-xzu8hp).
 	TargetTip string
 	// Superseded is set when the re-read after the gate finds the bead closed,
 	// taken or no longer ready: the refusal is noted, but the worker writes no

@@ -24,8 +24,8 @@ type jevCopyWrite struct {
 }
 
 // jevLogCopy is the newest write among the files of the copy a command read:
-// the enabled batteries' logs and the usage ledger, or the one log a scorecard
-// read.
+// the enabled batteries' logs and the usage ledger, or the one log the caller
+// names.
 type jevLogCopy struct {
 	Newest *time.Time
 	Path   string

@@ -479,8 +479,7 @@ func parseRejectionBlock(block string) (RejectionNote, bool) {
 //
 // ParseRejectionNote reads the last block of the text it is given, so each
 // block is cut out up to the next header before it is parsed. The rework pass
-// and the scorecard both label a recorded round by it, so it lives beside the
-// format it reads rather than once per reader (gt-pfru5).
+// labels a recorded round by it, so it lives beside the format it reads.
 func RejectionForAttempt(notes string, attempt int) (RejectionNote, bool) {
 	starts := rejectionBlockRE.FindAllStringIndex(notes, -1)
 	var review, other RejectionNote

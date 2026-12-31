@@ -397,13 +397,10 @@ func IsPatrolEnabled(config *DaemonPatrolConfig, patrol string) bool {
 		}
 		return config.Patrols.JevProgress.Enabled
 	}
-	// jev_scorecard is opt-in: only an explicit enabled:true turns it on
-	// (gt-jk0162; the cost rationale is on JevScorecardConfig).
+	// jev_scorecard is retired: nothing runs it. The case stays because a name
+	// with no case reads as enabled, and the config field still exists.
 	if patrol == "jev_scorecard" {
-		if config == nil || config.Patrols == nil || config.Patrols.JevScorecard == nil {
-			return false
-		}
-		return config.Patrols.JevScorecard.Enabled
+		return false
 	}
 	// rebuild_om is opt-in: it swaps the om binary the landing worker execs,
 	// so only an explicit enabled:true turns it on (gt-0f228).

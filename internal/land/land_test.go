@@ -925,8 +925,8 @@ func TestLandConflictIsARejectionWithFiles(t *testing.T) {
 }
 
 // TestConflictRejectionLogsItsTargetTip: a conflicted merge writes no merge
-// line, so the rejection line has to name the tip the conflict was built on for
-// the conflict scorecard to attribute the pair (gt-0nvhe).
+// line, so the rejection line has to name the tip the conflict was built on, or
+// the pair cannot be attributed.
 func TestConflictRejectionLogsItsTargetTip(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)

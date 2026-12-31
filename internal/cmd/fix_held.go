@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 	"time"
 
@@ -314,4 +315,27 @@ func writeFixHeldJSON(w io.Writer, result fixrecurrence.ReportResult) error {
 		return fmt.Errorf("writing the report: %w", err)
 	}
 	return nil
+}
+
+// parseSince returns the start of the --since window ending at now. An empty
+// value is all time, which is the zero time.
+func parseSince(s string, now time.Time) (time.Time, error) {
+	if s == "" {
+		return time.Time{}, nil
+	}
+	var d time.Duration
+	if days, ok := strings.CutSuffix(s, "d"); ok {
+		n, err := strconv.Atoi(days)
+		if err != nil || n < 1 {
+			return time.Time{}, fmt.Errorf("--since %q: days must be a whole number of at least 1", s)
+		}
+		d = time.Duration(n) * 24 * time.Hour
+	} else {
+		parsed, err := time.ParseDuration(s)
+		if err != nil || parsed <= 0 {
+			return time.Time{}, fmt.Errorf("--since %q: want Nd or a positive Go duration such as 36h", s)
+		}
+		d = parsed
+	}
+	return now.Add(-d), nil
 }

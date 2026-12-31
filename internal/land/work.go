@@ -248,9 +248,7 @@ func FormatReadyNote(w Work) string {
 // resubmission appends a new block, so the last one is the live request.
 // BeadID and Rig are not part of the note and come back empty.
 //
-// A Gate line is read into Gate wherever it sits. When adding a key here, add
-// it to readySubmitted in internal/jev/scorecard/progress.go too, the second
-// reader that walks the fields; every other reader calls this one (gt-urrk8u).
+// A Gate line is read into Gate wherever it sits.
 func ParseReadyNote(notes string) (Work, bool) {
 	idx := strings.LastIndex(notes, ReadyNoteMarker+"\n")
 	if idx < 0 {
