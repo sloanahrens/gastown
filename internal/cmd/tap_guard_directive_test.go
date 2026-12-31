@@ -39,7 +39,7 @@ type beadTextExample struct {
 const fenceMark = "```"
 
 // directiveBeadTextExamples runs every fenced block of one directive's markdown
-// through judge, the way the hook reads the command a polecat runs (gt-9j9vu).
+// through judge, the way the hook reads the command a polecat runs.
 // A block is judged whatever label its opening fence carries: a polecat copies
 // the command from the block, not from the label, so a recipe written under
 // ```sh or no label at all is as much a command as one under ```bash, and a
@@ -76,7 +76,7 @@ func directiveBeadTextExamples(judge beadTextJudge, file, markdown string) ([]be
 
 // TestDirectiveBeadTextExamplesRun holds the directives' own examples to the
 // guard: a written rule a polecat follows and is then refused for costs the
-// session that finds out (gt-9j9vu). The examples are read from the tree, not
+// session that finds out. The examples are read from the tree, not
 // restated here, so an edit that brings the old recipe back fails this test.
 func TestDirectiveBeadTextExamplesRun(t *testing.T) {
 	t.Parallel()
@@ -113,7 +113,7 @@ func TestDirectiveBeadTextExamplesRun(t *testing.T) {
 
 // The bead-text rule must name every gt bead verb that takes text. A rule that
 // names only some leaves a polecat to guess about the rest, and the guard refuses
-// the others the same way (gt-9j9vu).
+// the others the same way.
 func TestDirectiveBeadTextRuleNamesEveryTextVerb(t *testing.T) {
 	t.Parallel()
 	data, err := os.ReadFile(filepath.Join(directivesDir, "polecat.md"))

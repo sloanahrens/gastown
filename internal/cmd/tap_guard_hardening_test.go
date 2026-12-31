@@ -8,7 +8,7 @@ import (
 )
 
 // GT_ROLE names the session; a stale GT_POLECAT left in the environment of a
-// refinery or crew session must not turn it into a polecat (gt-pb77k). Every
+// refinery or crew session must not turn it into a polecat. Every
 // other polecat check in the guard family already works this way.
 func TestPolecatContextGTRoleWinsOverStaleGTPolecat(t *testing.T) {
 	t.Parallel()
@@ -34,8 +34,8 @@ func TestPolecatContextGTRoleWinsOverStaleGTPolecat(t *testing.T) {
 	}
 }
 
-// A failed escalation must not silence every later denial of the same shape
-// (gt-pb77k): the marker records the failure and a retry is allowed once the
+// A failed escalation must not silence every later denial of the same shape:
+// the marker records the failure and a retry is allowed once the
 // retry window has passed, while a success still suppresses repeats for good.
 func TestParkedPromptEscalationRetriesAfterFailure(t *testing.T) {
 	t.Parallel()

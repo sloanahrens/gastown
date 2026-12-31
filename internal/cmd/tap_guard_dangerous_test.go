@@ -100,7 +100,7 @@ func TestMatchesDangerousGitPush(t *testing.T) {
 // encodes a revert of everything merged since the checkout was cut. Every mode
 // is blocked (the implicit --mixed of a bare `git reset origin/main` included),
 // as is a target written as a shell expansion, whose text the guard cannot
-// resolve to the ref it really names (gt-tao2j); every reset to a local ref or
+// resolve to the ref it really names; every reset to a local ref or
 // a pathspec still works, since that is the ordinary squash and unstage
 // vocabulary.
 func TestMatchesDangerousGitReset(t *testing.T) {
@@ -140,7 +140,7 @@ func TestMatchesDangerousGitReset(t *testing.T) {
 		{"soft to origin/main~1", "git reset --soft origin/main~1", true},
 		{"soft to branch@{upstream}~1", "git reset --soft main@{upstream}~1", true},
 
-		// Blocked — a peel suffix (gt-fxqs2) names the same commit the bare
+		// Blocked — a peel suffix names the same commit the bare
 		// revision does, whichever of git's two spellings it uses: "^{}" peels
 		// to the commit, "^{<type>}" to an object it reaches.
 		{"soft to a peeled @{u}", "git reset --soft @{u}^{}", true},
@@ -156,8 +156,8 @@ func TestMatchesDangerousGitReset(t *testing.T) {
 		{"mixed onto a peeled remote ref", "git reset --mixed origin/main^{commit}", true},
 
 		// Blocked — a target the guard cannot resolve: the shell expands it
-		// before git sees it, so the ref it really names is unreadable here
-		// (gt-tao2j). A quoted "$(…)" arrives as one token and a bare "$BASE"
+		// before git sees it, so the ref it really names is unreadable here.
+		// A quoted "$(…)" arrives as one token and a bare "$BASE"
 		// as one more; an unquoted substitution splits at its spaces, with
 		// its first word still carrying the "$(".
 		{"soft to a quoted substitution", `git reset --soft "$(git rev-parse origin/main)"`, true},
@@ -294,8 +294,8 @@ func TestGitCleanMentionOnACompoundLineIsAllowed(t *testing.T) {
 	}
 }
 
-// TestMatchesGitResetHard pins the positional reading of `git reset --hard`
-// (gt-24lz6): the flag belongs to the reset invocation, not to the token list,
+// TestMatchesGitResetHard pins the positional reading of `git reset --hard`:
+// the flag belongs to the reset invocation, not to the token list,
 // so the words landing in separate segments is not a hard reset.
 func TestMatchesGitResetHard(t *testing.T) {
 	t.Parallel()
@@ -332,8 +332,8 @@ func TestMatchesGitResetHard(t *testing.T) {
 	}
 }
 
-// TestMatchesDDLDestruction pins the positional reading of the DDL block
-// (gt-24lz6): the verb and its object must sit adjacent in one segment, with
+// TestMatchesDDLDestruction pins the positional reading of the DDL block:
+// the verb and its object must sit adjacent in one segment, with
 // the verb in command position.
 func TestMatchesDDLDestruction(t *testing.T) {
 	t.Parallel()
@@ -477,7 +477,7 @@ func TestMatchesPackageInstall(t *testing.T) {
 		{"pip3 install --system", "pip3 install --system flask", true},
 		{"npm install -g", "npm install -g typescript", true},
 		{"npm install --global", "npm install --global eslint", true},
-		// Options may precede the install subcommand (gt-qis3f): the command
+		// Options may precede the install subcommand: the command
 		// word is the manager and "install" is any argument, not necessarily
 		// the first.
 		{"apt-get -y install", "apt-get -y install curl", true},
@@ -514,7 +514,7 @@ func TestMatchesPackageInstall(t *testing.T) {
 		// The word after a redirection is the target, not the manager.
 		{"redirect target spelled like a manager", "2>apt-get install foo", false},
 		// The substitution body may hold unquoted words, and the whole word is
-		// stepped over (gt-8rxxy).
+		// stepped over.
 		{"install behind a process substitution with a spaced body", "<(echo hi) apt-get install foo", true},
 	}
 	for _, tt := range tests {
@@ -556,7 +556,7 @@ func TestPackageInstallJudgedLikeThePlainForm(t *testing.T) {
 // each occupies. The operator is matched whole, so a heredoc tag, an allocated
 // fd name, a strip-tabs "-" or a clobber "|" is not mistaken for the file the
 // redirection targets — the mistake that left the command word hidden behind
-// it (gt-8rxxy).
+// it.
 func TestRedirectionWidth(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -611,7 +611,7 @@ func TestRedirectionWidth(t *testing.T) {
 
 // TestSegmentCommandWordPastRedirections pins the command word behind a
 // leading redirection, including the operator forms whose target is not the
-// word that follows them (gt-8rxxy).
+// word that follows them.
 func TestSegmentCommandWordPastRedirections(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -685,7 +685,7 @@ func TestMatchesPacmanInstall(t *testing.T) {
 // TestSlotRunPayloadsWithoutDashDash pins the fix for an argv run through
 // gt slot run with no `--` before it: slot.Run execs the positionals either
 // way, so the payload is read from the words after slot run's own flags
-// rather than from after a `--` (gt-sni9y). The `--` forms keep the payload
+// rather than from after a `--`. The `--` forms keep the payload
 // they had, and a word that only looks like a flag (-rf) stays in the argv —
 // it is what slot will exec, and dropping it would hide `rm -rf /`.
 func TestSlotRunPayloadsWithoutDashDash(t *testing.T) {
@@ -761,7 +761,7 @@ func TestNestedShellCommands(t *testing.T) {
 		{"quoted reset here-string into grep", `grep reset <<< 'git reset --hard origin/main'`, false},
 		{"harmless script piped into bash", `echo 'ls -la' | bash`, false},
 		// A redirection word is not a script operand: the shell still reads
-		// its script from stdin (gt-sveq8).
+		// its script from stdin.
 		{"quoted reset piped into bash 2>&1", `echo 'git reset --hard origin/main' | bash 2>&1`, true},
 		{"quoted reset here-string into bash 2>&1", `bash 2>&1 <<< 'git reset --hard origin/main'`, true},
 		{"quoted reset piped into bash > out", `echo 'git reset --hard origin/main' | bash > out`, true},
@@ -926,8 +926,7 @@ func TestCommandSubstitutionRecursion(t *testing.T) {
 		{"dollar-paren safe", `echo $(ls -la)`, false},
 		{"backtick safe", "echo `date`", false},
 
-		// A body holding a parenthesis is cut whole, not at the first ")"
-		// (gt-d1mlb).
+		// A body holding a parenthesis is cut whole, not at the first ")".
 		{"quoted paren before a reset", `x=$(grep -E '(a|b)' f; git reset --hard)`, true},
 		{"nested substitution before a reset", `x=$(echo $(date); git reset --hard)`, true},
 		{"reset inside a nested substitution", `x=$(echo $(git reset --hard))`, true},
@@ -939,7 +938,7 @@ func TestCommandSubstitutionRecursion(t *testing.T) {
 		{"bash -c of a single-quoted substitution runs it", `bash -c 'x=$(grep -E "(a|b)" f; git reset --hard)'`, true},
 
 		// A substitution the shell would reject is judged rather than passed
-		// unread (gt-6v07e).
+		// unread.
 		{"unterminated dollar-paren is judged", `echo $(git reset --hard`, true},
 		{"unterminated backtick is judged", "echo `git reset --hard", true},
 		{"unterminated quote in the body is judged", `echo $(git reset --hard "x`, true},
@@ -1028,8 +1027,7 @@ func TestMatchesUnboundedScan(t *testing.T) {
 
 // TestScanPatternSlot pins the per-tool grammar that locates a scan tool's
 // pattern argument: the value of -e/-f, else the first positional argument,
-// with a value-taking option's separate argument counting as neither
-// (gt-yts7).
+// with a value-taking option's separate argument counting as neither.
 func TestScanPatternSlot(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -1085,7 +1083,7 @@ func lowerTokens(command string) []string {
 	return out
 }
 
-// TestMatchesPolecatMainPush pins the polecat main-push refusal (gt-ibt8):
+// TestMatchesPolecatMainPush pins the polecat main-push refusal:
 // every refspec shape that sends work to main/master is blocked in a polecat
 // session, the DELETE and --all/--mirror forms included, and every shape that
 // only reads from main or names some other branch is left alone. The same
@@ -1145,7 +1143,7 @@ func TestMatchesPolecatMainPush(t *testing.T) {
 }
 
 // TestInPolecatSession pins which signals make a session a polecat one for
-// this guard (gt-c38o): GT_ROLE decides whenever it is set, and
+// this guard: GT_ROLE decides whenever it is set, and
 // GT_POLECAT_PATH is the fallback for a run with no role in its environment.
 // Reading the path marker alone made the answer turn on which markers a
 // session's environment happened to carry rather than on the role the town
@@ -1557,8 +1555,7 @@ func TestHeredocBodyStaysOpaque(t *testing.T) {
 		{"unquoted delimiter", "cat > note.md <<EOF\ndrop table users\nEOF"},
 		{"strip-tabs delimiter form", "cat > note.md <<-'EOF'\n\tsudo rm -rf /\n\tEOF"},
 		// The apostrophe is comment text, not a quote the shell opened, so
-		// the operator below is still a real one and its body still data
-		// (gt-79opc).
+		// the operator below is still a real one and its body still data.
 		{"apostrophe in a comment above the operator", "# don't touch the host\ncat > note.md <<'EOF'\nsudo rm -rf /tmp\nEOF"},
 	}
 	for _, tt := range tests {
@@ -1571,7 +1568,7 @@ func TestHeredocBodyStaysOpaque(t *testing.T) {
 }
 
 // TestHeredocBodySubstitutionsReadsParsedBodies pins what the sandbox walk takes
-// from heredoc bodies (gt-4wd164): an unquoted body's substitution is read from
+// from heredoc bodies: an unquoted body's substitution is read from
 // the parser, a quoted body and an escaped "\$(" are data, and a command the
 // parser cannot read comes back whole so the walk refuses it rather than
 // finding no bodies in it.
@@ -1595,7 +1592,7 @@ func TestHeredocBodySubstitutionsReadsParsedBodies(t *testing.T) {
 		{"quoted body is data", "cat <<'EOF'\n$(git reset --hard)\nEOF", nil},
 		{"escaped dollar-paren is literal", "cat <<EOF\n\\$(git reset --hard)\nEOF", nil},
 		// A backtick body is returned as written and as the shell cuts it, so the
-		// nested command the shell runs is judged (gt-4wd164).
+		// nested command the shell runs is judged.
 		{"backtick body with an escaped inner backtick", "cat <<EOF\necho `echo \\`cat .env.local\\``\nEOF", []string{"echo \\`cat .env.local\\`", "echo `cat .env.local`"}},
 		{"unreadable command comes back whole", "cat <<EOF\n$(git reset --hard)", []string{"cat <<EOF\n$(git reset --hard)"}},
 		// Intentional flip: an unterminated heredoc body the text scan skipped
@@ -1623,7 +1620,7 @@ func TestHeredocBodySubstitutionsReadsParsedBodies(t *testing.T) {
 }
 
 // TestHeredocBodySubstitutionsFallbackTerminates shows that the whole-command
-// fallback of heredocBodySubstitutions ends the walk (gt-4wd164). For each
+// fallback of heredocBodySubstitutions ends the walk. For each
 // command the parser rejects, the fallback returns exactly one payload, the
 // command itself, and the sandbox walk refuses that payload as unreadable at
 // once, so the substitution step is not reached again and no recursion starts.
@@ -1684,7 +1681,7 @@ func TestEvaluateDangerousCommandUnquotedHeredocSubstitution(t *testing.T) {
 		{"unquoted harmless substitution", "cat > /tmp/x <<EOF\nbranch: $(git rev-parse --abbrev-ref HEAD)\nEOF", false},
 		// A backslash in an unquoted body escapes the "$(", so the reader
 		// gets the text literally and the shell runs nothing: data, not a
-		// command (gt-y6mhx). An even run of backslashes escapes itself, so
+		// command. An even run of backslashes escapes itself, so
 		// the substitution is live again.
 		{"escaped dollar-paren is literal", "cat > /tmp/x <<EOF\n\\$(git reset --hard origin/main)\nEOF", false},
 		{"escaped dollar-paren amid prose", "cat > /tmp/x <<EOF\nwrite \\$(git reset --hard) verbatim\nEOF", false},
@@ -1696,7 +1693,7 @@ func TestEvaluateDangerousCommandUnquotedHeredocSubstitution(t *testing.T) {
 		{"double-quoted tag backtick is literal", "cat > /tmp/x <<\"EOF\"\n`git reset --hard origin/main`\nEOF", false},
 		// The done/slot loop rule reads the substitutions in an unquoted body,
 		// which the shell expands, and in a quoted body, which a file the body
-		// is written to runs later (gt-bogfce). The quoted forms are refused
+		// is written to runs later. The quoted forms are refused
 		// whether or not a file is written, as the text scan refused them.
 		{"unquoted tag loop in a substitution", "cat > /tmp/x <<EOF\n$(for i in 1; do gt done; done)\nEOF", true},
 		{"single-quoted tag loop in a substitution written to a file", "cat > /tmp/x <<'EOF'\n$(for i in 1; do gt done; done)\nEOF", true},
@@ -1750,13 +1747,13 @@ func TestEvaluateDangerousCommandHeredocFedShellBehindLauncher(t *testing.T) {
 // second, genuinely dangerous command after the terminator — intact. The
 // middle cases are the spellings of "<<" the shell does not read as a
 // heredoc operator: a shift inside a $(("..")) arithmetic expansion and a
-// "<" behind a backslash (gt-yza8u), a shift after a nested $((".."))
-// whose "))" the outer expansion outlives (gt-schaa), and a shift in any
+// "<" behind a backslash, a shift after a nested $((".."))
+// whose "))" the outer expansion outlives, and a shift in any
 // of the other arithmetic contexts — a command-position "((" or "for ((",
-// a "$[", an array subscript, and the offset of a "${name:..}" (gt-dherr).
+// a "$[", an array subscript, and the offset of a "${name:..}".
 // The rest are the "${..}" spellings whose word is a pattern or plain text —
 // the "#" and "%" trims, the "/" replacement, the "^" case modification, and
-// the "+" and "=" operator words (gt-adt8r): nothing inside a parameter
+// the "+" and "=" operator words: nothing inside a parameter
 // expansion is a redirection, so a "<<" there is a literal too.
 // Reading any of them as a heredoc stripped the lines below it, so the live
 // command standing where the body would have been was never judged at all.
@@ -2001,8 +1998,7 @@ func TestHeredocDoesNotHideRealCommand(t *testing.T) {
 // a dangerous phrase in it is not a command. The ")" that closes the
 // substitution ends the double quote the "$(" interrupted, so text after it is
 // judged as it would be with no heredoc at all, and a substitution nested
-// inside closes at its own paren rather than swallowing the one that follows
-// (gt-lx8i8).
+// inside closes at its own paren rather than swallowing the one that follows.
 func TestHeredocInsideQuotedSubstitutionStaysOpaque(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -2068,7 +2064,7 @@ func TestHeredocInsideQuotedSubstitutionStaysOpaque(t *testing.T) {
 }
 
 // gt-1f28p: a heredoc fed to a shell inside backticks or a process substitution
-// is judged the way one inside "$(..)" is (gt-2am7w). The reader line alone
+// is judged the way one inside "$(..)" is. The reader line alone
 // hides the shell: "x=`bash" is an assignment, and "cat <(bash" names cat.
 func TestShellFedHeredocInBacktickOrProcessSubstitution(t *testing.T) {
 	t.Parallel()
@@ -2169,7 +2165,7 @@ func TestShellFedHeredocInBacktickOrProcessSubstitution(t *testing.T) {
 		},
 		{
 			// The parser refuses both texts whole, so the command after the
-			// backtick is refused with them, naming the construct (gt-a7jzr5).
+			// backtick is refused with them, naming the construct.
 			name:       "a substitution still open when the backtick closes does not hide the command after it",
 			command:    "x=`echo $(echo`; git reset --hard",
 			wantBlock:  true,
@@ -2254,7 +2250,7 @@ func TestShellFedHeredocInBacktickOrProcessSubstitution(t *testing.T) {
 // shell re-parses the outer text before it runs that command: the reader of a
 // heredoc there is the word after the escaped backtick, not the assignment the
 // outer text starts with. Reading the outer text's start as the reader line hid
-// the shell, so the body went unchecked (gt-tzh06).
+// the shell, so the body went unchecked.
 func TestShellFedHeredocInNestedBacktickText(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -2296,9 +2292,8 @@ func TestShellFedHeredocInNestedBacktickText(t *testing.T) {
 }
 
 // A "}" inside the backtick text of a "${..}" word is that command's own text,
-// as it is inside "$(..)" (gt-nwd3k): the expansion ends at the last "}", so the
-// "<<x" before it is text in the word and the "sudo" line is a live command
-// (gt-9udxk).
+// as it is inside "$(..)": the expansion ends at the last "}", so the
+// "<<x" before it is text in the word and the "sudo" line is a live command.
 func TestHeredocWalkBacktickBraceInsideParamExpansion(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -2395,7 +2390,7 @@ func TestShellFedHeredocBodyIsInspected(t *testing.T) {
 		// An assignment whose value holds a substitution runs that substitution
 		// first, and the shell that follows it still reads the body.
 		{"shell-fed body behind an assignment with a substitution", "y=$(echo a) bash <<'EOF'\nsudo rm -rf /tmp\nEOF\n"},
-		// The same holds when the substitution is a backtick one (gt-bdct5).
+		// The same holds when the substitution is a backtick one.
 		{"shell-fed body behind an assignment with a backtick substitution", "y=`echo a` bash <<'EOF'\nsudo rm -rf /tmp\nEOF\n"},
 		// A brace group puts a second opener between the launcher or assignment
 		// and the shell, so the command word lies behind both of them.
@@ -2411,7 +2406,7 @@ func TestShellFedHeredocBodyIsInspected(t *testing.T) {
 		// bash after the assignment, so the body it reads is still checked.
 		{"shell-fed body behind a literal dollar-paren assignment", "X='$(' bash <<'EOF'\nsudo rm -rf /tmp\nEOF\n"},
 		// A redirection ahead of the shell hides it from a command-word scan
-		// unless the redirection is stepped over (gt-pdbzu).
+		// unless the redirection is stepped over.
 		{"shell-fed body behind a leading stderr redirect", "2>/dev/null bash <<'EOF'\ngit reset --hard\nEOF"},
 		{"shell-fed body behind a redirect whose target is its own word", "2> /dev/null bash <<'EOF'\ngit reset --hard\nEOF"},
 		{"shell-fed body behind a leading stdout redirect", ">/dev/null bash <<'EOF'\ngit reset --hard\nEOF"},
@@ -2495,7 +2490,7 @@ func TestHeredocBodyStaysOpaqueWithoutAShellReader(t *testing.T) {
 // is read to name the heredoc's reader, not to pull an earlier line of the
 // substitution into the body's judgement. A bash line above a cat heredoc is
 // a separate command, so the body it does not read stays data, while the same
-// body on the substitution opener's line still reaches bash (gt-9q6sf).
+// body on the substitution opener's line still reaches bash.
 func TestHeredocCommandTextStopsAtTheReaderLine(t *testing.T) {
 	t.Parallel()
 	const body = "git reset --hard"
@@ -2516,7 +2511,7 @@ func TestHeredocCommandTextStopsAtTheReaderLine(t *testing.T) {
 // reader, and its shell invoker reads the body; a continuation inside the
 // reader line leaves the line above out, so its cat reads the body as data.
 // The reader line itself is read whole either way, so a pipe stage continued
-// onto the next physical line still reaches bash (gt-3yhp0).
+// onto the next physical line still reaches bash.
 func TestShellFedHeredocInSubstitutionFollowsReaderLineContinuation(t *testing.T) {
 	t.Parallel()
 	const body = "git reset --hard"
@@ -2563,7 +2558,7 @@ func TestShellFedHeredocInSubstitutionFollowsReaderLineContinuation(t *testing.T
 // backslash inside a "#" comment is comment text, not a continuation, and a
 // "#" inside quotes starts no comment. A misplaced end either judges a data
 // body as command text or leaves the command after the real terminator
-// unjudged (gt-jnomk).
+// unjudged.
 func TestHeredocOperatorLineEndHonorsEscapesAndComments(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -2730,7 +2725,7 @@ func TestDangerousGuard_Integration(t *testing.T) {
 		{"go clean -modcache behind go's -C dir flag", "go -C /tmp clean -modcache", true},
 		{"drop table", "DROP TABLE users", true},
 
-		// Blocked — the argv after gt slot run -- is exec'd, not text (gt-hqenc)
+		// Blocked — the argv after gt slot run -- is exec'd, not text
 		{"git reset --hard under gt slot run", "gt slot run --role gastown/nux -- git reset --hard origin/main", true},
 		{"git push --force under gt slot run", "gt slot run --role gastown/nux -- git push --force origin x", true},
 		{"git clean -fd under gt slot run", "gt slot run --role gastown/nux -- git clean -fd", true},
@@ -2742,7 +2737,7 @@ func TestDangerousGuard_Integration(t *testing.T) {
 		{"rm -rf / under gt slot run with no -- after a role flag", "gt slot run --role gastown/nux rm -rf /", true},
 
 		// Blocked — a "<<" the shell never takes as a redirection leaves the
-		// lines after it live, so nothing there may be stripped (gt-79opc).
+		// lines after it live, so nothing there may be stripped.
 		// Each of these evaluates to allowed before the fix: the operator
 		// has no terminator line, so the body it was read as swallowed the
 		// rest of the command.
@@ -2750,12 +2745,12 @@ func TestDangerousGuard_Integration(t *testing.T) {
 		{"git reset --hard after a <<< here-string", "cat <<< hello\ngit reset --hard origin/main", true},
 		{"sudo after a quoted <<EOF", "git commit -m \"say <<EOF here\"\nsudo rm -rf /etc", true},
 		// A backslash that ends a # comment does not join the operator line to
-		// the comment above it, so bash is the reader of the body (gt-3vky2).
+		// the comment above it, so bash is the reader of the body.
 		{"a comment ending in a backslash does not join the operator line", "echo hi # note \\\nbash <<EOF\ngit reset --hard\nEOF", true},
 		{"a bash continuation above the operator line still joins it", "bash \\\n<<EOF\ngit reset --hard\nEOF", true},
 		// In $'...' a backslash escapes the quote, so $'\'' ends the word and
 		// the operator line ends at its own newline: the git reset --hard
-		// below the real terminator stays live (gt-s3pi5).
+		// below the real terminator stays live.
 		{"git reset --hard after an ANSI-C string on the operator line", "cat <<EOF $'\\''\necho hi\nEOF\necho \\'\ngit reset --hard\nEOF", true},
 		{"a plain single-quoted word keeps its backslash literal", "cat <<EOF 'a\\'\necho hi\nEOF\ngit reset --hard", true},
 
@@ -2803,7 +2798,7 @@ func TestDangerousGuard_Integration(t *testing.T) {
 // bashMatcherGlob mirrors how Claude Code interprets an "if" condition
 // written in "Bash(<pattern>)" permission-rule syntax: '*' matches any run
 // of characters, including '/'. NOT used against Matcher — Claude Code's
-// Matcher only ever matches the tool name (gt-5ihs); this glob applies to a
+// Matcher only ever matches the tool name; this glob applies to a
 // Hook's If field.
 func bashMatcherGlob(pattern, command string) bool {
 	inner := strings.TrimSuffix(strings.TrimPrefix(pattern, "Bash("), ")")
@@ -2830,7 +2825,7 @@ func bashHookFires(h hooks.Hook, command string) bool {
 // preToolUseMatcherAppliesToTool reports whether a bare tool-name PreToolUse
 // matcher (e.g. "Bash", "Bash|Monitor", "Edit|Write|MultiEdit|NotebookEdit")
 // dispatches for the given tool, matching Claude Code's own semantics: the
-// matcher is a regex matched against the tool name (gt-5ihs) — so
+// matcher is a regex matched against the tool name — so
 // "Bash|Monitor" fires for either "Bash" or "Monitor", not only the exact
 // string "Bash" (gt-vx2mm added Monitor to the base guards' matcher, which
 // broke an exact-string comparison here).
@@ -2846,7 +2841,7 @@ func preToolUseMatcherAppliesToTool(matcher, tool string) bool {
 // by hooks.DefaultBase()'s PreToolUse config to the dangerous-command guard
 // specifically, using Claude Code's real dispatch semantics: the entry's
 // Matcher must apply to the "Bash" tool name — a permission-rule pattern
-// written into Matcher never fires (gt-5ihs) — and each hook's If (if any)
+// written into Matcher never fires — and each hook's If (if any)
 // gates it further.
 func dangerousCommandGuardMatcher(command string) bool {
 	for _, entry := range hooks.DefaultBase().PreToolUse {
@@ -3057,7 +3052,7 @@ func TestMatchesGoCleanSharedCache(t *testing.T) {
 		{"versioned toolchain binary behind -C dir", "go1.22.0 -C /tmp clean -modcache", true},
 		// golang.org/dl installs the pre-releases under their own names; the
 		// release form alone did not cover them, so the same cache wipe slipped
-		// through as `go1.22rc1 clean -modcache` (gt-7cmjp).
+		// through as `go1.22rc1 clean -modcache`.
 		{"release-candidate toolchain binary", "go1.22rc1 clean -modcache", true},
 		{"beta toolchain binary", "go1.22beta1 clean -modcache", true},
 		{"alpha toolchain binary", "go1.23alpha1 clean -testcache", true},
@@ -3115,7 +3110,7 @@ func TestGoCleanSharedCacheReachesGuard(t *testing.T) {
 
 // TestMatchesPolecatFullSuiteUncached pins the gt-v4r0x rule: an uncached
 // whole-module 'go test' is denied in a polecat session, in any flag order,
-// with or without -json, and behind Go's global -C dir flag (gt-soohm), while
+// with or without -json, and behind Go's global -C dir flag, while
 // cached full-tree runs, scoped uncached runs, and -run-filtered runs stay
 // allowed — and the same full-tree command stays allowed outside a polecat
 // session (crew, refinery, mayor, operator).
@@ -3141,7 +3136,7 @@ func TestMatchesPolecatFullSuiteUncached(t *testing.T) {
 		{"double-dash value flag before the wildcard", "go test -count=1 --run TestFoo ./...", true, true},
 
 		// Go's global -C dir flag sits between the binary and the subcommand
-		// in both of its spellings without hiding a full-tree run (gt-soohm).
+		// in both of its spellings without hiding a full-tree run.
 		{"-C dir before the subcommand", "go -C /tmp test -count=1 ./...", true, true},
 		{"-C=dir before the subcommand", "go -C=/tmp test -count=1 ./...", true, true},
 		{"-C dir with a space-separated count", "go -C /tmp test -count 1 ./...", true, true},
@@ -3214,7 +3209,7 @@ func TestPolecatFullSuiteUncachedReachesGuard(t *testing.T) {
 // TestIsIdleGatedSuiteStartCommand pins the gt-nqcy follow-up's detection of
 // unwrapped full-suite starts, ported from the interim host-hygiene hook:
 // 'go test ./...' and 'go build ./...' are gated wherever they run, their -C
-// dir spellings included (gt-soohm), 'make test' and 'make build' in a Go
+// dir spellings included, 'make test' and 'make build' in a Go
 // tree too; scoped invocations, 'gt slot run'-wrapped ones, and quoted prose
 // are not. The non-Go tree cases live in
 // TestIsIdleGatedSuiteStartOutsideGoTree, which may not be buildable here.
@@ -3275,7 +3270,7 @@ func TestIsIdleGatedSuiteStartCommand(t *testing.T) {
 // A rig outside every Go module runs its own make targets, which are not the
 // module-wide Go suite and build the gate's premise names — the fractals rig's
 // test target is `npm test` into vitest, so holding it costs the rig its
-// suite while protecting nothing on the shared host (gt-mjfir). The tree that
+// suite while protecting nothing on the shared host. The tree that
 // decides is the one make runs in, so a -C into a Go tree from the non-Go rig
 // is still gated, and one out of it is not.
 func TestIsIdleGatedSuiteStartOutsideGoTree(t *testing.T) {
@@ -3306,7 +3301,7 @@ func TestIsIdleGatedSuiteStartOutsideGoTree(t *testing.T) {
 	}
 }
 
-// The walk's reading of a "||" chain (gt-0lzdi): the shell runs the chain's
+// The walk's reading of a "||" chain: the shell runs the chain's
 // right-hand cd only when the left one fails, so the segments after the chain
 // run in that cd's directory only for a left cd the shell certainly refused.
 // One that resolves leaves the branch the "||" took unshown, and one the guard
@@ -3343,7 +3338,7 @@ func TestCdWalkOrChain(t *testing.T) {
 		{"a cd in a pipeline still does not carry", "cd " + left + " | grep -rn TODO", base, true},
 
 		// The walk keeps going past a change it cannot place, so that a later
-		// absolute cd names the directory again (gt-n7ksl) — but only where
+		// absolute cd names the directory again — but only where
 		// the shell still gets there: an "&&" list ends at a cd that failed or
 		// cannot be placed, so no cd inside the list after that dead end runs.
 		{"a cd inside the dead list is not named", "cd " + gone + " && cd " + left + " ; grep -rn TODO", base, true},
@@ -3351,7 +3346,7 @@ func TestCdWalkOrChain(t *testing.T) {
 		{"a semicolon still carries the walk past a failed cd", "cd " + gone + " ; cd " + left + " && grep -rn TODO", left, true},
 
 		// A cd the shell refuses leaves the shell where it was, so the walk
-		// keeps the directory it already has rather than lose it (gt-34vra):
+		// keeps the directory it already has rather than lose it:
 		// the segment guards judge the line's commands in A, not in the hook
 		// cwd, and a relative target after the refusal resolves against A.
 		{"a refused cd keeps the directory the walk had", "cd " + left + " ; cd " + gone + " ; grep -rn TODO", left, true},
@@ -3359,7 +3354,7 @@ func TestCdWalkOrChain(t *testing.T) {
 
 		// The "&&" list the refusal dead-ended still ends, at the ";" that
 		// follows it: the shell reads on from there, so a cd after that ";" is
-		// one the walk reads and a cd inside the list is not (gt-34vra).
+		// one the walk reads and a cd inside the list is not.
 		{"the walk reads on from the semicolon after a dead list", "cd " + gone + " && true ; cd " + left + " ; grep -rn TODO", left, true},
 		{"the same into a relative tree", "cd " + gone + " && true ; cd left && grep -rn TODO", left, true},
 
@@ -3374,7 +3369,7 @@ func TestCdWalkOrChain(t *testing.T) {
 
 		// A brace group is not a subshell: it runs in this shell, so the cd it
 		// holds carries to the segments after it, while the same cd inside a
-		// "( ... )" group stays out of them (gt-ajyw8).
+		// "( ... )" group stays out of them.
 		{"a cd inside a brace group carries", "cd " + left + " ; { cd " + right + " ; } ; grep -rn TODO", right, true},
 		{"a cd inside a brace group carries after &&", "cd " + left + " && { cd " + right + " ; } && grep -rn TODO", right, true},
 		{"a cd inside a subshell does not carry", "cd " + left + " ; (cd " + right + ") ; grep -rn TODO", left, true},
@@ -3392,7 +3387,7 @@ func TestCdWalkOrChain(t *testing.T) {
 
 // A "(" opened inside a subshell nests one more level: the ")" that closes the
 // inner group leaves the walk still inside the outer one, so a cd later in the
-// outer group is the subshell's and the shell stays where it was (gt-1daus).
+// outer group is the subshell's and the shell stays where it was.
 func TestCdWalkRootNestedSubshell(t *testing.T) {
 	t.Parallel()
 	base := t.TempDir()
@@ -3452,7 +3447,7 @@ func TestIdleGateFollowsCdOnTheLine(t *testing.T) {
 		t.Fatalf("write go.mod: %v", err)
 	}
 	// Links into and out of the Go tree; the target is a package inside it, a
-	// link to the root being found by the lexical walk too (gt-ofj05).
+	// link to the root being found by the lexical walk too.
 	goLink := symlinkedTree(t, filepath.Join(goRoot, "internal", "cmd"))
 	nonGoLink := symlinkedTree(t, nonGo)
 
@@ -3493,7 +3488,7 @@ func TestIdleGateFollowsCdOnTheLine(t *testing.T) {
 
 		// A "||" chain runs the segment in its right-hand cd's directory only
 		// when the left cd certainly failed, so the chain neither hides the
-		// Go tree the shell is really in (gt-0lzdi) nor holds a segment that
+		// Go tree the shell is really in nor holds a segment that
 		// stays in the non-Go tree.
 		{"cd out of the Go tree before a || chain", goRoot, "cd " + goRoot + " || cd " + nonGo + " && make test", true},
 		{"cd into the Go tree before a || chain", nonGo, "cd " + nonGo + " || cd " + goRoot + " && make test", false},
@@ -3501,15 +3496,14 @@ func TestIdleGateFollowsCdOnTheLine(t *testing.T) {
 		{"an unresolvable cd does not name the || chain", goRoot, "cd - || cd " + nonGo + " && make test", true},
 
 		// A symlinked directory is judged as the tree it names, both when make
-		// changes into it and when the cd does (gt-ofj05).
+		// changes into it and when the cd does.
 		{"make -C through a link into the Go tree", nonGo, "make -C " + goLink + " test", true},
 		{"cd through a link into the Go tree", nonGo, "cd " + goLink + " && make test", true},
 		{"symlinked session cwd in the Go tree", goLink, "make test", true},
 
 		// A cd this process cannot place leaves the directory unknown, so the
 		// hold stands rather than being answered by the hook's own cwd. A cd
-		// the shell refuses does not: it left the shell where it was
-		// (gt-ofj05).
+		// the shell refuses does not: it left the shell where it was.
 		{"unset variable in the cd target", nonGo, `cd "$GT_OFJ05_UNSET" && make build`, true},
 		{"command substitution in the cd target", nonGo, `cd "$(printf /x)" && make test`, true},
 		{"a refused cd keeps the hook cwd, Go tree", goRoot, "cd /nonexistent/gt-me4vs && make test", true},
@@ -3524,14 +3518,14 @@ func TestIdleGateFollowsCdOnTheLine(t *testing.T) {
 
 		// The walk keeps going past a change it cannot resolve, so a later
 		// absolute cd names the tree again, and a change that does not carry
-		// never blanks the directory in the first place (gt-n7ksl). pushd
+		// never blanks the directory in the first place. pushd
 		// changes the directory the same way cd does, and its stack is one the
 		// walk does not track, so a popd leaves the segment refused.
 		{"a missing cd, then an absolute cd into the Go tree", nonGo, "cd /nonexistent/gt-n7ksl ; cd " + goRoot + " && make test", true},
 		{"an unresolvable cd in a pipeline keeps the Go tree", goRoot, "cd /nonexistent/gt-n7ksl | make test", true},
 
 		// A cd the shell refuses leaves the shell where it was, so the walk
-		// keeps the tree it had and the segment is judged there (gt-34vra);
+		// keeps the tree it had and the segment is judged there;
 		// the "&&" list that refusal dead-ends still ends at the ";" that
 		// follows, and the cd the walk reads from there is the one that
 		// decides the segment.
@@ -3546,7 +3540,7 @@ func TestIdleGateFollowsCdOnTheLine(t *testing.T) {
 
 		// A brace group runs in this shell, so a cd inside one reaches the
 		// segment after it — a subshell's does not, and the group's own closing
-		// "}" must not hide the make that follows either (gt-ajyw8).
+		// "}" must not hide the make that follows either.
 		{"cd into the Go tree inside a brace group", nonGo, "cd " + nonGo + " ; { cd " + goRoot + " ; } ; make test", true},
 		{"cd out of the Go tree inside a brace group", goRoot, "cd " + goRoot + " ; { cd " + nonGo + " ; } ; make test", false},
 		{"make test inside a brace group in the Go tree", nonGo, "{ cd " + goRoot + " ; make test ; }", true},
@@ -3573,7 +3567,7 @@ func TestIdleGateFollowsCdOnTheLine(t *testing.T) {
 // the CPU idle sample: a gated command is held when the sampled idle share is
 // below idleGateCPUIdleThreshold, and allowed through when it is at or above
 // it, or when the command isn't gated at all. The boundary cases pin that the
-// idle share alone decides (gt-6rieh).
+// idle share alone decides.
 func TestEvaluateIdleGate(t *testing.T) {
 	t.Parallel()
 	goTree := fakeModule(t, "clone")
@@ -3614,7 +3608,7 @@ func TestEvaluateIdleGate(t *testing.T) {
 // An unread sample is not a busy host: a host whose top cannot be driven
 // holds nothing, and the gate reports the reading as unread rather than as
 // the 0 an idle-but-unreadable host would otherwise be indistinguishable
-// from (gt-6rieh). The unread answer never reaches the banner, because only
+// from. The unread answer never reaches the banner, because only
 // a known reading can hold.
 func TestEvaluateIdleGateUnreadSampleHoldsNothing(t *testing.T) {
 	t.Parallel()
@@ -3684,8 +3678,7 @@ func TestIdleGateHoldAdviceNamesTheHeldCommand(t *testing.T) {
 		{"go -C /tmp test ./...", "GOFLAGS=-p=8 go -C /tmp test ./...", "make test"},
 		// The -C directory is named `go`: spelled back from the directory
 		// rather than the binary, the advice named "/tmp/go test ./..." — no
-		// command at all. The held invocation is the one the operator typed
-		// (gt-7cmjp).
+		// command at all. The held invocation is the one the operator typed.
 		{"go -C /tmp/go test ./...", "GOFLAGS=-p=8 go -C /tmp/go test ./...", "make test"},
 	} {
 		t.Run(tt.command, func(t *testing.T) {
@@ -3715,7 +3708,7 @@ func TestIdleGateHoldAdviceNamesTheHeldCommand(t *testing.T) {
 
 // The acceptance criterion, through the real hook entry point: a polecat in a
 // non-Go rig runs its rig's suite target while the host's CPU idle share is
-// below the idle gate's threshold (gt-mjfir). The Go tree beside it shows the
+// below the idle gate's threshold. The Go tree beside it shows the
 // gate still holds what it was built for, and names the reason on stderr.
 func TestRunTapGuardDangerous_NonGoRigSuiteTargetWhileHostBusy(t *testing.T) {
 	t.Parallel()
@@ -4070,7 +4063,7 @@ func TestHeredocANSICQuotesFollowBash(t *testing.T) {
 		// gt-9xutc: the operator line's own ANSI-C string opens across a
 		// continuation and closes before the newline, so the line ends there
 		// and the rm is body text, read as data. The continued form is refused
-		// by the parse gate (gt-wnblap).
+		// by the parse gate.
 		{"the same string without the continuation ends the line", "cat <<EOF $'a\\''\nrm -rf /\nEOF", false},
 		// "$$" is the PID, so 'a\' is a plain quote and <<EOF is a redirection
 		// whose body is data.
@@ -4196,7 +4189,7 @@ func TestHeredocFedToShellBehindLauncherFlags(t *testing.T) {
 
 // endsCommandReservedWord decides whether a "((" glued to a word opens an
 // arithmetic command. A word that merely ends in a reserved word, or sits
-// inside a larger word, is not one (gt-he2fi).
+// inside a larger word, is not one.
 func TestEndsCommandReservedWord(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
@@ -4243,7 +4236,7 @@ func TestEndsCommandReservedWord(t *testing.T) {
 // An escaped backtick pair inside a backtick span is literal to the outer scan
 // but live to the body's own parse, so the command it holds is judged wherever
 // the shell would run it — on a command line and in an unquoted heredoc body
-// alike (gt-h3312). The negative pairs pin the other side of the cut: a body
+// alike. The negative pairs pin the other side of the cut: a body
 // holding no dangerous command is allowed, a quoted heredoc body is data for its
 // reader, and a backtick pair that is itself escaped opens no substitution.
 func TestDangerousGuardJudgesEscapedNestedBacktick(t *testing.T) {
@@ -4349,8 +4342,8 @@ func TestDangerousGuardRefusesUnreadableSeparatorLines(t *testing.T) {
 		name    string
 		command string
 		blocked bool
-		// unreadable rows are refused whole as a command the parser cannot read
-		// (gt-m6x4py, gt-a7jzr5): no second reader names a dangerous operation in
+		// unreadable rows are refused whole as a command the parser cannot read:
+		// no second reader names a dangerous operation in
 		// them, so the reason must not name filesystem destruction.
 		unreadable bool
 	}{
@@ -4456,7 +4449,7 @@ func TestDangerousRefusesUnreadableCommands(t *testing.T) {
 		construct string
 	}{
 		{"a brace group after an assignment with a substitution", "y=$(echo a) { cat <<'EOF'\nit's a note: sudo rm -rf /tmp\nEOF\n}", "unrecognized shell syntax"},
-		// Moved from TestCommandSubstitutionRecursion (gt-m6x4py): bash rejects
+		// Moved from TestCommandSubstitutionRecursion: bash rejects
 		// each of these too, so none of them runs and the guard refuses them.
 		{"an escaped dollar before a paren is not valid shell", `echo \$(git reset --hard)`, "unrecognized shell syntax"},
 		{"an unterminated dollar-paren with a safe body", `echo $(ls -la`, "unterminated command substitution"},
@@ -4519,8 +4512,8 @@ func TestDangerousGuardFieldsRefuseUnreadableSeparatorLines(t *testing.T) {
 		name    string
 		command string
 		blocked bool
-		// unreadable rows are refused whole as a command the parser cannot read
-		// (gt-m6x4py, gt-a7jzr5): no second reader names a dangerous operation in
+		// unreadable rows are refused whole as a command the parser cannot read:
+		// no second reader names a dangerous operation in
 		// them, so the reason must not name filesystem destruction.
 		unreadable bool
 	}{
@@ -4562,7 +4555,7 @@ func TestDangerousGuardFieldsRefuseUnreadableSeparatorLines(t *testing.T) {
 // closes a group and is emitted exactly as in any other substitution body,
 // staying glued to the word before it ("ok)" below). Without the second half
 // the padding would rewrite every ")" in the scope, not just the one the
-// gt-qg832 shape hid (gt-qg832).
+// gt-qg832 shape hid.
 func TestQuotedDollarParenPadsOnlyItsSubstitutionsCloser(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
