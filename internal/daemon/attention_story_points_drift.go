@@ -17,7 +17,7 @@ import (
 
 // storyPointsDriftBar is the rank correlation the drift measure must hold: below
 // it the a priori estimate no longer ranks landings the way the measured
-// polecat time does, so the estimator has drifted from the work (gt-my0o23).
+// polecat time does, so the estimator has drifted from the work.
 const storyPointsDriftBar = 0.5
 
 // storyPointsLongAUCBar is the bar the upper bound of the AUC for beads over 20
@@ -25,7 +25,7 @@ const storyPointsDriftBar = 0.5
 // alone reads low on the newest 100 landings (0.34, interval 0.16 to 0.50)
 // because beads are cut to land under the trigger and the estimates cover a
 // narrow band; there the AUC for beads over 20 minutes read 0.71 (interval 0.60
-// to 0.82), so the estimates still tell the long beads apart (gt-61owu9).
+// to 0.82), so the estimates still tell the long beads apart.
 const storyPointsLongAUCBar = 0.65
 
 // storyPointsDriftKey is the one item the drift measure raises. A second
@@ -36,7 +36,7 @@ const storyPointsDriftKey = "storypoints-drift"
 // storyPointsDriftUnreadableKey is the item raised when the measure cannot be
 // read at all: a stopped extract, an unreadable table or a weights file the
 // estimator would refuse. Without it the queue of a town whose extract stopped
-// would look exactly like a town without drift (gt-my0o23).
+// would look exactly like a town without drift.
 const storyPointsDriftUnreadableKey = "storypoints-drift:unreadable"
 
 // storyPointsDriftFailing is the drift decision: the estimate is failing on the
@@ -44,7 +44,7 @@ const storyPointsDriftUnreadableKey = "storypoints-drift:unreadable"
 // storyPointsDriftBar. The point reading alone is mostly noise, since it fires
 // on the windows whose interval straddles the bar; the cost is that a true rank
 // correlation of 0.40 reads as failing only on the windows where the point
-// reading is near 0.33 (gt-7gzf3g). The rank rule also needs the AUC for beads
+// reading is near 0.33. The rank rule also needs the AUC for beads
 // over 20 minutes to be low, when that AUC was measured: its 95% interval must
 // end under storyPointsLongAUCBar. A reading with no such AUC (no bead over 20
 // minutes in the window) is decided by the rank rule alone, so the missing figure
@@ -89,7 +89,7 @@ func (s *attentionSources) collectStoryPointsDrift(context.Context) ([]attention
 	// The AUC's point and interval are named in the summary, and its upper bound is
 	// read by the rule below: a NaN there reads as not failing and would silence a
 	// live item, so a bound that is not a number is the same fault as a Rho that is
-	// not one (gt-7g4dgz).
+	// not one.
 	if reading.LongMeasurable {
 		for _, bound := range []float64{reading.LongLo, reading.LongHi, reading.LongAUC} {
 			if math.IsNaN(bound) || math.IsInf(bound, 0) {
@@ -171,7 +171,7 @@ func storyPointsDriftUnreadableItem(reason string) attention.Item {
 }
 
 // storyPointsWeeklyFailedKey is the item raised while a weekly run's spent week
-// stands on a failure; it shares the drift kind (gt-zfkiez).
+// stands on a failure; it shares the drift kind.
 const storyPointsWeeklyFailedKey = "storypoints-weekly:failed"
 
 // storyPointsWeeklyFailure is the weekly run's record of a spent week: the time

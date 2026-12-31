@@ -95,7 +95,7 @@ func (d *Daemon) cacheTrimClaimViaJob(ctx context.Context, kubeconfig string, cl
 		}
 		// Another trim Job running is a verdict too, but not this claim's run: a
 		// pending mark would arm the late read against the claim's own Job, which
-		// never ran, so nothing is marked, recorded or parked (gt-wza1zr).
+		// never ran, so nothing is marked, recorded or parked.
 		if errors.Is(err, errCacheTrimOtherJobRunning) {
 			d.cacheTrimLogf("disk_maintenance: cache trim %s in %s: %v", claim.ClaimName, namespace, err)
 			return true
@@ -110,7 +110,7 @@ func (d *Daemon) cacheTrimClaimViaJob(ctx context.Context, kubeconfig string, cl
 				// The verdict is readable once the Job's deadline has passed and the
 				// controller has marked it, so the trim is due then rather than an
 				// interval later. The time is kept per claim, so one claim's read
-				// does not stand for another's (gt-aeovm2).
+				// does not stand for another's.
 				d.diskMaintSchedule.recordReadAt(diskMaintCacheTrimName,
 					cacheTrimReadKey(namespace, claim.ClaimName),
 					started.Add(cachevol.TrimClaimJobDeadlineSeconds*time.Second+cacheTrimReadMargin))
@@ -121,7 +121,7 @@ func (d *Daemon) cacheTrimClaimViaJob(ctx context.Context, kubeconfig string, cl
 		// The plan step's verdict that the rules allow no removal is a trim that
 		// removed nothing, not a failed trim: the Job ran and its counts are zero.
 		// The run is recorded as ok, its mark spent and the claim's item decided
-		// by the disk, and the claim is not parked (gt-chyp33).
+		// by the disk, and the claim is not parked.
 		if apply && cachevol.TrimNothingRemovable(err.Error()) {
 			d.cacheTrimRecordRun(cacheTrimRun{claim: claim.ClaimName, namespace: namespace, started: started, outcome: cacheTrimRunOK,
 				trimmed: &removed, absent: &absent, kept: &kept})
@@ -156,15 +156,15 @@ func (d *Daemon) cacheTrimClaimViaJob(ctx context.Context, kubeconfig string, cl
 
 // cacheTrimReadKey is how a trim's pending read time is keyed by claim: the
 // claim's namespace and name, since pods of the same claim name in two
-// namespaces are two claims (gt-aeovm2).
+// namespaces are two claims.
 func cacheTrimReadKey(namespace, claim string) string {
 	return namespace + "/" + claim
 }
 
 // cacheTrimConclude spends the claim's pending mark and the read time armed for
 // its pending Job: the claim's trim concluded, so the trim is due from the
-// interval rather than from a read time that nothing left will satisfy
-// (gt-aeovm2). Another claim's read time is left alone: this claim's conclusion
+// interval rather than from a read time that nothing left will satisfy.
+// Another claim's read time is left alone: this claim's conclusion
 // says nothing about a Job another claim has pending. A run a pass left pending
 // keeps its read time: it concludes nothing, so this is not called for it.
 func (d *Daemon) cacheTrimConclude(namespace, claim string) {
@@ -241,7 +241,7 @@ func (d *Daemon) cacheTrimLateResult(ctx context.Context, kubeconfig string, cla
 	// apply: a stale item goes when the disk it left reads under the percent.
 	d.cacheTrimDiskItem(claim.ClaimName, namespace)
 	// The Job is read to a completed verdict, so this claim's pending read time
-	// is spent; another claim's is left as it was (gt-aeovm2).
+	// is spent; another claim's is left as it was.
 	d.diskMaintSchedule.clearReadAt(diskMaintCacheTrimName, cacheTrimReadKey(namespace, claim.ClaimName))
 	return true, false
 }

@@ -52,7 +52,7 @@ func (b *limitedBuffer) Truncated() bool { return b.truncated }
 // and no error, however large, once driftChildWaitDelay has passed if a
 // grandchild still held its output pipes. Nothing here reads the output. The
 // child inherits this process's environment with the variables the town's
-// secret-name rule matches removed (gt-66luy0).
+// secret-name rule matches removed.
 func startDriftChild(ctx context.Context, exe string, args []string, limit int) (stdout, stderr []byte, exit int, err error) {
 	out, errOut := &limitedBuffer{limit: limit}, &limitedBuffer{limit: limit}
 	cmd := driftChildCmd(exec.CommandContext(ctx, exe, args...)) //nolint:gosec // G204: a fixed program and fixed arguments from the caller, never a shell
@@ -66,7 +66,7 @@ func startDriftChild(ctx context.Context, exe string, args []string, limit int) 
 // driftChildEnv drops from environ every variable whose name the town's
 // secret-name rule, config.IsSecretKey, names as a credential, so the drift
 // child still inherits PATH, HOME and the GT_ roots but none of the daemon's
-// tokens (gt-66luy0). An entry with no "=" carries no name to judge and is not
+// tokens. An entry with no "=" carries no name to judge and is not
 // an assignment, so it is dropped too.
 func driftChildEnv(environ []string) []string {
 	out := make([]string, 0, len(environ))
@@ -83,7 +83,7 @@ func driftChildEnv(environ []string) []string {
 // driftChildWaitDelay bounds how long Wait keeps reading the output pipes after
 // the child itself has exited. A grandchild that inherited the pipes outlives
 // the child, and without this bound Run blocks until the grandchild ends,
-// however long that is (gt-i9dyt0).
+// however long that is.
 const driftChildWaitDelay = 3 * time.Second
 
 // driftChildCmd gives a command the drift child's process-group settings. The
@@ -95,7 +95,7 @@ func driftChildCmd(cmd *exec.Cmd) *exec.Cmd {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	// The group kill ends a child the deadline interrupts; a child that exits
 	// on its own leaves its grandchild holding the pipes, so bound the wait for
-	// them as well (gt-i9dyt0).
+	// them as well.
 	cmd.WaitDelay = driftChildWaitDelay
 	cmd.Cancel = func() error {
 		// exec calls Cancel only after a successful Start, so cmd.Process is

@@ -9,7 +9,7 @@ import (
 )
 
 // staleWrapperCollector raises the stale-wrapper item for the revision the Mac
-// wrapper last recorded, read against the town's repository (gt-2gh3jz).
+// wrapper last recorded, read against the town's repository.
 type staleWrapperCollector struct {
 	// read returns the revision file's bytes; a missing file is the empty text.
 	read    func(context.Context) ([]byte, error)
@@ -21,7 +21,7 @@ type staleWrapperCollector struct {
 // collect judges the recorded wrapper revision and returns the item when the
 // town cannot match it to its build. A read that fails for any reason other
 // than absence, and a judge that fails, are returned so the tick keeps an
-// earlier item rather than clearing it (gt-2gh3jz).
+// earlier item rather than clearing it.
 func (c *staleWrapperCollector) collect(ctx context.Context) ([]attention.Item, error) {
 	text, err := c.read(ctx)
 	if errors.Is(err, fs.ErrNotExist) {

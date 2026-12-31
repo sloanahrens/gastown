@@ -7,7 +7,7 @@ import (
 )
 
 // attentionShutdownWait bounds how long shutdown waits for a running attention
-// tick after it has canceled the daemon context (gt-zszj0); a tick that does
+// tick after it has canceled the daemon context; a tick that does
 // not stop is left behind rather than holding the exit.
 const attentionShutdownWait = 5 * time.Second
 
@@ -21,7 +21,7 @@ type attentionRun struct {
 	// waits, so no tick starts once the wait has begun.
 	mu       sync.Mutex
 	stopping bool
-	// step is the tick's current step, which the give-up line names (gt-ri1avy).
+	// step is the tick's current step, which the give-up line names.
 	step atomic.Value
 	// wait overrides attentionShutdownWait in tests; tick replaces
 	// writeAttention in tests.
@@ -29,7 +29,7 @@ type attentionRun struct {
 	tick func()
 }
 
-// startAttention is the attention heartbeat step (gt-zszj0). The tick runs
+// startAttention is the attention heartbeat step. The tick runs
 // beside the heartbeat, one at a time, under the daemon context; a heartbeat
 // that finds the previous tick running starts nothing. The tick's content,
 // budget and state file are writeAttention's. d.lastAttention is read and
@@ -56,7 +56,7 @@ func (d *Daemon) startAttention() {
 				d.logger.Printf("attention: tick panicked: %v", r)
 			}
 		}()
-		// A new tick starts with no step recorded (gt-ri1avy).
+		// A new tick starts with no step recorded.
 		d.attention.step.Store("")
 		if d.attention.tick != nil {
 			d.attention.tick()

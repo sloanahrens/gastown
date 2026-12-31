@@ -14,8 +14,7 @@ import (
 
 // postLandRunnerSet holds the post-land runner of each rig, so the attention
 // collector can ask each for the alarms its durable pending entries imply. The
-// collector reads the rigs' own state; there is no store of alarms apart from it
-// (gt-gg9hv.7.1).
+// collector reads the rigs' own state; there is no store of alarms apart from it.
 type postLandRunnerSet struct {
 	mu      sync.Mutex
 	runners map[string]*landworker.PostLandRunner
@@ -92,7 +91,7 @@ func (s *attentionSources) collectPostLandUnknown(context.Context) ([]attention.
 		rig := rigs[i]
 		// A settings file that cannot be read turns status mode off: a landing
 		// then records no pending verdict and none is ever reached. That is an
-		// item at once, not only a log line (gt-gg9hv.7.1).
+		// item at once, not only a log line.
 		if path := s.d.postLandRunners.settingsPath(rig); path != "" {
 			if _, serr := rigPostLandStatusContextErr(path); serr != nil {
 				out = append(out, attention.Item{
@@ -138,13 +137,13 @@ func (s *attentionSources) collectPostLandUnknown(context.Context) ([]attention.
 		}
 	}
 	// The landed-integration check is a runner of its own, so its silences are
-	// items too; the items above are unchanged (gt-qnn5lq).
+	// items too; the items above are unchanged.
 	irigs, irunners := s.d.postLandIntegrationRunners.sorted()
 	for i, runner := range irunners {
 		rig := irigs[i]
 		// An unreadable settings file turns the landed-integration check off, so
 		// no verdict is ever reached: that is an item at once, not only a log
-		// line (gt-841c96).
+		// line.
 		if path := s.d.postLandIntegrationRunners.settingsPath(rig); path != "" {
 			if _, serr := rigPostLandStatusContextErr(path); serr != nil {
 				out = append(out, attention.Item{
@@ -200,7 +199,7 @@ func postLandScheduleItems(rig string, j *postLandSchedule) []attention.Item {
 }
 
 // postLandIntegrationItems derives one landed-integration runner's items under
-// the integration prefix, so the two checks' items never collide (gt-qnn5lq).
+// the integration prefix, so the two checks' items never collide.
 func postLandIntegrationItems(rig string, runner *landworker.PostLandRunner, now time.Time) []attention.Item {
 	add := func(out []attention.Item, key, summary, sha string) []attention.Item {
 		return append(out, attention.Item{Key: key, Kind: attention.KindPostLandUnknown, Severity: attention.SeverityLow, Rig: rig, SHA: sha, Summary: summary})

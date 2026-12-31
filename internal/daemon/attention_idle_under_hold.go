@@ -16,7 +16,7 @@ const idleUnderHoldSource = "idle_under_hold"
 // oldest reason, derived from the hold record on every tick. A hold whose
 // oldest reason clears while a younger one remains derives the younger start
 // instead, so it escalates once more; the recorded key suppresses the ticks
-// after that (gt-mgaetw).
+// after that.
 func idleUnderHoldEscalationKey(rec dispatch.RedHoldRecord) string {
 	oldest := time.Time{}
 	for _, r := range rec.Reasons {
@@ -57,7 +57,7 @@ func (d *Daemon) resetIdleUnderHold() {
 	d.idleUnderHoldEscalated = nil
 }
 
-// collectIdleUnderHold raises the idle-under-hold item (gt-0ew5aa). It reads the
+// collectIdleUnderHold raises the idle-under-hold item. It reads the
 // red hold first; a failed hold read goes to the item builder, which raises the
 // item naming it. A hold with no reasons raises nothing and makes no further
 // read, so a town that is not held stays silent and does not touch the landings
@@ -67,7 +67,7 @@ func (d *Daemon) resetIdleUnderHold() {
 // tick, and a failed read of either raises the item naming it, never nothing.
 //
 // When the verdict is an escalation, the item is sent once under the key for
-// the hold's oldest reason start (gt-mgaetw). The key is derived from the hold
+// the hold's oldest reason start. The key is derived from the hold
 // record on every tick, so a hold whose oldest reason clears while a younger
 // one remains escalates once more, and the ticks after that send nothing. A
 // send that fails is not recorded, so the next tick attempts it again, and the

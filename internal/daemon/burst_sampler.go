@@ -17,7 +17,7 @@ import (
 
 // The burst sampler drives metrics.RunBurst at the row's own cadence: it takes
 // one sample, waits the row's IntervalS, and samples again, so a town's
-// bursts.jsonl holds the spike the hourly snapshot misses (gt-ztem6). metrics
+// bursts.jsonl holds the spike the hourly snapshot misses. metrics
 // owns the reading and the row's shape; this file owns only when the next
 // sample runs, and it takes every wait from the daemon's clock rather than a
 // timer of its own, so a test drives a fake clock instead of sleeping.
@@ -171,7 +171,7 @@ func (d *Daemon) burstSampler() *burstSampler {
 	if s.seams.env == nil {
 		// The town's own Env, plus the landing workers' published counts, so a
 		// sample reads the ready-to-land column from memory while a worker's
-		// count is fresh instead of listing every rig's board (gt-hw6ih).
+		// count is fresh instead of listing every rig's board.
 		view := d.landingQueueView()
 		s.seams.env = func(town string) metrics.Env {
 			env := metrics.OSEnv(town)
@@ -254,7 +254,7 @@ func (s *burstSampler) run(ctx context.Context) {
 }
 
 // sampleGuarded takes one sample, and a panic in it is recorded under
-// patrol:burst_sampler and returned as the error, so run backs off (gt-a0s9de).
+// patrol:burst_sampler and returned as the error, so run backs off.
 // Only the sample is guarded: run's loop, wait, context check and deferred close
 // of done stay unguarded, so a crash there ends the daemon for a restart.
 func (s *burstSampler) sampleGuarded(ctx context.Context) (row metrics.BurstRow, hostErr, err error) {

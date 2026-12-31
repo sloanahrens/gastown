@@ -11,7 +11,7 @@ import (
 
 // cacheTrimClaimWaitTimeout bounds the wait on a claim-carried trim Job: more
 // than three times a loaded run of the Job, and shorter than the Job's own
-// 30-minute deadline (gt-uatljg), so a Job it leaves running is slow, not hung.
+// 30-minute deadline, so a Job it leaves running is slow, not hung.
 const cacheTrimClaimWaitTimeout = 20 * time.Minute
 
 // cacheTrimClaimSlack is the room a claim's budget adds to its wait, for the apply.
@@ -23,7 +23,7 @@ var errCacheTrimJobPending = errors.New("the trim Job is still running")
 
 // errCacheTrimOtherJobRunning marks a trim Job not the claim's own running when
 // the pass would apply: it sets no pending mark for a Job that never ran for the
-// claim (gt-wza1zr).
+// claim.
 var errCacheTrimOtherJobRunning = errors.New("another trim Job is running")
 
 // cacheTrimClaimJobRun applies one claim's trim through the claim Job and

@@ -11,7 +11,7 @@ import (
 	"github.com/steveyegge/gastown/internal/land"
 )
 
-// The resolved-FAIL pass (gt-tlzvh). A deep-review FAIL keeps a risk-path item
+// The resolved-FAIL pass. A deep-review FAIL keeps a risk-path item
 // in the attention queue until a later PASS, WAIVED or AUDITED for the same
 // head, and the FAIL line names the finding beads it covers (findings=, gt-86uzs).
 // When every one of those beads is closed as resolved, the FAIL has nothing
@@ -86,7 +86,7 @@ func (s *attentionSources) auditResolvedRiskFails(ctx context.Context) ([]string
 			continue
 		}
 		// One batched read of the rig's qualifying beads, not one read per
-		// landing record (gt-5req0).
+		// landing record.
 		issues, err := s.riskIssuesBatch(ctx, rig, recs)
 		if err != nil {
 			note(fmt.Errorf("%s: %w", rig, err))
@@ -175,9 +175,9 @@ func (s *attentionSources) auditResolvedRiskFails(ctx context.Context) ([]string
 
 // riskIssuesBatch reads rig's qualifying landing beads in batched calls of
 // at most riskReadChunkSize ids. A failed call costs only its own ids and the
-// later calls are still made; the first error comes back with every bead read
-// (gt-jatltu). Once the context ends no further call is made. A source without
-// a batch read (riskIssues nil) reads each id with riskIssue (gt-5req0).
+// later calls are still made; the first error comes back with every bead read.
+// Once the context ends no further call is made. A source without
+// a batch read (riskIssues nil) reads each id with riskIssue.
 func (s *attentionSources) riskIssuesBatch(ctx context.Context, rig string, recs []land.LandingRecord) (map[string]*beads.Issue, error) {
 	var ids []string
 	seen := map[string]bool{}
@@ -279,7 +279,7 @@ func (s *attentionSources) findingsResolved(ctx context.Context, findings []stri
 // findingResolved reports whether a finding bead's read says the finding was
 // dealt with: closed, and closed for a reason that resolves it. The two
 // prefixes the town records for abandoning a bead — "supersede:" and
-// "cancel:" (gt-6hmz) — say the defect was dropped or moved elsewhere, so a
+// "cancel:" — say the defect was dropped or moved elsewhere, so a
 // FAIL this pass would clear is still live.
 func findingResolved(is *beads.Issue) bool {
 	if is == nil || beads.IssueStatus(strings.TrimSpace(is.Status)) != beads.StatusClosed {

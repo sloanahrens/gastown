@@ -2,13 +2,12 @@ package daemon
 
 // cloud_check is the town's interval cloud check: the devops `cloudcheck`
 // binary runs in the daemon's process tree, writes the status file the
-// dashboard's Cloud pane reads, and raises one attention item while it fails
-// (gt-c57pax).
+// dashboard's Cloud pane reads, and raises one attention item while it fails.
 //
 // The check runs only in the daemon pod, and every run's child carries
 // CLOUD_CHECK_HOST=pod in its environment, which the binary reads to run only
 // the checks that make sense there. A binary that does not know the variable
-// ignores it, so the patrol and the image land in either order (gt-mwks7g).
+// ignores it, so the patrol and the image land in either order.
 //
 // The apps that are off on purpose reach the check as off markers: before each
 // run the patrol refreshes <town root>/.runtime/cloud-check/off from the cloud
@@ -73,7 +72,7 @@ const (
 	cloudCheckHostEnv = "CLOUD_CHECK_HOST=pod"
 
 	// cloudCheckRunsCredentialEnv gives the child the viewer's read-only runs
-	// credential path; the file is never read or logged (gt-pg3xwy).
+	// credential path; the file is never read or logged.
 	cloudCheckRunsCredentialEnv = "CLOUD_CHECK_RUNS_CREDENTIAL_FILE"
 
 	// cloudCheckDevopsEnv names the town's devops repository: the child reads
@@ -416,7 +415,7 @@ func (d *Daemon) cloudCheckPass(s cloudCheckSeams, started time.Time) {
 // cloudCheckRunsCredentialEntry returns the child's
 // CLOUD_CHECK_RUNS_CREDENTIAL_FILE entry for the viewer's read-only credential
 // file, or nil. An absent file says nothing; a resolution or stat failure logs
-// one line, because the check still runs (gt-pg3xwy).
+// one line, because the check still runs.
 func (d *Daemon) cloudCheckRunsCredentialEntry(s cloudCheckSeams) []string {
 	tokenDir, err := s.tokenDir()
 	if err != nil {

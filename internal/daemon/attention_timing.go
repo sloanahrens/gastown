@@ -18,7 +18,7 @@ const attentionSlowestLogged = 3
 
 // timeAttentionCollectors wraps every collector so its run is timed, and
 // returns the wrapped set and a func naming the three slowest runs, longest
-// first, as "<kind> <duration>, ..." (gt-y5g5rt). A collector the tick never
+// first, as "<kind> <duration>, ...". A collector the tick never
 // started is not named.
 func timeAttentionCollectors(collectors []attentionCollector, clk clockwork.Clock) ([]attentionCollector, func() string) {
 	type run struct {
@@ -62,7 +62,7 @@ func timeAttentionCollectors(collectors []attentionCollector, clk clockwork.Cloc
 
 // attentionAuditLine renders how long the resolved-FAIL risk audit before the
 // collectors took, for a tick whose context is done. A live tick returns "", so
-// the line reports an overrun and not every tick's timing (gt-g8yqiq).
+// the line reports an overrun and not every tick's timing.
 func attentionAuditLine(ctxErr error, took time.Duration) string {
 	if ctxErr == nil {
 		return ""

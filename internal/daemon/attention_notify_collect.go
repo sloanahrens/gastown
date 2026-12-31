@@ -10,7 +10,7 @@ import (
 )
 
 // collectNotifyEmailUnconfigured raises the escalation email item from the
-// contacts the source reads. A nil source raises nothing (gt-iw8i0d).
+// contacts the source reads. A nil source raises nothing.
 func (s *attentionSources) collectNotifyEmailUnconfigured(context.Context) ([]attention.Item, error) {
 	if s.notifyContacts == nil {
 		return nil, nil
@@ -19,7 +19,7 @@ func (s *attentionSources) collectNotifyEmailUnconfigured(context.Context) ([]at
 }
 
 // productionNotifyContacts loads the town's escalation settings each tick; a load
-// error is a read error, and no contact value leaves here (gt-iw8i0d).
+// error is a read error, and no contact value leaves here.
 func (d *Daemon) productionNotifyContacts() func() attention.NotifyContacts {
 	townRoot := d.config.TownRoot
 	return func() attention.NotifyContacts {
