@@ -8,7 +8,7 @@ import (
 )
 
 // The escalation exemption: the time a seat spends waiting on an open escalation
-// it raised does not count toward the 12 and 20 minute rule (gt-i1qwy). A polecat
+// it raised does not count toward the 12 and 20 minute rule. A polecat
 // that finishes its work and escalates a question is waiting on a person, not
 // overrunning. Charging that wait stopped a finished seat as needs-split.
 //

@@ -20,7 +20,7 @@ import (
 // In-process tickers have no memory, so a patrol whose tick interval *is* its
 // intended run cadence restarts its countdown on every daemon restart and is
 // starved outright on a host that restarts the daemon more often than the
-// interval (gt-ima2). Pair a coarse check tick with a due-ness decision made
+// interval. Pair a coarse check tick with a due-ness decision made
 // from the last-run time recorded here.
 
 const patrolLastRunFileName = "patrol_last_run.json"
@@ -100,7 +100,7 @@ func runningSinceOf(state patrolLastRunState, patrol string, daemonStarted time.
 // loadPatrolLastRun returns a patrol's last recorded completion time, and false
 // when none has ever been recorded. An unreadable or corrupt file is an error
 // the caller reports and then runs the patrol anyway: reading broken state as
-// "not due" is silent starvation (gt-ima2).
+// "not due" is silent starvation.
 func loadPatrolLastRun(townRoot, patrol string) (time.Time, bool, error) {
 	runs, err := ReadPatrolLastRuns(townRoot)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -173,7 +173,7 @@ func (m *patrolLastRunMemory) RunningSince() time.Time {
 
 // patrolDueDecision is one due-ness evaluation for a ticker-driven patrol
 // whose run interval is enforced against a persisted last-run time rather
-// than an in-process countdown that a restart resets (gt-ima2).
+// than an in-process countdown that a restart resets.
 type patrolDueDecision struct {
 	// due is whether the patrol should run now.
 	due bool
@@ -203,7 +203,7 @@ func evaluatePatrolDue(townRoot, patrol string, inMemory, now time.Time, interva
 // it: the persisted record, unless this process completed a cycle it could not
 // persist, or whose write left no record at all. Every check that asks "did the
 // patrol last run, and when" reads it here, so a check cannot disagree with the
-// trigger about a completion the write failed to record (gt-4nqej, gt-zq1pb).
+// trigger about a completion the write failed to record.
 // corruptWarn is set when a corrupt record was overridden by the in-memory
 // time, so the warning rides with the decision.
 func latestPatrolLastRun(townRoot, patrol string, inMemory time.Time) (lastRun time.Time, found bool, corruptWarn string, err error) {
@@ -337,7 +337,7 @@ func savePatrolRunningSince(townRoot, patrol string, at time.Time) error {
 //
 // The in-memory time is set even when the write fails: with no record on disk
 // every heartbeat reads the patrol as due and opens another pass, each reaching
-// the network for work its cursor has not paid for yet (gt-4nqej). A restart
+// the network for work its cursor has not paid for yet. A restart
 // then reads the missing record as "run the pass", the safe direction for a
 // patrol.
 func (d *Daemon) recordPatrolRun(mem *patrolLastRunMemory, patrol string, at time.Time) {

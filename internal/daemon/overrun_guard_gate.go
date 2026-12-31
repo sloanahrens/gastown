@@ -20,7 +20,7 @@ import (
 const overrunGateReadTimeout = 30 * time.Second
 
 // The gate exemption: the time a seat spends inside its own gate does not count
-// toward the 12 and 20 minute rule (gt-vfwuc). A gate runs 10 to 25 minutes on a
+// toward the 12 and 20 minute rule. A gate runs 10 to 25 minutes on a
 // loaded host, so a seat waiting on one is working, not overrunning. Either
 // answer below is the exemption, and the elapsed calculation that subtracts the
 // time is in overrun_guard_decide.go:
@@ -34,7 +34,7 @@ const overrunGateReadTimeout = 30 * time.Second
 //     only signal for a suite that holds no slot.
 //
 // The question itself is polecat.LiveSuite, the one definition the Stop-hook
-// guard asks too (gt-a1xhd). What is local here is the reading: this guard
+// guard asks too. What is local here is the reading: this guard
 // holds the pool's config, caches each read for the cycle, and reads an argv
 // through polecat.GateTokens rather than the Stop hook's shlex pass.
 

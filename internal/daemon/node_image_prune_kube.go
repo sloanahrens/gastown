@@ -50,8 +50,8 @@ const nodePruneErrHeadMax = 300
 // nodePruneErrHead returns the head of kubectl's answer for an error: at most
 // nodePruneErrHeadMax bytes, every control byte turned to a space, cut at a rune
 // boundary with "..." where it was cut. The reason kubectl gave tells a Forbidden,
-// an AlreadyExists and a policy denial apart in the log; the ledger records no error
-// text (gt-eg0ji0).
+// an AlreadyExists and a policy denial apart in the log; the ledger records no
+// error text.
 func nodePruneErrHead(out string) string {
 	head := []byte(out)
 	for i, c := range head {
@@ -71,7 +71,7 @@ func nodePruneErrHead(out string) string {
 
 // ListJSON returns the gt namespace's Jobs, Deployments and Pods as kubectl's JSON
 // object. A non-zero exit is an error naming the verb, the status and the head of
-// kubectl's answer (gt-d4zhkq). The bound is a context deadline, not
+// kubectl's answer. The bound is a context deadline, not
 // --request-timeout (see kubectlUpdateJob.CreateJob).
 func (k kubectlNodePrune) ListJSON(ctx context.Context) ([]byte, error) {
 	bounded, cancel := context.WithTimeout(ctx, nodePruneKubeTimeout)
@@ -127,7 +127,7 @@ func nodePruneManifestName(manifest []byte) string {
 
 // Apply creates the node-prune Job from manifest. The manifest is written under the
 // update directory and removed when Apply returns. A non-zero exit is an error naming
-// the verb, the status and the head of kubectl's answer (gt-d4zhkq).
+// the verb, the status and the head of kubectl's answer.
 func (k kubectlNodePrune) Apply(ctx context.Context, manifest []byte) error {
 	if err := os.MkdirAll(k.dir, 0o700); err != nil {
 		return fmt.Errorf("create the update directory %s: %w", k.dir, err)
@@ -181,7 +181,7 @@ func (k kubectlNodePrune) runBounded(ctx context.Context, limit time.Duration, v
 // whole timeout. Two waits run at once under the one bound, one for each condition:
 // the first to exit 0 decides, the other kubectl is canceled and waited for, and a
 // wait that exits non-zero names the condition, the status and the head of kubectl's
-// answer (gt-d4zhkq). A Job that reaches neither condition is an error naming both,
+// answer. A Job that reaches neither condition is an error naming both,
 // and the deadline error keeps the bound's text.
 func (k kubectlNodePrune) WaitComplete(ctx context.Context, name string) error {
 	// The waits take the caller's context, not one already carrying this call's bound,
@@ -202,7 +202,7 @@ func (k kubectlNodePrune) WaitComplete(ctx context.Context, name string) error {
 		completed := false
 		var panicked any
 		// Registered first, so it runs last: it answers the caller when the wait did not
-		// complete, with the panic value the recover below set (gt-9pljt3).
+		// complete, with the panic value the recover below set.
 		defer func() {
 			if !completed {
 				results <- waitResult{condition: condition, err: fmt.Errorf("kubectl wait: the node-prune wait panicked: %v", panicked)}
@@ -258,8 +258,8 @@ func (k kubectlNodePrune) WaitComplete(ctx context.Context, name string) error {
 }
 
 // Logs returns the node-prune Job's log, untrimmed, under nodePruneCallTimeout. A
-// non-zero exit is an error naming the verb, the status and the head of kubectl's
-// answer (gt-d4zhkq).
+// non-zero exit is an error naming the verb, the status and the head of
+// kubectl's answer.
 func (k kubectlNodePrune) Logs(ctx context.Context, name string) ([]byte, error) {
 	out, exit, err := k.runBounded(ctx, nodePruneCallTimeout, "logs", "-n", nodeImagePruneNamespace, "logs", "job/"+name)
 	if err != nil {
@@ -273,7 +273,7 @@ func (k kubectlNodePrune) Logs(ctx context.Context, name string) ([]byte, error)
 
 // Delete removes the node-prune Job, and succeeds when it is already gone, under
 // nodePruneCallTimeout. A non-zero exit is an error naming the verb, the status and
-// the head of kubectl's answer (gt-d4zhkq).
+// the head of kubectl's answer.
 func (k kubectlNodePrune) Delete(ctx context.Context, name string) error {
 	out, exit, err := k.runBounded(ctx, nodePruneCallTimeout, "delete", "-n", nodeImagePruneNamespace, "delete", "job", name, "--ignore-not-found", "--wait=true")
 	if err != nil {

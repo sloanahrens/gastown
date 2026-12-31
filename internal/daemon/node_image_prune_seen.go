@@ -4,7 +4,7 @@ import "sync"
 
 // nodePruneSeen holds the run ids the node image prune already ran for in this
 // process, so a roll whose record cannot be written is not pruned on every
-// heartbeat (gt-otks5k). The zero value is ready to use.
+// heartbeat. The zero value is ready to use.
 type nodePruneSeen struct {
 	mu  sync.Mutex
 	ids map[string]bool

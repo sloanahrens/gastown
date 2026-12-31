@@ -4,8 +4,8 @@ import "fmt"
 
 // addedLinesCounter is a git handle that can count the lines its worktree adds
 // over a base. daemonGit does not declare it, so a handle that cannot count is
-// refused where it is asked rather than widening the seam every handle
-// implements (gt-3y4bol).
+// refused where it is asked rather than widening the seam every
+// handle implements.
 type addedLinesCounter interface {
 	AddedLinesSince(base string) (int, error)
 }

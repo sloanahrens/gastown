@@ -6,7 +6,7 @@ package daemon
 // ran for, and asks nodeImagePruneDue. Every read the daemon cannot make refuses
 // with its reason. The Job list is read first and a failure returns before the
 // gate is asked: the gate takes a nil or empty list as no Job active, so an error
-// dropped into it would let the prune run during a roll (gt-pxb6jq).
+// dropped into it would let the prune run during a roll.
 // The disk-maintenance mode is read last: a mode the patrol cannot act on
 // refuses the prune with its reason, so a config built in code cannot silently
 // become an apply.

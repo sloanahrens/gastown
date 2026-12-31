@@ -2,7 +2,7 @@ package daemon
 
 // The last pruned update run: the id of the update roll whose images the node
 // image prune last ran for, kept in the town's runtime directory so a daemon
-// restart does not prune the same roll twice (gt-wklmiw).
+// restart does not prune the same roll twice.
 
 import (
 	"errors"

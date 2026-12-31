@@ -75,7 +75,7 @@ func nodePrunePanicText(r any) string {
 
 // callNodePruneReport calls report and recovers a panic in it, logging that
 // panic instead: report runs while the run's panic unwinds, so nothing above it
-// would recover an escaping panic and the daemon would exit (gt-sj17sb).
+// would recover an escaping panic and the daemon would exit.
 func callNodePruneReport(report func(any), text string) {
 	defer func() {
 		if r := recover(); r != nil {

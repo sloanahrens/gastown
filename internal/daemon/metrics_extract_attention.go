@@ -152,7 +152,7 @@ func (s *attentionSources) collectMetricsExtract(context.Context) ([]attention.I
 		})
 	}
 	// An empty column with no estimates behind it is a quiet day, not a defect:
-	// only the log can say the join had cells to fill (gt-4f1ocn). A log with
+	// only the log can say the join had cells to fill. A log with
 	// lines in that day's window that do not decode is not a quiet day either:
 	// it raises the same item, naming the unreadable lines instead of counting
 	// them as zero. That branch wins over the floor, so twenty good records
@@ -403,7 +403,7 @@ func readEstimateLogLine(r *bufio.Reader, limit int) (line []byte, overlong bool
 // whose footer exists, as midnight of that day in loc; an entry that is not a
 // canonical day was never an extract's. The extract writes a day's footer last,
 // so a run still in flight has none: the newest earlier day with one is read
-// instead, as if the newer directory did not exist (gt-u5pvds). ok is false
+// instead, as if the newer directory did not exist. ok is false
 // when entries holds no day.
 func newestExtractDay(entries []os.DirEntry, root string, loc *time.Location) (time.Time, bool) {
 	var newest, finished time.Time
