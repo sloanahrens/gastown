@@ -13,7 +13,7 @@ import (
 
 // TestHealthTicksReconcilerEnabled: with the reconciler patrol enabled, Ticks
 // lists a reconciler tick carrying its configured interval and the last run the
-// record holds, so the town health judges a stalled reconciler (gt-v71maj).
+// record holds, so the town health judges a stalled reconciler.
 func TestHealthTicksReconcilerEnabled(t *testing.T) {
 	t.Parallel()
 
@@ -76,7 +76,7 @@ func TestHealthTicksReconcilerEnabled(t *testing.T) {
 
 // TestHealthTicksReconcilerDisabled: a town that has not turned the reconciler
 // on lists no reconciler tick, so the town health never reports it red for a
-// patrol that is not running (gt-39od6h).
+// patrol that is not running.
 func TestHealthTicksReconcilerDisabled(t *testing.T) {
 	t.Parallel()
 
@@ -113,7 +113,7 @@ func TestHealthTicksReconcilerDisabled(t *testing.T) {
 // TestHealthTicksReconcilerStale: a reconciler whose recorded last run is three
 // of its intervals old reads DEGRADED, with the same wording a stalled
 // jsonl_git_backup or wisp_reaper tick gets, so a reconciler that stopped firing
-// is judged stale like every other tick (gt-r3tm7k).
+// is judged stale like every other tick.
 func TestHealthTicksReconcilerStale(t *testing.T) {
 	t.Parallel()
 

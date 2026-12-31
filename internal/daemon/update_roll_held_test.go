@@ -14,7 +14,7 @@ import (
 
 // TestUpdateRollHeldTooLongWakes: a flag held past the pre-roll bound collects
 // the held item naming holder and step, the roll is not launched, and the
-// long-hold line is logged once across passes (gt-b3v1zz).
+// long-hold line is logged once across passes.
 func TestUpdateRollHeldTooLongWakes(t *testing.T) {
 	t.Parallel()
 
@@ -46,7 +46,7 @@ func TestUpdateRollHeldTooLongWakes(t *testing.T) {
 }
 
 // TestUpdateRollHeldClears: a free flag clears the held item, and a hold that
-// starts again counts from its own start, not from the first one (gt-b3v1zz).
+// starts again counts from its own start, not from the first one.
 func TestUpdateRollHeldClears(t *testing.T) {
 	t.Parallel()
 

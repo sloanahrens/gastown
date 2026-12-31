@@ -278,7 +278,7 @@ func TestLaunchUpdateJobUsesTheRunningDaemonImage(t *testing.T) {
 
 // TestLaunchUpdateJobFromDaemon: the Job launchUpdateJob hands kubectl carries
 // --from-daemon as the update container's seventh argument, so the run the
-// patrol starts records its source as the daemon, not manual (gt-x2y21p). The
+// patrol starts records its source as the daemon, not manual. The
 // admission policy admits the flag only in that trailing position
 // (deploy/k8s/update-admission.yaml), so the position is the claim: a flag
 // anywhere else would make the cluster refuse every roll.
@@ -924,7 +924,7 @@ func TestUpdateJobRemovedFromTheClusterIsDueAgain(t *testing.T) {
 
 // TestUpdateJobPresentReadFailureLaunches: an unknown Job whose existence read
 // fails is not a held Job. The cycle goes on to the due line, the maintenance and
-// the launch, as it did before this read existed (gt-8ke03l).
+// the launch, as it did before this read existed.
 func TestUpdateJobPresentReadFailureLaunches(t *testing.T) {
 	t.Parallel()
 	r := newUpdateJobRig(t, &config.UpdateConfig{Enabled: true, Window: "03:00"})
@@ -1592,8 +1592,7 @@ func TestUpdateJobCreateBoundedByContext(t *testing.T) {
 // whose client has returned is not outstanding. The goroutine closes the
 // outstanding channel before it sends the answer, so the next attempt, which
 // can start the moment the caller has the answer, never gets errUpdateJobOutstanding
-// for a create that is over. The gate failed on the ordering under load
-// (gt-wot51s).
+// for a create that is over. The gate failed on the ordering under load.
 func TestLaunchUpdateJobBoundedNeverFindsItsOwnFinishedCreateOutstanding(t *testing.T) {
 	t.Parallel()
 	r := newUpdateJobRig(t, &config.UpdateConfig{Enabled: true, Window: "03:00"})
@@ -1619,7 +1618,7 @@ func (panicJob) CreateJob(context.Context, string, []byte, time.Duration) error 
 // TestPatrolGuard3UpdateJobPanicSurvives: a panicking create is recovered and
 // recorded as patrol:update, and answers the waiting launch at once with
 // errUpdateJobPanicked: the clock does not advance and the bound is not waited
-// out. The launch after it finds no create outstanding (gt-p3x107).
+// out. The launch after it finds no create outstanding.
 func TestPatrolGuard3UpdateJobPanicSurvives(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
