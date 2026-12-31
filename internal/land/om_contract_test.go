@@ -18,7 +18,7 @@ import (
 // runs, the exit codes it reads, the verdict JSON it parses and the version
 // line it records. The other review tests answer a runFunc; these run the real
 // process runner against a fake om, a /bin/sh script, so an om change that
-// breaks gastown fails here and not in a landing (gt-q52sv).
+// breaks gastown fails here and not in a landing.
 //
 // The script uses only shell builtins and absolute paths: the unit tier
 // refuses a tool started by name (docs/testing.md, "The rules").
@@ -41,7 +41,7 @@ type fakeOMSpec struct {
 	chatter string // printed to stdout, one line, before the hang sleep
 	signal  string // a FIFO the fake writes one byte to once the chatter is out
 	// noSignal makes the fake skip the signal write, so it exits with the FIFO
-	// still set (gt-e4nr6l).
+	// still set.
 	noSignal bool
 }
 
@@ -121,7 +121,7 @@ func (f *fakeOMRun) logf(format string, args ...any) {
 // probe leaves no trace either because the reviewer warned about it -- a run
 // error, a timeout, a busy executable -- or because omHelpProbe answered from
 // its process-wide cache without running anything; the two read alike without
-// this, and naming one is the whole point of the diagnostic (gt-0pt32).
+// this, and naming one is the whole point of the diagnostic.
 func (f *fakeOMRun) why() string {
 	if s := strings.TrimSpace(f.warn.String()); s != "" {
 		return fmt.Sprintf("; the reviewer logged: %s", s)

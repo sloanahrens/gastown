@@ -26,7 +26,7 @@ func testOperatorConfig(t *testing.T) *config.OperatorConfig {
 
 // operatorConfigFor writes a town settings file naming names and reads it back
 // through config.LoadOperatorConfig, so what a test entitles is the setting the
-// production path reads rather than a literal in the test (gt-ywuip).
+// production path reads rather than a literal in the test.
 func operatorConfigFor(t *testing.T, names ...string) *config.OperatorConfig {
 	t.Helper()
 	townRoot := t.TempDir()
@@ -81,7 +81,7 @@ func findingOutcome(t *testing.T, prev Outcome, class Classification, comments [
 // TestDecisionAuthorsFromSettings: the openers select a comment only for an
 // author the town settings name as the operator's, the canonical OPERATOR
 // DECISION and the legacy opener an earlier release wrote alike, and the same
-// text by an unlisted name is not a decision (gt-ywuip).
+// text by an unlisted name is not a decision.
 func TestDecisionAuthorsFromSettings(t *testing.T) {
 	t.Parallel()
 	const at = "2026-10-26T20:00:00Z"
@@ -123,7 +123,7 @@ func TestDecisionAuthorsFromSettings(t *testing.T) {
 // TestOperatorNamesUnreadableSettingsFailsClosedAndLogs: a landing whose town
 // settings file does not parse still lands, but entitles no operator decision
 // or accepted risk — the overseer's accepted risk still counts — and the log
-// names the file it could not read once (gt-ywuip).
+// names the file it could not read once.
 func TestOperatorNamesUnreadableSettingsFailsClosedAndLogs(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -177,7 +177,7 @@ func TestOperatorNamesUnreadableSettingsFailsClosedAndLogs(t *testing.T) {
 
 // TestOperatorNamesAbsentKeyIsEmptyAndQuiet: a readable settings file with no
 // operator key is an empty list, not a failed read: no author is entitled and
-// the landing log carries no warning (gt-ywuip).
+// the landing log carries no warning.
 func TestOperatorNamesAbsentKeyIsEmptyAndQuiet(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -220,7 +220,7 @@ func TestOperatorNamesAbsentKeyIsEmptyAndQuiet(t *testing.T) {
 
 // TestLanderWithoutTownRootEntitlesNothingAndLogsOnce: a lander that was not
 // told its town root entitles no operator identity and says why once, since
-// there is no settings file to name (gt-ywuip).
+// there is no settings file to name.
 func TestLanderWithoutTownRootEntitlesNothingAndLogsOnce(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -250,7 +250,7 @@ func TestLanderWithoutTownRootEntitlesNothingAndLogsOnce(t *testing.T) {
 
 // TestAcceptedRiskAuthorsFromSettings: an ACCEPTED-RISK comment counts for a
 // name in operator.names and for the overseer, and with an empty list for the
-// overseer only (gt-ywuip).
+// overseer only.
 func TestAcceptedRiskAuthorsFromSettings(t *testing.T) {
 	t.Parallel()
 	const at = "2026-10-23T18:00:00Z"
