@@ -9,16 +9,16 @@ import (
 	"unicode/utf8"
 )
 
-// how_card.go holds the overseer card: the rule file and its loader
-// (gt-j669b4.8), the --card flag that prints it (gt-4n47gt), and the
+// how_card.go holds the overseer card: the rule file and its loader,
+// the --card flag that prints it, and the
 // --hook-json flag that gives the overseer its card and the re-read line, and
-// other sessions the handoff line, at session start (gt-ec569g, gt-uk9vzj).
+// other sessions the handoff line, at session start.
 
 // overseerCardFile holds the overseer card's rule lines, one per line and no
-// headings: what a just-compacted overseer reads before it acts (gt-j669b4.8).
+// headings: what a just-compacted overseer reads before it acts.
 // The first lines are the design's first set (section 5), given verbatim by the
-// overseer on that bead; the last three are the operator's standing rules
-// (gt-0rix8g). TestHowCardRulesPinTheFile fails when a line changes, so an edit
+// overseer on that bead; the last three are the operator's standing rules.
+// TestHowCardRulesPinTheFile fails when a line changes, so an edit
 // to the card is reviewed as a diff.
 //
 // It sits under howdata beside this package's code so the card is reviewed like
@@ -37,8 +37,7 @@ const (
 	overseerCardMaxLine = 200
 	// overseerCardMaxBytes is the card's whole-file budget. The per-line
 	// validator passes every line of a card far over this, so only a whole-file
-	// check stops the card growing past what a compacted session will read
-	// (gt-0rix8g).
+	// check stops the card growing past what a compacted session will read.
 	overseerCardMaxBytes = 2500
 	// overseerCardTitle is the printed card's first line.
 	overseerCardTitle = "Overseer card"
@@ -53,7 +52,7 @@ const (
 
 	// overseerActor and overseerAgentName are the two identity values that mark
 	// the overseer session: the actor beads records for it, and the agent name
-	// gt bird start sets. Either one is enough (gt-ec569g).
+	// gt bird start sets. Either one is enough.
 	overseerActor     = "town/crew/overseer"
 	overseerAgentName = "overseer"
 
@@ -76,15 +75,14 @@ const (
 	//
 	// It makes no claim that the context was compacted. This hook answers every
 	// SessionStart — startup, resume, clear and compact alike — so a line saying
-	// the context was just compacted would be false for most of them
-	// (gt-y1juz1). TestHowCardHookJSON pins what a session reads.
+	// the context was just compacted would be false for most of them.
+	// TestHowCardHookJSON pins what a session reads.
 	howHookJSONRestoreText = "Re-read /gastown, then /handoff gt-overseer."
 
 	// howHookJSONHandoffText is the line every session that is not the overseer
 	// reads at a session start: find the handoff bead its previous self left and
 	// resume there. Only the overseer takes the gt-overseer handoff, so it names
-	// neither the card nor the overseer (gt-uk9vzj), and claims no compaction
-	// (gt-y1juz1).
+	// neither the card nor the overseer, and claims no compaction.
 	howHookJSONHandoffText = "Run /handoff to find your handoff-bead and resume your work. Your previous self left notes in the bead for you."
 )
 

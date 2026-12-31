@@ -48,7 +48,7 @@ type hooksOverrideEnv struct {
 // hooksOverrideEnvKey carries the home and editor a caller pinned for one
 // invocation. Tests use withHooksOverrideEnv to run the command's own RunE
 // against a sandbox home and a recording opener; production never sets it, so
-// the environment supplies both (gt-arsyc).
+// the environment supplies both.
 type hooksOverrideEnvKey struct{}
 
 // withHooksOverrideEnv pins home and editor as the pair runHooksOverride uses.
@@ -66,7 +66,7 @@ func runHooksOverride(cmd *cobra.Command, args []string) error {
 
 // hooksOverrideWith edits the override for args[0] in home, opening the chosen
 // file with openEditor. Home and editor are parameters so a test can name a
-// sandbox home and a recording opener (gt-arz8h).
+// sandbox home and a recording opener.
 func hooksOverrideWith(home hooks.Home, openEditor func(string) error, args []string) error {
 	normalized, ok := hooks.NormalizeTarget(args[0])
 	if !ok {
@@ -98,7 +98,7 @@ func hooksOverrideWith(home hooks.Home, openEditor func(string) error, args []st
 
 	// Open the file the read cascade loaded, not the primary path: with
 	// GT_HOME set, saving the primary path would shadow the override in
-	// effect (gt-arz8h).
+	// effect.
 	path, err := home.OverrideEditPath(target)
 	if err != nil {
 		return fmt.Errorf("locating override config for %q: %w", target, err)

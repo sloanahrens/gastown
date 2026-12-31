@@ -13,9 +13,9 @@ import (
 )
 
 // how.go is `gt how`: the task groups an agent looks a job up by, one group's
-// commands with their use lines (gt-j669b4.6), or the commands a word matches
-// (gt-j669b4.24); how_history.go adds the history-man section --history asks
-// for (gt-j669b4.7), and how_card.go the card --card prints (gt-4n47gt). The
+// commands with their use lines, or the commands a word matches;
+// how_history.go adds the history-man section --history asks
+// for, and how_card.go the card --card prints. The
 // map is read through howMap, so the tests drive the command from a fixed map
 // and a placement file landing later cannot change a golden.
 
@@ -91,7 +91,7 @@ func init() {
 
 // runHowCmd is the command's entry point; it reads the process environment for
 // the hook branch. runHowCmdWithEnv holds the logic, so a test supplies its own
-// environment instead of depending on the one gt happens to run in (gt-y1juz1).
+// environment instead of depending on the one gt happens to run in.
 func runHowCmd(cmd *cobra.Command, args []string) error {
 	return runHowCmdWithEnv(cmd, args, os.Getenv)
 }

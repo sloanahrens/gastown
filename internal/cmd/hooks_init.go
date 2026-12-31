@@ -208,8 +208,8 @@ func findCommonHooks(targets []targetHooks) *hooks.HooksConfig {
 }
 
 // hooksFingerprint returns a string key for a slice of hooks, used for
-// deduplication. Includes If: the built-in guards stopped setting If
-// (gt-3mp1), but an operator-supplied override may carry one, and two hooks
+// deduplication. Includes If: the built-in guards stopped setting If,
+// but an operator-supplied override may carry one, and two hooks
 // that share the same Type+Command on a bare tool-name matcher then differ
 // only by If — omitting If from the key would collapse them into one
 // fingerprint and make an If-only drift invisible.
