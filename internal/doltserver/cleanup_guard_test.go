@@ -96,7 +96,7 @@ func TestValidateForceAuthorization(t *testing.T) {
 		if !strings.Contains(err.Error(), ForceAuthLabel) {
 			t.Errorf("error should name the required label, got: %v", err)
 		}
-		// bd update has --add-label, not --labels (gt-ch732).
+		// bd update has --add-label, not --labels.
 		if want := "bd update hq-auth1 --add-label " + ForceAuthLabel; !strings.Contains(err.Error(), want) {
 			t.Errorf("error should show %q, got: %v", want, err)
 		}
@@ -170,7 +170,7 @@ func TestIsUnidentifiedActor(t *testing.T) {
 
 // TestUnidentifiedActorIsNotAnIdentity pins the sentinel to a placeholder
 // rather than an agent name: a GT_ROLE names a rig and role ("<rig>/<role>"),
-// so the sentinel cannot pass for one (gt-kz9k0, gt-od3fn).
+// so the sentinel cannot pass for one.
 func TestUnidentifiedActorIsNotAnIdentity(t *testing.T) {
 	t.Parallel()
 	got := string(UnidentifiedActor)
@@ -185,7 +185,7 @@ func TestUnidentifiedActorIsNotAnIdentity(t *testing.T) {
 	}
 }
 
-// TestErrUnidentifiedActorText guards the refusal's wording (gt-od3fn): it gives
+// TestErrUnidentifiedActorText guards the refusal's wording: it gives
 // the reason no bead can authorize an unidentified process and a concrete
 // retry, without repeating the --authorized-by usage block that
 // checkAgentForceAuthorization already prints.

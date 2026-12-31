@@ -8,7 +8,7 @@ import (
 
 // TestReadBeadsRuntimeConfigWithoutThePortKey verifies the port comes from
 // dolt-server.port, which wins over the deprecated metadata.json key, and that
-// the key is only the fallback while no port file exists (gt-49f3pn).
+// the key is only the fallback while no port file exists.
 func TestReadBeadsRuntimeConfigWithoutThePortKey(t *testing.T) {
 	t.Parallel()
 

@@ -13,7 +13,7 @@ import (
 // The bd calls that read and write a rig's issue_prefix take the town's named
 // Dolt endpoint, whatever the inherited environment holds. The rig's beads dir
 // sits outside the town tree, where bd cannot find the town to apply the
-// endpoint itself, so an inherited port would decide where bd dials (gt-xnv94x).
+// endpoint itself, so an inherited port would decide where bd dials.
 func TestRigIssuePrefixCallsTakeTheTownEndpoint(t *testing.T) {
 	t.Parallel()
 	namedTown := t.TempDir()
@@ -70,8 +70,7 @@ func TestRigIssuePrefixCallsTakeTheTownEndpoint(t *testing.T) {
 }
 
 // A failed rename-prefix names the reason bd wrote in its error envelope, not
-// its permissions warning, and the error still matches beads.ErrUnavailable
-// (gt-xnv94x).
+// its permissions warning, and the error still matches beads.ErrUnavailable.
 func TestWriteRigIssuePrefixNamesBDsReason(t *testing.T) {
 	t.Parallel()
 	envelope := "{\"contract_version\":1,\"data\":null,\"error\":{\"kind\":\"store_unavailable\",\"message\":\"failed to open database \\\"forkrig\\\"\"}}\n"

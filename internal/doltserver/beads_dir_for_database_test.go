@@ -74,7 +74,7 @@ func TestBeadsDirForDatabase(t *testing.T) {
 // lives outside the town resolves through an extra root, which is the case for
 // the claude database in the ~/.claude workspace; the town's own workspaces are
 // still searched first, and a database named nowhere is still an error that
-// says where the search looked (gt-33etw).
+// says where the search looked.
 func TestBeadsDirForDatabaseSearchesExtraRoots(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()

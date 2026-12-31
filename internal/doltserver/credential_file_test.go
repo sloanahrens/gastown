@@ -154,7 +154,7 @@ func TestCredentialFileExplicitPasswordWins(t *testing.T) {
 // TestCredentialFileInsecureFileErrors: a credential file group or other can
 // read makes the town's resolution record an error that names the file and
 // holds no value from it. The mode check reads the file's mode bits, which root
-// sees as every user does, so this runs as root without a skip (gt-ijc7w1).
+// sees as every user does, so this runs as root without a skip.
 func TestCredentialFileInsecureFileErrors(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
