@@ -3413,17 +3413,19 @@ func runSpecDispatchCycle(env specDispatchEnv) specDispatchReport {
 		// A bead readied again after its holder died carries the branch its
 		// work survives on (patrol_scan's resume_branch note). Continuing that
 		// branch keeps the work; a fresh sling would start a second polecat
-		// from main over it. A size-ok rework takes its branch
+		// from main over it. A size-ok rework, and a rework the kept-branch
+		// rule waives automatically (specdispatch.AutoWaived), takes its branch
 		// from its last rejection block when no resume_branch note names one:
 		// the rejected attempt's work is built on that branch, so a fresh sling
-		// from main would redo it. A size-ok rework with no kept branch on origin
-		// is held for splitting instead; one without size-ok that has
+		// from main would redo it. Such a rework with no kept branch on origin
+		// is held for splitting instead; one waived by neither that has
 		// lost its branch is slung fresh. A rework resumes the
 		// branch of its newest attempt: a rejection block written after the
 		// resume_branch note outranks that older note, so the next attempt
 		// builds on the refused head instead of starting over.
 		rework := full.HasLabel(land.LabelRework)
-		sizeOkRework := rework && full.HasLabel(specdispatch.SizeOkLabel)
+		sizeOkRework := rework && (full.HasLabel(specdispatch.SizeOkLabel) ||
+			specdispatch.AutoWaived(full, specdispatch.Sections(full.Description)["size"], env.lintOptionsFor(c.Rig)))
 		recorded := patrolscan.ResumeBranchFromNotes(full.Notes)
 		if rework {
 			if rejection, ok := land.ParseRejectionNote(full.Notes); ok && rejection.Branch != "" &&

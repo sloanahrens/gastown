@@ -72,9 +72,9 @@ const (
 	specSPSlungUnjudged = "unjudged"
 	// specSPSlungOff marks a bead slung while the split route's trigger was 0.
 	specSPSlungOff = "off"
-	// specSPSlungSizeOk marks a size-ok rework bead at or over the trigger: its
-	// work is already built on its kept branch, so the route slings it instead
-	// of holding it for a split.
+	// specSPSlungSizeOk marks a rework waived by its size-ok label or the
+	// kept-branch rule at or over the trigger: its work is already built on its
+	// kept branch, so the route slings it instead of holding it for a split.
 	specSPSlungSizeOk = "size-ok"
 )
 
@@ -207,10 +207,11 @@ func specStoryPointStep(env specDispatchEnv, beadID string, latest specdispatch.
 		}
 		return res
 	}
-	// A size-ok rework is not held. Its size was waived on the operator's ruling
-	// (12-04) because the work is already built on its kept branch, so the route
-	// slings it, records size-ok as the reason, and writes no split label or note.
-	if latest.HasLabel(land.LabelRework) && latest.HasLabel(specdispatch.SizeOkLabel) {
+	// A rework ReworkWaived passes is not held: its size was waived on the
+	// operator's ruling (12-04) or by the kept-branch rule, because the work is
+	// already built on its kept branch, so the route slings it, records size-ok
+	// as the reason, and writes no split label or note.
+	if specdispatch.ReworkWaived(latest) {
 		if line := specSPSlung(env, beadID, latest, earlier.Minutes, minutes, specSPSlungSizeOk); line != "" {
 			res.Errors = append(res.Errors, line)
 		}
