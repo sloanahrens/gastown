@@ -164,7 +164,7 @@ func TestMigrateLayoutRoundTripsTheLiveTown(t *testing.T) {
 		}
 	}
 
-	// migrate writes the operational.health defaults (gt-s3rec.8), so the
+	// migrate writes the operational.health defaults, so the
 	// operator config carries the thresholds the live town otherwise takes
 	// from compiled defaults.
 	settings, err := LoadOrCreateTownSettings(TownSettingsPath(root))
@@ -207,7 +207,7 @@ func migratedTown(t *testing.T) string {
 
 // TestSourcePathNamesTheFileThatHoldsTheContent: a caller that reports which
 // file it read must name the host, not the retired path, or the daemon's
-// startup line sends an operator to a file nothing reads (gt-y3pgh.12).
+// startup line sends an operator to a file nothing reads.
 func TestSourcePathNamesTheFileThatHoldsTheContent(t *testing.T) {
 	t.Parallel()
 
@@ -232,7 +232,7 @@ func TestSourcePathNamesTheFileThatHoldsTheContent(t *testing.T) {
 
 // TestSourcePathRelNamesFilesRelativeToTheTownRoot: a doctor message names
 // the file the registry was read from relative to the town root, so a
-// two-file town reports the host section and not the retired file (gt-cfdqw).
+// two-file town reports the host section and not the retired file.
 func TestSourcePathRelNamesFilesRelativeToTheTownRoot(t *testing.T) {
 	t.Parallel()
 
@@ -387,7 +387,7 @@ func TestMigrateLayoutWithoutOptionalFiles(t *testing.T) {
 		t.Fatalf("empty registry = %+v, %v", rc, err)
 	}
 	// The operator config is created to hold the operational.health defaults
-	// even though no retired file moves into it (gt-s3rec.8).
+	// even though no retired file moves into it.
 	s, err := LoadOrCreateTownSettings(TownSettingsPath(root))
 	if err != nil {
 		t.Fatal(err)

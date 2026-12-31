@@ -9,7 +9,7 @@ import (
 
 // TestEveryTownConfigLoaderIsStrict: each loader under internal/config
 // decodes through the one parser, so an unknown key or a syntax error is a
-// *ParseError naming the file (gt-y3pgh.1), never a silently ignored key.
+// *ParseError naming the file, never a silently ignored key.
 func TestEveryTownConfigLoaderIsStrict(t *testing.T) {
 	t.Parallel()
 	loaders := map[string]struct {

@@ -15,7 +15,7 @@ import (
 // TestLoadOperationalConfigCheckedReportsParseError: a settings file that does
 // not parse must reach a caller that can act on it, not revert every
 // operational threshold — slot caps, Dolt thresholds, the respawn cap, nudge
-// settings — to its compiled-in default in silence (gt-ptysu).
+// settings — to its compiled-in default in silence.
 func TestLoadOperationalConfigCheckedReportsParseError(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -48,7 +48,7 @@ func TestLoadOperationalConfigCheckedDefaultsWhenAbsent(t *testing.T) {
 
 // TestOverseerDetectionKeepsAnUnparseableFile: gt status and gt install both
 // reach detection, so a hand-edited overseer.json must survive them rather
-// than be replaced by whatever git or gh reports (gt-ptysu).
+// than be replaced by whatever git or gh reports.
 func TestOverseerDetectionKeepsAnUnparseableFile(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -80,8 +80,7 @@ func TestOverseerDetectionKeepsAnUnparseableFile(t *testing.T) {
 
 // TestOverseerDetectionKeepsAFailedCommandsError: a detection command that
 // fails on its own, with no deadline involved, is reported as the failure it
-// was — the deadline mapping only applies to a call the deadline ended
-// (gt-ddp7c).
+// was — the deadline mapping only applies to a call the deadline ended.
 func TestOverseerDetectionKeepsAFailedCommandsError(t *testing.T) {
 	t.Parallel()
 	if _, err := os.Stat("/bin/sh"); err != nil {
@@ -101,11 +100,11 @@ func TestOverseerDetectionKeepsAFailedCommandsError(t *testing.T) {
 }
 
 // TestOverseerDetectionCommandsAreTimeBounded: detection commands run inside
-// read-only paths, so a wedged one must not outlive its context (gt-ptysu). No
+// read-only paths, so a wedged one must not outlive its context. No
 // deadline is timed here: the wedged child records its pid and stops itself,
 // the test cancels the context only once that pid is on disk, and the proof is
 // that the call returned the context's error and the child is gone, however
-// slow the host is to start it (gt-ddp7c).
+// slow the host is to start it.
 func TestOverseerDetectionCommandsAreTimeBounded(t *testing.T) {
 	t.Parallel()
 	if _, err := os.Stat("/bin/sh"); err != nil {
@@ -174,7 +173,7 @@ func waitForPid(t *testing.T, pidFile string, done <-chan error) int {
 // context deadline has passed reports context.DeadlineExceeded, not the kill
 // signal exec returns for the child, so a read-only path can tell a deadline
 // from a failing command. The deadline is already in the past, so nothing is
-// timed (gt-ddp7c).
+// timed.
 func TestOverseerDetectionReportsAnEndedDeadlineAsTheDeadline(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))

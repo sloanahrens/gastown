@@ -311,7 +311,7 @@ func TestPostLandIntegrationStatusContextIsReadFromTheRigSettings(t *testing.T) 
 }
 
 // TestRigSettingsToleratesTheRetiredOMQueueKey: landing.om_queue turned on the
-// om finding queue, which is gone (gt-50k2e). A rig settings file decodes
+// om finding queue, which is gone. A rig settings file decodes
 // strictly, so the key stays declared or every rig whose file still sets it
 // stops loading. It loads here, and reaches no reader: the loader drops it, so
 // nothing writes it into a settings file either.
@@ -354,7 +354,7 @@ func TestRigSettingsToleratesTheRetiredOMQueueKey(t *testing.T) {
 // TestRigSettingsFollowupBackpressure pins the wire name of the follow-up
 // feed's backpressure bound: the landing worker reads it out of the rig's own
 // settings/config.json, so `merge_queue.followup_backpressure` is what an
-// operator writes and what the daemon must see (gt-4ty22).
+// operator writes and what the daemon must see.
 func TestRigSettingsFollowupBackpressure(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -399,7 +399,7 @@ func TestRigSettingsFollowupBackpressure(t *testing.T) {
 		t.Errorf("saved settings = %s, want merge_queue.followup_backpressure written as followup_backpressure", data)
 	}
 	// An unset bound writes no key at all: a config file the new defaults write
-	// still decodes on a binary that does not know the key yet (gt-4ty22).
+	// still decodes on a binary that does not know the key yet.
 	if err := SaveRigSettings(path, &RigSettings{Type: "rig-settings", Version: 1,
 		MergeQueue: DefaultMergeQueueConfig()}); err != nil {
 		t.Fatalf("SaveRigSettings: %v", err)
@@ -413,7 +413,7 @@ func TestRigSettingsFollowupBackpressure(t *testing.T) {
 	}
 }
 
-// TestRigSettingsUpstream refuses a merge_queue.upstream url or branch that could read as a git option (gt-5flp7v).
+// TestRigSettingsUpstream refuses a merge_queue.upstream url or branch that could read as a git option.
 func TestRigSettingsUpstream(t *testing.T) {
 	t.Parallel()
 	const head = `{"type":"rig-settings","version":1,"merge_queue":`
@@ -559,7 +559,7 @@ func TestRigSettingsValidation(t *testing.T) {
 // the landing worker's feed reads it from the rig's own settings/config.json to
 // size its weekly budget, so 25 loads, a negative value loads (the budget is
 // off) and a share above 100 — more than every landing of the week — is
-// refused when the config loads (gt-wwpfo7).
+// refused when the config loads.
 func TestLoadMergeQueueFollowupBudgetPercent(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -636,7 +636,7 @@ func TestDefaultMergeQueueConfig(t *testing.T) {
 
 // TestDeprecatedMergeQueueKeysFailStrictDecode: every key gt doctor calls
 // deprecated must be gone from the schema, so a file carrying one is refused
-// rather than silently read (gt-5nlvq).
+// rather than silently read.
 func TestDeprecatedMergeQueueKeysFailStrictDecode(t *testing.T) {
 	t.Parallel()
 	for _, key := range DeprecatedMergeQueueKeys {
@@ -695,7 +695,7 @@ func TestFollowupMaxAccessors(t *testing.T) {
 // TestFollowupMaxJSONKeys pins the JSON key names of the two follow-up budget
 // keys: TestFollowupMaxAccessors sets the struct in Go, so a misspelled tag
 // would leave a rig's configured budget silently at its default. The body is a
-// rig's settings/config.json, which the follow-up feed loads (gt-c9cp26).
+// rig's settings/config.json, which the follow-up feed loads.
 func TestFollowupMaxJSONKeys(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "config.json")
@@ -754,8 +754,8 @@ func TestMergeSettingsCommand_Editorial(t *testing.T) {
 	})
 }
 
-// TestMergeSettingsCommand_Forgejo guards the merge_queue.forgejo overlay
-// (gt-fn9e6.3): unlike Editorial, whose one field cannot tell a whole-block
+// TestMergeSettingsCommand_Forgejo guards the merge_queue.forgejo overlay:
+// unlike Editorial, whose one field cannot tell a whole-block
 // replace from a field overlay, this block's fields are independent, so a
 // more specific tier sets the fields it names and leaves the rest to the
 // tier below. Bots overlays role by role, so a rig-local file can re-point
@@ -891,8 +891,8 @@ func TestMergeSettingsCommand_Forgejo(t *testing.T) {
 	})
 }
 
-// TestStripRepoForgejo guards the mechanism behind the operator-only rule
-// (gt-fn9e6.14, gt-5flp7v): the repo tier's forgejo and upstream blocks are
+// TestStripRepoForgejo guards the mechanism behind the operator-only rule:
+// the repo tier's forgejo and upstream blocks are
 // removed before the merge, every other field is carried through untouched,
 // the input is not mutated, and the caller is told the forgejo block was
 // present so it can warn once.
@@ -1269,7 +1269,7 @@ func TestLoadAccountsConfigNotFound(t *testing.T) {
 // TestResolveAccountConfigDirReportsUnparseableAccountsFile: a file that is
 // present but does not decode must reach the caller. Swallowing it dropped
 // --account, and the worker then ran on the default Claude config dir under the
-// wrong account (gt-yx4ay).
+// wrong account.
 func TestResolveAccountConfigDirReportsUnparseableAccountsFile(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "mayor", "accounts.json")
@@ -1508,7 +1508,7 @@ func TestMessagingConfigValidation(t *testing.T) {
 
 // TestValidateMessagingConfigRejectsListCycle: a list member is sent through
 // the same path as the list, so lists a=[list:b], b=[list:a] sent one message
-// back and forth until the stack overflowed (gt-0lhli).
+// back and forth until the stack overflowed.
 func TestValidateMessagingConfigRejectsListCycle(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -2473,7 +2473,7 @@ func TestResolveRoleAgentConfigFromRigSettings(t *testing.T) {
 		t.Errorf("Command = %q, want %q", rc.Command, "aider")
 	}
 	// Every runtime is the Claude CLI (D4): a custom command is a wrapper
-	// around it and still gets the role's --settings (gt-be0z).
+	// around it and still gets the role's --settings.
 	settingsArg := filepath.Join(rigPath, "polecats", ".claude", "settings.json")
 	if len(rc.Args) != 5 || rc.Args[3] != "--settings" || rc.Args[4] != settingsArg {
 		t.Errorf("Args = %v, want the 3 configured args plus --settings %s", rc.Args, settingsArg)
@@ -2731,8 +2731,8 @@ func TestRoleSettingsDir(t *testing.T) {
 		want string
 	}{
 		{"crew", filepath.Join(rigPath, "crew")},
-		{"witness", ""},  // role retired (gt-4k3fj.6.1)
-		{"refinery", ""}, // role removed (gt-v4ssj.6)
+		{"witness", ""},  // role retired
+		{"refinery", ""}, // role removed
 		{"polecat", filepath.Join(rigPath, "polecats")},
 		{"mayor", ""},
 		{"deacon", ""},
@@ -4300,7 +4300,7 @@ func TestEscalationConfigDefaults(t *testing.T) {
 	}
 
 	// Check default routes: no mail action reaches a person by default, and
-	// the retired mail:mayor action is gone (gt-rwp7z.6).
+	// the retired mail:mayor action is gone.
 	wantRoutes := map[string][]string{
 		SeverityLow:      {"bead"},
 		SeverityMedium:   {"bead"},
@@ -4374,7 +4374,7 @@ func TestEscalationConfigStaleRetiredActionIsDropped(t *testing.T) {
 
 // TestEscalationConfigBuiltInCodeNeverFiresRetiredAction covers a config that
 // never went through the file loader: a route built in code still cannot fire
-// a retired action (gt-rwp7z.6).
+// a retired action.
 func TestEscalationConfigBuiltInCodeNeverFiresRetiredAction(t *testing.T) {
 	t.Parallel()
 	cfg := &EscalationConfig{
@@ -4829,10 +4829,10 @@ func TestBuildStartupCommandWithAgentOverride_SetsGTAgent(t *testing.T) {
 
 // A pin's provenance decides how a handoff treats it: only an explicit
 // --agent override outranks role_agents resolution, and handoff.go tells
-// the two apart by reading GT_AGENT_OVERRIDE off the session (gt-di8p).
+// the two apart by reading GT_AGENT_OVERRIDE off the session.
 // BuildStartupCommandWithAgentOverride must set that marker on the same
 // path that exports GT_AGENT=<override>, or an override-spawned session
-// looks indistinguishable from a role-resolved one (gt-bmqo).
+// looks indistinguishable from a role-resolved one.
 func TestBuildStartupCommandWithAgentOverride_SetsOverrideMarker(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -4862,7 +4862,7 @@ func TestBuildStartupCommandWithAgentOverride_SetsOverrideMarker(t *testing.T) {
 	}
 
 	// Without an override, the marker must stay unset — a resolved agent
-	// looks indistinguishable from a stale marker otherwise (gt-di8p).
+	// looks indistinguishable from a stale marker otherwise.
 	cmd, err = BuildStartupCommandWithAgentOverride(
 		map[string]string{"GT_ROLE": "refinery"},
 		rigPath,
@@ -4879,8 +4879,7 @@ func TestBuildStartupCommandWithAgentOverride_SetsOverrideMarker(t *testing.T) {
 
 // An override with extra args ("gemini --foo") is split by the resolver into
 // the name gemini plus args; GT_AGENT must carry the name only, since its
-// readers accept a preset or custom agent name and reject the raw string
-// (gt-71dgi).
+// readers accept a preset or custom agent name and reject the raw string.
 func TestBuildStartupCommandWithAgentOverride_ExportsResolvedNameNotArgs(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -4918,8 +4917,8 @@ func TestBuildStartupCommandWithAgentOverride_ExportsResolvedNameNotArgs(t *test
 }
 
 // A rigs.json that exists but does not decode must not read as a registry that
-// names the gt prefix: ids and paths built from it would belong to another rig
-// (gt-71dgi). A town with no rigs.json at all keeps the gt fallback.
+// names the gt prefix: ids and paths built from it would belong to another rig.
+// A town with no rigs.json at all keeps the gt fallback.
 func TestGetRigPrefixCorruptRigsJSON(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -5465,8 +5464,7 @@ func TestResolveAgentConfigWithOverrideSetsResolvedAgent(t *testing.T) {
 
 // The groq-compound builtin stores a ${GROQ_API_KEY} reference in its Env, not
 // the key. Resolving it at spawn is what makes the builtin usable without a
-// cost tier; ShellQuote would otherwise export the five-character literal
-// (gt-yih1).
+// cost tier; ShellQuote would otherwise export the five-character literal.
 func TestBuildStartupCommand_GroqCompoundResolvesKeyReference(t *testing.T) {
 	t.Parallel()
 	const liveKey = "gsk_test_key_12345"
@@ -5525,7 +5523,7 @@ func TestValidateAgentConfig_AcceptsSetEnvReference(t *testing.T) {
 // The cost tier persists groq-compound as a custom agent holding the
 // ${GROQ_API_KEY} reference — the path that used to be the only one that
 // worked, and only by writing the live key into settings. Spawning it must
-// still export the key, now without the key ever landing on disk (gt-yih1).
+// still export the key, now without the key ever landing on disk.
 func TestBuildStartupCommand_CostTierGroqCompoundResolvesKeyReference(t *testing.T) {
 	t.Parallel()
 	const liveKey = "gsk_tier_key_67890"
@@ -5569,7 +5567,7 @@ func TestBuildStartupCommand_CostTierGroqCompoundResolvesKeyReference(t *testing
 }
 
 // An agent resolved out of settings skips ValidateAgentConfig, so the spawn is
-// where an unset reference has to stop it (gt-yih1).
+// where an unset reference has to stop it.
 func TestBuildStartupCommand_StopsOnUnsetEnvReference(t *testing.T) {
 	t.Parallel()
 	fh := agentHost(nil)
@@ -5605,9 +5603,9 @@ func TestBuildStartupCommand_StopsOnUnsetEnvReference(t *testing.T) {
 
 // The plain BuildStartupCommand path (crew restart in `gt start`) reports an
 // unset reference as an error instead of expanding it to an empty credential
-// that would only fail once the agent is already running (gt-yih1). No command
+// that would only fail once the agent is already running. No command
 // comes back with the error, so the caller has nothing to type into the live
-// pane and holds the session instead (gt-wisp-jsm).
+// pane and holds the session instead.
 func TestBuildStartupCommand_PlainPathErrorsOnUnsetEnvReference(t *testing.T) {
 	t.Parallel()
 	fh := agentHost(nil)
@@ -5641,7 +5639,7 @@ func TestBuildStartupCommand_PlainPathErrorsOnUnsetEnvReference(t *testing.T) {
 }
 
 // Happy path: when the referenced variable is set, the plain path returns the
-// command with the resolved value (gt-wisp-jsm).
+// command with the resolved value.
 func TestBuildStartupCommand_PlainPathReturnsCommandWhenEnvSet(t *testing.T) {
 	t.Parallel()
 	const liveKey = "plain_path_key_0001"
