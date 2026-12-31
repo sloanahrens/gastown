@@ -104,7 +104,7 @@ func TestIntegrationAcquire_KernelReleasesOnProcessDeath(t *testing.T) {
 	// The killed holder's acquisition is still in the ring file, with its hold
 	// left open: the record is written at grant time for exactly this case, so
 	// a suite that dies mid-run is accounted for rather than lost with the
-	// process (gt-dc81).
+	// process.
 	history, err := History(townRoot)
 	if err != nil {
 		t.Fatalf("History after the holder was killed: %v", err)

@@ -11,7 +11,7 @@ import (
 // successful acquire by that string — the rebuild plugin greps for it to tell
 // a command that never ran (defer, retry next heartbeat) from one that ran and
 // failed (record a failure, escalate) — so rewording it breaks that plugin
-// silently, on every heartbeat, with this suite still green (gt-kox0).
+// silently, on every heartbeat, with this suite still green.
 func TestAcquiredFormat(t *testing.T) {
 	t.Parallel()
 	line := fmt.Sprintf(acquiredFormat, "gastown/rebuild-gt", 2*time.Second, 0, 2)
@@ -68,7 +68,7 @@ func envValues(env []string, key string) []string {
 // a Cmd.Env on the way to execve, so the child reads the operator's value from
 // either construction. The duplicate is visible in the slice, which is also
 // where it would matter to a reader that takes the first match of a repeated
-// key rather than the last (gt-g7ym), so the assertions are on the slice.
+// key rather than the last, so the assertions are on the slice.
 func TestRunEnv_AlreadySetKeyIsOverriddenNotDuplicated(t *testing.T) {
 	t.Parallel()
 	environ := []string{"PATH=/ambient/bin", "GT_SLOT_RUN_PROBE=inherited", "GT_SLOT_RUN_KEEP=kept"}

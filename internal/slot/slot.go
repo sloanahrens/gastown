@@ -23,7 +23,7 @@
 // that result.
 //
 // Waiting on that lock used to be invisible, which left the town unable to
-// answer whether the gate was constricting it (gt-dc81). Acquire now measures
+// answer whether the gate was constricting it. Acquire now measures
 // the wait and puts it on Handle.WaitedFor, emits a slot_wait event per grant
 // and a slot_hold per release, and writes both to a bounded ring file that
 // `gt slot status` reports. See telemetry.go.
@@ -61,15 +61,15 @@ const dockerPSTimeout = 5 * time.Second
 // the marker (`gt slot run` spawns children with the current environment by
 // default), not a sibling call in the same process pretending to be one.
 //
-// This closes a real deadlock risk (gt-tuiy): the polecat-work formula's
+// This closes a real deadlock risk: the polecat-work formula's
 // `gt slot run` wrap can run nested inside a Go call path that already
 // holds the slot in-process (e.g. runMQBatchRun in mq_batch.go) via a
 // spawned subprocess. Without reentrancy, that nested acquire would block
 // forever on a flock its own ancestor process is still holding while
 // waiting for the child to exit.
 //
-// The trailing role scopes that fast path to the holder's own work
-// (gt-off9). A marker is copied into a child's environment at fork(2) and
+// The trailing role scopes that fast path to the holder's own work.
+// A marker is copied into a child's environment at fork(2) and
 // the holder cannot clear it afterwards, so presence alone meant "anything
 // descended from a holder skips the lock": every agent session, dog and
 // plugin the daemon spawned while its main_branch_test hold was active
@@ -123,7 +123,7 @@ const dockerPSTimeout = 5 * time.Second
 //
 // A current holder writes only its town's lock directory here and the
 // "<lockPath>|<pid>|<role>" details in reentrantHolderEnvVar, which a reader
-// looks at only once the lock directory names its own town (gt-22hdp.56).
+// looks at only once the lock directory names its own town.
 // `go test` keys a cached result on every variable the test binary reads,
 // and a test under `gt slot run` acquires in a sandbox town: reading a
 // per-hold pid made every such run a cache miss. A value with a "|" is a
@@ -190,7 +190,7 @@ func disarmReentrant(env procEnv) {
 func (m reentrantMark) validAncestor(townRoot string, selfPID int) bool {
 	// A marker naming THIS process is its own (or a sibling goroutine's)
 	// hold, not an ancestor's: it must still contend, or mutual exclusion
-	// would not survive two callers in one process (gt-tuiy).
+	// would not survive two callers in one process.
 	if m.pid == selfPID {
 		return false
 	}
@@ -293,7 +293,7 @@ func matchGateContainers(psOutput string) []string {
 		// while an L1/L2 window builds its image, docker's builder container is
 		// the only evidence `docker ps` reports for the build, and a listing
 		// that dropped it would let the install's quiet check walk into the
-		// build and the Docker restart behind it (gt-4gixm). It is the one
+		// build and the Docker restart behind it. It is the one
 		// addition: nothing else widens here.
 		if matched || container.ScratchBuild() {
 			matches = append(matches, line)
@@ -346,7 +346,7 @@ type Owner struct {
 	// dies, so a pid alone is evidence of nobody. Readers that judge liveness
 	// from this file (runningGate, liveFullSuiteHolders) compare it against the
 	// start token of the process at that pid now; equal means the same process,
-	// and a mismatch means the holder is gone (gt-u0zq0). Empty on a file
+	// and a mismatch means the holder is gone. Empty on a file
 	// written where a start time cannot be read, and on files written before
 	// the field existed, where the pid is all there is.
 	Start string `json:"start,omitempty"`
@@ -373,7 +373,7 @@ type Handle struct {
 	// Index is the pool slot this handle holds (0 for the single-slot case).
 	Index int
 	// WaitedFor is how long this call blocked before winning the slot: the wall
-	// time from its first lock attempt to the grant (gt-dc81). It is 0 for a
+	// time from its first lock attempt to the grant. It is 0 for a
 	// slot won on the first attempt, and 0 for a reentrant handle, which holds
 	// nothing of its own — the ancestor's wait is the one on record.
 	WaitedFor time.Duration
@@ -398,7 +398,7 @@ type Handle struct {
 //
 // The flock alone is not sufficient: a caller that starts a container-backed
 // suite WITHOUT going through gt slot run leaves the flock untouched while
-// still occupying the Docker VM (gt-tuiy). So a successful flock acquire is
+// still occupying the Docker VM. So a successful flock acquire is
 // re-verified against `docker ps`: if matching containers are already
 // running, Acquire releases the flock and keeps waiting rather than handing
 // out a slot that isn't actually safe to use. If the docker daemon refused
@@ -438,7 +438,7 @@ func (g *Gate) Acquire(townRoot, role string, timeout time.Duration) (*Handle, e
 func (h *Handle) Release() error { return h.release(nil) }
 
 // ReleaseWithExit releases the slot, recording exitCode as the status of the
-// command the slot was held for (gt-dc81).
+// command the slot was held for.
 //
 // `gt slot run` needs this on its failure path: it exits with the child's code,
 // and os.Exit skips deferred calls, so a plain deferred Release would never run
@@ -486,8 +486,8 @@ func (h *Handle) release(exitCode *int) error {
 }
 
 // Report is the resolved state of the container-gate slot, combining the
-// flock with a live `docker ps` check. Held alone is not the whole picture
-// (gt-tuiy): a suite that started containers without going through gt slot
+// flock with a live `docker ps` check. Held alone is not the whole picture:
+// a suite that started containers without going through gt slot
 // run leaves the flock untouched, and a docker daemon that can't be reached
 // means the check itself is inconclusive — neither case may be reported as
 // free.
@@ -503,7 +503,7 @@ type Report struct {
 	// containers belong to the holder, not an "unwrapped" suite).
 	//
 	// Debris is not in here: a gate container past the staleness window with
-	// no live reaper is not a suite anyone is waiting on (gt-ul1k), and
+	// no live reaper is not a suite anyone is waiting on, and
 	// counting it as one is what let a single orphan block the town.
 	UnwrappedContainers []string
 
@@ -518,7 +518,7 @@ type Report struct {
 	// or restarting one of its containers, or a build it started is in flight.
 	// They are not an unwrapped suite either, so they do not make the report
 	// Busy, but an install's quiet check refuses while one is named: an image
-	// build and a Docker restart are exactly what it protects (gt-4gixm).
+	// build and a Docker restart are exactly what it protects.
 	ScratchBuilding []string
 
 	// DebrisContainers lists matching `docker ps` entries classified as
@@ -574,8 +574,7 @@ func (r Report) Busy() bool {
 // as "nothing is running": docker's own message says the daemon refused the
 // connection, so no container exists to compete with. Any other failure — a
 // wedged daemon, a permission-denied socket — is a VM that could not be read,
-// and a caller deciding whether to start work must not read it as free
-// (gt-4gixm).
+// and a caller deciding whether to start work must not read it as free.
 func (r Report) DockerQuiet() bool {
 	return r.DockerUnknown && isDaemonUnreachable(errors.New(r.DockerError))
 }
@@ -589,7 +588,7 @@ func (r Report) DockerQuiet() bool {
 // lock.
 //
 // A caller that reads only Held/Owner should use StatusPoolLocksOnly and
-// spare itself the `docker ps` shell-out (gt-a8kx).
+// spare itself the `docker ps` shell-out.
 func Status(townRoot string) (Report, error) {
 	return NewGate().Status(townRoot)
 }

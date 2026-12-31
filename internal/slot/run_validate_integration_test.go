@@ -24,12 +24,12 @@ func writeSlotProbe(t *testing.T, dir, name, script string) string {
 // TestIntegrationCommandResolution pins gt slot run's program resolution
 // against real executables, the working directory and a real child process:
 // exec.LookPath's own answer to "is this an executable file", which the unit
-// tests cannot fake (gt-f4xe, gt-h9wh, gt-18nx).
+// tests cannot fake.
 func TestIntegrationCommandResolution(t *testing.T) {
 	// TestChildCommandRunsResolvedProgram covers the gate-role case, where no
 	// nice(1) wrapper intervenes — the case validation and exec disagreed on. Two
 	// programs share a name; the one the child runs has to be the assigned PATH's,
-	// not the ambient one exec.Command would find (gt-f4xe).
+	// not the ambient one exec.Command would find.
 	t.Run("child runs the program the assigned PATH resolved", func(t *testing.T) {
 		ambientDir := t.TempDir()
 		binDir := t.TempDir()
@@ -69,7 +69,7 @@ func TestIntegrationCommandResolution(t *testing.T) {
 		t.Chdir(root)
 
 		// Each entry names the working directory or a directory under it: a
-		// literal "." entry, an empty entry, and a relative one (gt-h9wh).
+		// literal "." entry, an empty entry, and a relative one.
 		for _, pathEnv := range []string{".", string(os.PathListSeparator) + "bin", "bin"} {
 			if _, err := resolveCommand([]string{"PATH=" + pathEnv}, []string{"probe-gt-f4xe"}, ""); !errors.Is(err, exec.ErrDot) {
 				t.Errorf("resolveCommand(PATH=%q) = %v, want an error satisfying errors.Is(err, exec.ErrDot)", pathEnv, err)
