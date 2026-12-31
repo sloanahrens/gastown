@@ -60,8 +60,7 @@ func (r landedRefRepo) Push(remote, refspec string, force bool) error {
 // A landing whose refs/landed write fails is not recorded and its bead is not
 // closed: nothing could answer by ancestry for the branch the landing worker
 // reaps next. The merge is already on the target, so the next pass finishes the
-// landing (completeUnrecordedLanding), writes the ref and closes the bead
-// (gt-as9v8).
+// landing (completeUnrecordedLanding), writes the ref and closes the bead.
 func TestLandRefWriteFailureLeavesTheLandingUnrecorded(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

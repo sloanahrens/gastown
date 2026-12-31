@@ -36,11 +36,11 @@ type LandingsFile struct {
 	OnSkipped func(n int)
 	// Spans, when set, is the span store each appended record's polecat time
 	// is read from; the landing worker sets the town's store and no other
-	// caller writes. Nil means records carry no polecat time (gt-yxl22).
+	// caller writes. Nil means records carry no polecat time.
 	Spans SpanSummarizer
 	// Reviews, when set, is the town's om review ledger each appended record's
 	// OMRounds is read from: the highest attempt the landed bead's rows carry,
-	// read once per record (gt-hx18i9). RigLandingsFile points it at the town
+	// read once per record. RigLandingsFile points it at the town
 	// file beside the rig's, so the landing worker writes the count without
 	// holding a second reader. Nil means records carry no om round count.
 	Reviews *ReviewsFile
@@ -48,13 +48,12 @@ type LandingsFile struct {
 	// at a head: the first-sight record the landing worker writes from its own
 	// clock before it lands anything. It is the end a landing trusts for a seat
 	// that could not write its own; the seat's submission stamp may pull that
-	// end earlier, never later (gt-8yk78).
+	// end earlier, never later.
 	FirstSeen func(bead, head string) (time.Time, error)
 	// SlungAt, when set, answers when the run the bead was working under at end
 	// was dispatched and the seat that dispatch named, read from the town's
 	// event log (SlungAtIn). It is the start a record falls back on when the
-	// seat wrote no start event at all, so no clock in the span log can time it
-	// (gt-v7ptp).
+	// seat wrote no start event at all, so no clock in the span log can time it.
 	SlungAt func(bead string, end time.Time) (time.Time, string, error)
 
 	write func(*os.File, []byte) (int, error) // test seam: writes one record; nil means the file's own Write
@@ -111,12 +110,12 @@ func (f *LandingsFile) Append(rec LandingRecord) error {
 // start is in this town's log. The host ends the attempt instead, at the time
 // it first saw the submission, pulled earlier when the seat's own stamp says
 // its turn ended sooner. A seat that already ended the attempt writes nothing
-// here (gt-8yk78).
+// here.
 func (f *LandingsFile) AppendSubmitted(rec LandingRecord, seat string, submitted time.Time) error {
 	if rec.PolecatSecs == 0 && len(rec.PolecatAttempts) == 0 && !rec.PolecatLowerBound && !rec.PolecatUpperBound {
 		// One read of the first-sight record serves both clocks this landing may
 		// write: the end of the seat's own attempt, and the end of the dispatch
-		// floor when the seat left no start at all (gt-v7ptp).
+		// floor when the seat left no start at all.
 		var end time.Time
 		var ok bool
 		if f.Spans != nil || f.SlungAt != nil {
@@ -162,7 +161,7 @@ func (f *LandingsFile) landedAt(rec LandingRecord) time.Time {
 // when its turn ended, and a seat must not be able to write time into a landing
 // it did not work, so the stamp may only pull the end earlier. With no
 // first-sight record the host has seen no submission at all and no end is
-// written — no credit is better than the seat's word for it (gt-8yk78).
+// written — no credit is better than the seat's word for it.
 func (f *LandingsFile) attemptEnd(beadID, head, seat string, submitted, capped time.Time) (time.Time, bool) {
 	if f.FirstSeen == nil {
 		f.logf("landings file %s: no first-sight reader, so no end is written for %s on %s", f.Path, seat, beadID)
@@ -192,9 +191,9 @@ func (f *LandingsFile) attemptEnd(beadID, head, seat string, submitted, capped t
 
 // closeAttempt ends seat's open attempt on beadID at end, the time the landing
 // trusts for the submission (attemptEnd). ok false means there is no such end,
-// so the attempt stays open and the reading stays a lower bound (gt-8yk78). A
+// so the attempt stays open and the reading stays a lower bound. A
 // write that fails is logged and the caller carries on: a landing is never
-// worth failing over the time (gt-yxl22).
+// worth failing over the time.
 func (f *LandingsFile) closeAttempt(beadID, seat string, end time.Time, ok bool) {
 	if !ok || f.Spans == nil {
 		return
@@ -212,14 +211,14 @@ func (f *LandingsFile) closeAttempt(beadID, seat string, end time.Time, ok bool)
 // seat's own clock: the session starts after the sling, so the interval is
 // longer than the time the seat spent on the bead. The record therefore marks
 // it an upper bound. Why the start went missing is not in the tree — the one
-// writer lets a failed start pass as a warning (gt-v7ptp) — so the record says
+// writer lets a failed start pass as a warning — so the record says
 // what it timed from instead.
 //
 // Nothing is written without both ends: attemptEnd has already logged a
-// submission the host never saw (gt-8yk78), a bead the event log never
+// submission the host never saw, a bead the event log never
 // dispatched has no start, and a sling that names another seat is not this
 // record's clock. A read that fails is logged and costs the time, as an
-// unreadable span log does (gt-yxl22).
+// unreadable span log does.
 func (f *LandingsFile) fillDispatchFloor(rec *LandingRecord, seat string, end time.Time, ok bool) {
 	if f.SlungAt == nil || seat == "" || !ok || !spans.ValidBeadID(rec.BeadID) {
 		return
@@ -261,7 +260,7 @@ func (f *LandingsFile) fillDispatchFloor(rec *LandingRecord, seat string, end ti
 // the town's review ledger holds for it when the record is written, and zero
 // when the bead has no rows. The count is read through the ledger's own reader,
 // and a ledger that cannot be read is logged and costs the count, not the
-// landing (gt-hx18i9). A file that does not exist yet is a bead with no rows,
+// landing. A file that does not exist yet is a bead with no rows,
 // not a failure: the reviews reader answers none.
 func (f *LandingsFile) reviewRounds(bead string) int {
 	if f.Reviews == nil {
@@ -323,7 +322,7 @@ func (f *LandingsFile) logf(format string, args ...any) {
 // a bead whose log records nothing. A log that cannot be read is logged and its
 // time left out, but the total is still a lower bound: the log was there, so
 // there is time the reading cannot count. The landing is never worth failing
-// over the time (gt-yxl22).
+// over the time.
 //
 // asOf zero is the reading a landed record carries: an attempt still open adds
 // nothing. A non-zero asOf is the reading for a landing still running: each open
@@ -462,7 +461,7 @@ func (f *LandingsFile) Recent(n int) ([]LandingRecord, error) {
 }
 
 // Since returns the records landed at or after t, oldest first. The
-// attention queue's risk-path collector reads a window this way (gt-vsct7.4).
+// attention queue's risk-path collector reads a window this way.
 func (f *LandingsFile) Since(t time.Time) ([]LandingRecord, error) {
 	var recs []LandingRecord
 	_, _, err := f.latest(func(rec LandingRecord) bool {
@@ -498,7 +497,7 @@ func (f *LandingsFile) latest(match func(LandingRecord) bool) (LandingRecord, bo
 		if err := json.Unmarshal(raw, &rec); err != nil {
 			// One torn line is one crash wide; the records around it are
 			// still the log, and internal/landings reads the same file that
-			// way. Erroring here failed every landing on the rig (gt-jr90x).
+			// way. Erroring here failed every landing on the rig.
 			if skipped++; first == "" {
 				first = string(raw)
 			}

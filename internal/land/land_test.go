@@ -127,7 +127,7 @@ func (f *landFixture) lander() *Lander {
 	if f.git != nil {
 		l.openRepo = func(dir string) Repo { return f.git.Open(dir) }
 		// gitfake records no commit authors, so the fake landing's head reads as
-		// the seat that did the work (gt-vuv2n).
+		// the seat that did the work.
 		l.authorOf = func(Work) (Identity, error) {
 			return Identity{Name: "Seat Opal", Email: "opal@gastown.local"}, nil
 		}
@@ -300,9 +300,9 @@ func (f *landFixture) assertRejected(t *testing.T, err error, kind RejectionKind
 // comes from a person, so the crew that asked for it is the only holder that
 // can act on the refusal. Clearing the assignee instead is what put one back on
 // the dispatcher's board, and from there onto a polecat seat that cannot land
-// it (gt-me800). Everything else about the rejection is unchanged. The label is
+// it. Everything else about the rejection is unchanged. The label is
 // typed by hand, and the dispatch hold folds its case, so a Human-Only bead is
-// held the same way (gt-r5uwc).
+// held the same way.
 func TestRejectKeepsTheHolderOfAHumanOnlyBead(t *testing.T) {
 	t.Parallel()
 	for _, label := range []string{dispatch.HumanOnlyLabel, "Human-Only", " HUMAN-ONLY "} {
@@ -335,7 +335,7 @@ func TestRejectKeepsTheHolderOfAHumanOnlyBead(t *testing.T) {
 // TestRejectKeepsTheHolderOfAnOverseerOrOperatorOnlyBead: an overseer-only or
 // operator-only bead is held the way a human-only one is, so a refusal leaves
 // its assignee for the holder that reads it, and the bead is not slung onto a
-// seat (gt-4rivs).
+// seat.
 func TestRejectKeepsTheHolderOfAnOverseerOrOperatorOnlyBead(t *testing.T) {
 	t.Parallel()
 	for _, label := range []string{dispatch.OverseerOnlyLabel, dispatch.OperatorOnlyLabel} {
@@ -364,7 +364,7 @@ func TestRejectKeepsTheHolderOfAnOverseerOrOperatorOnlyBead(t *testing.T) {
 
 // TestRejectKeepsABirdsClaim: a bird claimed the bead it submitted, so a
 // rejection leaves the claim and the status alone, still notes the refusal,
-// and reaches the owner as one attention item keyed by the bead (gt-h4cvi).
+// and reaches the owner as one attention item keyed by the bead.
 func TestRejectKeepsABirdsClaim(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -407,7 +407,7 @@ func TestRejectKeepsABirdsClaim(t *testing.T) {
 
 // TestRejectReleasesAPolecatsBead: a polecat's claim ends at gt done, so its
 // rejected bead is reopened and unassigned for dispatch exactly as before, and
-// nothing is raised for an owner who is not a bird (gt-h4cvi).
+// nothing is raised for an owner who is not a bird.
 func TestRejectReleasesAPolecatsBead(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -447,7 +447,7 @@ func TestRejectReleasesAPolecatsBead(t *testing.T) {
 // of the queue is the last thing that ever runs the rejection — an item raised
 // after it can be lost for good. A pass whose write failed raises again on the
 // next pass, and the two deliveries are one item because both carry the bead's
-// key (gt-h4cvi).
+// key.
 func TestBirdRejectionAlertIsRaisedBeforeTheWrite(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -520,7 +520,7 @@ func TestBirdRejectionAlertIsRaisedBeforeTheWrite(t *testing.T) {
 // hears of the refusal, so a sink that refuses it is not just logged. The pass
 // reports the failed delivery as RecordErr and leaves the bead ready, keeping
 // the claim, so the worker's next pass delivers the item and finishes the
-// rejection (gt-h4cvi).
+// rejection.
 func TestBirdRejectionAlertFailureIsSurfaced(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -595,7 +595,7 @@ func (b *failFirstUpdate) Update(id string, opts beads.UpdateOptions) error {
 // TestBirdRejectionAlertBoundsTheReason: om's summary is free text of any
 // length, and the item is a headline the owner reads rather than the rejected
 // work's whole review, so the text is flattened and cut while the bead and the
-// owner still name themselves (gt-h4cvi).
+// owner still name themselves.
 func TestBirdRejectionAlertBoundsTheReason(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -724,7 +724,7 @@ func TestLandMergesGatesPushesAndRecords(t *testing.T) {
 
 // The head a landing record carries is the Work's own head, and that is the key
 // the sandbox seat's end looks its proof up by: a record keyed on anything else
-// would read a landed seat as unlanded and keep it forever (gt-sefzt).
+// would read a landed seat as unlanded and keep it forever.
 func TestLandingRecordIsFoundByTheWorksBeadAndHead(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -835,7 +835,7 @@ func landsAndRecords(t *testing.T, f *landFixture) {
 
 // recordCarriesPriorityAndEstimate lands f's work with a priority and an
 // sp: estimate set, then reads the landings file back: the record it writes
-// carries both, the fields the landing worker hands the lander (gt-nxn93f).
+// carries both, the fields the landing worker hands the lander.
 // The integration tier runs it over real git.
 func recordCarriesPriorityAndEstimate(t *testing.T, f *landFixture) {
 	t.Helper()
@@ -862,7 +862,7 @@ func recordCarriesPriorityAndEstimate(t *testing.T, f *landFixture) {
 }
 
 // TestRecordCarriesPriorityAndLandingRecord: the priority and estimate the
-// landing request carries reach the landing record (gt-nxn93f).
+// landing request carries reach the landing record.
 func TestRecordCarriesPriorityAndLandingRecord(t *testing.T) {
 	t.Parallel()
 	recordCarriesPriorityAndEstimate(t, newLandFixture(t))
@@ -870,7 +870,7 @@ func TestRecordCarriesPriorityAndLandingRecord(t *testing.T) {
 
 // A rework of a bead that landed before (after a revert) lands a new head,
 // and refs/landed/<bead> moves to it: the ref answers "is this worktree's
-// work landed?" for the newest landing of the bead, not the first (gt-as9v8).
+// work landed?" for the newest landing of the bead, not the first.
 func TestLandMovesTheLandedRefOnAReLanding(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -966,8 +966,8 @@ func conflictIsARejection(t *testing.T, f *landFixture) {
 // MaxReworkAttempts goes to a human instead of back to a polecat, so a refusal
 // the author keeps reproducing ends in an escalation rather than another
 // redispatch. Two gate refusals before the first round move nothing: a gate
-// refusal spends no review attempt (gt-l3zak). The gate runs only once om
-// passes, so the gate loop's reviewer approves (gt-g0w49).
+// refusal spends no review attempt. The gate runs only once om
+// passes, so the gate loop's reviewer approves.
 func TestLandCapsTheReworkLoop(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -979,7 +979,7 @@ func TestLandCapsTheReworkLoop(t *testing.T) {
 	}
 	l := f.lander()
 	f.gate.fn = redGate
-	// One under the gate's own ceiling (gt-phftg), so this test measures the
+	// One under the gate's own ceiling, so this test measures the
 	// review cap: a gate refusal advances no review round's number.
 	for i := 0; i < MaxReworkAttempts-1; i++ {
 		_, err := l.Land(context.Background(), f.work)
@@ -1033,8 +1033,8 @@ func TestLandCapsTheReworkLoop(t *testing.T) {
 	}
 }
 
-// TestLandCapsAGateLoop is gt-phftg: a gate refusal spends no review attempt
-// (gt-l3zak), but a bead the gate has refused MaxReworkAttempts times is a loop
+// TestLandCapsAGateLoop is gt-phftg: a gate refusal spends no review attempt,
+// but a bead the gate has refused MaxReworkAttempts times is a loop
 // all the same, so it goes to a human instead of another redispatch.
 func TestLandCapsAGateLoop(t *testing.T) {
 	t.Parallel()
@@ -1113,7 +1113,7 @@ func TestLandCapsAPolicyLoop(t *testing.T) {
 // TestLandRepeatRejectionCountsTheBlockOnce: the block an interrupted pass
 // wrote is this refusal's own, so a repeat completes it in place and counts it
 // once. Two gate blocks with a repeat of the second is still the second gate,
-// not a third, so the repeat does not escalate (gt-zqqcr, gt-phftg).
+// not a third, so the repeat does not escalate.
 func TestLandRepeatRejectionCountsTheBlockOnce(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -1161,7 +1161,7 @@ func TestLandHeaderNumbersTheRoundEachKindIsOn(t *testing.T) {
 	refuse := Verdict{Verdict: VerdictRequestChanges, Score: 0.4}
 	l := f.lander()
 	// A gate refusal comes after an om pass now, so its rounds approve; a
-	// review refusal is om's own (gt-g0w49).
+	// review refusal is om's own.
 	for _, round := range []struct {
 		gate    func(string) GateResult
 		verdict Verdict
@@ -1282,7 +1282,7 @@ func (f *landFixture) requeue(attempt int) {
 // same shape an interrupted pass does — ready, refusal label gone — so the
 // requeue comment naming the attempt it undid is what tells them apart; without
 // it the second block collapses into the first and the new gate tail and
-// attempt number are lost (gt-en9gs).
+// attempt number are lost.
 func TestLandRejectionAfterRequeueRecordsTheNextAttempt(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -1323,7 +1323,7 @@ func TestLandRejectionAfterRequeueRecordsTheNextAttempt(t *testing.T) {
 // rejections is rounds like any other, so MaxReworkAttempts ends it. Before the
 // requeue comment named the attempt it undid, every round after the first
 // collapsed into the first block, the count never advanced and the cap could
-// not trip (gt-en9gs).
+// not trip.
 func TestLandRequeueLoopStillHitsTheAttemptCap(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -1359,7 +1359,7 @@ func TestLandRequeueLoopStillHitsTheAttemptCap(t *testing.T) {
 // its block and then fails to reopen the bead is finished on the retry. The
 // requeue marker must not confuse that with a requeued block: the newest
 // REQUEUED comment names the earlier attempt, so the block it left unfinished
-// is still completed in place rather than appended again (gt-zqqcr, gt-en9gs).
+// is still completed in place rather than appended again.
 func TestLandInterruptedPassAfterRequeueIsFinishedNotRepeated(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -1394,8 +1394,8 @@ func TestLandInterruptedPassAfterRequeueIsFinishedNotRepeated(t *testing.T) {
 }
 
 // TestLandInterruptedPassAfterRequeuedCappedRejectionIsFinished is gt-kwe1l: a
-// refusal past the ceiling records its attempt clamped to MaxReworkAttempts
-// (gt-ern0y), the number a re-queue of the capped rejection also names, so the
+// refusal past the ceiling records its attempt clamped to MaxReworkAttempts,
+// the number a re-queue of the capped rejection also names, so the
 // attempt alone reads the block a pass writes after that re-queue as the one
 // the re-queue undid. The re-queue names the block count it left as well, and
 // the count is what tells the two apart.
@@ -1440,15 +1440,15 @@ func TestLandInterruptedPassAfterRequeuedCappedRejectionIsFinished(t *testing.T)
 
 // TestLandCappedRejectionAfterARequeueIsANewBlock: the refusal a re-queued
 // landing earns when it fails again is recorded as a new block, even though the
-// ceiling clamps its attempt to the number the re-queue undid (gt-ern0y,
-// gt-kwe1l). Only the block count separates them: a pass that read the clamp as
+// ceiling clamps its attempt to the number the re-queue undid.
+// Only the block count separates them: a pass that read the clamp as
 // the matching attempt would finish the re-queued block in place, and the new
 // verdict would be lost.
 func TestLandCappedRejectionAfterARequeueIsANewBlock(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
 	// The blocks carry this head, so without the re-queue they read as one
-	// interrupted pass (gt-zqqcr).
+	// interrupted pass.
 	for attempt := 1; attempt <= MaxReworkAttempts; attempt++ {
 		block := FormatRejectionNote(RejectionNote{
 			Attempt: attempt, Kind: string(RejectReview), Reason: "earlier refusal",
@@ -1499,7 +1499,7 @@ func TestLandRejectionAfterALegacyRequeueIsTheNextAttempt(t *testing.T) {
 	// Spelled out, not derived from FormatRequeueComment: a fixture built by
 	// stripping the Blocks: line silently stops being legacy the day the writer
 	// renders it differently, and the test then passes on a current-format
-	// comment that never exercises the fallback (gt-hs0jd).
+	// comment that never exercises the fallback.
 	legacy := "REQUEUED: operator re-queued this rejected landing unchanged\n" +
 		"Branch: " + f.work.Branch + "\n" +
 		"Head: " + f.work.Head + "\n" +
@@ -1535,7 +1535,7 @@ func TestLandRejectionAfterALegacyRequeueIsTheNextAttempt(t *testing.T) {
 }
 
 // TestOMRejectionSkipsTheGate: om judges the merge candidate before it is
-// pushed, so a refusal om decides never spends a gate run (gt-g0w49): the
+// pushed, so a refusal om decides never spends a gate run: the
 // candidate is never pushed, the gate never runs, and the stage line names the
 // CI stage it skipped. Mutation: running the gate first again fails the test,
 // because the gate runs on a candidate om refused.
@@ -1651,7 +1651,7 @@ func TestLandHeadMustBeOnOrigin(t *testing.T) {
 
 // TestLandBranchGone: the town deletes a branch once it merges the landing, so
 // a pass that lost the record finds none to check; the target's own land merge
-// decides whether the head landed or was never pushed (gt-4av3vd).
+// decides whether the head landed or was never pushed.
 func TestLandBranchGone(t *testing.T) {
 	t.Parallel()
 	t.Run("a merged landing is finished", func(t *testing.T) {
@@ -1713,7 +1713,7 @@ func TestLandBranchGone(t *testing.T) {
 }
 
 // mergeThenDeleteBranch merges w in a pass that dies before the record, then
-// deletes the branch as the town does for a merged landing (gt-4av3vd). It
+// deletes the branch as the town does for a merged landing. It
 // returns the merge commit the record must name.
 func mergeThenDeleteBranch(t *testing.T, f *landFixture) string {
 	t.Helper()
@@ -1760,8 +1760,7 @@ func TestLandNotReadyWritesNothing(t *testing.T) {
 }
 
 // TestLandRefusesAParkedBead is the defer that arrives while the gate ran: the
-// worker read the bead before the park and lands nothing it can no longer see
-// (gt-y7n1u).
+// worker read the bead before the park and lands nothing it can no longer see.
 func TestLandRefusesAParkedBead(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -1797,7 +1796,7 @@ func TestGateInfraErrorIsNotARejection(t *testing.T) {
 // TestGateFailureAfterOMPassRejectsAsGate: om passes the candidate and the
 // gate then fails it, so the refusal is the gate's — RejectGate with the job
 // log tail — while the om pass stands recorded on the bead at the candidate om
-// reviewed and spends no review round (gt-g0w49).
+// reviewed and spends no review round.
 func TestGateFailureAfterOMPassRejectsAsGate(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -1836,9 +1835,9 @@ func TestGateFailureAfterOMPassRejectsAsGate(t *testing.T) {
 }
 
 // TestLandRedGateNeverPushes is the red-gate test moved to the order om runs
-// first (gt-g0w49): om passes, the candidate is pushed for its CI verdict, and
+// first: om passes, the candidate is pushed for its CI verdict, and
 // a red verdict never reaches the target. No merge is requested, origin/main
-// does not move, and the gate's tail goes on the rejection (gt-juu5v).
+// does not move, and the gate's tail goes on the rejection.
 func TestLandRedGateNeverPushes(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -1859,8 +1858,7 @@ func TestLandRedGateNeverPushes(t *testing.T) {
 
 // TestGateInfraErrorLogsStageTimes: a candidate gate that returns no verdict
 // still logs the stage line, the CI stage it ran and om's time, as the red path
-// does, so the landing log accounts for om even when the gate never answered
-// (gt-juu5v).
+// does, so the landing log accounts for om even when the gate never answered.
 func TestGateInfraErrorLogsStageTimes(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -1882,7 +1880,7 @@ func TestGateInfraErrorLogsStageTimes(t *testing.T) {
 // <stage>" shape on a landing that never reached its candidate gate. The
 // skipped CI stage keeps its name and the decision that ended the landing, and
 // om's time stays its own part, so the dashboard's reader still splits the
-// line into two stages and reads no gate time (gt-g0w49).
+// line into two stages and reads no gate time.
 func TestStageLineStaysParseable(t *testing.T) {
 	t.Parallel()
 	line := stageTimesCISkipped(omRejectedStage, 12*time.Second, false)
@@ -1902,8 +1900,7 @@ func TestStageLineStaysParseable(t *testing.T) {
 // TestOverseerWaiverStillSkipsOMBeforeTheGate: a bead whose exact head the
 // overseer reviewed skips om — read before om runs — lands through the gate
 // it still gets, recording the overseer's verdict, and the stage line says
-// why no om time follows; a review of another head runs om as usual
-// (gt-g8t3m, gt-g0w49).
+// why no om time follows; a review of another head runs om as usual.
 func TestOverseerWaiverStillSkipsOMBeforeTheGate(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -1967,7 +1964,7 @@ func (f *landFixture) branchEditing(path, body string) {
 }
 
 // onCrewBranch moves the work to a crew/ branch on origin at the same head, the
-// only branch whose landing honors the overseer's waiver (gt-zs7m59).
+// only branch whose landing honors the overseer's waiver.
 func (f *landFixture) onCrewBranch() {
 	f.t.Helper()
 	const branch = "crew/opal/gt-abc"
@@ -1985,7 +1982,7 @@ func (diffFailsRepo) DiffNameOnly(base, head string) ([]string, error) {
 // TestLandOMJSONEditWaitsForOverseerReview: a landing whose merge edits the
 // root .om.json and carries no waiver for its head is refused before om runs,
 // as a policy refusal that leaves the bead for the overseer and names the
-// waiver line to write (gt-93hf4). Mutant: deleting the .om.json check makes it
+// waiver line to write. Mutant: deleting the .om.json check makes it
 // fail, because the landing then reaches om instead of being refused.
 func TestLandOMJSONEditWaitsForOverseerReview(t *testing.T) {
 	t.Parallel()
@@ -2033,8 +2030,8 @@ func TestLandOMJSONWaivedHeadLandsWithoutTheRefusal(t *testing.T) {
 
 // TestForgedWaiverOnPolecatBranchReachesOM: a seat writes the waiver label and
 // note straight to the store, and the landing reads a polecat/ branch: the
-// waiver does not count there, so the reviewer is called on the head
-// (gt-zs7m59). Mutant: honoring the label and note on any branch skips om and
+// waiver does not count there, so the reviewer is called on the head.
+// Mutant: honoring the label and note on any branch skips om and
 // the reviewer is never called.
 func TestForgedWaiverOnPolecatBranchReachesOM(t *testing.T) {
 	t.Parallel()
@@ -2061,7 +2058,7 @@ func TestForgedWaiverOnPolecatBranchReachesOM(t *testing.T) {
 
 // TestForgedWaiverOnPolecatBranchKeepsOMConfigRefusal: a landing that edits
 // .om.json on a polecat/ branch stays refused with a forged waiver, because the
-// waiver counts only on a crew/ branch (gt-zs7m59). Mutant: honoring the label
+// waiver counts only on a crew/ branch. Mutant: honoring the label
 // and note on any branch lets the edit through to om.
 func TestForgedWaiverOnPolecatBranchKeepsOMConfigRefusal(t *testing.T) {
 	t.Parallel()
@@ -2084,7 +2081,7 @@ func TestForgedWaiverOnPolecatBranchKeepsOMConfigRefusal(t *testing.T) {
 
 // TestLandOMJSONOtherPathsLandNormally: a nested file named .om.json is not
 // the review config, and a head that touches no config at all, land through om
-// as before (gt-93hf4). Mutant: refusing on any changed path fails it, since
+// as before. Mutant: refusing on any changed path fails it, since
 // both rows are then refused.
 func TestLandOMJSONOtherPathsLandNormally(t *testing.T) {
 	t.Parallel()
@@ -2120,7 +2117,7 @@ func TestLandOMJSONOtherPathsLandNormally(t *testing.T) {
 
 // TestLandOMJSONUnreadableDiffIsRefused: when the paths a landing changes
 // cannot be read, the landing is refused rather than passed as clean, and the
-// refusal does not carry git's error text (gt-93hf4). Mutant: reading the error
+// refusal does not carry git's error text. Mutant: reading the error
 // as a clean diff makes it fail, because the landing then reaches om.
 func TestLandOMJSONUnreadableDiffIsRefused(t *testing.T) {
 	t.Parallel()
@@ -2163,7 +2160,7 @@ func (r omConfigReadFailsRepo) ShowFileAtRev(ref, path string) (string, error) {
 
 // TestLandOMContextFileEditWaitsForOverseerReview: a merge that edits the file
 // the base .om.json names as context_file waits for the overseer like an edit
-// to .om.json itself (gt-afstjz). Mutant: deleting the context_file check lands
+// to .om.json itself. Mutant: deleting the context_file check lands
 // the first two rows through om instead of refusing them.
 func TestLandOMContextFileEditWaitsForOverseerReview(t *testing.T) {
 	t.Parallel()
@@ -2255,7 +2252,7 @@ func TestLandRevertLandsWhenOMHasNoVerdict(t *testing.T) {
 
 // TestLandOMBypassIsScopedToTheLabel: ReviewErrorLandsLabels frees only the
 // beads that carry the label. A bead without gt:revert whose om returned no
-// verdict still goes to gt:needs-overseer and never lands unreviewed (gt-j8ade).
+// verdict still goes to gt:needs-overseer and never lands unreviewed.
 func TestLandOMBypassIsScopedToTheLabel(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -2272,7 +2269,7 @@ func TestLandOMBypassIsScopedToTheLabel(t *testing.T) {
 
 // TestLandReviewErrorRejectsWhenItMayNotLand: with ReviewErrorRejects, a
 // green tree whose om produced no verdict is rejected to a human rather than
-// landed unreviewed or retried by the next pass (gt-b5ugw).
+// landed unreviewed or retried by the next pass.
 func TestLandReviewErrorRejectsWhenItMayNotLand(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -2424,7 +2421,7 @@ func (f *landFixture) squashRange(t *testing.T) {
 // contains the head. Its record was never written, and the next pass — whose
 // ancestry check cannot see a squash at all — read the identical trees as an
 // empty merge and sent the author back to rework a landing that had already
-// taken (gt-064oh).
+// taken.
 func TestLandRecoversUnrecordedSquashLanding(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -2496,7 +2493,7 @@ func recoversUnrecordedSquashLanding(t *testing.T, f *landFixture) string {
 // reached the target between the unrecorded squash and the retry, so the
 // retry's base is no longer tree-identical to the head and nothing rejects
 // before the merge: MergeSquash stages nothing, git commit fails, and every
-// pass reports an InfraError over a landing that already took (gt-064oh).
+// pass reports an InfraError over a landing that already took.
 func TestLandRecoversUnrecordedSquashLandingUnderALaterLanding(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -2541,8 +2538,7 @@ func TestLandRecoversUnrecordedSquashLandingUnderALaterLanding(t *testing.T) {
 // squash. A patch-id hashes context lines, so the squash's diff (against the
 // edited base) and the head's own diff (against the fork point) hash
 // differently though they change the same lines, and the recovery read the
-// landing as another head's and rejected it with the work on the target
-// (gt-r5uwc).
+// landing as another head's and rejected it with the work on the target.
 //
 // gitfake merges by path, so a retry's squash conflicts with the target's own
 // edit of the file, which is the shape gt-01yt6 recovers from: the squash is
@@ -2604,9 +2600,9 @@ func (lookupFailsRepo) FindCommitMatchingSubject(ref, prefix string) (string, er
 // landing fails on a transient git error. The pass cannot tell a landing it
 // already made from a head that arrived by another route, so it ends as an
 // InfraError the worker retries, never as a rejection that sends the author
-// to rework work that landed (gt-xqpmc). The recovery is consulted at three
+// to rework work that landed. The recovery is consulted at three
 // dead ends, one per shape the retry's base can take after the lost record,
-// and each must end the same way (gt-z0qzo).
+// and each must end the same way.
 func TestLandUnrecordedSquashLookupFailureIsInfraNotRejection(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -2707,7 +2703,7 @@ func TestAsInfraError(t *testing.T) {
 // target's later version of those lines, and the pass rejected it as a
 // conflict, sending the author to rework work that already landed. The target
 // holds a land merge naming this head, so the conflict is the landing meeting
-// its own work and the pass finishes it (gt-01yt6).
+// its own work and the pass finishes it.
 func TestLandRecoversUnrecordedSquashLandingOverAConflictingLaterLanding(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -2755,7 +2751,7 @@ func TestLandRecoversUnrecordedSquashLandingOverAConflictingLaterLanding(t *test
 // the head conflicts with a landing that edited its lines, and the target holds
 // no land merge naming this head, so the conflict is the author's to resolve.
 // The recovery declines and the pass rejects with rework instead of recording a
-// landing (gt-01yt6).
+// landing.
 func TestLandDeclinesRecoveryOfAConflictWithNoLandMergeForTheHead(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -2778,7 +2774,7 @@ func TestLandDeclinesRecoveryOfAConflictWithNoLandMergeForTheHead(t *testing.T) 
 // tips. The recovery still has to match the landing's patch to that change:
 // read off the landing's base instead, the target's own work between the fork
 // and the landing is folded in reversed, no patch matches, and every retry
-// over a head that already landed fails (gt-064oh).
+// over a head that already landed fails.
 func TestLandRecoversUnrecordedSquashLandingForkedBeforeItsBase(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -2799,7 +2795,7 @@ func TestLandRecoversUnrecordedSquashLandingForkedBeforeItsBase(t *testing.T) {
 // an ancestor. Nothing before the merge sees the head as empty; the squash
 // stages nothing and its commit fails. That is the head's work already being
 // there, a RejectEmpty, and not an InfraError at the merge stage that the
-// worker would retry and escalate as a commit problem (gt-sq2oe).
+// worker would retry and escalate as a commit problem.
 func TestLandRefusesAHeadWhoseContentIsOnAMovedTarget(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -2827,7 +2823,7 @@ func TestLandRefusesAHeadWhoseContentIsOnAMovedTarget(t *testing.T) {
 // head and target, but which did not merge this head. The marker alone is not
 // evidence enough to write a record: the recovery reads the commit's patch
 // against the head's own change and declines when they differ, rather than put
-// a landing the target never saw on the bead (gt-064oh).
+// a landing the target never saw on the bead.
 func TestLandDoesNotFinishALandingWhosePatchIsNotTheHeads(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -2855,7 +2851,7 @@ func TestLandDoesNotFinishALandingWhosePatchIsNotTheHeads(t *testing.T) {
 	_, err := f.lander().Land(context.Background(), f.work)
 	// The squash of the head stages nothing — the target carries its work —
 	// and the marker's commit is not its landing, so the pass ends as an
-	// empty merge, never as a record of the planted commit (gt-sq2oe).
+	// empty merge, never as a record of the planted commit.
 	var rej *Rejection
 	if !errors.As(err, &rej) || rej.Kind != RejectEmpty {
 		t.Fatalf("the second pass = %v, want a RejectEmpty: the marker's commit is not this head's landing", err)
@@ -2870,7 +2866,7 @@ func TestLandDoesNotFinishALandingWhosePatchIsNotTheHeads(t *testing.T) {
 
 // subjectLookups counts the land merge lookups the landing's search of the
 // target makes, so a test can pin that a pass with nothing to recover never
-// walks the target's history (gt-064oh).
+// walks the target's history.
 type subjectLookups struct {
 	n int
 }
@@ -2889,7 +2885,7 @@ func (r countedRepo) FindCommitMatchingSubject(ref, prefix string) (string, erro
 // TestLandDoesNotSearchTheTargetForAFreshLanding: a landing with nothing to
 // recover reads the target's history zero times. The search is what finishes a
 // landing the target already carries, so a pass that carries none — the
-// ordinary landing — must not pay for it (gt-064oh).
+// ordinary landing — must not pay for it.
 func TestLandDoesNotSearchTheTargetForAFreshLanding(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -2913,7 +2909,7 @@ func TestLandDoesNotSearchTheTargetForAFreshLanding(t *testing.T) {
 // landing whose record was never written, and the revert's message quotes the
 // land merge's subject, so a search of whole commit messages finds the revert
 // first. The pass still finishes the merge this lander made: the revert is not
-// the landing, and the record names the landing (gt-h7trd).
+// the landing, and the record names the landing.
 func TestLandFinishesTheUnrecordedLandingARevertQuotes(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -3115,8 +3111,7 @@ type failingBeads struct {
 	shows        int
 	failShow     bool
 	// failShowNow fails the first Show too, for a caller whose only read it
-	// is: the post-landing queue runs after every other read of the bead
-	// (gt-qtj72).
+	// is: the post-landing queue runs after every other read of the bead.
 	failShowNow bool
 }
 
@@ -3183,8 +3178,7 @@ func TestLandRejectionRecordFailuresAreObservable(t *testing.T) {
 // TestLandRejectionRetryDoesNotBurnAttempts: a rejection whose block was
 // written but whose bead update failed is finished on the retry, not recorded
 // again. Otherwise each retry appends another block, the count reaches
-// MaxReworkAttempts and the bead is escalated having never told the author why
-// (gt-zqqcr).
+// MaxReworkAttempts and the bead is escalated having never told the author why.
 func TestLandRejectionRetryDoesNotBurnAttempts(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -3215,7 +3209,7 @@ func TestLandRejectionRetryDoesNotBurnAttempts(t *testing.T) {
 }
 
 // TestStageTimesReportsEveryGateStep: a landing whose gate ran several stages
-// says how long each took, beside om (gt-vsct7.8).
+// says how long each took, beside om.
 func TestStageTimesReportsEveryGateStep(t *testing.T) {
 	t.Parallel()
 	got := stageTimes(GateResult{Steps: []StepResult{
@@ -3229,8 +3223,7 @@ func TestStageTimesReportsEveryGateStep(t *testing.T) {
 }
 
 // TestStageTimesMarksARetriedOMRun: the stages line carries the retry, so a
-// flaky reviewer is visible in daemon.log without reading the error beside it
-// (gt-q241r).
+// flaky reviewer is visible in daemon.log without reading the error beside it.
 func TestStageTimesMarksARetriedOMRun(t *testing.T) {
 	t.Parallel()
 	got := stageTimes(GateResult{Steps: []StepResult{{Name: "gate", Elapsed: 33 * time.Second}}}, 90*time.Second, true)
@@ -3244,7 +3237,7 @@ func TestStageTimesMarksARetriedOMRun(t *testing.T) {
 
 // TestStageTimesEndsWithTheHostLoad1: the stages line carries the load its
 // stages ran under, so a slow gate is read against its host from daemon.log
-// alone; a host that reports no load leaves the old line whole (gt-a025o).
+// alone; a host that reports no load leaves the old line whole.
 func TestStageTimesEndsWithTheHostLoad1(t *testing.T) {
 	t.Parallel()
 	g := GateResult{Steps: []StepResult{{Name: "gate", Elapsed: 29 * time.Second}}}
@@ -3423,7 +3416,7 @@ func TestLandForgedStatusIsAHumanRejection(t *testing.T) {
 // TestLandLeftForAPersonGetsNeedsOverseer: a landing a person must settle is
 // written with gt:needs-overseer, the first step of every escalation. The swap
 // clears the person labels the bead still carries, the old spelling and the
-// operator's included, so the bead names one owner (gt-zjel5).
+// operator's included, so the bead names one owner.
 func TestLandLeftForAPersonGetsNeedsOverseer(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -3446,7 +3439,7 @@ func TestLandLeftForAPersonGetsNeedsOverseer(t *testing.T) {
 // TestLandReworkRepeatHonorsEveryPersonLabel: a bead a person already holds
 // has its last refusal block as history, so a repeat of that refusal writes a
 // new block instead of completing the old one in place. Every person label
-// counts, the overseer-first spellings included (gt-zjel5).
+// counts, the overseer-first spellings included.
 func TestLandReworkRepeatHonorsEveryPersonLabel(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -3512,7 +3505,7 @@ func (b *writeCountingBeads) ForceCloseWithReason(reason string, ids ...string) 
 // TestLandRecordsTheBeadInTwoWrites: a landing writes the LANDING RECORD note
 // and the ready label's removal in one update, then the close: two Dolt
 // commits on the work bead, with the READY TO LAND write before them making
-// three from submission to close (gt-uhdbi).
+// three from submission to close.
 func TestLandRecordsTheBeadInTwoWrites(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -3569,8 +3562,7 @@ func (b *countingFlaky) Update(id string, opts beads.UpdateOptions) error {
 // TestLandingRecordAgent: a landing records the agent its seat ran on, in the
 // landings file and in the bead's LANDING RECORD block; a landing with no agent
 // — a crew's, which has no seat, or a seat whose agent bead named none — records
-// no agent at all rather than an empty line the reader would count as a seat
-// (gt-mukgk.6).
+// no agent at all rather than an empty line the reader would count as a seat.
 func TestLandingRecordAgent(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -3726,7 +3718,7 @@ func TestReviewUsageWindowIsInjectedClock(t *testing.T) {
 }
 
 // flakyNoteBeads refuses its first fails AppendNotes calls as a dropped
-// connection does, then writes through; calls counts the attempts (gt-hounmt).
+// connection does, then writes through; calls counts the attempts.
 type flakyNoteBeads struct {
 	*beadsfake.Fake
 	fails int
@@ -3744,7 +3736,7 @@ func (b *flakyNoteBeads) AppendNotes(id, note string) error {
 
 // TestRejectNoteWriteTriedOnce: the note write is tried once. One that fails is
 // left off the bead, logged and reported on the rejection; one that succeeds is
-// the only attempt and reports nothing (gt-2yutrf).
+// the only attempt and reports nothing.
 func TestRejectNoteWriteTriedOnce(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -3783,7 +3775,7 @@ func TestRejectNoteWriteTriedOnce(t *testing.T) {
 }
 
 // queueAt is a queue in a directory the queue accepts, or with blocked a queue
-// whose directory is a file, so it cannot be made (gt-r2rmz6). t.TempDir is 0777
+// whose directory is a file, so it cannot be made. t.TempDir is 0777
 // under the CI runner's open umask, which the queue refuses.
 func queueAt(t *testing.T, blocked bool) RecordQueue {
 	t.Helper()
@@ -3803,7 +3795,7 @@ func queueAt(t *testing.T, blocked bool) RecordQueue {
 }
 
 // TestRejectQueuesTheNote: a note whose one try fails is queued, one that is
-// written is not, and a queue that also fails is named (gt-r2rmz6, gt-2yutrf).
+// written is not, and a queue that also fails is named.
 func TestRejectQueuesTheNote(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -3857,8 +3849,8 @@ func TestRejectQueuesTheNote(t *testing.T) {
 // is queued under its head, its kind and a digest of its text, so a second,
 // different refusal of one kind on one head is a second entry. The same refusal
 // again, with a new gate log or at the next attempt, is still one entry, and an
-// entry queued under the old head-and-kind key stays queued beside a new one
-// (gt-m2sqqq). Each row drives reject, the production call that queues the note.
+// entry queued under the old head-and-kind key stays queued beside a new one.
+// Each row drives reject, the production call that queues the note.
 func TestRecordQueueKeysNotesByTextDigest(t *testing.T) {
 	t.Parallel()
 	type refusal struct {

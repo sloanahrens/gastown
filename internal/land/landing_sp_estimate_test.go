@@ -10,7 +10,7 @@ import (
 // TestLandingRecordSPEstimate: a landing writes the sp: estimate its work
 // carries to the landings file, and a landing whose estimate was never read
 // writes no sp_estimate key at all, so an absent estimate is not written as a
-// zero (gt-cdhagm).
+// zero.
 func TestLandingRecordSPEstimate(t *testing.T) {
 	t.Parallel()
 	three := 3
