@@ -12,7 +12,7 @@ import (
 )
 
 // fakeDriftStart is an injected start that records its one call and answers
-// with fixed output, so the compare is tested with no process (gt-jokegc).
+// with fixed output, so the compare is tested with no process.
 type fakeDriftStart struct {
 	stdout []byte
 	stderr []byte
@@ -34,7 +34,7 @@ func (f *fakeDriftStart) start(ctx context.Context, exe string, args []string, l
 // TestClusterDriftCompareCallsStartWithTheResolvedBinary: the compare runs the
 // binary exe resolved, with the args town cluster drift and a 64 KiB limit,
 // passes the caller's context through, and returns the three lines of an exit 1
-// answer (gt-jokegc).
+// answer.
 func TestClusterDriftCompareCallsStartWithTheResolvedBinary(t *testing.T) {
 	t.Parallel()
 	three := []string{
@@ -63,7 +63,7 @@ func TestClusterDriftCompareCallsStartWithTheResolvedBinary(t *testing.T) {
 
 // TestClusterDriftCompareBoundsStartWithDeadline: the context start receives
 // carries a deadline clusterDriftRunBound after the compare began, read from the
-// test's own clock on either side of the call, with no sleep (gt-ime6b8).
+// test's own clock on either side of the call, with no sleep.
 func TestClusterDriftCompareBoundsStartWithDeadline(t *testing.T) {
 	t.Parallel()
 	fake := &fakeDriftStart{exit: 0}
@@ -86,7 +86,7 @@ func TestClusterDriftCompareBoundsStartWithDeadline(t *testing.T) {
 // deadline error makes the compare an error with no result, the overrun being
 // unreadable and never a clear. The caller's context is already past its
 // deadline, so the context that start receives reports DeadlineExceeded with no
-// sleep (gt-ime6b8).
+// sleep.
 func TestClusterDriftCompareOverrunEndsAsError(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithDeadline(context.Background(), time.Unix(1, 0))
@@ -110,7 +110,7 @@ func TestClusterDriftCompareOverrunEndsAsError(t *testing.T) {
 
 // TestClusterDriftCompareRefusals: a failed binary lookup never starts the
 // child; a child that did not run or exited with no answer is an error with no
-// result; exit 0 is in step with no error (gt-jokegc).
+// result; exit 0 is in step with no error.
 func TestClusterDriftCompareRefusals(t *testing.T) {
 	t.Parallel()
 	resolve := func() (string, error) { return "/opt/gt/bin/gt", nil }
@@ -144,7 +144,7 @@ func TestClusterDriftCompareRefusals(t *testing.T) {
 // TestClusterDriftCompareNamesTheMissingReadGrant: an exit 2 answer whose stderr
 // says the daemon was forbidden the cluster, or a binary the run needs was not
 // found, is an error with no result that names the missing drift read grant
-// and keeps the command's first stderr line (gt-udasjo).
+// and keeps the command's first stderr line.
 func TestClusterDriftCompareNamesTheMissingReadGrant(t *testing.T) {
 	t.Parallel()
 	const cannotSay = "gt town cluster drift exited 2, which cannot say whether the cluster is in step: "
@@ -178,7 +178,7 @@ func TestClusterDriftCompareNamesTheMissingReadGrant(t *testing.T) {
 
 // TestClusterDriftProbeMissingManifestStaysUnreadable: a drift run whose secrets
 // manifest is still missing exits 2, and the probe answers that error, so the
-// collector raises cluster.drift_unreadable and clears nothing (gt-94auc7).
+// collector raises cluster.drift_unreadable and clears nothing.
 func TestClusterDriftProbeMissingManifestStaysUnreadable(t *testing.T) {
 	t.Parallel()
 	fake := &fakeDriftStart{
@@ -196,7 +196,7 @@ func TestClusterDriftProbeMissingManifestStaysUnreadable(t *testing.T) {
 
 // TestClusterDriftCompareOtherErrorsPassThrough: an exit 2 answer with no grant
 // words keeps the parse's own text, and the recorded-flags answer is still
-// errNoRecordedRender, not named as a grant problem (gt-udasjo).
+// errNoRecordedRender, not named as a grant problem.
 func TestClusterDriftCompareOtherErrorsPassThrough(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

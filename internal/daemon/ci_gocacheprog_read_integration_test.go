@@ -1,7 +1,7 @@
 //go:build integration
 
 // The read program is shell text, so proof of its refusals comes from running
-// it under sh over a temp dir standing in for the ci-gocacheprog volume (gt-5lpie8).
+// it under sh over a temp dir standing in for the ci-gocacheprog volume.
 
 package daemon
 

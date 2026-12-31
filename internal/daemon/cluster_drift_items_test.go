@@ -13,7 +13,7 @@ import (
 // TestClusterDriftItemsNamesEachObjectOnce: a compare that differs in three
 // objects, two lines for one of them, raises one drift item naming each object
 // once, in the order the lines first name them, and none of the JSON paths or
-// fingerprints the lines carry (gt-wbt9pn).
+// fingerprints the lines carry.
 func TestClusterDriftItemsNamesEachObjectOnce(t *testing.T) {
 	t.Parallel()
 
@@ -48,7 +48,7 @@ func TestClusterDriftItemsNamesEachObjectOnce(t *testing.T) {
 }
 
 // TestClusterDriftItemsCapsNamesAtTen: fourteen differing objects raise one
-// item that names the first ten and ends with the count it left out (gt-wbt9pn).
+// item that names the first ten and ends with the count it left out.
 func TestClusterDriftItemsCapsNamesAtTen(t *testing.T) {
 	t.Parallel()
 
@@ -74,7 +74,7 @@ func TestClusterDriftItemsCapsNamesAtTen(t *testing.T) {
 
 // TestClusterDriftItemsSummaryStaysUnderTheCap: when whole object names would
 // push the summary past its cap, the builder drops whole objects and says how
-// many it left out, instead of cutting a name or a character (gt-wbt9pn).
+// many it left out, instead of cutting a name or a character.
 func TestClusterDriftItemsSummaryStaysUnderTheCap(t *testing.T) {
 	t.Parallel()
 
@@ -129,7 +129,7 @@ func TestClusterDriftItemsSummaryStaysUnderTheCap(t *testing.T) {
 // TestClusterDriftItemsUnreadable: a read error raises one unreadable item and
 // no drift item even when the answer carries differences; an error wrapping
 // errNoRecordedRender says there is no recorded render in words, naming the
-// command that records one (gt-wbt9pn).
+// command that records one.
 func TestClusterDriftItemsUnreadable(t *testing.T) {
 	t.Parallel()
 
@@ -181,8 +181,7 @@ func TestClusterDriftItemsUnreadable(t *testing.T) {
 }
 
 // TestClusterDriftItemsNothing: a compare that read fine and differed in
-// nothing raises no item, so a collector clears the drift item it held
-// (gt-wbt9pn).
+// nothing raises no item, so a collector clears the drift item it held.
 func TestClusterDriftItemsNothing(t *testing.T) {
 	t.Parallel()
 
@@ -250,7 +249,7 @@ func TestClusterDriftItemsKeyCarriesTheObjectSet(t *testing.T) {
 // TestClusterDriftItemsRBACReadsHigh: a drift item whose set holds a Role,
 // RoleBinding, ClusterRole or ClusterRoleBinding reads high, even past the
 // summary's ten names; a set with none, a kind-like name and the unreadable
-// item stay medium (gt-wtp48d).
+// item stay medium.
 func TestClusterDriftItemsRBACReadsHigh(t *testing.T) {
 	t.Parallel()
 	line := func(name string) string { return name + ": spec.rules fingerprint a1b2 != c3d4" }
@@ -289,7 +288,7 @@ func TestClusterDriftItemsRBACReadsHigh(t *testing.T) {
 
 // TestClusterDriftItemsRefusesAnAnswerThatNamesNoObject: a line without the
 // command's "<resource>: " shape cannot be read as a difference, so the answer
-// is unreadable rather than a clear (gt-wbt9pn).
+// is unreadable rather than a clear.
 func TestClusterDriftItemsRefusesAnAnswerThatNamesNoObject(t *testing.T) {
 	t.Parallel()
 

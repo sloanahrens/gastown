@@ -496,7 +496,7 @@ func TestCloudCheckDevopsRepoEnv(t *testing.T) {
 
 // TestCloudCheckRunsCredentialEnv: only a regular viewer credential file in the
 // token directory reaches the child as CLOUD_CHECK_RUNS_CREDENTIAL_FILE; a
-// resolution or stat failure logs one line and still runs the check (gt-pg3xwy).
+// resolution or stat failure logs one line and still runs the check.
 func TestCloudCheckRunsCredentialEnv(t *testing.T) {
 	t.Parallel()
 	cred := "forgejo-" + agentconfig.ForgejoRoleViewer + ".env"

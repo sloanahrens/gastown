@@ -381,7 +381,7 @@ func TestClusterDriftPatrolNilCompareIsUnreadable(t *testing.T) {
 // TestClusterDriftRunRecordsTheLastRun is the bead's two boxes: a real compare
 // run -- answering a difference or an error -- writes the cluster_drift entry of
 // the patrol last-run record with the clock's time, and a second call inside the
-// cache interval runs no compare and leaves the first run's time (gt-djod2x).
+// cache interval runs no compare and leaves the first run's time.
 func TestClusterDriftRunRecordsTheLastRun(t *testing.T) {
 	t.Parallel()
 	base := time.Date(2026, 11, 26, 0, 0, 0, 0, time.UTC)

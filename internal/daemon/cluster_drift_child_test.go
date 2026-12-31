@@ -200,7 +200,7 @@ func TestDriftChildCancel(t *testing.T) {
 
 // TestDriftChildEnv: the drift child's environment keeps the variables it needs
 // to run and drops every variable whose name the town's secret-name rule names
-// as a credential, without a second name list (gt-66luy0). An entry with no "="
+// as a credential, without a second name list. An entry with no "="
 // is not an assignment and is dropped; an empty environment gives an empty
 // slice.
 func TestDriftChildEnv(t *testing.T) {
