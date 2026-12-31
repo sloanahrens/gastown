@@ -12,7 +12,7 @@ import (
 // an executable can legitimately be checked in there; a path it names is one
 // the landing refuses. An executable committed by mistake bloats every clone
 // that keeps the branch and stays in its history, so the author rebuilds the
-// branch instead: it is rework, not human work (gt-rbhdsc).
+// branch instead: it is rework, not human work.
 func BinaryCheck(g CommitReader, base, head string) (*Rejection, error) {
 	found, err := builtbinary.Find(g, base, head)
 	if err != nil {

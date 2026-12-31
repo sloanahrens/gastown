@@ -12,7 +12,7 @@ import (
 
 // The openers a decision comment may use. Each is matched case-sensitively at
 // the start of the comment's trimmed text. An opener grants nothing by itself:
-// the author recorded on the comment is what entitles it (gt-0sztd).
+// the author recorded on the comment is what entitles it.
 const (
 	// operatorDecisionOpener records the operator's decision.
 	operatorDecisionOpener = "OPERATOR DECISION"
@@ -22,7 +22,7 @@ const (
 
 // legacyDecisionOpeners are the operator-decision openers an earlier release
 // wrote. They stay accepted so a bead comment that carries one still counts;
-// write operatorDecisionOpener in new comments (gt-ywuip).
+// write operatorDecisionOpener in new comments.
 var legacyDecisionOpeners = []string{"SLOAN DECISION"}
 
 // beadBriefCap bounds BeadBrief in bytes, the room the work-item file gets
@@ -56,7 +56,7 @@ type decisionMarker struct {
 // decisionMarkers is every comment the brief carries. Entitlement comes from
 // the comment's Author field and nowhere else: an opener selects a comment only
 // when that field is an identity entitled to the opener, since any commenter
-// can type an opener (gt-0sztd). ACCEPTED-RISK: is acceptedRiskMarker, the
+// can type an opener. ACCEPTED-RISK: is acceptedRiskMarker, the
 // opener criteria.go defines, read here with the same allowlist the
 // accepted-risk context file uses.
 var decisionMarkers = func() []decisionMarker {
@@ -73,7 +73,7 @@ var decisionMarkers = func() []decisionMarker {
 	)
 }()
 
-// BeadBrief renders the work-item file om reads at landing (gt-0sztd): Goal,
+// BeadBrief renders the work-item file om reads at landing: Goal,
 // Constraints, Out of scope and Gate, then every other non-empty section in
 // description order as written except Acceptance, Size and Decision comments,
 // then decision comments oldest first under a line naming the author who wrote it.
@@ -94,7 +94,7 @@ var decisionMarkers = func() []decisionMarker {
 // commenter wrote can open a line that reads as an attribution of its own.
 // op is the operator identities the town settings name: a comment is the
 // operator's decision only when its Author matches one of them, so a town
-// that has not set operator.names entitles no operator decision (gt-ywuip).
+// that has not set operator.names entitles no operator decision.
 func BeadBrief(description string, comments []beads.Comment, op *config.OperatorConfig) string {
 	head := beadBriefHead(description)
 	entries := beadBriefDecisionEntries(comments, op)
@@ -170,7 +170,7 @@ func cutBriefHead(head string, n int) string {
 // demoteSectionHeadings moves any "## " line in a section body down to "### ",
 // so the body cannot open a section of its own. A body reaches here with such a
 // line as example text, from a fenced code block specdispatch.Sections keeps
-// whole; in the brief it stays text too (gt-0sztd).
+// whole; in the brief it stays text too.
 func demoteSectionHeadings(body string) string {
 	lines := strings.Split(body, "\n")
 	for i, line := range lines {
@@ -236,7 +236,7 @@ func decisionMarkerFor(text, author string, op *config.OperatorConfig) (string, 
 // om weighs a named author's decision, and an assertion with no one behind it is
 // not a decision to weigh. The line is built from the Author and date fields
 // alone, and the text is quoted beneath it, so a body that embeds an
-// attribution header of its own stays body (gt-0sztd).
+// attribution header of its own stays body.
 func beadBriefDecisionEntry(marker string, c beads.Comment) string {
 	date := headerField(c.CreatedAt)
 	if date == "" {
@@ -252,7 +252,7 @@ func beadBriefDecisionEntry(marker string, c beads.Comment) string {
 // quoteBody puts every line of a comment's text under a ">" marker, so a line
 // that would read as an attribution header is quoted instead: the header om
 // weighs is the one the code wrote from Author and date, never text the
-// commenter supplied (gt-0sztd).
+// commenter supplied.
 func quoteBody(text string) string {
 	lines := strings.Split(text, "\n")
 	for i, line := range lines {
@@ -268,8 +268,7 @@ func quoteBody(text string) string {
 
 // isOperatorAuthor reports whether author is one of the operator identities the
 // town settings name (operator.names). With none configured no author matches,
-// which is deliberate: an install that has not set the setting entitles nobody
-// (gt-ywuip).
+// which is deliberate: an install that has not set the setting entitles nobody.
 func isOperatorAuthor(author string, op *config.OperatorConfig) bool {
 	return op.Matches(author)
 }

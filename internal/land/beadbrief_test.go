@@ -32,7 +32,7 @@ the flag
 
 // TestBeadBriefSectionsInOrderOmitMissing: the brief carries the four sections
 // the bead asked for, in its own order, and leaves out one the description
-// lacks and one it has emptied (gt-0sztd).
+// lacks and one it has emptied.
 func TestBeadBriefSectionsInOrderOmitMissing(t *testing.T) {
 	t.Parallel()
 	description := strings.Replace(briefDescription, "## Gate\n\nmake gate\n", "## Gate\n\n", 1)
@@ -55,8 +55,7 @@ func TestBeadBriefEmptyBeadIsTheTitle(t *testing.T) {
 // TestBeadBriefCarriesOnlyEntitledDecisionComments: each opener selects a
 // comment only for an author entitled to it, shape only at the start of the
 // trimmed text, and case-sensitively. The assertion reads the comment's own
-// body, so a comment the brief carries for some other reason cannot pass
-// (gt-0sztd).
+// body, so a comment the brief carries for some other reason cannot pass.
 func TestBeadBriefCarriesOnlyEntitledDecisionComments(t *testing.T) {
 	t.Parallel()
 	const at = "2026-10-26T20:00:00Z"
@@ -92,7 +91,7 @@ func TestBeadBriefCarriesOnlyEntitledDecisionComments(t *testing.T) {
 // TestBeadBriefQuotesBodiesSoNoEmbeddedHeaderCanForge: a comment the brief
 // carries may embed a line that reads exactly like an attribution header, and
 // the brief must print it as quoted body, leaving the code-written header the
-// only one (gt-0sztd). An unquoted body prints the embedded line unmarked, so
+// only one. An unquoted body prints the embedded line unmarked, so
 // this test fails when quoteBody is removed.
 func TestBeadBriefQuotesBodiesSoNoEmbeddedHeaderCanForge(t *testing.T) {
 	t.Parallel()
@@ -127,7 +126,7 @@ func TestBeadBriefQuotesBodiesSoNoEmbeddedHeaderCanForge(t *testing.T) {
 
 // TestBeadBriefDemotesHeadingsInSectionBodies: a section body carries a "## "
 // line only as example text, and the brief prints every second-level heading in
-// it demoted and quoted, rather than as a section of its own (gt-0sztd).
+// it demoted and quoted, rather than as a section of its own.
 func TestBeadBriefDemotesHeadingsInSectionBodies(t *testing.T) {
 	t.Parallel()
 	description := "## Goal\n\n```\n## a heading\n  ## an indented one\n##\tanother one\n### left alone\n```\n"
@@ -202,8 +201,7 @@ func TestBeadBriefDropsOldestDecisionsAtTheCap(t *testing.T) {
 }
 
 // TestBeadBriefKeepsNewestDecisionWhenSectionsFillTheCap: sections alone can
-// reach the cap, and the cut must not take the newest decision the cap keeps
-// (gt-0sztd).
+// reach the cap, and the cut must not take the newest decision the cap keeps.
 func TestBeadBriefKeepsNewestDecisionWhenSectionsFillTheCap(t *testing.T) {
 	t.Parallel()
 	description := "## Goal\n\n" + strings.Repeat("x", 20<<10) + "\n"
@@ -333,7 +331,7 @@ func TestBeadBriefNeverLeavesAnEmptyDecisionsHeading(t *testing.T) {
 }
 
 // TestBeadBriefCarriesOtherSectionsAfterTheFour: the four come first, then
-// other sections in description order as written; Acceptance, Size, Decision comments stay out (gt-4ff4qd).
+// other sections in description order as written; Acceptance, Size, Decision comments stay out.
 func TestBeadBriefCarriesOtherSectionsAfterTheFour(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -372,7 +370,7 @@ func TestBeadBriefCarriesOtherSectionsAfterTheFour(t *testing.T) {
 }
 
 // TestBeadBriefSaysWhereItWasCut: a cut brief ends with the cut line, stays within
-// beadBriefCap and valid UTF-8; a brief under the cap has no cut line (gt-4ff4qd).
+// beadBriefCap and valid UTF-8; a brief under the cap has no cut line.
 func TestBeadBriefSaysWhereItWasCut(t *testing.T) {
 	t.Parallel()
 	const cutLine = "[brief cut here at the size cap: the rest of the description is not shown]"

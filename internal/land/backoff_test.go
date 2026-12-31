@@ -10,7 +10,7 @@ import (
 
 // TestBackoffFileRoundTrip: the snapshot the landing worker writes reads back
 // as it was written, beside the rig's landings file and readable by its
-// owner alone (gt-fn9e6.44).
+// owner alone.
 func TestBackoffFileRoundTrip(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()

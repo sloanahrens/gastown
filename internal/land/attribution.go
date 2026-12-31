@@ -16,7 +16,7 @@ type RangeCheck func(g CommitReader, base, head string) (*Rejection, error)
 
 // CommitReader is the part of *git.Git a RangeCheck reads. AddedFiles and
 // BlobBytes are builtbinary.Reader's two methods, which BinaryCheck needs to
-// read the bytes a range adds (gt-rmm4u2).
+// read the bytes a range adds.
 type CommitReader interface {
 	CommitMessages(base, head string) ([]git.CommitMessage, error)
 	AddedFiles(base, head string) ([]git.AddedFile, error)
@@ -34,7 +34,7 @@ var (
 )
 
 // IsAttribution reports whether a commit-message line is AI attribution, the
-// form the landing gate refuses and gt done strips (gt-g5fkf).
+// form the landing gate refuses and gt done strips.
 func IsAttribution(line string) bool {
 	return attributionTrailerRE.MatchString(line) || attributionGeneratedRE.MatchString(line) || strings.Contains(line, "🤖")
 }
