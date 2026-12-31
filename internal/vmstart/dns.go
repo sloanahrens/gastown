@@ -1,7 +1,6 @@
 // Package vmstart reads and repairs the DNS state of a Colima VM and finds and
 // repairs the owner of the Mac's registry port, so the start command and the
-// reboot check share one definition (gt-6ggud7, gt-x5a7bz, gt-8e43fp,
-// gt-6imyon).
+// reboot check share one definition.
 package vmstart
 
 import (
@@ -19,7 +18,7 @@ type Runner func(ctx context.Context, name string, args ...string) ([]byte, erro
 
 // LimaGateway is the address the Lima gateway answers DNS on from inside a
 // Colima VM; it is the only resolver that serves host.lima.internal after a Mac
-// reboot (gt-6ggud7).
+// reboot.
 const LimaGateway = "192.168.5.2"
 
 // Step is one command a repair ran, argv joined by spaces, kept for the reboot
@@ -42,7 +41,7 @@ type DNSState struct {
 // unreadableMarker is what the shell prints when cat could not read
 // /etc/resolv.conf; the lookup still runs and its status is the command's, so
 // without the marker a failed read on a VM whose lookup passes would pass as a
-// clean state (gt-8bs4dv).
+// clean state.
 const unreadableMarker = "gt:resolv.conf:unreadable"
 
 // dnsCommand is the reboot sheet's read: cat the file, then a bounded lookup.
@@ -59,7 +58,7 @@ var vmProfiles = map[string]bool{"gt-control": true, "gt-sbx": true}
 // false for a lookup that failed, whether or not the command also failed after
 // printing the file. The state is unknown — an error, never a state — when the
 // command printed nothing, and when the read of /etc/resolv.conf failed, which
-// the shell marks even if the lookup answered (gt-8bs4dv). A profile that is not
+// the shell marks even if the lookup answered. A profile that is not
 // gt-control or gt-sbx is refused before any call.
 func CheckDNS(ctx context.Context, run Runner, profile string) (DNSState, error) {
 	if !vmProfiles[profile] {

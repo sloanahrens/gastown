@@ -11,8 +11,7 @@ const testResolvConf = "# managed by lima\nnameserver 192.168.5.3\nsearch lima.l
 
 // readCommand is the shell text CheckDNS runs in the VM, written out here rather
 // than read from dnsCommand so a change to the read fails a test.
-// dns_repair_test.go shares readArgv, so the two fixtures cannot drift
-// (gt-8bs4dv).
+// dns_repair_test.go shares readArgv, so the two fixtures cannot drift.
 const readCommand = "cat /etc/resolv.conf || echo gt:resolv.conf:unreadable; timeout 5 getent hosts github.com"
 
 // readArgv is the command CheckDNS runs in the named VM.
@@ -83,7 +82,7 @@ func TestVMStartDNSReadError(t *testing.T) {
 
 // TestVMStartDNSUnreadableConf: a resolv.conf the read could not open is an
 // unknown state even when the lookup answered, so a clean DNSState is never
-// reported over a file nobody read (gt-8bs4dv).
+// reported over a file nobody read.
 func TestVMStartDNSUnreadableConf(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

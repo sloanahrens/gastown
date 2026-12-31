@@ -12,7 +12,7 @@ import (
 const backupStamp = "20060102-150405"
 
 // restartCommands names what reads the resolver once at startup on each VM, so
-// it has to restart after the file is rewritten (gt-x5a7bz). A profile CheckDNS
+// it has to restart after the file is rewritten. A profile CheckDNS
 // accepts with no entry here would write the file and then index a nil command,
 // so TestVMStartDNSRepairProfiles keeps the two profile sets equal.
 var restartCommands = map[string][]string{
@@ -40,7 +40,7 @@ func repairCommands(profile, stamp string) [][]string {
 
 // RepairDNS rewrites the named VM's resolver to LimaGateway and restarts the
 // service that read the resolver at startup, returning the commands that ran;
-// a VM whose lookup already answers runs nothing (gt-x5a7bz).
+// a VM whose lookup already answers runs nothing.
 func RepairDNS(ctx context.Context, run Runner, profile string, now func() time.Time) ([]Step, error) {
 	if run == nil {
 		return nil, errors.New("RepairDNS: nil runner")

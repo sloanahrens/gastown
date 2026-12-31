@@ -101,7 +101,7 @@ func TestVMStartRegistryRepairOrder(t *testing.T) {
 // TestVMStartRegistryRepairUnhealthySandbox: a gt-sbx forward that holds the
 // port while the registry does not answer is repaired by the restart alone —
 // no gt-control forward is there to cancel and no port is read — so the
-// restart runs and limactl is never listed (gt-77zpql).
+// restart runs and limactl is never listed.
 func TestVMStartRegistryRepairUnhealthySandbox(t *testing.T) {
 	t.Parallel()
 	table := registryOwnerReplies(listenerSandbox, "503")

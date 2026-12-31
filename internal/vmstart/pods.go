@@ -11,8 +11,8 @@ import (
 
 // ScalePods scales deploy/daemon and deploy/dashboard to one replica after a
 // drained stop, retried as a VM start is: at boot the launchd job can run before
-// the k3s API in gt-control answers (gt-2gvpwn). The launchd job sets no
-// KUBECONFIG, so the kubeconfig under home is passed explicitly (gt-kpj87h).
+// the k3s API in gt-control answers. The launchd job sets no
+// KUBECONFIG, so the kubeconfig under home is passed explicitly.
 func ScalePods(ctx context.Context, run Runner, sleep func(time.Duration), home string) (Report, error) {
 	if run == nil || sleep == nil {
 		return nil, errors.New("ScalePods: nil runner or sleep")

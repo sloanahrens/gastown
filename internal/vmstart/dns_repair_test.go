@@ -191,7 +191,7 @@ func TestVMStartDNSRepairStops(t *testing.T) {
 
 // TestVMStartDNSRepairUnreadable: a resolv.conf the read could not open is an
 // unknown state, so the repair stops after the read rather than rewriting a
-// resolver it could not inspect (gt-8bs4dv).
+// resolver it could not inspect.
 func TestVMStartDNSRepairUnreadable(t *testing.T) {
 	t.Parallel()
 	read := readArgv("gt-control")

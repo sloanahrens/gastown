@@ -13,7 +13,7 @@ import (
 var scalePodsWant = []string{"kubectl", "--kubeconfig", "/home/test/gt/.runtime/overseer/deployer-ops-current/gt-deployer-ops.kubeconfig",
 	"--context", "gt-deployer-ops", "-n", "gt", "scale", "deploy/daemon", "deploy/dashboard", "--replicas=1"}
 
-// TestScalePodsOK: one scale, no pause, and one ok gt-control row (gt-kpj87h).
+// TestScalePodsOK: one scale, no pause, and one ok gt-control row.
 func TestScalePodsOK(t *testing.T) {
 	t.Parallel()
 	r := &replyRunner{table: map[string]reply{cmdKey(scalePodsWant): {}}}
@@ -40,7 +40,7 @@ func failingTries(r *replyRunner, fails int, boom error) Runner {
 
 // TestScalePodsRetries: a scale that fails twice and then succeeds gives three
 // rows, two pauses and no error; a scale that fails every try gives startTries
-// rows, the pauses between them and an error naming the command (gt-2gvpwn).
+// rows, the pauses between them and an error naming the command.
 func TestScalePodsRetries(t *testing.T) {
 	t.Parallel()
 	boom := errors.New("exit status 1")
@@ -83,7 +83,7 @@ func TestScalePodsRetries(t *testing.T) {
 
 // TestScalePodsCanceled: a context canceled after the first failed try runs no
 // second try, pauses for none, and returns an error naming the cancel and the
-// failure (gt-2gvpwn).
+// failure.
 func TestScalePodsCanceled(t *testing.T) {
 	t.Parallel()
 	boom := errors.New("exit status 1")
