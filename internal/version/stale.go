@@ -181,15 +181,8 @@ func SameCommit(a, b string) bool {
 	return commitsMatch(a, b)
 }
 
-// CheckStaleBinary compares the binary's embedded commit with a build-branch
-// ref. It returns staleness info including whether the binary needs rebuilding.
-// This check is designed to be fast and non-blocking - errors are captured but
-// don't interrupt normal operation.
-func CheckStaleBinary(repoDir string) *StaleBinaryInfo {
-	return newChecker().checkStale(repoDir)
-}
-
-// CheckStaleBinaryOf is CheckStaleBinary for a binary built from binaryCommit,
+// CheckStaleBinaryOf compares a binary built from binaryCommit with a build-branch
+// ref and returns staleness info, including whether it needs rebuilding. It is
 // for a caller that already holds the commit and must not read it from the
 // running binary. repoDir may be a worktree or a bare repository.
 func CheckStaleBinaryOf(repoDir, binaryCommit string) *StaleBinaryInfo {
@@ -394,7 +387,7 @@ func (c checker) checkStale(repoDir string) *StaleBinaryInfo {
 // can't hang gt stale / gt doctor.
 const remoteFetchTimeout = 5 * time.Second
 
-// CheckStaleBinaryFresh is CheckStaleBinary, but refreshes the
+// CheckStaleBinaryFresh checks the running binary, and refreshes the
 // origin/upstream remote-tracking refs before trusting one of them to say
 // the binary is current.
 //
@@ -402,8 +395,8 @@ const remoteFetchTimeout = 5 * time.Second
 // and judged against the bare repo's main; that path fetches nothing. A
 // checkout sitting on a branch — a developer clone — keeps
 // refs/remotes/origin/main that nobody guarantees to keep fetched, so the
-// cached ref there can lag the true tip. CheckStaleBinary compared against it
-// as-is: if the binary happened to match that stale cached ref, it reported
+// cached ref there can lag the true tip. An unrefreshed check compares against it
+// as-is: if the binary happened to match that stale cached ref, it reports
 // "fresh" even though the real origin/main had moved on. A false
 // "stale" is just noisy; a false "fresh" silently permits running an outdated
 // binary, so when the live refresh can't confirm the ref it landed on, this
@@ -411,9 +404,6 @@ const remoteFetchTimeout = 5 * time.Second
 //
 // The refresh runs only for a verdict that needs it (liveRefVerdict); a
 // result the cached refs already settle is returned untouched.
-//
-// Callers on the interactive hot path (the per-command startup warning)
-// should keep using CheckStaleBinary directly.
 func CheckStaleBinaryFresh(repoDir string) *StaleBinaryInfo {
 	return newChecker().checkStaleFresh(repoDir)
 }
