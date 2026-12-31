@@ -334,7 +334,10 @@ type Worker struct {
 	// pendingRepair holds landings whose record was left incomplete; the
 	// next pass finishes them before landing anything new.
 	pendingRepair map[string]land.Work
-	startupDone   bool
+	// batch holds the works the current pass collected for one batch landing,
+	// oldest first, with the listed row each was resolved from.
+	batch       []batchItem
+	startupDone bool
 	// revertChecked is whether this run's check for a revert completion a
 	// restart dropped has answered: either the call was made or none is owed.
 	// A check that could not read leaves it false, and the next pass asks
@@ -697,8 +700,10 @@ func (w *Worker) booksHold(beadID string) bool {
 	return w.Books != nil && w.Books.Holds(beadID)
 }
 
-func (w *Worker) landReady(ctx context.Context) Report {
-	var rep Report
+func (w *Worker) landReady(ctx context.Context) (rep Report) {
+	// A batch still waiting at the end of the list, or at a stop, is flushed
+	// here; flushBatch settles its outcomes into rep before returning.
+	defer func() { w.flushBatch(ctx, &rep) }()
 	// First, so the work a job stored touches this goroutine's state before the
 	// pass reads any of it.
 	if w.Books != nil {
@@ -869,8 +874,11 @@ func (w *Worker) landReady(ctx context.Context) Report {
 		if !w.waitForReview(ctx, issue) {
 			return rep
 		}
-		w.process(ctx, issue, &rep)
-		w.rememberOutcome(issue)
+		// A work collected for a batch is remembered when the batch flushes,
+		// after its outcome has settled.
+		if !w.process(ctx, issue, &rep) {
+			w.rememberOutcome(issue)
+		}
 		// A landing takes minutes, and a bead made ready while it ran must land
 		// in this pass's order, not after every bead the pass listed first: the
 		// fresh list is read after each attempt. The bookkeeping
@@ -1079,9 +1087,10 @@ func (w *Worker) recordSubmission(work land.Work) {
 	}
 }
 
-// process resolves what to land for issue and lands it.
-func (w *Worker) process(ctx context.Context, issue *beads.Issue, rep *Report) {
-	w.processWith(ctx, issue, rep, false)
+// process resolves what to land for issue and lands it or collects it for the
+// pass's batch; it reports whether the work was collected.
+func (w *Worker) process(ctx context.Context, issue *beads.Issue, rep *Report) bool {
+	return w.processWith(ctx, issue, rep, false)
 }
 
 // sweepStored lands, as a stored-only pass, each ready bead's stored rejection
@@ -1180,7 +1189,7 @@ func (w *Worker) sweepStored(ctx context.Context, issues []*beads.Issue, handled
 // the ready pass — a stored-only pass lands what the bead asks for now, never
 // finishes an earlier landing's record. It touches neither the ready pass's
 // handled set nor rememberOutcome, which belong to landReady.
-func (w *Worker) processWith(ctx context.Context, issue *beads.Issue, rep *Report, storedOnly bool) {
+func (w *Worker) processWith(ctx context.Context, issue *beads.Issue, rep *Report, storedOnly bool) (collected bool) {
 	// An attempt that starts ends the earlier wait: a takeover or a
 	// resubmission is not held by the previous attempt's wait when this one's
 	// outcome sets none. A past wait stays for infraFailure to tell a new run
@@ -1265,8 +1274,7 @@ func (w *Worker) processWith(ctx context.Context, issue *beads.Issue, rep *Repor
 			return
 		}
 		if on {
-			w.landOne(ctx, w.landingWork(work, issue.ID, storedOnly), rep)
-			return
+			return w.handOff(ctx, w.landingWork(work, issue.ID, storedOnly), issue, storedOnly, rep)
 		}
 		w.waitForHuman(issue.ID, "branch-missing:"+work.Branch, fmt.Sprintf("Landing worker: branch %s is not on origin, so %s cannot land. Leaving %s for a human.", work.Branch, issue.ID, land.LabelReadyToLand))
 		rep.Skipped++
@@ -1281,7 +1289,7 @@ func (w *Worker) processWith(ctx context.Context, issue *beads.Issue, rep *Repor
 		w.recordSubmission(moved)
 	}
 	work.Head = tip
-	w.landOne(ctx, w.landingWork(work, issue.ID, storedOnly), rep)
+	return w.handOff(ctx, w.landingWork(work, issue.ID, storedOnly), issue, storedOnly, rep)
 }
 
 // landingWork fills the per-landing fields every handed work carries: the
@@ -1724,7 +1732,12 @@ func (w *Worker) landOne(ctx context.Context, work land.Work, rep *Report) {
 	lctx, cancel := context.WithTimeout(ctx, timeout)
 	res, err := w.Lander.Land(lctx, work)
 	cancel()
+	w.settleLanding(ctx, work, res, err, rep)
+}
 
+// settleLanding acts on one landing's result: everything landOne does once
+// Lander.Land has returned. A batch runs it for every member that is not Left.
+func (w *Worker) settleLanding(ctx context.Context, work land.Work, res land.Result, err error, rep *Report) {
 	st := w.bead(work.BeadID)
 	// A still-running gate keeps its SHA, head and run for the next landing; any
 	// other outcome consumed or replaced them.
