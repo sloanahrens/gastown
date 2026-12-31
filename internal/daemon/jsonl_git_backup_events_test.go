@@ -491,11 +491,11 @@ func TestExportEventsFallsBackToTheWholeTable(t *testing.T) {
 	}
 }
 
-// TestExportEventsRereadsTheWholeTableEveryDay: an event of a deleted issue is
+// TestExportEventsRereadsTheWholeTableEveryWeek: an event of a deleted issue is
 // removed from the table by the foreign-key cascade, and only a whole-table
-// read takes it out of the append-only file. The read runs once the boundary
-// is a day old (gt-l7eeb).
-func TestExportEventsRereadsTheWholeTableEveryDay(t *testing.T) {
+// read takes it out of the append-only file. The read runs once the last full
+// export is a week old.
+func TestExportEventsRereadsTheWholeTableEveryWeek(t *testing.T) {
 	t.Parallel()
 	d, _ := backupTestDaemon(t)
 	clk := clockwork.NewFakeClockAt(time.Date(2026, 10, 31, 10, 5, 0, 0, time.UTC))
@@ -513,7 +513,7 @@ func TestExportEventsRereadsTheWholeTableEveryDay(t *testing.T) {
 		t.Fatalf("first export: %v", err)
 	}
 
-	// e1's issue is deleted, and the day turns over.
+	// e1's issue is deleted, and a week passes.
 	fake.rows = fake.rows[1:]
 	clk.Advance(eventsFullExportEvery)
 
@@ -524,15 +524,15 @@ func TestExportEventsRereadsTheWholeTableEveryDay(t *testing.T) {
 		t.Fatalf("the events table was read %d times, want 4", len(rowQueries(fake.queries)))
 	}
 	if bound, ok := eventsQueryBound(rowQueries(fake.queries)[2]); ok {
-		t.Errorf("the daily export read from the bound %q, want the whole table", bound)
+		t.Errorf("the weekly export read from the bound %q, want the whole table", bound)
 	}
 	if got, want := eventsExportIDs(t, dbDir), []string{"e2"}; !slices.Equal(got, want) {
 		t.Errorf("the export holds %v, want %v once the deleted issue's event is gone", got, want)
 	}
 }
 
-// TestExportEventsAppendNeverDuplicatesTheBoundary: an export that is a day
-// short of the daily read appends the rows of the boundary second once, even
+// TestExportEventsAppendNeverDuplicatesTheBoundary: an export not yet due for
+// the full pass appends the rows of the boundary second once, even
 // though the query hands them back every cycle.
 func TestExportEventsAppendNeverDuplicatesTheBoundary(t *testing.T) {
 	t.Parallel()
@@ -746,8 +746,8 @@ func TestExportEventsRebuildsTheWholeTableWhenTheAppendFails(t *testing.T) {
 
 // TestFullExportCatchesALateCommittedRow: a row that commits after the export
 // passed its second, carrying an older created_at, is not returned by the
-// incremental read; the daily whole-table pass is what includes it, exactly
-// once (gt-l7eeb).
+// incremental read; the weekly whole-table pass is what includes it, exactly
+// once.
 func TestFullExportCatchesALateCommittedRow(t *testing.T) {
 	t.Parallel()
 	d, _ := backupTestDaemon(t)
@@ -780,10 +780,10 @@ func TestFullExportCatchesALateCommittedRow(t *testing.T) {
 
 	clk.Advance(eventsFullExportEvery)
 	if _, err := d.exportDatabaseToJsonl("hq", gitRepo, dataDir, false); err != nil {
-		t.Fatalf("daily export: %v", err)
+		t.Fatalf("weekly export: %v", err)
 	}
 	if bound, ok := eventsQueryBound(rowQueries(fake.queries)[3]); ok { // after the full pass's two statements and the incremental one
-		t.Errorf("the daily export read from bound %q, want the whole table", bound)
+		t.Errorf("the weekly export read from bound %q, want the whole table", bound)
 	}
 	want := []string{"late", "e1", "e2"}
 	if got := eventsExportIDs(t, dbDir); !slices.Equal(got, want) {
