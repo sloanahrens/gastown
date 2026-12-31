@@ -1111,7 +1111,7 @@ func TestTierSweepImagesRetryExhaustedRaisedOnce(t *testing.T) {
 
 // An unanswered images read keeps a raised item: the pair check has not reached
 // the green tip, so it is no proof the images published and must not clear the
-// alarm a failed answer raised (gt-opkfch).
+// alarm a failed answer raised.
 func TestTierSweepImagesRetryExhaustedKeptAcrossAnUnansweredTick(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC)

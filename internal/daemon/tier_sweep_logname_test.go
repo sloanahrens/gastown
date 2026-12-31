@@ -6,7 +6,7 @@ import (
 )
 
 // TestTierSweepUnitLogsNameTheGoCommandsFiles pins the unit-log names the
-// daemon reads to the names the Go command writes (gt-j6vlz, gt-tpg0p.104).
+// daemon reads to the names the Go command writes.
 // The Go command names a Go tier's package log with a hash of the package
 // (tiersweep.LogName, pinned by TestTierLogsAndFailureExcerpt), so a daemon
 // that rebuilt the bare name would read no file and lose the slowcheck

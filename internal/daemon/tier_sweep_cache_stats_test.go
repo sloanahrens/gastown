@@ -19,7 +19,7 @@ import (
 const cacheTrimStatsLog = "stats total_bytes=100 planned_files=10 planned_bytes=1000 removed_files=4 removed_bytes=400 absent_files=1 failed_removals=0 young_bytes=20 protected_bytes=30 over_bytes=0 cap_bytes=5000 elapsed_ms=9000\n"
 
 // TestTierSweepCacheStats pins the sweep_cache_trim ledger run a finished sweep
-// run's cache trim figures become, and nothing for a run that left no line (gt-oh2ywo).
+// run's cache trim figures become, and nothing for a run that left no line.
 func TestTierSweepCacheStats(t *testing.T) {
 	t.Parallel()
 
@@ -86,7 +86,7 @@ func cacheTrimJobRuns(t *testing.T, townRoot string) []jobledger.Run {
 }
 
 // TestTierSweepCacheStatsUnrecorded pins a run whose cache trim figures cannot be
-// recorded (gt-o5z0rv): a refused read or append logs one line, records nothing,
+// recorded: a refused read or append logs one line, records nothing,
 // and leaves the stage result and attention as a recorded run does.
 func TestTierSweepCacheStatsUnrecorded(t *testing.T) {
 	t.Parallel()

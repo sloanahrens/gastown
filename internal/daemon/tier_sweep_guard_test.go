@@ -21,7 +21,7 @@ import (
 
 // guardForbidden is what the priority guard's read printed on the live cluster
 // on 2026-11-05, when the service account was forbidden to list pods
-// cluster-wide (gt-gg9hv.56).
+// cluster-wide.
 const guardForbidden = "Error from server (Forbidden): pods is forbidden: User \"system:serviceaccount:gastown:sweep\" cannot list resource \"pods\" in API group \"\" at the cluster scope\n"
 
 // guardUnreadLine is the log line a failed read writes for guardForbidden, up to
@@ -415,7 +415,7 @@ func TestTierSweepGuardRefusalStillRefuses(t *testing.T) {
 			check: func(t *testing.T, g *guardFixture, stage tierSweepStageResult) {
 				// The deferral is the preflight's decline, not the typed guard
 				// read failure: the two defer the cycle for different reasons,
-				// and only the guard's raises an attention item (gt-adkq39).
+				// and only the guard's raises an attention item.
 				const want = "the capacity preflight declined the launch"
 				if stage.err == nil || stage.err.Error() != want {
 					t.Errorf("stage err = %v, want %q", stage.err, want)

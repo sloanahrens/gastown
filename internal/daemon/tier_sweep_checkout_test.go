@@ -11,7 +11,7 @@ import (
 
 // The sweep's checkout recovery: a directory at the fixed sweep path that is
 // not a worktree - what an unclean shutdown leaves - must not wedge every
-// cycle (gt-9yfgm). These drive tierSweepCheckoutWith's injected git, so the
+// cycle. These drive tierSweepCheckoutWith's injected git, so the
 // unit tier, which runs no git, exercises the recovery itself.
 
 const checkoutTestSHA = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
@@ -139,8 +139,7 @@ func TestTierSweepCheckoutDropsADirectoryThatIsNotAWorktree(t *testing.T) {
 }
 
 // A valid worktree on another sha is still reused: git moves it, so the sweep
-// neither removes nor re-creates it. What the last cycle left in it does go
-// (gt-oyrav).
+// neither removes nor re-creates it. What the last cycle left in it does go.
 func TestTierSweepCheckoutReusesAWorktreeOnAnotherSHA(t *testing.T) {
 	t.Parallel()
 	dir, repo := checkoutTestDir(t)
@@ -175,7 +174,7 @@ func TestTierSweepCheckoutReusesAWorktreeOnAnotherSHA(t *testing.T) {
 
 // A reused worktree that cannot be cleaned fails the cycle: sweeping a tree
 // that may still hold the last cycle's leftovers would take a verdict the tree
-// did not earn (gt-oyrav).
+// did not earn.
 func TestTierSweepCheckoutFailsWhenTheReusedWorktreeCannotBeCleaned(t *testing.T) {
 	t.Parallel()
 	dir, repo := checkoutTestDir(t)
@@ -226,7 +225,7 @@ func TestTierSweepCheckoutRemovesOnlyTheSweepPath(t *testing.T) {
 // through run, not runWithTimeout), and git.FetchBranch, which is why
 // tierSweepMainSHA calls FetchBranchWithTimeout instead. The check between them
 // is what the budget can enforce; a call already inside git can only be
-// followed, not ended (gt-gg9hv.37).
+// followed, not ended.
 func TestTierSweepCheckoutRefusesASpentBudget(t *testing.T) {
 	t.Parallel()
 	dir, repo := checkoutTestDir(t)
@@ -245,7 +244,7 @@ func TestTierSweepCheckoutRefusesASpentBudget(t *testing.T) {
 
 // A budget spent mid-checkout stops the step the next check guards. Each row
 // cancels from inside a fake git call, so the budget is spent at the step the
-// row names and the call after it must not run (gt-gg9hv.37).
+// row names and the call after it must not run.
 func TestTierSweepCheckoutStopsAtASpentBudget(t *testing.T) {
 	t.Parallel()
 	notARepo := errors.New("not a git repository")

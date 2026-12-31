@@ -52,7 +52,7 @@ func writeRunnerResult(t *testing.T, spec sweeprunner.Spec, now time.Time, budge
 }
 
 // TestTierSweepCycleBudget: a gastown cycle runs the daily budget stage after
-// its record is written and does not await it; RED changes nothing (hq-jk295).
+// its record is written and does not await it; RED changes nothing.
 func TestTierSweepCycleBudget(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, time.December, 26, 15, 0, 0, 0, time.UTC)

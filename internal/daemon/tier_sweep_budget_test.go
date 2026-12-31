@@ -47,7 +47,7 @@ func writeBudgetResult(t *testing.T, spec sweeprunner.Spec, now time.Time, red b
 }
 
 // TestTierSweepBudgetLog: the record is judged from the check's own log, and a
-// log that was not read says so whatever the exit code (hq-jk295).
+// log that was not read says so whatever the exit code.
 func TestTierSweepBudgetLog(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
@@ -129,7 +129,7 @@ func TestTierSweepBudgetLog(t *testing.T) {
 
 // TestTierSweepBudgetExcerpt: a RED budget check with no overrun line names its
 // failing lines to the daemon log and in Unreadable, with a URL's credentials
-// scrubbed from both (hq-jk295).
+// scrubbed from both.
 func TestTierSweepBudgetExcerpt(t *testing.T) {
 	t.Parallel()
 	token := "ghp_" + strings.Repeat("a", 36)
@@ -195,7 +195,7 @@ func runBudgetExcerpt(t *testing.T, body string) (string, string) {
 }
 
 // TestTierSweepBudgetExcerptBound: a failed budget check logs at most 40
-// excerpt lines, and at most 8 KiB with one cut notice (hq-jk295).
+// excerpt lines, and at most 8 KiB with one cut notice.
 func TestTierSweepBudgetExcerptBound(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
@@ -241,8 +241,7 @@ func TestTierSweepBudgetExcerptBound(t *testing.T) {
 }
 
 // TestTierSweepBudgetExcerptFirst: Unreadable names the first failing-test or
-// panic line, else the first FAIL line, else the last non-exit-status line
-// (hq-jk295).
+// panic line, else the first FAIL line, else the last non-exit-status line.
 func TestTierSweepBudgetExcerptFirst(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {

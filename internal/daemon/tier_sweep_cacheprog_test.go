@@ -57,7 +57,7 @@ func tierSweepCacheProgRuns(t *testing.T, townRoot, job string) []jobledger.Run 
 }
 
 // TestTierSweepCacheProgRecords pins the sweep_gocacheprog run a stats file becomes, and the
-// sweep_gocacheprog_store run only when an eviction is in the file (gt-hvs5gd).
+// sweep_gocacheprog_store run only when an eviction is in the file.
 func TestTierSweepCacheProgRecords(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
@@ -93,8 +93,8 @@ func TestTierSweepCacheProgRecords(t *testing.T) {
 	})
 }
 
-// TestTierSweepCacheProgUnrecorded pins what an absent stats file and a file that cannot be recorded do
-// (gt-hvs5gd): an absent file is silent, and a read error or a refused append logs one line and records
+// TestTierSweepCacheProgUnrecorded pins what an absent stats file and a file that cannot be recorded do:
+// an absent file is silent, and a read error or a refused append logs one line and records
 // nothing. The stage result matches a run with no file.
 func TestTierSweepCacheProgUnrecorded(t *testing.T) {
 	t.Parallel()

@@ -34,7 +34,7 @@ func TestTierSweepRunLost(t *testing.T) {
 }
 
 // TestTierSweepDropLostRun pins the clearing a lost run gets before its
-// relaunch (gt-dmd79u). Row 1 runs stop before the reset and logs one line
+// relaunch. Row 1 runs stop before the reset and logs one line
 // naming the rig and run id. Row 2 fails the reset: the error comes back and
 // no line says the run is launched again.
 func TestTierSweepDropLostRun(t *testing.T) {

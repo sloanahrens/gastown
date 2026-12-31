@@ -39,7 +39,7 @@ func setupEarly(t *testing.T, c earlyCase) (*Daemon, *tierSweepRunRecorder, *tie
 	d.tierSweepSeams.worktree = func(context.Context, string, string, string) (func(), error) { return func() {}, nil }
 	// A configured prefix is proved through the bead's id, so the fixture bead
 	// bears it; the unconfigured town's bead takes another rig's "dv-" id, which
-	// only the title test, not a lookup defaulting to "gt", can hold (gt-e7casd).
+	// only the title test, not a lookup defaulting to "gt", can hold.
 	id := "dv-enz1"
 	if c.prefix != "" {
 		id = c.prefix + "-red"
@@ -201,7 +201,7 @@ func TestTierSweepRedBeadsOpen_CountsEveryUnlandedStatus(t *testing.T) {
 	}
 }
 
-// The guard decides by id, not title, when the prefix is known (gt-67d5ke).
+// The guard decides by id, not title, when the prefix is known.
 func TestTierSweepRedBeadsOpenDecidesByIdNotTitle(t *testing.T) {
 	t.Parallel()
 	shaped := &beads.Issue{ID: "gt-enz1k4", Title: "gate: fix TestFoo"}
