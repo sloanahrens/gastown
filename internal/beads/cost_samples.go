@@ -42,7 +42,7 @@ type Sample struct {
 // WriteCostSample appends s to the cost samples table through bd sample add.
 // At is written at second precision in UTC, and At's zero value is refused
 // because bd would store year 1. A bd whose help does not list the sample verb
-// is refused by name (be-1qqu) before any row argv is built.
+// is refused by name before any row argv is built.
 func (b *Beads) WriteCostSample(ctx context.Context, s Sample) error {
 	kind, err := sampleKind(s.Kind)
 	if err != nil {

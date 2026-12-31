@@ -20,7 +20,7 @@ func IsValidBeadID(s string) bool {
 // This is the check that keeps a convoy *title* out of the dependency table: a
 // name like "om-gate coverage: om" opens with a short lowercase word, so the
 // cross-rig resolver wrapped it as external:om:<name> and the convoy could
-// never resolve that edge — or auto-close — again (gt-gsky).
+// never resolve that edge — or auto-close — again.
 func IsBeadIDToken(s string) bool {
 	if s == "" {
 		return false
