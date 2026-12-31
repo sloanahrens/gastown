@@ -45,6 +45,10 @@ type fakeDeployForgejo struct {
 	lists   int
 	limits  []int
 	pages   []int
+
+	logs     map[int64]string
+	logErr   error
+	logBytes []int64
 }
 
 // ListRuns answers a page of the repository's runs, newest first, which is the
@@ -74,6 +78,14 @@ func (f *fakeDeployForgejo) ListRunJobs(_ context.Context, _, _ string, runID in
 		return nil, f.jobErr
 	}
 	return f.jobs[runID], nil
+}
+
+func (f *fakeDeployForgejo) JobLogsTail(_ context.Context, _, _ string, jobID, maxBytes int64) (string, error) {
+	f.logBytes = append(f.logBytes, maxBytes)
+	if f.logErr != nil {
+		return "", f.logErr
+	}
+	return f.logs[jobID], nil
 }
 
 // deployRecorder records what one watch did, and can fail a raise or a clear so
@@ -250,6 +262,85 @@ func TestDeployWatch_ALaterGreenRunClearsTheEscalation(t *testing.T) {
 
 	if raised := rec.raisedAlerts(); len(raised) != 2 {
 		t.Errorf("raised = %+v, want a second escalation for the run that failed after the green one", raised)
+	}
+}
+
+// TestDeployWatch_FlightCheck: a red run names the log's staging commit, a
+// green one clears it, and an unreadable or unhelpful log says unknown.
+func TestDeployWatch_FlightCheck(t *testing.T) {
+	t.Parallel()
+	failed := deployTestRun(1160, deployWorkflowFlightCheck, "main", deployRunFailed, deployTestNow.Add(-time.Hour), "chore: deploy")
+	green := deployTestRun(1161, deployWorkflowFlightCheck, "main", deployRunSucceeded, deployTestNow.Add(-time.Minute), "chore: deploy")
+	api := &fakeDeployForgejo{
+		runs: []forgejo.ActionRun{failed},
+		jobs: map[int64][]forgejo.ActionRunJob{1160: {deployTestJob(1160, "flight-check", deployRunFailed)}},
+		logs: map[int64]string{11600: "flight-check: staging serves deadbeef1\nrepo text\nflight-check: staging serves cafebabe\n"},
+	}
+	w, rec := newTestDeployWatch(t, api)
+	w.poll(context.Background())
+	raised := rec.raisedAlerts()
+	if len(raised) != 1 || raised[0].Severity != config.SeverityMedium || raised[0].Key != "deploy-failed:"+deployTestRepo+":"+deployWorkflowFlightCheck {
+		t.Fatalf("raised = %+v, want one medium alert for %s", raised, deployWorkflowFlightCheck)
+	}
+	if !strings.Contains(raised[0].Message, "staging cafebabe") || strings.Contains(raised[0].Message, "repo text") {
+		t.Errorf("message %q, want the last staging commit and no other log text", raised[0].Message)
+	}
+	if fails := w.failures(); len(fails) != 1 || !strings.Contains(fails[0].Summary, "staging cafebabe") {
+		t.Errorf("failures = %+v, want the item naming staging cafebabe", fails)
+	}
+	if len(api.logBytes) != 1 || api.logBytes[0] != 64*1024 {
+		t.Errorf("log tails = %v, want one at 64 KiB", api.logBytes)
+	}
+	api.runs = []forgejo.ActionRun{failed, green}
+	w.poll(context.Background())
+	if cleared := rec.clearedAlerts(); len(cleared) != 1 || cleared[0].Key != raised[0].Key || len(w.failures()) != 0 {
+		t.Errorf("cleared = %+v, failures = %+v; want the green run to clear the alert", cleared, w.failures())
+	}
+
+	cases := []struct {
+		name, log, status string
+		logErr            error
+		apiErr            bool
+	}{
+		{"log unreadable", "", deployRunFailed, fmt.Errorf("connection refused"), false},
+		{"no staging line", "all green\n", deployRunFailed, nil, false},
+		{"commit too short", "flight-check: staging serves abc123\n", deployRunFailed, nil, false},
+		{"commit too long", "flight-check: staging serves " + strings.Repeat("a", 41) + "\n", deployRunFailed, nil, false},
+		{"commit followed by a letter", "flight-check: staging serves deadbeefg\n", deployRunFailed, nil, false},
+		{"no failed job", "", deployRunSucceeded, nil, false},
+		{"no client for the log read", "", deployRunFailed, nil, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			run := deployTestRun(1170, deployWorkflowFlightCheck, "main", deployRunFailed, deployTestNow.Add(-time.Hour), "chore: deploy")
+			api := &fakeDeployForgejo{
+				runs:   []forgejo.ActionRun{run},
+				jobs:   map[int64][]forgejo.ActionRunJob{1170: {deployTestJob(1170, "flight-check", tc.status)}},
+				logs:   map[int64]string{11700: tc.log},
+				logErr: tc.logErr,
+			}
+			w, rec := newTestDeployWatch(t, api)
+			if tc.apiErr {
+				calls := 0
+				w.API = func(string) (deployRunAPI, error) {
+					calls++
+					if calls > 2 {
+						return nil, fmt.Errorf("no client")
+					}
+					return api, nil
+				}
+			}
+			w.poll(context.Background())
+			raised := rec.raisedAlerts()
+			if len(raised) != 1 || raised[0].Severity != config.SeverityMedium {
+				t.Fatalf("raised = %+v, want one medium alert", raised)
+			}
+			fails := w.failures()
+			if !strings.Contains(raised[0].Message, "staging unknown") || len(fails) != 1 || !strings.Contains(fails[0].Summary, "staging unknown") {
+				t.Errorf("message = %q, failures = %+v; want staging unknown", raised[0].Message, fails)
+			}
+		})
 	}
 }
 
@@ -1416,6 +1507,8 @@ func TestDeployWatch_WorkflowRefAndSeverity(t *testing.T) {
 		{"health staging check", deployWorkflowHealth, "main", []string{"staging-integration"}, deployRefMain, config.SeverityMedium},
 		{"health on main, jobs unread", deployWorkflowHealth, "main", nil, deployRefMain, config.SeverityMedium},
 		{"health on main naming a prod smoke", deployWorkflowHealth, "main", []string{deployHealthProdJob}, deployRefMain, config.SeverityHigh},
+		{"flight check on main", deployWorkflowFlightCheck, "main", nil, deployRefMain, config.SeverityMedium},
+		{"flight check on a tag", deployWorkflowFlightCheck, "v0.1.3", nil, deployRefTag, ""},
 		{"a candidate branch", deployWorkflowStaging, "land/gt-abc", nil, "", ""},
 		{"a branch named like a tag", deployWorkflowDeploy, "verify", nil, "", ""},
 		{"a branch named v2-migration", deployWorkflowDeploy, "v2-migration", nil, "", ""},
