@@ -1708,14 +1708,7 @@ func (w *Worker) landOne(ctx context.Context, work land.Work, rep *Report) {
 	// countCISilence and countFailingLanding (panicFailure does not call them). The
 	// pending-verdict poll and sweep above are guarded separately, so a panic there
 	// parks no bead. The rest of Pass stays unguarded: a crash and restart is right there.
-	defer func() {
-		if r := recover(); r != nil {
-			w.panicFailure(work, r, rep)
-			if w.OnPanic != nil {
-				w.OnPanic(r)
-			}
-		}
-	}()
+	defer w.recoverLanding(rep, work)
 	timeout := w.LandTimeout
 	if timeout <= 0 {
 		timeout = DefaultLandTimeout
@@ -1738,6 +1731,7 @@ func (w *Worker) landOne(ctx context.Context, work land.Work, rep *Report) {
 // settleLanding acts on one landing's result: everything landOne does once
 // Lander.Land has returned. A batch runs it for every member that is not Left.
 func (w *Worker) settleLanding(ctx context.Context, work land.Work, res land.Result, err error, rep *Report) {
+	defer w.recoverLanding(rep, work)
 	st := w.bead(work.BeadID)
 	// A still-running gate keeps its SHA, head and run for the next landing; any
 	// other outcome consumed or replaced them.
@@ -2311,6 +2305,19 @@ func (w *Worker) panicFailure(work land.Work, r any, rep *Report) {
 		w.logf("%s: writing %s: %v", work.BeadID, land.LabelNeedsOverseer, err)
 	}
 	w.escalate(work.BeadID, land.LaneOf(work.Branch), msg)
+}
+
+// recoverLanding, deferred, fails each of works on a panic and lets the pass go
+// on: the merge may already be on the target.
+func (w *Worker) recoverLanding(rep *Report, works ...land.Work) {
+	if r := recover(); r != nil {
+		for _, work := range works {
+			w.panicFailure(work, r, rep)
+		}
+		if w.OnPanic != nil {
+			w.OnPanic(r)
+		}
+	}
 }
 
 // waitForHuman annotates the bead once per distinct reason and re-checks it

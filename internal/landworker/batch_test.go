@@ -366,4 +366,29 @@ func TestBatchPass(t *testing.T) {
 			t.Fatalf("batches=%d Land=%+v; want one stored-only Land and no batch", len(bl.batches), h.lander.calls)
 		}
 	})
+	t.Run("a panic settling the middle member fails it alone", func(t *testing.T) {
+		t.Parallel()
+		h, _, _ := newBatchDrainHarness(t, "gt-a", "gt-b", "gt-c")
+		panics, after := 0, h.w.AfterLanded
+		h.w.OnPanic = func(any) { panics++ }
+		h.w.AfterLanded = func(w land.Work) {
+			if w.BeadID == "gt-b" {
+				panic("boom")
+			}
+			after(w)
+		}
+		h.w.Pass(context.Background())
+		if got := strings.Join(h.afterLand, ","); got != "gt-a@opal,gt-c@opal" || panics != 1 {
+			t.Fatalf("afterLanded=%s panics=%d; want a and c settled and one panic", got, panics)
+		}
+	})
+	t.Run("a panic in LandBatch fails every member and lands none", func(t *testing.T) {
+		t.Parallel()
+		h, _, rep, _ := runBatchPass(t, 3, []string{"gt-a", "gt-b"}, func([]land.Work) ([]land.BatchOutcome, error) {
+			panic("boom")
+		})
+		if rep.Failed != 2 || len(h.lander.calls) != 0 {
+			t.Fatalf("report=%v Land=%d; want both failed and none landed", rep, len(h.lander.calls))
+		}
+	})
 }

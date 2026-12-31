@@ -52,11 +52,10 @@ Change these only with the operator.
 
 ## The path today
 
-One worker per rig, serial within the rig and parallel across rigs. With
-`BatchMax` above 1 a pass lands its collected branches together in a batch of
-up to `BatchMax`, and a drain drops the ones not yet started. No refinery
+One worker per rig, serial within the rig and parallel across rigs. No refinery
 and no `gt mq` exist any more ([ADR 0004](../adr/0004-daemon-lands-work.md));
-the landing worker is the only writer of `main`.
+the landing worker is the only writer of `main`. With `BatchMax` above 1 a pass
+lands collected branches in one batch; a drain drops those not yet started.
 
 A *bead* is a tracked unit of work. *om* is the code reviewer that returns a verdict on a diff. The landing worker is part of the daemon. These are the steps a submitted bead takes, from the polecat's `gt done` to the post-land verdict.
 

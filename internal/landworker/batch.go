@@ -111,6 +111,7 @@ func (w *Worker) flushBatch(ctx context.Context, rep *Report) {
 // error rides the one batch log line only; a work with no outcome is Left. It
 // returns the beads it started or settled; the dropped ones are absent.
 func (w *Worker) landBatch(ctx context.Context, works []land.Work, rep *Report) []string {
+	defer w.recoverLanding(rep, works...)
 	timeout := w.LandTimeout
 	if timeout <= 0 {
 		timeout = DefaultLandTimeout
