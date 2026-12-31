@@ -501,6 +501,49 @@ func TestTierwallStartOffsets(t *testing.T) {
 	}
 }
 
+// TestTierSpansJoinedStreams pins the tier and start_s when two go test -json
+// streams are joined end to end and the second began and ended before the
+// first: the tier runs from the earliest event to the latest, and no package
+// starts before the earliest event. Mutation: take the first and last event
+// read, and the tier and the second stream's start_s go negative.
+func TestTierSpansJoinedStreams(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "gate-walls.jsonl")
+	const stream = `{"Time":"2026-10-02T11:00:20.000000Z","Action":"start","Package":"example.com/a"}
+{"Time":"2026-10-02T11:00:30.000000Z","Action":"pass","Package":"example.com/a","Elapsed":10}
+{"Time":"2026-10-02T11:00:00.000000Z","Action":"start","Package":"example.com/b"}
+{"Time":"2026-10-02T11:00:10.000000Z","Action":"pass","Package":"example.com/b","Elapsed":10}
+`
+	var out, errOut bytes.Buffer
+	if code := run([]string{"-jsonl", path, "-run", "gate-1"}, strings.NewReader(stream), &out, &errOut, fixedHost()); code != 0 {
+		t.Fatalf("exit code = %d, want 0: stderr = %q", code, errOut.String())
+	}
+	if !strings.Contains(out.String(), "tierwall: tier 30s bar 90s OK\n") {
+		t.Errorf("stdout = %q, want a 30s tier from 11:00:00 to 11:00:30", out.String())
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("the run wrote no series: %v", err)
+	}
+	want := `{"ts":"2026-10-02T11:00:00Z","run":"gate-1","pkg":"example.com/a","wall_s":10,"start_s":20,"result":"pass"}
+{"ts":"2026-10-02T11:00:00Z","run":"gate-1","pkg":"example.com/b","wall_s":10,"start_s":0,"result":"pass"}
+`
+	if string(data) != want {
+		t.Errorf("series = %q, want %q", string(data), want)
+	}
+	for _, line := range strings.Split(strings.TrimSuffix(string(data), "\n"), "\n") {
+		var w struct {
+			StartS *float64 `json:"start_s"`
+		}
+		if err := json.Unmarshal([]byte(line), &w); err != nil {
+			t.Fatalf("series line %q: %v", line, err)
+		}
+		if w.StartS == nil || *w.StartS < 0 {
+			t.Errorf("start_s = %v, want zero or more", w.StartS)
+		}
+	}
+}
+
 // TestTierwallStartAbsentWithoutTime pins a package whose own events carry no
 // time: its series line grows no start_s and keeps every field it had, even
 // when another package gives the stream a first event to measure from.
