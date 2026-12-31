@@ -12,13 +12,13 @@ import (
 )
 
 // FormulaCheck verifies the town formulas dir holds exactly what this binary
-// ships. The binary is canonical (gt-fd2cu.3): every file is classified by
+// ships. The binary is canonical: every file is classified by
 // content hash against the embedded formula and the hash gt recorded when it
 // wrote the file.
 //
 //   - missing, new or outdated copies: warning, gt doctor fix formulas writes them.
 //   - drifted copies (a hash gt never wrote): error, gt doctor fix formulas replaces them. While
-//     one stands, the formula this binary carries reaches nobody (gt-dt7r).
+//     one stands, the formula this binary carries reaches nobody.
 //   - files the binary does not embed (orphaned copies of deleted formulas,
 //     hand-written formulas, *.bak copies): error. gt doctor fix formulas never deletes; each is
 //     promoted into gastown source or deleted by an operator.
@@ -110,7 +110,7 @@ func (c *FormulaCheck) Fix(ctx *CheckContext) error {
 
 // sameVersionClause names the version and both sizes for a town-tier copy that
 // declares the same version as the embedded one: no version bump announces that
-// divergence, so the sizes are the signal a reader has to go on (gt-aydo).
+// divergence, so the sizes are the signal a reader has to go on.
 // Empty when the versions differ or either copy does not parse — those findings
 // already say everything a version comparison would add.
 func sameVersionClause(townRoot, name string) string {

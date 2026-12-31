@@ -171,7 +171,7 @@ func TestGetServerAddr(t *testing.T) {
 
 // TestGetServerAddrWithoutThePortKey verifies the probed address takes its port
 // from dolt-server.port before the deprecated metadata.json key, and falls back
-// to the town's port when there is neither (gt-49f3pn).
+// to the town's port when there is neither.
 func TestGetServerAddrWithoutThePortKey(t *testing.T) {
 	t.Parallel()
 	check := reachableCheck(nil)
@@ -566,7 +566,7 @@ func TestDoltOrphanedDatabaseCheck_Name(t *testing.T) {
 }
 
 // Metadata without a port in a town without an endpoint has nothing to
-// probe: no guessed 3307 (gt-y3pgh.3).
+// probe: no guessed 3307.
 func TestGetServerAddr_NoPortWithoutEndpoint(t *testing.T) {
 	t.Parallel()
 	check := reachableCheck(nil)
@@ -579,7 +579,7 @@ func TestGetServerAddr_NoPortWithoutEndpoint(t *testing.T) {
 }
 
 // containerRun runs a reachable check over a 3307 town with one server-mode rig
-// and a town.json naming containerHost when set (gt-8xg771).
+// and a town.json naming containerHost when set.
 func containerRun(t *testing.T, metadataHost, containerHost string, inContainer bool) (result *CheckResult, dialed, verified string) {
 	t.Helper()
 	townRoot := endpointTown(t)
@@ -608,7 +608,7 @@ func TestDoltReachableContainerUsesContainerHost(t *testing.T) {
 	}
 }
 
-// Only a loopback metadata host inside the container is replaced (gt-8xg771).
+// Only a loopback metadata host inside the container is replaced.
 func TestDoltReachableContainerKeepsOtherHosts(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
@@ -629,7 +629,7 @@ func TestDoltReachableContainerKeepsOtherHosts(t *testing.T) {
 	}
 }
 
-// The database probe runs against the host that was dialed (gt-8xg771).
+// The database probe runs against the host that was dialed.
 func TestDoltReachableContainerVerifiesDialledHost(t *testing.T) {
 	t.Parallel()
 	if _, _, verified := containerRun(t, "127.0.0.1", "ctr-host.test", true); verified != "ctr-host.test" {

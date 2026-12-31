@@ -26,7 +26,7 @@ func TestHooksLiveFireCheck_Metadata(t *testing.T) {
 // TestHooksLiveFireCheck_NoPolecatSettings pins the "never StatusOK on infra
 // error" contract for the case where no polecat settings.json exists yet to
 // test against: it must report StatusSkipped ("unknown: ..."), never
-// StatusOK. This is the same requirement the bead (gt-5ihs) named
+// StatusOK. This is the same requirement the bead named
 // explicitly — earlier verification methods gave a false pass; this check
 // must fail toward "could not determine", never toward "pass", when it
 // can't actually exercise the real dispatch path.
@@ -262,7 +262,7 @@ func envLookup(env []string, key string) (string, int) {
 // polecat agent-context marker and nothing of the invoking session's
 // identity. An inherited role identity can hand the child a guard exemption
 // meant for that role, so the blocked shape's 'git checkout -b' succeeds and
-// the check reports a false failure (gt-xy4b).
+// the check reports a false failure.
 func TestLiveFireProbeEnv(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

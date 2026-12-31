@@ -53,7 +53,7 @@ func (d *Doctor) Find(name string) (Check, bool) {
 //   - an unknown name refuses with ErrUnknownCheck,
 //   - a check that could not determine a result (StatusSkipped) is UNKNOWN and
 //     refuses with ErrUnknownResult — a fixer acting on it repairs an
-//     unverified assumption (gt-fcxe9.1),
+//     unverified assumption,
 //   - a report-only check refuses with ErrNotFixable.
 //
 // authorize, when non-nil, is consulted before a destructive fix runs and may
@@ -134,7 +134,7 @@ func finishResult(check Check, result *CheckResult) *CheckResult {
 }
 
 // statusIcon maps a status to its glyph. StatusSkipped is UNKNOWN, and it must
-// never render as a pass (gt-whvu).
+// never render as a pass.
 func statusIcon(status CheckStatus) string {
 	switch status {
 	case StatusOK:

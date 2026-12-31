@@ -41,7 +41,7 @@ func NewHookAttachmentValidCheck() *HookAttachmentValidCheck {
 	}
 }
 
-// DestructiveFix marks this repair as destructive (gt-638go.3): it mutates tracker rows.
+// DestructiveFix marks this repair as destructive: it mutates tracker rows.
 func (c *HookAttachmentValidCheck) DestructiveFix() bool { return true }
 
 // Run checks all pinned beads for invalid molecule attachments.
@@ -234,7 +234,7 @@ func NewHookSingletonCheck() *HookSingletonCheck {
 	}
 }
 
-// DestructiveFix marks this repair as destructive (gt-638go.3): it closes beads.
+// DestructiveFix marks this repair as destructive: it closes beads.
 func (c *HookSingletonCheck) DestructiveFix() bool { return true }
 
 // Run checks all pinned beads for duplicate handoff titles.

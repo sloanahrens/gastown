@@ -81,7 +81,7 @@ func (c *IdleTimeoutCheck) Run(ctx *CheckContext) *CheckResult {
 		}
 
 		// A commented-out line is not configuration: strings.Contains on the raw
-		// bytes read one as present, so the fix was never offered (gt-mz4zb).
+		// bytes read one as present, so the fix was never offered.
 		if value, ok := beads.ConfigYAMLValue(string(data), "dolt.idle-timeout:"); !ok || value != "0" {
 			missing = append(missing, rigName)
 		}
@@ -134,7 +134,7 @@ func (c *IdleTimeoutCheck) Fix(ctx *CheckContext) error {
 		rigBeadsPath := filepath.Join(rigPath, ".beads")
 
 		// EnsureConfigYAMLValue leaves prefix and issue-prefix alone; this check
-		// has no prefix to supply, and EnsureConfigYAML would blank both (gt-nahfx).
+		// has no prefix to supply, and EnsureConfigYAML would blank both.
 		// A missing config.yaml is created holding only the idle-timeout key, so
 		// bd falls back to the Dolt database prefix rather than a guessed one.
 		if err := beads.EnsureConfigYAMLValue(rigBeadsPath, "dolt.idle-timeout", `"0"`); err != nil {

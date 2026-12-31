@@ -111,9 +111,9 @@ func TestFormulaCheck_Fix(t *testing.T) {
 	}
 }
 
-// TestFormulaCheck_Run_DriftIsAnError: the binary is canonical (gt-fd2cu.3),
+// TestFormulaCheck_Run_DriftIsAnError: the binary is canonical,
 // so a town copy whose hash gt never wrote fails doctor, and --fix replaces it.
-// While it stands, the formula this binary carries reaches nobody (gt-dt7r).
+// While it stands, the formula this binary carries reaches nobody.
 func TestFormulaCheck_Run_DriftIsAnError(t *testing.T) {
 	t.Parallel()
 	tmpDir := t.TempDir()

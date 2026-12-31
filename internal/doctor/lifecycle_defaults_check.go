@@ -42,7 +42,7 @@ func (c *LifecycleDefaultsCheck) Run(ctx *CheckContext) *CheckResult {
 	config, err := daemon.ReadPatrolConfig(ctx.TownRoot)
 	if err != nil {
 		// Never offer gt doctor fix lifecycle-defaults here: EnsureLifecycleConfigFile refuses to
-		// rewrite a file that does not parse (gt-fcxe9.10).
+		// rewrite a file that does not parse.
 		return &CheckResult{
 			Name:    c.Name(),
 			Status:  StatusError,
