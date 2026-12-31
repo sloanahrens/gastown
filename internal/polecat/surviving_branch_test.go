@@ -13,7 +13,7 @@ import (
 // TestBranchOnOrigin: the spec dispatcher's resume-branch check reads the
 // rig's origin remote, matches the recorded name exactly (a longer branch
 // sharing the prefix is not the branch), and calls a rig with no repo an
-// error rather than a gone branch (gt-gzhin.3).
+// error rather than a gone branch.
 func TestBranchOnOrigin(t *testing.T) {
 	t.Parallel()
 	w := newWorld()

@@ -140,7 +140,7 @@ func directFuncCallViolations(t *testing.T, repoRoot, funcName string) []string 
 }
 
 // TestNoCanIgnoreStaleCleanupStatusCallsOutsidePolecat keeps the nuke preflight
-// (gt-ef9) and any later caller on WorkstateFacts: production code outside
+// and any later caller on WorkstateFacts: production code outside
 // internal/polecat may not hand-compute the predicates for
 // polecat.CanIgnoreStaleCleanupStatus.
 func TestNoCanIgnoreStaleCleanupStatusCallsOutsidePolecat(t *testing.T) {
@@ -152,7 +152,7 @@ func TestNoCanIgnoreStaleCleanupStatusCallsOutsidePolecat(t *testing.T) {
 }
 
 // TestNoResolveIgnoreCleanupStatusCallsOutsidePolecat keeps the check-recovery
-// diagnostic (gt-ivvgu) and any later caller on the facts path: production code
+// diagnostic and any later caller on the facts path: production code
 // outside internal/polecat may not hand-compute the predicates for
 // polecat.ResolveIgnoreCleanupStatus. The single fail-closed gate is reached
 // through polecat.NewWorkstateInput(facts), whose IgnoreCleanupStatus verdict is

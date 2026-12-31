@@ -93,7 +93,7 @@ func sinceSeatStart(t *testing.T, record *session.SandboxRecord) (string, bool) 
 }
 
 // The section starts at the record's TaskAt, or at its CreatedAt when it has no
-// TaskAt, and a seat with no record gets no section (gt-sodcn5).
+// TaskAt, and a seat with no record gets no section.
 func TestRefreshTaskNamesTheCommentsSinceTheSeatStarted(t *testing.T) {
 	t.Parallel()
 	created := time.Date(2026, 12, 24, 2, 0, 0, 0, time.UTC)

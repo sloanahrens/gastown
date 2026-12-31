@@ -62,7 +62,7 @@ func TestLandedSeatDoesNotCountTowardCapacityAtTheManager(t *testing.T) {
 // TestUnreadableLandingReadHoldsTheSeatAndSaysSo: when a seat's intent record
 // or the rig's landing log cannot be read, the Manager must not free the seat
 // on an answer it never read — the seat keeps counting toward capacity — and
-// the read failure is reported instead of swallowed (gt-ap2y66).
+// the read failure is reported instead of swallowed.
 func TestUnreadableLandingReadHoldsTheSeatAndSaysSo(t *testing.T) {
 	t.Parallel()
 	submittedAt := time.Date(2026, time.November, 12, 10, 0, 0, 0, time.UTC)

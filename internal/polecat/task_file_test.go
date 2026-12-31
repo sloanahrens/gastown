@@ -221,7 +221,7 @@ func TestSessionManagerTaskFileCarriesTheBeadsFields(t *testing.T) {
 }
 
 // A sandbox seat reads its bead's added-line limit from TASK.md: the Change line's
-// count and the floor the sp-minutes estimate reads (gt-04hmb6).
+// count and the floor the sp-minutes estimate reads.
 func TestSessionManagerTaskFileStatesTheLineLimit(t *testing.T) {
 	t.Parallel()
 	opts := spawnBead()
@@ -237,7 +237,7 @@ func TestSessionManagerTaskFileStatesTheLineLimit(t *testing.T) {
 }
 
 // A waived rework (size-ok with rework) states no added-line limit in its
-// TASK.md; either label alone states the usual one (gt-530mb8).
+// TASK.md; either label alone states the usual one.
 func TestSessionManagerTaskFileStatesNoLimitForAWaivedRework(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -267,7 +267,7 @@ func TestSessionManagerTaskFileStatesNoLimitForAWaivedRework(t *testing.T) {
 
 // A sandbox spawn hands the seat the work bead's deletes-by-spec waiver only
 // when the bead claims one: the spec carries the bead's description as its
-// WaiverFile for a labeled bead and nothing for any other bead (gt-btubsc).
+// WaiverFile for a labeled bead and nothing for any other bead.
 func TestSpawnPassesTheWaiverFile(t *testing.T) {
 	t.Parallel()
 	const waiver = "delete internal/old/a.go\n"
@@ -309,7 +309,7 @@ func TestSpawnPassesTheWaiverFile(t *testing.T) {
 
 // The launch reads the work bead once, and the task file is built from that
 // read: validateIssue keeps the issue it read and the spawn hands it on rather
-// than reading the bead again (gt-8w5v21).
+// than reading the bead again.
 func TestSessionManagerTaskFileReadsTheWorkBeadOnce(t *testing.T) {
 	t.Parallel()
 	db := beadsfake.New()
@@ -423,7 +423,7 @@ const dependentOverseer, dependentOrdinary = "OVERSEER digest: the measured valu
 // A closed blocking dependency's OVERSEER records reach the seat's task file,
 // prefixed with the bead they came from and after the work bead's own comments;
 // an open or non-blocking dependency adds nothing, nor does a dependency's other
-// comment or a failed dependency read, which warns naming its bead (gt-qcy5oa).
+// comment or a failed dependency read, which warns naming its bead.
 func TestSessionManagerTaskFileCarriesDependentOverseerRecords(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -604,7 +604,7 @@ func TestNoBeadAccessTaskFileSurvivesAnUnreadableHead(t *testing.T) {
 
 // taskFileSince's new-comments section holds only the comments written after the
 // given time; each stays in Comments, and an unreadable time stays out of the
-// section (gt-zbjl53).
+// section.
 func TestTaskFileSinceNamesOnlyTheNewerComments(t *testing.T) {
 	t.Parallel()
 	db := beadsfake.New()
@@ -629,7 +629,7 @@ func TestTaskFileSinceNamesOnlyTheNewerComments(t *testing.T) {
 }
 
 // taskFileSince keeps the bead assignee's own comments out of the new-comments
-// section but under Comments (gt-o30ezq).
+// section but under Comments.
 func TestTaskFileSinceLeavesOutTheAssigneesOwnComment(t *testing.T) {
 	t.Parallel()
 	const seat = "gastown/polecats/Toast"

@@ -77,7 +77,7 @@ func taskBeadITStore(t *testing.T, prefix string) (string, *beads.Beads) {
 // launch against a real bd store: the bead travels from the container through
 // the client the launch resolves for it into SpawnSpec.TaskFile, and the launch
 // reads it once. The unit tier answers the bead read with a fake, so the store
-// and the routing between them are only exercised here (gt-594jgj, gt-8w5v21).
+// and the routing between them are only exercised here.
 func TestIntegrationLaunchBuildsTheTaskFileFromOneBeadRead(t *testing.T) {
 	if _, err := exec.LookPath("bd"); err != nil {
 		t.Skip("bd not installed, skipping integration test")
@@ -158,7 +158,7 @@ func TestIntegrationLaunchBuildsTheTaskFileFromOneBeadRead(t *testing.T) {
 // TestIntegrationLaunchBuildsTheTaskFileFromTaskBead drives the production launch
 // with TaskBead set and no Issue against a real bd store: the launch reads the
 // bead through the store it resolves for it, and the SpawnSpec names that bead as
-// the work bead and carries its title in the task file (gt-borv95).
+// the work bead and carries its title in the task file.
 func TestIntegrationLaunchBuildsTheTaskFileFromTaskBead(t *testing.T) {
 	if _, err := exec.LookPath("bd"); err != nil {
 		t.Skip("bd not installed, skipping integration test")
@@ -218,8 +218,7 @@ func TestIntegrationLaunchBuildsTheTaskFileFromTaskBead(t *testing.T) {
 // SpawnSpec.TaskFile with that block's findings, and the unchanged fact is
 // written only while the worktree still sits on the commit the refusal named.
 // The unit tier answers the bead read with a fake and writes the note text by
-// hand, so the store round-trip this path makes is exercised only here
-// (gt-yx5nsp).
+// hand, so the store round-trip this path makes is exercised only here.
 func TestIntegrationLaunchCarriesARejectionIntoTheTaskFile(t *testing.T) {
 	if _, err := exec.LookPath("bd"); err != nil {
 		t.Skip("bd not installed, skipping integration test")

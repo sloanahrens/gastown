@@ -284,7 +284,7 @@ func released(t *testing.T, db *polecatDB) bool {
 }
 
 // Polecat removal gives a hooked bead back only when its work does not
-// survive, and then only through the guarded write (gt-vm5g4).
+// survive, and then only through the guarded write.
 func TestUnassignWorkBeadsKeepsSurvivingWork(t *testing.T) {
 	t.Parallel()
 	const branch = "polecat/basalt/gt-elvf4+mu5wzd6q"
@@ -322,7 +322,7 @@ func TestUnassignWorkBeadsKeepsSurvivingWork(t *testing.T) {
 
 // Removal replays the verdict its caller already reached for a bead instead of
 // asking the survival predicate a second time, which can answer differently and
-// release work that is on a branch (gt-kud90). Each case judges the bead the
+// release work that is on a branch. Each case judges the bead the
 // opposite way from what the rig's own git state would say, so a re-ask is
 // visible as the wrong outcome.
 func TestUnassignWorkBeadsReplaysJudgedVerdict(t *testing.T) {
@@ -374,7 +374,7 @@ func TestNewWorkSurvivalUsesTheRemoteQueryTimeout(t *testing.T) {
 }
 
 // Polecat removal never gives back work submitted for landing: the landing
-// worker owns it, even when the branch already reads as merged (gt-v4ssj.2).
+// worker owns it, even when the branch already reads as merged.
 func TestUnassignWorkBeadsKeepsSubmittedWork(t *testing.T) {
 	t.Parallel()
 	const branch = "polecat/basalt/gt-elvf4+mu5wzd6q"

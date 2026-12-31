@@ -13,7 +13,7 @@ import (
 var errHookRefused = errors.New("refused: e-stop")
 
 // Start over a session whose agent exited replaces it through the Respawn
-// hook (gt-4k3fj.4.1): a refusal (an e-stop) leaves the old session alone
+// hook: a refusal (an e-stop) leaves the old session alone
 // and is returned.
 func TestStartOverDeadSessionGoesThroughRespawnHook(t *testing.T) {
 	t.Parallel()
@@ -100,7 +100,7 @@ func TestStartupFailureKillUsesCleanupHook(t *testing.T) {
 }
 
 // The manager's housekeeping kills (reuse, repair, orphan reconcile) go
-// through the cleanup hook when one is set (gt-4k3fj.4.1).
+// through the cleanup hook when one is set.
 func TestManagerHousekeepingKillsUseCleanupHook(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
