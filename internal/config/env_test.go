@@ -23,7 +23,7 @@ func TestAgentEnv_RetiredRoleSetsNoRoleVars(t *testing.T) {
 	assertNotSet(t, env, "GIT_AUTHOR_NAME")
 	assertNotSet(t, env, "GT_RIG")
 	assertEnv(t, env, "GT_TOWN_ROOT", "/town")
-	assertEnv(t, env, "GT_ROOT", "/town")                 // the alias bd reads until it migrates (gt-syhch)
+	assertEnv(t, env, "GT_ROOT", "/town")                 // the alias bd reads until it migrates
 	assertEnv(t, env, "GIT_CEILING_DIRECTORIES", "/town") // prevents git walking to umbrella
 	assertEnv(t, env, "NODE_OPTIONS", "")                 // cleared to prevent debugger inheritance
 	assertEnv(t, env, "CLAUDECODE", "")                   // cleared to prevent nested session detection
@@ -50,7 +50,7 @@ func TestAgentEnv_Polecat(t *testing.T) {
 }
 
 // A polecat seat's go commands plan for seatGOFLAGSDefaultParallelism packages so
-// several seats plus the landing gate share the host (gt-5lyns). The
+// several seats plus the landing gate share the host. The
 // spawning environment's GOFLAGS is the operator's say: a value that already
 // caps -p wins outright, any other value keeps its flags and gains the cap.
 func TestAgentEnv_PolecatGOFLAGSCap(t *testing.T) {
@@ -124,7 +124,7 @@ func TestAgentEnv_PolecatGOFLAGSAgentEnv(t *testing.T) {
 
 // seatGoParallelism shares the pool's CPUs among its seats, floored at 2 and
 // capped at the default 8; either number absent or not positive is the town
-// saying nothing, and the default stands (gt-3ueid).
+// saying nothing, and the default stands.
 func TestSeatGoParallelismClamps(t *testing.T) {
 	t.Parallel()
 
@@ -155,7 +155,7 @@ func TestSeatGoParallelismClamps(t *testing.T) {
 }
 
 // The seat env carries the pool-sized cap, not the constant 8, and an
-// operator value that already names -p is left alone as before (gt-3ueid).
+// operator value that already names -p is left alone as before.
 func TestSeatEnvGOFLAGSUsesTheSizedCap(t *testing.T) {
 	t.Parallel()
 
@@ -192,7 +192,7 @@ func TestSeatEnvGOFLAGSUsesTheSizedCap(t *testing.T) {
 // The cap is the seat's alone: the landing worker's merged-tree gate runs
 // `make gate` from the daemon's own environment (land.Gate), which AgentEnv
 // never builds, so no other role may pick up a GOFLAGS the cap would add —
-// the gate keeps the whole host it was measured against (gt-5lyns).
+// the gate keeps the whole host it was measured against.
 func TestAgentEnv_GOFLAGSCapIsPolecatOnly(t *testing.T) {
 	t.Parallel()
 
@@ -211,7 +211,7 @@ func TestAgentEnv_GOFLAGSCapIsPolecatOnly(t *testing.T) {
 // A pin's provenance decides how a handoff treats it: only an explicit --agent
 // override outranks role_agents, so only an override spawn writes the marker.
 // A GT_AGENT that came from role resolution must stay indistinguishable from a
-// stale one, or changing role_agents would still be unreachable (gt-di8p).
+// stale one, or changing role_agents would still be unreachable.
 func TestAgentEnv_AgentOverrideMarker(t *testing.T) {
 	t.Parallel()
 
@@ -1045,7 +1045,7 @@ func TestAgentEnv_DisablesBdBackup(t *testing.T) {
 }
 
 // AgentEnv takes the Dolt endpoint from the town's config, never from the
-// environment it inherits (gt-y3pgh.3).
+// environment it inherits.
 func TestAgentEnv_IgnoresInheritedDoltEndpoint(t *testing.T) {
 	t.Parallel()
 	getenv := envOf("GT_DOLT_PORT", "13307", "GT_DOLT_HOST", "127.0.0.2",
@@ -1192,7 +1192,7 @@ func TestResolveDoltEndpoint_IgnoresStateFile(t *testing.T) {
 }
 
 // A daemon in the container reaches the host's loopback-bound Dolt server by
-// another name, so container mode swaps in dolt.container_host (gt-qpeei.17).
+// another name, so container mode swaps in dolt.container_host.
 // Every other mode, and a town that names no container host, keeps dolt.host.
 // The mode is injected because the unit tier bans env mutation
 // (docs/testing.md, `no-env`); the read that turns ContainerModeEnv into this
@@ -1251,7 +1251,7 @@ func TestNormalizeConfiguredDoltEnv_TownEndpointReplacesStaleEnv(t *testing.T) {
 		"BEADS_DOLT_PORT=9999",
 		"KEEP=1",
 	}, root))
-	// GT_DOLT_* is no longer exported (gt-y3pgh.9), so a stale inherited
+	// GT_DOLT_* is no longer exported, so a stale inherited
 	// value passes through untouched: nothing reads it.
 	want := map[string]string{
 		"GT_DOLT_HOST": "stale-host", "BEADS_DOLT_SERVER_HOST": "127.0.0.2",

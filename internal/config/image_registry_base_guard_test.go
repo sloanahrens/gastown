@@ -15,7 +15,7 @@ import (
 
 // TestImageRegistryBaseNotPrependedInSource: no non-test file under internal/
 // prepends "http://" to an expression that names the registry, so the setting
-// becomes a URL only through ImageRegistryBase (gt-vv9ir0).
+// becomes a URL only through ImageRegistryBase.
 func TestImageRegistryBaseNotPrependedInSource(t *testing.T) {
 	t.Parallel()
 	var hits []string

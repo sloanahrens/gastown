@@ -21,7 +21,7 @@ const EnvAgent = "GT_AGENT"
 // EnvAgentOverride marks a session whose EnvAgent came from an explicit
 // --agent override rather than from role_agents resolution. A handoff
 // re-resolves the role's agent from live role_agents config, but an explicit
-// override is not a snapshot of that config and must survive (gt-di8p).
+// override is not a snapshot of that config and must survive.
 const EnvAgentOverride = "GT_AGENT_OVERRIDE"
 
 // seatGOFLAGSDefaultParallelism is the -p a polecat session's go commands
@@ -29,14 +29,14 @@ const EnvAgentOverride = "GT_AGENT_OVERRIDE"
 // `go test` plans for every core on the host, so a few seats plus the landing
 // gate oversubscribe it: measured 2026-10-03 16:48-19:48, two to four
 // concurrent runs took 8-17 cores at load 25-43, and the gate went from about
-// 30s to 5m02s at load 45-55 (gt-v4r0x). Eight packages leaves the gate its
-// share (gt-5lyns).
+// 30s to 5m02s at load 45-55. Eight packages leaves the gate its
+// share.
 const seatGOFLAGSDefaultParallelism = 8
 
 // seatGoParallelism is the one place the seat sizing rule is written: cpus
 // shared among seats, clamped to [2, 8], and the default when either number is
 // absent or not positive. Six seats on a 12-CPU sandbox plan 2 packages each
-// instead of 8, so a burst of compiles fits the CPUs there are (gt-3ueid).
+// instead of 8, so a burst of compiles fits the CPUs there are.
 // SeatCPUs and SeatCount exist to carry its two inputs here.
 func seatGoParallelism(cpus, seats int) int {
 	if cpus <= 0 || seats <= 0 {
@@ -185,13 +185,13 @@ type AgentEnvConfig struct {
 	// SeatGoFlags is the polecat's seat config's extra go flags
 	// (polecat_pool.seats.<agent>.go_flags), already validated by Seats or
 	// SeatGoFlags. They follow the agent/operator value and the -p cap is
-	// computed after them, so an operator -p still wins (gt-gg9hv.42).
+	// computed after them, so an operator -p still wins.
 	SeatGoFlags string
 
 	// SeatCPUs and SeatCount are the sandbox pool a polecat seat shares: its
 	// CPU count (polecat_pool.cpus) and its seat total. seatGoParallelism
 	// sizes the seat's -p from them, and a town that sets neither reads as it
-	// always did (gt-3ueid).
+	// always did.
 	SeatCPUs  int
 	SeatCount int
 
@@ -225,7 +225,7 @@ func AgentEnv(cfg AgentEnvConfig) map[string]string {
 		env["GT_POLECAT"] = cfg.AgentName
 		env["BD_ACTOR"] = fmt.Sprintf("%s/polecats/%s", cfg.Rig, cfg.AgentName)
 		maps.Copy(env, GitIdentityEnv(cfg.AgentName))
-		// Give this seat's go commands a share of the host (gt-5lyns). The
+		// Give this seat's go commands a share of the host. The
 		// operator's GOFLAGS survives and one that already caps -p is left
 		// alone: the agent env's value when it sets one, else the spawning
 		// environment's.
@@ -249,7 +249,7 @@ func AgentEnv(cfg AgentEnvConfig) map[string]string {
 	if cfg.TownRoot != "" {
 		env["GT_TOWN_ROOT"] = cfg.TownRoot
 		// GT_ROOT is the alias bd reads for orchestrator detection and
-		// town-level formulas; it retires when bd reads GT_TOWN_ROOT (gt-syhch).
+		// town-level formulas; it retires when bd reads GT_TOWN_ROOT.
 		env["GT_ROOT"] = cfg.TownRoot
 		// Prevent git from walking up to umbrella repo when running in rig worktrees.
 		// This stops accidental commits to the umbrella when running git commands from
@@ -283,7 +283,7 @@ func AgentEnv(cfg AgentEnvConfig) map[string]string {
 	// IsAgentAliveChecked and waitForPolecatReady use the correct process names.
 	// EnvAgentOverride records that the pin came from --agent rather than from
 	// role_agents resolution, so a handoff can tell a deliberate override from
-	// a stale snapshot of config it is free to re-resolve (gt-di8p).
+	// a stale snapshot of config it is free to re-resolve.
 	if cfg.Agent != "" {
 		env[EnvAgent] = cfg.Agent
 		env[EnvAgentOverride] = "1"
@@ -335,7 +335,7 @@ func AgentEnv(cfg AgentEnvConfig) map[string]string {
 	// Inject Dolt server endpoint so agents' direct bd invocations connect to
 	// gt's central server instead of auto-starting rogue per-rig servers.
 	// BEADS_DOLT_* values are output aliases only; they are never authoritative.
-	// The endpoint comes from the town's config only (gt-y3pgh.3).
+	// The endpoint comes from the town's config only.
 	for k, v := range ConfiguredDoltEnv(cfg.TownRoot) {
 		env[k] = v
 	}
@@ -428,7 +428,7 @@ var unforwardedCredentialEnvVars = []string{
 	"ANTHROPIC_FOUNDRY_API_KEY",
 	"CLAUDE_CODE_CLIENT_KEY_PASSPHRASE",
 
-	// A setup-token subscription credential (gt-l0k3s), reached by agents as a
+	// A setup-token subscription credential, reached by agents as a
 	// ${VAR} reference to settings/daemon.env like the others above.
 	"CLAUDE_CODE_OAUTH_TOKEN",
 
@@ -449,7 +449,7 @@ var unforwardedCredentialEnvVars = []string{
 }
 
 // UnforwardedCredentialEnvVars names the credentials no spawn path takes from
-// the spawning process (gt-y3pgh.10).
+// the spawning process.
 func UnforwardedCredentialEnvVars() []string {
 	return append([]string(nil), unforwardedCredentialEnvVars...)
 }
@@ -476,8 +476,8 @@ func clearBDTargetSelectorEnv(env map[string]string) {
 	}
 }
 
-// ResolveDoltEndpoint is the one resolver for the town's Dolt server endpoint
-// (gt-y3pgh.3). The endpoint comes from durable config, in this order:
+// ResolveDoltEndpoint is the one resolver for the town's Dolt server endpoint.
+// The endpoint comes from durable config, in this order:
 //
 //  1. mayor/town.json "dolt" (written by gt install and gt config set dolt.port)
 //  2. .dolt-data/config.yaml listener, for a town whose town.json predates
@@ -486,7 +486,7 @@ func clearBDTargetSelectorEnv(env map[string]string) {
 // Its one environment read is the container-mode flag, and it says which
 // process is asking rather than where the server is: a daemon the compose file
 // started takes the town's dolt.container_host where the Mac takes dolt.host,
-// both from that same town.json (gt-qpeei.17).
+// both from that same town.json.
 //
 // ok is false when neither names a port: the town has no endpoint, and the
 // caller must not guess one (no fallback to DefaultPort).
@@ -497,7 +497,7 @@ func ResolveDoltEndpoint(townRoot string) (DoltEndpoint, bool) {
 // ResolveDoltEndpointFor is ResolveDoltEndpoint for a process known to be in
 // container mode or not; ResolveDoltEndpoint passes InContainerMode. A
 // container host substitutes for dolt.host in the town.json branch only, since
-// the config.yaml fallback names one listener for every process (gt-qpeei.17).
+// the config.yaml fallback names one listener for every process.
 func ResolveDoltEndpointFor(townRoot string, inContainer bool) (DoltEndpoint, bool) {
 	if townRoot == "" {
 		return DoltEndpoint{}, false
@@ -505,7 +505,7 @@ func ResolveDoltEndpointFor(townRoot string, inContainer bool) (DoltEndpoint, bo
 	if town, err := LoadTownConfig(filepath.Join(townRoot, "mayor", "town.json")); err == nil && town.Dolt != nil {
 		host := strings.TrimSpace(town.Dolt.Host)
 		// The Mac binds the server to its loopback and names it dolt.host; the
-		// container reaches the same server as container_host (gt-qpeei.17).
+		// container reaches the same server as container_host.
 		if containerHost := strings.TrimSpace(town.Dolt.ContainerHost); containerHost != "" && inContainer {
 			host = containerHost
 		}
@@ -524,7 +524,7 @@ func ResolveDoltEndpointFor(townRoot string, inContainer bool) (DoltEndpoint, bo
 
 // InContainerMode reports whether this process is the daemon the rendered
 // compose file starts, which is the one environment read on the Dolt endpoint
-// path: it names the mode, never the endpoint (gt-qpeei.17).
+// path: it names the mode, never the endpoint.
 func InContainerMode() bool {
 	return inContainerMode(os.Getenv)
 }
@@ -580,8 +580,8 @@ func normalizeConfiguredDoltEnvFor(base []string, townRoot string, inContainer b
 // because listed they would be unset and then re-exported as the endpoint's
 // port, or dropped when the town has no endpoint. The gateway variables reach
 // the child through the inherited environment, which gt-wrap reads in forwarder
-// mode (gt-lvkfjf). GT_DOLT_HOST and GT_DOLT_PORT are not exported: nothing
-// reads them (gt-y3pgh.9).
+// mode. GT_DOLT_HOST and GT_DOLT_PORT are not exported: nothing
+// reads them.
 var DoltEndpointEnvKeys = []string{"BEADS_DOLT_SERVER_HOST", "BEADS_DOLT_SERVER_PORT", "BEADS_DOLT_PORT"}
 
 // ConfiguredDoltEnv returns the Dolt endpoint variables a startup boundary
@@ -719,7 +719,7 @@ func AgentEnvSimple(role, rig, agentName string) map[string]string {
 // credential reaches the provider as an empty value instead of authenticating
 // with the literal sentinel text. ValidateAgentConfig rejects such an agent;
 // an agent resolved out of settings is rejected by both startup-command
-// builders, which check the reference before expanding it (gt-wisp-jsm).
+// builders, which check the reference before expanding it.
 func ExpandEnvRefs(env map[string]string) map[string]string {
 	return expandEnvRefsIn(env, os.Getenv)
 }

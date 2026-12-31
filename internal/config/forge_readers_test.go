@@ -12,15 +12,14 @@ import (
 )
 
 // ownerDataFileNames are the names of the data files that carry the owner
-// placeholder, matched wherever a file names them (gt-ucigk3).
+// placeholder, matched wherever a file names them.
 var ownerDataFileNames = []string{"image-pins", "seed-urls", "rigs.conf"}
 
 // knownOwnerDataFileNamers lists every file outside tests and docs that names a
 // data file, with what it does with it. Each reader expands the placeholder
 // before it parses; a file that only passes the path or names it in a comment is
 // listed too. A new file that names a data file fails the test until it is
-// listed here, so a new reader that skips expansion is a decision, not a surprise
-// (gt-ucigk3).
+// listed here, so a new reader that skips expansion is a decision, not a surprise.
 var knownOwnerDataFileNamers = map[string]string{
 	"Makefile":                                    "comment: the bd pin's commit",
 	".forgejo/workflows/images.yml":               "passes the path to the Go build commands",
@@ -48,7 +47,7 @@ var knownOwnerDataFileNamers = map[string]string{
 // TestOwnerPlaceholderFilesHaveOnlyKnownReaders: the files that name a data file
 // are exactly the ones knownOwnerDataFileNamers lists. A file it does not list
 // fails the test; a listed file that no longer names a data file fails it too, so
-// the list stays the truth (gt-ucigk3).
+// the list stays the truth.
 func TestOwnerPlaceholderFilesHaveOnlyKnownReaders(t *testing.T) {
 	t.Parallel()
 	named, err := filesNamingOwnerDataFiles("../..")
@@ -90,7 +89,7 @@ func diffOwnerNamers(named []string, known map[string]string) (unlisted, stale [
 
 // The guard's failing branches: a file that names a data file and is not listed
 // is reported, and so is a listed file that no longer names one. A matching pair
-// of lists reports nothing (gt-ucigk3).
+// of lists reports nothing.
 func TestDiffOwnerNamersReportsUnlistedAndStale(t *testing.T) {
 	t.Parallel()
 	known := map[string]string{"a.go": "reader", "b.go": "reader", "c.go": "comment"}

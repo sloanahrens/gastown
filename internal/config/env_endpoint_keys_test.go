@@ -8,7 +8,7 @@ import (
 // TestDoltEndpointEnvKeys pins the DoltEndpointEnvKeys decision: the list is
 // the set a startup boundary unsets and ConfiguredDoltEnv re-fills from the
 // town's endpoint, so the bd gateway variables are absent from it and every key
-// ConfiguredDoltEnv returns is listed (gt-lvkfjf). The test drives
+// ConfiguredDoltEnv returns is listed. The test drives
 // configuredDoltEnvFor, the body ConfiguredDoltEnv selects a mode for, in both
 // modes: the exported wrapper reads the process environment to choose one, and
 // a hermetic test does not touch it.
