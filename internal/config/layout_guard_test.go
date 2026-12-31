@@ -41,7 +41,7 @@ var retiredFileRawAccess = map[string]string{}
 
 // TestRetiredConfigFilesAreReadThroughTheLoaders fails when production code
 // opens or stats mayor/rigs.json, mayor/daemon.json, mayor/overseer.json or
-// settings/escalation.json by path (gt-y3pgh.7). On the two-file layout
+// settings/escalation.json by path. On the two-file layout
 // those files do not exist; only the config loaders follow them into
 // mayor/town.json and settings/config.json, so a raw read sees an empty
 // town.

@@ -9,7 +9,7 @@ import (
 	"github.com/steveyegge/gastown/internal/testutil"
 )
 
-// TestMain runs this package's unit tier under the hermetic harness (gt-lwi):
+// TestMain runs this package's unit tier under the hermetic harness:
 // GT_*/BD_* env scrubbed, HOME and town root redirected to a sandbox, and
 // workspace resolution refusing the live town. Tests resolve agents against a
 // fakeHost (host_test.go) instead of stubbing binaries onto PATH. WithoutGit

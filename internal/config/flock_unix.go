@@ -17,7 +17,7 @@ func lockConfigFile(path string) (unlock func(), err error) {
 
 // lockConfigFileNoWait takes the same exclusive lock on the same lock file,
 // without waiting: a lock another process holds is ErrConfigLocked, so a
-// caller that must not queue behind a writer refuses instead (gt-yjzepk.4).
+// caller that must not queue behind a writer refuses instead.
 func lockConfigFileNoWait(path string) (func(), error) {
 	return lockConfigFileWait(path, syscall.LOCK_EX|syscall.LOCK_NB)
 }

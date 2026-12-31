@@ -223,7 +223,7 @@ func PatrolWritePath(path string) (string, error) {
 // relative to the town root: "mayor/rigs.json" while the registry is read
 // from its own file, `mayor/town.json (section "registry")` once it lives in
 // the host's section. The doctor reports the file it found the registry in,
-// so a two-file town must not be told the retired file exists (gt-cfdqw).
+// so a two-file town must not be told the retired file exists.
 func SourcePathRel(townRoot, path string) string {
 	rel := func(p string) string {
 		r, err := filepath.Rel(townRoot, p)

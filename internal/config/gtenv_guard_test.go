@@ -24,13 +24,13 @@ var gtEnvIdentity = map[string]bool{
 	EnvAgentOverride: true, "GT_TOWN_ROOT": true, "GT_TMUX_SOCKET": true,
 	"GT_POLECAT_PATH": true,
 	// The refinery session's identity signal, which the pre-push hook
-	// (gt-9tf9) and isGasTownAgentContext already read as one. It names which
+	// and isGasTownAgentContext already read as one. It names which
 	// process is asking, and the container-suite guard needs it because a
-	// refinery's GT_ROLE parses as a deleted role (gt-j2n8y1).
+	// refinery's GT_ROLE parses as a deleted role.
 	"GT_REFINERY": true,
 	// The rendered compose file is the one spawner of the daemon in the
 	// container, and it exports this member of that one process's environment,
-	// as the session manager exports GT_POLECAT_PATH at spawn (gt-qpeei.17). It
+	// as the session manager exports GT_POLECAT_PATH at spawn. It
 	// is a fact about which process is asking, not a choice the operator makes
 	// per run, and it names the mode where the Dolt host is still read from the
 	// same town.json the Mac reads — so no config file can stand in for it: the
@@ -48,7 +48,7 @@ var gtEnvPreferences = map[string]bool{
 	"GT_AGENT_MODE": true, "GT_COMMAND": true, "GT_HOME": true,
 	// The dashboard's Cloud panel reads the cloud patrol's report from here.
 	// The patrol writes it under its own account, outside the town, so no config
-	// file the kernel resolves can hold it (gt-tlvco).
+	// file the kernel resolves can hold it.
 	"GT_CLOUD_REPORTS_DIR": true,
 }
 
@@ -56,7 +56,7 @@ var gtEnvPreferences = map[string]bool{
 // command, a spawning session, or gt itself sets one for the single process it
 // launches (prime's session-start hook, handoff's done call, the statusline's
 // issue). They describe an invocation, not the town, so nothing outside it can
-// supply them (gt-y3pgh.2).
+// supply them.
 var gtEnvInvocation = map[string]bool{
 	"GT_SESSION_ID": true, "GT_SESSION_ID_ENV": true, "GT_HOOK_SOURCE": true,
 	"GT_SESSION_START_CALLER": true, "GT_SESSION_START_REASON": true,
@@ -64,7 +64,7 @@ var gtEnvInvocation = map[string]bool{
 	"GT_PROCESS_NAMES": true,
 	// The role's system-prompt file is set on the one claude process a spawn
 	// launches (withRoleSystemPromptFlag), and prime reads it back in that
-	// process to tell whether the static text was delivered (gt-a94xe).
+	// process to tell whether the static text was delivered.
 	EnvSystemPromptFile: true,
 	// The Mac wrapper sets GT_CALLER_CWD on the one gt process it execs into
 	// the daemon container: the directory the caller stands in, which can be a
@@ -73,7 +73,7 @@ var gtEnvInvocation = map[string]bool{
 	"GT_CALLER_CWD": true,
 	// The spawner sets the backend for the one session it launches: a sandbox
 	// seat runs inside the sandbox, so its gt done reads the marker from the
-	// environment it was started with (gt-g0u8g).
+	// environment it was started with.
 	"GT_SESSION_BACKEND": true,
 	// The site-admin token is set by the auth broker run act (devops cmd/gt-approve)
 	// on the one process it launches; read by internal/forgejoprov/admintoken.go.
@@ -117,7 +117,7 @@ var gtEnvReaders = map[string]bool{
 }
 
 // TestNoNewGTEnvReads fails on any production read of a GT_ variable that
-// gtEnvAllowed does not name (gt-y3pgh.2). Everything else comes from config:
+// gtEnvAllowed does not name. Everything else comes from config:
 // a read of a new GT_ variable is the signal that a config field is missing.
 // internal/testutil is the test harness and is not scanned.
 func TestNoNewGTEnvReads(t *testing.T) {
@@ -127,7 +127,7 @@ func TestNoNewGTEnvReads(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Floor at 102, under the GT_ reads the allowlists named when the last
-	// baseline entry moved into them (gt-y3pgh.2.10). A scanner that has gone
+	// baseline entry moved into them. A scanner that has gone
 	// blind reports none and trips it, while a legitimate edit to an allowlist
 	// still leaves headroom.
 	if len(reads) < 102 {

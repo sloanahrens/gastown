@@ -7,8 +7,8 @@ import (
 	"testing"
 )
 
-// TestRetiredGateAheadKeyStillDecodes pins that gate_ahead is retired
-// (hq-mq8py): a landing_worker block that still holds it decodes without
+// TestRetiredGateAheadKeyStillDecodes pins that gate_ahead is retired:
+// a landing_worker block that still holds it decodes without
 // error, its other fields are read, and the raw block is kept verbatim.
 func TestRetiredGateAheadKeyStillDecodes(t *testing.T) {
 	t.Parallel()

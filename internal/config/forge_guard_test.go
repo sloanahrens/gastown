@@ -11,7 +11,7 @@ import (
 )
 
 // forgeOwnerDataFiles are the data files that name the Forgejo owner once, as
-// ForgeOwnerPlaceholder, relative to the repository root (gt-ucigk3).
+// ForgeOwnerPlaceholder, relative to the repository root.
 var forgeOwnerDataFiles = []string{
 	"deploy/daemon/image-pins",
 	"deploy/polecat/seed-urls",
@@ -25,7 +25,7 @@ var literalForgeOwner = regexp.MustCompile(`(^|[^A-Za-z0-9._-])` + regexp.QuoteM
 
 // TestNoLiteralForgeOwnerOutsideTheSetting: neither the data files that name
 // the owner as {owner} nor Go code under cmd/ spells the owner literally. The
-// one allowed literal is the setting's default, DefaultForgeOwner (gt-ucigk3).
+// one allowed literal is the setting's default, DefaultForgeOwner.
 func TestNoLiteralForgeOwnerOutsideTheSetting(t *testing.T) {
 	t.Parallel()
 	hits, err := forgeOwnerLiteralHits("../..", forgeOwnerDataFiles)
@@ -42,7 +42,7 @@ func TestNoLiteralForgeOwnerOutsideTheSetting(t *testing.T) {
 // so the real-tree run above cannot pass for the wrong reason: a literal in a
 // non-test Go file under cmd/ and in a data file is reported, named by its path
 // relative to the root, while the same literal in a _test.go file and in a
-// Markdown file is ignored (gt-ucigk3).
+// Markdown file is ignored.
 func TestForgeOwnerGuardWalkReportsAPlantedLiteral(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()

@@ -7,7 +7,7 @@ import (
 
 // TestForgeOwnerDefaultsToTheCurrentOwner: a town that names no forge.owner
 // reads as DefaultForgeOwner, a town that names one reads it, and a value that
-// is not a usable owner name is an error rather than the default (gt-ucigk3).
+// is not a usable owner name is an error rather than the default.
 func TestForgeOwnerDefaultsToTheCurrentOwner(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -54,7 +54,7 @@ func TestForgeOwnerDefaultsToTheCurrentOwner(t *testing.T) {
 
 // TestResolveForgeOwnerForPrecedence: an explicit owner wins over the town, the
 // town wins over the default, and an explicit owner that is not a usable name is
-// refused without reading the town (gt-ucigk3).
+// refused without reading the town.
 func TestResolveForgeOwnerForPrecedence(t *testing.T) {
 	t.Parallel()
 	gastownTown := writeDoltTown(t, testTownJSON+`,"forge":{"owner":"gastown"}}`, "")
@@ -93,7 +93,7 @@ func TestResolveForgeOwnerForPrecedence(t *testing.T) {
 
 // TestExpandForgeOwnerReplacesThePlaceholder: expansion writes the owner where
 // the placeholder stood, and an owner that is not a usable name is refused
-// rather than written into a URL (gt-ucigk3).
+// rather than written into a URL.
 func TestExpandForgeOwnerReplacesThePlaceholder(t *testing.T) {
 	t.Parallel()
 	const pin = "bd http://forgejo:3000/{owner}/beads.git 0123456789abcdef0123456789abcdef01234567"
@@ -113,7 +113,7 @@ func TestExpandForgeOwnerReplacesThePlaceholder(t *testing.T) {
 
 // TestExpandForgeOwnerFromTown: the town's owner expands the text, no town
 // expands with the default, and a town.json that does not load refuses rather
-// than expanding with the default (gt-ucigk3).
+// than expanding with the default.
 func TestExpandForgeOwnerFromTown(t *testing.T) {
 	t.Parallel()
 	pin := []byte("bd http://forgejo:3000/" + ForgeOwnerPlaceholder + "/beads.git")
@@ -134,7 +134,7 @@ func TestExpandForgeOwnerFromTown(t *testing.T) {
 
 // TestRefuseUnexpandedForgeOwner: a value still holding the placeholder is
 // refused and names no part of the value, since a URL may carry a credential; a
-// value without it passes (gt-ucigk3).
+// value without it passes.
 func TestRefuseUnexpandedForgeOwner(t *testing.T) {
 	t.Parallel()
 	err := RefuseUnexpandedForgeOwner("the pin url", "http://forgejo:3000/"+ForgeOwnerPlaceholder+"/beads.git")

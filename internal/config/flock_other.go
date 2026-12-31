@@ -17,7 +17,7 @@ func lockConfigFile(path string) (func(), error) {
 }
 
 // lockConfigFileNoWait refuses like lockConfigFile: there is no lock to
-// refuse a caller's wait-free write with (gt-yjzepk.4).
+// refuse a caller's wait-free write with.
 func lockConfigFileNoWait(path string) (func(), error) {
 	return nil, noFlock(path)
 }
