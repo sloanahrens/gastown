@@ -19,7 +19,7 @@ import (
 // CachedEmbedder serves a repeated embedding from a JSON-lines file and appends
 // each new one as it arrives, so a run killed partway through the weekly
 // retrain loses only the request in flight and the hourly retry resumes instead
-// of restarting (gt-tibj01). A mutex guards the map and the append; the inner
+// of restarting. A mutex guards the map and the append; the inner
 // request runs outside it, so one slow request does not block the rest.
 type CachedEmbedder struct {
 	inner       Embedder
@@ -35,7 +35,7 @@ type CachedEmbedder struct {
 	hits   int
 	misses int
 	// needsNewline is set when the file ends mid-line, so the next append
-	// starts on a fresh line and a reload keeps it (gt-al8gw8).
+	// starts on a fresh line and a reload keeps it.
 	needsNewline bool
 }
 
@@ -51,7 +51,7 @@ type cachedEmbedding struct {
 // fails any other way is an error, because a cache that cannot be read is not
 // empty, it is unknown. An unterminated last line is a write a killed process
 // did not finish, so it is dropped whole; the next append then starts on its own
-// line, so a reload keeps it (gt-al8gw8).
+// line, so a reload keeps it.
 func NewCachedEmbedder(inner Embedder, path, model string) (*CachedEmbedder, error) {
 	if inner == nil {
 		return nil, errors.New("storypoints: embedding cache has no inner embedder")
@@ -74,8 +74,8 @@ func NewCachedEmbedder(inner Embedder, path, model string) (*CachedEmbedder, err
 // load adds every newline-terminated line of data to the map. An unterminated
 // last line is a write the killed process did not finish, so it is dropped
 // whole and remembered: the next append starts with a newline, because otherwise
-// it would land on that same physical line and a reload would drop both
-// (gt-al8gw8). A complete line that does not decode is dropped and counted,
+// it would land on that same physical line and a reload would drop both.
+// A complete line that does not decode is dropped and counted,
 // because something other than this process wrote it.
 func (c *CachedEmbedder) load(data []byte) {
 	c.needsNewline = len(data) > 0 && data[len(data)-1] != '\n'
@@ -124,7 +124,7 @@ func (c *CachedEmbedder) Embed(ctx context.Context, text string) ([]float32, err
 
 // append writes one line for key and records it. The line goes out in one call
 // on a file opened O_APPEND, so a kill inside the write leaves at most the torn
-// last line load drops (gt-tibj01).
+// last line load drops.
 func (c *CachedEmbedder) append(key string, vec []float32) error {
 	line, err := json.Marshal(cachedEmbedding{K: key, V: vec})
 	if err != nil {

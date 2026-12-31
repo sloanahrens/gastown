@@ -1,6 +1,6 @@
 // Package storypoints maps a polecat's measured or predicted minutes onto a
 // Fibonacci point, and reads and writes the labels that carry the point on a
-// bead (gt-5d9k2f).
+// bead.
 package storypoints
 
 import (

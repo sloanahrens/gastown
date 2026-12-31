@@ -7,12 +7,12 @@ import (
 )
 
 // shapeEmbedScale scales the blend of shape and embedding alone; 0.92 keeps 22.8%
-// of the logged estimates at or over 10 minutes (gt-gl12sr).
+// of the logged estimates at or over 10 minutes.
 const shapeEmbedScale = 0.92
 
 // declaredScale scales the blend of shape, embedding and declared lines. 0.89 is
 // the factor that keeps the hold rate at the measured 22.6% on 842 logged
-// estimates whose bead declared lines (gt-r1gm6c).
+// estimates whose bead declared lines.
 const declaredScale = 0.89
 
 // ErrNoInputs reports a Blend call with no input at all.

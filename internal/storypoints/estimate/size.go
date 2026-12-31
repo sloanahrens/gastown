@@ -7,7 +7,7 @@ import (
 	"github.com/steveyegge/gastown/internal/beads"
 )
 
-// The size input (gt-uya91p): a bead that lists the commands or paths it asks
+// The size input: a bead that lists the commands or paths it asks
 // for in a fenced list is no larger than that list says. It caps the blend, so
 // it can lower an estimate and never raise one. The three averaged inputs are
 // calibrated to the middle of the landed beads, so without it a five-command

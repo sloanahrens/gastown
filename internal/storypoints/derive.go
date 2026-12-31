@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// The windows and thresholds of the velocity series (gt-vd91ny.3). A
+// The windows and thresholds of the velocity series. A
 // difference of a difference multiplies noise, so the second difference is
 // taken only of the smoothed series, and a small wiggle is reported as noise.
 const (

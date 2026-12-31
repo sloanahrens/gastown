@@ -1,7 +1,7 @@
 package taskmap
 
 // Placement for gt how, the orientation command a fresh overseer runs first:
-// it lists the task groups, or one group's commands (gt-j669b4.6). It is its
+// it lists the task groups, or one group's commands. It is its
 // own file, so the batch files keep their own commands.
 func init() {
 	Register(
