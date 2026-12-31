@@ -104,7 +104,7 @@ func TestReviewLogScrubTokenHoldingAJoiner(t *testing.T) {
 }
 
 // TestScrubTextIsScrubClaim: the export a caller outside this package records and
-// shows text through is this package's scrub, not a copy of it (gt-v90ftl).
+// shows text through is this package's scrub, not a copy of it.
 func TestScrubTextIsScrubClaim(t *testing.T) {
 	t.Parallel()
 	token := "ghp_" + strings.Repeat("a", 36)
@@ -161,7 +161,7 @@ func TestReviewLogScrubRecordedFindingText(t *testing.T) {
 }
 
 // TestReviewLogScrubRecordedFindingTitleAndPath: a finding's title and path are
-// scrubbed like its claim, and an ordinary pair is kept (gt-kwx3vs).
+// scrubbed like its claim, and an ordinary pair is kept.
 func TestReviewLogScrubRecordedFindingTitleAndPath(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -183,7 +183,7 @@ func TestReviewLogScrubRecordedFindingTitleAndPath(t *testing.T) {
 }
 
 // TestReviewLogScrubFingerprintKeepsItsIdentity pins what the scrub in
-// Fingerprint must keep (gt-kwx3vs): an ordinary title and path fingerprint
+// Fingerprint must keep: an ordinary title and path fingerprint
 // exactly as main does, and a finding read from the scrubbed review-log text
 // fingerprints like the raw finding om raised. Without the scrub the raw and
 // recorded texts hash apart, so this fails.
@@ -526,7 +526,7 @@ func TestReviewLogScrubPlanErrorsNameTheFileOnly(t *testing.T) {
 
 // TestReviewLogScrubPlanBeadIDsNeverCarryAToken: a log row whose bead field is a
 // token-shaped string is reported as the marker, a normal id is reported as it
-// is, and no part of the token reaches the result (gt-6r1l6k).
+// is, and no part of the token reaches the result.
 func TestReviewLogScrubPlanBeadIDsNeverCarryAToken(t *testing.T) {
 	t.Parallel()
 	idToken := "gh" + "p_" + strings.Repeat("a", 36)
@@ -756,7 +756,7 @@ func scrubPadTo(t *testing.T, line []byte, n int) []byte {
 // are replaced. A row at the limit is not oversize and one byte over is; a row
 // past the limit even trimmed is only raw-scanned; and a padded row whose claim
 // holds an escaped token is skipped, listed and kept byte for byte, with no raw
-// scan (gt-upvhqj).
+// scan.
 func TestReviewLogScrubAPaddedRowPastTheLineLimitTakesTheRawScan(t *testing.T) {
 	t.Parallel()
 	token := scrubTestFamilies["aws"]
@@ -853,7 +853,7 @@ func scrubEscapedToken(token string) string {
 }
 
 // scrubEscapedCopyRow is one row whose first claim holds token plain and whose
-// second claim holds it with one byte escaped (gt-dbjxrb).
+// second claim holds it with one byte escaped.
 func scrubEscapedCopyRow(t *testing.T, bead, token string) []byte {
 	t.Helper()
 	line := scrubTestLogBytes(t, ReviewRecord{BeadID: bead, Rig: "gastown", Verdict: VerdictApprove,
@@ -864,7 +864,7 @@ func scrubEscapedCopyRow(t *testing.T, bead, token string) []byte {
 // TestReviewLogScrubSkippedWhenAnEscapedCopyOutlivesThePlainOne: a row whose
 // claim holds a token plain and another claim holds it escaped is counted
 // Skipped, listed and kept byte for byte, under plan and apply. The plain copy's
-// replacement must not hide the escaped one (gt-dbjxrb).
+// replacement must not hide the escaped one.
 func TestReviewLogScrubSkippedWhenAnEscapedCopyOutlivesThePlainOne(t *testing.T) {
 	t.Parallel()
 	token := scrubTestFamilies["aws"]
@@ -924,7 +924,7 @@ func TestReviewLogScrubRewritesARowWithThePlainTokenInTwoClaims(t *testing.T) {
 // one token and whose title holds another is rewritten, both replaced, counted as
 // one changed row and listed once; a padded row holding a token plain in one claim
 // and escape-written in another, beside a non-claim token, is skipped, listed and
-// kept byte for byte, so its non-claim token is not raw-scanned (gt-23vc48).
+// kept byte for byte, so its non-claim token is not raw-scanned.
 func TestReviewLogScrubPaddedTwoTokenAndTwoCopyRows(t *testing.T) {
 	t.Parallel()
 	token := scrubTestFamilies["aws"]
@@ -994,8 +994,7 @@ func TestReviewLogScrubPaddedTwoTokenAndTwoCopyRows(t *testing.T) {
 
 // TestScrubRawLineCountsAMissingWordWhenTheOutputDoesNotDecode: a line whose
 // replacements leave it undecodable is refused as a missing word, never passed
-// as clean. Scrub only passes decodable lines, so the branch is driven directly
-// (gt-dbjxrb).
+// as clean. Scrub only passes decodable lines, so the branch is driven directly.
 func TestScrubRawLineCountsAMissingWordWhenTheOutputDoesNotDecode(t *testing.T) {
 	t.Parallel()
 	token := scrubTestFamilies["aws"]
@@ -1210,7 +1209,7 @@ func TestReviewLogScrubRewriteScansWhatItCannotDecode(t *testing.T) {
 
 // TestReviewLogScrubRewriteScansAMillionByteLine: an oversize line of a million
 // bytes, dense with prefixes, is scanned in full and its token replaced, in time
-// bounded by the line, not by its square (gt-9h1asy).
+// bounded by the line, not by its square.
 func TestReviewLogScrubRewriteScansAMillionByteLine(t *testing.T) {
 	t.Parallel()
 	token := scrubTestFamilies["aws"]
@@ -1237,7 +1236,7 @@ func TestReviewLogScrubRewriteScansAMillionByteLine(t *testing.T) {
 // TestScrubRefusesAChangedLogBetweenReadAndReplace: another process (the landing
 // worker) may append to the log after the scrub read it. A replace then would drop
 // that line, so the scrub compares the log's size and modification time with what
-// it read and refuses when either moved (gt-l9c9gy).
+// it read and refuses when either moved.
 func TestScrubRefusesAChangedLogBetweenReadAndReplace(t *testing.T) {
 	t.Parallel()
 	token := scrubTestFamilies["aws"]

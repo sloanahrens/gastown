@@ -82,7 +82,7 @@ func TestVerdictReuseWorktreeNeverWT(t *testing.T) {
 // TestVerdictReuseWorktreeOpensWithLandingEnv: the Repo a review worktree
 // returns is opened with the landing's committing identity, read from the
 // head's author as Land reads it. The row checks the wiring only; the merge
-// commit the identity makes is asserted by the integration bead (gt-4eg2d3).
+// commit the identity makes is asserted by the integration bead.
 func TestVerdictReuseWorktreeOpensWithLandingEnv(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -107,7 +107,7 @@ func TestVerdictReuseWorktreeOpensWithLandingEnv(t *testing.T) {
 
 // TestVerdictReuseWorktreeRefusesUnreadableAuthor: the identity is read before
 // the review directory is made, so a failed author read is returned and leaves
-// nothing under WorkRoot (gt-4eg2d3).
+// nothing under WorkRoot.
 func TestVerdictReuseWorktreeRefusesUnreadableAuthor(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)

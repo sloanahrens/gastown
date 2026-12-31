@@ -16,7 +16,7 @@ const reviewDirPrefix = "review-"
 
 // addReviewWorktree adds a worktree detached at base for a review made ahead of a landing.
 // It lives in its own WorkRoot/review-<id> directory, created 0700 because om's raw model replies are written under it during the review.
-// The Repo it returns carries the landing's committing identity, read from the head's author the way Land reads it before cutting its own worktree (landingCommitEnv): the merge commit a review makes through it names the landing committer and the seat that did the work (gt-vuv2n).
+// The Repo it returns carries the landing's committing identity, read from the head's author the way Land reads it before cutting its own worktree (landingCommitEnv): the merge commit a review makes through it names the landing committer and the seat that did the work.
 // The handle is opened through openLanding rather than l.open, so a review's git reads retry a config read that raced another process, as a landing's reads do.
 // The identity read runs before gitMu is taken; only the worktree calls here hold gitMu.
 // cleanup removes the worktree and the whole review directory; the caller defers it, and a second call does nothing.
@@ -67,7 +67,7 @@ func (l *Lander) addReviewWorktree(g Repo, w Work, base string) (wt Repo, dir st
 
 // SweepReviewDirs removes the review-* entries a killed daemon left under workRoot and prunes the worktree registrations behind them, returning every failure joined once all entries and the prune have been tried. A missing workRoot holds no leftover and returns nil.
 //
-// It runs at daemon boot, before any review or landing starts in that daemon. It takes no gitMu, being a package function, so the caller is the daemon that holds the town's daemon.lock: that lock is what keeps a second daemon from starting a review under workRoot while this sweeps (gt-sqy9ss).
+// It runs at daemon boot, before any review or landing starts in that daemon. It takes no gitMu, being a package function, so the caller is the daemon that holds the town's daemon.lock: that lock is what keeps a second daemon from starting a review under workRoot while this sweeps.
 //
 // The sweep decides by name alone, never by stat, so it never follows a symlink: every entry named reviewDirPrefix goes whatever its type, because no live review owns a review-* leftover, and WorkRoot/wt, the landing's own directory, and every other entry are kept. A WorkRoot with no review-* entry makes no git call.
 func SweepReviewDirs(workRoot string, g Repo) error {

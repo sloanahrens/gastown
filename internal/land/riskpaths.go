@@ -12,8 +12,7 @@ import (
 
 // RiskPathsFile is the repo-relative list of globs whose landings get
 // gt:overseer-review-wanted. It is read from the landing's base commit, never
-// the branch being landed, so a submission cannot unlist its own paths
-// (gt-vsct7.4).
+// the branch being landed, so a submission cannot unlist its own paths.
 const RiskPathsFile = "internal/land/riskpaths.txt"
 
 // reviewDeepLabel is the label the deep review puts on every bead it files for
@@ -47,7 +46,7 @@ func reviewGenerated(issue *beads.Issue) (string, bool) {
 // so it records no risk path and takes no gt:overseer-review-wanted. Neither
 // the attention queue's landing.risk_path item nor the deep review's landings
 // mode picks it up, while om still gates it, the record's base and head still
-// name the change, and the bead's note says the review was skipped (gt-g349w).
+// name the change, and the bead's note says the review was skipped.
 //
 // The labels are the whole signal: whoever can label a bead can turn the
 // overseer's look off for its landing, as they can already strip

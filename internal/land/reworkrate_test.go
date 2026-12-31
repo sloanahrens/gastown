@@ -6,10 +6,10 @@ import (
 )
 
 // TestReworkRate: only landings at the given estimate with a measured polecat
-// time count, and the share is the ones that took more than one attempt
-// (gt-mqitno). A bead landed more than once counts once, by its latest landing
-// (gt-pfp6bz). A landing at the estimate with no attempt or a bound time is
-// excluded, not counted in n (gt-x2opi9).
+// time count, and the share is the ones that took more than one attempt.
+// A bead landed more than once counts once, by its latest landing.
+// A landing at the estimate with no attempt or a bound time is
+// excluded, not counted in n.
 func TestReworkRate(t *testing.T) {
 	t.Parallel()
 	at := func(points int) *int { return &points }
@@ -43,8 +43,7 @@ func TestReworkRate(t *testing.T) {
 		{
 			// The probed duplicate: a bead landed, reopened and landed again has
 			// two records. Its latest record (two attempts) is the one judged, so
-			// the share is 0.5 over two beads, not 1/3 over three records
-			// (gt-pfp6bz).
+			// the share is 0.5 over two beads, not 1/3 over three records.
 			name: "a bead landed twice counts once, by its later record",
 			recs: []LandingRecord{
 				{BeadID: "gt-dup", SPEstimate: at(5), PolecatAttempts: attempts(1), LandedAt: base},
@@ -88,7 +87,7 @@ func TestReworkRate(t *testing.T) {
 		{
 			// The dedupe runs before exclusion: the earlier landing with two
 			// attempts is replaced, so it is neither counted in n nor excluded,
-			// and the latest takeover landing is excluded once (gt-x2opi9).
+			// and the latest takeover landing is excluded once.
 			name: "a bead whose latest landing has no attempts is excluded once",
 			recs: []LandingRecord{
 				{BeadID: "gt-dup", SPEstimate: at(5), PolecatAttempts: attempts(2), LandedAt: base},
@@ -121,7 +120,7 @@ func TestReworkRate(t *testing.T) {
 		},
 		{
 			// A takeover at another estimate is in neither n nor excluded: the
-			// band it would be excluded from is not the one asked for (gt-x2opi9).
+			// band it would be excluded from is not the one asked for.
 			name:  "a takeover at another estimate is in neither",
 			recs:  []LandingRecord{{SPEstimate: at(13)}},
 			point: 8,
@@ -139,7 +138,7 @@ func TestReworkRate(t *testing.T) {
 			// A takeover record (no attempts) at the estimate is excluded and not
 			// in n: the share is the measured pair's, 0.5 over two, and n is 2.
 			// Counting it in n would give n 3; dropping the excluded count would
-			// give excluded 0 (gt-x2opi9).
+			// give excluded 0.
 			name: "a takeover at the estimate is excluded, not in the share",
 			recs: []LandingRecord{
 				{SPEstimate: at(8), PolecatAttempts: attempts(2)},

@@ -32,7 +32,7 @@ func newReviewWorktreeRepo(t *testing.T) (wt Repo, dir, base string, w Work) {
 // TestIntegrationVerdictReuseWorktreeRealCheckout: over real git the review
 // worktree addReviewWorktree hands back is a checkout git itself reports at
 // the base commit, and it is the review's own directory — the landing's
-// WorkRoot/wt is never cut (gt-53l7iv). An integration file's tests carry the
+// WorkRoot/wt is never cut. An integration file's tests carry the
 // TestIntegration prefix (docs/testing.md).
 func TestIntegrationVerdictReuseWorktreeRealCheckout(t *testing.T) {
 	t.Parallel()
@@ -99,7 +99,7 @@ func TestIntegrationVerdictReuseWorktreeCanCommit(t *testing.T) {
 	}
 	// The committer is the landing's own identity, which CommittingEnv sets on
 	// every call through the handle: the clone's git config cannot reach the
-	// commit (gt-dc4y3, gt-vuv2n).
+	// commit.
 	if got, want := gitT(t, dir, "show", "-s", "--format=%cn%n%ce", out.Commit),
 		LandingCommitterName+"\n"+LandingCommitterEmail; got != want {
 		t.Fatalf("merge commit committer = %q, want the landing identity %q", got, want)
