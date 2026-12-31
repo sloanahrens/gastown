@@ -19,7 +19,7 @@ import (
 
 // This file is the seed Job's two containers: the init container that checks the pinned commits
 // out, and the seed container that runs cachevol.PlanSeed's steps into the shared claim and hands
-// it to the cache user (gt-dv04y). They run inside the polecat image, so their logic is Go in the
+// it to the cache user. They run inside the polecat image, so their logic is Go in the
 // image's own binary.
 
 // defaultSeedRoot and defaultSeedSource are the container paths the seed Job mounts the claim and
@@ -198,8 +198,8 @@ func markerHoldsPins(files SeedFiles, root string, pins []cachevol.Pin) (bool, e
 // seed container touches the claim.
 //
 // claim is the mounted cache claim, whose marker says what the claim was seeded from: when it
-// already holds these pins, a rerun clones nothing, because the seed pass will do nothing either
-// (gt-posdj). An absent or different marker still clones every pin.
+// already holds these pins, a rerun clones nothing, because the seed pass will do nothing either.
+// An absent or different marker still clones every pin.
 //
 // token authenticates the clones when Forgejo does not serve them anonymously: it reaches git in
 // the child's environment only, and a child's output is scrubbed of it before it can reach an error.

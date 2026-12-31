@@ -12,7 +12,7 @@ import (
 
 // cacheTrimDirs are the subtrees a trim empties, in the order it empties them:
 // Go's build cache first, and the module cache only when the build cache alone
-// could not bring the tree under the cap (gt-3g7p2).
+// could not bring the tree under the cap.
 var cacheTrimDirs = []string{"go-build", filepath.Join("go", "pkg", "mod")}
 
 // cacheFile is one file a trim may delete: where it is, how big it is, and when
@@ -25,7 +25,7 @@ type cacheFile struct {
 
 // trimWalk is the filesystem a trim works on. A test answers both calls so a
 // failure is injected by the path it belongs to, not by how many walks the
-// implementation happens to make (gt-tpg0p.7).
+// implementation happens to make.
 type trimWalk struct {
 	// list returns the regular files under dir, without following a symlinked
 	// directory. A dir that does not exist answers fs.ErrNotExist.
@@ -53,7 +53,7 @@ type TrimResult struct {
 // treated as part of the tree, and a root that is itself a symlink is refused,
 // so a trim never removes a path outside the tree it was given. The error names
 // the directory whose listing failed; a file that could not be removed is left
-// behind, and the re-measured size is what the caller reports (gt-3g7p2).
+// behind, and the re-measured size is what the caller reports.
 func TrimCacheTree(root string, cap int64, w trimWalk) (TrimResult, error) {
 	before, err := measureCacheTree(w, root)
 	if err != nil {

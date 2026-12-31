@@ -19,7 +19,7 @@ import (
 
 // trimPathsFS is the filesystem a trim-paths run works on. A test answers the calls, so each
 // failure is injected by the path it belongs to rather than by how many calls the implementation
-// happens to make, as trimWalk does for the cache trim (gt-tpg0p.7).
+// happens to make, as trimWalk does for the cache trim.
 type trimPathsFS struct {
 	// names returns the entries of dir, the kubelet's ..data symlink and the directories it points
 	// at included.
@@ -32,7 +32,7 @@ type trimPathsFS struct {
 	// resolve follows every symlink in a path and returns the real name.
 	resolve func(name string) (string, error)
 	// open opens the claim root once per run, which reads every target's modification time
-	// through it rather than opening a root per target (gt-dw8x7e).
+	// through it rather than opening a root per target.
 	open func(root string) (trimRoot, error)
 	// now is the clock a removal judges a file's age by.
 	now func() time.Time

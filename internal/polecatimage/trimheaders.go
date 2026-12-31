@@ -9,8 +9,8 @@ import (
 )
 
 // readBuildOutputs sets the Output of every build-cache entry in entries, reading headers through
-// open from workers goroutines: one read at a time overran the trim Job's deadline on a large claim
-// (gt-fp66p0). Entries keep the serial read's order and a module entry is never opened; a failed
+// open from workers goroutines: one read at a time overran the trim Job's deadline on a large claim.
+// Entries keep the serial read's order and a module entry is never opened; a failed
 // read names its file, admits no new read, and leaves no worker running when the call returns.
 func readBuildOutputs(entries []cachevol.Entry, open func(entryPath string) (io.ReadCloser, error), workers int) error {
 	if workers < 1 {

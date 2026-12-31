@@ -16,7 +16,7 @@ import (
 	"github.com/steveyegge/gastown/internal/polecat/cachevol"
 )
 
-// A removal list past one set of ConfigMap shards is carried in the claim itself (gt-2rq36). This
+// A removal list past one set of ConfigMap shards is carried in the claim itself. This
 // file is the writer: the claim-carried trim Job's init container plans PlanTrim's list from the
 // claim and writes it into the claim, and the Job's trim container then reads it with trim-paths
 // --list-file (trimpaths.go). The Job is the whole route, as a shard trim's Job and its ConfigMaps
@@ -217,7 +217,7 @@ const (
 
 // trimListEntry is one claim file as the trim-list helper prints it: the path a trim removes, the
 // cache it belongs to, its size, the last use PlanTrim orders by, and the -d file an -a file's header
-// names, so a reader plans the pair as one removal (gt-udrvfw).
+// names, so a reader plans the pair as one removal.
 type trimListEntry struct {
 	Path   string    `json:"path"`
 	Cache  string    `json:"cache"`
@@ -251,7 +251,7 @@ func trimListing(root string, walk fileWalk) ([]trimListEntry, error) {
 	return out, nil
 }
 
-// claimListingHeaderWorkers is how many build-cache headers claimListing reads at once (gt-fp66p0).
+// claimListingHeaderWorkers is how many build-cache headers claimListing reads at once.
 const claimListingHeaderWorkers = 16
 
 // claimListing is the claim's cache files as PlanTrim's entries: every regular file under GOCACHE and
@@ -261,7 +261,7 @@ const claimListingHeaderWorkers = 16
 //
 // Entry's times are both the file's last use, the later of its access and modification times: that is
 // the one figure PlanTrim orders by, and the walk is the same one the cache trim takes. Each action
-// file carries the -d path its header names, so the plan removes a pair together (gt-udrvfw).
+// file carries the -d path its header names, so the plan removes a pair together.
 func claimListing(root string, walk fileWalk) ([]cachevol.Entry, error) {
 	entries, _, err := claimListingAt(root, walk, noClock)
 	return entries, err
