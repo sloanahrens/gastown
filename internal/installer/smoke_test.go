@@ -10,7 +10,7 @@ import (
 // Smoke runs the installed binary and refuses to accept an install whose
 // binary cannot answer 'gt stale --json' or answers another commit: it is the
 // one failure worth rolling a good install back for, so every case here ends
-// failed/rolled_back with a high escalation (gt-tpg0p.11).
+// failed/rolled_back with a high escalation.
 func TestSmoke(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

@@ -44,8 +44,7 @@ func (r *Run) ResolveTarget() (Exit, bool) {
 // Refuse is the script's "Refusals" section, the checks that keep a build from
 // installing something local work has made unrepresentative of main. Every read
 // that fails ends the run in the guard rather than passing the gate, and the
-// fast-forward runs last so a refused run has not moved the checkout
-// (gt-tpg0p.10).
+// fast-forward runs last so a refused run has not moved the checkout.
 func (r *Run) Refuse() (Exit, bool) {
 	dirty, err := r.Repo.Dirty()
 	if err != nil {
@@ -78,7 +77,7 @@ func (r *Run) Refuse() (Exit, bool) {
 		return r.refuse("not-forward", "installed "+r.Target.Prev+" is not an ancestor of "+expected+" (would be a downgrade)")
 	}
 	// ff-only, never reset: a target the local main cannot reach without a reset
-	// is a human's call (gt-4g1m).
+	// is a human's call.
 	if err := r.Repo.FastForward(r.Target.FullSHA); err != nil {
 		return r.refuse("diverged", "local main cannot fast-forward to "+r.Target.FullSHA)
 	}

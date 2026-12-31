@@ -15,7 +15,7 @@ const testPassword = "test-password\n"
 
 // signedBinary is what the fake codesign writes into the file it signs, so a
 // test can tell the renamed copy from the binary it replaced: a copy that
-// happened to keep the old bytes would pass unnoticed (gt-tpg0p.11).
+// happened to keep the old bytes would pass unnoticed.
 const signedBinary = "signed binary"
 
 // signsCopy answers a run the way a working codesign does: the unlock succeeds
@@ -53,7 +53,7 @@ func newSignWorld(t *testing.T) *signWorld {
 	tr := newTestRun(t)
 	// installed stays at the binary the case started with while bin follows a
 	// case that moves the install directory, so a failure can be checked against
-	// the file the step was handed (gt-tpg0p.11).
+	// the file the step was handed.
 	w := &signWorld{testRun: tr, bin: tr.Paths.GT(), installed: tr.Paths.GT(), keychain: tr.Signing.Keychain()}
 	putFile(t, w.bin, "old binary", 0o755)
 	if err := os.MkdirAll(tr.Signing.Dir, 0o755); err != nil {
@@ -62,7 +62,7 @@ func newSignWorld(t *testing.T) *signWorld {
 	putFile(t, w.keychain, "keychain", 0o600)
 	putFile(t, tr.Signing.PasswordFile(), testPassword, 0o600)
 	// The immutable flag's real implementation shells out to chflags/chattr;
-	// these cases record that it was asked for instead (gt-tpg0p.11).
+	// these cases record that it was asked for instead.
 	tr.Files.ClearImmutable = func(path string) { w.cleared = append(w.cleared, path) }
 	tr.Files.SetImmutable = func(path string) { w.set = append(w.set, path) }
 	return w
@@ -70,8 +70,7 @@ func newSignWorld(t *testing.T) *signWorld {
 
 // TestSign pins the whole contract of the best-effort signing step: every way
 // it cannot sign leaves the install exactly as it was, one WARNING, and a sign
-// that works is a copy, signed, then renamed over the installed binary
-// (gt-tpg0p.11).
+// that works is a copy, signed, then renamed over the installed binary.
 func TestSign(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -165,7 +164,7 @@ func TestSign(t *testing.T) {
 			// The seam can only script statuses, so this stands in for an
 			// unlock that reported success but did not take: the codesign that
 			// needed the keychain fails, and the install goes ad-hoc with
-			// exactly one WARNING (gt-4ucnp).
+			// exactly one WARNING.
 			name: "a codesign that fails after an unlock reporting success installs ad-hoc",
 			respond: func(dir, name string, args []string) ([]byte, []byte, int) {
 				if name == "codesign" {
@@ -288,7 +287,7 @@ func TestSign(t *testing.T) {
 			}
 			// Every way of not signing leaves the binary it was handed exactly
 			// as it was: the step is best effort, never a change it cannot
-			// finish (gt-tpg0p.11).
+			// finish.
 			if !tc.wantSigned {
 				w.checkUntouched(t, tc.wantNoBinary)
 			}
@@ -301,7 +300,7 @@ func TestSign(t *testing.T) {
 			}
 			// The password reaches the unlock's stdin and nothing else: it is
 			// never in the argv ps would show it in, never in the output and
-			// never in codesign's argv (gt-4ucnp).
+			// never in codesign's argv.
 			if got, want := w.cmds[0], []string{"security", "-i"}; !reflect.DeepEqual(got, want) {
 				t.Errorf("unlock argv = %q, want %q", got, want)
 			}
@@ -360,7 +359,7 @@ func TestSign(t *testing.T) {
 // TestCodesignArgvGuardsALeadingDash pins the codesign argv the installer runs:
 // a keychain or a path that starts with a dash reaches codesign as ./-value, so
 // codesign reads it as a path and never as an option. The expectations are
-// written out, not built by the code under test (gt-qaa5m).
+// written out, not built by the code under test.
 func TestCodesignArgvGuardsALeadingDash(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -412,7 +411,7 @@ func TestCodesignArgvGuardsALeadingDash(t *testing.T) {
 // an ordinary word passes as it is, and a word holding a space or a quote is
 // wrapped in double quotes with its backslashes and double quotes escaped. A
 // form the parser cannot read fails the unlock — one WARNING and an ad-hoc
-// install — rather than signing with a password it misread (gt-4ucnp).
+// install — rather than signing with a password it misread.
 func TestUnlockLineQuotesWhatTheParserNeeds(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
