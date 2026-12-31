@@ -36,7 +36,7 @@ func newScratchTestGate(t *testing.T) (*testGate, ScratchIdentity) {
 // TestScratchProject_StatusNamesItAsAKnownHolder: the gate reading names the
 // documented project's steadily running containers as a known holder without
 // calling the pool busy, and a container that merely looks like the project's
-// keeps today's behaviour (gt-4gixm).
+// keeps today's behaviour.
 func TestScratchProject_StatusNamesItAsAKnownHolder(t *testing.T) {
 	t.Parallel()
 	tg, id := newScratchTestGate(t)
@@ -93,7 +93,7 @@ func TestScratchProject_StatusNamesItAsAKnownHolder(t *testing.T) {
 
 // TestScratchProject_AcquireStartsBesideIt: a suite takes the slot immediately
 // while the project's containers run, and still waits behind a container that
-// merely looks like the project's (gt-4gixm).
+// merely looks like the project's.
 func TestScratchProject_AcquireStartsBesideIt(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -144,7 +144,7 @@ func TestScratchProject_AcquireStartsBesideIt(t *testing.T) {
 // project is creating or restarting, or a build docker runs for it, is not a
 // holder: the report names it in ScratchBuilding so the install's quiet check
 // refuses, while the gate itself — which protects against suite collisions, not
-// against the project's own rebuild — still hands out its slot (gt-4gixm).
+// against the project's own rebuild — still hands out its slot.
 func TestScratchProject_BuildingIsReportedForTheInstallToRefuse(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -230,8 +230,7 @@ func TestScratchProject_BuildingIsReportedForTheInstallToRefuse(t *testing.T) {
 
 // TestScratchProject_ReapNeverRemovesIt: the reaper leaves the project's
 // containers alone, reports each with its own verdict and the reason it was
-// left, and still removes an old gate container that is not the project's
-// (gt-4gixm).
+// left, and still removes an old gate container that is not the project's.
 func TestScratchProject_ReapNeverRemovesIt(t *testing.T) {
 	t.Parallel()
 	tg, id := newScratchTestGate(t)

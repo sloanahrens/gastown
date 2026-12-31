@@ -23,7 +23,7 @@ const DefaultRunTimeout = 60 * time.Minute
 // Script plugins outside Go read it to tell a command that never ran from one
 // that ran and failed — the rebuild plugin greps for it to decide between
 // deferring (nothing was built) and escalating a failure — so it is a string
-// to keep stable; TestAcquiredFormat pins it (gt-kox0).
+// to keep stable; TestAcquiredFormat pins it.
 const acquiredFormat = "Container-gate slot acquired (role=%s, waited %s, slot %d/%d).\n"
 
 // RunOptions is one command to run with the container-gate slot held.
@@ -49,8 +49,7 @@ type RunOptions struct {
 	Path string
 	// Env reads the caller's environment, which the child inherits. It is
 	// read after the slot is taken, so the child carries the reentrant marker
-	// the hold armed (ReentrantEnvVar) and a wrap nested in it rides the hold
-	// (gt-tuiy).
+	// the hold armed (ReentrantEnvVar) and a wrap nested in it rides the hold.
 	Env func() []string
 	// Stdin, Stdout and Stderr are the child's, and the acquire line is
 	// written to Stdout. A nil Stdout or Stderr discards that stream.
@@ -72,13 +71,13 @@ type RunOptions struct {
 // A non-nil error means the command could not be validated or started at all;
 // the exit code is meaningful only when err is nil. The hold is always
 // released before Run returns, recording the command's exit status on the way
-// (gt-dc81) — a failing suite is the one an operator is most likely to look
+// — a failing suite is the one an operator is most likely to look
 // up, and a release skipped by os.Exit would leave its hold open forever.
 func Run(townRoot string, opts RunOptions) (int, error) {
 	// Resolve and validate the command before taking the slot: the gate is the
 	// merge path's critical section, and a command that cannot run must not hold
-	// it (gt-f4xe). Leading VAR=value tokens are env(1) assignments, so the
-	// program is looked up under the PATH the child will see (gt-18nx).
+	// it. Leading VAR=value tokens are env(1) assignments, so the
+	// program is looked up under the PATH the child will see.
 	envAssigns, cmdArgs := SplitEnvPrefix(opts.Args)
 	program, err := resolveCommand(envAssigns, cmdArgs, opts.Path)
 	if err != nil {
@@ -105,13 +104,13 @@ func Run(townRoot string, opts RunOptions) (int, error) {
 		return 0, fmt.Errorf("acquiring container-gate slot: %w", err)
 	}
 	// The wait is reported even when it was negligible: a queued invocation and
-	// the one it queued behind only read as a pair (gt-dc81).
+	// the one it queued behind only read as a pair.
 	fmt.Fprintf(stdout, acquiredFormat,
 		opts.Role, h.WaitedFor.Round(time.Second), h.Index, pool.Slots)
 
 	// A polecat's own suite is optional verification where a gate-class holder
 	// is the merge path's critical section, and three concurrent suites
-	// tripled the merge gate (gt-93m1) — so non-gate holders run under
+	// tripled the merge gate — so non-gate holders run under
 	// nice(1) unless --nice says otherwise.
 	niceness := runNiceness(opts.Role, opts.Nice)
 	if niceness > 0 {
@@ -130,8 +129,8 @@ func Run(townRoot string, opts RunOptions) (int, error) {
 	// kill of the wrapper sends. The child shuts its containers down on SIGINT;
 	// a wrapper that died under them instead would hand the kernel back the
 	// flock while the suite it started kept running with no slot held, and the
-	// next acquirer would be granted the slot the gate exists to protect
-	// (gt-1j5rj). The hold is released by the ReleaseWithExit below, after the
+	// next acquirer would be granted the slot the gate exists to protect.
+	// The hold is released by the ReleaseWithExit below, after the
 	// child has exited, or by the kernel if this process is killed outright.
 	//
 	// Delivery is registered before the child starts — so a signal arriving
@@ -193,8 +192,8 @@ func relayInterrupts(sigCh <-chan os.Signal, child *os.Process) <-chan struct{} 
 // out from Run so it's testable without the full workspace/exec harness.
 //
 // An explicit flagRole always wins, unchanged. An omitted one usually means
-// a nested wrap that has no way to know its ancestor's exact role string
-// (gt-cet2, gt-tuiy): default to riding that ancestor's hold via
+// a nested wrap that has no way to know its ancestor's exact role string:
+// default to riding that ancestor's hold via
 // InheritedRole instead of a per-invocation placeholder that is
 // guaranteed to mismatch it and contend for the full --timeout — the
 // deadlock class gt-tuiy exists to prevent. A top-level invocation with no
@@ -229,7 +228,7 @@ func SplitEnvPrefix(args []string) (envAssigns, cmdArgs []string) {
 // resolveCommand resolves the program Run will exec, rejecting a command it
 // must not take a gate slot for: one naming no program at all (only VAR=value
 // assignments), or one whose program cannot be exec'd. It is called before
-// AcquirePool so the refusal costs nothing (gt-f4xe). ambientPath is the
+// AcquirePool so the refusal costs nothing. ambientPath is the
 // caller's own PATH.
 func resolveCommand(envAssigns, cmdArgs []string, ambientPath string) (string, error) {
 	if len(cmdArgs) == 0 {
@@ -275,7 +274,7 @@ func lookPathForSlot(name, pathEnv string) (string, error) {
 			// The entry named the current directory and Join cleaned it away:
 			// what is left is a bare name, which exec.LookPath reads as one to
 			// search the ambient PATH for, so the entry would resolve gt's own
-			// PATH instead (gt-f4xe, gt-h9wh). Writing "./name" holds the
+			// PATH instead. Writing "./name" holds the
 			// search in the entry, and the relative result the ErrDot check
 			// below refuses is then this entry's file, not another's.
 			candidate = "." + string(os.PathSeparator) + name
@@ -289,7 +288,7 @@ func lookPathForSlot(name, pathEnv string) (string, error) {
 			// exec.LookPath's path branch: it answers only "is this an
 			// executable file", never the ErrDot check its bare-name branch
 			// applies. What would run is whatever the working directory holds
-			// under this name at exec time (gt-8p4f).
+			// under this name at exec time.
 			return "", &exec.Error{Name: name, Err: exec.ErrDot}
 		}
 		return resolved, nil
@@ -331,7 +330,7 @@ func niceWrapper(niceness int) []string {
 // already validated, wrapping it in nice(1) when wrapper is non-empty.
 // Without a wrapper it execs the resolved program by path: exec.Command would
 // resolve a bare argv[0] against gt's own PATH, where the child's assigned
-// PATH does not apply, so validation and the exec would disagree (gt-f4xe).
+// PATH does not apply, so validation and the exec would disagree.
 func childCommand(program string, cmdArgs, wrapper []string) *exec.Cmd {
 	argv := append(append([]string(nil), wrapper...), cmdArgs...)
 	if len(wrapper) == 0 {
@@ -350,7 +349,7 @@ func childCommand(program string, cmdArgs, wrapper []string) *exec.Cmd {
 // assignment, so the child reads the operator's value by construction instead
 // of because os/exec dedups the slice it is handed and keeps the last entry.
 // That dedup is a rule of the exec path, not of the environment, and this repo
-// does not otherwise lean on it (gt-g7ym).
+// does not otherwise lean on it.
 //
 // A repeated assignment settles on the last one, as env(1) leaves it.
 func runEnv(environ, envAssigns []string) []string {

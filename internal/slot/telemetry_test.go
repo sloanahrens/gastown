@@ -204,7 +204,7 @@ func TestAcquire_WaitReasonUnwrappedContainers(t *testing.T) {
 	}
 
 	// The wait reports itself through the probe stream while it is still
-	// waiting (gt-78b8), not only in the record of how it ended.
+	// waiting, not only in the record of how it ended.
 	probeOut := tg.probe
 
 	h, err, _ := tg.run(t, func() (*Handle, error) { return tg.Acquire(townRoot, "gastown/landing", 30*time.Second) })
@@ -257,7 +257,7 @@ func TestAcquire_WaitReasonDaemonUnreachable(t *testing.T) {
 		t.Errorf("probe output = %q, want the wait's cause reported while it waited", probeOut.String())
 	}
 	// The inconclusive probe is this reason's one reporter: the wait line
-	// would say the same thing a second time (gt-78b8).
+	// would say the same thing a second time.
 	if strings.Contains(probeOut.String(), "waiting for container-gate slot") {
 		t.Errorf("probe output = %q, want the inconclusive probe reported once", probeOut.String())
 	}

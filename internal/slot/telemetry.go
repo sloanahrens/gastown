@@ -19,7 +19,7 @@ import (
 
 // WaitReason is why an Acquire waited instead of being handed a free slot.
 //
-// The enum is closed on purpose (gt-dc81): a 29-minute wait read out of `gt
+// The enum is closed on purpose: a 29-minute wait read out of `gt
 // slot status` is only actionable when it says whether the caller queued behind
 // a token holder, an unwrapped suite, or a Docker probe that could not answer —
 // the three have different fixes.
@@ -33,12 +33,12 @@ const (
 	WaitReasonTokenHeld WaitReason = "token_held"
 
 	// WaitReasonUnwrappedContainers: gate containers are running with no slot
-	// held for them, so no slot may be handed out (gt-tuiy).
+	// held for them, so no slot may be handed out.
 	WaitReasonUnwrappedContainers WaitReason = "unwrapped_containers"
 
 	// WaitReasonDaemonUnreachable: the `docker ps` probe could not confirm the
 	// Docker VM is idle — the daemon is unreachable, wedged, or refuses the
-	// socket — so the gate waits rather than granting unverified (gt-a8kx).
+	// socket — so the gate waits rather than granting unverified.
 	WaitReasonDaemonUnreachable WaitReason = "daemon_unreachable"
 
 	// WaitReasonGateRunning: a gate holds a gate-reserved slot, and a non-gate
@@ -47,7 +47,7 @@ const (
 	WaitReasonGateRunning WaitReason = "gate_running"
 
 	// WaitReasonFullSuiteHeld: a full-suite-class holder is already running
-	// and the pool caps them at Pool.MaxFullSuites (gt-dhcmp), so this
+	// and the pool caps them at Pool.MaxFullSuites, so this
 	// full-suite start cedes until it releases rather than piling a second
 	// whole-tree run onto the host. Holder names the run it waits behind.
 	WaitReasonFullSuiteHeld WaitReason = "full_suite_held"
@@ -60,7 +60,7 @@ const (
 )
 
 // waitWatch accumulates what kept one Acquire call from granting, so the
-// finished wait can be attributed after it ends (gt-dc81). A wait does not end
+// finished wait can be attributed after it ends. A wait does not end
 // with the blocker that started it — a refinery queued behind a polecat suite
 // can be blocked by an inconclusive docker probe on its last poll — so each
 // poll's blocked time is credited to the reason seen on that poll and the
@@ -212,7 +212,7 @@ func (w *waitWatch) attribute(info *waitInfo, reason WaitReason) {
 // blockedInfo is info for a pass that is blocked right now: it carries the
 // reason the pass itself cannot grant rather than the dominant one reason()
 // would report. credit() runs after the sleep, so during a pass the reason has
-// no time against it yet and reason() is still empty (gt-78b8).
+// no time against it yet and reason() is still empty.
 func (w *waitWatch) blockedInfo(timeout time.Duration, reason WaitReason) waitInfo {
 	info := w.info(timeout, false)
 	w.attribute(&info, reason)
@@ -265,7 +265,7 @@ func (i waitInfo) describe() string {
 
 // HistoryFile is the ring file under .runtime/locks/ holding the town's recent
 // wait outcomes — every grant and every call that gave up — so an operator can
-// compute wait percentiles without grepping logs (gt-dc81).
+// compute wait percentiles without grepping logs.
 const HistoryFile = "container-gate-history.jsonl"
 
 // HistoryLimit is how many outcomes the ring file keeps. Never below the 20
@@ -290,7 +290,7 @@ func historyLockPath(townRoot string) string {
 // Timed-out waits are entries too (TimedOut), with HeldS absent. Excluding them
 // would bias the percentile an operator computes toward the waits that
 // succeeded: a caller that gave up after an hour is the tail that matters most,
-// and it is the one a grant-only ring would silently drop (gt-dc81).
+// and it is the one a grant-only ring would silently drop.
 //
 // HeldS is a pointer so that a hold with no release on record — a killed holder
 // that never reached Release — is distinguishable from a hold of zero seconds;

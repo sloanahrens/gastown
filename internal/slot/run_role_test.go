@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// TestRunRole pins 'gt slot run's --role default (gt-cet2): an
+// TestRunRole pins 'gt slot run's --role default: an
 // explicit --role always wins, an omitted one nested under a real ancestor
 // hold inherits that ancestor's exact role (so it stays reentrant without
 // having to know the role string in advance), and an omitted one with no

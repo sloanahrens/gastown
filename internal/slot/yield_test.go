@@ -17,7 +17,7 @@ const crewTestRole = "gastown/crew/operator"
 
 // yieldPool is the town's shape (operational.container_gate on 2026-09-29):
 // four slots, two reserved for the gate, with non-gate starts yielding to a
-// running gate (gt-22hdp.29).
+// running gate.
 func yieldPool() Pool {
 	return Pool{Slots: 4, ReservedForGate: 2, YieldToGate: true}
 }
@@ -378,7 +378,7 @@ func TestYield_StaleGateMarkerStillYields(t *testing.T) {
 	}
 }
 
-// TestYield_LeftoverIntentFileIsIgnored (gt-22hdp.34): the gate-intent
+// TestYield_LeftoverIntentFileIsIgnored: the gate-intent
 // mechanism is gone. An intent measured live held crew for the landing worker's
 // whole ~10.5 min MR cycle (only the ~8 min gate needs protection) and chained
 // across back-to-back MRs. Crew yield only to a RUNNING gate now, so a

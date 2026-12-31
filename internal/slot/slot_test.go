@@ -62,7 +62,7 @@ func TestMatchGateContainers(t *testing.T) {
 			// addition the listing makes: docker's builder container is the one
 			// thing `docker ps` reports for an image build in flight, so a
 			// listing that dropped it would let the install's quiet check walk
-			// into the build (gt-4gixm). A builder for anything else stays out.
+			// into the build. A builder for anything else stays out.
 			name: "keeps the build machinery of the documented scratch project alone",
 			out: `{"ID":"b-1","Image":"moby/buildkit:buildx-stable-1","Names":"buildx_buildkit_gt-scratch0","Labels":"","State":"running"}` + "\n" +
 				`{"ID":"b-2","Image":"moby/buildkit:buildx-stable-1","Names":"buildx_buildkit_default0","Labels":"","State":"running"}` + "\n",
@@ -420,7 +420,7 @@ func TestAcquire_MarkerRoleScopesTheFastPath(t *testing.T) {
 }
 
 // TestReentrantMarkGrants pins the marker-reading rules the fast path is
-// built on (gt-off9): an ancestor's marker exempts a caller doing the same
+// built on: an ancestor's marker exempts a caller doing the same
 // role's work, a legacy marker written before roles were recorded exempts
 // anyone (it cannot be role-checked, and making it contend would deadlock
 // against the very ancestor that wrote it), and everything else contends.
@@ -463,7 +463,7 @@ func TestReentrantMarkGrants(t *testing.T) {
 }
 
 // TestInheritedRole pins what a nested wrap gets back when it asks "what
-// role am I nested under" instead of guessing (gt-cet2): the whole point is
+// role am I nested under" instead of guessing: the whole point is
 // letting a caller that omits --role ride its true ancestor's hold rather
 // than a per-invocation placeholder that guarantees a mismatch and
 // reintroduces the gt-tuiy deadlock class.
@@ -514,7 +514,7 @@ func TestInheritedRole(t *testing.T) {
 const staleMarkerRole = "gastown/crew/operator"
 
 // staleMarkerCases build, in a fresh town, a process whose inherited marker
-// names an ancestor hold that is not in force (gt-dfuxn): holders cannot clear
+// names an ancestor hold that is not in force: holders cannot clear
 // the marker in a child, so agent sessions and dogs carry it for the rest of
 // their life.
 var staleMarkerCases = []struct {
@@ -658,12 +658,12 @@ func TestAcquire_TimesOutWhileUnwrappedContainersPersist(t *testing.T) {
 		t.Fatalf("Acquire returned after %s, before its %s timeout elapsed", elapsed, timeout)
 	}
 	// The failure names the suite it queued behind, so its first reader does
-	// not have to run `gt slot status` to learn what held the slot (gt-18zj).
+	// not have to run `gt slot status` to learn what held the slot.
 	if !strings.Contains(err.Error(), "dolt/dolt-sql-server:2.2.0 stuck-suite") {
 		t.Errorf("timeout error = %q, want the unwrapped suite it waited behind", err)
 	}
 
-	// Giving up is recorded (gt-dc81): a caller that times out behind an
+	// Giving up is recorded: a caller that times out behind an
 	// unwrapped suite is the strongest evidence of a constricting gate, and the
 	// one case a history of successful acquisitions alone would drop.
 	history, err := History(townRoot)
