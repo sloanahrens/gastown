@@ -30,7 +30,7 @@ type TownCopyRow struct {
 // TownCopyRows returns the town copy's allowlist for a town whose registry names
 // rigs; the caller validates those names before they reach a path. It is the whole
 // list: a town file no row names is not carried, so a secret, an environment file
-// or a backup copy stays on the host until a row is added for it (gt-pno1e6).
+// or a backup copy stays on the host until a row is added for it.
 //
 // The custom-theme row is settings/themes/*.txt, because a theme file is read
 // only at <name>.txt (internal/polecat/namepool.go); anything else under

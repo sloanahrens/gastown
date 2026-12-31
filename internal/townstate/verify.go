@@ -282,7 +282,7 @@ func registryRigs(fsys fs.FS) ([]string, error) {
 // and import use this list and only this list; a top-level directory that merely
 // holds a config.json is not a rig to them, so its contents never become
 // daemon-owned. Verify keeps its own, broader classification through
-// townInputs (gt-gg9hv.68).
+// townInputs.
 func settingsRigs(fsys fs.FS) ([]string, error) {
 	return registryRigs(fsys)
 }

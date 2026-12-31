@@ -1,8 +1,8 @@
 // Package townstate holds the town root's ownership split as data: which paths
 // the daemon owns, which belong to sessions, and which are shared through a
 // command. The one manifest is the source for the volume seed and rollback
-// (gt-gg9hv.68) and for the guard test that keeps daemon writes out of
-// session directories (gt-gg9hv.67). The types and parsers live in
+// and for the guard test that keeps daemon writes out of
+// session directories. The types and parsers live in
 // internal/manifestdata, which the cluster renderer imports without a process
 // or a socket; this package adds the town's own names to them.
 package townstate

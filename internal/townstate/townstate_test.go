@@ -211,7 +211,7 @@ func TestManifestHasNoOverlappingRows(t *testing.T) {
 }
 
 // TestManifestHasNoJevDatasetRow fails when the manifest still declares the
-// .runtime/jev-dataset row after the directory was deleted (gt-utdwoo).
+// .runtime/jev-dataset row after the directory was deleted.
 func TestManifestHasNoJevDatasetRow(t *testing.T) {
 	t.Parallel()
 	data, err := os.ReadFile(filepath.Join("..", "..", "deploy", "daemon", "town-state.yaml"))
@@ -434,7 +434,7 @@ func TestTownStateRigPathsAreTheProductionNames(t *testing.T) {
 	if !m.names(want) {
 		t.Errorf("the manifest has no row %q; its rig rows must be spelled with the constants production builds paths from", want)
 	}
-	// The canonical clone is retired (gt-3lvcjz.26): the export must not carry
+	// The canonical clone is retired: the export must not carry
 	// it, so no row may name it again.
 	if retired := RigPlaceholder + "/" + constants.DirMayor + "/" + constants.DirRig; m.names(retired) {
 		t.Errorf("the manifest has a row %q for the retired canonical clone", retired)

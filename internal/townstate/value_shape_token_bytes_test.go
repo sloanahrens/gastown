@@ -28,7 +28,7 @@ func shortestSecretPrefix(t *testing.T) string {
 // TestValueShapeTokenBytes: a value glued after a character a token cannot hold,
 // after a replaced escape or percent-encoded byte, or after a leading _ is one
 // value:shape finding in plain text and in a JSON string value; ordinary words,
-// a short prefix, a path and a URL with ordinary parts are clean (gt-sxrzjo).
+// a short prefix, a path and a URL with ordinary parts are clean.
 // Tokens are built at run time and a failure message never prints one.
 func TestValueShapeTokenBytes(t *testing.T) {
 	t.Parallel()
@@ -82,7 +82,7 @@ func TestValueShapeTokenBytes(t *testing.T) {
 
 // TestValueShapeTokenPassCountsOnce: a token the earlier passes already counted,
 // alone or inside a word they flagged, is not counted again by the token-byte
-// pass (gt-sxrzjo). Tokens are built at run time and a failure message never
+// pass. Tokens are built at run time and a failure message never
 // prints one.
 func TestValueShapeTokenPassCountsOnce(t *testing.T) {
 	t.Parallel()
@@ -119,7 +119,7 @@ func TestValueShapeTokenPassCountsOnce(t *testing.T) {
 
 // TestValueShapeWordsOffsets: every word valueShapeWords returns starts at its
 // offset in the input, including after a replaced backslash or percent escape and
-// after leading _ . - are dropped (gt-sxrzjo).
+// after leading _ . - are dropped.
 func TestValueShapeWordsOffsets(t *testing.T) {
 	t.Parallel()
 	token := shortestSecretPrefix(t) + strings.Repeat("a", 24)

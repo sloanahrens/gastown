@@ -50,8 +50,7 @@ func TestSecretShape(t *testing.T) {
 // a top-level directory is a row root whatever it is named for, so a row named
 // "token-svc" is walked, while the same name as a file is dropped. A path's
 // first segment is a row root too, so a plain path below a token-named rig is
-// kept and only a later secret-shaped segment drops the path (gt-4kf6kk,
-// gt-dyxlqp).
+// kept and only a later secret-shaped segment drops the path.
 func TestBackupSecretEntryRowRoots(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
