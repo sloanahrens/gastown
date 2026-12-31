@@ -10,7 +10,7 @@ import (
 // TestRunawayBeadRecordSizeRoundTripsThroughTheLedgerFile: the added lines and
 // changed files a landing record carries survive a write and a read of the
 // ledger file, so a reader answering how big a bead was gets the written
-// numbers back (gt-9bkhff).
+// numbers back.
 func TestRunawayBeadRecordSizeRoundTripsThroughTheLedgerFile(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -75,8 +75,7 @@ func TestRunawayBeadRecordSizeRoundTripsThroughTheLedgerFile(t *testing.T) {
 
 // TestRunawayBeadRecordSizeAbsentInAnOldLineReadsZeroAndRewritesWithoutKeys: a
 // record written before the size fields existed reads with zeros and rewrites
-// without the keys, so an old line is not given a size it never had
-// (gt-9bkhff).
+// without the keys, so an old line is not given a size it never had.
 func TestRunawayBeadRecordSizeAbsentInAnOldLineReadsZeroAndRewritesWithoutKeys(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "gastown.jsonl")

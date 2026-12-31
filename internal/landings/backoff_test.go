@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// backoffLine is a snapshot as the landing worker (gt-fn9e6.44) writes it:
+// backoffLine is a snapshot as the landing worker writes it:
 // json.Marshal of its backoff state.
 const backoffLine = `{"rig":"gastown","at":"2026-10-05T12:00:00Z","beads":[{"bead":"gt-abc","stage":"push","failures":3,"next_try":"2026-10-05T12:04:00Z","error":"the pre-push hook refused land/gt-abc"}]}`
 

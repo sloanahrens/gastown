@@ -6,7 +6,7 @@ import (
 )
 
 // TestRecord_ReadsTheLedgerOMRounds: a ledger line's om_rounds reads into
-// Record.OMRounds, and a line without it reads zero (gt-9mfdtv).
+// Record.OMRounds, and a line without it reads zero.
 func TestRecord_ReadsTheLedgerOMRounds(t *testing.T) {
 	t.Parallel()
 	const base = `{"bead":"gt-abc","rig":"gastown","om_verdict":"approve","landed_at":"2026-12-24T05:00:00Z"`

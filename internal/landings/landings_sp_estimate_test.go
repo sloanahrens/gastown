@@ -10,7 +10,7 @@ import (
 
 // TestRecord_ReadsTheWritersSPEstimate: the sp: estimate the landing worker
 // writes reads back unchanged, and a record written without one reads back with
-// none, so an absent estimate is never read as a zero (gt-cdhagm).
+// none, so an absent estimate is never read as a zero.
 func TestRecord_ReadsTheWritersSPEstimate(t *testing.T) {
 	t.Parallel()
 	three := 3
