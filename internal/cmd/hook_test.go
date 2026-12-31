@@ -223,7 +223,7 @@ func TestHookThenDisplaceReleasesOnlyAfterTheNewHookCommits(t *testing.T) {
 }
 
 // TestWriteHookedBeadRetriesOnlyTransientFailures: a held refusal makes one
-// write and no backoff, and any other failure keeps its full retry count (gt-hdgr3q).
+// write and no backoff, and any other failure keeps its full retry count.
 func TestWriteHookedBeadRetriesOnlyTransientFailures(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {

@@ -519,7 +519,7 @@ func TestHandoffPolecatEnvCheck(t *testing.T) {
 
 // TestPolecatHandoffDoneCmd: a polecat's handoff runs gt done DEFERRED and
 // marks it handoff-originated, so gt done preserves the session instead of
-// retiring it (gt-5g3e).
+// retiring it.
 func TestPolecatHandoffDoneCmd(t *testing.T) {
 	t.Parallel()
 	cmd := polecatHandoffDoneCmd([]string{"GT_ROLE=gastown/polecats/Toast"})
@@ -755,7 +755,7 @@ func newHandoffTown(t *testing.T) string {
 // TestBuildRestartCommand_DoesNotPropagateTownRoot: the successor resolves its
 // town root by walking up from its workdir, so the respawn command no longer
 // exports GT_TOWN_ROOT. The tmux global environment's copy was handoff's
-// fallback and went stale across a town move (gt-y3pgh.2.12).
+// fallback and went stale across a town move.
 func TestBuildRestartCommand_DoesNotPropagateTownRoot(t *testing.T) {
 	t.Parallel()
 	cmd, err := buildTestRestartCommand(newHandoffTown(t), map[string]string{}, "gt-crew-holden")
@@ -771,7 +771,7 @@ func TestBuildRestartCommand_DoesNotPropagateTownRoot(t *testing.T) {
 // the workspace walker returns, and nothing else. A walk that errors or finds
 // no town resolves to "": with the tmux global-env fallback deleted, GT_TOWN_ROOT
 // read from that environment is no longer consulted, and no other source
-// exists (gt-y3pgh.2.12).
+// exists.
 func TestDetectTownRootFromCwdUsesTheWalker(t *testing.T) {
 	t.Parallel()
 	t.Run("returns the walker's town root", func(t *testing.T) {
@@ -1017,7 +1017,7 @@ func TestBuildRestartCommand_AgentOverrideCarriesRoleSystemPromptFile(t *testing
 	// GT_AGENT override still wins over role resolution. The override is only
 	// identifiable as such by its provenance marker: a bare GT_AGENT that this
 	// process did not set via --agent is treated as a stale snapshot of
-	// role_agents and re-resolved (gt-di8p).
+	// role_agents and re-resolved.
 	townSettings.RoleAgents = map[string]string{"crew": "claude-proxy-role"}
 	townSettings.Agents["claude-proxy-role"] = &config.RuntimeConfig{
 		Command: "claude",
@@ -1064,7 +1064,7 @@ func TestBuildRestartCommand_AgentOverrideCarriesRoleSystemPromptFile(t *testing
 // the session was originally spawned with, so changing role_agents (town or
 // rig) did nothing until the role was restarted out of band — the gastown
 // witness kept spawning claude-opus after role_agents.witness was set to
-// claude-opus-cycle (gt-di8p). The mapping is live config; the pin is a
+// claude-opus-cycle. The mapping is live config; the pin is a
 // snapshot of it taken at spawn.
 func TestBuildRestartCommand_RoleAgentsChangeTakesEffectOnHandoff(t *testing.T) {
 	t.Parallel()
@@ -1169,7 +1169,7 @@ func TestBuildRestartCommand_RoleAgentsChangeTakesEffectOnHandoff(t *testing.T) 
 // is not a snapshot of role_agents: it must survive a handoff even when the rig
 // also maps the crew role — otherwise the per-worker agent would be silently
 // swapped for the role's preset — and a change to the worker's own mapping must
-// take effect, exactly as it would on a fresh spawn (gt-di8p).
+// take effect, exactly as it would on a fresh spawn.
 func TestBuildRestartCommand_WorkerAgentPinSurvivesHandoff(t *testing.T) {
 	t.Parallel()
 	env := map[string]string{}
@@ -1373,7 +1373,7 @@ func TestBuildRestartCommand_CarriesNoParentCredentials(t *testing.T) {
 
 // TestHandoffSessionDryRunSkipsMoleculeCleanup: a self-handoff --dry-run only
 // previews, so it must not close the attached molecule; a live one closes it
-// once, before the session env update and the mail send (gt-fmhjf). The mail
+// once, before the session env update and the mail send. The mail
 // send fails in the live run so no pane is respawned.
 //
 // It drives handoffSession with fakes, not runHandoff: runHandoff needs a tmux
@@ -1464,8 +1464,8 @@ func TestHandoffMarkerWrittenInPlanWorkDir(t *testing.T) {
 
 // A respawn exports the same git author first spawn does: the seat's bare
 // name, never the compound address gt done's rework lease reads as another
-// seat's divergence, so a handoff cannot break the successor's next commit
-// (gt-7a955). GT_ROLE and BD_ACTOR stay compound.
+// seat's divergence, so a handoff cannot break the successor's next commit.
+// GT_ROLE and BD_ACTOR stay compound.
 //
 // The fixture builds each session name from the registry's prefix and checks
 // the expected author against config.AgentEnv, so it tests the stated
@@ -1723,7 +1723,7 @@ func TestResolveRoleToSession_OverseerArgument(t *testing.T) {
 // TestHandoffSessionNameNotTreatedAsBead: a crew or overseer session name has
 // the shape of a short-prefix bead ID, but gt handoff <session-name> restarts
 // that session; it must not take the bead branch and fail with "bead not
-// found" (gt-ev685).
+// found".
 func TestHandoffSessionNameNotTreatedAsBead(t *testing.T) {
 	t.Parallel()
 	reg := handoffTestRegistry()
@@ -1758,7 +1758,7 @@ func TestHandoffSessionNameNotTreatedAsBead(t *testing.T) {
 // SetEnvironment caller); a live one updates it once, after the target is
 // found and before the respawn. A restart of another session is built from
 // an environment without the caller's agent keys, so a handoff between agents
-// of different kinds keeps the target's agent (gt-ev685).
+// of different kinds keeps the target's agent.
 func TestHandoffRemoteDryRunLeavesTargetEnv(t *testing.T) {
 	t.Parallel()
 

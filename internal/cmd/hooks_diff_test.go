@@ -143,7 +143,7 @@ func TestMatcherDisplay(t *testing.T) {
 	}
 }
 
-// TestDiffCommandsDetectsIfOnlyDrift pins finding 6 (gt-wisp-db27): three
+// TestDiffCommandsDetectsIfOnlyDrift pins finding 6: three
 // pr-workflow hooks legitimately share an identical Command on matcher
 // "Bash" post-gt-5ihs, differing only by If. Before this fix, diffCommands
 // compared only Command, so a typo'd If pattern in an on-disk override was

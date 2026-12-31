@@ -11,7 +11,7 @@ import (
 )
 
 // TestMain runs this package's non-integration tests under the hermetic
-// harness (gt-lwi): GT_*/BD_* env scrubbed, HOME and town root redirected to a
+// harness: GT_*/BD_* env scrubbed, HOME and town root redirected to a
 // sandbox, Dolt ports poisoned so nothing reaches the production server, and
 // workspace resolution refusing the live town. (The integration build has its
 // own TestMain in integration_testmain_test.go.) The unit tier starts no bd
