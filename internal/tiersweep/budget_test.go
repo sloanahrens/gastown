@@ -68,8 +68,8 @@ func TestBudgetTier(t *testing.T) {
 }
 
 // TestBudgetTierKnown: a command line may name the budget tier, and a run
-// naming it reaches Budget; a run naming no tier runs only shell, integration
-// and race, so it does not (gt-lomzfp).
+// naming it reaches Budget; a run naming no tier runs only integration and
+// race, so it does not (gt-lomzfp).
 func TestBudgetTierKnown(t *testing.T) {
 	t.Parallel()
 	t.Run("KnownTier accepts budget", func(t *testing.T) {

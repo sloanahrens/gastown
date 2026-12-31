@@ -96,7 +96,7 @@
               },
               {
                 "name": "GT_SWEEP_TIERS",
-                "value": "shell,integration,race"
+                "value": "integration,race"
               },
               {
                 "name": "GT_SWEEP_JOBS",

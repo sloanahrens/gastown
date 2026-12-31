@@ -90,7 +90,7 @@ const madeDir = "/tmp/tier-sweep.aB12"
 func TestParseOptions(t *testing.T) {
 	t.Parallel()
 	defaults := Options{
-		Tiers:        []string{TierShell, TierIntegration, TierRace},
+		Tiers:        []string{TierIntegration, TierRace},
 		Timeout:      DefaultTimeout,
 		LogDir:       madeDir,
 		OwnsLogDir:   true,

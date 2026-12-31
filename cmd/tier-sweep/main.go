@@ -3,7 +3,7 @@
 //
 //	tier-sweep [--root dir] [shell] [integration] [race] [budget]
 //
-// With no tier named it runs shell, integration and race, in that order. Each
+// With no tier named it runs integration and race, in that order. Each
 // tier's summary line goes to stdout as the tier ends; the progress lines and
 // every error go to stderr. It exits 0 when every tier was GREEN, 1 when any was
 // RED, and 2 for an unreadable command line, a log directory it cannot make, or

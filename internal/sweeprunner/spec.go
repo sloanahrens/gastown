@@ -237,11 +237,11 @@ func (s Spec) dindCPUShare() int {
 	return config.SweepDindCPUs
 }
 
-// defaultTiers are the tiers a run naming none tests: the same three, in the
+// defaultTiers are the tiers a run naming none tests: the same two, in the
 // same order, that a tier-sweep command line naming none runs, so a sweep
 // through the runner tests what a host sweep tests. A test resolves the sweep's
 // own default and holds the two lists equal (gt-74ix9).
-var defaultTiers = []string{tiersweep.TierShell, tiersweep.TierIntegration, tiersweep.TierRace}
+var defaultTiers = []string{tiersweep.TierIntegration, tiersweep.TierRace}
 
 // TiersOrDefault returns the tiers to run, in order: the Spec's own, or
 // defaultTiers when the Spec names none.

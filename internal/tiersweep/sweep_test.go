@@ -221,9 +221,9 @@ func TestSweepTierOrderAndExit(t *testing.T) {
 		wantErr   string
 	}{
 		{
-			name: "no tier named runs shell, integration and race in that order",
-			args: nil, shellOut: shellLine("GREEN"),
-			wantCode: 0, wantTiers: []string{"shell", "integration", "race"},
+			name:     "no tier named runs integration and race in that order",
+			args:     nil,
+			wantCode: 0, wantTiers: []string{"integration", "race"},
 		},
 		{
 			name: "the order given is the order run",
