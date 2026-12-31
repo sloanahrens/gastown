@@ -494,9 +494,9 @@ type PatrolsConfig struct {
 	// and it makes no request where no rig carries merge_queue.forgejo.
 	LandingInfra *LandingInfraConfig `json:"landing_infra,omitempty"`
 
-	// TierSweep runs the shell tier and the integration and race tiers against
-	// origin/main on an interval, the tiers `make gate` does not run (gt-vsct7.5).
-	// Opt-in: it runs the town's expensive suites.
+	// TierSweep runs the integration and race tiers against origin/main on an
+	// interval, the tiers `make gate` does not run (gt-vsct7.5). Opt-in: it runs
+	// the town's expensive suites.
 	TierSweep *TierSweepConfig `json:"tier_sweep,omitempty"`
 
 	// DoltBackup is retired (gt-8z769.5): nothing reads it. Declared so a daemon.json
@@ -3250,8 +3250,8 @@ func (c *SpecDispatchConfig) StoryPointsLintBudgetRequired() bool {
 // TierSweepConfig holds configuration for the tier_sweep patrol
 // (internal/daemon/tier_sweep.go).
 type TierSweepConfig struct {
-	// Enabled turns the sweep on. Defaults to false: it runs the shell,
-	// integration and race tiers, so the operator opts in.
+	// Enabled turns the sweep on. Defaults to false: it runs the integration
+	// and race tiers, so the operator opts in.
 	Enabled bool `json:"enabled"`
 
 	// IntervalStr is how often a rig is swept, as a string (e.g. "1h").
@@ -3271,8 +3271,7 @@ type TierSweepConfig struct {
 	// Runner, when set, runs the integration and race tiers off the host: the
 	// daemon renders the run through internal/sweeprunner, starts it detached,
 	// and reads the result.json it writes (gt-z4ppb). Nil runs them on the
-	// host, as before. The shell stage leaves the host only when the runner
-	// block's Shell is set.
+	// host, as before.
 	Runner *TierSweepRunnerConfig `json:"runner,omitempty"`
 
 	// ImageRigs names the rigs whose fully green sweep publishes a
@@ -3314,8 +3313,7 @@ func (c *TierSweepConfig) TierSweepImageRigs(known []string) ([]string, error) {
 // host (gt-z4ppb). Every field but Image and Shell is required: a runner block
 // that names no engine or output directory cannot render a run, and a default
 // would start a run the operator never asked for. Image may be empty or
-// TierSweepRunnerInstalledImage, which follows the installed build; Shell sends
-// the shell stage off the host too, and defaults to false.
+// TierSweepRunnerInstalledImage, which follows the installed build.
 type TierSweepRunnerConfig struct {
 	// Backend names the engine the run starts on: "docker" for a container
 	// through the Docker CLI's context, or "kubernetes" for a batch/v1 Job
@@ -3395,10 +3393,8 @@ type TierSweepRunnerConfig struct {
 	// a Docker API (internal/testutil starts Dolt through testcontainers).
 	Dind bool `json:"dind"`
 
-	// Shell sends the shell stage to the runner too, so the stage's tests run
-	// in the container rather than on the host. Defaults to false: the shell
-	// stage runs on the host as before, and the operator turns it on after
-	// reading one container sweep (gt-b0mwr).
+	// Shell is retired: the sweep runs no shell stage, so nothing reads it.
+	// Declared so a town that sets it keeps loading.
 	Shell bool `json:"shell,omitempty"`
 
 	// ProtectedNamespaces names the namespaces the Kubernetes preflight checks

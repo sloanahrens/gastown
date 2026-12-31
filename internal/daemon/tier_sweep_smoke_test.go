@@ -67,11 +67,10 @@ func TestSweepSmokeLaunch(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
 	runSweepSmokeCases(t, now, []sweepSmokeCase{
-		{"started", nil, tierSweepLaunch{exitCode: 0}, "shell", false, 1, sweepSmokeRecord{Time: now, Outcome: "started"}},
-		{"busy", nil, tierSweepLaunch{exitCode: -1, err: &sweeprunner.ActiveJob{Name: "sweep-gastown-abc"}}, "shell", false, 0, sweepSmokeRecord{Time: now, Outcome: "busy"}},
-		{"declined", nil, tierSweepLaunch{exitCode: -1, declined: true}, "shell", false, 1, sweepSmokeRecord{Time: now, Outcome: "declined"}},
-		{"failed", nil, tierSweepLaunch{exitCode: -1, err: errors.New("killed\nmore")}, "shell", false, 1, sweepSmokeRecord{Time: now, Outcome: "failed", Detail: "killed"}},
-		{"host shell skipped", func(d *Daemon) { d.patrolConfig.Patrols.TierSweep.Runner.Shell = false }, tierSweepLaunch{exitCode: 0}, "integration,race", false, 1, sweepSmokeRecord{Time: now, Outcome: "started"}},
+		{"started", nil, tierSweepLaunch{exitCode: 0}, "integration,race", false, 1, sweepSmokeRecord{Time: now, Outcome: "started"}},
+		{"busy", nil, tierSweepLaunch{exitCode: -1, err: &sweeprunner.ActiveJob{Name: "sweep-gastown-abc"}}, "integration,race", false, 0, sweepSmokeRecord{Time: now, Outcome: "busy"}},
+		{"declined", nil, tierSweepLaunch{exitCode: -1, declined: true}, "integration,race", false, 1, sweepSmokeRecord{Time: now, Outcome: "declined"}},
+		{"failed", nil, tierSweepLaunch{exitCode: -1, err: errors.New("killed\nmore")}, "integration,race", false, 1, sweepSmokeRecord{Time: now, Outcome: "failed", Detail: "killed"}},
 		{"main unreadable", func(d *Daemon) {
 			d.tierSweepSeams.localMainSHA = func(string) (string, error) { return "", errors.New("boom") }
 		}, tierSweepLaunch{}, "", false, 0, sweepSmokeRecord{Time: now, Outcome: "failed", Detail: "boom"}},
@@ -89,23 +88,23 @@ func TestSweepSmokeLaunchStops(t *testing.T) {
 	runSweepSmokeCases(t, now, []sweepSmokeCase{{
 		name:   "started",
 		launch: tierSweepLaunch{exitCode: 0},
-		tiers:  "shell",
+		tiers:  "integration,race",
 		stops:  1,
 		want:   sweepSmokeRecord{Time: now, Outcome: "started"},
 	}})
 }
 
 // runSweepSmokeCases runs each case on a temp-town daemon whose runner takes the
-// shell stage at runnerTestSHA, and asserts the record, the launch and the stop
-// count together.
+// integration and race stage at runnerTestSHA, and asserts the record, the
+// launch and the stop count together.
 func runSweepSmokeCases(t *testing.T, now time.Time, cases []sweepSmokeCase) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			// A temp-town daemon whose runner takes the shell stage at runnerTestSHA.
+			// A temp-town daemon whose runner takes the integration and race
+			// stage at runnerTestSHA.
 			d, _, _, _ := newTierSweepDaemon(t, now, "gastown")
 			d.patrolConfig.Patrols.TierSweep.Runner = runnerTestConfig(t)
-			d.patrolConfig.Patrols.TierSweep.Runner.Shell = true
 			d.tierSweepSeams.localMainSHA = func(string) (string, error) { return runnerTestSHA, nil }
 			if tc.setup != nil {
 				tc.setup(d)
@@ -180,7 +179,7 @@ func TestSweepSmokeLogsItsOutcome(t *testing.T) {
 		next.stop = func() {}
 		return next
 	}
-	wantRun := tierSweepRunnerRunID("gastown", runnerTestSHA, []string{"shell"}) + "-smoke"
+	wantRun := tierSweepRunnerRunID("gastown", runnerTestSHA, []string{"integration", "race"}) + "-smoke"
 	logOf := func(l tierSweepLaunch, want string) {
 		next = l
 		logs.Reset()

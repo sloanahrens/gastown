@@ -160,8 +160,8 @@ func TestTierSweepCycleRecordsItsJobRun(t *testing.T) {
 		d.triggerTierSweep()
 		synctest.Wait()
 
-		if got := tierSweepTestState(t, d, "gastown").Tiers["shell"].Verdict; got != tierSweepRed {
-			t.Fatalf("the cycle's shell verdict = %q, want %q: the row needs a RED sweep", got, tierSweepRed)
+		if got := tierSweepTestState(t, d, "gastown").Tiers["integration"].Verdict; got != tierSweepRed {
+			t.Fatalf("the cycle's integration verdict = %q, want %q: the row needs a RED sweep", got, tierSweepRed)
 		}
 		runs := tierSweepJobRuns(t, d.config.TownRoot)
 		if len(runs) != 1 {

@@ -303,12 +303,12 @@ func TestTierSweepCloseClosesBlockedBeads(t *testing.T) {
 	if err := bd.CloseWithReason("plain", "gt-red"); err == nil {
 		t.Fatal("the blocked store must refuse a plain close, or this case pins no fence")
 	}
-	tierSweepCloseGreen(d, bd, "gastown", "shell", "0123456789abcdef", map[string]tierSweepUnitBead{"./a": {id: "gt-red"}})
-	tierSweepCloseNoRunBead(d, bd, "gastown", "shell", "0123456789abcdef", map[string]tierSweepUnitBead{tierSweepRunnerNoResult: {id: "gt-norun"}})
+	tierSweepCloseGreen(d, bd, "gastown", "integration", "0123456789abcdef", map[string]tierSweepUnitBead{"./a": {id: "gt-red"}})
+	tierSweepCloseNoRunBead(d, bd, "gastown", "integration", "0123456789abcdef", map[string]tierSweepUnitBead{tierSweepRunnerNoResult: {id: "gt-norun"}})
 	joined := strings.Join(bd.closed, "\n")
 	for _, want := range []string{
-		"gt-red (shell tier green on main at ",
-		"gt-norun (shell run produced no result at ",
+		"gt-red (integration tier green on main at ",
+		"gt-norun (integration run produced no result at ",
 	} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("closed = %q, want an entry %q", bd.closed, want)
@@ -330,8 +330,8 @@ func TestTierSweepCloseLogsFailedForceClose(t *testing.T) {
 	t.Parallel()
 	d, _, _, logs := newTierSweepDaemon(t, time.Now(), "gastown")
 	bd := &failingCloseBeads{}
-	tierSweepCloseGreen(d, bd, "gastown", "shell", "0123456789abcdef", map[string]tierSweepUnitBead{"./a": {id: "gt-red"}})
-	tierSweepCloseNoRunBead(d, bd, "gastown", "shell", "0123456789abcdef", map[string]tierSweepUnitBead{tierSweepRunnerNoResult: {id: "gt-norun"}})
+	tierSweepCloseGreen(d, bd, "gastown", "integration", "0123456789abcdef", map[string]tierSweepUnitBead{"./a": {id: "gt-red"}})
+	tierSweepCloseNoRunBead(d, bd, "gastown", "integration", "0123456789abcdef", map[string]tierSweepUnitBead{tierSweepRunnerNoResult: {id: "gt-norun"}})
 	got := logs.String()
 	for _, id := range []string{"gt-red", "gt-norun"} {
 		if !strings.Contains(got, "closing "+id) {
@@ -793,8 +793,8 @@ func newTierSweepCaseTown(t *testing.T, shared string, rigs ...string) string {
 }
 
 // TestTierSweepStages_EveryHourRunsEveryTier: the hour of day decides nothing,
-// so each of the day's 24 hours plans the shell stage and then the integration
-// and race stage, and the cycle's "sweep started" line names all three tiers.
+// so each of the day's 24 hours plans the integration and race stage, and the
+// cycle's "sweep started" line names both tiers.
 // Hours 0 to 11 share one built town; hours 12 to 23 still build their own
 // (gt-u5rirr moves them onto the shared town).
 func TestTierSweepStages_EveryHourRunsEveryTier(t *testing.T) {
@@ -820,16 +820,15 @@ func TestTierSweepStages_EveryHourRunsEveryTier(t *testing.T) {
 			if !d.runTierSweep() {
 				t.Fatal("runTierSweep deferred; want a verdict")
 			}
-			if len(rec.stages) != 2 ||
-				strings.Join(rec.stages[0].tiers, " ") != "shell" ||
-				strings.Join(rec.stages[1].tiers, " ") != "integration race" {
+			if len(rec.stages) != 1 ||
+				strings.Join(rec.stages[0].tiers, " ") != "integration race" {
 				got := make([]string, 0, len(rec.stages))
 				for _, st := range rec.stages {
 					got = append(got, "["+strings.Join(st.tiers, " ")+"]")
 				}
-				t.Fatalf("hour %02d ran tiers %s, want [shell] then [integration race]", hour, strings.Join(got, " then "))
+				t.Fatalf("hour %02d ran tiers %s, want [integration race]", hour, strings.Join(got, " then "))
 			}
-			if want := "sweep started aaaaaaaa (shell, integration, race)"; !strings.Contains(logs.String(), want) {
+			if want := "sweep started aaaaaaaa (integration, race)"; !strings.Contains(logs.String(), want) {
 				t.Errorf("log missing %q; got:\n%s", want, logs.String())
 			}
 			if got := tierSweepTestState(t, d, "gastown").LastGreenSHA; got != sha {
@@ -846,29 +845,6 @@ func TestTierSweepStageHasNoScriptCommand(t *testing.T) {
 	t.Parallel()
 	if _, ok := reflect.TypeOf(tierSweepStage{}).FieldByName("script"); ok {
 		t.Errorf("tierSweepStage has a script field, want none: no stage runs a rig's script")
-	}
-}
-
-// TestTierSweepStages_ShellStageRunsTheGoRunner: the shell stage runs the Go
-// runner with --all, the integration and race stage runs the Go tier command,
-// and only the integration stage holds the container-gate slot.
-func TestTierSweepStages_ShellStageRunsTheGoRunner(t *testing.T) {
-	t.Parallel()
-	stages := tierSweepStages("gastown")
-	if len(stages) != 2 {
-		t.Fatalf("stages = %+v, want shell then integration race", stages)
-	}
-	shell, integration := stages[0], stages[1]
-	// The runner gets the shell tier's per-script limit as --budget, 10m, so a
-	// slow script is held to the same bound the script's go test had.
-	if got, want := shell.command(), "go run ./internal/shelltier/cmd/shelltier --all --budget 10m"; got != want {
-		t.Errorf("shell command = %q, want %q", got, want)
-	}
-	if got, want := integration.command(), "go run ./cmd/tier-sweep integration race"; got != want {
-		t.Errorf("integration command = %q, want %q", got, want)
-	}
-	if shell.slot || !integration.slot {
-		t.Errorf("slot: shell = %v, integration = %v; want only the integration stage to hold the slot", shell.slot, integration.slot)
 	}
 }
 
@@ -923,7 +899,7 @@ func TestTierSweepStageEnvRunsWithoutPathsWhenDirCannotBeMade(t *testing.T) {
 				return errors.New("read-only file system")
 			}
 
-			st := tierSweepStages("gastown")[1]
+			st := tierSweepStages("gastown")[0]
 			st.tested = "abc123"
 			if got := d.tierSweepGate(st).Steps[0].Env; got != nil {
 				t.Errorf("env = %d entries, want none when the directory cannot be made", len(got))
@@ -994,7 +970,7 @@ func TestTierSweepCommand_ExitOverrulesGreen(t *testing.T) {
 		green = "tier-sweep: integration GREEN passed=4 failed=0 skipped=0 (logs /tmp/tier-sweep.y)\n"
 		red   = "tier-sweep: integration RED passed=4 failed=1 skipped=0 failed: pkg/x (logs /tmp/tier-sweep.y)\n"
 		race  = "tier-sweep: race GREEN passed=2 failed=0 skipped=0 (logs /tmp/tier-sweep.z)\n"
-		decl  = "tier-sweep: unknown tier race (want shell, integration or race)\n"
+		decl  = "tier-sweep: unknown tier race (want integration or race)\n"
 	)
 	tests := []struct {
 		name     string
@@ -1028,8 +1004,7 @@ func TestTierSweepCommand_ExitOverrulesGreen(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			stage := tierSweepStage{tiers: []string{"integration", "race"}}
-			reported := tierSweepStageReported(stage, tierSweepStageResult{output: tc.output, exitCode: tc.exitCode, ran: true})
+			reported := tierSweepStageReported(tierSweepStageResult{output: tc.output, exitCode: tc.exitCode, ran: true})
 			got := map[string]string{}
 			for tier, ts := range reported {
 				got[tier] = ts.Verdict
@@ -1053,14 +1028,14 @@ func TestRunTierSweep_RunsEveryTierEveryCycle(t *testing.T) {
 	if !d.runTierSweep() {
 		t.Fatal("runTierSweep deferred; want a verdict")
 	}
-	if got := len(rec.stages); got != 2 {
-		t.Fatalf("stages = %+v, want shell then integration", rec.stages)
+	if got := len(rec.stages); got != 1 {
+		t.Fatalf("stages = %+v, want the integration and race stage", rec.stages)
 	}
-	if strings.Join(rec.stages[1].tiers, " ") != "integration race" {
-		t.Errorf("second stage tiers = %v, want integration race", rec.stages[1].tiers)
+	if strings.Join(rec.stages[0].tiers, " ") != "integration race" {
+		t.Errorf("stage tiers = %v, want integration race", rec.stages[0].tiers)
 	}
-	if !rec.stages[1].slot || rec.stages[1].role != "gastown/tier-sweep" {
-		t.Errorf("integration stage = %+v, want a slot under gastown/tier-sweep", rec.stages[1])
+	if !rec.stages[0].slot || rec.stages[0].role != "gastown/tier-sweep" {
+		t.Errorf("integration stage = %+v, want a slot under gastown/tier-sweep", rec.stages[0])
 	}
 	for _, st := range rec.stages {
 		if strings.Contains(st.command(), "make gate") {
@@ -1089,8 +1064,8 @@ func TestRunTierSweep_RunsEveryTierEveryCycle(t *testing.T) {
 	if !d.runTierSweep() {
 		t.Fatal("runTierSweep deferred after a moved sha")
 	}
-	if len(rec.stages) != 2 {
-		t.Fatalf("stages after a moved sha = %+v, want shell then integration", rec.stages)
+	if len(rec.stages) != 1 {
+		t.Fatalf("stages after a moved sha = %+v, want the integration and race stage", rec.stages)
 	}
 	st = tierSweepTestState(t, d, "gastown")
 	if st.LastSHA != moved || st.LastGreenSHA != moved {
@@ -1103,72 +1078,19 @@ func TestRunTierSweep_TimeoutIsRedWithTheReasonNeverGreen(t *testing.T) {
 	now := atHour(time.Now(), 15)
 	d, rec, _, _ := newTierSweepDaemon(t, now, "gastown")
 	rec.result = func(st tierSweepStage) tierSweepStageResult {
-		return tierSweepStageResult{ran: true, exitCode: -1, timedOut: true}
+		return tierSweepStageResult{ran: true, exitCode: -1, timedOut: true, output: "tier-sweep: integration ./internal/cmd ...\n"}
 	}
 	d.tierSweepSeams.mainSHA = func(context.Context, string) (string, error) { return "abc123", nil }
 	d.tierSweepSeams.worktree = func(context.Context, string, string, string) (func(), error) { return func() {}, nil }
 
 	d.runTierSweep()
 
-	ts := tierSweepTestState(t, d, "gastown").Tiers["shell"]
+	ts := tierSweepTestState(t, d, "gastown").Tiers["integration"]
 	if ts.Verdict != tierSweepRed {
 		t.Fatalf("verdict = %q, want RED for a stage killed by its budget", ts.Verdict)
 	}
 	if len(ts.FailedNames) != 1 || ts.FailedNames[0] != "timeout" {
 		t.Errorf("failed names = %v, want [timeout]", ts.FailedNames)
-	}
-}
-
-// TestRunTierSweep_ShellVerdictReadsTheRunnersExit drives the shell stage's
-// output and exit code through a cycle. The runner prints its summary and exits
-// 2 on a usage or log-dir failure with no summary, so a non-zero exit must
-// never read as GREEN, even beside a GREEN line.
-func TestRunTierSweep_ShellVerdictReadsTheRunnersExit(t *testing.T) {
-	t.Parallel()
-	const green = "tier-sweep: shell GREEN passed=28 failed=0 skipped=0 (logs /tmp/tier-sweep.x) in 3m02s"
-	const red = "tier-sweep: shell RED passed=27 failed=1 skipped=0 failed: scripts/x.sh (logs /tmp/tier-sweep.x) in 3m02s"
-	tests := []struct {
-		name     string
-		output   string
-		exitCode int
-		want     string
-		// names is the tier's failed names, joined by a space.
-		names string
-	}{
-		{name: "GREEN summary, exit 0", output: green + "\n", exitCode: 0, want: tierSweepGreen},
-		{name: "RED summary, exit 1", output: red + "\n", exitCode: 1, want: tierSweepRed, names: "scripts/x.sh"},
-		{name: "no summary, exit 2", output: "tier-sweep: shell scripts/x.sh ...\nusage: shelltier [--all]\n", exitCode: 2, want: tierSweepRed, names: "no verdict line (exit 2)"},
-		{name: "GREEN summary, exit 2", output: green + "\n", exitCode: 2, want: tierSweepRed, names: "no verdict line (exit 2)"},
-		{name: "last summary GREEN, exit 0", output: red + "\n" + green + "\n", exitCode: 0, want: tierSweepGreen},
-		{name: "last summary RED, exit 1", output: green + "\n" + red + "\n", exitCode: 1, want: tierSweepRed, names: "scripts/x.sh"},
-		{name: "empty output, exit 0", output: "", exitCode: 0, want: tierSweepRed, names: "no verdict line"},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			now := atHour(time.Now(), 15)
-			d, rec, _, _ := newTierSweepDaemon(t, now, "gastown")
-			rec.green()
-			greenStage := rec.result
-			rec.result = func(st tierSweepStage) tierSweepStageResult {
-				if st.runner == "" {
-					return greenStage(st)
-				}
-				return tierSweepStageResult{output: tc.output, exitCode: tc.exitCode, ran: true}
-			}
-			d.tierSweepSeams.mainSHA = func(context.Context, string) (string, error) { return "abc123", nil }
-			d.tierSweepSeams.worktree = func(context.Context, string, string, string) (func(), error) { return func() {}, nil }
-
-			d.runTierSweep()
-
-			ts := tierSweepTestState(t, d, "gastown").Tiers["shell"]
-			if ts.Verdict != tc.want {
-				t.Fatalf("shell verdict = %+v, want %s", ts, tc.want)
-			}
-			if got := strings.Join(ts.FailedNames, " "); got != tc.names {
-				t.Errorf("shell failed names = %q, want %q", got, tc.names)
-			}
-		})
 	}
 }
 
@@ -1203,7 +1125,7 @@ func TestRunTierSweepDeferredRigSkipsUnchangedRedRigs(t *testing.T) {
 	if err := writeTierSweepState(d.config.TownRoot, "gastown", tierSweepState{
 		LastRun: now.Add(-time.Hour), LastSHA: "redsha", LastGreenSHA: "green0",
 		Tiers: map[string]tierSweepTierResult{
-			"shell": {Verdict: tierSweepRed, Failed: 1, FailedNames: []string{"TestRed"}, SHA: "redsha"},
+			"integration": {Verdict: tierSweepRed, Failed: 1, FailedNames: []string{"TestRed"}, SHA: "redsha"},
 		},
 	}); err != nil {
 		t.Fatal(err)
@@ -1252,7 +1174,7 @@ func TestRunTierSweepReSweepsATipACompletedCycleJudged(t *testing.T) {
 	if err := writeTierSweepState(d.config.TownRoot, "gastown", tierSweepState{
 		LastRun: now.Add(-time.Hour), LastSHA: "redsha", LastGreenSHA: "green0",
 		Tiers: map[string]tierSweepTierResult{
-			"shell": {Verdict: tierSweepRed, Failed: 1, FailedNames: []string{"TestRed"}, SHA: "redsha"},
+			"integration": {Verdict: tierSweepRed, Failed: 1, FailedNames: []string{"TestRed"}, SHA: "redsha"},
 		},
 	}); err != nil {
 		t.Fatal(err)
@@ -1284,7 +1206,7 @@ func TestRunTierSweepReSweepsATipWhenTheClockSaveFailed(t *testing.T) {
 	if err := writeTierSweepState(d.config.TownRoot, "gastown", tierSweepState{
 		LastRun: now.Add(-40 * time.Minute), LastSHA: "redsha", LastGreenSHA: "green0",
 		Tiers: map[string]tierSweepTierResult{
-			"shell": {Verdict: tierSweepRed, Failed: 1, FailedNames: []string{"TestRed"}, SHA: "redsha"},
+			"integration": {Verdict: tierSweepRed, Failed: 1, FailedNames: []string{"TestRed"}, SHA: "redsha"},
 		},
 	}); err != nil {
 		t.Fatal(err)
@@ -1352,7 +1274,7 @@ func TestRunTierSweepReSweepsARedWhileASiblingRigDefers(t *testing.T) {
 	if err := writeTierSweepState(d.config.TownRoot, "gastown", tierSweepState{
 		LastRun: now.Add(-time.Hour), LastSHA: "redsha", LastGreenSHA: "green0",
 		Tiers: map[string]tierSweepTierResult{
-			"shell": {Verdict: tierSweepRed, Failed: 1, FailedNames: []string{"TestRed"}, SHA: "redsha"},
+			"integration": {Verdict: tierSweepRed, Failed: 1, FailedNames: []string{"TestRed"}, SHA: "redsha"},
 		},
 	}); err != nil {
 		t.Fatal(err)
@@ -1456,7 +1378,7 @@ func tierSweepNoWaitRun(t *testing.T, beforeFirstStage func(d *Daemon)) ([]strin
 }
 
 // gt-qpeei.8: the integration stage takes the container-gate slot with no wait
-// before it: it starts when the shell stage returns. A settings file that still
+// before it: it starts the cycle. A settings file that still
 // carries the removed keys loads with them read as nothing. The config package
 // proves that in TestToleratedTierSweepKeysDecode
 // (internal/config/tolerated_keys_test.go). The daemon never holds those keys,
@@ -1465,7 +1387,7 @@ func tierSweepNoWaitRun(t *testing.T, beforeFirstStage func(d *Daemon)) ([]strin
 func TestTierSweepIntegrationStageStartsWithoutAWait(t *testing.T) {
 	t.Parallel()
 	ran, clk, logs := tierSweepNoWaitRun(t, nil)
-	if got, want := strings.Join(ran, "|"), "shell|integration,race"; got != want {
+	if got, want := strings.Join(ran, "|"), "integration,race"; got != want {
 		t.Fatalf("stages ran %q, want %q", got, want)
 	}
 	if len(clk.waits) > 0 {
@@ -1513,8 +1435,8 @@ func TestRunTierSweep_FilesOneBeadPerFailingUnitAndClosesOnGreen(t *testing.T) {
 
 	sweep()
 
-	// Two failing packages in each of the shell, integration and race tiers.
-	if len(bd.created) != 6 {
+	// Two failing packages in each of the integration and race tiers.
+	if len(bd.created) != 4 {
 		t.Fatalf("created = %+v, want one bead per failing package per tier", bd.created)
 	}
 	// The tiers are filed from a map, so the order is not fixed.
@@ -1525,7 +1447,7 @@ func TestRunTierSweep_FilesOneBeadPerFailingUnitAndClosesOnGreen(t *testing.T) {
 			t.Errorf("labels = %v, missing %s", c.Labels, tierSweepRedLabel)
 		}
 	}
-	for _, tier := range []string{"shell", "integration", "race"} {
+	for _, tier := range []string{"integration", "race"} {
 		for _, pkg := range []string{"./internal/cmd", "./internal/daemon"} {
 			if want := "tier sweep (gastown): " + tier + ": " + pkg; !titles[want] {
 				t.Errorf("no bead titled %q; got %v", want, titles)
@@ -1536,30 +1458,28 @@ func TestRunTierSweep_FilesOneBeadPerFailingUnitAndClosesOnGreen(t *testing.T) {
 	// A second red run comments on the open beads instead of refiling them.
 	bd.created = nil
 	bd.open = []*beads.Issue{
-		{ID: "gt-1", Title: "tier sweep (gastown): shell: ./internal/cmd"},
-		{ID: "gt-2", Title: "tier sweep (gastown): shell: ./internal/daemon"},
-		{ID: "gt-3", Title: "tier sweep (gastown): integration: ./internal/cmd"},
-		{ID: "gt-4", Title: "tier sweep (gastown): integration: ./internal/daemon"},
-		{ID: "gt-5", Title: "tier sweep (gastown): race: ./internal/cmd"},
-		{ID: "gt-6", Title: "tier sweep (gastown): race: ./internal/daemon"},
+		{ID: "gt-1", Title: "tier sweep (gastown): integration: ./internal/cmd"},
+		{ID: "gt-2", Title: "tier sweep (gastown): integration: ./internal/daemon"},
+		{ID: "gt-3", Title: "tier sweep (gastown): race: ./internal/cmd"},
+		{ID: "gt-4", Title: "tier sweep (gastown): race: ./internal/daemon"},
 	}
 	sweep()
 	if len(bd.created) != 0 {
 		t.Errorf("created = %+v, want comments on the open beads instead", bd.created)
 	}
-	if len(bd.comments) != 6 {
+	if len(bd.comments) != 4 {
 		t.Errorf("comments = %v, want one per open bead", bd.comments)
 	}
 
 	// Green closes the tier's open beads.
 	rec.green()
 	bd.comments, bd.open = nil, []*beads.Issue{
-		{ID: "gt-1", Title: "tier sweep (gastown): shell: ./internal/cmd"},
-		{ID: "gt-9", Title: "tier sweep (gastown): integration: ./internal/cmd"},
+		{ID: "gt-1", Title: "tier sweep (gastown): integration: ./internal/cmd"},
+		{ID: "gt-9", Title: "tier sweep (gastown): integration: ./internal/daemon"},
 	}
 	sweep()
 	if len(bd.closed) != 2 {
-		t.Fatalf("closed = %v, want the shell and integration tiers' beads", bd.closed)
+		t.Fatalf("closed = %v, want the integration tier's beads", bd.closed)
 	}
 	for _, id := range []string{"gt-1 ", "gt-9 "} {
 		if !strings.HasPrefix(bd.closed[0], id) && !strings.HasPrefix(bd.closed[1], id) {
@@ -1596,7 +1516,7 @@ func TestRunTierSweep_RunnerNoResultFilesNoBeadAndRaisesAnAttention(t *testing.T
 		t.Errorf("created = %+v, want no bead for a run that produced no result", bd.created)
 	}
 	st := tierSweepTestState(t, d, "gastown")
-	for _, tier := range []string{"shell", "integration", "race"} {
+	for _, tier := range []string{"integration", "race"} {
 		ts, ok := st.Tiers[tier]
 		if !ok {
 			t.Fatalf("tiers = %+v, want %s judged", st.Tiers, tier)
@@ -1608,9 +1528,12 @@ func TestRunTierSweep_RunnerNoResultFilesNoBeadAndRaisesAnAttention(t *testing.T
 			t.Errorf("%s failed names = %q, want [%q]", tier, ts.FailedNames, tierSweepRunnerNoResult)
 		}
 	}
+	if _, ok := st.Tiers["shell"]; ok {
+		t.Errorf("tiers = %+v, want no shell result", st.Tiers)
+	}
 
 	items := tierSweepItems(t, d, now, "gastown")
-	if len(items) != 3 {
+	if len(items) != 2 {
 		t.Fatalf("attention items = %+v, want one RED item per tier", items)
 	}
 	for _, item := range items {
@@ -1774,10 +1697,10 @@ func TestRunTierSweep_FailedPackageStillFilesBesideANoResultTier(t *testing.T) {
 	now := atHour(time.Now(), 15)
 	d, rec, bd, _ := newTierSweepDaemon(t, now, "gastown")
 	rec.result = func(st tierSweepStage) tierSweepStageResult {
-		if slices.Contains(st.tiers, "shell") {
-			return tierSweepStageResult{output: "tier-sweep: shell RED passed=1 failed=1 skipped=0 failed: ./internal/daemon\n", exitCode: 1, ran: true}
+		return tierSweepStageResult{
+			output:   "tier-sweep: integration RED passed=1 failed=1 skipped=0 failed: ./internal/daemon (logs /tmp/x)\nsweep-run: kubectl cp: context deadline exceeded\n",
+			exitCode: -1, ran: true, reason: tierSweepRunnerNoResult,
 		}
-		return tierSweepStageResult{output: "sweep-run: kubectl cp: context deadline exceeded\n", exitCode: -1, ran: true, reason: tierSweepRunnerNoResult}
 	}
 	d.tierSweepSeams.mainSHA = func(context.Context, string) (string, error) { return "abc123", nil }
 	d.tierSweepSeams.worktree = func(context.Context, string, string, string) (func(), error) { return func() {}, nil }
@@ -1787,7 +1710,7 @@ func TestRunTierSweep_FailedPackageStillFilesBesideANoResultTier(t *testing.T) {
 	if len(bd.created) != 1 {
 		t.Fatalf("created = %+v, want exactly the failed package's bead", bd.created)
 	}
-	if want := "tier sweep (gastown): shell: ./internal/daemon"; bd.created[0].Title != want {
+	if want := "tier sweep (gastown): integration: ./internal/daemon"; bd.created[0].Title != want {
 		t.Errorf("bead title = %q, want %q", bd.created[0].Title, want)
 	}
 }
@@ -2314,12 +2237,12 @@ func TestParseTierSweepSummaries(t *testing.T) {
 	}
 }
 
-// TestTierSweepEmptyLogsOnce: a zero-count GREEN shell tier is logged EMPTY once and recorded empty (gt-i61h4b).
+// TestTierSweepEmptyLogsOnce: a zero-count GREEN integration tier is logged EMPTY once and recorded empty (gt-i61h4b).
 func TestTierSweepEmptyLogsOnce(t *testing.T) {
 	t.Parallel()
 	for _, passed := range []int{0, 3} {
 		d, rec, _, logs := newTierSweepDaemon(t, atHour(time.Now(), 15), "gastown")
-		line := fmt.Sprintf("tier-sweep: shell GREEN passed=%d failed=0 skipped=0 in 1s\ntier-sweep: integration GREEN passed=3 failed=0 skipped=0 in 1s\ntier-sweep: race GREEN passed=3 failed=0 skipped=0 in 1s\n", passed)
+		line := fmt.Sprintf("tier-sweep: integration GREEN passed=%d failed=0 skipped=0 in 1s\ntier-sweep: race GREEN passed=3 failed=0 skipped=0 in 1s\n", passed)
 		rec.result = func(tierSweepStage) tierSweepStageResult {
 			return tierSweepStageResult{output: line, exitCode: 0, ran: true}
 		}
@@ -2332,7 +2255,7 @@ func TestTierSweepEmptyLogsOnce(t *testing.T) {
 		if passed == 0 {
 			wantLogs = 1
 		}
-		if got := strings.Count(logs.String(), "gastown: shell EMPTY: the tier ran no commands (GREEN)"); got != wantLogs {
+		if got := strings.Count(logs.String(), "gastown: integration EMPTY: the tier ran no commands (GREEN)"); got != wantLogs {
 			t.Errorf("passed=%d: EMPTY logged %d times, want %d:\n%s", passed, got, wantLogs, logs.String())
 		}
 		raw, err := os.ReadFile(tierSweepStatePath(d.config.TownRoot, "gastown"))
@@ -2340,8 +2263,8 @@ func TestTierSweepEmptyLogsOnce(t *testing.T) {
 			t.Fatal(err)
 		}
 		recorded := strings.Contains(strings.Join(strings.Fields(string(raw)), ""), `"empty":true`)
-		if sh := tierSweepTestState(t, d, "gastown").Tiers["shell"]; sh.Verdict != tierSweepGreen || sh.Empty != (passed == 0) || recorded != (passed == 0) {
-			t.Errorf("passed=%d: shell = %+v, record carries empty %t", passed, sh, recorded)
+		if in := tierSweepTestState(t, d, "gastown").Tiers["integration"]; in.Verdict != tierSweepGreen || in.Empty != (passed == 0) || recorded != (passed == 0) {
+			t.Errorf("passed=%d: integration = %+v, record carries empty %t", passed, in, recorded)
 		}
 	}
 }
@@ -2382,8 +2305,8 @@ func TestRunTierSweep_LogsTheElapsedTimeOfTheSweep(t *testing.T) {
 	clk := clockwork.NewFakeClockAt(now)
 	d.clock = clk
 	rec.result = func(st tierSweepStage) tierSweepStageResult {
-		// The stage's wall: 2m14s for the shell tier, the daemon log's own
-		// rounding style.
+		// The stage's wall: 2m14s for the integration and race stage, the
+		// daemon log's own rounding style.
 		clk.Advance(2*time.Minute + 14*time.Second)
 		var b strings.Builder
 		for _, tier := range st.tiers {
@@ -2400,9 +2323,8 @@ func TestRunTierSweep_LogsTheElapsedTimeOfTheSweep(t *testing.T) {
 	}
 	out := logs.String()
 	for _, want := range []string{
-		"tier_sweep: gastown: shell finished (exit 0) in 2m14s;",
 		"tier_sweep: gastown: integration finished (exit 0) in 2m14s;",
-		"tier_sweep: gastown: swept aaaaaaaa (shell GREEN, integration GREEN, race GREEN) in 4m28s",
+		"tier_sweep: gastown: swept aaaaaaaa (integration GREEN, race GREEN) in 2m14s",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("log missing %q; got:\n%s", want, out)
@@ -2470,8 +2392,7 @@ func TestTierSweepLogsSlotWait(t *testing.T) {
 
 // TestTierSweepStateRecordsSlotWait: the record keeps the wait beside the
 // verdict, so the dashboard and the next investigation read queue and work
-// apart. The tiers of the stage that held the slot carry it; the shell stage
-// never holds the slot and omits it (gt-sy14g).
+// apart. The tiers of the stage that held the slot carry it (gt-sy14g).
 func TestTierSweepStateRecordsSlotWait(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
@@ -2498,13 +2419,11 @@ func TestTierSweepStateRecordsSlotWait(t *testing.T) {
 		t.Fatal("runTierSweep deferred; want a verdict")
 	}
 	st := tierSweepTestState(t, d, "gastown")
-	for tier, want := range map[string]int{"integration": 1347, "race": 1347, "shell": 0} {
+	for tier, want := range map[string]int{"integration": 1347, "race": 1347} {
 		if got := st.Tiers[tier].SlotWaitSeconds; got != want {
 			t.Errorf("%s slot_wait_seconds = %d, want %d", tier, got, want)
 		}
 	}
-	// The shell tier's object must omit the key, not write a zero: a reader
-	// takes its presence as the stage having held the slot.
 	raw, err := os.ReadFile(tierSweepStatePath(d.config.TownRoot, "gastown"))
 	if err != nil {
 		t.Fatal(err)
@@ -2515,64 +2434,14 @@ func TestTierSweepStateRecordsSlotWait(t *testing.T) {
 	if err := json.Unmarshal(raw, &written); err != nil {
 		t.Fatalf("decoding the record: %v", err)
 	}
-	for tier, want := range map[string]int{"integration": 1347, "race": 1347, "shell": 0} {
+	if _, ok := written.Tiers["shell"]; ok {
+		t.Errorf("record carries shell tier: %+v", written.Tiers)
+	}
+	for tier, want := range map[string]int{"integration": 1347, "race": 1347} {
 		got, present := written.Tiers[tier]["slot_wait_seconds"]
-		if want == 0 {
-			if present {
-				t.Errorf("%s record carries slot_wait_seconds %v, want the key omitted", tier, got)
-			}
-			continue
-		}
 		if !present || got != float64(want) {
 			t.Errorf("%s record slot_wait_seconds = %v (present %t), want %d", tier, got, present, want)
 		}
-	}
-}
-
-// TestTierSweepLogNoteNeedsTheSlot: the finished line names a wait only for a
-// stage that held the slot, the same gate the record uses. The shell stage
-// never takes the slot, so a wait reported beside it is not its own and its
-// line must not name it (gt-xr24i). Mutation: drop the st.slot gate from the
-// waitNote condition and the shell row goes red.
-func TestTierSweepLogNoteNeedsTheSlot(t *testing.T) {
-	t.Parallel()
-	now := atHour(time.Now(), 15)
-	d, rec, _, logs := newTierSweepDaemon(t, now, "gastown")
-	clk := clockwork.NewFakeClockAt(now)
-	d.clock = clk
-	rec.result = func(st tierSweepStage) tierSweepStageResult {
-		clk.Advance(time.Minute)
-		var b strings.Builder
-		for _, tier := range st.tiers {
-			fmt.Fprintf(&b, "tier-sweep: %s GREEN passed=3 failed=0 skipped=0 in 4m23s\n", tier)
-		}
-		// Every stage reports a wait, slot or not.
-		return tierSweepStageResult{output: b.String(), exitCode: 0, ran: true, slotWait: 22*time.Minute + 27*time.Second}
-	}
-	sha := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	d.tierSweepSeams.mainSHA = func(context.Context, string) (string, error) { return sha, nil }
-	d.tierSweepSeams.worktree = func(context.Context, string, string, string) (func(), error) { return func() {}, nil }
-
-	if !d.runTierSweep() {
-		t.Fatal("runTierSweep deferred; want a verdict")
-	}
-	var shellLine, integrationLine string
-	for _, line := range strings.Split(logs.String(), "\n") {
-		switch {
-		case strings.HasPrefix(line, "tier_sweep: gastown: shell finished"):
-			shellLine = line
-		case strings.HasPrefix(line, "tier_sweep: gastown: integration finished"):
-			integrationLine = line
-		}
-	}
-	if shellLine == "" || integrationLine == "" {
-		t.Fatalf("want a finished line for shell and integration; got:\n%s", logs.String())
-	}
-	if strings.Contains(shellLine, "slot wait") {
-		t.Errorf("shell stage never held the slot but its line names a wait: %s", shellLine)
-	}
-	if !strings.Contains(integrationLine, "(slot wait 22m27s)") {
-		t.Errorf("integration held the slot but its line names no wait: %s", integrationLine)
 	}
 }
 
@@ -2586,8 +2455,8 @@ func TestRunTierSweep_LogsSweepStarted(t *testing.T) {
 		hour int
 		want string
 	}{
-		{"odd hour runs shell then the integration suite", 15, "tier_sweep: gastown: sweep started aaaaaaaa (shell, integration, race)"},
-		{"even hour runs shell then the integration suite", 14, "tier_sweep: gastown: sweep started aaaaaaaa (shell, integration, race)"},
+		{"odd hour runs the integration suite", 15, "tier_sweep: gastown: sweep started aaaaaaaa (integration, race)"},
+		{"even hour runs the integration suite", 14, "tier_sweep: gastown: sweep started aaaaaaaa (integration, race)"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -2970,39 +2839,40 @@ func TestTierSweepRigCycleDeferredKeepsFailedNamesWithTheSHA(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// The shell stage runs RED at the new tip, naming the unit that failed, and
-	// the slot stage never starts, so the cycle defers.
+	// The integration and race stage runs RED in integration at the new tip,
+	// naming the unit that failed, and never reaches race, so the cycle is
+	// partial.
 	rec.result = func(st tierSweepStage) tierSweepStageResult {
-		if st.slot {
-			return tierSweepStageResult{err: errors.New("slot busy")}
-		}
 		return tierSweepStageResult{
-			output:   "tier-sweep: shell RED passed=1 failed=1 skipped=0 failed: TestDeferredThing (logs /tmp/tier-sweep.x)\n",
-			exitCode: 1, ran: true,
+			output:   "tier-sweep: integration RED passed=1 failed=1 skipped=0 failed: TestDeferredThing (logs /tmp/tier-sweep.x)\n",
+			exitCode: tierSweepRedExit, ran: true,
 		}
 	}
-	if d.runTierSweep() {
-		t.Fatal("a partial cycle reached a verdict")
+	if !d.runTierSweep() {
+		t.Fatal("the cycle deferred; want the partial verdict it took")
 	}
 
 	st := tierSweepTestState(t, d, "gastown")
 	if st.LastSHA != "new2" || !st.Partial {
-		t.Fatalf("record = %+v, want the deferred cycle's own tip new2, marked partial", st)
+		t.Fatalf("record = %+v, want the partial cycle's own tip new2, marked partial", st)
 	}
-	got := st.Tiers["shell"]
+	got := st.Tiers["integration"]
 	if got.Verdict != tierSweepRed || len(got.FailedNames) != 1 || got.FailedNames[0] != "TestDeferredThing" {
-		t.Fatalf("shell verdict = %+v, want the RED the deferred cycle took, with the name it carries: the sha beside it must name the results", got)
+		t.Fatalf("integration verdict = %+v, want the RED the partial cycle took, with the name it carries: the sha beside it must name the results", got)
 	}
-	if _, ok := st.Tiers["integration"]; ok {
-		t.Fatalf("tiers = %+v, want no integration verdict: that stage never ran", st.Tiers)
+	if _, ok := st.Tiers["race"]; ok {
+		t.Fatalf("tiers = %+v, want no race verdict: the stage never reached it", st.Tiers)
+	}
+	if _, ok := st.Tiers["shell"]; ok {
+		t.Fatalf("tiers = %+v, want no shell verdict: the record named a retired tier", st.Tiers)
 	}
 
-	// The deferred cycle's own RED carries its names and the sha it was taken
+	// The partial cycle's own RED carries its names and the sha it was taken
 	// at, in the bead it files.
 	if len(bd.created) != 1 {
-		t.Fatalf("beads = %+v, want one for the RED the deferred cycle saw", bd.created)
+		t.Fatalf("beads = %+v, want one for the RED the partial cycle saw", bd.created)
 	}
-	if want := "tier sweep (gastown): shell: TestDeferredThing"; bd.created[0].Title != want {
+	if want := "tier sweep (gastown): integration: TestDeferredThing"; bd.created[0].Title != want {
 		t.Errorf("bead title = %q, want %q", bd.created[0].Title, want)
 	}
 	if !strings.Contains(bd.created[0].Description, "new2") {
@@ -3127,16 +2997,12 @@ const gastownIntegrationLog = "" +
 // attention item beside its own.
 func TestTierSweepRigCycleGreenRaceBesideRedIntegration(t *testing.T) {
 	t.Parallel()
-	const shellSummary = "tier-sweep: shell GREEN passed=3 failed=0 skipped=0 (logs /tmp/tier-sweep.x)\n"
 	now := atHour(time.Now(), 15)
 	d, rec, bd, _ := newTierSweepDaemon(t, now, "gastown")
 	d.tierSweepSeams.mainSHA = func(context.Context, string) (string, error) { return "tips1", nil }
 	d.tierSweepSeams.worktree = func(context.Context, string, string, string) (func(), error) { return func() {}, nil }
-	rec.result = func(st tierSweepStage) tierSweepStageResult {
-		if st.slot {
-			return tierSweepStageResult{output: gastownIntegrationLog, exitCode: tierSweepRedExit, ran: true}
-		}
-		return tierSweepStageResult{output: shellSummary, exitCode: 0, ran: true}
+	rec.result = func(tierSweepStage) tierSweepStageResult {
+		return tierSweepStageResult{output: gastownIntegrationLog, exitCode: tierSweepRedExit, ran: true}
 	}
 	cycle := d.startDogCycle("tier_sweep")
 	defer cycle.close()
@@ -3186,19 +3052,15 @@ func TestTierSweepRigCycleGreenRaceBesideRedIntegration(t *testing.T) {
 func TestTierSweepRigCycleGoCommandDeclineExcusesNothing(t *testing.T) {
 	t.Parallel()
 	const (
-		shellSummary = "tier-sweep: shell GREEN passed=3 failed=0 skipped=0 (logs /tmp/tier-sweep.x)\n"
-		declinedRace = "tier-sweep: unknown tier race (want shell, integration or race)\n"
+		declinedRace = "tier-sweep: unknown tier race (want integration or race)\n"
 		wantLog      = "tier_sweep: gastown: race RED: no verdict line (exit 1)"
 	)
 	now := atHour(time.Now(), 15)
 	d, rec, bd, logs := newTierSweepDaemon(t, now, "gastown")
 	d.tierSweepSeams.mainSHA = func(context.Context, string) (string, error) { return "tips1", nil }
 	d.tierSweepSeams.worktree = func(context.Context, string, string, string) (func(), error) { return func() {}, nil }
-	rec.result = func(st tierSweepStage) tierSweepStageResult {
-		if st.slot {
-			return tierSweepStageResult{output: declinedRace, exitCode: 1, ran: true}
-		}
-		return tierSweepStageResult{output: shellSummary, exitCode: 0, ran: true}
+	rec.result = func(tierSweepStage) tierSweepStageResult {
+		return tierSweepStageResult{output: declinedRace, exitCode: 1, ran: true}
 	}
 	cycle := d.startDogCycle("tier_sweep")
 	defer cycle.close()
@@ -3239,7 +3101,6 @@ func TestTierSweepRigCycleGoCommandDeclineExcusesNothing(t *testing.T) {
 func TestTierSweepRigCycleStarvedTierTakesNoVerdict(t *testing.T) {
 	t.Parallel()
 	const (
-		shellSummary      = "tier-sweep: shell GREEN passed=3 failed=0 skipped=0 (logs /tmp/tier-sweep.x)\n"
 		integrationGreen  = "tier-sweep: integration GREEN passed=4 failed=0 skipped=0 (logs /tmp/tier-sweep.y)\n"
 		integrationRed    = "tier-sweep: integration RED passed=3 failed=1 skipped=0 failed: ./internal/repoguard (logs /tmp/tier-sweep.y)\n"
 		integrationMarker = "tier-sweep: integration ./internal/cmd ...\n"
@@ -3354,11 +3215,8 @@ func TestTierSweepRigCycleStarvedTierTakesNoVerdict(t *testing.T) {
 			d, rec, bd, logs := newTierSweepDaemon(t, now, "gastown")
 			d.tierSweepSeams.mainSHA = func(context.Context, string) (string, error) { return "tips1", nil }
 			d.tierSweepSeams.worktree = func(context.Context, string, string, string) (func(), error) { return func() {}, nil }
-			rec.result = func(st tierSweepStage) tierSweepStageResult {
-				if st.slot {
-					return tierSweepStageResult{output: tc.stage, exitCode: tc.exitCode, timedOut: tc.timedOut, reason: tc.reason, ran: true}
-				}
-				return tierSweepStageResult{output: shellSummary, exitCode: 0, ran: true}
+			rec.result = func(tierSweepStage) tierSweepStageResult {
+				return tierSweepStageResult{output: tc.stage, exitCode: tc.exitCode, timedOut: tc.timedOut, reason: tc.reason, ran: true}
 			}
 			cycle := d.startDogCycle("tier_sweep")
 			defer cycle.close()
@@ -3423,9 +3281,6 @@ func TestTierSweepRigCycleStarvedTierTakesNoVerdict(t *testing.T) {
 	}
 }
 
-// tierSweepShellGreenStage is the shell stage's own green summary line.
-const tierSweepShellGreenStage = "tier-sweep: shell GREEN passed=3 failed=0 skipped=0 (logs /tmp/tier-sweep.x)\n"
-
 // tierSweepIntegrationRedStage is the integration/race stage cut off in
 // integration: it prints integration RED and exits 1, so race never begins.
 const tierSweepIntegrationRedStage = "tier-sweep: integration RED passed=3 failed=1 skipped=0 failed: ./internal/repoguard (logs /tmp/tier-sweep.y)\n"
@@ -3436,13 +3291,12 @@ const tierSweepBothTiersGreenStage = "tier-sweep: integration GREEN passed=4 fai
 
 // tierSweepStarvedSeed writes the record of a cycle that judged every tier
 // green at tips0, so race starts with a verdict and a tip, as it does before an
-// earlier stage begins starving it.
+// earlier cycle begins starving it.
 func tierSweepStarvedSeed(t *testing.T, d *Daemon) {
 	t.Helper()
 	if err := writeTierSweepState(d.config.TownRoot, "gastown", tierSweepState{
 		LastSHA: "tips0",
 		Tiers: map[string]tierSweepTierResult{
-			"shell":       {Verdict: tierSweepGreen, SHA: "tips0"},
 			"integration": {Verdict: tierSweepGreen, SHA: "tips0"},
 			"race":        {Verdict: tierSweepGreen, SHA: "tips0"},
 		},
@@ -3452,8 +3306,8 @@ func tierSweepStarvedSeed(t *testing.T, d *Daemon) {
 }
 
 // tierSweepStarvingDaemon is a daemon whose integration/race stage is cut off in
-// integration every cycle, starving race, and whose shell stage is green. Each
-// cycle sees the next tip in tips; a cycle past the last fails its main read.
+// integration every cycle, starving race. Each cycle sees the next tip in tips;
+// a cycle past the last fails its main read.
 func tierSweepStarvingDaemon(t *testing.T, now time.Time, tips ...string) (*Daemon, *tierSweepRunRecorder) {
 	t.Helper()
 	d, rec, _, _ := newTierSweepDaemon(t, now, "gastown")
@@ -3467,11 +3321,8 @@ func tierSweepStarvingDaemon(t *testing.T, now time.Time, tips ...string) (*Daem
 		return sha, nil
 	}
 	d.tierSweepSeams.worktree = func(context.Context, string, string, string) (func(), error) { return func() {}, nil }
-	rec.result = func(st tierSweepStage) tierSweepStageResult {
-		if st.slot {
-			return tierSweepStageResult{output: tierSweepIntegrationRedStage, exitCode: tierSweepRedExit, ran: true}
-		}
-		return tierSweepStageResult{output: tierSweepShellGreenStage, exitCode: 0, ran: true}
+	rec.result = func(tierSweepStage) tierSweepStageResult {
+		return tierSweepStageResult{output: tierSweepIntegrationRedStage, exitCode: tierSweepRedExit, ran: true}
 	}
 	return d, rec
 }
@@ -3562,11 +3413,8 @@ func TestTierSweepDeferredCycleKeepsStarvedCounts(t *testing.T) {
 	// The slot stage never starts (a slot the cycle could not take), so the
 	// cycle defers and the tiers that stage covers are neither judged nor
 	// starved this time.
-	rec.result = func(st tierSweepStage) tierSweepStageResult {
-		if st.slot {
-			return tierSweepStageResult{ran: false, err: errors.New("slot busy")}
-		}
-		return tierSweepStageResult{output: tierSweepShellGreenStage, exitCode: 0, ran: true}
+	rec.result = func(tierSweepStage) tierSweepStageResult {
+		return tierSweepStageResult{ran: false, err: errors.New("slot busy")}
 	}
 	cycle := d.startDogCycle("tier_sweep")
 	complete := d.runTierSweepRig(context.Background(), cycle, "gastown", now)
@@ -3582,11 +3430,8 @@ func TestTierSweepDeferredCycleKeepsStarvedCounts(t *testing.T) {
 	}
 
 	// The next cycle starves race again: the third in a row, so it raises.
-	rec.result = func(st tierSweepStage) tierSweepStageResult {
-		if st.slot {
-			return tierSweepStageResult{output: tierSweepIntegrationRedStage, exitCode: tierSweepRedExit, ran: true}
-		}
-		return tierSweepStageResult{output: tierSweepShellGreenStage, exitCode: 0, ran: true}
+	rec.result = func(tierSweepStage) tierSweepStageResult {
+		return tierSweepStageResult{output: tierSweepIntegrationRedStage, exitCode: tierSweepRedExit, ran: true}
 	}
 	tierSweepCycle(t, d, now)
 	if got := tierSweepTestState(t, d, "gastown").Starved["race"]; got != 3 {
@@ -3613,11 +3458,8 @@ func TestTierSweepStarvedCountResets(t *testing.T) {
 
 	// The stage now reaches race and judges it: the tier has a verdict of this
 	// cycle, so its starvation count is over.
-	rec.result = func(st tierSweepStage) tierSweepStageResult {
-		if st.slot {
-			return tierSweepStageResult{output: tierSweepBothTiersGreenStage, exitCode: 0, ran: true}
-		}
-		return tierSweepStageResult{output: tierSweepShellGreenStage, exitCode: 0, ran: true}
+	rec.result = func(tierSweepStage) tierSweepStageResult {
+		return tierSweepStageResult{output: tierSweepBothTiersGreenStage, exitCode: 0, ran: true}
 	}
 	tierSweepCycle(t, d, now)
 
@@ -3728,10 +3570,10 @@ func tierSweepVerdictsAt(tiers map[string]tierSweepTierResult) string {
 // dropped rather than carried forever.
 func TestTierSweepRecordedTiers(t *testing.T) {
 	t.Parallel()
-	stages := []tierSweepStage{{tiers: []string{"shell"}}, {tiers: []string{"integration", "race"}}}
+	stages := []tierSweepStage{{tiers: []string{"integration", "race"}}}
 	prior := tierSweepState{LastSHA: "tipA", Tiers: map[string]tierSweepTierResult{
-		"shell":       {Verdict: tierSweepGreen, SHA: "tipA"},
 		"integration": {Verdict: tierSweepRed, SHA: "tipA"},
+		"race":        {Verdict: tierSweepGreen, SHA: "tipA"},
 		"retired":     {Verdict: tierSweepRed, SHA: "tipA"},
 	}}
 	tests := []struct {
@@ -3744,15 +3586,15 @@ func TestTierSweepRecordedTiers(t *testing.T) {
 		name:  "a full cycle keeps only its own verdicts",
 		prior: prior,
 		results: map[string]tierSweepTierResult{
-			"shell": {Verdict: tierSweepGreen}, "integration": {Verdict: tierSweepGreen}, "race": {Verdict: tierSweepRed},
+			"integration": {Verdict: tierSweepGreen}, "race": {Verdict: tierSweepRed},
 		},
-		want: "integration=GREEN@tipB race=RED@tipB shell=GREEN@tipB",
+		want: "integration=GREEN@tipB race=RED@tipB",
 	}, {
 		name:     "a partial cycle keeps the earlier verdict for the tiers it never reached",
 		prior:    prior,
-		results:  map[string]tierSweepTierResult{"shell": {Verdict: tierSweepGreen}},
+		results:  map[string]tierSweepTierResult{"integration": {Verdict: tierSweepGreen}},
 		deferred: true,
-		want:     "integration=RED@tipA shell=GREEN@tipB",
+		want:     "integration=GREEN@tipB race=GREEN@tipA",
 	}, {
 		// The carried verdict is whatever the tier last came back as: a GREEN
 		// the cycle never reached stays GREEN at the tip that took it.
@@ -3760,9 +3602,9 @@ func TestTierSweepRecordedTiers(t *testing.T) {
 		prior: tierSweepState{LastSHA: "tipA", Tiers: map[string]tierSweepTierResult{
 			"integration": {Verdict: tierSweepGreen, SHA: "tipA"},
 		}},
-		results:  map[string]tierSweepTierResult{"shell": {Verdict: tierSweepGreen}},
+		results:  map[string]tierSweepTierResult{"race": {Verdict: tierSweepGreen}},
 		deferred: true,
-		want:     "integration=GREEN@tipA shell=GREEN@tipB",
+		want:     "integration=GREEN@tipA race=GREEN@tipB",
 	}, {
 		// The upgrade boundary: a record written before a verdict carried its
 		// own tip has none, and the record's LastSHA is the tip every tier in
@@ -3771,9 +3613,9 @@ func TestTierSweepRecordedTiers(t *testing.T) {
 		prior: tierSweepState{LastSHA: "tipA", Tiers: map[string]tierSweepTierResult{
 			"integration": {Verdict: tierSweepRed},
 		}},
-		results:  map[string]tierSweepTierResult{"shell": {Verdict: tierSweepGreen}},
+		results:  map[string]tierSweepTierResult{"race": {Verdict: tierSweepGreen}},
 		deferred: true,
-		want:     "integration=RED@tipA shell=GREEN@tipB",
+		want:     "integration=RED@tipA race=GREEN@tipB",
 	}}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -3789,7 +3631,7 @@ func TestTierSweepRecordedTiers(t *testing.T) {
 // A cycle is green only when every tier of every stage came back GREEN.
 func TestTierSweepAllGreen(t *testing.T) {
 	t.Parallel()
-	stages := []tierSweepStage{{tiers: []string{"shell"}}, {tiers: []string{"integration", "race"}}}
+	stages := []tierSweepStage{{tiers: []string{"integration", "race"}}}
 	green := tierSweepTierResult{Verdict: tierSweepGreen}
 	red := tierSweepTierResult{Verdict: tierSweepRed}
 	tests := []struct {
@@ -3797,9 +3639,10 @@ func TestTierSweepAllGreen(t *testing.T) {
 		results map[string]tierSweepTierResult
 		want    bool
 	}{
-		{"every tier green", map[string]tierSweepTierResult{"shell": green, "integration": green, "race": green}, true},
-		{"a red tier", map[string]tierSweepTierResult{"shell": green, "integration": green, "race": red}, false},
-		{"a tier with no result", map[string]tierSweepTierResult{"shell": green, "integration": green}, false},
+		{"every tier green", map[string]tierSweepTierResult{"integration": green, "race": green}, true},
+		{"a red tier", map[string]tierSweepTierResult{"integration": green, "race": red}, false},
+		{"a tier with no result", map[string]tierSweepTierResult{"integration": green}, false},
+		{"a red shell result outside the stages does not decide", map[string]tierSweepTierResult{"integration": green, "race": green, "shell": red}, true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -3825,49 +3668,48 @@ func TestTierSweepRigCycle_PartialCycleKeepsPriorRedTier(t *testing.T) {
 	if err := writeTierSweepState(d.config.TownRoot, "gastown", tierSweepState{
 		LastRun: now.Add(-time.Hour), LastSHA: "tipA", LastGreenSHA: "green0",
 		Tiers: map[string]tierSweepTierResult{
-			"shell":       {Verdict: tierSweepGreen, Passed: 3, SHA: "tipA"},
-			"integration": {Verdict: tierSweepRed, Passed: 12, Failed: 1, FailedNames: []string{"TestThing"}, SHA: "tipA"},
+			"race": {Verdict: tierSweepRed, Passed: 12, Failed: 1, FailedNames: []string{"TestThing"}, SHA: "tipA"},
 		},
 	}); err != nil {
 		t.Fatal(err)
 	}
 
-	// tipB's shell stage runs GREEN; the stage that carries integration and
-	// race never starts, so the cycle defers.
+	// tipB's stage runs RED in integration and never reaches race, so the
+	// cycle is partial.
 	rec.result = func(st tierSweepStage) tierSweepStageResult {
-		if st.slot {
-			return tierSweepStageResult{err: errors.New("slot busy")}
-		}
 		return tierSweepStageResult{
-			output:   "tier-sweep: shell GREEN passed=3 failed=0 skipped=0 (logs /tmp/tier-sweep.x)\n",
-			exitCode: 0, ran: true,
+			output:   "tier-sweep: integration RED passed=2 failed=1 skipped=0 failed: TestThing2 (logs /tmp/tier-sweep.x)\n",
+			exitCode: tierSweepRedExit, ran: true,
 		}
 	}
-	if d.runTierSweep() {
-		t.Fatal("a partial cycle reached a verdict")
+	if !d.runTierSweep() {
+		t.Fatal("the cycle deferred; want the partial verdict it took")
 	}
 
 	st := tierSweepTestState(t, d, "gastown")
 	if st.LastSHA != "tipB" || !st.Partial {
-		t.Fatalf("record = %+v, want the deferred cycle's own tip tipB, marked partial", st)
+		t.Fatalf("record = %+v, want the partial cycle's own tip tipB, marked partial", st)
 	}
-	if shell := st.Tiers["shell"]; shell.Verdict != tierSweepGreen || shell.SHA != "tipB" {
-		t.Errorf("shell = %+v, want the GREEN this cycle took at tipB", shell)
+	if in := st.Tiers["integration"]; in.Verdict != tierSweepRed || in.SHA != "tipB" {
+		t.Errorf("integration = %+v, want the RED this cycle took at tipB", in)
 	}
-	got := st.Tiers["integration"]
+	got := st.Tiers["race"]
 	if got.Verdict != tierSweepRed || got.SHA != "tipA" {
-		t.Fatalf("integration = %+v, want tipA's RED carried forward under the tip it was taken at", got)
-	}
-	if _, ok := st.Tiers["race"]; ok {
-		t.Errorf("tiers = %+v, want no race verdict: no cycle has taken one", st.Tiers)
+		t.Fatalf("race = %+v, want tipA's RED carried forward under the tip it was taken at", got)
 	}
 
 	items := tierSweepItems(t, d, now, "gastown")
-	if len(items) != 1 || items[0].Key != "sweep:gastown:integration" {
+	var carried *attention.Item
+	for i := range items {
+		if items[i].Key == "sweep:gastown:race" {
+			carried = &items[i]
+		}
+	}
+	if carried == nil {
 		t.Fatalf("items = %+v, want the carried RED's item still raised", items)
 	}
-	if items[0].SHA != "tipA" {
-		t.Errorf("item = %+v, want it dated at the tip its verdict was taken at", items[0])
+	if carried.SHA != "tipA" {
+		t.Errorf("item = %+v, want it dated at the tip its verdict was taken at", *carried)
 	}
 }
 
@@ -3892,16 +3734,13 @@ func TestTierSweepRigCycle_CarriedLegacyVerdictKeepsTheRecordsTip(t *testing.T) 
 		t.Fatal(err)
 	}
 	rec.result = func(st tierSweepStage) tierSweepStageResult {
-		if st.slot {
-			return tierSweepStageResult{err: errors.New("slot busy")}
-		}
 		return tierSweepStageResult{
-			output:   "tier-sweep: shell GREEN passed=3 failed=0 skipped=0 (logs /tmp/tier-sweep.x)\n",
-			exitCode: 0, ran: true,
+			output:   "tier-sweep: race RED passed=2 failed=1 skipped=0 failed: TestRace (logs /tmp/tier-sweep.x)\n",
+			exitCode: tierSweepRedExit, ran: true,
 		}
 	}
-	if d.runTierSweep() {
-		t.Fatal("a partial cycle reached a verdict")
+	if !d.runTierSweep() {
+		t.Fatal("the cycle deferred; want the partial verdict it took")
 	}
 
 	st := tierSweepTestState(t, d, "gastown")
@@ -3909,7 +3748,14 @@ func TestTierSweepRigCycle_CarriedLegacyVerdictKeepsTheRecordsTip(t *testing.T) 
 	if got.Verdict != tierSweepRed || got.SHA != "tipA" {
 		t.Fatalf("integration = %+v, want the carried RED dated at tipA, the tip its record judged it at", got)
 	}
-	if items := tierSweepItems(t, d, now, "gastown"); len(items) != 1 || items[0].SHA != "tipA" {
+	items := tierSweepItems(t, d, now, "gastown")
+	var carried *attention.Item
+	for i := range items {
+		if items[i].Key == "sweep:gastown:integration" {
+			carried = &items[i]
+		}
+	}
+	if carried == nil || carried.SHA != "tipA" {
 		t.Errorf("items = %+v, want the carried RED's item dated at tipA", items)
 	}
 }
@@ -3926,7 +3772,6 @@ func TestTierSweepRigCycle_GreenCycleReplacesTheCarriedRedTier(t *testing.T) {
 	if err := writeTierSweepState(d.config.TownRoot, "gastown", tierSweepState{
 		LastRun: now.Add(-time.Hour), LastSHA: "tipA", LastGreenSHA: "green0",
 		Tiers: map[string]tierSweepTierResult{
-			"shell":       {Verdict: tierSweepGreen, Passed: 3, SHA: "tipA"},
 			"integration": {Verdict: tierSweepRed, Passed: 12, Failed: 1, FailedNames: []string{"TestThing"}, SHA: "tipA"},
 		},
 	}); err != nil {
@@ -4180,16 +4025,10 @@ func TestRunTierSweepEarlyRetriesATipItsCycleCouldNotCover(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// First attempt: the shell stage runs green but the integration stage
-	// never starts (a slot the sweep could not take), so the cycle defers
-	// with a partial record.
-	green := &tierSweepRunRecorder{}
-	green.green()
-	rec.result = func(st tierSweepStage) tierSweepStageResult {
-		if st.slot {
-			return tierSweepStageResult{ran: false, err: errors.New("slot busy")}
-		}
-		return green.result(st)
+	// First attempt: the stage runs RED in integration and never reaches
+	// race, so the cycle defers with a partial record.
+	rec.result = func(tierSweepStage) tierSweepStageResult {
+		return tierSweepStageResult{output: tierSweepIntegrationRedStage, exitCode: tierSweepRedExit, ran: true}
 	}
 	d.runTierSweepEarly([]string{"gastown"}, now)
 	st := tierSweepTestState(t, d, "gastown")
@@ -4305,53 +4144,42 @@ func TestTierSweepFileRed_LeavesShapedAndClaimedBeadsAlone(t *testing.T) {
 	}
 }
 
-// TestTierSweepStages_ResolveInPicksTheTreesCommand: each stage runs the Go
-// command where the checked-out tree ships its directory, then cmd/tier-sweep
-// where the tree ships that, and no command where the tree ships neither. A
-// rig's scripts/tier-sweep.sh is ignored: no stage runs it (gt-mcnm0q). A stage
-// that always picks the Go command fails the tier-command rows; a shell stage
-// that ignores the tree's cmd/tier-sweep fails them too (gt-su8oa2).
+// TestTierSweepStages_ResolveInPicksTheTreesCommand: the stage runs the Go
+// command where the checked-out tree ships its directory, and no command where
+// the tree ships none. A rig's scripts/tier-sweep.sh is ignored: no stage runs
+// it (gt-mcnm0q).
 func TestTierSweepStages_ResolveInPicksTheTreesCommand(t *testing.T) {
 	t.Parallel()
 	const (
-		shellDir = "internal/shelltier/cmd/shelltier"
-		tierDir  = "cmd/tier-sweep"
-		script   = "scripts/tier-sweep.sh"
-		goShell  = "go run ./internal/shelltier/cmd/shelltier --all --budget 10m"
-		goTierSh = "go run ./cmd/tier-sweep shell"
-		goTiers  = "go run ./cmd/tier-sweep integration race"
+		tierDir = "cmd/tier-sweep"
+		script  = "scripts/tier-sweep.sh"
+		goTiers = "go run ./cmd/tier-sweep integration race"
 	)
 	statErr := errors.New("stat tree: permission denied")
 	tests := []struct {
 		name    string
 		has     func(dir, rel string) (bool, error)
-		stage   int
 		want    string
 		wantOK  bool
 		wantErr error
 	}{
-		{name: "go tree, shell", has: treeWith(shellDir, tierDir, script), stage: 0, want: goShell, wantOK: true},
-		{name: "go tree, integration race", has: treeWith(shellDir, tierDir, script), stage: 1, want: goTiers, wantOK: true},
-		{name: "tier command tree, shell", has: treeWith(tierDir), stage: 0, want: goTierSh, wantOK: true},
-		{name: "tier command and script tree, shell runs the command", has: treeWith(tierDir, script), stage: 0, want: goTierSh, wantOK: true},
-		{name: "script tree, shell ignores the script", has: treeWith(script), stage: 0, wantOK: false},
-		{name: "script tree, integration race ignores the script", has: treeWith(script), stage: 1, wantOK: false},
-		{name: "tree with only the shell Go dir, integration ignores the script", has: treeWith(shellDir, script), stage: 1, wantOK: false},
-		{name: "tree with neither, shell", has: treeWith(), stage: 0, wantOK: false},
-		{name: "tree with neither, integration race", has: treeWith(), stage: 1, wantOK: false},
-		{name: "unreadable tree, shell", has: treeFailing(statErr), stage: 0, wantErr: statErr},
-		{name: "unreadable tree, integration race", has: treeFailing(statErr), stage: 1, wantErr: statErr},
-		{name: "shell stage, unreadable tier-command check", has: func(_, rel string) (bool, error) {
+		{name: "go tree", has: treeWith(tierDir, script), want: goTiers, wantOK: true},
+		{name: "tier command and script tree runs the command", has: treeWith(tierDir, script), want: goTiers, wantOK: true},
+		{name: "script tree ignores the script", has: treeWith(script), wantOK: false},
+		{name: "tree with only the shell Go dir ignores the shell dir", has: treeWith("internal/shelltier/cmd/shelltier", script), wantOK: false},
+		{name: "tree with neither", has: treeWith(), wantOK: false},
+		{name: "unreadable tree", has: treeFailing(statErr), wantErr: statErr},
+		{name: "unreadable tier-command check", has: func(_, rel string) (bool, error) {
 			if rel == tierDir {
 				return false, statErr
 			}
 			return false, nil
-		}, stage: 0, wantErr: statErr},
+		}, wantErr: statErr},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			st, ok, err := tierSweepStages("devops")[tc.stage].resolveIn(func(rel string) (bool, error) { return tc.has("", rel) })
+			st, ok, err := tierSweepStages("devops")[0].resolveIn(func(rel string) (bool, error) { return tc.has("", rel) })
 			if !errors.Is(err, tc.wantErr) {
 				t.Fatalf("err = %v, want %v", err, tc.wantErr)
 			}
@@ -4387,7 +4215,7 @@ func TestTierSweepRig_TreeWithNoCommandIsRed(t *testing.T) {
 		t.Errorf("stages run = %d, want none: the tree has no command to run", len(rec.stages))
 	}
 	st := tierSweepTestState(t, d, "devops")
-	for _, tier := range []string{"shell", "integration", "race"} {
+	for _, tier := range []string{"integration", "race"} {
 		ts, ok := st.Tiers[tier]
 		if !ok || ts.Verdict != tierSweepRed || !slices.Equal(ts.FailedNames, []string{tierSweepNoCommandReason}) {
 			t.Errorf("tier %s = %+v, want RED with reason %q", tier, ts, tierSweepNoCommandReason)
@@ -4422,7 +4250,7 @@ func TestTierSweepRig_UnreadableTreeIsRedWithTheError(t *testing.T) {
 		t.Errorf("stages run = %d, want none: the tree could not be checked", len(rec.stages))
 	}
 	st := tierSweepTestState(t, d, "devops")
-	for _, tier := range []string{"shell", "integration", "race"} {
+	for _, tier := range []string{"integration", "race"} {
 		ts, ok := st.Tiers[tier]
 		if !ok || ts.Verdict != tierSweepRed || !slices.Equal(ts.FailedNames, []string{statErr.Error()}) {
 			t.Errorf("tier %s = %+v, want RED with reason %q", tier, ts, statErr.Error())

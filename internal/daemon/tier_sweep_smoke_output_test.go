@@ -52,7 +52,7 @@ func TestSweepSmokeLogsAFailedLaunchesOutputTail(t *testing.T) {
 				next.stop = func() {}
 				return next
 			}
-			runID := tierSweepRunnerRunID("gastown", runnerTestSHA, []string{"shell"}) + "-smoke"
+			runID := tierSweepRunnerRunID("gastown", runnerTestSHA, []string{"integration", "race"}) + "-smoke"
 			logs.Reset()
 			d.sweepSmokeLaunch(context.Background(), "gastown")
 			want := "tier-sweep start-up launch smoke: gastown: run " + runID + " " + tc.want + "\n"
