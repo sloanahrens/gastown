@@ -13,7 +13,7 @@ import (
 // A dolt child that exits at once is reported as dead within one poll
 // interval, not after the whole readiness window. The fake's process table
 // keeps the child alive, the way an unreaped zombie still answers signal(0):
-// only the reaped exit channel sees the death (gt-fpunm).
+// only the reaped exit channel sees the death.
 func TestStart_ReportsChildDeadAtStartup(t *testing.T) {
 	t.Parallel()
 	f := newFakeHost().townPort(4552)
@@ -51,7 +51,7 @@ func TestStart_ReportsChildDeadAtStartup(t *testing.T) {
 }
 
 // exited and waitErr answer the same way however often they are asked: Start
-// reads both when it reports a death (gt-fpunm).
+// reads both when it reports a death.
 func TestStartedProcess_ExitedIsStable(t *testing.T) {
 	t.Parallel()
 	p := &startedProcess{pid: 1, done: make(chan struct{})}

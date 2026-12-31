@@ -362,7 +362,7 @@ func TestEvictPortSquatterKillsVerifiedDolt(t *testing.T) {
 }
 
 // A server that survives SIGKILL is still running: Stop must say so and keep
-// its pid file and state, not report a clean stop (gt-dicyp). A later Start or
+// its pid file and state, not report a clean stop. A later Start or
 // IsRunning then still knows which process holds the data directory.
 func TestStopReportsErrorWhenServerSurvivesSIGKILL(t *testing.T) {
 	t.Parallel()
@@ -387,8 +387,8 @@ func TestStopReportsErrorWhenServerSurvivesSIGKILL(t *testing.T) {
 
 // An flock is released by the kernel when its holder dies, so a lock still
 // held after Start's retry window belongs to a live process (a slow start).
-// Unlinking the file and locking a fresh inode lets two starts run at once
-// (gt-dicyp): Start must give up with an error and leave the lock alone.
+// Unlinking the file and locking a fresh inode lets two starts run at once:
+// Start must give up with an error and leave the lock alone.
 func TestStartDoesNotUnlinkLockHeldByLiveStarter(t *testing.T) {
 	t.Parallel()
 	townRoot := testTown(t)

@@ -12,7 +12,7 @@ import (
 // and releases one, dolt init and the bind follow a second later — so anything
 // on the host can take that port in between. The 2026-10-15 sweep lost
 // TestIntegrationDoltServerLifecycle to it: dolt answered "Port 49575 already
-// in use." and a test that had done nothing wrong went red (gt-8dbyw). Every
+// in use." and a test that had done nothing wrong went red. Every
 // start of a server on a picked port goes through startOnFreePort.
 
 // portRaceAttempts bounds what one port race costs: three starts, the refused

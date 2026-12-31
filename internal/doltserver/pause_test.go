@@ -20,7 +20,7 @@ func pauseTown(t *testing.T, townRoot string, until time.Time) {
 
 // While paused, Start refuses before touching anything, WaitForReady answers
 // at once instead of spending its timeout, and an unreachable server is
-// explained by the pause (gt-8z769.2).
+// explained by the pause.
 func TestPausedTown_ClientsReportThePause(t *testing.T) {
 	t.Parallel()
 	f := newFakeHost().townPort(4541)

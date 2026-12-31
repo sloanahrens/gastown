@@ -172,8 +172,7 @@ func (f *fakeHost) startedCommands() []*exec.Cmd {
 }
 
 // A remote InitRig creates the database on the server over SQL and leaves no
-// local data directory and no local process: the server is somebody else's
-// (gt-q0ppq).
+// local data directory and no local process: the server is somebody else's.
 func TestInitRigRemoteCreatesTheDatabaseOnTheServer(t *testing.T) {
 	t.Parallel()
 	server := &remoteFakeServer{}
@@ -211,7 +210,7 @@ func TestInitRigRemoteCreatesTheDatabaseOnTheServer(t *testing.T) {
 }
 
 // A re-run leaves the database the server already has alone: the create is
-// skipped, and the result says so (gt-q0ppq).
+// skipped, and the result says so.
 func TestInitRigRemoteIsIdempotent(t *testing.T) {
 	t.Parallel()
 	server := &remoteFakeServer{databases: []string{"hq"}}
@@ -233,7 +232,7 @@ func TestInitRigRemoteIsIdempotent(t *testing.T) {
 }
 
 // A server that cannot be reached fails the rig init with the host and port
-// named, and creates nothing locally (gt-q0ppq).
+// named, and creates nothing locally.
 func TestInitRigRemoteNamesAnUnreachableServer(t *testing.T) {
 	t.Parallel()
 	server := &remoteFakeServer{openErr: errors.New("dial tcp 10.0.0.5:3307: connect: connection refused")}
@@ -257,8 +256,7 @@ func TestInitRigRemoteNamesAnUnreachableServer(t *testing.T) {
 }
 
 // Every way the server can refuse the work is an error the caller sees, named
-// with the host and port, and none of them falls back to a local Dolt
-// (gt-q0ppq).
+// with the host and port, and none of them falls back to a local Dolt.
 func TestInitRigRemoteReportsServerFailures(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -304,7 +302,7 @@ func TestInitRigRemoteReportsServerFailures(t *testing.T) {
 
 // A name that is not in the allowlist reaches no statement: CREATE DATABASE is
 // built by concatenation, so a name is the one part of it that cannot be a
-// bind parameter (gt-q0ppq).
+// bind parameter.
 func TestInitRigRemoteRefusesAnUnsafeDatabaseName(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -343,7 +341,7 @@ func TestInitRigRemoteRefusesAnUnsafeDatabaseName(t *testing.T) {
 }
 
 // Every name in the allowlist is created, quoted: the validation refuses what
-// it must without narrowing what a rig may be called (gt-q0ppq).
+// it must without narrowing what a rig may be called.
 func TestInitRigRemoteCreatesEveryAllowedName(t *testing.T) {
 	t.Parallel()
 	names := []string{"hq", "my_rig_2", "a", "a" + strings.Repeat("b", 63)}
