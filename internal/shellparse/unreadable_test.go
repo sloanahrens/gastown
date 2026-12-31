@@ -162,7 +162,7 @@ func TestParseUnparseableNamesConstructFailClosed(t *testing.T) {
 // operator line. Parse hands mvdan's own error back first, and mvdan refuses
 // every such command, so the scan's reason is read from blankCommentBackslashes,
 // the call Parse makes. A CR LF line end gives the CR LF reason, not the heredoc
-// one (gt-wflha1).
+// one.
 func TestParseUnparseableNamesConstructCommentScanReason(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

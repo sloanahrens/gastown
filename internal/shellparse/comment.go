@@ -8,7 +8,7 @@ import "strings"
 // bash ends a comment at its newline, and a backslash inside a comment
 // continues nothing. mvdan.cc/sh reads "\" + newline as a line continuation even
 // inside a comment, so in `bash -c 'x' # n \` + newline + `ls` it joins the
-// comment to `ls` and the parser never sees the command bash runs (gt-4otugt).
+// comment to `ls` and the parser never sees the command bash runs.
 // The blank keeps every byte offset, so the positions Parse records still index
 // the source it read. The error is non-nil when the walk stopped before the end
 // of command while command has a backslash before a newline: the comments past
@@ -16,7 +16,7 @@ import "strings"
 // mvdan.cc/sh may read it. It is also non-nil when a comment on a heredoc
 // operator line ends in a backslash before a line feed, which is not blanked
 // either, and when a comment ends in a backslash before a carriage return and
-// line feed (gt-s9ogqg).
+// line feed.
 func blankCommentBackslashes(command string) (string, error) {
 	ends, err := commentLineBackslashes(command)
 	if len(ends) == 0 {
@@ -56,7 +56,7 @@ type commentScan struct {
 	// crlfLine is set when a comment ends in a backslash before a carriage
 	// return and line feed. Its backslash is blanked like one before a bare
 	// line feed, unless the comment is on a heredoc operator line, where it is
-	// not blanked. Parse refuses the command either way (gt-s9ogqg, gt-wflha1).
+	// not blanked. Parse refuses the command either way.
 	crlfLine bool
 }
 
@@ -98,7 +98,7 @@ func hasBackslashLineEnd(src string) bool {
 // the comment at the line feed and reads the backslash as no continuation, while
 // mvdan.cc/sh reads the carriage return and line feed as text in the comment. So
 // the scan takes the backslash exactly as it takes one before a bare line feed,
-// and the command is refused rather than read one way (gt-s9ogqg). No other line
+// and the command is refused rather than read one way. No other line
 // ending is taken this way.
 func commentEndBackslash(src string, p, nl int) (int, bool) {
 	if b := nl - 1; b > p && src[b] == '\\' {
@@ -193,9 +193,9 @@ func (s *commentScan) code(p int, closer byte) (int, bool) {
 			// is on a heredoc operator line. Blanking that one would mean
 			// reading the heredoc body by hand, which gt-wnblap decided against,
 			// so the scan records it and Parse refuses the command. The pending
-			// heredoc belongs to the body on the next line, not to this comment
-			// (gt-4otugt). A carriage return before the line feed is recorded
-			// as the CR LF reason, not the heredoc one (gt-wflha1).
+			// heredoc belongs to the body on the next line, not to this comment.
+			// A carriage return before the line feed is recorded
+			// as the CR LF reason, not the heredoc one.
 			if b, crlf := commentEndBackslash(src, p, nl); b >= 0 {
 				if len(s.heredocs) == 0 {
 					s.ends = append(s.ends, b)
