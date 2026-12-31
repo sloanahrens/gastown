@@ -3,6 +3,8 @@ package daemon
 import (
 	"path/filepath"
 	"testing"
+
+	"github.com/steveyegge/gastown/internal/tiersweep"
 )
 
 // TestTierSweepUnitLogsNameTheGoCommandsFiles pins the unit-log names the
@@ -10,8 +12,7 @@ import (
 // The Go command names a Go tier's package log with a hash of the package
 // (tiersweep.LogName, pinned by TestTierLogsAndFailureExcerpt), so a daemon
 // that rebuilt the bare name would read no file and lose the slowcheck
-// findings. A shell script's log keeps the "shell-" form the shell runner
-// writes. A unit that names no package or script reads no log.
+// findings. A unit that names no package or script reads no log.
 func TestTierSweepUnitLogsNameTheGoCommandsFiles(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -20,7 +21,7 @@ func TestTierSweepUnitLogsNameTheGoCommandsFiles(t *testing.T) {
 	}{
 		{name: "an integration package", tier: "integration", unit: "./internal/cmd", want: "integration-internal_cmd-9addf82b.log"},
 		{name: "a nested module package", tier: "integration", unit: "./tracker/store", want: "integration-tracker_store-182ef2eb.log"},
-		{name: "a shell script", tier: "shell", unit: "scripts/test-makefile.sh", want: "shell-scripts_test-makefile.sh.log"},
+		{name: "a retired shell tier reads as any tier", tier: "shell", unit: "scripts/a_test.sh", want: tiersweep.LogName("shell", "scripts/a_test.sh")},
 		{name: "a stand-in unit reads no log", tier: "integration", unit: "(no failing unit named)", want: ""},
 	}
 	for _, tc := range tests {

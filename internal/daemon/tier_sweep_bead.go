@@ -260,21 +260,14 @@ func tierSweepReadLog(path string) (string, error) {
 	return string(data), nil
 }
 
-// tierSweepUnitLogPath is the log the script wrote one unit's own output to:
-// "<marker tier>-<package with ./ dropped and / turned into _>.log" under the
-// directory its summary line named. Empty when the sweep recorded no directory,
-// or when the unit is not a name the script could have logged.
+// tierSweepUnitLogPath is the log the Go command wrote one package's output to,
+// under the directory its summary line named. Empty when the sweep recorded no
+// directory, or when the unit is not a name a log could carry.
 func tierSweepUnitLogPath(logDir, mtier, unit string) string {
 	if strings.TrimSpace(logDir) == "" || !tierSweepUnitIsName(unit) {
 		return ""
 	}
-	// A Go tier's package log is named by tiersweep.LogName; the shell
-	// tier's script log is "shell-" plus its path, read as the same _ form.
-	if mtier != tiersweep.TierShell {
-		return filepath.Join(logDir, tiersweep.LogName(mtier, unit))
-	}
-	base := strings.ReplaceAll(strings.TrimPrefix(unit, "./"), "/", "_")
-	return filepath.Join(logDir, mtier+"-"+base+".log")
+	return filepath.Join(logDir, tiersweep.LogName(mtier, unit))
 }
 
 // tierSweepFindingTestRE is the token a finding line can be read for: a
@@ -854,9 +847,9 @@ func tierSweepReportsBlock(red tierSweepUnitRed) string {
 // excerpt is capped at tierSweepFailureLines lines and says how many it cut. A
 // unit whose logs name no test and no finding says why, so the bead never leaves
 // a red package without a reason. The no-test-name line is left out
-// for a tier other than integration and race, and for a unit a finding already
-// explains. A unit that is the sweep's own reason, not a package or script, has
-// no unit log, so an integration or race bead quotes it.
+// for a unit a finding already explains. A unit that is the sweep's own reason,
+// not a package or script, has no unit log, so an integration or race bead
+// quotes it.
 func tierSweepFailuresBlock(tier, unit string, red tierSweepUnitRed) string {
 	if red.Mixed {
 		return "This unit ran both tagged and untagged in this tier, so its failures are not one run's: read the tier log for them."
@@ -868,7 +861,7 @@ func tierSweepFailuresBlock(tier, unit string, red tierSweepUnitRed) string {
 			}
 		}
 		switch {
-		case tier == tiersweep.TierShell || len(red.Findings) > 0:
+		case len(red.Findings) > 0:
 			return ""
 		case red.LogRead:
 			return "no test names: runner produced no result"
