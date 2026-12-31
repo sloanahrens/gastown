@@ -3631,7 +3631,7 @@ func TestPolicyRejectionCountsDescriptionAcceptance(t *testing.T) {
 // TestReviewUsageHookCalledOnceWithRunBounds: the usage hook is told of each om
 // review once, after its verdict is final, whatever that verdict is. The bead,
 // rig and tree it judged are named, and the window it ran in is the run's own:
-// a retried execution error is one review, not two (gt-6qc3nw.13).
+// a retried execution error is one review, not two.
 func TestReviewUsageHookCalledOnceWithRunBounds(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -3692,7 +3692,7 @@ func TestReviewUsageHookCalledOnceWithRunBounds(t *testing.T) {
 // TestReviewUsageWindowIsInjectedClock: the window the usage hook is told of is
 // read from the landing's clock, not the wall clock. The clock is fixed before
 // the review and moved while it runs, so the hook must receive exactly the
-// start the review opened with and the end it closed at (gt-6qc3nw.13).
+// start the review opened with and the end it closed at.
 func TestReviewUsageWindowIsInjectedClock(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
