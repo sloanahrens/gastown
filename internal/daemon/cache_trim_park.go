@@ -35,7 +35,7 @@ func cacheTrimFailedKey(namespace, claim string) string {
 // restart or a person's release request frees it: cacheTrimParked then reports
 // true for it. It raises one attention item under the failure key with the
 // cause's first line, and logs one line naming the stage the cause came from, so
-// a failure is announced once instead of retried on a timer (gt-o3jzx7). The
+// a failure is announced once instead of retried on a timer. The
 // item shares the no-op collector's kind, which is what serves it to the queue;
 // its own key keeps it out of the no-op sweeps. It is called by the claim's
 // trim pass, at the failure that parks it.
@@ -128,7 +128,7 @@ func cacheTrimPendingPath(townRoot string) string {
 // write is logged and leaves the in-memory mark in place: the pass is not failed
 // for a town that cannot hold the file. Sort and write stay under the mark's lock
 // so two changes in a row leave the file holding the second one's set. It loads
-// the file's marks first, so a fresh daemon's first write keeps them (gt-wcz9tm).
+// the file's marks first, so a fresh daemon's first write keeps them.
 func (d *Daemon) cacheTrimSetPending(namespace, claim string, pending bool) {
 	d.cacheTrimPendingMu.Lock()
 	defer d.cacheTrimPendingMu.Unlock()
@@ -178,7 +178,7 @@ func readCacheTrimPending(townRoot string) (map[string]bool, error) {
 
 // cacheTrimIsPending reports whether an earlier pass left the claim's trim Job
 // pending and nothing has cleared the mark since. A fresh daemon reads the marks
-// the previous one wrote to disk before it answers (gt-wcz9tm).
+// the previous one wrote to disk before it answers.
 func (d *Daemon) cacheTrimIsPending(namespace, claim string) bool {
 	d.cacheTrimPendingMu.Lock()
 	defer d.cacheTrimPendingMu.Unlock()

@@ -111,7 +111,7 @@ func (p fileHostProbes) Disk() (hostDisk, error) {
 // built with no node read is a wiring error, never a quiet disk. Container mode
 // runs in the control cluster, so a town with no kubernetes runner to read them
 // through is a failed read here, not the not-configured sentinel that raises
-// nothing (gt-x1po96).
+// nothing.
 func (p fileHostProbes) NodeDisks(ctx context.Context) ([]hostNodeRead, error) {
 	if p.nodeDisks == nil {
 		return nil, errors.New("the file host probes were built with no control node read")

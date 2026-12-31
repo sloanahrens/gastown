@@ -32,8 +32,7 @@ const eventsWeightFullPassAllowance = 8 * time.Hour
 
 // collectBeadEventsHeavy raises one item per bead whose events-weight buckets
 // inside the last 24 hours sum to more than 5 MB, keyed <db>/<bead>. A record
-// that cannot be read is skipped so it leaves the other databases' items raised
-// (gt-ic48c4).
+// that cannot be read is skipped so it leaves the other databases' items raised.
 func (s *attentionSources) collectBeadEventsHeavy(context.Context) ([]attention.Item, error) {
 	if s.d == nil || s.d.config == nil {
 		return nil, nil
@@ -87,9 +86,9 @@ func (s *attentionSources) collectBeadEventsHeavy(context.Context) ([]attention.
 // events-weight record cannot be read or its counted_at is over an hour old,
 // one item keyed no-record when there is no record at all, and one item keyed
 // directory when the record directory cannot be read; all only while the
-// export patrol is on, so a stopped or failing count is never silent (gt-ic48c4).
+// export patrol is on, so a stopped or failing count is never silent.
 // A stale record stays quiet while a full export pass is moving within
-// eventsWeightFullPassAllowance and says when it stalls or overruns it (gt-jrj8x1).
+// eventsWeightFullPassAllowance and says when it stalls or overruns it.
 func (s *attentionSources) collectEventsWeightUnreadable(context.Context) ([]attention.Item, error) {
 	if s.d == nil || s.d.config == nil {
 		return nil, nil
@@ -150,7 +149,7 @@ func (s *attentionSources) collectEventsWeightUnreadable(context.Context) ([]att
 
 // eventsWeightFullPassMovedAt reports whether db's full events export is in
 // progress and when its checkpoint last changed; a completed, missing or
-// unreadable state is not in progress (gt-jrj8x1).
+// unreadable state is not in progress.
 func eventsWeightFullPassMovedAt(repo, db string) (time.Time, bool) {
 	dir := filepath.Join(repo, db)
 	st, err := readEventsExportState(dir)
@@ -165,7 +164,7 @@ func eventsWeightFullPassMovedAt(repo, db string) (time.Time, bool) {
 }
 
 // eventsWeightDirectoryItem is the item for a record directory that cannot be
-// read, keyed events-weight-unreadable:directory (gt-ic48c4).
+// read, keyed events-weight-unreadable:directory.
 func eventsWeightDirectoryItem(dir string, err error) attention.Item {
 	return attention.Item{
 		Key:      eventsWeightUnreadableKey + ":directory",
@@ -176,7 +175,7 @@ func eventsWeightDirectoryItem(dir string, err error) attention.Item {
 }
 
 // eventsWeightUnreadableItem is one database's events-weight-unreadable item,
-// keyed by the database so each database reconciles apart (gt-ic48c4).
+// keyed by the database so each database reconciles apart.
 func eventsWeightUnreadableItem(db, why string) attention.Item {
 	return attention.Item{
 		Key:      eventsWeightUnreadableKey + ":" + db,

@@ -44,7 +44,7 @@ func bdMutationRoutingEnv(townRoot string) []string {
 // bdMutationRoutingEnvOver is bdMutationRoutingEnv over base for a call over
 // beadsDir, the .beads directory of the store the call reads. A caller whose
 // client is over a rig's database names that rig's .beads, so the routed call
-// lands in the rig and not in the town database (gt-dl9ug0). An empty beadsDir
+// lands in the rig and not in the town database. An empty beadsDir
 // names the town's .beads.
 func bdMutationRoutingEnvOver(base []string, townRoot, beadsDir string) []string {
 	if townRoot != "" {

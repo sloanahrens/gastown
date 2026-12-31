@@ -18,7 +18,7 @@ package daemon
 // than the remove step, and docker rmi -f removes an image a created container
 // holds, so right before the image command the run re-reads the containers'
 // image ids and drops the planned images a container now references.
-// A re-read that fails removes no image this run (gt-vlu7sc). What each command
+// A re-read that fails removes no image this run. What each command
 // did is read back from docker: the ids it printed removed, and for any it did not
 // print, one docker inspect that names which of them are still in the engine. An
 // id still there fails the run; an id gone counts as removed, whatever the
@@ -105,7 +105,7 @@ func (r ciCacheRunner) logTag() string {
 // "failed"; a run that reached its verdict is "ok", except that a build cache step
 // which reclaimed nothing while docker reported reclaimable cache before it records
 // the empty outcome: the run did what its filter allowed, and the WARN names what is
-// left (gt-np1hrk).
+// left.
 const (
 	ciEngineOutcomeOK     = "ok"
 	ciEngineOutcomeFailed = "failed"
@@ -1889,7 +1889,7 @@ func ciEngineCacheOverKeep(reclaimable int64, reclaimableKnown bool, reclaimed i
 // that patrol's prober. The viewer token is one town-level file, so the read
 // refuses targets naming more than one Forgejo instance rather than send a
 // credential minted for one host to another, and uses the first target's.
-// Nothing plans from the set yet (gt-unko5a).
+// Nothing plans from the set yet.
 func (d *Daemon) ciEngineRunningTasks(ctx context.Context) (map[int64]bool, error) {
 	targets := d.landingInfraTargets()
 	if len(targets) == 0 {

@@ -14,15 +14,15 @@ import (
 )
 
 // ciGocacheprogStatsCounts are the eight counts each stats line carries; the
-// sum adds each one across the good lines (gt-o62k1l).
+// sum adds each one across the good lines.
 var ciGocacheprogStatsCounts = []string{"gets", "hits", "misses", "puts", "put_bytes", "hit_bytes", "errors", "elapsed_ms"}
 
 // ciGocacheprogEvictKeys are the eight eviction figures a line holds when the
-// cache program's eviction ran (gt-p9mvuy). A line holds all eight or none.
+// cache program's eviction ran. A line holds all eight or none.
 var ciGocacheprogEvictKeys = []string{"entries", "total_bytes", "young_bytes", "cap_bytes", "over_in_use_bytes", "evicted_entries", "evicted_bytes", "evict_ms"}
 
-// sumGocacheprogStats sums the JSON lines of a cache program's stats.jsonl
-// (gt-o62k1l). The counts map always holds every count key, so an empty input
+// sumGocacheprogStats sums the JSON lines of a cache program's stats.jsonl.
+// The counts map always holds every count key, so an empty input
 // gives zero counts. processes counts the lines summed and bad_lines the lines
 // refused. A refused line adds nothing: it is not a JSON object, lacks one of
 // the eight counts, holds a count that is not a non-negative int64, holds only
@@ -150,7 +150,7 @@ func gocacheprogStatsOverflows(counts, vals map[string]int64) bool {
 	return false
 }
 
-// ciGocacheprogVolume is the cache program's stats volume (gt-0lo0iw), not in ciCacheVolumes.
+// ciGocacheprogVolume is the cache program's stats volume, not in ciCacheVolumes.
 const ciGocacheprogVolume = "ci-gocacheprog"
 
 // ciGocacheprogStatsMaxBytes bounds the stats file a read takes: 8 MiB is far past a run's.
@@ -170,7 +170,7 @@ if [ -L "$aside" ] || [ ! -f "$aside" ]; then echo "the stats path is not a regu
 head -c "$limit" "$aside"
 `
 
-// ciGocacheprogRead takes the stats file out of the ci-gocacheprog volume (gt-0lo0iw): absent
+// ciGocacheprogRead takes the stats file out of the ci-gocacheprog volume: absent
 // is present false with no error; an oversize file or a failed exec is present true with an error.
 func (d *Daemon) ciGocacheprogRead(ctx context.Context, at ciCacheExecTarget) (data []byte, present bool, err error) {
 	root := ciCacheVolumeRoot(ciGocacheprogVolume)
@@ -199,10 +199,10 @@ func ciGocacheprogStderrLine(err error, stderr []byte) string {
 	return ""
 }
 
-// ciGocacheprogJob and ciGocacheprogStoreJob name the cache program's job ledger runs (gt-9626rx).
+// ciGocacheprogJob and ciGocacheprogStoreJob name the cache program's job ledger runs.
 const ciGocacheprogJob, ciGocacheprogStoreJob = "ci_gocacheprog", "ci_gocacheprog_store"
 
-// ciGocacheprogStats records the cache program's figures in the job ledger (gt-9626rx):
+// ciGocacheprogStats records the cache program's figures in the job ledger:
 // the summed counts, the store when an eviction is in the file, or one failed run on a
 // read error. An absent file records nothing. It returns nothing, so no verdict depends on it.
 func (d *Daemon) ciGocacheprogStats(ctx context.Context, at ciCacheExecTarget) {

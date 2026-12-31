@@ -10,11 +10,11 @@ import (
 )
 
 // cloudLedgerStaleAfter is how old the patrol's heartbeat may be before the
-// cloud ledger counts as no longer receiving its rows (gt-ygd53w).
+// cloud ledger counts as no longer receiving its rows.
 const cloudLedgerStaleAfter = time.Hour
 
 // cloudLedgerReleaseStaleAfter bounds the release bot's newest row at four runs
-// of its 30 minute cadence (gt-wz1j7i).
+// of its 30 minute cadence.
 const cloudLedgerReleaseStaleAfter = 2 * time.Hour
 
 // cloudLedgerStale says whether the cloud ledger still receives the patrol's

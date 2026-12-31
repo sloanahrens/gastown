@@ -15,7 +15,7 @@ import (
 	"github.com/steveyegge/gastown/internal/reportdir"
 )
 
-// The bird_reports patrol (gt-cbsat): every hour the daemon checks each
+// The bird_reports patrol: every hour the daemon checks each
 // expected reporter's daily report and, from start_hour on, raises one
 // attention item, bird-report-stale:<name>, while that report is missing,
 // unreadable or older than the configured maximum age. The daily reports are

@@ -15,7 +15,7 @@ import (
 
 // readTownStateOmitted reads the record under townRoot; none reads as no files. A
 // record that cannot be read or parsed, or lists a file with no name or rules, is
-// an error (gt-hxe7ua).
+// an error.
 func readTownStateOmitted(townRoot string) ([]attention.TownStateOmittedFile, error) {
 	path := filepath.Join(townRoot, ".runtime", "attention", "town-state-omitted.json")
 	data, err := os.ReadFile(path)
@@ -38,7 +38,7 @@ func readTownStateOmitted(townRoot string) ([]attention.TownStateOmittedFile, er
 }
 
 // collectTownStateOmitted raises one item per listed file; a record that cannot be
-// read returns the error, so the tick keeps the items it already had (gt-hxe7ua).
+// read returns the error, so the tick keeps the items it already had.
 func (s *attentionSources) collectTownStateOmitted(context.Context) ([]attention.Item, error) {
 	if s.townStateOmitted == nil {
 		return nil, nil

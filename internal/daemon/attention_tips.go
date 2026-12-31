@@ -14,7 +14,7 @@ import (
 )
 
 // tipsFileName is the direct-push collector's own state, written under the
-// attention directory beside state.json (gt-vsct7.3). It is the daemon's, not
+// attention directory beside state.json. It is the daemon's, not
 // the queue's: gt attention does not read it.
 const tipsFileName = "tips.json"
 
@@ -146,7 +146,7 @@ func writeDirectPushTips(townRoot string, t directPushTips, now time.Time) error
 }
 
 // collectDirectPush raises one item per landing rig whose landing target tip
-// reached the branch with no landing record naming it (gt-vsct7.3): work that
+// reached the branch with no landing record naming it: work that
 // got to main outside the landing worker. It is the daemon's copy of the
 // queue-watch DIRECT-PUSH check, and it is the only collector that writes the
 // state it reads: the tip it sees this tick is judged on the next one, so the

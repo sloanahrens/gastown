@@ -7,22 +7,22 @@ import (
 )
 
 // clusterDriftInterval is the drift patrol's cadence: an answer is kept this
-// long from the run that took it (gt-0cdmgq).
+// long from the run that took it.
 const clusterDriftInterval = 15 * time.Minute
 
 // ClusterDriftInterval is the drift patrol's cadence, exported because the jobs
-// list reads it to give the cluster_drift row the same cadence (gt-sik4mh).
+// list reads it to give the cluster_drift row the same cadence.
 const ClusterDriftInterval = clusterDriftInterval
 
 // clusterDriftPatrol is the patrol's name in config.DaemonSteps and in the
-// patrol last-run record (gt-djod2x).
+// patrol last-run record.
 const clusterDriftPatrol = "cluster_drift"
 
 // clusterDriftCache keeps the drift patrol's last answer for
 // clusterDriftInterval: the compare runs once per cadence however many times the
 // heartbeat asks in between, a failed run kept and returned like any answer
 // until the next run. It starts no goroutine, timer or sleep, and never retries
-// inside a call (gt-0cdmgq).
+// inside a call.
 type clusterDriftCache struct {
 	// mu covers the whole call, run included, so two callers at once share one
 	// run.
@@ -33,7 +33,7 @@ type clusterDriftCache struct {
 	res clusterDriftResult
 	err error
 	// started is when the daemon started, set once in New before the daemon
-	// runs, so the patrol can wait clusterDriftStartDelay after it (gt-myyr6e).
+	// runs, so the patrol can wait clusterDriftStartDelay after it.
 	started time.Time
 }
 

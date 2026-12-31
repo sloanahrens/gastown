@@ -129,7 +129,7 @@ func (s *attentionSources) questionCollectors() []attentionCollector {
 
 // questionNewItems raises question.new for each open question the operator has
 // not replied to. A comment by the filer or any other agent leaves it raised,
-// so the filer's own note never hides the question (gt-50a5c0).
+// so the filer's own note never hides the question.
 func questionNewItems(snap *questionSnapshot, _ time.Time) []attention.Item {
 	var out []attention.Item
 	for _, q := range snap.questions {

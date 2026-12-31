@@ -12,7 +12,7 @@ const hostProbeDeployerCerts = "deployer certificates"
 
 // deployerCertsAbsent is the failure a probe file without the field judges: a
 // nil field is not healthy here, unlike the backup duty, because gt-mac-watch
-// is what publishes the expiry dates (gt-gmplde).
+// is what publishes the expiry dates.
 const deployerCertsAbsent = "the probe file carries no certificate expiry; gt-mac-watch does not report it"
 
 // errDeployerCertsNotPublished says the deployer certificate expiry exists only
@@ -38,7 +38,7 @@ func (systemHostProbes) DeployerCerts() (*hostprobe.Field[[]hostprobe.DeployerCe
 
 // collectHostDeployerCerts raises the deployer certificate items from the
 // published readings; a refused file, or a host that cannot read it, keeps the
-// item an earlier tick raised and raises the probe item (gt-gmplde).
+// item an earlier tick raised and raises the probe item.
 func (s *attentionSources) collectHostDeployerCerts(context.Context) ([]attention.Item, error) {
 	field, err := s.host.DeployerCerts()
 	if err != nil {

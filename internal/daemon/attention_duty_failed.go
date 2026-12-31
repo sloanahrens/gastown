@@ -11,12 +11,12 @@ import (
 )
 
 // dutyFailedKeyPrefix is the key one parked duty's item carries; the overseer
-// acks it to release the duty (gt-uk2n37).
+// acks it to release the duty.
 const dutyFailedKeyPrefix = "duty-failed:"
 
 // collectDutyFailed raises one high item per parked duty in the reconciler's
 // record. An absent record raises nothing; any other read error fails the
-// collection so the previous items stand (gt-uk2n37).
+// collection so the previous items stand.
 func (s *attentionSources) collectDutyFailed(context.Context) ([]attention.Item, error) {
 	state, err := ReadDutyState(s.d.config.TownRoot)
 	if err != nil {

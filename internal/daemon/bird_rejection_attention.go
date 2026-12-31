@@ -7,7 +7,7 @@ import (
 )
 
 // collectBirdRejections raises one low item per crew bird over the om rejection
-// line (gt-h7lnu0); a failed read keeps the previous bird items beside the check.
+// line; a failed read keeps the previous bird items beside the check.
 func (s *attentionSources) collectBirdRejections(context.Context) ([]attention.Item, error) {
 	if s.d == nil {
 		return nil, nil

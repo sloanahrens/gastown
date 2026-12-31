@@ -12,12 +12,12 @@ import (
 )
 
 // workspacePushFailures is the run of failed pushes in a row that raises the item,
-// so one missed push that the next heals raises nothing (gt-rm8uvv).
+// so one missed push that the next heals raises nothing.
 const workspacePushFailures = 2
 
 // workspacePushCollector raises bd_gateway.workspace_push once the reconcile
 // loop's last workspacePushFailures pushes failed in a row, and clears it after a
-// push that stores (gt-jpu1s0).
+// push that stores.
 type workspacePushCollector struct {
 	mu        sync.Mutex
 	failures  int

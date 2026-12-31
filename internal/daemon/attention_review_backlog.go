@@ -9,7 +9,7 @@ import (
 	"github.com/steveyegge/gastown/internal/config"
 )
 
-// The review-backlog rule (gt-ee6ox): landing.risk_path items wake one by one
+// The review-backlog rule: landing.risk_path items wake one by one
 // only after attention.RiskPathPromoteAfter, so a pile of them wakes nobody
 // until each has aged. review.backlog raises one item when the open count
 // passes operational.overseer.review_backlog_threshold (default 15), or rises
