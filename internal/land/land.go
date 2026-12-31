@@ -88,6 +88,9 @@ type Repo interface {
 	// The landing records its sum.
 	DiffNumstat(base, head string) (string, error)
 	ShowFileAtRev(ref, path string) (string, error)
+	// GrepFilesAtRev lists the tracked files of rev holding any needle as a
+	// fixed string, which the named-test check reads.
+	GrepFilesAtRev(rev string, needles ...string) ([]string, error)
 	PatchID(base, head string) (string, error)
 	// PatchIDZeroContext is PatchID over a diff with no context lines, so an
 	// edit near the change does not alter it.

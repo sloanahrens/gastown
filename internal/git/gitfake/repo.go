@@ -34,6 +34,7 @@ type Repo interface {
 	DiffPathsNameOnly(a, b string, paths []string) ([]string, error)
 	ShowFileAtRev(ref, path string) (string, error)
 	ShowFileBytesAtRev(ref, path string) ([]byte, error)
+	GrepFilesAtRev(rev string, needles ...string) ([]string, error)
 	PatchID(base, head string) (string, error)
 	PatchIDZeroContext(base, head string) (string, error)
 	FetchRefspecWithTimeout(remote, refspec string, timeout time.Duration) error
@@ -429,6 +430,40 @@ func (h *handle) ShowFileBytesAtRev(ref, path string) ([]byte, error) {
 		return nil, git.ErrNotAtRef
 	}
 	return []byte(content), nil
+}
+
+// GrepFilesAtRev lists the tracked files of rev holding any needle as a fixed string, sorted, as *git.Git does.
+func (h *handle) GrepFilesAtRev(rev string, needles ...string) ([]string, error) {
+	if rev == "" || strings.HasPrefix(rev, "-") || len(needles) == 0 {
+		return nil, fmt.Errorf("git grep: bad revision or no needle")
+	}
+	for _, needle := range needles {
+		if needle == "" || strings.ContainsAny(needle, "\n\x00") {
+			return nil, fmt.Errorf("git grep: bad needle")
+		}
+	}
+	h.f.mu.Lock()
+	defer h.f.mu.Unlock()
+	args := []string{"grep", "-l", "-z", "-F", rev, "--"}
+	r, wt, err := h.locate(args...)
+	if err != nil {
+		return nil, err
+	}
+	id, ok := h.resolve(r, wt, rev)
+	if !ok {
+		return nil, unknownRevision(rev, args...)
+	}
+	var out []string
+	for p, content := range h.f.treeOf(id) {
+		for _, needle := range needles {
+			if strings.Contains(content, needle) {
+				out = append(out, p)
+				break
+			}
+		}
+	}
+	sort.Strings(out)
+	return out, nil
 }
 
 // resolveRange resolves base..head for a log.

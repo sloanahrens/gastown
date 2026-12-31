@@ -59,6 +59,13 @@ func (l *Lander) reviewCar(ctx context.Context, c *car) (reviewed, error) {
 	if rej := l.workflowHoldRejection(g, base, merged, w); rej != nil {
 		return reviewed{}, l.reject(ctx, issue, w, rej, nil)
 	}
+	// An acceptance box that cites a Go test found in neither tree refuses the
+	// landing before om runs, for a reviewed head and an overseer-waived one.
+	if rej, err := namedTestRejection(g, issue, base, merged); err != nil {
+		return reviewed{}, err
+	} else if rej != nil {
+		return reviewed{}, l.reject(ctx, issue, w, rej, nil)
+	}
 	if waived {
 		// The overseer reviewed this exact head in place of om, which could
 		// not return a verdict: record that and do not pay for om

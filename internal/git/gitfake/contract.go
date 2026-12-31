@@ -302,6 +302,26 @@ func RunRepoContract(t *testing.T, newEnv func(t *testing.T) Env) {
 		}
 	})
 
+	t.Run("GrepFilesAtRev lists matching files at a ref", func(t *testing.T) {
+		t.Parallel()
+		fx := newFixture(t, newEnv(t))
+		g := fx.env.Open(fx.clone)
+		if got, err := g.GrepFilesAtRev(fx.head, "work"); err != nil || !reflect.DeepEqual(got, []string{"b.txt"}) {
+			t.Errorf("GrepFilesAtRev(head, work) = %q, %v; want [b.txt]", got, err)
+		}
+		if got, err := g.GrepFilesAtRev(fx.head, "no-such-needle"); err != nil || len(got) != 0 {
+			t.Errorf("GrepFilesAtRev(head, no-such-needle) = %q, %v; want no match", got, err)
+		}
+		for _, bad := range [][]string{{"no-such-ref", "work"}, {"", "work"}, {"-rev", "work"}, {fx.head}, {fx.head, ""}, {fx.head, "a\nb"}} {
+			if got, err := g.GrepFilesAtRev(bad[0], bad[1:]...); err == nil || got != nil {
+				t.Errorf("GrepFilesAtRev(%q) = %q, %v; want an error and no list", bad, got, err)
+			}
+		}
+		if _, err := fx.env.Open(t.TempDir()).GrepFilesAtRev(fx.head, "work"); err == nil {
+			t.Error("GrepFilesAtRev outside a repository succeeded")
+		}
+	})
+
 	t.Run("DiffNumstat counts the lines each changed file adds and removes", func(t *testing.T) {
 		t.Parallel()
 		fx := newFixture(t, newEnv(t))
