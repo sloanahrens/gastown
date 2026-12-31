@@ -2854,7 +2854,7 @@ func (c *BirdReportsConfig) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// FindingsFilerConfig configures the findings_filer patrol (gt-rws9m): every
+// FindingsFilerConfig configures the findings_filer patrol: every
 // interval the daemon reads the FINDING: comments gt done recorded on beads
 // closed, deferred or hooked in the last day and files one Found bead per
 // comment in the rig the finding names.
@@ -2948,7 +2948,7 @@ type PatrolScanConfig struct {
 
 	// DeadSamples is how many consecutive dead liveness samples a seat needs
 	// before a restart (default 2). The seat roster and the health line read
-	// the same count, so all three call a seat dead at once (gt-4rxdi).
+	// the same count, so all three call a seat dead at once.
 	DeadSamples int `json:"dead_samples,omitempty"`
 
 	// ReportWindow is the minimum gap between two stranded-work comments on
@@ -2960,7 +2960,7 @@ type PatrolScanConfig struct {
 	WorktreeCleanup *WorktreeCleanupConfig `json:"worktree_cleanup,omitempty"`
 }
 
-// WorktreeCleanupConfig configures the patrol_scan reap pass (gt-rwfua).
+// WorktreeCleanupConfig configures the patrol_scan reap pass.
 // Every default fails safe: an unset block is off, and an enabled block
 // without a dry_run key is dry-run. Read it through the accessors, which
 // treat a nil receiver and an empty or malformed field as its default.
@@ -3075,12 +3075,12 @@ func positiveDurationOrDefault(s string, def time.Duration) time.Duration {
 	return d
 }
 
-// SpecDispatchConfig configures the spec dispatcher ticker (gt-4k3fj.5): a
+// SpecDispatchConfig configures the spec dispatcher ticker: a
 // ready, unassigned work bead that passes the spec lint is slung onto a
 // polecat seat within the seat budget. The retired label spec and type feature
-// are accepted and ignored (gt-mmsr2). On unless disabled (gt-1gnq9).
+// are accepted and ignored. On unless disabled.
 type SpecDispatchConfig struct {
-	// Enabled runs the ticker. Nil means on (gt-1gnq9): the seat-refill plugin
+	// Enabled runs the ticker. Nil means on: the seat-refill plugin
 	// is deleted, so nothing else fills a free seat, and a block that tunes
 	// only "interval" or "max_per_tick" must not switch the dispatcher off by
 	// omitting the key. Set false to turn it off.
@@ -3091,11 +3091,11 @@ type SpecDispatchConfig struct {
 
 	// The dispatcher's seats are polecat_pool.seats in the town settings: one
 	// entry per agent, each with its own cap. hooked_agent, max_hooked and
-	// prefer_hooked are retired with the second seat they named (gt-mukgk);
+	// prefer_hooked are retired with the second seat they named;
 	// gt pool migrate converts a file that still holds them.
 
-	// HooklessAgent and MaxHookless are retired with the hookless seat class
-	// (gt-4k3fj.8.7): nothing reads them. They are declared so a daemon.json
+	// HooklessAgent and MaxHookless are retired with the hookless seat class:
+	// nothing reads them. They are declared so a daemon.json
 	// that still carries them decodes under strict decoding, and kept
 	// verbatim. Delete the keys by hand.
 	HooklessAgent json.RawMessage `json:"hookless_agent,omitempty"`
@@ -3105,19 +3105,19 @@ type SpecDispatchConfig struct {
 	// many as there are free seats; a set value still binds (the interim 5 of
 	// 2026-10-21 came off with the parallel slings). How many of those slings
 	// run at once is MaxInFlight, not this: a tick's candidates past the cap
-	// wait for a slot (gt-16pqa).
+	// wait for a slot.
 	MaxPerTick int `json:"max_per_tick,omitempty"`
 
 	// MaxInFlight is how many slings run at once: a sling past it waits for a
 	// slot to free, in the tick or the daemon's background slings. Zero or
-	// negative means DefaultSpecMaxInFlight, never unbounded (gt-16pqa).
+	// negative means DefaultSpecMaxInFlight, never unbounded.
 	MaxInFlight int `json:"max_in_flight,omitempty"`
 
 	// Template overrides the spec template path.
 	Template string `json:"template,omitempty"`
 
 	// StoryPoints configures the story-point estimate that gt spec estimate
-	// writes (gt-5d9k2f.13). Nil, or an empty embedder_url, leaves the embedding
+	// writes. Nil, or an empty embedder_url, leaves the embedding
 	// input out of the estimate, which then names the skip in its note.
 	StoryPoints *StoryPointsConfig `json:"story_points,omitempty"`
 }
@@ -3137,44 +3137,44 @@ type StoryPointsConfig struct {
 	// Shadow runs the estimate on each bead the dispatcher is about to sling,
 	// before the sling, and changes nothing else: the sling goes ahead whatever
 	// the estimate says, and an estimate that fails or runs past its timeout is
-	// one logged line (gt-5d9k2f.14). Off by default.
+	// one logged line. Off by default.
 	Shadow bool `json:"shadow,omitempty"`
 
 	// SplitOverMinutes is the split route's trigger: a bead whose blended
 	// estimate is at least this many minutes and whose rung names at least two
-	// inputs is labeled for splitting instead of slung (gt-5d9k2f.18). Zero or
+	// inputs is labeled for splitting instead of slung. Zero or
 	// negative is off, the default. The operator sets the value.
 	SplitOverMinutes float64 `json:"split_over_minutes,omitempty"`
 
 	// LintOverMinutes is the size gate's trigger in minutes: gt spec lint
 	// refuses a bead whose sp-minutes label is at or over it when the bead is
-	// filed, not found out at the overrun stop (gt-mtzx6s). Zero or negative,
-	// the default, leaves the gate off (gt-ljb57x).
+	// filed, not found out at the overrun stop. Zero or negative,
+	// the default, leaves the gate off.
 	LintOverMinutes float64 `json:"lint_over_minutes,omitempty"`
 
 	// LintBudgetMaxLines is the change budget's ceiling in added lines: gt spec
 	// lint refuses a bead whose Size section declares a Change line over it and
-	// says how to split the bead (gt-j0xfx5). Zero or absent, the default,
+	// says how to split the bead. Zero or absent, the default,
 	// leaves the ceiling off. A negative value loads with a warning and is kept
 	// as written, and StoryPointsLintBudgetMaxLines refuses it, as saving one
 	// is. Read it through StoryPointsLintBudgetMaxLines.
 	LintBudgetMaxLines int `json:"lint_budget_max_lines,omitempty"`
 
 	// LintBudgetRequired requires a bead to declare its Change line in the Size
-	// section, so the ceiling above has a number to judge (gt-j0xfx5). Absent
+	// section, so the ceiling above has a number to judge. Absent
 	// is off. Read it through StoryPointsLintBudgetRequired.
 	LintBudgetRequired bool `json:"lint_budget_required,omitempty"`
 
 	// AutoAdopt lets the weekly retrain adopt its proposed weights by the stronger
-	// rule: the rank rule and the first-round error rule both have to pass
-	// (gt-4p24dc). Off, the weekly run writes the proposal and adopts nothing. Read
+	// rule: the rank rule and the first-round error rule both have to pass.
+	// Off, the weekly run writes the proposal and adopts nothing. Read
 	// it through StoryPointsAutoAdopt.
 	AutoAdopt bool `json:"auto_adopt,omitempty"`
 }
 
 // DefaultSpecMaxInFlight is the sling concurrency of a spec_dispatch block that
 // sets none. Above one it is what keeps concurrent slings off each other's
-// polecat pool lock and the Dolt writes behind it (gt-16pqa).
+// polecat pool lock and the Dolt writes behind it.
 const DefaultSpecMaxInFlight = 2
 
 // InFlightCap returns the sling concurrency, defaulting to
@@ -3215,7 +3215,7 @@ func (c *SpecDispatchConfig) StoryPointsLintOver() float64 {
 // StoryPointsLintBudgetMaxLines is the change budget's ceiling in added lines
 // (story_points.lint_budget_max_lines), 0 when the block, the block's
 // story_points or the ceiling is absent, which leaves the ceiling off. A
-// negative ceiling has no reading and is refused naming the key (gt-p2zuge):
+// negative ceiling has no reading and is refused naming the key:
 // read as off it would silently disable the gate the operator meant to set,
 // and read as written it would refuse every bead the lint sees.
 func (c *SpecDispatchConfig) StoryPointsLintBudgetMaxLines() (int, error) {
@@ -3260,25 +3260,24 @@ type TierSweepConfig struct {
 
 	// RestartStaleAfterStr is how old the last sweep may be before a pending
 	// upgrade restart stops deferring the next one, as a string (e.g. "90m").
-	// Default 90m. Past the bound the sweep runs and the restart waits for it
-	// (gt-zvqn8).
+	// Default 90m. Past the bound the sweep runs and the restart waits for it.
 	RestartStaleAfterStr string `json:"restart_stale_after,omitempty"`
 
 	// Runner, when set, runs the integration and race tiers off the host: the
 	// daemon renders the run through internal/sweeprunner, starts it detached,
-	// and reads the result.json it writes (gt-z4ppb). Nil runs them on the
+	// and reads the result.json it writes. Nil runs them on the
 	// host, as before.
 	Runner *TierSweepRunnerConfig `json:"runner,omitempty"`
 
 	// ImageRigs names the rigs whose fully green sweep publishes a
 	// green/<sha12> ref for the image build to build from. Empty means none:
-	// a town publishes nothing until the overseer names a rig (gt-gg9hv.61).
+	// a town publishes nothing until the overseer names a rig.
 	ImageRigs []string `json:"image_rigs,omitempty"`
 
 	// ReuseFinishedResult, when true, lets a finished run's result answer a
 	// later cycle on a tip the record already judged: the old adoption of any
 	// finished result. False, the default, runs a fresh sweep on an unchanged
-	// red tip, so a red hold re-sweeps instead of stopping (gt-6prkmp). The
+	// red tip, so a red hold re-sweeps instead of stopping. The
 	// tier sweep reads this key.
 	ReuseFinishedResult bool `json:"reuse_finished_result,omitempty"`
 }
@@ -3306,7 +3305,7 @@ func (c *TierSweepConfig) TierSweepImageRigs(known []string) ([]string, error) {
 }
 
 // TierSweepRunnerConfig is where the sweep's tiers run when they run off the
-// host (gt-z4ppb). Every field but Image and Shell is required: a runner block
+// host. Every field but Image and Shell is required: a runner block
 // that names no engine or output directory cannot render a run, and a default
 // would start a run the operator never asked for. Image may be empty or
 // TierSweepRunnerInstalledImage, which follows the installed build.
@@ -3320,7 +3319,7 @@ type TierSweepRunnerConfig struct {
 	// pinned by digest, or empty/installed to follow the installed gt's build.
 	// An installed image is the polecat image make polecat-image publishes at
 	// that build's revision, which the daemon loads into the sweep engine when
-	// it is missing (gt-c3sue).
+	// it is missing.
 	Image string `json:"image"`
 
 	// CPUs is the run's CPU share, 1 to 16. On the Kubernetes backend it is the
@@ -3333,7 +3332,7 @@ type TierSweepRunnerConfig struct {
 	// least 1 and below CPUs, so the runner keeps at least one of the pod's.
 	// Zero means the default, SweepDindCPUs. A value set for a backend or a
 	// block that starts no sidecar is refused: it would read as effective and
-	// do nothing (gt-h7497c).
+	// do nothing.
 	DindCPUs int `json:"dind_cpus,omitempty"`
 
 	// RunnerCPURequest is the runner container's CPU request in whole cores on
@@ -3341,24 +3340,23 @@ type TierSweepRunnerConfig struct {
 	// the dind sidecar's share when Dind is on). Zero requests the whole share,
 	// as before. A request below the share lets the scheduler place the run on
 	// a node with less CPU to spare, so under contention a sweep yields CPU to
-	// landings and still runs. Another backend is refused (gt-13dre6.11).
+	// landings and still runs. Another backend is refused.
 	RunnerCPURequest int `json:"runner_cpu_request,omitempty"`
 
 	// RunnerCPURequestMillis is the runner's CPU request in millicores: 0 for
 	// its whole share, else 100 to the share; Kubernetes only, and not with
-	// RunnerCPURequest (gt-svprjl).
+	// RunnerCPURequest.
 	RunnerCPURequestMillis int `json:"runner_cpu_request_m,omitempty"`
 
 	// DindCPURequestMillis is the dind sidecar's CPU request in millicores, as
-	// DindCPUs is; 100 to the share, and only with dind on (gt-svprjl).
+	// DindCPUs is; 100 to the share, and only with dind on.
 	DindCPURequestMillis int `json:"dind_cpu_request_m,omitempty"`
 
 	// GoCacheProgMaxBytes runs the sweep's Go builds through the cache program
 	// (gt-gocacheprog) with its store bounded at this many bytes: 0 is off, the
 	// default, and a positive value is the store's cap. The store sits on the
 	// sweep cache claim, outside the gocache and gomodcache trees. Only the
-	// Kubernetes backend renders the program, so another backend is refused
-	// (gt-7gezj1).
+	// Kubernetes backend renders the program, so another backend is refused.
 	GoCacheProgMaxBytes int `json:"go_cache_prog_max_bytes,omitempty"`
 
 	// Memory is the run's memory limit in GB, 2 to 48, and on the Kubernetes
@@ -3381,7 +3379,7 @@ type TierSweepRunnerConfig struct {
 	Context string `json:"context"`
 
 	// ImageRegistry is a bare host:port (localhost:5001) the daemon reaches
-	// through its sidecar, for the installed build's runner image (gt-gg9hv.26).
+	// through its sidecar, for the installed build's runner image.
 	// Empty keeps the engine load as before.
 	ImageRegistry string `json:"image_registry,omitempty"`
 
@@ -3397,13 +3395,13 @@ type TierSweepRunnerConfig struct {
 	// before it launches: a pod there at or below the sweep's priority is one
 	// the run could displace. Unset means DefaultSweepProtectedNamespaces; an
 	// explicit empty list is refused, because a preflight that checks no
-	// namespace is not a preflight (gt-gg9hv.39).
+	// namespace is not a preflight.
 	ProtectedNamespaces []string `json:"protected_namespaces,omitempty"`
 
 	// Namespace is the namespace the Kubernetes backend's Jobs, pods and claims
 	// live in, and the one every namespaced kubectl call names with -n. Empty
 	// means DefaultSweepNamespace. A pod's kubectl otherwise acts in the pod's
-	// own namespace, where the sweep role is not bound (gt-42xdun).
+	// own namespace, where the sweep role is not bound.
 	Namespace string `json:"namespace,omitempty"`
 }
 
@@ -3424,7 +3422,7 @@ func (c *TierSweepRunnerConfig) NamespaceName() string {
 
 // DefaultSweepProtectedNamespaces is what the sweep's priority preflight
 // protects when the setting names none: Forgejo's namespace, whose pods ran
-// below the sweep on 2026-11-05 (gt-gg9hv.39).
+// below the sweep on 2026-11-05.
 var DefaultSweepProtectedNamespaces = []string{"forgejo"}
 
 // ProtectedNamespaceList is the namespaces the sweep's preflight checks: the
@@ -3451,7 +3449,7 @@ func (c *TierSweepRunnerConfig) DindCPUShare() int {
 // The spec's own Validate is the authority: it runs on every rendered run, so a
 // config built in code rather than decoded cannot reach a backend with a value
 // the render would refuse. These checks only refuse a file at load, where the
-// error can name the key the operator typed (gt-z4ppb).
+// error can name the key the operator typed.
 const (
 	runnerCPUsMin   = 1
 	runnerCPUsMax   = 16
@@ -3466,9 +3464,9 @@ const (
 // SweepDindCPUs is the dind sidecar's default CPU share on the Kubernetes
 // backend, used when the runner block names no dind_cpus. SweepDindMemoryGB is
 // its fixed memory share: memory stays a constant while a run may raise the CPU
-// share (gt-h7497c). internal/sweeprunner renders the sidecar from these two,
+// share. internal/sweeprunner renders the sidecar from these two,
 // and this package refuses a pod total that cannot hold them, so each figure
-// has one source (gt-gg9hv.38).
+// has one source.
 const (
 	SweepDindCPUs     = 2
 	SweepDindMemoryGB = 6
@@ -3483,7 +3481,7 @@ const (
 
 // TierSweepRunnerInstalledImage is the runner.image value that follows the
 // installed gt's build: the daemon names the polecat image at that build's
-// revision instead of reading a pin an install has to move by hand (gt-c3sue).
+// revision instead of reading a pin an install has to move by hand.
 const TierSweepRunnerInstalledImage = "installed"
 
 // UnmarshalJSON decodes the runner block strictly, refusing a key it does not
@@ -3528,7 +3526,7 @@ func (c *TierSweepRunnerConfig) validate() error {
 	// dind_cpus is the sidecar's CPU share, so it is only meaningful where the
 	// Kubernetes backend starts one: 0 takes the default, a negative value is no
 	// share, and a setting for a block that renders no sidecar would read as
-	// effective and do nothing (gt-h7497c).
+	// effective and do nothing.
 	if c.DindCPUs < 0 {
 		return fmt.Errorf("dind_cpus = %d: want 0 for the default %d, or at least 1", c.DindCPUs, SweepDindCPUs)
 	}
@@ -3538,8 +3536,7 @@ func (c *TierSweepRunnerConfig) validate() error {
 	// With dind the Kubernetes setting is the whole pod's total, so it must hold
 	// the sidecar's share and still leave the runner its own minimum. A total at
 	// or below the sidecar's share renders a runner with nothing; when the share
-	// is the operator's own setting, the error names that key instead
-	// (gt-gg9hv.38, gt-h7497c).
+	// is the operator's own setting, the error names that key instead.
 	if c.Backend == TierSweepRunnerKubernetes && c.Dind {
 		if share := c.DindCPUShare(); c.CPUs < runnerCPUsMin+share {
 			if c.DindCPUs > 0 {
@@ -3554,7 +3551,7 @@ func (c *TierSweepRunnerConfig) validate() error {
 	// runner_cpu_request asks the scheduler for less than the runner's whole
 	// share: only the Kubernetes Job's pod sets a request apart from its limit,
 	// and a value above the share asks for more than the runner may use. Zero
-	// asks for the whole share, as before (gt-13dre6.11).
+	// asks for the whole share, as before.
 	if c.RunnerCPURequest < 0 {
 		return fmt.Errorf("runner_cpu_request = %d: want 0 for the runner's whole share, or at least 1", c.RunnerCPURequest)
 	}
@@ -3571,7 +3568,7 @@ func (c *TierSweepRunnerConfig) validate() error {
 		}
 	}
 	// The millicore requests are the whole-core request as a fraction of a core:
-	// 0 for the whole share, else 100 to the share it splits (gt-svprjl).
+	// 0 for the whole share, else 100 to the share it splits.
 	if c.RunnerCPURequest > 0 && c.RunnerCPURequestMillis > 0 {
 		return fmt.Errorf("runner_cpu_request_m = %d: want it without runner_cpu_request = %d", c.RunnerCPURequestMillis, c.RunnerCPURequest)
 	}
@@ -3601,7 +3598,7 @@ func (c *TierSweepRunnerConfig) validate() error {
 	}
 	// The cache program is a Kubernetes runner setting: a negative cap is no
 	// store, and a cap on another backend would read as effective and do
-	// nothing (gt-7gezj1).
+	// nothing.
 	if c.GoCacheProgMaxBytes < 0 {
 		return fmt.Errorf("go_cache_prog_max_bytes = %d: want 0 for off, or above 0", c.GoCacheProgMaxBytes)
 	}
@@ -3686,8 +3683,8 @@ type LandingWorkerConfig struct {
 
 	// LandTimeoutStr is no longer read. It bounded a landing that ran the
 	// local merged-tree gate; every rig now lands through Forgejo CI, and the
-	// deadline is derived from the CI wait, om_timeout and the merge slack
-	// (gt-fn9e6.26, gt-fn9e6.32). The key still decodes so an existing
+	// deadline is derived from the CI wait, om_timeout and the merge slack.
+	// The key still decodes so an existing
 	// daemon.json keeps loading.
 	LandTimeoutStr string `json:"land_timeout,omitempty"`
 
@@ -3706,25 +3703,25 @@ type LandingWorkerConfig struct {
 	// OMTimeoutStr bounds the one om run (e.g. "5m"). Default 5m. om runs
 	// only after lint and tests pass and is never retried; work never lands
 	// unreviewed: a review with no verdict rejects the landing to
-	// gt:needs-overseer and escalates (gt-b5ugw), except a red-main revert.
+	// gt:needs-overseer and escalates, except a red-main revert.
 	OMTimeoutStr string `json:"om_timeout,omitempty"`
 
 	// LintTimeoutStr is no longer read: it bounded the lint stage of the local
-	// merged-tree gate, which is gone (gt-fn9e6.32). A CI gate's timeout is
+	// merged-tree gate, which is gone. A CI gate's timeout is
 	// the CI wait's own. The key still decodes so an existing daemon.json
 	// keeps loading.
 	LintTimeoutStr string `json:"lint_timeout,omitempty"`
 
 	// TestTimeoutStr is no longer read, for the same reason as
-	// LintTimeoutStr: the local gate whose test stage it bounded is gone
-	// (gt-fn9e6.32). The key still decodes so an existing daemon.json keeps
+	// LintTimeoutStr: the local gate whose test stage it bounded is gone.
+	// The key still decodes so an existing daemon.json keeps
 	// loading.
 	TestTimeoutStr string `json:"test_timeout,omitempty"`
 
 	// AlarmAfterStr is how long a landing's gate or om stage runs before the
 	// worker logs "SLOW <stage>" and files a low-severity escalation with the
 	// stage's process tree (e.g. "8m"). Default 8m. It reports only; the stage
-	// timeouts kill (gt-lcu5p).
+	// timeouts kill.
 	AlarmAfterStr string `json:"alarm_after,omitempty"`
 
 	// WorkRoot is where throwaway landing and post-landing worktrees are
@@ -3741,27 +3738,27 @@ type LandingWorkerConfig struct {
 	PostLandTimeoutStr string `json:"post_land_timeout,omitempty"`
 
 	// Forgejo holds the town-level Forgejo facts this patrol needs, the same
-	// for every rig (gt-fn9e6.3). Nil means the defaults.
+	// for every rig. Nil means the defaults.
 	Forgejo *ForgejoWorkerConfig `json:"forgejo,omitempty"`
 
-	// ReviewPool configures the review pool (gt-i6giwl): the om review of a
+	// ReviewPool configures the review pool: the om review of a
 	// queued submission, which the serial landing reuses when nothing om
 	// depends on has changed. Nothing reads it yet; the reader that comes
 	// later treats nil and an empty block alike as off.
 	ReviewPool *ReviewPoolConfig `json:"review_pool,omitempty"`
 
-	// DeferredBookkeeping is the per-rig switch for deferred bookkeeping
-	// (gt-bkw3f2): a listed rig's landing worker hands bookkeeping to a queue
+	// DeferredBookkeeping is the per-rig switch for deferred bookkeeping:
+	// a listed rig's landing worker hands bookkeeping to a queue
 	// after the durable writes instead of finishing it inline.
 	// DeferredBookkeepingFor reads it; nil and an empty block are both off.
 	DeferredBookkeeping *DeferredBookkeepingConfig `json:"deferred_bookkeeping,omitempty"`
 
-	// GateAhead is retired (hq-mq8py): gate ahead is deleted and nothing reads
+	// GateAhead is retired: gate ahead is deleted and nothing reads
 	// it. It is accepted and ignored so a settings file that still carries the
 	// key decodes.
 	GateAhead json.RawMessage `json:"gate_ahead,omitempty"`
 
-	// PinCopy is the per-rig switch for the pin copy (dv-2t4cs); off by default.
+	// PinCopy is the per-rig switch for the pin copy; off by default.
 	PinCopy *PinCopyConfig `json:"pin_copy,omitempty"`
 }
 
@@ -3775,7 +3772,7 @@ type ReviewPoolConfig struct {
 	// MaxConcurrent is how many reviews may run at once. Zero is unset.
 	MaxConcurrent int `json:"max_concurrent,omitempty"`
 
-	// ReuseExpiryStr is retired (gt-jzke8q): no code reads it, because a stored
+	// ReuseExpiryStr is retired: no code reads it, because a stored
 	// review is never refused for its age. It is declared, like the other
 	// retired keys, so a settings file that still carries reuse_expiry decodes
 	// under strict decoding and is kept verbatim. Delete the key by hand.
@@ -3795,7 +3792,7 @@ const reviewPoolMaxLimit = 8
 // present: 0 gives reviewPoolDefaultMax, 1 to 8 are kept, and anything else is
 // an error with on false, so the caller leaves the pool off and reports the
 // error. The check holds for a rig not listed, so a bad value is never silent.
-// reuse_expiry is retired and read by nothing (gt-jzke8q).
+// reuse_expiry is retired and read by nothing.
 func (c *LandingWorkerConfig) ReviewPoolFor(rig string) (on bool, max int, err error) {
 	if c == nil || c.ReviewPool == nil {
 		return false, 0, nil
@@ -3834,7 +3831,7 @@ func (c *LandingWorkerConfig) DeferredBookkeepingFor(rig string) bool {
 }
 
 // PinCopyConfig is the pin_copy block: on for listed rigs only, so an empty
-// list means none (dv-2t4cs).
+// list means none.
 type PinCopyConfig struct {
 	// Rigs are the rigs that may copy the pins; an unlisted rig keeps the hand re-pin.
 	Rigs []string `json:"rigs,omitempty"`
@@ -3870,7 +3867,7 @@ func cleanTrustPath(p string) bool {
 // half that changes per rig — the remote URL, the gate workflow, the bot
 // logins and the mirror target — is merge_queue.forgejo, resolved by
 // rig.ResolveForgejoConfig. What is left is the same for every rig, which is
-// why it is daemon.json's and not a rig's (gt-fn9e6.3).
+// why it is daemon.json's and not a rig's.
 type ForgejoWorkerConfig struct {
 	// TokenDir is the directory holding the per-role bot tokens, read by the
 	// Forgejo client as <token_dir>/forgejo-<role>.env, mode 600. Empty means
@@ -3910,7 +3907,7 @@ func forgejoTokenDir(getenv func(string) string, userHomeDir func() (string, err
 	return filepath.Join(home, ".config", "gt"), nil
 }
 
-// LandingInfraConfig configures the landing_infra probe (gt-fn9e6.11). The
+// LandingInfraConfig configures the landing_infra probe. The
 // probe exists to make a Forgejo or CI-runner outage visible; it changes
 // nothing about landing, which keeps waiting out CI silence on its own
 // infrastructure-retry path.
