@@ -33,8 +33,8 @@ func openMRIndex(mrs ...*Issue) map[string]*Issue {
 }
 
 // TestBlockingDependenciesDropBareListShapeRelations pins the defect that made
-// the starting-context merge warning never fire for a real dispatched bead
-// (gt-u6p4). `bd list --json`'s "dependencies" entries are bare relation
+// the starting-context merge warning never fire for a real dispatched bead.
+// `bd list --json`'s "dependencies" entries are bare relation
 // records (issue_id/depends_on_id/type — no "id" or "status" key), a
 // different shape from `bd show --json`'s full per-dependency issue records.
 // IssueDep.UnmarshalJSON only ever reads an "id" key, so a list-shaped

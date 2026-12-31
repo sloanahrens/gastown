@@ -17,7 +17,7 @@ func readyBoardEnvelope(n int, truncated bool) string {
 
 // ReadyAll reads the whole board in one machine-mode call: --limit 0 lifts
 // bd's default page of 100, and the envelope's pagination says whether bd
-// cut it anyway (gt-59o9, gt-7iwy0.2).
+// cut it anyway.
 func TestReadyAll_ReadsWholeBoardInMachineMode(t *testing.T) {
 	t.Parallel()
 	rec := newRecorder(func(args []string) reply { return reply{stdout: readyBoardEnvelope(373, false)} })

@@ -413,7 +413,7 @@ func TestCommandConstructorsPutBdInMachineMode(t *testing.T) {
 // show recovery treat it as not an envelope and keep the raw output, kvPayload
 // returns the error, and ready and events return it (gt-ij4fl review round 3).
 // The object has no error key, so it decodes cleanly once the no-data guard is
-// gone: only that guard refuses it (gt-j0ueg).
+// gone: only that guard refuses it.
 func TestContractWithoutDataIsRefusedByEveryCaller(t *testing.T) {
 	t.Parallel()
 	out := []byte(`{"schema_version":1,"contract_version":1}`)

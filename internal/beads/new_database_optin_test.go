@@ -8,7 +8,7 @@ import (
 
 // The new-database opt-in rides bd init and nothing else: creating a database
 // is the one thing it authorizes, so a read verb that carried it would be
-// gt saying yes to a create nobody asked for (be-d4v).
+// gt saying yes to a create nobody asked for.
 func assertOptInOnlyOnInits(t *testing.T, calls []recordedCall) {
 	t.Helper()
 	inits, others := 0, 0
@@ -34,7 +34,7 @@ func assertOptInOnlyOnInits(t *testing.T, calls []recordedCall) {
 
 // The opt-in is one entry with one value whatever the process inherited:
 // appended beside an inherited entry it is two, and bd then reads whichever of
-// them its getenv reaches first (gt-860yi).
+// them its getenv reaches first.
 func TestApplyNewDatabaseOptInReplacesAnInheritedValue(t *testing.T) {
 	t.Parallel()
 	got := applyNewDatabaseOptIn([]string{"PATH=/bin", allowNewDatabaseEnv + "=0"}, []string{"init", "--prefix", "gt"})
@@ -56,7 +56,7 @@ func TestApplyNewDatabaseOptInReplacesAnInheritedValue(t *testing.T) {
 
 // Growing the env must not write into the caller's array: the caller still
 // holds its slice, and a spare slot it did not know it owned would carry the
-// opt-in (gt-860yi).
+// opt-in.
 func TestApplyNewDatabaseOptInLeavesTheCallersArrayAlone(t *testing.T) {
 	t.Parallel()
 	backing := make([]string, 2, 3)
@@ -72,7 +72,7 @@ func TestApplyNewDatabaseOptInLeavesTheCallersArrayAlone(t *testing.T) {
 }
 
 // Init and InitDatabase are the two ways a pinned wrapper reaches bd init, and
-// gt rig add reaches both (be-d4v).
+// gt rig add reaches both.
 func TestInitAndInitDatabaseCarryTheNewDatabaseOptIn(t *testing.T) {
 	t.Parallel()
 	r := newRecorder(nil)
@@ -96,7 +96,7 @@ func TestInitAndInitDatabaseCarryTheNewDatabaseOptIn(t *testing.T) {
 
 // gt rig add and gt install both initialize a database through a plain
 // wrapper, whose environment gt supplies itself, so the opt-in is added on
-// that path too (be-d4v).
+// that path too.
 func TestPlainInitDatabaseCarriesTheNewDatabaseOptIn(t *testing.T) {
 	t.Parallel()
 	r := newRecorder(nil)
@@ -114,7 +114,7 @@ func TestPlainInitDatabaseCarriesTheNewDatabaseOptIn(t *testing.T) {
 
 // ensureDatabaseInitialized builds its bd init argv itself, outside the
 // wrapper, and repairs a workspace bd left half-written — the one gt-driven
-// init no wrapper env reaches (be-d4v).
+// init no wrapper env reaches.
 func TestEnsureDatabaseInitializedCarriesTheNewDatabaseOptIn(t *testing.T) {
 	townRoot := newFakeTown(t)
 	beadsDir := filepath.Join(townRoot, "zzrig", ".beads")

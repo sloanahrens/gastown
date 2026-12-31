@@ -17,7 +17,7 @@ func argsAfterCommand(args []string) []string {
 }
 
 // TestMaintenanceVerbsRunOneMachineModeBdCall pins the bd verb each
-// maintenance write uses (gt-fcxe9.12): these replace raw SQL, so each must
+// maintenance write uses: these replace raw SQL, so each must
 // be exactly one bd call under BD_MACHINE=1 and never "bd sql".
 func TestMaintenanceVerbsRunOneMachineModeBdCall(t *testing.T) {
 	t.Parallel()

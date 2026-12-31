@@ -6,7 +6,7 @@ import (
 )
 
 // The purge carries its grace period to bd: without --older-than, bd purge
-// --force deletes a just-closed merge-request bead outright (gt-1q46).
+// --force deletes a just-closed merge-request bead outright.
 func TestPurgeClosedEphemeral_PassesOlderThan(t *testing.T) {
 	t.Parallel()
 	rec := newRecorder(func([]string) reply { return reply{stdout: "3\n"} })

@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// Merge-aware dependency satisfaction (gt-0r0z).
+// Merge-aware dependency satisfaction.
 //
 // Blocker resolution in this town is status-based: a dependency is treated as
 // satisfied the moment the blocker bead's status reads "closed". But a polecat

@@ -27,7 +27,7 @@ var machineExemptCallers = map[string]string{
 // TestMachineModeOptOutsAreEnumerated fails on a new way out of machine mode:
 // a call to WithoutMachineEnv outside machineExemptCallers, or a hand-written
 // BD_MACHINE value other than 1. The environment policy gives every bd
-// subprocess machine mode (gt-fd2cu.5); an opt-out is a decision to make in
+// subprocess machine mode; an opt-out is a decision to make in
 // review, not a line to add quietly.
 func TestMachineModeOptOutsAreEnumerated(t *testing.T) {
 	t.Parallel()
