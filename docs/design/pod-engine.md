@@ -133,6 +133,7 @@ The `hm-sync` plugin runs the sync, and the daemon reads `hm status` after each 
 - `internal/land/gate.go` `runStep`
 - `internal/land/slow.go` `execOutput`
 - `internal/lock/lock.go` `realOutput`
+- `internal/mactests/cli.go` `ExecRunner`
 - `internal/metrics/runner.go` `osRun`
 - `internal/notify/pushcmd/pushcmd.go` `Run`
 - `internal/nudge/poller.go` `buildPollerCommand`
