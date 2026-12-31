@@ -173,7 +173,7 @@ func splitGoldenCounts(line string, current, prior *ClassCounts) error {
 // TestReworkProgramProposalDraft: a draft names the coverage, the two windows'
 // counts, the example beads and the directive edit, and nothing about which
 // caller prints it. The daemon files this text and the command prints it, so
-// this is the one place the draft is written down (gt-f5oavm).
+// this is the one place the draft is written down.
 func TestReworkProgramProposalDraft(t *testing.T) {
 	t.Parallel()
 	p := Proposal{
