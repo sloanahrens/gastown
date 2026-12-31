@@ -20,7 +20,7 @@ const trackerIssueTimeout = 10 * time.Second
 // trackerEnv is the environment a crew session gets when its rig is on the
 // tracker: the tracker's URL and the path of the crew member's own token file.
 // The token enters neither argv nor the environment, only the file it names. A
-// rig on Dolt gets nothing here, so its environment is unchanged (gt-p85pw.83).
+// rig on Dolt gets nothing here, so its environment is unchanged.
 func (m *Manager) trackerEnv(townRoot, name string) (map[string]string, error) {
 	onTracker, err := rigOnTracker(townRoot, m.rig.Name)
 	if err != nil {
