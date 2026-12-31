@@ -13,7 +13,7 @@ import (
 // writeFakeBd installs a mock `bd` in binDir that appends its argv to logPath
 // and then runs body. Tests drive the real WispTree/CloseWispTree subprocess
 // paths through it, so the assertions cover the code that actually runs in
-// production rather than a seam that replaces it (gt-da2x).
+// production rather than a seam that replaces it.
 func writeFakeBd(t *testing.T, binDir, logPath, body string) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
@@ -67,7 +67,7 @@ exit 0
 
 // fakeWispMachineTreeBody is fakeWispTreeBody answered the way bd 1.2.2 does
 // under BD_MACHINE=1: the flat child lists sit in the envelope's data member,
-// with pagination and error null (gt-8f6m4).
+// with pagination and error null.
 const fakeWispMachineTreeBody = `if [ "$1" = "show" ]; then
   case "$2" in
     gt-wisp-root)
@@ -200,10 +200,10 @@ func TestWispTree_WalksAllEphemeralLevels(t *testing.T) {
 // runs bd in machine mode, so bd 1.2.2 answers `show --children --json` with
 // the envelope rather than the flat child lists. Unwrapped, every child must
 // still come back; a regression to parsing the envelope directly reports no
-// children or errors, and the patrol closes only the root (gt-8f6m4).
+// children or errors, and the patrol closes only the root.
 //
-// The fake is a shell bd, like every sibling TestWispTree_* test in this file
-// (gt-da2x): the subprocess path is what is under test. The test covers Cmd's
+// The fake is a shell bd, like every sibling TestWispTree_* test in this file:
+// the subprocess path is what is under test. The test covers Cmd's
 // unwrap and the strict parse together, so an in-process seam would replace the
 // code it exists to cover. wispCmd has no runner seam to inject.
 func TestWispTree_ReadsMachineEnvelope(t *testing.T) {
@@ -274,8 +274,8 @@ func TestWispTree_ErrorsOnChildReadFailure(t *testing.T) {
 }
 
 // TestCloseWispTree_DeepestFirstAndSkipsClosed covers the write path: every
-// open step is force-closed in one call, children before their parent
-// (gt-7lx3), and steps that are already closed are left out.
+// open step is force-closed in one call, children before their parent,
+// and steps that are already closed are left out.
 func TestCloseWispTree_DeepestFirstAndSkipsClosed(t *testing.T) {
 	logPath := filepath.Join(t.TempDir(), "bd.log")
 	writeFakeBd(t, t.TempDir(), logPath, fakeWispTreeBody)
@@ -322,7 +322,7 @@ func TestCloseWispTree_SkipsAlreadyClosedSteps(t *testing.T) {
 }
 
 // machineChildrenEnvelope is the shape `BD_MACHINE=1 bd show <id> --children
-// --json` printed on bd 1.2.2 (gt-8f6m4).
+// --json` printed on bd 1.2.2.
 const machineChildrenEnvelope = `{"schema_version":1,"contract_version":1,` +
 	`"data":{"gt-wisp-root":[{"id":"gt-wisp-root.1","status":"open"}]},` +
 	`"pagination":null,"error":null}`
@@ -336,7 +336,7 @@ const machineChildrenEnvelopeShuffled = `{"error":null,"data":{"gt-wisp-root":[{
 // TestParseChildrenJSON_RefusesUnknownShape pins the parser's contract: the
 // flat payload is still read, and any object member that is not a child list —
 // a number, an object, null, or bd's machine envelope itself — is an error
-// naming the member rather than a silent "no children" (gt-8f6m4). Members
+// naming the member rather than a silent "no children". Members
 // are visited in sorted order, so the cases that put the envelope's other
 // members first and last in the bytes answer identically.
 func TestParseChildrenJSON_RefusesUnknownShape(t *testing.T) {
@@ -438,7 +438,7 @@ func TestParseChildrenJSON_RefusesUnknownShape(t *testing.T) {
 // does with a parent that has no children. Measured on bd 1.2.2, that parent
 // comes back as [] (processIssue initializes every resolved parent's list
 // before reading its dependents), so ChildrenOf must read it, find no
-// children, and drop it — not refuse the whole payload (gt-8f6m4).
+// children, and drop it — not refuse the whole payload.
 func TestParseChildrenMapJSON_ChildlessParent(t *testing.T) {
 	t.Parallel()
 	const withChildren = `{"id":"gt-wisp-a.1","status":"open"}`
@@ -466,7 +466,7 @@ func TestParseChildrenMapJSON_ChildlessParent(t *testing.T) {
 
 // TestParseChildrenMapJSON_RefusesUnknownShape covers the same rule on the
 // multi-parent reader: bd's envelope members that carry no child list are
-// errors naming the member, never silently dropped (gt-8f6m4).
+// errors naming the member, never silently dropped.
 func TestParseChildrenMapJSON_RefusesUnknownShape(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct{ name, body, wantKey string }{
