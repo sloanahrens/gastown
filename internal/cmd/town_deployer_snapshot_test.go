@@ -17,6 +17,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	k8speopleeater "github.com/steveyegge/gastown/deploy/k8s/peopleeater"
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/imagevalues"
 )
@@ -516,6 +517,92 @@ func TestSnapshotPodReadRunsKubeconfigWithoutContext(t *testing.T) {
 	want := []string{runnerKubeClient, "--kubeconfig", "/abs/k", "-n", "gt", "exec", "-i", "deploy/daemon", "-c", "daemon", "--", "cat", "--", "/town/gastown/deploy/values/images.yaml"}
 	if !slices.Equal(argv, want) {
 		t.Errorf("the pod read ran %q, want %q", argv, want)
+	}
+}
+
+// TestDeployerSnapshotPeopleEaterImage: a recorded people_eater_image that differs from the live pod refuses before any write or Mac copy replace, unless the flag names the recorded image.
+func TestDeployerSnapshotPeopleEaterImage(t *testing.T) {
+	t.Parallel()
+	const recorded, live, older = "registry.example/people-eater@recorded", "registry.example/people-eater@live", "registry.example/people-eater@older"
+	pod := func(name, phase, image string) string {
+		return `{"metadata":{"name":"` + name + `"},"status":{"phase":"` + phase + `"},"spec":{"containers":[{"name":"` + k8speopleeater.Name + `","image":"` + image + `"}]}}`
+	}
+	list := func(pods ...string) func(context.Context, string) ([]byte, error) {
+		return func(context.Context, string) ([]byte, error) {
+			return []byte(`{"items":[` + strings.Join(pods, ",") + `]}`), nil
+		}
+	}
+	tests := []struct {
+		name     string
+		recorded string
+		flag     string
+		pods     func(context.Context, string) ([]byte, error)
+		wantErr  []string // non-nil: refuse, naming each
+	}{
+		{"a recorded image differing from the running pod", recorded, "", list(pod("people-eater-abc", "Running", live)), []string{recorded, live, "--people-eater-image", "correct people_eater_image in the daemon pod's render-flags.json and take the snapshot again"}},
+		{"the flag equal to the recorded image", recorded, recorded, list(pod("people-eater-abc", "Running", live)), nil},
+		{"the flag differing from the recorded image", recorded, live, list(pod("people-eater-abc", "Running", live)), []string{"--people-eater-image", live, recorded}},
+		{"finished and running funnel pods with an older image", recorded, "", list(pod("people-eater-funnel-28612345-abc", "Succeeded", older), pod("people-eater-funnel-28612346-def", "Running", older), pod("people-eater-abc", "Running", recorded)), nil},
+		{"a recorded image with no people-eater pod", recorded, "", list(pod("people-eater-funnel-28612345-abc", "Running", older)), []string{recorded, "--people-eater-image", "no pending or running people-eater pod"}},
+		{"a Pending pod with a differing image", recorded, "", list(pod("people-eater-abc", "Pending", live)), []string{recorded, live}},
+		{"a recorded empty value checks nothing", "", "", list(pod("people-eater-abc", "Running", live)), nil},
+		{"a people-eater pod with no people-eater container", recorded, "", list(`{"metadata":{"name":"people-eater-abc"},"status":{"phase":"Running"},"spec":{"containers":[{"name":"draft","image":"` + live + `"}]}}`), []string{"people-eater-abc", "container image", recorded}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			root, out := snapshotFixture(t), t.TempDir()
+			if tc.recorded != "" {
+				if err := saveRenderFlags(renderFlagsPathIn(root), clusterRenderFlags{namespace: "snapshot-ns", mountedSecrets: []string{"settings-creds"}, mountedSecretsGiven: true, peopleEaterImage: tc.recorded}); err != nil {
+					t.Fatalf("writing the recorded flags: %v", err)
+				}
+			}
+			imagesPath := filepath.Join(root, imagevalues.PathIn("gastown"))
+			env := snapshotCommandEnv(root, out, io.Discard)
+			env.peopleImage, env.podList = tc.flag, tc.pods
+			env.podReadFile = func(_ context.Context, _, path string) ([]byte, error) {
+				if path == imagesPath {
+					return []byte("daemon: registry.test:5000/town/" + imagevalues.DaemonImage + "@sha256:" + strings.Repeat("2", 64) + "\npolecat: registry.test:5000/town/" + imagevalues.PolecatImage + "@sha256:" + strings.Repeat("2", 64) + "\ncommit: 89abcdef0123456789abcdef0123456789abcdef\n"), nil
+				}
+				return os.ReadFile(path)
+			}
+			calls := 0
+			env.write = func(path string, data []byte) error { calls++; return snapshotWrite(path, data) }
+			err := runTownDeployerSnapshotIn(env)
+			if tc.wantErr == nil && (err != nil || calls != 5) {
+				t.Fatalf("runTownDeployerSnapshotIn = %v, %d writes; want nil and 5", err, calls)
+			}
+			if tc.wantErr == nil {
+				return
+			}
+			if err == nil {
+				t.Fatalf("runTownDeployerSnapshotIn = nil, want a refusal naming %q", tc.wantErr)
+			}
+			for _, want := range tc.wantErr {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("the refusal does not name %q: %v", want, err)
+				}
+			}
+			if calls != 0 {
+				t.Errorf("the refusal attempted %d writes, want none", calls)
+			}
+		})
+	}
+}
+
+func TestDeployerSnapshotPeopleEaterFlagAndRecord(t *testing.T) {
+	t.Parallel()
+	if townDeployerSnapshotCmd.Flags().Lookup("people-eater-image") == nil {
+		t.Fatal("gt town deployer snapshot has no --people-eater-image flag")
+	}
+	cmd := &cobra.Command{}
+	cmd.Flags().String("out", "", "")
+	cmd.Flags().String("kubeconfig", "", "")
+	if err := runTownDeployerSnapshot(cmd, nil); err == nil || !strings.Contains(err.Error(), "reading --people-eater-image") {
+		t.Fatalf("runTownDeployerSnapshot = %v, want a refusal naming --people-eater-image", err)
+	}
+	if err := snapshotPeopleEaterImage([]byte("{"), "", snapshotPodList{}); err == nil || !strings.Contains(err.Error(), "decoding the recorded flags") {
+		t.Fatalf("snapshotPeopleEaterImage = %v, want a refusal naming the decoding", err)
 	}
 }
 

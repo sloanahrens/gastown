@@ -17,6 +17,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	k8speopleeater "github.com/steveyegge/gastown/deploy/k8s/peopleeater"
 	"github.com/steveyegge/gastown/internal/atomicfile"
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/imagevalues"
@@ -96,6 +97,7 @@ func init() {
 	townDeployerSnapshotCmd.Flags().String("out", "", "the existing, absolute directory the files are written under (required)")
 	_ = townDeployerSnapshotCmd.MarkFlagRequired("out")
 	townDeployerSnapshotCmd.Flags().String("kubeconfig", "", "the kubeconfig the daemon pod's image values are read through (default: the town's deployer-ops-current gt-deployer-ops.kubeconfig)")
+	townDeployerSnapshotCmd.Flags().String("people-eater-image", "", "the live people-eater image to accept as the intended change; must equal the recorded people_eater_image")
 }
 
 // imageValuesReadWait bounds the pod read of the image values file before the
@@ -107,6 +109,7 @@ const imageValuesReadWait = 30 * time.Second
 type townDeployerSnapshotEnv struct {
 	out         string
 	kubeconfig  string // empty for the town's deployer-ops-current kubeconfig
+	peopleImage string // --people-eater-image
 	getenv      func(string) string
 	findTown    func() (string, error)
 	chmod       func(string, fs.FileMode) error
@@ -126,7 +129,11 @@ func runTownDeployerSnapshot(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return fmt.Errorf("reading --kubeconfig: %w", err)
 	}
-	return runTownDeployerSnapshotIn(townDeployerSnapshotEnv{out: out, kubeconfig: kubeconfig, getenv: os.Getenv,
+	peopleEaterImage, err := cmd.Flags().GetString("people-eater-image")
+	if err != nil {
+		return fmt.Errorf("reading --people-eater-image: %w", err)
+	}
+	return runTownDeployerSnapshotIn(townDeployerSnapshotEnv{out: out, kubeconfig: kubeconfig, peopleImage: peopleEaterImage, getenv: os.Getenv,
 		findTown: workspace.FindFromCwdOrError, chmod: os.Chmod, write: snapshotWrite, rename: os.Rename, podReadFile: snapshotPodRead((*exec.Cmd).Run), podList: snapshotPodList((*exec.Cmd).Run), w: cmd.OutOrStdout()})
 }
 
@@ -175,6 +182,66 @@ func snapshotWrite(path string, data []byte) error {
 	return atomicfile.WriteFile(path, data, 0o644)
 }
 
+type snapshotPodList struct {
+	Items []snapshotPod `json:"items"`
+}
+type snapshotPod struct {
+	Metadata struct {
+		Name string `json:"name"`
+	} `json:"metadata"`
+	Status struct {
+		Phase string `json:"phase"`
+	} `json:"status"`
+	Spec struct {
+		Containers []snapshotContainer `json:"containers"`
+	} `json:"spec"`
+}
+type snapshotContainer struct {
+	Name  string `json:"name"`
+	Image string `json:"image"`
+}
+
+// snapshotPeopleEaterImage refuses when the recorded people_eater_image differs from a pending or running people-eater pod's image unless --people-eater-image equals the record to name the change as intended. Funnel pods are skipped: a finished funnel Job keeps an older image. A recorded empty value checks nothing.
+func snapshotPeopleEaterImage(record []byte, flag string, pods snapshotPodList) error {
+	var rec renderFlagsRecord
+	if err := json.Unmarshal(record, &rec); err != nil {
+		return fmt.Errorf("gt town deployer snapshot: decoding the recorded flags: %w", err)
+	}
+	if rec.PeopleEaterImage == "" {
+		return nil
+	}
+	if flag != "" && flag != rec.PeopleEaterImage {
+		return fmt.Errorf("gt town deployer snapshot: --people-eater-image %s differs from the recorded people_eater_image %s: pass the recorded image if the change is meant, or if the record is stale, correct people_eater_image in the daemon pod's render-flags.json and take the snapshot again", flag, rec.PeopleEaterImage)
+	}
+	sawPod := false
+	for _, pod := range pods.Items {
+		if !strings.HasPrefix(pod.Metadata.Name, k8speopleeater.Name+"-") || strings.HasPrefix(pod.Metadata.Name, k8speopleeater.FunnelName+"-") {
+			continue
+		}
+		if pod.Status.Phase != "Pending" && pod.Status.Phase != "Running" {
+			continue
+		}
+		sawPod = true
+		image := ""
+		for _, c := range pod.Spec.Containers {
+			if c.Name == k8speopleeater.Name {
+				image = c.Image
+			}
+		}
+		if image == "" {
+			return fmt.Errorf("gt town deployer snapshot: the people-eater pod %s has no %s container image to compare with the recorded people_eater_image %s", pod.Metadata.Name, k8speopleeater.Name, rec.PeopleEaterImage)
+		}
+		if flag == rec.PeopleEaterImage || image == rec.PeopleEaterImage {
+			continue
+		}
+		return fmt.Errorf("gt town deployer snapshot: the recorded people_eater_image %s differs from the live people-eater image %s: if the change is meant, pass --people-eater-image %s; if the record is stale, correct people_eater_image in the daemon pod's render-flags.json and take the snapshot again", rec.PeopleEaterImage, image, rec.PeopleEaterImage)
+	}
+	if flag == rec.PeopleEaterImage || sawPod {
+		return nil
+	}
+	return fmt.Errorf("gt town deployer snapshot: the recorded people_eater_image %s is set but the cluster runs no pending or running people-eater pod and no --people-eater-image was given: if the change is meant, pass --people-eater-image %s; if the record is stale, correct people_eater_image in the daemon pod's render-flags.json and take the snapshot again", rec.PeopleEaterImage, rec.PeopleEaterImage)
+}
+
 // runTownDeployerSnapshotIn refuses before reading the town, so it writes
 // nothing on a refusal.
 func runTownDeployerSnapshotIn(env townDeployerSnapshotEnv) error {
@@ -221,7 +288,7 @@ func runTownDeployerSnapshotIn(env townDeployerSnapshotEnv) error {
 	if err != nil {
 		return fmt.Errorf("gt town deployer snapshot: listing the pods in namespace gt: %w", err)
 	}
-	var pods podListing
+	var pods snapshotPodList
 	if err := json.Unmarshal(podList, &pods); err != nil {
 		return fmt.Errorf("gt town deployer snapshot: the pod list in namespace gt does not parse: %w", err)
 	}
@@ -229,6 +296,9 @@ func runTownDeployerSnapshotIn(env townDeployerSnapshotEnv) error {
 		if strings.HasPrefix(pod.Metadata.Name, "gt-update-") && (pod.Status.Phase == "Pending" || pod.Status.Phase == "Running") {
 			return fmt.Errorf("gt town deployer snapshot: the roll pod %s is %s; wait for the roll to finish before taking the snapshot", pod.Metadata.Name, pod.Status.Phase)
 		}
+	}
+	if err := snapshotPeopleEaterImage(files[renderFlagsPathIn("")], env.peopleImage, pods); err != nil {
+		return err
 	}
 	podFile, err := env.podReadFile(context.Background(), kubeconfig, imagesPath)
 	if err != nil {
