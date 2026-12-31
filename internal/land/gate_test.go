@@ -481,7 +481,7 @@ func TestWithSlotForCommandSkipsADeclaredContainerFreeCommand(t *testing.T) {
 	} {
 		t.Run(cmd, func(t *testing.T) {
 			t.Parallel()
-			s := &scriptedRun{answers: map[string]scriptedAnswer{cmd: {output: "tier-sweep: shell GREEN\n"}}}
+			s := &scriptedRun{answers: map[string]scriptedAnswer{cmd: {output: "ok  \tgithub.com/x/a\t0.2s\n"}}}
 			holds := 0
 			g := WithSlotForCommand(CommandGate{Steps: []Step{{Name: "test", Command: cmd}}}, "/town", "gastown/post-land", cmd)
 			g.run = s.run
@@ -573,9 +573,9 @@ func TestWithSlotForCommandLeavesTheResultAlone(t *testing.T) {
 	}{
 		{
 			name:   "declared",
-			cmd:    "GT_TEST_DOCKER=0 bash scripts/post-land-shell.sh",
-			output: "tier-sweep: shell RED passed=5 failed=1 skipped=0 failed: scripts/x.sh (logs /tmp/tier-sweep.aB12) in 2m14s\n",
-			code:   1,
+			cmd:    "GT_TEST_DOCKER=0 make test",
+			output: "--- FAIL: TestX\nFAIL\tgithub.com/x/a\t0.2s\n",
+			code:   2,
 		},
 		{
 			name:   "undeclared",

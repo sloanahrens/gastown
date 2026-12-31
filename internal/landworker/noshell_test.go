@@ -33,8 +33,9 @@ func TestRedMainBlamesNoScriptForAShellSummary(t *testing.T) {
 }
 
 // TestRecordedShellFailuresStillDecode: a red run recorded before the shell
-// tier was retired carries a ShellFailures key. It still decodes, and the key
-// is ignored, so that history replays (gt-dti348.30).
+// tier was retired carries a ShellFailures key. It still decodes and the key is
+// ignored, so the history replays: a landing that changed no Go input is
+// reverted as an unnamed failure, not held for the recorded script.
 func TestRecordedShellFailuresStillDecode(t *testing.T) {
 	t.Parallel()
 	const recorded = `{"ExitCode":2,"Tail":"FAIL","ShellFailures":["scripts/a_test.sh"]}`
@@ -44,5 +45,15 @@ func TestRecordedShellFailuresStillDecode(t *testing.T) {
 	}
 	if res.ExitCode != 2 || res.Tail != "FAIL" {
 		t.Fatalf("decoded %+v, want the recorded exit code and tail", res)
+	}
+
+	h := newRevertHarness(t, greenSHA)
+	h.changed = []string{"docs/x.md"}
+	h.r.Red(context.Background(), "bash scripts/post-land-shell.sh", PostLand{BeadID: "gt-cul", Commit: redSHA, Target: "main"}, res)
+	if len(h.reverts) != 1 || len(h.revertBeads(t)) != 1 {
+		t.Fatalf("reverts %v, beads %+v; want the replayed red reverted", h.reverts, h.revertBeads(t))
+	}
+	if s := h.lastStatus(); strings.Contains(s, "scripts/a_test.sh") {
+		t.Fatalf("status %q blames the script in the recorded result", s)
 	}
 }
