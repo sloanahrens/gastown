@@ -544,3 +544,98 @@ func TestResolveSpendKeepsTheLedgerWhenItCannotBeRead(t *testing.T) {
 		t.Errorf("state %s, want the ledger's failed read with its reason and no report", out)
 	}
 }
+
+// TestSamplesIn: samplesIn stamps each row's At in the reader's zone while
+// keeping order, instants and other fields; nil stays nil, errors pass unchanged.
+func TestSamplesIn(t *testing.T) {
+	t.Parallel()
+	loc := time.FixedZone("CST", -6*60*60)
+
+	t.Run("nil read stays nil", func(t *testing.T) {
+		t.Parallel()
+		if samplesIn(nil, loc) != nil {
+			t.Error("samplesIn(nil, loc) is not nil, want nil")
+		}
+	})
+	t.Run("failed read keeps its error and returns no rows", func(t *testing.T) {
+		t.Parallel()
+		wantErr := errors.New("row store down")
+		fail := samplesIn(func(string, time.Time, int) ([]beads.Sample, error) { return nil, wantErr }, loc)
+		rows, err := fail(beads.SampleKindDeepSeekBalance, time.Time{}, deepSeekRowScanLimit)
+		if err != wantErr || len(rows) != 0 {
+			t.Errorf("read = (%v, %v), want no rows and %v unchanged", rows, err, wantErr)
+		}
+	})
+	t.Run("two rows keep order, instant and total in loc", func(t *testing.T) {
+		t.Parallel()
+		newest := time.Date(2026, 11, 10, 6, 45, 0, 0, time.UTC)
+		older := newest.Add(-15 * time.Minute)
+		in := []beads.Sample{deepSeekBalanceRow(newest, 40.25, ""), deepSeekBalanceRow(older, 42, "")}
+		var kind string
+		var since time.Time
+		var limit int
+		read := samplesIn(func(k string, s time.Time, l int) ([]beads.Sample, error) {
+			kind, since, limit = k, s, l
+			return in, nil
+		}, loc)
+		wantSince := newest.Add(-time.Hour)
+		rows, err := read(beads.SampleKindDeepSeekBalance, wantSince, deepSeekRowScanLimit)
+		if err != nil || kind != beads.SampleKindDeepSeekBalance || !since.Equal(wantSince) || limit != deepSeekRowScanLimit {
+			t.Fatalf("read = (%v, %v), called (%q, %v, %d); want caller's args and rows", rows, err, kind, since, limit)
+		}
+		if len(rows) != 2 {
+			t.Fatalf("read %d rows, want 2", len(rows))
+		}
+		for i, want := range []struct {
+			at    time.Time
+			total float64
+		}{{newest, 40.25}, {older, 42}} {
+			if !rows[i].At.Equal(want.at) {
+				t.Errorf("row %d At = %v, want the same instant %v in order", i, rows[i].At, want.at)
+			}
+			if rows[i].At.Location() != loc {
+				t.Errorf("row %d At location = %v, want %v", i, rows[i].At.Location(), loc)
+			}
+			if rows[i].Total == nil || *rows[i].Total != want.total {
+				t.Errorf("row %d Total = %v, want unchanged %v", i, rows[i].Total, want.total)
+			}
+		}
+	})
+}
+
+// TestDeepSeekSpendReportIsStampedInTheReadersZone: rows from samplesIn are
+// dated in the reader's zone, so last_sample and per_day cut days at CST midnight.
+func TestDeepSeekSpendReportIsStampedInTheReadersZone(t *testing.T) {
+	t.Parallel()
+	loc := time.FixedZone("CST", -6*60*60)
+	at := func(h, m int) time.Time { return time.Date(2026, 11, 10, h, m, 0, 0, time.UTC) }
+	rows := rowsOf(deepSeekBalanceRow(at(6, 45), 40, ""), deepSeekBalanceRow(at(6, 30), 42, ""), deepSeekBalanceRow(at(5, 30), 50, ""))
+	now := func() time.Time { return at(7, 0).In(loc) }
+	out := deepSeekSpendRowsFirst(samplesIn(rows, loc), nil, spendFileSourceNone, now, nil)()
+	if out == nil {
+		t.Fatal("the spend read gave no report")
+	}
+	var r struct {
+		LastSample string `json:"last_sample"`
+		PerDay     map[string]struct {
+			Spent float64 `json:"spent"`
+		} `json:"per_day"`
+	}
+	if err := json.Unmarshal(out, &r); err != nil {
+		t.Fatalf("the spend report %q is not JSON: %v", out, err)
+	}
+	if r.LastSample != "2026-11-10T00:45" {
+		t.Errorf("last_sample = %q, want 2026-11-10T00:45 in the reader's zone", r.LastSample)
+	}
+	if len(r.PerDay) != 2 {
+		t.Errorf("per_day = %v, want exactly keys 2026-11-09 and 2026-11-10", r.PerDay)
+	}
+	for _, day := range []string{"2026-11-09", "2026-11-10"} {
+		if _, ok := r.PerDay[day]; !ok {
+			t.Errorf("per_day = %v, want a %s key", r.PerDay, day)
+		}
+	}
+	if got := r.PerDay["2026-11-10"].Spent; got != 2 {
+		t.Errorf("per_day[2026-11-10].spent = %v, want 2", got)
+	}
+}
