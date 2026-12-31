@@ -117,7 +117,7 @@ func (f *silentSandboxFixture) collectCtx(t *testing.T, ctx context.Context) ([]
 // transcript is 31 minutes old raises one high item naming the seat and its
 // bead; a seat at 29 minutes raises none; a seat younger than the window and a
 // seat with no transcript yet raise none; and a docker seat is not judged at
-// all, so it costs no exec (gt-oq4ele).
+// all, so it costs no exec.
 func TestSandboxSilentAttention(t *testing.T) {
 	t.Parallel()
 	f := newSilentSandboxFixture(t)
@@ -168,8 +168,7 @@ func TestSandboxSilentAttention(t *testing.T) {
 // intent record says is submitted, held, stopped or stopped on an escalation
 // writes no transcript while it waits, so its old transcript raises no item and
 // costs no exec; a seat whose record asks for run, an escalated exit whose turn
-// did not end stuck, and a seat with no record at all, still raise
-// (gt-p43bbd, gt-851woj).
+// did not end stuck, and a seat with no record at all, still raise.
 func TestSandboxSilentAttentionSeatState(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -457,7 +456,7 @@ func TestSandboxSilentAttentionRefusals(t *testing.T) {
 // sandboxSilentAfter old raises nothing and one a second older raises the
 // item; a seat created exactly sandboxSilentAfter ago raises nothing and costs
 // no exec even when its newest transcript is older, and one a second older
-// raises its item (gt-wvi5m1).
+// raises its item.
 func TestSandboxSilentAttentionBoundary(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

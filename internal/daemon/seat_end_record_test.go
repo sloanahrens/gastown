@@ -154,7 +154,7 @@ func TestSeatEndRecordStoreOutboxFailures(t *testing.T) {
 // TestSeatEndNoRecordMarker: a seat end with neither a SEAT-END comment nor a
 // transcript copy leaves one marker naming the seat and its bead; a second end
 // of the same seat replaces that one file rather than adding another, and a
-// marker the host cannot write is logged without failing the end (gt-gnxclz).
+// marker the host cannot write is logged without failing the end.
 func TestSeatEndNoRecordMarker(t *testing.T) {
 	t.Parallel()
 	start := time.Date(2026, 11, 10, 10, 0, 0, 0, time.UTC)
@@ -241,7 +241,7 @@ func writeSeatEndNoRecordFile(t *testing.T, town, name, body string) {
 
 // TestSeatEndNoRecordMarkerRefused: a marker with no bead to clear it by, or a
 // rig or polecat name no path holds, is refused rather than left out of the
-// queue (gt-gnxclz).
+// queue.
 func TestSeatEndNoRecordMarkerRefused(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -276,8 +276,7 @@ func writeSeatEndNoRecordAt(t *testing.T, town, rel, body string) string {
 }
 
 // TestSeatEndNoRecordUnreadableMarkerIsAnError: a marker the read cannot use
-// is an error naming its file, never a seat quietly dropped from the read
-// (gt-wssxhd).
+// is an error naming its file, never a seat quietly dropped from the read.
 func TestSeatEndNoRecordUnreadableMarkerIsAnError(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -325,7 +324,7 @@ func TestSeatEndNoRecordUnreadableMarkerIsAnError(t *testing.T) {
 }
 
 // TestSeatEndNoRecordIgnoresATempFile: an atomic write's temp file beside a
-// marker is not a marker, so the read returns the real one alone (gt-wssxhd).
+// marker is not a marker, so the read returns the real one alone.
 func TestSeatEndNoRecordIgnoresATempFile(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -379,7 +378,7 @@ func seatEndNoRecordSource(f *attentionFixture, comments map[string]seatEndNoRec
 // TestSeatEndNoRecordRaised: a seat whose marker says its end found no record
 // raises one high seat-end-no-record item naming the seat and bead; the item
 // clears when its SEAT-END comment appears, and a comment read that does not
-// answer raises it rather than passing as cleared (gt-oa16rk).
+// answer raises it rather than passing as cleared.
 func TestSeatEndNoRecordRaised(t *testing.T) {
 	t.Parallel()
 	seat := endRig + "/" + endPolecat + "/" + endBead
@@ -502,7 +501,7 @@ func TestSeatEndNoRecordClears(t *testing.T) {
 	t.Errorf("events hold no cleared transition for %s", key)
 }
 
-// TestSeatEndNoRecordClearsWhenBeadClosed: a closed bead clears its item; a bead the client cannot show keeps it (gt-gpy7o4).
+// TestSeatEndNoRecordClearsWhenBeadClosed: a closed bead clears its item; a bead the client cannot show keeps it.
 func TestSeatEndNoRecordClearsWhenBeadClosed(t *testing.T) {
 	t.Parallel()
 	f := newAttentionFixture(t, keptSeatAttentionNow)

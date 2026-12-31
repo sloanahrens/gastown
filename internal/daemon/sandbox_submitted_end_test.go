@@ -85,7 +85,7 @@ func (s subEndRowStore) WriteUsageRecord(ctx context.Context, row beads.UsageRec
 // copy, and the record for its hooked bead is written from it; a seat whose delete
 // leaves no copy, and whose host lister finds none, writes no record. The start is
 // the on-disk record's, not the caller's. Each refusal logs its reason, and the
-// end returns "" once the sandbox is gone (gt-uufyer).
+// end returns "" once the sandbox is gone.
 func TestSubmittedSeatEndWritesTheUsageRecord(t *testing.T) {
 	t.Parallel()
 	start := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
@@ -192,7 +192,7 @@ func (g *movedOffGit) DeleteRemoteBranchIfAt(_, branch, expectedHash string) err
 	return g.deleteErr
 }
 
-// TestSubmittedSeatEndDeletesTheMovedOffBranch: the record's branch is deleted only at origin's tip when that tip is the bead's live rejected head; every row ends "" (gt-rj521s).
+// TestSubmittedSeatEndDeletesTheMovedOffBranch: the record's branch is deleted only at origin's tip when that tip is the bead's live rejected head; every row ends "".
 func TestSubmittedSeatEndDeletesTheMovedOffBranch(t *testing.T) {
 	t.Parallel()
 	const oldBranch, newBranch, rejected, other, submitted = "polecat/toast/gt-hook+x1", "polecat/toast/gt-hook+x2", "1111111", "2222222", "3333333"
@@ -277,7 +277,7 @@ func TestSubmittedSeatEndDeletesTheMovedOffBranch(t *testing.T) {
 	}
 }
 
-// TestDeleteMovedOffBranchWaitsForRestart: a start in flight for the seat, a kill recorded during it, or an unreadable intent record keeps the branch and logs; a finished start or a refused restart deletes it (gt-g443yk).
+// TestDeleteMovedOffBranchWaitsForRestart: a start in flight for the seat, a kill recorded during it, or an unreadable intent record keeps the branch and logs; a finished start or a refused restart deletes it.
 func TestDeleteMovedOffBranchWaitsForRestart(t *testing.T) {
 	t.Parallel()
 	const oldBranch, newBranch, rejected = "polecat/toast/gt-hook+x1", "polecat/toast/gt-hook+x2", "1111111"

@@ -17,7 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestHandBackRecord (gt-txmk1c): first, same and later submissions are told
+// TestHandBackRecord: first, same and later submissions are told
 // apart after a reload; a failed read, parse or write is returned, never read as
 // first; the notice logs one line, comments, and returns a failed comment.
 func TestHandBackRecord(t *testing.T) {
@@ -110,7 +110,7 @@ type failingEscalationCloseClient struct {
 
 func (c failingEscalationCloseClient) CloseWithReason(string, ...string) error { return c.err }
 
-// TestHandBackEscalation (gt-gxi2nx): a hand-back files one closed low
+// TestHandBackEscalation: a hand-back files one closed low
 // escalation as the seat about its bead, and closes an open one of the same
 // request rather than duplicating it; a failed list, create or close is returned.
 func TestHandBackEscalation(t *testing.T) {

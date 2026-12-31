@@ -143,7 +143,7 @@ func TestArchiveRequestRunsArchiveOnlyAndAnswers(t *testing.T) {
 }
 
 // A busy town does not hold the archive request: the pass only reads, so it
-// answers on the tick that serves it (gt-3b4iou). A standby answers deferred at
+// answers on the tick that serves it. A standby answers deferred at
 // once, naming the hold, and runs nothing.
 func TestArchiveRequestRunsBusyAndAnswersStandby(t *testing.T) {
 	t.Parallel()
