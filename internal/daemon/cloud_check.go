@@ -36,6 +36,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -458,9 +459,10 @@ type cloudCheckStatusItem struct {
 }
 
 // cloudCheckStatusReport is the part of the status file the drift alert reads.
-// Items stays raw so a missing or null list is told from an empty one.
+// Items and Sections stay raw so a missing or null value is told from an empty one.
 type cloudCheckStatusReport struct {
-	Items json.RawMessage `json:"items"`
+	Items    json.RawMessage `json:"items"`
+	Sections json.RawMessage `json:"sections"`
 }
 
 // cloudCheckWorkflowDrift raises cloud_check:workflow_drift for warn or fail
@@ -470,8 +472,9 @@ type cloudCheckStatusReport struct {
 // fails toward keeping the alert: a file that does not parse, has no items
 // list, holds an off item of the section, or lists the writer's full cutoff
 // without a warn or fail item shown keeps it, each logging why. Only a list
-// under the cutoff without warn, fail or off items of the section clears it. A
-// failed raise or clear logs one line.
+// under the cutoff without warn, fail or off items of the section, whose
+// sections list holds that section, clears it. A failed raise or clear logs
+// one line.
 func (d *Daemon) cloudCheckWorkflowDrift(s cloudCheckSeams, path, body string) {
 	var rep cloudCheckStatusReport
 	if err := json.Unmarshal([]byte(body), &rep); err != nil {
@@ -519,6 +522,20 @@ func (d *Daemon) cloudCheckWorkflowDrift(s cloudCheckSeams, path, body string) {
 	}
 	if len(items) >= cloudCheckStatusItemCutoff {
 		d.logger.Printf("cloud_check: %s: status lists %d items, cut at %d; keeping %s", path, len(items), cloudCheckStatusItemCutoff, cloudCheckWorkflowDriftAlertKey)
+		return
+	}
+	rawSections := strings.TrimSpace(string(rep.Sections))
+	if rawSections == "" || rawSections == "null" {
+		d.logger.Printf("cloud_check: %s: status lists no sections; keeping %s", path, cloudCheckWorkflowDriftAlertKey)
+		return
+	}
+	var sections []string
+	if err := json.Unmarshal(rep.Sections, &sections); err != nil {
+		d.logger.Printf("cloud_check: %s: status sections is not a list; keeping %s", path, cloudCheckWorkflowDriftAlertKey)
+		return
+	}
+	if !slices.Contains(sections, cloudCheckWorkflowDriftSection) {
+		d.logger.Printf("cloud_check: %s: section %q did not run; keeping %s", path, cloudCheckWorkflowDriftSection, cloudCheckWorkflowDriftAlertKey)
 		return
 	}
 	if clearErr := s.clear(cloudCheckWorkflowDriftAlertKey); clearErr != nil {
