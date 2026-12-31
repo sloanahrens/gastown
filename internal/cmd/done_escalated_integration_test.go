@@ -14,7 +14,7 @@ import (
 // commits the target lacks used to leave the bead open only because the
 // close-time invariant refused it, under a DONE_CLOSE_SKIPPED comment that
 // said nothing of the blocker. The ESCALATED exit now holds the bead itself
-// and records the escalation instead (gt-tdxsx).
+// and records the escalation instead.
 func TestIntegrationEscalatedDoneWithCommitsAheadLeavesBeadOpen(t *testing.T) {
 	t.Parallel()
 	townRoot := escalatedTown(t)

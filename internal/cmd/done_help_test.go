@@ -7,8 +7,8 @@ import (
 
 // TestDoneHelpSaysDeferredReleasesTheBead: since gt-tq23e9 a DEFERRED exit
 // returns the bead it paused to the open, unassigned pool for the next sling,
-// so the exit-status help says that instead of the old "issue still open"
-// (gt-mnl28v). The release is not unconditional: a parked, landing or
+// so the exit-status help says that instead of the old "issue still open".
+// The release is not unconditional: a parked, landing or
 // other-actor-claimed bead is left as it is, so the entry names those cases.
 func TestDoneHelpSaysDeferredReleasesTheBead(t *testing.T) {
 	t.Parallel()

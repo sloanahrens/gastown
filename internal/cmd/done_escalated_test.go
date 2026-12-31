@@ -50,7 +50,7 @@ func runEscalatedDone(t *testing.T, db *beadsfake.Fake, cwd, townRoot string) {
 
 // assertEscalatedBeadHeld checks what an ESCALATED exit owes the hooked bead:
 // still open, its molecule untouched, and a note naming the escalation with no
-// skipped-close comment in its place (gt-tdxsx).
+// skipped-close comment in its place.
 func assertEscalatedBeadHeld(t *testing.T, db *beadsfake.Fake) {
 	t.Helper()
 	got, err := db.Show("gt-blocked")
@@ -84,9 +84,9 @@ func assertEscalatedBeadHeld(t *testing.T, db *beadsfake.Fake) {
 		t.Errorf("bead carries no ESCALATED note; comments = %v", comments)
 	}
 	// The escalation submits nothing, so the bead's notes are the only run end
-	// the host sees when a sandbox seat's done event dies with its town
-	// (gt-1m9gr). Without it the bead's next seat is dated from this one's
-	// dispatch and the overrun guard stops it at once (gt-ntvac).
+	// the host sees when a sandbox seat's done event dies with its town.
+	// Without it the bead's next seat is dated from this one's
+	// dispatch and the overrun guard stops it at once.
 	if at := land.EscalatedEndTime(got.Notes); at.IsZero() {
 		t.Errorf("notes carry no ESCALATED RUN END block; notes = %q", got.Notes)
 	} else if seat := escalatedEndSeat(got.Notes); seat != "gastown/polecats/nux" {
@@ -158,7 +158,7 @@ func escalatedNotes(t *testing.T, db *beadsfake.Fake) []string {
 // stays open until the escalation is resolved, so it goes only on a bead that
 // does. A closed bead gets its molecule ended and no note, however often gt
 // done runs again; an identity bead gets neither; an open bead gets one note
-// and keeps its molecule (gt-40p93).
+// and keeps its molecule.
 func TestEscalatedDoneOnAClosedOrIdentityBead(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

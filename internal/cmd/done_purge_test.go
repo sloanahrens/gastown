@@ -9,7 +9,7 @@ import (
 )
 
 // TestClosedWispDeleteAge verifies the grace period read for
-// purgeClosedEphemeralBeads (gt-1q46): default when unconfigured, the
+// purgeClosedEphemeralBeads: default when unconfigured, the
 // configured lifecycle.reaper.delete_age when present, and a fallback to
 // the default when the configured value can't be parsed as a duration.
 func TestClosedWispDeleteAge(t *testing.T) {
