@@ -43,7 +43,7 @@ func tickUntilStop(d *Daemon, f *overrunFake, maxTicks int) time.Time {
 
 // A failed gate read carries the seat's last in-gate answer for two failures in
 // a row and counts all of its time from the third; a successful read starts the
-// run over. The log says which the guard did (gt-fsgn30).
+// run over. The log says which the guard did.
 func TestTickEffGateReadFailureCarriesState(t *testing.T) {
 	t.Parallel()
 
@@ -93,7 +93,7 @@ func TestTickEffGateReadFailureCarriesState(t *testing.T) {
 
 // The state carries the last in-gate answer across failed gate reads for at
 // most two failures: a broken read does not exempt the seat for good, and one
-// failure does not stop counting its time (gt-1ve5qh).
+// failure does not stop counting its time.
 func TestTickEffGateStateCarry(t *testing.T) {
 	t.Parallel()
 	in, out, failed := gateTickRead{true, true}, gateTickRead{true, false}, gateTickRead{false, false}
@@ -182,7 +182,7 @@ func TestTickEffGateStatePersisted(t *testing.T) {
 
 // The gate answer and the run of failed reads belong to one sling: a bead slung
 // again starts with neither, so the last sling's in-gate answer cannot exempt
-// the new sling's first minutes (gt-uojbm7). Three in-gate reads of the first
+// the new sling's first minutes. Three in-gate reads of the first
 // sling, then the bead is slung again and every read fails: nothing is carried,
 // so the 20 minute stop lands 20 minutes after the new sling. A carried answer
 // would exempt the first failed reads and push the stop later.

@@ -72,7 +72,7 @@ func TestStop_OrderIsPauseStopCheckpointHandBack(t *testing.T) {
 // TestStop_ClosesTheAttemptItEnded: the 20-minute stop is what ended the run,
 // so the attempt the sling opened is closed once the bead is handed back — at
 // the moment the session was stopped, after which the seat did no work — with
-// reason overrun (gt-dz78b).
+// reason overrun.
 func TestStop_ClosesTheAttemptItEnded(t *testing.T) {
 	t.Parallel()
 	d, _ := newOverrunDaemon(t, false)
@@ -102,7 +102,7 @@ func TestStop_ClosesTheAttemptItEnded(t *testing.T) {
 // TestSpanEndSeamWritesTheOverrunReason: the stop's own spanEnd closure is
 // what writes the log, so it is checked against an attempt a sling opened: the
 // end is at the stop, reason overrun, and the attempt counts as real time
-// rather than a lower bound (gt-dz78b).
+// rather than a lower bound.
 func TestSpanEndSeamWritesTheOverrunReason(t *testing.T) {
 	t.Parallel()
 	d, _ := newOverrunDaemon(t, false)
@@ -177,7 +177,7 @@ func TestStop_SurvivesAFailedSpanClose(t *testing.T) {
 // The run the stop ended is recorded on the bead before it is handed back. The
 // record must land while the bead is still hooked here: written afterwards, it
 // could date a re-sling that reached a new seat in between as the stopped run,
-// and that seat's clock would never start (gt-tzbtf).
+// and that seat's clock would never start.
 func TestStop_EndsTheRunBeforeTheHandBack(t *testing.T) {
 	t.Parallel()
 	d, _ := newOverrunDaemon(t, false)
@@ -206,7 +206,7 @@ func TestStop_EndsTheRunBeforeTheHandBack(t *testing.T) {
 
 // A run end that cannot be recorded holds the hand-back: handing the bead back
 // with its old clock intact would leave the next dispatch unpoliced, so the stop
-// stays pending and the next tick records the end and hands it back (gt-tzbtf).
+// stays pending and the next tick records the end and hands it back.
 func TestStop_FailedRunEndHoldsTheHandBack(t *testing.T) {
 	t.Parallel()
 	d, buf := newOverrunDaemon(t, false)
@@ -239,7 +239,7 @@ func TestStop_FailedRunEndHoldsTheHandBack(t *testing.T) {
 // The stop's own endRun closure is what writes the record, so it is checked
 // against the town's dispatch clock: the dispatch after the stop is the bead's
 // clock, not the sling the stopped seat ran on, so the handed-back bead is
-// policed afresh on its next run (gt-tzbtf). The record is stamped with the end
+// policed afresh on its next run. The record is stamped with the end
 // the stop saved, not with when the record is written, so the same stop retried
 // on a later tick cannot move the boundary past the new dispatch.
 func TestEndRunSeamDatesTheDispatchAfterTheStopAfresh(t *testing.T) {
@@ -596,7 +596,7 @@ func seedStopSandboxRecord(t *testing.T, d *Daemon) {
 }
 
 // The sandbox of a stopped seat is removed after its session stop and before
-// the checkpoint, the order the session manager's stop ran it in (gt-ft2vg).
+// the checkpoint, the order the session manager's stop ran it in.
 func TestStop_SandboxRemovalIsOrderedAfterTheStopBeforeTheCheckpoint(t *testing.T) {
 	t.Parallel()
 	d, _ := newOverrunDaemon(t, false)
@@ -623,7 +623,7 @@ func TestStop_SandboxRemovalIsOrderedAfterTheStopBeforeTheCheckpoint(t *testing.
 
 // A refused sandbox push holds the stop: the sandbox and its record are kept,
 // the seat stays paused, the bead is not handed back, and the log names the
-// sandbox. The next tick retries the removal and finishes the stop (gt-ft2vg).
+// sandbox. The next tick retries the removal and finishes the stop.
 func TestStop_RefusedSandboxPushHoldsTheStopAndNamesTheSandbox(t *testing.T) {
 	t.Parallel()
 	d, buf := newOverrunDaemon(t, false)
@@ -687,7 +687,7 @@ func TestStop_RefusedSandboxPushHoldsTheStopAndNamesTheSandbox(t *testing.T) {
 }
 
 // A stop of a sandboxed seat pushes its sandbox's commits, deletes the sandbox
-// and its record, and then hands the bead back (gt-ft2vg).
+// and its record, and then hands the bead back.
 func TestStop_SandboxedSeatIsPushedAndRemovedBeforeTheHandBack(t *testing.T) {
 	t.Parallel()
 	d, _ := newOverrunDaemon(t, false)
@@ -758,7 +758,7 @@ func TestOverrunRemoveSandbox_PushesBeforeDeletingAndKeepsARefusedSandbox(t *tes
 			}
 			if errors.Is(tt.pushErr, session.ErrNothingToPush) {
 				// A sandbox the push finds gone is removed only when origin is
-				// read back holding the seat's branch (gt-lahjz4).
+				// read back holding the seat's branch.
 				seedHostWorktreeStub(t, d)
 				d.openGitFn = func(string) daemonGit {
 					return &pushStubGit{originRefs: []git.RemoteRef{{Name: "refs/heads/" + stopSeat.Branch, Hash: "aaa111"}}}
@@ -800,7 +800,7 @@ func TestOverrunRemoveSandbox_PushesBeforeDeletingAndKeepsARefusedSandbox(t *tes
 
 // A sandbox step with no pusher refuses and keeps the sandbox: whether its
 // commits reached origin is then unknown, and the removal's own resolution of a
-// nil pusher would make a push whose answer this step never reads (gt-lahjz4).
+// nil pusher would make a push whose answer this step never reads.
 func TestOverrunSandboxGoneNoPusherRefusesAndKeepsTheSandbox(t *testing.T) {
 	t.Parallel()
 	d, _ := newOverrunDaemon(t, false)
@@ -1508,7 +1508,7 @@ func TestCollectParkedSeatsFailsOnUnreadableWalk(t *testing.T) {
 }
 
 // A fresh town has no agents directory: the walk reports no parked seats
-// rather than failing the collection (gt-r6vjf).
+// rather than failing the collection.
 func TestCollectParkedSeatsOnAFreshTown(t *testing.T) {
 	t.Parallel()
 	d, _ := newOverrunDaemon(t, false)
@@ -1528,7 +1528,7 @@ func TestCollectParkedSeatsOnAFreshTown(t *testing.T) {
 
 // The bead list and the seat walk share one kind, so a failed collector that
 // kept every item of that kind would carry the sibling's stale items forward.
-// Each keeps only the items it raised (gt-r6vjf).
+// Each keeps only the items it raised.
 func TestCollectAttentionKeepsOnlyTheFailedOverrunCollectorItems(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 2, 12, 0, 0, 0, time.UTC)
@@ -1718,7 +1718,7 @@ func TestGtDoneInFlight_ReadsTheHeartbeatFile(t *testing.T) {
 
 // A checkpoint the worktree refuses (mid-rebase, a failed git add) fails step 3:
 // the hand-back comment names the branch as holding the work, so no hand-back
-// runs until a retry commits it (gt-0frud).
+// runs until a retry commits it.
 func TestStop_RefusedCheckpointKeepsTheStopPendingAndIsRetried(t *testing.T) {
 	t.Parallel()
 	d, buf := newOverrunDaemon(t, false)
@@ -1744,7 +1744,7 @@ func TestStop_RefusedCheckpointKeepsTheStopPendingAndIsRetried(t *testing.T) {
 	}
 }
 
-// A checkpoint refused on every tick is bounded (gt-98rlt): after
+// A checkpoint refused on every tick is bounded: after
 // overrunCheckpointMaxAttempts the bead is handed back with a note, the pause
 // stays down so the worktree is not reused, and the stop does not run again.
 func TestStop_PersistentlyRefusedCheckpointIsGivenUpOnAndHandedBack(t *testing.T) {
@@ -1832,7 +1832,7 @@ func TestStop_CheckpointThatRecoversHandsBackWithoutANote(t *testing.T) {
 }
 
 // A resumed stop whose seat was taken back is abandoned: the bead belongs to
-// whoever holds it now (gt-0frud).
+// whoever holds it now.
 func TestStop_ResumedStopOnATakenBackSeatIsAbandoned(t *testing.T) {
 	t.Parallel()
 	for _, why := range []string{"the pause marker is gone", "a session is running on the seat"} {
@@ -2305,7 +2305,7 @@ func TestOverrunStopIdleReworkSeatIsNotHandedBackAsFinished(t *testing.T) {
 
 // The stop records a seat that made no commit of its own: a kept branch whose
 // origin head the target contains is no-work. A head beyond the target, finished
-// work on origin, or a failed read is not (gt-ahzkhx).
+// work on origin, or a failed read is not.
 func TestOverrunGuardNoWorkIsDecidedByTheStop(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -2735,7 +2735,7 @@ func TestOverrunFinishedOnOrigin_OriginAheadOfTheWorktreeIsFinished(t *testing.T
 // A branch origin holds at a commit the rig's target already contains is not
 // finished work: a branch cut from the target at the spawn carries the
 // target's commit and nothing of its own, and handing it back as rework runs
-// the next polecat on an empty branch (gt-qqoqbo). A branch origin holds above
+// the next polecat on an empty branch. A branch origin holds above
 // the target still answers as finished work. Every read that cannot place the
 // target answers "": needs-split, the path that asks for an operator look.
 func TestOriginHeadSince_TargetAlreadyContainsTheHeadIsNotWork(t *testing.T) {
@@ -2821,7 +2821,7 @@ func TestOriginHeadSince_TargetAlreadyContainsTheHeadIsNotWork(t *testing.T) {
 	}
 }
 
-// TestOverrunHeadResumed: a resumed head and a produced head answer opposite shas; a head the target holds is neither (gt-c4jtq9).
+// TestOverrunHeadResumed: a resumed head and a produced head answer opposite shas; a head the target holds is neither.
 func TestOverrunHeadResumed(t *testing.T) {
 	t.Parallel()
 	slung := time.Date(2026, 10, 13, 12, 0, 0, 0, time.UTC)
@@ -2883,8 +2883,7 @@ func TestOverrunFinishedOnOrigin_UnreadableRigConfigNamesNoTarget(t *testing.T) 
 // A stop retried on later ticks records the run's end once, stamped with the
 // session stop's time: a hand-back that keeps failing runs step 5 every tick,
 // and a later end written each time would creep past the dispatch it ended,
-// leaving the bead dated from the agent bead's write, which reads short
-// (gt-tzbtf).
+// leaving the bead dated from the agent bead's write, which reads short.
 func TestStop_RecordsTheRunEndOnceAcrossHandBackRetries(t *testing.T) {
 	t.Parallel()
 	d, _ := newOverrunDaemon(t, false)
@@ -2916,7 +2915,7 @@ func TestStop_RecordsTheRunEndOnceAcrossHandBackRetries(t *testing.T) {
 
 // A bead that is no longer the stopped seat's — closed, or re-slung to another
 // polecat — is not given a run end: the record would end that holder's run and
-// date its clock by the old one (gt-tzbtf).
+// date its clock by the old one.
 func TestStop_DoesNotEndTheRunOfABeadAnotherHolderHas(t *testing.T) {
 	t.Parallel()
 	d, buf := newOverrunDaemon(t, false)
@@ -3064,7 +3063,7 @@ func TestOverrunGuardStop_GoesThroughTheSupervisor(t *testing.T) {
 	}
 }
 
-// An active e-stop holds the stop before it parks the seat (gt-m5b31). On every
+// An active e-stop holds the stop before it parks the seat. On every
 // tick the e-stop is up the seat keeps running, is never parked, and no kill is
 // attempted, so nothing of the stop runs and nothing is saved for it.
 func TestOverrunGuardStop_EstopHoldsTheStopBeforeThePark(t *testing.T) {
@@ -3120,7 +3119,7 @@ func TestOverrunGuardStop_EstopHoldsTheStopBeforeThePark(t *testing.T) {
 
 // A town sentinel that cannot be read holds the stop too: the e-stop check fails
 // closed, so a stat that fails for any reason but absence waits, parks nothing,
-// and says why (gt-m5b31). A symlink that points at itself makes the stat fail
+// and says why. A symlink that points at itself makes the stat fail
 // with a loop error, not absence.
 func TestOverrunGuardStop_UnreadableEstopHoldsTheStop(t *testing.T) {
 	t.Parallel()
@@ -3161,7 +3160,7 @@ func TestOverrunGuardStop_UnreadableEstopHoldsTheStop(t *testing.T) {
 // A tip that adds a patch origin lacks is not finished work, and an origin that
 // cannot be asked is no confirmation either: both leave the worktree as it is,
 // on the seat's branch at its tip, so the branch stays the ref that keeps those
-// commits reachable (gt-zwh9r4).
+// commits reachable.
 func TestOverrunResetOriginDivergedStays(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -3208,7 +3207,7 @@ func TestOverrunResetOriginDivergedStays(t *testing.T) {
 // An e-stop that lands after the seat is parked, between the check and the
 // kill, is still refused by the supervisor: the session keeps running, the
 // refusal is logged with the supervisor's text, the park is cleared so the live
-// seat is not left parked (gt-fojqs), and nothing of the stop after it runs.
+// seat is not left parked, and nothing of the stop after it runs.
 func TestOverrunGuardStop_EstopRaisedAfterThePark_IsRefused(t *testing.T) {
 	t.Parallel()
 	for _, which := range []string{"town", "rig"} {
@@ -3261,7 +3260,7 @@ func TestOverrunGuardStop_EstopRaisedAfterThePark_IsRefused(t *testing.T) {
 func TestIsNonFastForwardPush(t *testing.T) {
 	t.Parallel()
 	// A sandbox seat's push runs through session exec, whose error carries the
-	// refusal as text and never as a *git.GitError (gt-ro8oxj). refusalLine
+	// refusal as text and never as a *git.GitError. refusalLine
 	// joins git's output lines with " | ", so the text arrives in that shape.
 	sandbox := func(gitText string) error {
 		return fmt.Errorf("git push: %w", fmt.Errorf("git push in sandbox gt-nux: %s", gitText))

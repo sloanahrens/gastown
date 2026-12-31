@@ -591,7 +591,7 @@ func TestRunOverrunGuard_NudgesOncePerBead(t *testing.T) {
 // queued and never delivered to a working seat, timed out on a busy one, and
 // only the stop acts. The production seams are the real ones — the notifier the
 // daemon would deliver through records no call — with only the seat list, its
-// clock and the reads that would leave the test faked (gt-fe0gj8).
+// clock and the reads that would leave the test faked.
 func TestOverrunGuardNoNudgeSendsNothing(t *testing.T) {
 	t.Parallel()
 	d, _ := newOverrunDaemon(t, false)
@@ -626,7 +626,7 @@ func TestOverrunGuardNoNudgeSendsNothing(t *testing.T) {
 }
 
 // A state file written when the guard retried failed nudges still reads: the
-// retired keys are ignored, and the guard marks the seat from it (gt-fe0gj8).
+// retired keys are ignored, and the guard marks the seat from it.
 func TestOverrunGuardNoNudgeRetiredKeysRead(t *testing.T) {
 	t.Parallel()
 	d, buf := newOverrunDaemon(t, false)
@@ -680,7 +680,7 @@ func TestRunOverrunGuard_StopAtThreshold(t *testing.T) {
 // The skip that keeps a stopped run from being stopped twice is dated by the
 // run end the stop recorded on the bead — the time the dispatch clock reads —
 // not by StoppedAt, which the stop writes after the hand-back. A re-sling that
-// lands between the two is the new run's and is policed (gt-lfszo).
+// lands between the two is the new run's and is policed.
 func TestRunOverrunGuard_StoppedRunSkipIsDatedByTheRecordedRunEnd(t *testing.T) {
 	t.Parallel()
 	runEnd := overrunSlung.Add(10 * time.Minute)
@@ -715,8 +715,7 @@ func TestRunOverrunGuard_StoppedRunSkipIsDatedByTheRecordedRunEnd(t *testing.T) 
 }
 
 // A stop that recorded no run end — abandoned when the seat was taken back —
-// keeps its sling from a second stop: StoppedAt is then the only record of it
-// (gt-lfszo).
+// keeps its sling from a second stop: StoppedAt is then the only record of it.
 func TestRunOverrunGuard_StoppedRunWithoutARecordedEndKeepsItsSling(t *testing.T) {
 	t.Parallel()
 	d, _ := newOverrunDaemon(t, false)
@@ -760,8 +759,7 @@ func TestRunOverrunGuard_ReslingStartsNewClock(t *testing.T) {
 // A seat restarted hours after it died gets a fresh clock: the dead stretch was
 // not time a session was alive on the bead, so the new session is not stopped
 // seconds after it starts. The adopted restart is saved with the bead's state,
-// because the supervisor's restart stamps last only its budget window
-// (gt-y9lkx).
+// because the supervisor's restart stamps last only its budget window.
 func TestRunOverrunGuard_RestartStartsAFreshClock(t *testing.T) {
 	t.Parallel()
 	d, buf := newOverrunDaemon(t, false)
@@ -800,7 +798,7 @@ func TestRunOverrunGuard_RestartStartsAFreshClock(t *testing.T) {
 }
 
 // A seat that never died is stopped on its sling clock, as before: the restart
-// field it does not have moves nothing (gt-y9lkx).
+// field it does not have moves nothing.
 func TestRunOverrunGuard_SeatThatNeverDiedKeepsItsSlingClock(t *testing.T) {
 	t.Parallel()
 	d, _ := newOverrunDaemon(t, false)
@@ -814,8 +812,7 @@ func TestRunOverrunGuard_SeatThatNeverDiedKeepsItsSlingClock(t *testing.T) {
 }
 
 // A restart stamped before the sling restarted the seat for whatever it held
-// then; it is not a restart of this dispatch, so the clock stays the sling's
-// (gt-y9lkx).
+// then; it is not a restart of this dispatch, so the clock stays the sling's.
 func TestRunOverrunGuard_RestartBeforeTheSlingDoesNotMoveTheClock(t *testing.T) {
 	t.Parallel()
 	d, _ := newOverrunDaemon(t, false)
@@ -834,7 +831,7 @@ func TestRunOverrunGuard_RestartBeforeTheSlingDoesNotMoveTheClock(t *testing.T) 
 
 // A rework slung after a restart starts its own clock: the restart adopted for
 // the earlier sling is not this run's, or every rework on a seat that was ever
-// restarted would be judged only minutes old (gt-y9lkx).
+// restarted would be judged only minutes old.
 func TestRunOverrunGuard_ReworkAfterARestartStartsOver(t *testing.T) {
 	t.Parallel()
 	d, buf := newOverrunDaemon(t, false)
@@ -857,7 +854,7 @@ func TestRunOverrunGuard_ReworkAfterARestartStartsOver(t *testing.T) {
 // A seat that keeps dying and coming back does not get a fresh clock on every
 // restart: the first overrunMaxRestartClocks restarts each start the clock, and
 // after that it stays where the last of them left it, so the seat is stopped on
-// its next tick. The dashboard reads the same clock (gt-y9lkx).
+// its next tick. The dashboard reads the same clock.
 func TestRunOverrunGuard_RestartsStartTheClockOnlyUpToTheCap(t *testing.T) {
 	t.Parallel()
 	d, _ := newOverrunDaemon(t, false)
@@ -898,7 +895,7 @@ func TestRunOverrunGuard_RestartsStartTheClockOnlyUpToTheCap(t *testing.T) {
 
 // Gate time a seat spent before its restart is not charged to the clock the
 // restart starts. The clock counts the restarted session's own time, and gate
-// time after the restart is excluded as it is for any run (gt-y9lkx).
+// time after the restart is excluded as it is for any run.
 func TestRunOverrunGuard_GateTimeBeforeARestartIsNotCarried(t *testing.T) {
 	t.Parallel()
 	d, _ := newOverrunDaemon(t, false)
@@ -942,7 +939,7 @@ func TestRunOverrunGuard_GateTimeBeforeARestartIsNotCarried(t *testing.T) {
 
 // A seat whose gate state was never read successfully has nothing to carry: the
 // first failed read counts all of its time, as it did before the carry existed.
-// Only an in-gate answer that a successful read saw is ever carried (gt-9ju7cf).
+// Only an in-gate answer that a successful read saw is ever carried.
 func TestTickEffGateReadFailureWithoutState(t *testing.T) {
 	t.Parallel()
 	d, buf := newOverrunDaemon(t, false)
@@ -966,9 +963,9 @@ func TestTickEffGateReadFailureWithoutState(t *testing.T) {
 // The guard judges the bead's clock, not the seat's: a bead handed on by a
 // seat to a second seat is nudged or stopped on the dispatch it first went out
 // on, even though that seat has held it only a few minutes. A done event ends
-// that run, so a bead dispatched again after it is judged from the new dispatch
-// (gt-tzbtf). The fixture stamps a seat actor because a sling by a seat is a
-// handoff; a sling by a hand actor starts a new run (gt-m14shr).
+// that run, so a bead dispatched again after it is judged from the new dispatch.
+// The fixture stamps a seat actor because a sling by a seat is a
+// handoff; a sling by a hand actor starts a new run.
 func TestRunOverrunGuard_JudgesTheBeadsDispatchClock(t *testing.T) {
 	t.Parallel()
 	line := func(ts, typ, bead, target string) string {
@@ -1070,7 +1067,7 @@ func TestRunOverrunGuard_JudgesTheBeadsDispatchClock(t *testing.T) {
 	}
 }
 
-// A hand sling starts a new run clock (gt-m14shr): the overseer hand-slung
+// A hand sling starts a new run clock: the overseer hand-slung
 // gt-8r17fp with actor "unknown" three hours after the dispatcher's sling, and
 // the guard stopped the seat 35s later on the earlier run's clock. The guard
 // must date the run from the hand sling and leave the seat alone, then police
@@ -1130,8 +1127,8 @@ func TestRunOverrunGuard_AHandSlingStartsANewRunClock(t *testing.T) {
 	}
 }
 
-// A seat is dated by a sling that names it, not by another seat's sling
-// (gt-ydc5c4): gt-v90ftl went to rictus at 22:24:47 and the dispatcher had
+// A seat is dated by a sling that names it, not by another seat's sling:
+// gt-v90ftl went to rictus at 22:24:47 and the dispatcher had
 // already hooked it onto furiosa before her sling was written. Furiosa's spawns
 // at 22:36:39 and 00:26:05 are not a dispatch to her, so the log dates no run of
 // hers and at 00:26:50 the guard stops nothing. On the same log with the target
@@ -1211,8 +1208,8 @@ func TestRunOverrunGuard_AnotherSeatsSlingIsNotTheSeatsClock(t *testing.T) {
 	}
 }
 
-// Part 1's target check must leave the clock's other rules where they were
-// (gt-vset3k). On a log shaped like the one gt-v90ftl went out on, a sling
+// Part 1's target check must leave the clock's other rules where they were.
+// On a log shaped like the one gt-v90ftl went out on, a sling
 // that names the seat dates the run from that sling, not a spawn written while
 // the seat held another bead; a repeat sling to the seat that already holds
 // the bead keeps the run's original clock; a sling naming no seat cannot show
@@ -1342,9 +1339,9 @@ func TestRunOverrunGuard_DisabledDoesNothing(t *testing.T) {
 
 // The guard's clock is the bead's, not the seat's: a bead handed on by a seat
 // to a second seat is still dated from its first dispatch, and a done event
-// ends that run, so a bead dispatched again after it starts over (gt-tzbtf).
+// ends that run, so a bead dispatched again after it starts over.
 // The fixture stamps a seat actor because a sling by a seat is a handoff; a
-// sling by a hand actor starts a new run (gt-m14shr).
+// sling by a hand actor starts a new run.
 func TestOverrunSlungReader_DatesTheBeadsFirstDispatch(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -1366,7 +1363,7 @@ func TestOverrunSlungReader_DatesTheBeadsFirstDispatch(t *testing.T) {
 
 	// The other seat asks for the same bead's clock as the seat that was slung.
 	// capable was slung gt-bbb22 at 12:40 and never gt-aaa11 back, so it has no
-	// clock for gt-aaa11 (gt-0rkq7c).
+	// clock for gt-aaa11.
 	if got, ok := (&overrunSlungReader{d: d}).slungAt(overrunSeat{Rig: "gastown", Polecat: "capable", Bead: "gt-aaa11"}); ok {
 		t.Errorf("capable: slungAt = %v, want no clock: slung gt-bbb22 at 12:40 and never gt-aaa11 back", got)
 	}
@@ -1399,7 +1396,7 @@ func TestOverrunSlungReader_DatesTheBeadsFirstDispatch(t *testing.T) {
 
 // A seat that ends without a run-end event (a size refusal, a deferral) keeps
 // the bead's run, so a later spawn of the same seat is timed from the spawn,
-// not from the dispatch before it (gt-fv0ezj, dv-s0959). A spawn within the
+// not from the dispatch before it. A spawn within the
 // session grace after the sling is the sling's own startup, and only the first
 // spawn beyond it counts, so a later respawn does not move the clock again.
 func TestOverrunSlungReader_ASeatSpawnedAfterTheDispatchIsTimedFromTheSpawn(t *testing.T) {
@@ -1442,7 +1439,7 @@ func TestOverrunSlungReader_ASeatSpawnedAfterTheDispatchIsTimedFromTheSpawn(t *t
 
 // A seat slung another bead between two slings of this bead was interrupted on
 // this bead: its run is dated from the sling that brought this bead back, not
-// from the first spawn of the run it spent on the other bead (gt-39mv11).
+// from the first spawn of the run it spent on the other bead.
 func TestOverrunSlungReader_AnotherBeadOnTheSeatStartsANewRun(t *testing.T) {
 	t.Parallel()
 	at := func(hms string) string { return "2026-11-21T" + hms + "Z" }
@@ -1474,7 +1471,7 @@ func TestOverrunSlungReader_AnotherBeadOnTheSeatStartsANewRun(t *testing.T) {
 	}
 }
 
-// A seat slung another bead since, and never this bead back, has no clock (gt-0rkq7c).
+// A seat slung another bead since, and never this bead back, has no clock.
 func TestOverrunSlungReader_AnotherBeadSinceThenIsNoClock(t *testing.T) {
 	t.Parallel()
 	sling := func(ts, bead, target string) string {
@@ -1521,9 +1518,9 @@ func TestOverrunSlungReader_AnotherBeadSinceThenIsNoClock(t *testing.T) {
 }
 
 // A submission for landing ends the run it was made in, so the bead's clock is
-// the first sling since the submission, not the dispatch the run began with
-// (gt-chd44). A bead that was never submitted keeps the first dispatch it was
-// handed, a seat's own re-sling being a handoff (gt-m14shr).
+// the first sling since the submission, not the dispatch the run began with.
+// A bead that was never submitted keeps the first dispatch it was
+// handed, a seat's own re-sling being a handoff.
 func TestOverrunSlungReader_ASubmissionEndsTheRun(t *testing.T) {
 	t.Parallel()
 	line := func(ts, typ string) string {
@@ -1590,10 +1587,10 @@ func TestOverrunSlungReader_ASubmissionEndsTheRun(t *testing.T) {
 }
 
 // A seat that exits ESCALATED ends its run without submitting anything, and a
-// sandbox seat's done event dies with its town (gt-1m9gr). The bead's own
+// sandbox seat's done event dies with its town. The bead's own
 // ESCALATED RUN END block is the end that reaches the host, so the next seat's
 // clock starts at its own sling; without it the seat inherits the escalated
-// run's clock and is stopped at once (gt-ntvac).
+// run's clock and is stopped at once.
 func TestOverrunSlungReader_AnEscalatedEndStartsAFreshClock(t *testing.T) {
 	t.Parallel()
 	line := func(ts, typ, target string) string {
@@ -1658,7 +1655,7 @@ func TestOverrunSlungReader_AnEscalatedEndStartsAFreshClock(t *testing.T) {
 }
 
 // The seat's bead read answers the escalation end too, from the block gt done
-// writes on an ESCALATED exit (gt-ntvac). The clock is dated from it by the
+// writes on an ESCALATED exit. The clock is dated from it by the
 // same read that answers the submission, so a re-slung bead is judged on its
 // own run.
 func TestOverrunSeatFor_ReadsTheEscalatedRunEnd(t *testing.T) {
@@ -1695,7 +1692,7 @@ func TestOverrunSeatFor_ReadsTheEscalatedRunEnd(t *testing.T) {
 
 // The seat's start is the tmux session creation time, which is what lets the
 // guard forgive a run whose fresh session started long after its bead was
-// slung (gt-i6recg). A creation time tmux cannot answer leaves the start zero
+// slung. A creation time tmux cannot answer leaves the start zero
 // and keeps the seat: an unreadable stamp must not hide a polecat whose run
 // may be over.
 func TestOverrunSeatFor_ReadsTheSessionCreationTime(t *testing.T) {
@@ -1744,10 +1741,10 @@ func TestOverrunSeatFor_ReadsTheSessionCreationTime(t *testing.T) {
 }
 
 // A seat's bead read answers the whole bead, submission end included, so the
-// guard's clock costs no second read (gt-chd44). A bead this tick cannot read
+// guard's clock costs no second read. A bead this tick cannot read
 // is judged on the read just kept, marked stale and logged: the kept read still
 // answers the submission that dates the run, where acting on the log alone
-// could date a rework from the dispatch its submission ended (gt-80rmki).
+// could date a rework from the dispatch its submission ended.
 func TestOverrunSeatFor_ReadsTheSubmissionAndJudgesAnUnreadableBeadOnTheKeptRead(t *testing.T) {
 	t.Parallel()
 	d, buf := newOverrunDaemon(t, false)
@@ -1843,8 +1840,8 @@ func checkBlind(t *testing.T, d *Daemon, wantSeats int, wantErr string) {
 // because their bead could not be read and no usable kept read stood in, keeps
 // the first such error in walk order, and does not count a seat judged on its
 // kept read; a tick that drops none resets the count and the text, and another
-// caller of overrunWorkingSeats (the overseer report) leaves both alone
-// (gt-tqv1dk, gt-32qsly). Nothing reads them yet: their alarm is the next bead
+// caller of overrunWorkingSeats (the overseer report) leaves both alone.
+// Nothing reads them yet: their alarm is the next bead
 // of the split, gt-0vl1d4.
 func TestOverrunGuardBlindCount(t *testing.T) {
 	t.Parallel()
@@ -1927,7 +1924,7 @@ func TestOverrunGuardBlindCount(t *testing.T) {
 // TestOverrunGuardBlindStreak: the streak counts guard ticks in a row that each
 // dropped a seat for an unreadable bead, so it reads 3 after three such ticks;
 // a tick that drops no seat reads 0, and another caller of overrunWorkingSeats
-// leaves it alone (gt-35d8ae).
+// leaves it alone.
 func TestOverrunGuardBlindStreak(t *testing.T) {
 	t.Parallel()
 	d, buf, _ := newOverrunSeatDaemon(t)
@@ -1963,7 +1960,7 @@ func TestOverrunGuardBlindStreak(t *testing.T) {
 // TestPatrolGuard3OverrunGuardPanicSurvives: a panicking cycle on the pass
 // goroutine ends the pass, not the daemon: the flag clears and the panic is
 // recorded as patrol:overrun_guard. The go statement is the one triggerOverrunGuard
-// makes, with a cycle that panics in place of runOverrunGuard (gt-p3x107).
+// makes, with a cycle that panics in place of runOverrunGuard.
 func TestPatrolGuard3OverrunGuardPanicSurvives(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {

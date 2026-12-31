@@ -23,7 +23,7 @@ func tripwireDaemon(t *testing.T, dryRun bool, limit int) (*Daemon, *bytes.Buffe
 // TestRunawayBeadTripwireAtTheMarkStops: a seat the guard marks whose worktree
 // adds at least split_added_lines lines is stopped on that tick, before the 20
 // minute threshold, and the stop carries the tripwire's reason into the saved
-// state and the bead's hand-back note (gt-uj5a1i).
+// state and the bead's hand-back note.
 func TestRunawayBeadTripwireAtTheMarkStops(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -78,7 +78,7 @@ func TestRunawayBeadTripwireAtTheMarkStops(t *testing.T) {
 // and an unset seam each leave the marked seat running, with the mark saved and
 // no stop. A positive limit reads the count to decide the tripwire; when the
 // tripwire is off (limit 0) the live mark reads the seat's added lines once to
-// log them, and never stops the seat (gt-uj5a1i, gt-y5mlyj).
+// log them, and never stops the seat.
 func TestRunawayBeadTripwireLeavesTheMark(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -125,8 +125,8 @@ func TestRunawayBeadTripwireLeavesTheMark(t *testing.T) {
 
 // TestRunawayBeadTripwireCountFailsLeavesTheMark: a count that fails is logged
 // and alerted, and stops nothing. The mark is already saved, so the seat runs
-// on to the 20 minute threshold (gt-uj5a1i); the alert is what keeps the blind
-// tripwire from living in the log alone (gt-eb7bzu).
+// on to the 20 minute threshold; the alert is what keeps the blind
+// tripwire from living in the log alone.
 func TestRunawayBeadTripwireCountFailsLeavesTheMark(t *testing.T) {
 	t.Parallel()
 	d, buf := tripwireDaemon(t, false, 300)
@@ -168,7 +168,7 @@ func TestRunawayBeadTripwireCountFailsLeavesTheMark(t *testing.T) {
 }
 
 // TestRunawayBeadTripwireDryRunLogsOnly: a dry run over a seat past the
-// tripwire logs the stop it would make and writes nothing (gt-uj5a1i).
+// tripwire logs the stop it would make and writes nothing.
 func TestRunawayBeadTripwireDryRunLogsOnly(t *testing.T) {
 	t.Parallel()
 	d, buf := tripwireDaemon(t, true, 300)
@@ -192,7 +192,7 @@ func TestRunawayBeadTripwireDryRunLogsOnly(t *testing.T) {
 
 // TestRunawayBeadTripwireDryRunCountFailureLogsOnly: a dry run whose count
 // fails logs it as a dry run, claiming no mark it never wrote, and raises no
-// alert, because a dry run writes nothing (gt-eb7bzu).
+// alert, because a dry run writes nothing.
 func TestRunawayBeadTripwireDryRunCountFailureLogsOnly(t *testing.T) {
 	t.Parallel()
 	d, buf := tripwireDaemon(t, true, 300)
@@ -230,7 +230,7 @@ func TestRunawayBeadTripwireDryRunCountFailureLogsOnly(t *testing.T) {
 // stop's save, dirty check, push and reset use, and counts its lines over
 // origin/main. The count side is production and the side-effect seams are the
 // fake, so the tripwire's production wiring is covered in the unit tier rather
-// than only by the integration tier (gt-eb7bzu).
+// than only by the integration tier.
 func TestRunawayBeadTripwireCountsThroughTheProductionSeam(t *testing.T) {
 	t.Parallel()
 	d, _ := tripwireDaemon(t, false, 300)
@@ -261,7 +261,7 @@ func TestRunawayBeadTripwireCountsThroughTheProductionSeam(t *testing.T) {
 // the production seat-handle seam cannot read alerts through the production
 // countFailed closure under the seat-and-bead key, with the guard as the
 // source and the failure in the reason. The failed count changes no decision:
-// the mark stands and the seat is not stopped (gt-eb7bzu).
+// the mark stands and the seat is not stopped.
 func TestRunawayBeadTripwireCountFailureAlertsThroughTheProductionSeam(t *testing.T) {
 	t.Parallel()
 	d, _ := tripwireDaemon(t, false, 300)
@@ -325,7 +325,7 @@ func markLinesUnstopped(t *testing.T, d *Daemon, f *overrunFake) {
 	}
 }
 
-// TestRunawayBeadMarkLinesLogsTheCount: with the tripwire off, a marked seat's added lines are counted once and logged at the mark (gt-y5mlyj).
+// TestRunawayBeadMarkLinesLogsTheCount: with the tripwire off, a marked seat's added lines are counted once and logged at the mark.
 func TestRunawayBeadMarkLinesLogsTheCount(t *testing.T) {
 	t.Parallel()
 	d, buf := tripwireDaemon(t, false, 0)
@@ -346,7 +346,7 @@ func TestRunawayBeadMarkLinesLogsTheCount(t *testing.T) {
 	markLinesUnstopped(t, d, f)
 }
 
-// TestRunawayBeadMarkLinesCountFailsLeavesTheMark: a failed count is logged, raises no alert, and leaves the mark and the running seat alone (gt-y5mlyj).
+// TestRunawayBeadMarkLinesCountFailsLeavesTheMark: a failed count is logged, raises no alert, and leaves the mark and the running seat alone.
 func TestRunawayBeadMarkLinesCountFailsLeavesTheMark(t *testing.T) {
 	t.Parallel()
 	d, buf := tripwireDaemon(t, false, 0)
@@ -369,7 +369,7 @@ func TestRunawayBeadMarkLinesCountFailsLeavesTheMark(t *testing.T) {
 }
 
 // TestRunawayBeadMarkLinesNilSeamWritesNothing: with no seam, a marked seat
-// writes no "tripwire off" line (gt-y5mlyj).
+// writes no "tripwire off" line.
 func TestRunawayBeadMarkLinesNilSeamWritesNothing(t *testing.T) {
 	t.Parallel()
 	d, buf := tripwireDaemon(t, false, 0)
@@ -384,7 +384,7 @@ func TestRunawayBeadMarkLinesNilSeamWritesNothing(t *testing.T) {
 	markLinesUnstopped(t, d, f)
 }
 
-// TestRunawayBeadMarkLinesTripwireOnWritesNoLine: with a positive limit the tripwire's own stop runs and no "tripwire off" line is written (gt-y5mlyj).
+// TestRunawayBeadMarkLinesTripwireOnWritesNoLine: with a positive limit the tripwire's own stop runs and no "tripwire off" line is written.
 func TestRunawayBeadMarkLinesTripwireOnWritesNoLine(t *testing.T) {
 	t.Parallel()
 	d, buf := tripwireDaemon(t, false, 300)
@@ -402,7 +402,7 @@ func TestRunawayBeadMarkLinesTripwireOnWritesNoLine(t *testing.T) {
 	}
 }
 
-// TestRunawayBeadMarkLinesDryRunWritesNothing: a dry run writes no mark and so no "tripwire off" line, even with the tripwire off and a seam set (gt-y5mlyj).
+// TestRunawayBeadMarkLinesDryRunWritesNothing: a dry run writes no mark and so no "tripwire off" line, even with the tripwire off and a seam set.
 func TestRunawayBeadMarkLinesDryRunWritesNothing(t *testing.T) {
 	t.Parallel()
 	d, buf := tripwireDaemon(t, true, 0)
@@ -426,8 +426,7 @@ func TestRunawayBeadMarkLinesDryRunWritesNothing(t *testing.T) {
 // TestRunawayBeadTripwireAlertDeliveryFailureIsLogged: when the production
 // alert cannot be delivered, the guard logs that the seat is blind and the
 // track standing, rather than reporting a blind tripwire as alerted. The
-// decision is still unchanged: the mark stands and the seat is not stopped
-// (gt-eb7bzu).
+// decision is still unchanged: the mark stands and the seat is not stopped.
 func TestRunawayBeadTripwireAlertDeliveryFailureIsLogged(t *testing.T) {
 	t.Parallel()
 	d, buf := tripwireDaemon(t, false, 300)

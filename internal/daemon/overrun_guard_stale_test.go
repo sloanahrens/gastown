@@ -49,7 +49,7 @@ func primeKeptRead(t *testing.T, d *Daemon, buf *bytes.Buffer) {
 // TestOverrunGuardStaleNudge: a seat whose bead cannot be read this tick is
 // judged on the last good read the guard kept, and marked at the nudge
 // threshold like any other; a kept read too old to judge, or none at all,
-// leaves the seat unjudged as before (gt-80rmki).
+// leaves the seat unjudged as before.
 func TestOverrunGuardStaleNudge(t *testing.T) {
 	t.Parallel()
 
@@ -111,7 +111,7 @@ func TestOverrunGuardStaleNudge(t *testing.T) {
 
 // TestOverrunGuardStaleNoStop: a stale seat past the stop threshold is not
 // stopped, and the log names why, so a stop always rests on a fresh read of
-// the bead (gt-80rmki).
+// the bead.
 func TestOverrunGuardStaleNoStop(t *testing.T) {
 	t.Parallel()
 	d, buf, clk := newOverrunSeatDaemon(t)
@@ -139,7 +139,7 @@ func TestOverrunGuardStaleNoStop(t *testing.T) {
 
 // TestOverrunGuardStaleNoTripwireStop: the split_added_lines tripwire stops a
 // seat at the mark, but not a stale one. The mark still stands, because a mark
-// acts on nothing a fresh read is needed for (gt-80rmki).
+// acts on nothing a fresh read is needed for.
 func TestOverrunGuardStaleNoTripwireStop(t *testing.T) {
 	t.Parallel()
 	d, buf, clk := newOverrunSeatDaemon(t)
@@ -169,8 +169,7 @@ func TestOverrunGuardStaleNoTripwireStop(t *testing.T) {
 }
 
 // TestOverrunGuardStaleDryRunWouldMarkOnly: a dry run of a stale seat reports
-// the mark the live guard would make, and not the tripwire stop it refuses
-// (gt-80rmki).
+// the mark the live guard would make, and not the tripwire stop it refuses.
 func TestOverrunGuardStaleDryRunWouldMarkOnly(t *testing.T) {
 	t.Parallel()
 	d, buf, clk := newOverrunSeatDaemon(t)
@@ -206,8 +205,7 @@ func TestOverrunGuardStaleDryRunWouldMarkOnly(t *testing.T) {
 
 // TestOverrunKeptReadStoreDropsClosedAndOldReads: the kept reads are memory
 // only, so the store never keeps a closed bead's read, refuses one older than
-// the judging window, and drops what is past its retention on the next keep
-// (gt-80rmki).
+// the judging window, and drops what is past its retention on the next keep.
 func TestOverrunKeptReadStoreDropsClosedAndOldReads(t *testing.T) {
 	t.Parallel()
 

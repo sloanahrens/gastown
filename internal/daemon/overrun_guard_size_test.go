@@ -30,8 +30,7 @@ func (g *addedLinesStubGit) ListRemoteRefsWithHashes(remote, prefix string) ([]g
 
 // TestRunawayBeadLabeledSeatHandleForwardsAddedLinesSince: a labeled seat
 // handle whose wrapped Git counts 120 lines answers 120 through
-// overrunSeatAddedLines, asking the wrapped handle for the caller's base
-// (gt-3y4bol).
+// overrunSeatAddedLines, asking the wrapped handle for the caller's base.
 func TestRunawayBeadLabeledSeatHandleForwardsAddedLinesSince(t *testing.T) {
 	t.Parallel()
 	const base = "origin/main"
@@ -61,7 +60,7 @@ func TestRunawayBeadLabeledSeatHandleForwardsAddedLinesSince(t *testing.T) {
 
 // TestRunawayBeadLabeledSeatHandleRefusesAddedLinesItCannotCount: a handle
 // that cannot count added lines returns an error and no count, never a zero a
-// caller would read as a seat that added nothing (gt-3y4bol).
+// caller would read as a seat that added nothing.
 func TestRunawayBeadLabeledSeatHandleRefusesAddedLinesItCannotCount(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -87,7 +86,7 @@ func TestRunawayBeadLabeledSeatHandleRefusesAddedLinesItCannotCount(t *testing.T
 
 // TestRunawayBeadLabeledSeatHandleKeepsTheWrappedCountsError: the wrapped
 // handle's own failure reaches the caller and comes with no count, so a failed
-// git command is never read as a seat that added nothing (gt-3y4bol).
+// git command is never read as a seat that added nothing.
 func TestRunawayBeadLabeledSeatHandleKeepsTheWrappedCountsError(t *testing.T) {
 	t.Parallel()
 	errDiff := errors.New("git diff --numstat: exit status 128")
