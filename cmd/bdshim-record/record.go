@@ -23,12 +23,12 @@ type Runner = flagrecord.Runner
 type Copier func() (dir string, remove func() error, err error)
 
 // Recorder runs rows against bd. Every row runs in a copy Copy makes, so the fixture file itself is
-// read only by the Copier and never by a row (gt-p85pw.87, gt-p85pw.92).
+// read only by the Copier and never by a row.
 type Recorder struct {
 	Run  Runner
 	Copy Copier
 	// Normalize rewrites a row's stdout before it becomes a golden. The recorder sets it to the
-	// normalization the committed goldens hold (gt-p85pw.103); a nil Normalize keeps the bytes bd
+	// normalization the committed goldens hold; a nil Normalize keeps the bytes bd
 	// printed, which is what a test of the running itself wants.
 	Normalize func(stdout []byte) []byte
 }

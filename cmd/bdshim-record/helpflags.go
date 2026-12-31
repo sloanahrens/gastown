@@ -15,7 +15,7 @@ const flagFileMode = 0o600
 
 // recordFlagsInScratch records the flag file with the scratch workspace held for the whole walk.
 // bd mail --help needs a store to print, so a help call with no directory exits 1 and stops the
-// walk (gt-ufil6n). The guard proves the scratch and makes its workspace first, and the workspace is
+// walk. The guard proves the scratch and makes its workspace first, and the workspace is
 // released on every path out of the walk, a failed walk included. It returns the command's exit
 // code.
 func recordFlagsInScratch(getwd func() (string, error), opts options, child childBD, stderr io.Writer) (code int) {

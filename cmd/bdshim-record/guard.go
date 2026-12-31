@@ -16,12 +16,12 @@ import (
 
 // productionDoltPort is the port a town's Dolt server listens on by default
 // (doltserver.DefaultPort; the constant is repeated here with this pointer because importing
-// doltserver pulls the daemon's packages into this command). No recording names it (gt-p85pw.115).
+// doltserver pulls the daemon's packages into this command). No recording names it.
 const productionDoltPort = 3307
 
 // endpointPortVars are the names bd reads the Dolt server's port from that cross into the container:
 // internal/config's DoltEndpointEnvKeys names the same server for the bd gt starts, and only the
-// BEADS_DOLT_ names reach a container (gt-p85pw.115, gt-p85pw.117).
+// BEADS_DOLT_ names reach a container.
 var endpointPortVars = []string{"BEADS_DOLT_SERVER_PORT", "BEADS_DOLT_PORT"}
 
 // workspaceMarkers are what a directory holds when a beads workspace sits in it: the .beads
@@ -39,13 +39,13 @@ type Resolver func(dir string, env []string) (string, error)
 // walk up to an ancestor workspace; the guard proves the container is the one the recorder meant
 // before anything is written: the container's bd must be the host's build, and bd must resolve no
 // workspace outside workDir. Only then does the scratch's init run, and the workspace it makes must
-// be on disk in the scratch (gt-p85pw.115, gt-p85pw.117).
+// be on disk in the scratch.
 //
 // The environment the child gets is refused when it aims the scratch's runs at the town's Dolt
-// server, whose database the init would then create as cruft no cleanup owns (gt-p85pw.115).
+// server, whose database the init would then create as cruft no cleanup owns.
 //
 // The recorder's own working directory is refused only when it is a workspace root itself; a
-// directory that merely sits under one passes, since work lives under the town (gt-p85pw.116).
+// directory that merely sits under one passes, since work lives under the town.
 // Every refusal comes before anything is recorded.
 //
 // The scratch's workspace exists for the check alone, so guardRun removes it once the checks pass.
@@ -144,7 +144,7 @@ func holdScratch(cwd, scratch string, child childBD) (func() error, error) {
 // the init left. The scratch's marker is removed, and the database is named in the error. Nothing is
 // dropped through that marker: the guard just refused it, so bd must not run against it, and with no
 // trusted workspace there is nowhere to run the drop from. The name carries testdb's prefix, which a
-// later `bd dolt clean-databases` removes (gt-vs7a5).
+// later `bd dolt clean-databases` removes.
 func abandonScratch(scratch, name string) error {
 	return errors.Join(
 		fmt.Errorf("database %s may remain on the server, since the refused scratch's workspace is not trusted to drop it from", name),
@@ -155,7 +155,7 @@ func abandonScratch(scratch, name string) error {
 // refuseMountCharacter refuses a scratch whose path holds a character a -v source cannot carry: ':'
 // ends the host path and starts the mount point, ',' splits the options of the --mount form the same
 // path would take, and a line break or NUL cannot be read back as a path. The directory the call
-// mounts would then not be the scratch the recorder named, so no bd call may run in it (gt-p85pw.117).
+// mounts would then not be the scratch the recorder named, so no bd call may run in it.
 func refuseMountCharacter(scratch string) error {
 	if i := strings.IndexAny(scratch, ":,\n\x00"); i >= 0 {
 		return fmt.Errorf("the scratch directory %q holds %q, which docker would read as part of the mount rather than the path; name a scratch directory whose path has no such character", scratch, scratch[i])
@@ -166,7 +166,7 @@ func refuseMountCharacter(scratch string) error {
 // proveWorkspace refuses a container that resolves a beads workspace anywhere but under workDir.
 // bd walks up from its working directory, so an answer from outside workDir means the mount let an
 // ancestor workspace reach the container and the recording would read and write that store; pinning
-// BEADS_DIR changes nothing, since bd honors the pin only when that workspace exists (gt-p85pw.117).
+// BEADS_DIR changes nothing, since bd honors the pin only when that workspace exists.
 // No workspace at all passes: the container is fresh and bd init makes one under workDir. A bd that
 // cannot answer is refused, so the proof is never decided by an error or by an empty answer.
 func proveWorkspace(scratch string, child childBD) error {
@@ -185,8 +185,8 @@ func proveWorkspace(scratch string, child childBD) error {
 
 // refuseTownServer refuses the environment a scratch's bd runs would get when it aims them at the
 // town's own Dolt server instead of a throwaway one. The guard's init creates the scratch's database,
-// so a run on the town's server leaves a database no cleanup owns, the orphan-test-database problem
-// (gt-p85pw.115). Each of these fails closed:
+// so a run on the town's server leaves a database no cleanup owns, the orphan-test-database problem.
+// Each of these fails closed:
 //
 //   - a server named by the port the town serves Dolt on, or by the production port on any host;
 //   - a host that is not this machine, since the throwaway server a recording runs against is a
@@ -219,7 +219,7 @@ func refuseTownServer(env []string, townPort int) error {
 
 // townDoltPort is the port the Dolt server of the town the recorder runs in listens on: the endpoint
 // mayor/town.json names, and the production port when the recorder runs outside a town or the town
-// names no endpoint. It is the address a scratch's init must never reach (gt-p85pw.115).
+// names no endpoint. It is the address a scratch's init must never reach.
 func townDoltPort(cwd string) int {
 	if root := beads.FindTownRoot(cwd); root != "" {
 		if endpoint, ok := agentconfig.ResolveDoltEndpoint(root); ok && endpoint.Port > 0 {
@@ -254,8 +254,8 @@ func envValue(env []string, key string) (string, bool) {
 
 // scratchMadeWorkspace refuses a scratch that does not hold the workspace the guard's own bd init
 // made in it: the init is the only write, and an init that wrote somewhere else leaves the scratch
-// without a marker, while the mounted directory is the only place bd can write (gt-p85pw.115,
-// gt-p85pw.117). A marker above the scratch is the town's workspace, which the scratch does not own.
+// without a marker, while the mounted directory is the only place bd can write.
+// A marker above the scratch is the town's workspace, which the scratch does not own.
 func scratchMadeWorkspace(scratch string) error {
 	workspace, found, err := enclosingWorkspace(scratch)
 	if err != nil {
@@ -282,7 +282,7 @@ func isWithin(dir, path string) bool {
 
 // symlinkOnPath returns the first symlink at path or among its parents. bd follows symlinks, so a
 // scratch behind one is a directory the recorder cannot name with any confidence: the workspace it
-// makes could be made somewhere else entirely (gt-p85pw.115). The walk starts at the root, since a
+// makes could be made somewhere else entirely. The walk starts at the root, since a
 // symlink above the scratch moves it just as a symlink at it does.
 func symlinkOnPath(path string) (string, bool, error) {
 	volume := filepath.VolumeName(path)
@@ -312,7 +312,7 @@ func symlinkOnPath(path string) (string, bool, error) {
 
 // realPath returns path with every symlink on it resolved, since bd follows them too: a -scratch
 // that is a symlink into a workspace aims bd init at that workspace even though the lexical path
-// never passes it (gt-p85pw.103). The part of the path that is not there yet has no symlink to
+// never passes it. The part of the path that is not there yet has no symlink to
 // resolve, so the deepest existing directory is resolved and the rest is joined on.
 func realPath(path string) (string, error) {
 	missing := ""
@@ -335,8 +335,8 @@ func realPath(path string) (string, error) {
 
 // workspaceRootAt reports whether dir is a beads workspace root itself, holding .beads or
 // metadata.json directly. A directory that only sits under one is not a root: work lives under the
-// town, so refusing every directory below a workspace leaves the recorder nowhere to run
-// (gt-p85pw.116). A marker it cannot read is an error rather than an absent one.
+// town, so refusing every directory below a workspace leaves the recorder nowhere to run.
+// A marker it cannot read is an error rather than an absent one.
 func workspaceRootAt(dir string) (bool, error) {
 	for _, marker := range workspaceMarkers {
 		path := filepath.Join(dir, marker)

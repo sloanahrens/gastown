@@ -22,7 +22,7 @@ import (
 const runLimit = time.Minute
 
 // childBD is every bd process a recorder starts: the rows' runs, the workspace the guard makes, and
-// the read-only answers the guard proves the recording with (gt-p85pw.115, gt-p85pw.117). main wires
+// the read-only answers the guard proves the recording with. main wires
 // it to the container every child runs in; a unit test injects a fake, since a unit test may not
 // start a process.
 type childBD struct {
@@ -35,7 +35,7 @@ type childBD struct {
 // whereResult turns how one bd where run ended into the workspace it named. A run that did not
 // reach an exit is an error, and so is a non-zero exit other than bd's own "no workspace" answer, so
 // a workspace is never read out of an answer bd did not give. "No workspace" is no workspace, not an
-// error: a fresh container resolves none until bd init makes one (gt-p85pw.117).
+// error: a fresh container resolves none until bd init makes one.
 func whereResult(stdout []byte, exit int, runErr error) (string, error) {
 	if runErr != nil {
 		return "", fmt.Errorf("bd where: %w", runErr)
@@ -65,7 +65,7 @@ func noWorkspaceAnswer(stdout []byte) bool {
 
 // workspaceFromWhere reads the workspace out of bd where's JSON answer. An answer that does not
 // parse, or that names no path, is an error rather than an empty workspace, so a bd the recorder
-// cannot read is refused instead of taken for one that named nothing (gt-p85pw.117).
+// cannot read is refused instead of taken for one that named nothing.
 func workspaceFromWhere(stdout []byte) (string, error) {
 	var answer struct {
 		Data struct {
@@ -109,7 +109,7 @@ func exitResult(stdout []byte, runErr error, timedOut bool) ([]byte, int, error)
 
 // databasePrefix starts every database a copy is provisioned with. bd refuses a new database on a
 // server that already serves other databases unless the name carries a test prefix, and testdb
-// holds the one list bd and gt agree on, so a copy needs no opt-in flag (gt-p85pw.92).
+// holds the one list bd and gt agree on, so a copy needs no opt-in flag.
 const databasePrefix = testdb.MintPrefix + "bdshim_record_"
 
 // provisionFixture returns a Copier that gives each copy a database of its own: a fresh directory
@@ -174,7 +174,7 @@ func provisionCopy(run Runner, fixture, scratch string) (string, func() error, e
 // abandonCopy clears a copy whose init failed, since an init can fail after it has made its database.
 // The drop runs from the workspace the init left in dir. With none there is nowhere to run it from,
 // so the error names the database: its name carries testdb's prefix, which a later
-// `bd dolt clean-databases` removes (gt-vs7a5).
+// `bd dolt clean-databases` removes.
 func abandonCopy(run Runner, dir, name string) error {
 	var stranded error
 	if _, err := os.Stat(beadsDirIn(dir)); err == nil {
@@ -188,7 +188,7 @@ func abandonCopy(run Runner, dir, name string) error {
 // initDatabase makes the workspace in dir with bd init, for a copy and for the scratch the guard
 // checks. The flags beyond --database and --prefix keep the init off the operator's tree: the
 // directory sits inside the worktree, where bd would otherwise install git hooks, and a terminal
-// run would otherwise wait for an answer (gt-p85pw.92).
+// run would otherwise wait for an answer.
 func initDatabase(run Runner, dir, name string) error {
 	args := []string{
 		"init", "--database", name, "--prefix", fixturePrefix,
@@ -199,12 +199,12 @@ func initDatabase(run Runner, dir, name string) error {
 
 // fixtureInCopy is the fixture's name inside a copy. Only a child's own directory is mounted in its
 // container, so the import reads a copy of the fixture the recorder puts there, never the file the
-// operator named (gt-p85pw.117).
+// operator named.
 const fixtureInCopy = "fixture.jsonl"
 
 // importFixture fills the copy's database from the fixture file, copied into the copy first. The
 // copy is removed once bd has read it, so a copy outlives the import holding only the database bd
-// made, never the operator's fixture data (gt-p85pw.117).
+// made, never the operator's fixture data.
 func importFixture(run Runner, dir, fixture string) error {
 	path := filepath.Join(dir, fixtureInCopy)
 	err := copyFile(fixture, path)
@@ -220,7 +220,7 @@ func importFixture(run Runner, dir, fixture string) error {
 // removeFixtureCopy removes the fixture the recorder put in a copy. Leaving it there is reported
 // rather than shrugged off: the copy lives on for the rows, and a read of the fixture would then see
 // the operator's data where bd's database should be the only thing there. A path the copy never got
-// has nothing to remove (gt-p85pw.117).
+// has nothing to remove.
 func removeFixtureCopy(path string) error {
 	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("remove the fixture copy %s: %w", path, err)
@@ -229,7 +229,7 @@ func removeFixtureCopy(path string) error {
 }
 
 // copyFile copies src to dst, so a file outside the container's mounted directory reaches bd inside
-// it (gt-p85pw.117).
+// it.
 func copyFile(src, dst string) error {
 	in, err := os.Open(src) //nolint:gosec // G304: the operator names the fixture on the command line
 	if err != nil {
