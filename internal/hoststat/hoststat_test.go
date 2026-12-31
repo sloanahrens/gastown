@@ -40,7 +40,7 @@ Tasks: 512 total,   6 running, 506 sleeping
 
 // The CPU idle read is the reading that replaces a thread-inflated load
 // average, so its parse is pinned against both hosts' shapes and against the
-// since-boot first sample of a two-sample top (gt-auiji).
+// since-boot first sample of a two-sample top.
 func TestParseCPUIdle(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
@@ -73,7 +73,7 @@ func TestParseCPUIdle(t *testing.T) {
 
 // The load averages come from the kernel's own counters rather than from top,
 // so that a top the timeout kills costs the idle reading and not the load
-// average beside it (gt-auiji). Both hosts' shapes are pinned.
+// average beside it. Both hosts' shapes are pinned.
 func TestParseLoadAvg(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
@@ -113,7 +113,7 @@ func TestParseLoadAvg(t *testing.T) {
 
 // Cores, not percent: comparing the Dolt server against the CPU count is
 // what the reading is for, and load average per core cannot do that on a
-// host whose load counts threads (gt-auiji).
+// host whose load counts threads.
 func TestParseDoltCores(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
@@ -164,7 +164,7 @@ func TestParseTop(t *testing.T) {
 // reading: the load average comes from the kernel's counters rather than from
 // top, so a top the timeout kills costs the idle share and nothing else. The
 // whole sample is discarded where the probe that failed is the load, which is
-// the one reading with no substitute (gt-auiji).
+// the one reading with no substitute.
 func TestSampleHoldsEachReadingAgainstItsOwnProbeFailing(t *testing.T) {
 	t.Parallel()
 
@@ -220,7 +220,7 @@ func TestSampleHoldsEachReadingAgainstItsOwnProbeFailing(t *testing.T) {
 func ptr[T any](v T) *T { return &v }
 
 // SampleCPUIdle runs top alone and reads the last CPU line, the second
-// sample (gt-kc8v1).
+// sample.
 func TestSampleCPUIdleReadsTopAlone(t *testing.T) {
 	t.Parallel()
 	got, err := sampleCPUIdle(context.Background(), func(context.Context) ([]byte, error) { return []byte(macTop), nil })
@@ -230,7 +230,7 @@ func TestSampleCPUIdleReadsTopAlone(t *testing.T) {
 }
 
 // A top cut short by its caller was not slow: the error says it was canceled,
-// not that it outlived the sample window (gt-kc8v1).
+// not that it outlived the sample window.
 func TestSampleCPUIdleNamesACancelledTopApartFromATimeout(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -251,7 +251,7 @@ func noDeadline() (context.Context, context.CancelFunc) {
 }
 
 // expiredDeadline is a caller deadline already past, so the window has closed
-// before top starts and no test waits on a timer (gt-2roirg).
+// before top starts and no test waits on a timer.
 func expiredDeadline() (context.Context, context.CancelFunc) {
 	return context.WithDeadline(context.Background(), time.Unix(0, 0))
 }
@@ -270,7 +270,7 @@ func outlivesWindow(ctx context.Context) ([]byte, error) {
 
 // A top that cannot be read says why: a failed run, a timeout and an output
 // with no idle share are three different faults to the operator reading the
-// daemon log (gt-kc8v1).
+// daemon log.
 func TestSampleCPUIdleNamesWhyTopCouldNotBeRead(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -280,7 +280,7 @@ func TestSampleCPUIdleNamesWhyTopCouldNotBeRead(t *testing.T) {
 		wantErr string
 	}{
 		// No row waits on a real timer: a 50 ms caller deadline let a loaded
-		// host expire it before "top failed" was reported (gt-2roirg).
+		// host expire it before "top failed" was reported.
 		{"top fails", noDeadline, func(context.Context) ([]byte, error) { return nil, errors.New("refused") }, "top failed: refused"},
 		{"top outlives the sample window", expiredDeadline, outlivesWindow, "did not finish"},
 		{"top prints no idle share", noDeadline, func(context.Context) ([]byte, error) { return []byte("garbage\n"), nil }, "no CPU idle share"},
@@ -300,7 +300,7 @@ func TestSampleCPUIdleNamesWhyTopCouldNotBeRead(t *testing.T) {
 
 // linuxProcTop holds two samples of `top -b -c -n 2 -d 1 -w 512`. A Dolt
 // server that has run for days is near idle in the first sample, which is its
-// average since it started, and burning four cores in the second (gt-avsc3).
+// average since it started, and burning four cores in the second.
 const linuxProcTop = `top - 17:35:36 up 3 days,  2:14,  4 users,  load average: 4.08, 3.99, 3.88
 Tasks: 512 total,   6 running, 506 sleeping
 %Cpu(s):  6.2 us, 12.5 sy, 81.2 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st
@@ -322,7 +322,7 @@ Tasks: 512 total,   6 running, 506 sleeping
 // that spun for hours after days idle (or the reverse) reads as its average.
 // The Linux process table must come from two samples a second apart, and the
 // reading that reaches the parsers must be the second sample's rate; macOS,
-// whose pcpu is a recent-usage figure, keeps ps (gt-avsc3).
+// whose pcpu is a recent-usage figure, keeps ps.
 func TestPsOutputLinuxUsesInstantCPU(t *testing.T) {
 	t.Parallel()
 
@@ -414,7 +414,7 @@ func TestParseDoltCoresKeepsAServerOnTheProductionPort(t *testing.T) {
 
 // A test's own sql-server on a temporary data dir or its own port is not the
 // town's Dolt, so a suite starting several does not inflate the figure the
-// host tile compares against the core count (gt-avsc3).
+// host tile compares against the core count.
 func TestParseDoltCoresIgnoresTestServers(t *testing.T) {
 	t.Parallel()
 	const town = "  40.0 /opt/homebrew/bin/dolt sql-server --config /Users/user/gt/.dolt-data/config.yaml\n"
@@ -455,7 +455,7 @@ func TestParseDoltCoresUsesSharedMatcher(t *testing.T) {
 
 // isTestServer reads the argv doltargv.IsSQLServer reads, binary first: a
 // global flag moves where the subcommand sits but not the token after a port
-// flag, so one slice answers both questions about one process (gt-gdqok).
+// flag, so one slice answers both questions about one process.
 func TestIsTestServerReadsTheArgvTheMatcherReads(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
