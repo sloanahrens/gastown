@@ -20,17 +20,16 @@ func TestSessionBackendForAgentFollowsTheSeat(t *testing.T) {
 	ts.Sandboxes = map[string]config.SandboxProfile{"polecat-default": {Gateway: "openshell", Image: "gastown-polecat:dev", Policy: "deploy/polecat/policy.yaml", Providers: []string{"deepseek"}, ForgejoHost: "forgejo.internal"}}
 	town := t.TempDir()
 
-	b, err := sessionBackendForAgent(ts, town, "claude-haiku", host)
-	if err != nil || b.Name() != session.BackendTmux || b.Tmux() != host {
-		t.Fatalf("tmux seat: %v %v", b, err)
-	}
-	b, err = sessionBackendForAgent(ts, town, "", host)
-	if err != nil || b.Name() != session.BackendTmux {
-		t.Fatalf("no agent: %v %v", b, err)
-	}
-	b, err = sessionBackendForAgent(ts, town, "not-a-seat", host)
-	if err != nil || b.Name() != session.BackendTmux {
-		t.Fatalf("agent without a seat: %v %v", b, err)
+	// A polecat session starts only on an openshell seat: each of these answers
+	// no backend and a has-no-openshell-seat error.
+	for _, tc := range []struct {
+		settings *config.TownSettings
+		agent    string
+	}{{ts, "claude-haiku"}, {ts, ""}, {ts, "not-a-seat"}, {nil, "deepseek-flash-sandbox"}} {
+		b, err := sessionBackendForAgent(tc.settings, town, tc.agent, host)
+		if b != nil || err == nil || !strings.Contains(err.Error(), "has no openshell seat") {
+			t.Fatalf("agent %q: backend = %v, err = %v; want no backend and a has-no-openshell-seat error", tc.agent, b, err)
+		}
 	}
 
 	if _, err := sessionBackendForAgentWith(func(seat, backend string, p session.Profile, townRoot string, host *tmux.Tmux) (session.Backend, error) {

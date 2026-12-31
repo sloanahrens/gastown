@@ -33,7 +33,7 @@ func noBackend(agent string) (session.Backend, error) {
 }
 
 // TestRestartWithoutTownSettingsWritesNothing: a town with no settings file
-// restarts its seat on the host tmux default and leaves no settings file behind.
+// refuses the restart, starts nothing and leaves no settings file behind.
 func TestRestartWithoutTownSettingsWritesNothing(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -42,11 +42,12 @@ func TestRestartWithoutTownSettingsWritesNothing(t *testing.T) {
 	}
 	s := &recordingStarter{}
 	backendFor := townSeatBackend(townRoot, tmux.NewTmuxWithSocket("gt-test"))
-	if err := restartPolecatOnSlungAgent(s, backendFor, townRoot, "gastown", "nux", polecat.SessionStartOptions{}); err != nil {
-		t.Fatalf("restartPolecatOnSlungAgent: %v", err)
+	err := restartPolecatOnSlungAgent(s, backendFor, townRoot, "gastown", "nux", polecat.SessionStartOptions{})
+	if err == nil || !strings.Contains(err.Error(), "has no openshell seat") {
+		t.Errorf("restartPolecatOnSlungAgent error = %v, want a has-no-openshell-seat refusal", err)
 	}
-	if s.opts.Backend == nil || s.opts.Backend.Name() != session.BackendTmux {
-		t.Errorf("Backend = %v, want %s", s.opts.Backend, session.BackendTmux)
+	if s.start {
+		t.Error("Start was called for a seat that must be refused")
 	}
 	if _, err := os.Stat(config.TownSettingsPath(townRoot)); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("restart left a settings file behind: stat err = %v, want not-exist", err)
