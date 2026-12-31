@@ -367,7 +367,7 @@ func TestWorkersOneJobKeepsTheSerialOutput(t *testing.T) {
 // run given none hands them out in list order. The order is read where the pool
 // hands each package to Exec, not where its goroutine enters it: the first
 // wave's workers start concurrently, so their start record has no order, and
-// the handout is the order the pool owes (gt-m4vhl, gt-br6gd). Every later
+// the handout is the order the pool owes. Every later
 // start follows the plan one release at a time, and each of those is the fake's
 // own record of the command's start.
 func TestWorkersStartLongestFirst(t *testing.T) {
@@ -517,7 +517,7 @@ func TestSerialPackagesRunAlone(t *testing.T) {
 		t.Errorf("Tier() = %+v, want all %d passed", got, len(pkgs))
 	}
 	// The two beside it start first, in whichever order their own workers take
-	// them, and the serial package only once both are done (gt-tvjkzv).
+	// them, and the serial package only once both are done.
 	order := fake.startOrder()
 	sort.Strings(order[:2])
 	if want := []string{"./a", "./b", serial}; !reflect.DeepEqual(order, want) {
@@ -527,7 +527,7 @@ func TestSerialPackagesRunAlone(t *testing.T) {
 
 // TestRunnerPooledStartsSerialPackagesBesideOthers: Pooled hands every package,
 // serial.txt ones included, to the pool, so a serial package starts beside the
-// others; without Pooled it runs alone after them (gt-edl2yv).
+// others; without Pooled it runs alone after them.
 func TestRunnerPooledStartsSerialPackagesBesideOthers(t *testing.T) {
 	t.Parallel()
 	const serial = "./internal/cmd"
@@ -566,7 +566,7 @@ func TestRunnerPooledStartsSerialPackagesBesideOthers(t *testing.T) {
 
 // TestLabeledSerialPackageRunsAlone: a race-tier task's name carries "~label",
 // which no serial.txt line has, so a labeled package on the list still belongs
-// to the serial group and one off the list still shares the pool (gt-70xr8m).
+// to the serial group and one off the list still shares the pool.
 func TestLabeledSerialPackageRunsAlone(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
