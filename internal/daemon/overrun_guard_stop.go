@@ -187,8 +187,8 @@ func (d *Daemon) overrunStop(s overrunSeams, seat overrunSeat, st overrunState, 
 	if st.StopBeganAt.IsZero() {
 		// The e-stop is read before the park. The supervisor refuses the kill
 		// under an e-stop, and the refusal clears the park, so parking first
-		// would park and un-park the seat on every tick the e-stop is up
-		// (gt-m5b31). Nothing is saved here, so the first tick after the
+		// would park and un-park the seat on every tick the e-stop is up.
+		// Nothing is saved here, so the first tick after the
 		// e-stop lifts starts the stop from the top.
 		if on, err := estop.ActiveFor(d.config.TownRoot, seat.Rig); err != nil || on {
 			if err != nil {
@@ -424,7 +424,7 @@ func (d *Daemon) overrunStop(s overrunSeams, seat overrunSeat, st overrunState, 
 			// Origin may hold the gone sandbox's work, and only it can say
 			// whether it does: short of the cap the stop keeps the sandbox's
 			// record and holds the bead, counting the failure so the persisted
-			// state shows how long it has tried (gt-u4i5jg). The count stops at
+			// state shows how long it has tried. The count stops at
 			// the cap.
 			if st.OriginReadFailures < overrunOriginReadMaxAttempts {
 				st.OriginReadFailures++
@@ -441,12 +441,12 @@ func (d *Daemon) overrunStop(s overrunSeams, seat overrunSeat, st overrunState, 
 			// is a sustained origin outage, and no later tick is owed a different
 			// answer. The stop gives up on the read — keeps the sandbox's record,
 			// since the commits may live only there, and hands the bead back with
-			// the reason in the note (gt-3ignmh). The item is raised at high
+			// the reason in the note. The item is raised at high
 			// severity because the work may be nowhere, and raised before the
 			// hand-back: a failed raise holds the stop for the next tick, so the
 			// bead is never released without its item. That hold is bounded by
 			// overrunOriginRaiseMaxAttempts, because an escalation store that
-			// stays down would otherwise hold the bead for good (gt-cfu238).
+			// stays down would otherwise hold the bead for good.
 			originReadGaveUp = oneLineReason(err)
 			message := fmt.Sprintf("the overrun stop of %s on %s could not read origin for branch %s after %d attempts, and the seat's sandbox is gone: %s. The seat's commits may be nowhere; the sandbox record is kept and the seat stays paused.",
 				who, st.Bead, branch, st.OriginReadFailures, originReadGaveUp)
@@ -525,8 +525,8 @@ func (d *Daemon) overrunStop(s overrunSeams, seat overrunSeat, st overrunState, 
 	// step, a save that gave up, a sandbox kept for good), or it left no read
 	// to retry (origin answered, the record did not parse, the push diverged).
 	// A count left by an earlier tick would otherwise outlive the read it was
-	// counting (gt-7xp2jh). The failed raises of the item that count held are
-	// cleared with it, for the same reason (gt-cfu238). The give-up at the cap
+	// counting. The failed raises of the item that count held are
+	// cleared with it, for the same reason. The give-up at the cap
 	// is the one exception: its hand-back note names how many attempts the stop
 	// made, so both counts stay in the state it finishes with.
 	if originReadGaveUp == "" && (st.OriginReadFailures != 0 || st.OriginReadRaiseFailures != 0) {
@@ -646,7 +646,7 @@ func (d *Daemon) overrunStop(s overrunSeams, seat overrunSeat, st overrunState, 
 	if !st.CheckpointGaveUp && !st.PushGaveUp && !sandboxKept && !saveKept {
 		handed.ReworkSHA = st.ReworkSHA
 		// No finished work and nothing held back: the branch may hold nothing
-		// beyond the target, so the hand-back names it, not kept work (gt-vov15d).
+		// beyond the target, so the hand-back names it, not kept work.
 		// A rescue or an unanswered origin read keeps needs-split.
 		if st.ReworkSHA == "" && st.SaveRescue == "" && originReadGaveUp == "" {
 			handed.EmptyBranchTarget = d.overrunEmptyBranchTarget(handed)
@@ -658,7 +658,7 @@ func (d *Daemon) overrunStop(s overrunSeams, seat overrunSeat, st overrunState, 
 			// The empty-branch answer is also the no-work one: the commit
 			// origin holds for the branch, which the push above made its tip,
 			// is one the target already contains, so the seat committed nothing
-			// of its own (gt-ahzkhx). A checkpoint commit pushed the head beyond
+			// of its own. A checkpoint commit pushed the head beyond
 			// the target, and a failed read answers "", so both keep needs-split
 			// rather than reading as no-work.
 			handed.NoWork = handed.EmptyBranchTarget != ""
@@ -765,8 +765,8 @@ func (d *Daemon) overrunStop(s overrunSeams, seat overrunSeat, st overrunState, 
 	}
 	// The run ended when the session was stopped, so the attempt is closed at
 	// that time: the stop is what ended it, and the bead is handed back above.
-	// An attempt left open would read as unfinished work in the bead's time
-	// (gt-dz78b). It is a measurement, not a step: a failed write is logged and
+	// An attempt left open would read as unfinished work in the bead's time.
+	// It is a measurement, not a step: a failed write is logged and
 	// the rest of the stop goes on.
 	if s.spanEnd != nil {
 		at := st.SessionStoppedAt
@@ -832,7 +832,7 @@ func (d *Daemon) overrunStop(s overrunSeams, seat overrunSeat, st overrunState, 
 	// The cleanup status is recorded next, while the pause still keeps a new
 	// sling off the name: without it a later `gt polecat nuke` refuses the seat
 	// it was told to release, for a cleanup_status=<missing> the release itself
-	// created (gt-6ixtp). A probe that cannot read the worktree records unknown,
+	// created. A probe that cannot read the worktree records unknown,
 	// and a failed write is logged rather than retried: it holds no work back.
 	if s.recordCleanup != nil {
 		if err := s.recordCleanup(seat); err != nil {
@@ -840,7 +840,7 @@ func (d *Daemon) overrunStop(s overrunSeams, seat overrunSeat, st overrunState, 
 		}
 	}
 	// Retire: it ends the hold and stops the seat's record in one write,
-	// so no reader sees a running seat whose session is gone (gt-6ixtp). A
+	// so no reader sees a running seat whose session is gone. A
 	// failure leaves the hold standing, so the next tick retries the release,
 	// and the seat stays parked (and named by nobody) until it works.
 	if s.retire != nil {
@@ -918,7 +918,7 @@ func (d *Daemon) overrunStopSeams(s overrunSeams) overrunSeams {
 	s.stopSession = d.overrunStopSession
 	s.saveWork = d.overrunSaveWork
 	// The linked hooks are passed in rather than left nil: the sandbox step runs
-	// the push itself so it can read what the push answered (gt-lahjz4), and a
+	// the push itself so it can read what the push answered, and a
 	// step with no pusher refuses, so nil would leave every sandbox seat's stop
 	// held.
 	s.removeSandbox = func(seat overrunSeat) error {
@@ -971,7 +971,7 @@ func (d *Daemon) overrunStopSeams(s overrunSeams) overrunSeams {
 	s.stillOurs = func(seat overrunSeat) (bool, error) {
 		// The same read the hand-back makes before it writes, so the run's end
 		// and the hand-back agree on whose bead it is: a closed bead, or one
-		// another polecat holds now, is that holder's (gt-tzbtf).
+		// another polecat holds now, is that holder's.
 		status, assignee, err := d.overrunBeadState(seat)
 		if err != nil {
 			return false, fmt.Errorf("read bead %s: %w", seat.Bead, err)
@@ -984,7 +984,7 @@ func (d *Daemon) overrunStopSeams(s overrunSeams) overrunSeams {
 	s.endRun = func(seat overrunSeat, at time.Time) error {
 		// The town's event log is the clock both the guard and the dashboard
 		// read (events.DispatchStart), so the run's end is recorded there and
-		// nowhere else (gt-tzbtf). "at" is the run's end as the stop saved it,
+		// nowhere else. "at" is the run's end as the stop saved it,
 		// so a record written by a retry dates the boundary the same way.
 		return events.LogFeedTo(d.config.TownRoot, events.TypeOverrunStop, overrunActor,
 			map[string]interface{}{"bead": seat.Bead, "at": at.UTC().Format(time.RFC3339)})
@@ -1074,7 +1074,7 @@ func (d *Daemon) overrunPushBranch(seat overrunSeat) error {
 			originSHA := originBranchSHA(g, branch)
 			// A tip that adds no patch origin lacks has nothing left to send, so
 			// releasing the seat loses no work; a tip that does add one keeps the
-			// seat paused (gt-ao7zh).
+			// seat paused.
 			if overrunTipAddsNothing(g, sha, originSHA) {
 				d.logger.Printf("overrun_guard: %s/%s: origin refused the push of %s at %s as non-fast-forward (origin has %s), but that tip adds nothing origin lacks; treating the push as done (in the %s)",
 					seat.Rig, seat.Polecat, branch, sha, overrunOriginTipLabel(originSHA), overrunWorktreeLabel(g))
@@ -1193,7 +1193,7 @@ func (d *Daemon) overrunSaveWork(seat overrunSeat) (overrunSave, error) {
 		// never forced: no retry of it can land. The saved head goes instead to
 		// a new sha-suffixed ref, which a second rescue of the seat with a new
 		// tip can never be ahead of, so the work reaches origin and the stop
-		// counts the save as done (gt-2w44eb). A rescue ref that already holds
+		// counts the save as done. A rescue ref that already holds
 		// other history refuses the push like any other refusal, and the stop
 		// retries it.
 		rescue := overrunRescueBranch(branch, sha)
@@ -1329,7 +1329,7 @@ func (g labeledDaemonGit) GitDir() (string, error) {
 
 // AddedLinesSince counts the lines the handle's worktree adds over base through
 // the handle it wraps, so a labeled handle answers the question its unlabeled
-// handle would (gt-3y4bol). A handle that cannot count added lines is an error,
+// handle would. A handle that cannot count added lines is an error,
 // never a zero count: a zero reads as a seat that added nothing.
 func (g labeledDaemonGit) AddedLinesSince(base string) (int, error) {
 	counter, ok := g.daemonGit.(addedLinesCounter)
@@ -1566,7 +1566,7 @@ func overrunTipInHistory(g daemonGit, tip, upstream string) bool {
 // overrunTipContained reports whether every commit tip carries is in
 // upstream's history: the tip is upstream, or an ancestor of it. Patch
 // identity is not enough: it finds the tip's changes upstream without the
-// commits themselves, which a forced branch delete drops (gt-tt4nzg).
+// commits themselves, which a forced branch delete drops.
 func overrunTipContained(g daemonGit, tip, upstream string) bool {
 	if tip == upstream {
 		return true
@@ -1612,7 +1612,7 @@ func overrunOriginCommitHeld(g daemonGit, branch, origin string) bool {
 // The branch is force-deleted only when origin's history holds the tip's
 // commits, so the delete loses none of them; a tip origin holds by patch
 // identity alone is detached from but kept, because its commits are not in
-// origin and the branch is what keeps them reachable (gt-tt4nzg).
+// origin and the branch is what keeps them reachable.
 //
 // A git handle the seam cannot pick for any other reason is an error, so a
 // failure to reach the worktree is not read as nothing to reset.
@@ -1760,11 +1760,11 @@ func (d *Daemon) overrunKeptBranch(seat overrunSeat) (daemonGit, string, string,
 // while this reads the host worktree, which can lag it, so origin holds commits
 // above the tip: that is the seat's finished work. A tip that is not an
 // ancestor of origin's head is not in origin's history, so the branch is no
-// finished branch (gt-x32qui).
+// finished branch.
 //
 // A head the target already contains is no work: a branch cut from the target
 // at the spawn holds the target's commit and nothing of its own, so resuming it
-// would run a session on an empty branch (gt-qqoqbo). The target is the branch
+// would run a session on an empty branch. The target is the branch
 // the landing worker lands onto for the rig; its commit is read from origin and
 // made local with the same destinationless fetch the head uses, then tested as
 // an ancestor of the head's origin commit. A head origin holds above the target
@@ -1905,8 +1905,8 @@ func isNonFastForwardPush(err error) bool {
 	if errors.As(err, &ge) && (strings.Contains(ge.Stderr, "non-fast-forward") || strings.Contains(ge.Stderr, "fetch first")) {
 		return true
 	}
-	// Only a plain [rejected] segment carrying git's wording is a moved ref
-	// (gt-ro8oxj). A [remote rejected] segment is a different refusal: the
+	// Only a plain [rejected] segment carrying git's wording is a moved ref.
+	// A [remote rejected] segment is a different refusal: the
 	// hook or the server declined it, and no rescue is due, so it wins over
 	// any [rejected] segment beside it.
 	sawRejected := false
@@ -1942,16 +1942,16 @@ func overrunOriginTipLabel(origin string) string {
 }
 
 // errOriginNoCommit is originBranchRead's error for a listing that names the ref
-// with no hash: origin's answer, not a failed read (gt-e1sd0v).
+// with no hash: origin's answer, not a failed read.
 var errOriginNoCommit = errors.New("the listing names the branch with no commit hash")
 
 // originBranchRead is origin's answer for branch. held reports whether origin
 // listed the branch, and is decided by the listing naming the ref, never by its
 // hash's text: a listing that names the ref with no hash is an answer too
 // malformed to read as held or absent, so it is the error, which wraps
-// errOriginNoCommit (gt-p0jiud). Origin may answer that it has no such branch
+// errOriginNoCommit. Origin may answer that it has no such branch
 // (held false, no error), and a read that fails is the error. The stop reads the
-// error where an unknown answer must not pass for an absent branch (gt-lahjz4).
+// error where an unknown answer must not pass for an absent branch.
 func originBranchRead(g daemonGit, branch string) (sha string, held bool, err error) {
 	ref := "refs/heads/" + branch
 	refs, err := g.ListRemoteRefsWithHashes("origin", ref)
@@ -1995,7 +1995,7 @@ func pushFailureReason(err error) string {
 // output, which can run to many lines, so the text is collapsed to one line and
 // cut at a length a reader can take in. A git error can also quote a remote
 // URL or a credential, so the text is scrubbed before the cut: a token that
-// straddles the cut is then redacted whole, not left as a prefix (gt-qn4xpp).
+// straddles the cut is then redacted whole, not left as a prefix.
 func oneLineReason(err error) string {
 	const maxLen = 300
 	msg := land.ScrubText(tierSweepRedactURLs(err.Error()))
@@ -2044,7 +2044,7 @@ func (d *Daemon) overrunClearClaim(seat overrunSeat) error {
 // overrunRecordCleanupStatus records what a live probe of the released seat's
 // worktree finds on the seat's intent record, so a later `gt polecat nuke` does
 // not refuse the seat it was told to release for a cleanup_status=<missing> the
-// release itself created (gt-6ixtp). The push runs before the hand-back, so a
+// release itself created. The push runs before the hand-back, so a
 // seat with a branch has it on origin by then; a seat on a detached HEAD has no
 // branch to push, and the probe's unpushed count is what records its commits as
 // at risk. A seat with no worktree has nothing to record.
@@ -2085,11 +2085,11 @@ func overrunCleanupStatus(g daemonGit) string {
 
 // recordOverrunCleanupStatus is overrunRecordCleanupStatus over the town tree:
 // it writes status onto iseat's intent record, where the agent bead's readers
-// move (gt-bnugwz), and returns a failed write for the caller to log.
+// move, and returns a failed write for the caller to log.
 func recordOverrunCleanupStatus(townRoot string, iseat intent.Seat, status string, now time.Time, logger *log.Logger) error {
 	// The stop parks the seat before this write, so a seat with no record here
 	// is one something else removed — a nuke — and SetCleanupStatus would build
-	// one from the zero-value record and put the seat back as running (gt-zgl13s).
+	// one from the zero-value record and put the seat back as running.
 	if _, err := os.Lstat(iseat.Path(townRoot)); errors.Is(err, os.ErrNotExist) {
 		logger.Printf("overrun_guard: %s: no intent record to carry the cleanup status %q", iseat, status)
 		return nil
@@ -2140,7 +2140,7 @@ func (d *Daemon) overrunSubmittedNow(seat overrunSeat) bool {
 }
 
 // overrunStopSession stops the seat's session through the supervisor, the
-// town's one kill path (gt-4k3fj.4): a town or rig e-stop refuses the stop,
+// town's one kill path: a town or rig e-stop refuses the stop,
 // as it refuses every other automatic kill, with the supervisor's refusal
 // text, and the seat's record gets the action line every stop writes. The
 // park this stop wrote itself (step 1) does not refuse it — that park is
@@ -2236,14 +2236,14 @@ func (d *Daemon) overrunRemoveSandbox(seat overrunSeat, pusher, deleter func(tow
 // branch is not on origin, so the work may be nowhere. The stop then logs the
 // WARNING naming the seat, the branch and what origin holds, raises the
 // escalation the attention queue already raises for the overseer (no new item
-// kind), and proceeds, so the bead is handed back once (gt-mp9zrg).
+// kind), and proceeds, so the bead is handed back once.
 //
 // A read that fails is different: the answer is unknown, the seat's commits may
 // be nowhere, and a hand-back would lose them without a trace. So the stop logs
 // the WARNING with a bounded one-line reason, raises the same kind of
 // escalation, and returns errOriginReadUnknown, which keeps the sandbox's record
-// and holds the stop for the next tick (gt-lahjz4), counting the failure in the
-// stop's persisted state (gt-u4i5jg). A record naming no branch, a worktree
+// and holds the stop for the next tick, counting the failure in the
+// stop's persisted state. A record naming no branch, a worktree
 // that cannot be resolved and a listing that names the branch with no commit
 // hash are the same unknown answer.
 func (d *Daemon) overrunGoneSandboxOrigin(seat overrunSeat, sessionName string, rec session.SandboxRecord) error {
@@ -2483,7 +2483,7 @@ func (s *attentionSources) collectOverrunStopped(ctx context.Context) ([]attenti
 // has not reached it — it gave up on the checkpoint or push, met a sandbox
 // record that does not parse, or is still retrying one of those — and the seat
 // holds its pool seat and worktree with nothing but a once-a-tick log line
-// saying so (gt-ftva5).
+// saying so.
 const overrunParkedSeatAfter = time.Hour
 
 // collectOverrunParkedSeats raises one low item per polecat seat whose intent
