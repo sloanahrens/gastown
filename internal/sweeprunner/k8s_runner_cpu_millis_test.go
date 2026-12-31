@@ -4,8 +4,7 @@ import "testing"
 
 // TestK8sRunnerCPUMillisRequestsTheRunner holds the runner container to the
 // Spec's millicore CPU request while its limit stays the whole share, so a
-// smaller request places the run on less CPU without widening its share
-// (gt-vv43zw).
+// smaller request places the run on less CPU without widening its share.
 func TestK8sRunnerCPUMillisRequestsTheRunner(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -55,7 +54,7 @@ func TestK8sRunnerCPUMillisRequestsTheRunner(t *testing.T) {
 // the entry the daemon uses: the runner block's config, read by
 // CapacityPreflight, then judged against a node with room. Setting both
 // requests to 500m lowers the Job's CPU by the runner's and the sidecar's
-// requests fall (7500m + 2500m), so the preflight asks 8000m less (gt-vv43zw).
+// requests fall (7500m + 2500m), so the preflight asks 8000m less.
 func TestK8sRunnerCPUMillisCapacityPreflight(t *testing.T) {
 	t.Parallel()
 	cfg := capacityConfig()

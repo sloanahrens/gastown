@@ -58,15 +58,15 @@ const (
 	// runner, and the Go build and module caches live under it. Nothing renders
 	// a chown for it, so the runner (runnerUser) can write here only if the
 	// provisioner created the claim's directory writable by that user. That is
-	// assumed, not verified on the control cluster (gt-hlo07.1). If a sweep log
+	// assumed, not verified on the control cluster. If a sweep log
 	// shows permission denied under this path, add an init container that chowns
 	// this directory alone, never recursively.
 	cacheMount = "/var/cache/gt-sweep"
 
 	// gocacheprogPath is the cache program the polecat image installs beside the
-	// town binaries (gt-ylv89q). gocacheprogStore is its store on the sweep cache
+	// town binaries. gocacheprogStore is its store on the sweep cache
 	// claim, outside the gocache and gomodcache trees the run's own trim lists,
-	// so the trim never removes it (gt-7gezj1).
+	// so the trim never removes it.
 	gocacheprogPath  = "/usr/local/bin/gt-gocacheprog"
 	gocacheprogStore = cacheMount + "/gtprog"
 
@@ -153,7 +153,7 @@ const (
 	// helperTerminationGraceSeconds is the termination grace of the reader and
 	// sync pods: they only sleep, which ignores SIGTERM, and every exec and copy
 	// ends before the delete, so they need no time to stop. The default 30
-	// seconds is time spent waiting for the SIGKILL (gt-e43ylr).
+	// seconds is time spent waiting for the SIGKILL.
 	helperTerminationGraceSeconds = int64(1)
 
 	// readerCPU and readerMemory are the reader's share, requested and limited
@@ -187,12 +187,12 @@ const (
 	// carries: enough that two ids a label cannot tell apart stay apart.
 	partDigestLength = 8
 
-	// forgejoSearchDomain lets a rig's private module resolve by bare name (gt-gmt1zq).
+	// forgejoSearchDomain lets a rig's private module resolve by bare name.
 	forgejoSearchDomain = "forgejo.svc.cluster.local"
 )
 
 // Job is a sweep run as the document kubectl applies: a batch/v1 Job whose pod
-// runs the runner, and the dind sidecar when the Spec asks for one (gt-7zy61).
+// runs the runner, and the dind sidecar when the Spec asks for one.
 type Job struct {
 	APIVersion string     `json:"apiVersion"`
 	Kind       string     `json:"kind"`
@@ -256,7 +256,7 @@ type DNSConfig struct {
 
 // Toleration is the pod's tolerance of a node taint, as the API reads it. The
 // capacity preflight uses the Job pod's tolerations to rule out a node whose
-// NoSchedule taint the pod does not tolerate (gt-gg9hv.38).
+// NoSchedule taint the pod does not tolerate.
 type Toleration struct {
 	Key      string `json:"key,omitempty"`
 	Operator string `json:"operator,omitempty"`
@@ -379,7 +379,7 @@ type EmptyDirVolumeSource struct{}
 // error that refuses the Spec. Before anything is applied, the caller runs the
 // capacity preflight, which reads every node and pod and declines the launch
 // unless at least one eligible node can hold the run beside the control plane's
-// headroom (gt-gg9hv.38). The guard refuses while another sweep Job of the rig
+// headroom. The guard refuses while another sweep Job of the rig
 // is still active, because every run of the rig reads the one repo claim.
 // Apply then creates the repo claim, fills it through a short-lived root sync pod
 // (cleared, copied into, chowned to the runner, removed), and only then removes the
@@ -437,7 +437,7 @@ func (Kubernetes) Render(spec Spec) (Plan, error) {
 			// a tar of its files breaks (sweep 9ef45e87). Fetch, never retried:
 			// --prune drops refs the live repository deleted; --update-shallow because
 			// the repository is shallow. The first copy is a clone, since a full fetch into an EMPTY
-			// repository is what the daemon's 6 GiB cgroup killed (gt-2sylta); the fetch runs gc in the foreground, since a detached gc repacked the mirror under the copy (sweep fa899dd2).
+			// repository is what the daemon's 6 GiB cgroup killed; the fetch runs gc in the foreground, since a detached gc repacked the mirror under the copy (sweep fa899dd2).
 			{Argv: []string{"git", "clone", "--mirror", "--quiet", spec.RepoDir, spec.Snapshot}, SkipWhen: MirrorCloneSkipText},
 			// The detector: a clone killed part-way leaves a directory with no refs, the
 			// clone then reports 'already exists' and is skipped, and the fetch below would
@@ -491,8 +491,8 @@ func (Kubernetes) Render(spec Spec) (Plan, error) {
 			// The reader pod mounts the claim, so it goes before the claim does.
 			{Argv: kubectlArgv(spec, "delete", "pod", reader.Metadata.Name, "--ignore-not-found"), Teardown: true},
 			// The run's output claim is the caller's to create and its teardown
-			// removes it (gt-7zy61). --wait=false: a pod still mounting it
-			// completes the removal, so the teardown never waits for it (gt-595q5q).
+			// removes it. --wait=false: a pod still mounting it
+			// completes the removal, so the teardown never waits for it.
 			{Argv: kubectlArgv(spec, "delete", "persistentvolumeclaim", claim.Metadata.Name, "--ignore-not-found", "--wait=false"), Teardown: true},
 		},
 		Poll: &Poll{
@@ -512,11 +512,11 @@ func (Kubernetes) Render(spec Spec) (Plan, error) {
 				// The per-unit logs go beside the result before the teardown
 				// removes the claim, so a RED summary's log path resolves on
 				// the host. A run that wrote none leaves the source absent,
-				// which is not a failure (gt-4lj2q).
+				// which is not a failure.
 				{Argv: kubectlArgv(spec, "cp", reader.Metadata.Name+":"+OutputDir+"/"+LogsDirName, filepath.Join(spec.OutDir, LogsDirName)), MissingSourcePath: OutputDir + "/" + LogsDirName},
 				// The cache trim record sits beside the result, written after it by
 				// sweep-run. A run that ended under its cap leaves none, which is not
-				// a failure, the same as the logs (gt-4lj2q).
+				// a failure, the same as the logs.
 				{Argv: kubectlArgv(spec, "cp", reader.Metadata.Name+":"+OutputDir+"/"+CacheTrimFileName, filepath.Join(spec.OutDir, CacheTrimFileName)), MissingSourcePath: OutputDir + "/" + CacheTrimFileName},
 			},
 			// The runner mounts the output claim, where the progress record is
@@ -524,7 +524,7 @@ func (Kubernetes) Render(spec Spec) (Plan, error) {
 			// the reader pod comes only after the Job ends. The step's stdout is
 			// the file.
 			Progress: &Step{Argv: kubectlArgv(spec, "exec", "job/"+job.Metadata.Name, "-c", runnerContainerName, "--", "cat", OutputDir+"/"+progressFileName)},
-			// The runner's exec sees only its own cgroup (gt-pqy64c).
+			// The runner's exec sees only its own cgroup.
 			Sidecar: dindCgroupStep(spec, job),
 		},
 	}, nil
@@ -542,7 +542,7 @@ func dindCgroupStep(spec Spec, job *Job) *Step {
 
 // kubectlArgv is a kubectl command against the Spec's context. A Spec that runs
 // in a cluster with no kubeconfig naming the context carries no --context, so
-// kubectl uses the pod's service account (gt-2by0ke).
+// kubectl uses the pod's service account.
 func kubectlArgv(spec Spec, args ...string) []string {
 	argv := []string{kubectl}
 	if !spec.InCluster {
@@ -624,7 +624,7 @@ func renderClaim(spec Spec, name, storage string) *Claim {
 // has ended: it mounts the claim read-only and sleeps, so kubectl can copy from
 // it, and it ends at the deadline whether or not a teardown removed it. It runs
 // as the runner's user, because a unit log the runner wrote owner-only is
-// otherwise unreadable to the copy, which arrives without it (gt-axm4r7).
+// otherwise unreadable to the copy, which arrives without it.
 func renderReader(spec Spec) *Pod {
 	share := ResourceList{CPU: readerCPU, Memory: readerMemory}
 	return &Pod{
@@ -724,7 +724,7 @@ func syncPodName(spec Spec) string {
 // dind sidecar included), the sync pod and the reader pod. It is read from the
 // rendered objects, so a figure the renderer changes moves the preflight's
 // figure with it. An unreadable request is an error: counting it as nothing
-// would launch on a node that cannot hold the run (gt-gg9hv.38).
+// would launch on a node that cannot hold the run.
 func jobRequest(job *Job, syncPod, reader *Pod) (Amount, error) {
 	total := Amount{}
 	for _, pod := range []PodSpec{job.Spec.Template.Spec, syncPod.Spec, reader.Spec} {
@@ -743,7 +743,7 @@ func jobRequest(job *Job, syncPod, reader *Pod) (Amount, error) {
 // the dind sidecar's share (Spec.DindCPUs, defaulting to config.SweepDindCPUs,
 // and config.SweepDindMemoryGB) comes out of that total, and the runner
 // container gets the rest. A Spec whose total cannot hold the sidecar and leave
-// the runner a share is refused (gt-gg9hv.38).
+// the runner a share is refused.
 func renderJob(spec Spec) (*Job, error) {
 	runner, err := runnerContainer(spec)
 	if err != nil {
@@ -765,7 +765,7 @@ func renderJob(spec Spec) (*Job, error) {
 		// The engine is a native sidecar, not a second regular container: the
 		// Job ends when the runner exits, and the kubelet then stops the sidecar
 		// too, so the run gives its share back instead of running to the
-		// deadline (gt-etbor).
+		// deadline.
 		initContainers = append(initContainers, dindContainer(spec))
 		volumes = append(volumes, Volume{Name: dindVolume, EmptyDir: &EmptyDirVolumeSource{}})
 	}
@@ -791,8 +791,7 @@ func renderJob(spec Spec) (*Job, error) {
 				Containers:            containers,
 				Volumes:               volumes,
 				// The sweep's namespace is not Forgejo's: only the Job pod adds
-				// that search domain, and the sync and reader pods render none
-				// (gt-gmt1zq).
+				// that search domain, and the sync and reader pods render none.
 				DNSConfig: &DNSConfig{Searches: []string{forgejoSearchDomain}},
 			}},
 		},
@@ -820,17 +819,17 @@ func runnerContainer(spec Spec) (Container, error) {
 		EnvVar{Name: testDoltInitConcurrencyEnv, Value: testDoltInitConcurrency},
 	)
 	// A cap above zero runs the Go builds through the cache program; zero leaves
-	// the variable out, so the Job renders as before (gt-7gezj1).
+	// the variable out, so the Job renders as before.
 	if spec.GoCacheProgMaxBytes > 0 {
 		env = append(env, EnvVar{Name: "GOCACHEPROG", Value: fmt.Sprintf("%s -dir %s -max-bytes %d", gocacheprogPath, gocacheprogStore, spec.GoCacheProgMaxBytes)})
 	}
 	// The runner is limited to its whole share but asks for the configured
 	// fraction of it, so a contended node places the run on fewer CPUs while a
 	// free one still lets it burst to the share. A zero request asks for the
-	// whole share, keeping requests equal to limits as before (gt-13dre6.13).
+	// whole share, keeping requests equal to limits as before.
 	// The request is whole cores (RunnerCPURequest) or millicores
 	// (RunnerCPURequestMillis), never both: Validate refuses the pair, and the
-	// limit is the share either way (gt-vv43zw).
+	// limit is the share either way.
 	share, err := runnerShare(spec)
 	if err != nil {
 		return Container{}, err
@@ -922,11 +921,11 @@ func memoryQuantity(bytes int64) string {
 // in the cluster can drive the engine. Unlike the Docker backend's sidecar, which
 // sits on an internal network with no route out and so starts from a seed volume,
 // this one has the pod's network and pulls the images the tests start itself, so
-// the Job renders no seed step (gt-aw5jn).
+// the Job renders no seed step.
 //
 // It is rendered as a native sidecar: restartPolicy Always on an init container
 // makes the kubelet start it before the runner and stop it when the runner
-// exits, so the Job completes and the pod releases its share (gt-etbor).
+// exits, so the Job completes and the pod releases its share.
 func dindContainer(spec Spec) Container {
 	share := ResourceList{CPU: strconv.Itoa(spec.dindCPUShare()), Memory: dindMemory}
 	return Container{
@@ -964,7 +963,7 @@ func dindContainer(spec Spec) Container {
 // dindRequests is the sidecar's resource requests: the share it is limited to,
 // with the CPU request replaced by the Spec's millicore request when one is
 // set. A zero request asks for the whole share, keeping requests equal to
-// limits as before (gt-w38cb5). The list is returned by value, so the caller's
+// limits as before. The list is returned by value, so the caller's
 // limit is never touched.
 func dindRequests(spec Spec, share ResourceList) ResourceList {
 	requests := share
@@ -977,7 +976,7 @@ func dindRequests(spec Spec, share ResourceList) ResourceList {
 // runnerRequests is the runner container's resource requests: the share it is
 // limited to, with the CPU request replaced by the Spec's whole-core request or
 // its millicore request when one is set. A zero request asks for the whole
-// share, keeping requests equal to limits as before (gt-vv43zw). The list is
+// share, keeping requests equal to limits as before. The list is
 // returned by value, so the caller's limit is never touched.
 func runnerRequests(spec Spec, share ResourceList) ResourceList {
 	requests := share
@@ -1207,7 +1206,7 @@ func k8sName(parts ...string) string {
 // end with trimmed off. A part that is not its own label as written carries a
 // digest of the value it was made from, so two ids a label cannot tell apart
 // once lowercased and dashed ("a.b" and "a-b", "Run" and "run") keep their own
-// names and neither run's teardown can remove the other's objects (gt-7zy61).
+// names and neither run's teardown can remove the other's objects.
 func k8sPart(v string) string {
 	lowered := strings.ToLower(v)
 	var b strings.Builder
@@ -1268,7 +1267,7 @@ var (
 )
 
 // MirrorCloneSkipText is git's own text when the mirror directory to clone into
-// already exists, and the text the clone step skips on instead of failing
-// (gt-4dx0su). Exported so any caller that judges the step's output can match
-// the same text rather than restate it (gt-kvm5lp).
+// already exists, and the text the clone step skips on instead of failing.
+// Exported so any caller that judges the step's output can match
+// the same text rather than restate it.
 const MirrorCloneSkipText = "already exists and is not an empty directory"

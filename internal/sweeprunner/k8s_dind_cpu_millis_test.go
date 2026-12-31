@@ -5,7 +5,7 @@ import "testing"
 // TestK8sDindCPUMillisRequestsTheSidecar holds the dind sidecar's CPU request
 // to the Spec's DindCPURequestMillis while its limit stays the whole share, and
 // keeps the runner's share at the pod total less the sidecar's limit: a smaller
-// sidecar request must not widen the runner's share (gt-w38cb5).
+// sidecar request must not widen the runner's share.
 func TestK8sDindCPUMillisRequestsTheSidecar(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

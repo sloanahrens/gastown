@@ -20,7 +20,7 @@ const goldenReadme = "README.md"
 
 // TestMain runs the unit-tier checks, then the golden-fixture coverage check
 // over what the tests opened: a listing in testdata/live-cluster that no test
-// loaded is one nothing holds to the code it was captured for (gt-gg9hv.52).
+// loaded is one nothing holds to the code it was captured for.
 func TestMain(m *testing.M) {
 	code := unittier.Main(m)
 	if code == 0 {
@@ -42,7 +42,7 @@ func TestMain(m *testing.M) {
 // goldenCoverageApplies reports whether this run started the package's tests
 // unfiltered, so every golden test ran: a run narrowed with -run, shortened
 // with -short, or asked only to -list its tests need not open every fixture,
-// and an unreadable test flag is an error rather than a skip (gt-gg9hv.52).
+// and an unreadable test flag is an error rather than a skip.
 func goldenCoverageApplies() (bool, error) {
 	for _, name := range []string{"test.run", "test.list"} {
 		narrowing := flag.Lookup(name)
@@ -61,7 +61,7 @@ func goldenCoverageApplies() (bool, error) {
 
 // checkGoldenFixturesOpened fails when a file in testdata/live-cluster was
 // opened by no test: README.md describes the directory, and every other file,
-// whatever its extension, is a listing a golden test must load (gt-gg9hv.52).
+// whatever its extension, is a listing a golden test must load.
 func checkGoldenFixturesOpened() error {
 	unread, err := unreadGoldenFiles(os.DirFS(goldenDir), openedGoldenFixtureNames())
 	if err != nil {
@@ -94,8 +94,7 @@ func unreadGoldenFiles(dir fs.FS, opened map[string]bool) ([]string, error) {
 
 // TestUnreadGoldenFiles drives the coverage check's judgement: an unopened
 // listing is returned by name, README.md and directories are not listings, and
-// a directory that cannot be read is an error rather than an empty answer
-// (gt-gg9hv.52).
+// a directory that cannot be read is an error rather than an empty answer.
 func TestUnreadGoldenFiles(t *testing.T) {
 	t.Parallel()
 	missing := filepath.Join(t.TempDir(), "absent")
