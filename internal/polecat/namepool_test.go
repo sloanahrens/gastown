@@ -1212,7 +1212,7 @@ func TestFindRigsUsingTheme(t *testing.T) {
 	}
 
 	// rig-gamma carries a key the rig settings type does not declare, so the
-	// strict loader rejects the file and its style never counts (gt-y3pgh.2.7).
+	// strict loader rejects the file and its style never counts.
 	gammaSettings := filepath.Join(tmpDir, "rig-gamma", "settings")
 	if err := os.MkdirAll(gammaSettings, 0755); err != nil {
 		t.Fatal(err)
@@ -1397,7 +1397,7 @@ func TestThemeFile_DeletedRefusesAllocation(t *testing.T) {
 
 // A name drawn while its theme resolved is freed by Release even after the theme
 // file goes missing: the theme is no longer needed to clear the in-use mark, and
-// a name left marked in use would stay unavailable for good (gt-pno1e6).
+// a name left marked in use would stay unavailable for good.
 func TestThemeFile_ReleaseClearsInUseWhenThemeIsUnresolved(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -1498,7 +1498,7 @@ func TestThemeFile_BuiltinStillResolves(t *testing.T) {
 // EffectiveTheme is what the dashboard labels a rig with, so each case also
 // builds the pool the manager builds for the same rig and holds the two
 // together: a theme the page names but the pool does not draw from would send
-// the operator looking in the wrong rig (gt-yieek).
+// the operator looking in the wrong rig.
 func TestEffectiveTheme(t *testing.T) {
 	t.Parallel()
 
@@ -1667,8 +1667,8 @@ func TestNamePool_AllocateForBindsName(t *testing.T) {
 	}
 }
 
-// TestNamePool_FreedNameReturnsOnlyToItsModel pins the naming decision
-// (gt-m9dty): names are kept as separate lists per model, so a freed Sonnet
+// TestNamePool_FreedNameReturnsOnlyToItsModel pins the naming decision:
+// names are kept as separate lists per model, so a freed Sonnet
 // name is drawn by the next Sonnet seat and never by another model.
 func TestNamePool_FreedNameReturnsOnlyToItsModel(t *testing.T) {
 	t.Parallel()
@@ -1785,7 +1785,7 @@ func TestNamePool_BindRefusesAnotherModel(t *testing.T) {
 
 // TestNamePool_OverflowNamesAreNotBound: an overflow name is drawn once and
 // never handed out again, so binding it would only grow the state file
-// forever (gt-m9dty).
+// forever.
 func TestNamePool_OverflowNamesAreNotBound(t *testing.T) {
 	t.Parallel()
 	tmpDir := t.TempDir()
@@ -2107,9 +2107,9 @@ func writeNamepoolFile(t *testing.T, path, content string) {
 }
 
 // TestNamePoolAvoid pins the allocator's skip of a name the caller reports
-// unusable (gt-1sj0qy): the draw passes it over, leaving it free and unbound,
+// unusable: the draw passes it over, leaving it free and unbound,
 // and takes it once the caller stops avoiding it. The manager row is the path
-// the hand sling allocates on (gt-mfnsho), where the caller installs the
+// the hand sling allocates on, where the caller installs the
 // avoider through Manager.SetNameAvoider.
 func TestNamePoolAvoid(t *testing.T) {
 	t.Parallel()
@@ -2216,7 +2216,7 @@ func TestNamePoolAvoid(t *testing.T) {
 	})
 }
 
-// TestDrawableNames pins the read a seat-name check makes (gt-f80c0w).
+// TestDrawableNames pins the read a seat-name check makes.
 func TestDrawableNames(t *testing.T) {
 	t.Parallel()
 	t.Run("first MaxSize themed names plus a seat name", func(t *testing.T) {

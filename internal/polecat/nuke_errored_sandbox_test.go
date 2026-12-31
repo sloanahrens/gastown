@@ -166,7 +166,7 @@ func runNukeStop(t *testing.T, c nukeStopCase) nukeStopResult {
 
 // TestNukeErroredSandboxDeletesRecord: nuking a seat whose sandbox the gateway
 // reports in the Error phase deletes that sandbox and its record, so the seat
-// name is free for the dispatcher (gt-jhoi1). The probe either answers no session
+// name is free for the dispatcher. The probe either answers no session
 // or fails, as it does with no pod.
 func TestNukeErroredSandboxDeletesRecord(t *testing.T) {
 	t.Parallel()
@@ -307,8 +307,8 @@ func TestNukeErroredSandboxKeepsUnprovenWork(t *testing.T) {
 
 // TestNukeErroredSandboxNoRecordDeletesByGateway: nuking a seat whose errored
 // sandbox has no registry record deletes it through the gateway the seat config
-// names for its agent, by the seat's own sandbox name, so the seat name is free
-// (gt-gqiew). The gateway status closure asserts the gateway and the name.
+// names for its agent, by the seat's own sandbox name, so the seat name is free.
+// The gateway status closure asserts the gateway and the name.
 func TestNukeErroredSandboxNoRecordDeletesByGateway(t *testing.T) {
 	t.Parallel()
 	res := runNukeStop(t, nukeStopCase{
@@ -361,7 +361,7 @@ func TestNukeErroredSandboxNoRecordKeepsUnprovenWork(t *testing.T) {
 // whose intent record is silent names no seat to delete, so every gateway the
 // seat config names is asked what it holds and the answer is logged; a seat
 // config that cannot be read names no gateway at all and logs that. Either way
-// nothing is deleted (gt-xo4p78).
+// nothing is deleted.
 func TestNukeErroredSandboxNoRecordNoGatewayLogsAndKeeps(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

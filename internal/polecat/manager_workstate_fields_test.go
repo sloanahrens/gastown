@@ -20,7 +20,7 @@ func workstateFieldsManager(t *testing.T) (*Manager, *Polecat, *polecatDB, *worl
 
 // TestManagerWorkstateFieldsRecord: a seat recorded only in the intent and
 // sandbox records is judged by its recorded cleanup status and branch, not the
-// agent bead's (gt-mmmycx).
+// agent bead's.
 func TestManagerWorkstateFieldsRecord(t *testing.T) {
 	t.Parallel()
 	mgr, p, bd, w := workstateFieldsManager(t)
@@ -61,7 +61,7 @@ func TestManagerWorkstateFieldsUnreadable(t *testing.T) {
 
 // TestManagerWorkstateFieldsLastWorkBead: a record whose last work bead cannot be
 // shown holds the seat with mq-lookup-failed. The reuse fixtures seed that bead
-// so they do not trip this refusal (gt-mmmycx).
+// so they do not trip this refusal.
 func TestManagerWorkstateFieldsLastWorkBead(t *testing.T) {
 	t.Parallel()
 	mgr, _, _, _ := workstateFieldsManager(t)
@@ -100,7 +100,7 @@ func writeSandboxBranch(t *testing.T, mgr *Manager, branch string) {
 
 // TestManagerWorkstateFieldsSilentAgent: a silent record naming its agent judges
 // the seat as that agent's sandbox seat, so pushed work with the sandbox gone is
-// reusable; main holds it on mq-not-submitted (gt-lj5zue).
+// reusable; main holds it on mq-not-submitted.
 func TestManagerWorkstateFieldsSilentAgent(t *testing.T) {
 	t.Parallel()
 	mgr, p, bd, w := workstateFieldsManager(t)
@@ -129,7 +129,7 @@ func TestManagerWorkstateFieldsSilentNoAgent(t *testing.T) {
 }
 
 // TestManagerWorkstateFieldsSilentUnreadableSandbox: the same pushed work as the
-// reusable case, held only by the unreadable sandbox record (gt-lj5zue).
+// reusable case, held only by the unreadable sandbox record.
 func TestManagerWorkstateFieldsSilentUnreadableSandbox(t *testing.T) {
 	t.Parallel()
 	mgr, p, bd, w := workstateFieldsManager(t)

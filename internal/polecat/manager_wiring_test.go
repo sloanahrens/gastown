@@ -83,7 +83,7 @@ func TestNewManagerNamesSessionsFromTheCallersPrefixes(t *testing.T) {
 }
 
 // TestNewManagerAgentBeadsAreDualScoped is the wiring guard for the sling's
-// seat-liveness read (gt-atlmw2). NewManager must hand the manager the two
+// seat-liveness read. NewManager must hand the manager the two
 // values openPolecatBeads builds: the plain work-bead client, and the
 // agent-scoped client beads.ForAgentBead wraps around it. Every unit test
 // builds its manager with NewManagerWithStore, which uses one client for both,

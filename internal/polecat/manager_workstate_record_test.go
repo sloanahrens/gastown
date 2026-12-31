@@ -10,7 +10,7 @@ import (
 )
 
 // The work-state decision folds a seat's record in before classifying the
-// hook (gt-r6dlhx): the record's bead decides. A silent record is a seat with
+// hook: the record's bead decides. A silent record is a seat with
 // no facts (agent bead retirement, 2026-12-01), and an unreadable one holds
 // the seat.
 
@@ -80,7 +80,7 @@ func TestManagerWorkstateRecordUnreadable(t *testing.T) {
 
 // TestManagerWorkstateRecordReuse drives the reuse gate itself: a settled seat
 // whose record still names its finished work bead is reusable only while that
-// bead is closed; an open one holds it (gt-r6dlhx).
+// bead is closed; an open one holds it.
 func TestManagerWorkstateRecordReuse(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
@@ -130,7 +130,7 @@ func TestManagerWorkstateRecordAgentReadFails(t *testing.T) {
 
 // TestManagerWorkstateRecordSubmittedNoBead: with no agent bead, the record
 // still names work submitted for landing, so the hook disposition and landing
-// lookup run on it and the seat reads SUBMITTED rather than free (gt-r6dlhx).
+// lookup run on it and the seat reads SUBMITTED rather than free.
 func TestManagerWorkstateRecordSubmittedNoBead(t *testing.T) {
 	t.Parallel()
 	mgr, _, bd, _, _ := canonicalWithPolecats(t, true, "toast")
@@ -145,7 +145,7 @@ func TestManagerWorkstateRecordSubmittedNoBead(t *testing.T) {
 
 // TestSilentRecordCleanupStatus: a silent record (no turn, sling or work bead)
 // still carries the cleanup_status its last run recorded, so the work-state
-// input reads it instead of cleanup-unknown (gt-mtjo0h). The record is the
+// input reads it instead of cleanup-unknown. The record is the
 // one the daemon leaves: agent and cleanup_status, nothing else, and the agent
 // bead is gone, so only the record can answer.
 func TestSilentRecordCleanupStatus(t *testing.T) {
@@ -178,7 +178,7 @@ func TestSilentRecordCleanupStatus(t *testing.T) {
 // TestSilentRecordReuseDecision writes the record the way a rejected seat's end
 // does: it records the slung bead, releases the claim, then records a clean
 // status. The reuse gate must read that status and answer reusable, so the
-// rework can take the seat (gt-mtjo0h).
+// rework can take the seat.
 func TestSilentRecordReuseDecision(t *testing.T) {
 	t.Parallel()
 	mgr, _, bd, _, _ := canonicalWithPolecats(t, true, "toast")

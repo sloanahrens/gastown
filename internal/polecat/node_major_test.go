@@ -18,7 +18,7 @@ var (
 )
 
 // nodeMajorProblems returns one message per place whose Node major is
-// missing, below 22, or differs from the other places (gt-86lg1p).
+// missing, below 22, or differs from the other places.
 func nodeMajorProblems(ciBase, polecat, runbook string) []string {
 	var majors [3]int
 	for i, re := range [3]*regexp.Regexp{nodeMajorRE, nodeMajorRE, runbookNodeRE} {
@@ -40,7 +40,7 @@ func nodeMajorProblems(ciBase, polecat, runbook string) []string {
 	return problems
 }
 
-// TestNodeMajorAgreesAcrossPlaces keeps the three Node naming places on one major, at least 22 (gt-86lg1p).
+// TestNodeMajorAgreesAcrossPlaces keeps the three Node naming places on one major, at least 22.
 func TestNodeMajorAgreesAcrossPlaces(t *testing.T) {
 	t.Parallel()
 	var texts [3]string

@@ -20,7 +20,7 @@ import (
 
 // respawnStatePath and legacyRespawnStatePath spell the two paths out rather
 // than calling the production helpers: a helper that drifts off .runtime/ or
-// off the legacy witness/ file has to fail a test, not move it (gt-la690).
+// off the legacy witness/ file has to fail a test, not move it.
 func respawnStatePath(townRoot string) string {
 	return filepath.Join(townRoot, ".runtime", "bead-respawn-counts.json")
 }
@@ -162,7 +162,7 @@ func TestShouldBlockRespawn_UnknownBead(t *testing.T) {
 // TestRespawnReadsTheLegacyStateBeforeAnyMigration: the first read of a town
 // built before the move happens before anything writes the new file, and it
 // must already see the witness/ counts — reading them as absent hands every
-// bead its respawn budget back (gt-la690).
+// bead its respawn budget back.
 func TestRespawnReadsTheLegacyStateBeforeAnyMigration(t *testing.T) {
 	t.Parallel()
 	tmpDir := t.TempDir()
@@ -196,7 +196,7 @@ func TestRespawnReadsTheLegacyStateBeforeAnyMigration(t *testing.T) {
 
 // TestRespawnMigrationMergesAndClearsTheLegacyFile: both files can hold real
 // increments — the town ran the old and the new binary across the move — so the
-// first write merges them per bead and only then clears witness/ (gt-la690).
+// first write merges them per bead and only then clears witness/.
 func TestRespawnMigrationMergesAndClearsTheLegacyFile(t *testing.T) {
 	t.Parallel()
 	tmpDir := t.TempDir()
@@ -264,7 +264,7 @@ func TestRespawnMigrationMergesAndClearsTheLegacyFile(t *testing.T) {
 
 // TestRespawnMigrationRemovesTheEmptyWitnessDir: witness/ is empty once the
 // state file and its flock are gone, and the migration is what makes the
-// retired directory deletable (gt-la690).
+// retired directory deletable.
 func TestRespawnMigrationRemovesTheEmptyWitnessDir(t *testing.T) {
 	t.Parallel()
 	tmpDir := t.TempDir()
@@ -286,7 +286,7 @@ func TestRespawnMigrationRemovesTheEmptyWitnessDir(t *testing.T) {
 // TestRespawnCorruptStateDeletesNothing: a file that will not parse stops the
 // read-modify-write and leaves both files exactly as they were. Merging what
 // could be read and deleting the rest would drop the counts that did not parse
-// — the bead-budget reset the migration exists to prevent (gt-la690).
+// — the bead-budget reset the migration exists to prevent.
 //
 // The corrupt legacy file behaves differently on purpose — the reset moves that
 // one aside (TestResetBeadRespawnCountQuarantinesCorruptLegacyFile) — so its
@@ -337,7 +337,7 @@ func TestRespawnCorruptStateDeletesNothing(t *testing.T) {
 
 // TestRespawnCorruptLegacyStateRefusesWriters: readers and writers other than
 // the reset refuse a corrupt legacy file and edit neither file, keeping its
-// bytes for the manual recovery the quarantine exists to allow (gt-la690).
+// bytes for the manual recovery the quarantine exists to allow.
 func TestRespawnCorruptLegacyStateRefusesWriters(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -384,7 +384,7 @@ func TestRespawnCorruptLegacyStateRefusesWriters(t *testing.T) {
 // file blocks every bead and every writer refuses on it, so `gt sling
 // respawn-reset` is the way out: it moves the file aside, resets the bead and
 // leaves the live counts of the others alone. The refusal on the way in names
-// that command (gt-jw3ed).
+// that command.
 func TestResetBeadRespawnCountQuarantinesCorruptLegacyFile(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -439,7 +439,7 @@ func TestResetBeadRespawnCountQuarantinesCorruptLegacyFile(t *testing.T) {
 // file cannot be moved, the reset fails and changes nothing — the file keeps
 // its bytes, the bead keeps its count — and the error names both the parse
 // failure and the failed move, so the operator knows the town is still blocked
-// and why (gt-601lm).
+// and why.
 func TestResetBeadRespawnCountReportsAFailedQuarantine(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -495,7 +495,7 @@ func TestResetBeadRespawnCountReportsAFailedQuarantine(t *testing.T) {
 // TestQuarantineLegacyRespawnStateToleratesAnAlreadyGoneFile: someone else can
 // remove the corrupt file between the read that found it and the rename. The
 // reset wants it gone, so a missing file is success with nothing to report
-// rather than an error that leaves the town blocked a second time (gt-601lm).
+// rather than an error that leaves the town blocked a second time.
 func TestQuarantineLegacyRespawnStateToleratesAnAlreadyGoneFile(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -519,7 +519,7 @@ func TestQuarantineLegacyRespawnStateToleratesAnAlreadyGoneFile(t *testing.T) {
 // TestRespawnStateTreatsATruncatedFileAsCorruption: a state file that does not
 // parse is reported, never read as an empty state. Reading it as empty re-armed
 // the breaker for every bead at once — one truncated write and a town's whole
-// respawn budget was gone (gt-u3hc1).
+// respawn budget was gone.
 func TestRespawnStateTreatsATruncatedFileAsCorruption(t *testing.T) {
 	t.Parallel()
 	tmpDir := t.TempDir()
@@ -550,7 +550,7 @@ func TestRespawnStateTreatsATruncatedFileAsCorruption(t *testing.T) {
 // TestRespawnStateFailsClosedWhenTheLockCannotBeTaken: a lock that cannot be
 // taken stops the read-modify-write instead of running without it. The old code
 // guarded on `flockErr == nil` alone and so took the unlocked path on every
-// failure, which is how concurrent patrols lost each other's counts (gt-u3hc1).
+// failure, which is how concurrent patrols lost each other's counts.
 func TestRespawnStateFailsClosedWhenTheLockCannotBeTaken(t *testing.T) {
 	t.Parallel()
 	tmpDir := t.TempDir()
@@ -577,7 +577,7 @@ func TestRespawnStateFailsClosedWhenTheLockCannotBeTaken(t *testing.T) {
 // TestSaveBeadRespawnStateReplacesInPlaceOfTruncating: the state is written
 // beside its destination and renamed over it. os.WriteFile truncates in place,
 // so a crash mid-write leaves the unparseable file that reads as empty — and a
-// rename also replaces a destination no one can open for writing (gt-u3hc1).
+// rename also replaces a destination no one can open for writing.
 func TestSaveBeadRespawnStateReplacesInPlaceOfTruncating(t *testing.T) {
 	t.Parallel()
 	tmpDir := t.TempDir()
@@ -625,7 +625,7 @@ func TestSaveBeadRespawnStateReplacesInPlaceOfTruncating(t *testing.T) {
 // TestRespawnStateCreatesTheStateDir: the flock file's open creates no parent
 // directories, so a first run in a fresh town failed to take the lock at all.
 // The lock file standing beside the state file is what shows the lock was
-// taken rather than skipped (gt-u3hc1).
+// taken rather than skipped.
 func TestRespawnStateCreatesTheStateDir(t *testing.T) {
 	t.Parallel()
 	tmpDir := t.TempDir() // no .runtime/ subdirectory
@@ -642,8 +642,7 @@ func TestRespawnStateCreatesTheStateDir(t *testing.T) {
 }
 
 // TestRespawnLimitSparesReworkRounds: a bead slung four times, each sling after
-// the landing worker refused its last submission, is still dispatchable
-// (gt-tatcn).
+// the landing worker refused its last submission, is still dispatchable.
 func TestRespawnLimitSparesReworkRounds(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -673,7 +672,7 @@ func TestRespawnLimitSparesReworkRounds(t *testing.T) {
 // TestRespawnLimitHoldsForAReworkBeadThatKeepsDying: the bead came back from a
 // refusal and its polecat has died at start ever since. The refusal is not a
 // licence to keep slinging it — the spawns since the submission are deaths, and
-// the fourth sling is refused (gt-tatcn).
+// the fourth sling is refused.
 func TestRespawnLimitHoldsForAReworkBeadThatKeepsDying(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -701,7 +700,7 @@ func TestRespawnLimitHoldsForAReworkBeadThatKeepsDying(t *testing.T) {
 }
 
 // TestRespawnLimitHoldsForStartupDeaths: a bead whose polecat dies before it
-// can submit three times is still refused a fourth sling (gt-tatcn, gt-u3hc1).
+// can submit three times is still refused a fourth sling.
 func TestRespawnLimitHoldsForStartupDeaths(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -728,7 +727,7 @@ func TestRespawnLimitHoldsForStartupDeaths(t *testing.T) {
 
 // TestResetBeadRespawnForRound_StaleSubmissionIsNotARound: a submission older
 // than the last respawn belongs to the round before it, and that round's sling
-// never submitted — the death the limit counts (gt-tatcn).
+// never submitted — the death the limit counts.
 func TestResetBeadRespawnForRound_StaleSubmissionIsNotARound(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -749,7 +748,7 @@ func TestResetBeadRespawnForRound_StaleSubmissionIsNotARound(t *testing.T) {
 
 // TestResetBeadRespawnForRound_UnreadableStateIsReported: a state file that
 // cannot be read is an error, never a silent clear — the count is the only
-// record that the bead is near its limit (gt-u3hc1).
+// record that the bead is near its limit.
 func TestResetBeadRespawnForRound_UnreadableStateIsReported(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -796,7 +795,7 @@ func markRecord(t *testing.T, townRoot, beadID string) RespawnMark {
 // TestGiveBackBeadRespawn: the increment one sling attempt recorded comes off
 // again when that attempt started no polecat, and nothing else changes. A reset
 // since the attempt stands, including when a later increment brings the count
-// back to the attempt's own (gt-cjmt5).
+// back to the attempt's own.
 func TestGiveBackBeadRespawn(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
@@ -874,8 +873,7 @@ func TestGiveBackBeadRespawn_ConcurrentAttemptsEitherOrder(t *testing.T) {
 }
 
 // TestRespawnCounts_ListsSortedWithAtLimit: the panel lists every tracked bead
-// by count then id and marks the ones at the limit the sling blocks on
-// (gt-6ttbf0).
+// by count then id and marks the ones at the limit the sling blocks on.
 func TestRespawnCounts_ListsSortedWithAtLimit(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -906,7 +904,7 @@ func TestRespawnCounts_ListsSortedWithAtLimit(t *testing.T) {
 // TestRespawnCounts_UsesConfiguredLimit: the panel's Limit and AtLimit come from
 // the town's settings/config.json, not the compiled-in default. A town that
 // raises max_bead_respawns must see its own limit, and a bead at the default
-// count must not read as blocked (gt-6ttbf0, gt-tio7xn).
+// count must not read as blocked.
 func TestRespawnCounts_UsesConfiguredLimit(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -943,7 +941,7 @@ func TestRespawnCounts_UsesConfiguredLimit(t *testing.T) {
 
 // TestRespawnCounts_SortsByCountFirst: the count orders the list ahead of the
 // id. Eight beads in shuffled counts, so a listing that leaves them in the
-// state map's iteration order cannot pass by chance (gt-6ttbf0).
+// state map's iteration order cannot pass by chance.
 func TestRespawnCounts_SortsByCountFirst(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -976,7 +974,7 @@ func TestRespawnCounts_SortsByCountFirst(t *testing.T) {
 }
 
 // TestRespawnCounts_TiesSortByBeadID: beads on the same count come out in id
-// order, so the panel's rows do not shuffle between reads (gt-6ttbf0).
+// order, so the panel's rows do not shuffle between reads.
 //
 // Ten tied beads, not three: a listing that skips the id tie-break leaves them
 // in the state map's iteration order, and ten ids make the chance that order is
@@ -1010,7 +1008,7 @@ func TestRespawnCounts_TiesSortByBeadID(t *testing.T) {
 
 // TestRespawnCounts_CorruptStateFileIsAnError: a state that will not parse is an
 // error and no list — an empty list would show the panel a town with no bead
-// near its limit (gt-6ttbf0).
+// near its limit.
 func TestRespawnCounts_CorruptStateFileIsAnError(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -1032,7 +1030,7 @@ func TestRespawnCounts_CorruptStateFileIsAnError(t *testing.T) {
 
 // TestRespawnCounts_NullRecordIsAnError: a state that holds a null record for a
 // bead is an error naming the bead, and no list. Skipping the record would let
-// the panel show a bead the state file tracks as never respawned (gt-34xb8p).
+// the panel show a bead the state file tracks as never respawned.
 func TestRespawnCounts_NullRecordIsAnError(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -1057,7 +1055,7 @@ func TestRespawnCounts_NullRecordIsAnError(t *testing.T) {
 
 // TestRespawnCounts_CorruptSettingsFileIsAnError: a settings file that will not
 // parse is an error, never the compiled-in default shown under the panel's claim
-// that its limit is the one the sling blocks on (gt-34xb8p).
+// that its limit is the one the sling blocks on.
 func TestRespawnCounts_CorruptSettingsFileIsAnError(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -1085,7 +1083,7 @@ func TestRespawnCounts_CorruptSettingsFileIsAnError(t *testing.T) {
 
 // TestRespawnCounts_UnreadableStateFileIsAnError: a file that cannot be read is
 // an error too. The state path is a directory here, which fails the open for
-// every user, root included, where a permission bit may not (gt-6ttbf0).
+// every user, root included, where a permission bit may not.
 func TestRespawnCounts_UnreadableStateFileIsAnError(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -1104,7 +1102,7 @@ func TestRespawnCounts_UnreadableStateFileIsAnError(t *testing.T) {
 
 // TestRespawnCounts_UnreadableTownRootIsAnError: a town root that is a regular
 // file cannot be traversed to the state, so the panel gets an error, not a town
-// with no bead near its limit (gt-6ttbf0).
+// with no bead near its limit.
 func TestRespawnCounts_UnreadableTownRootIsAnError(t *testing.T) {
 	t.Parallel()
 	townRoot := filepath.Join(t.TempDir(), "not-a-dir")
@@ -1122,7 +1120,7 @@ func TestRespawnCounts_UnreadableTownRootIsAnError(t *testing.T) {
 }
 
 // TestRespawnCounts_LeavesStateFileByteIdentical: the panel's read never
-// rewrites the counts file, so it cannot re-arm a bead's budget (gt-6ttbf0).
+// rewrites the counts file, so it cannot re-arm a bead's budget.
 func TestRespawnCounts_LeavesStateFileByteIdentical(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -1154,7 +1152,7 @@ func TestRespawnCounts_LeavesStateFileByteIdentical(t *testing.T) {
 // TestRespawnCounts_NeedsNoLockFile: the panel reads in the dashboard pod on a
 // read-only town mount and must return the counts without opening the .flock
 // beside the state. The lock path planted here is a symlink to itself, which
-// fails every open for every user (gt-9lyfrj).
+// fails every open for every user.
 func TestRespawnCounts_NeedsNoLockFile(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()

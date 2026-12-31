@@ -33,7 +33,7 @@ func preserveHolderFixture(t *testing.T, notes func(head string) string) (mgr *M
 	beta = added["beta"]
 	branch = beta.Branch
 	// The gateway reports the sandbox gone, so the reuse gate measures the host
-	// worktree and its remote-ref proof (gt-zgoo3, gt-dah9j9).
+	// worktree and its remote-ref proof.
 	mgr.sandboxSeat = func(string, string) (LiveGitState, bool) {
 		return SandboxSeatGitState("", false, nil, "sb"), true
 	}

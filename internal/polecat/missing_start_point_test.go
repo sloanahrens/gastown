@@ -13,7 +13,7 @@ func (refCheckFails) RefExists(string) (bool, error) { return false, errors.New(
 
 // A start point the worktree add cannot resolve reaches the user as the
 // default_branch message, and a ref check that itself fails is named beside the
-// add's error: the ref is checked only after the add fails (gt-dwpx1j).
+// add's error: the ref is checked only after the add fails.
 func TestAllocateAndAddMissingStartPoint(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
