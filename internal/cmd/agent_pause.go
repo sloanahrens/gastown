@@ -100,7 +100,7 @@ type agentAddr struct {
 // DetectStalledPolecats, RestartPolecatSession) gate on agentpause.PauseGate,
 // and all of them only ever act on polecats. Witness, refinery, deacon, and crew restarts run
 // through code that never reads this marker, so a pause written for them
-// would look like it worked and would not (gt-ahik, om kgx0).
+// would look like it worked and would not (om kgx0).
 var pauseGatedRoles = map[session.Role]bool{
 	session.RolePolecat: true,
 }

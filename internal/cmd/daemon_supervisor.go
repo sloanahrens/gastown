@@ -326,8 +326,8 @@ func (c *daemonControl) supervisorFilePath(townRoot string, cfg *config.DaemonPa
 
 // hostSupervisorFile returns the supervisor file this host would use for a
 // daemon and the kind it belongs to, from GOOS alone. gt supervises a daemon
-// with systemd only: a macOS host has no supervisor kind here (gt-a2uug4.15
-// deleted the Mac's).
+// with systemd only: a macOS host has no supervisor kind
+// here.
 func (c *daemonControl) hostSupervisorFile() (path, kind string) {
 	if c.goos == "linux" {
 		if p, err := c.unitPath(); err == nil {
@@ -900,7 +900,7 @@ func (c *daemonControl) restartDaemon(townRoot string) (via string, pid int, err
 	if runErr != nil {
 		// A restart reaches only a job the manager knows. The daemon that is
 		// up is then running outside its supervisor (the job was stopped and
-		// never loaded again, gt-4k3fj.11), and the job cannot be loaded
+		// never loaded again), and the job cannot be loaded
 		// beside it: the loaded job would respawn against the lock the
 		// hand-run daemon holds. So it goes, and the job comes up
 		// in its place.

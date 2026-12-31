@@ -760,7 +760,7 @@ func runDaemonEnableSupervisor(cmd *cobra.Command, args []string) error {
 // enableSupervisorOn provisions this host's supervisor for townRoot. A host
 // with no supervisor kind refuses before anything is written: gt configures
 // systemd on Linux, and a macOS town runs its daemon in the container
-// (gt-a2uug4.15 removed the launchd commands), so a plist there would be a
+// (the launchd commands are removed), so a plist there would be a
 // job no gt command could start, stop or read.
 func enableSupervisorOn(c *daemonControl, townRoot string) error {
 	if _, kind := c.hostSupervisorFile(); kind == "" {

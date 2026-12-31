@@ -26,10 +26,10 @@ import (
 )
 
 // bead.go is `gt bead`, the agent's write surface on beads (deep review D1
-// rule 6, gt-7iwy0.8). Agent prose may name only read-only bd commands; every
+// rule 6). Agent prose may name only read-only bd commands; every
 // write an agent makes goes through one of these verbs, so gt holds the
 // invariants bd alone cannot: cross-rig filing through the rig's own
-// database (never bd --repo, be-6mk), an atomic claim, no reset of work
+// database (never bd --repo), an atomic claim, no reset of work
 // submitted for landing, and the gt-6hmz close-time invariant on the bead a
 // polecat branch was cut for.
 

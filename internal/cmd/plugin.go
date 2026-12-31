@@ -580,8 +580,8 @@ func (r pluginRun) run(name string) error {
 	// answer — a printed receipt would misstate what happened. Only a
 	// cooldown gate has an automatic executor (the daemon heartbeat); a
 	// script plugin on any other gate has no run path at all today
-	// (gt-o1z7, d249eaeae0f3/fec069dde34c: executing run.sh from the CLI
-	// both fails open on a bd error and can overlap the daemon's own run).
+	// (d249eaeae0f3/fec069dde34c: executing run.sh from the CLI both
+	// fails open on a bd error and can overlap the daemon's own run).
 	if err := r.refuseScriptPlugin(p); err != nil {
 		return err
 	}

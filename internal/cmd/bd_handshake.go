@@ -24,7 +24,7 @@ import (
 
 // bdHandshakeGatedCommands are the commands that run the town: they start
 // the daemon, start agent sessions, or spawn polecats. Each refuses to run
-// unless the town config files parse (townconfig.Check, gt-fcxe9.10, gt-y3pgh.1)
+// unless the town config files parse (townconfig.Check)
 // and the town's store passes the startup handshake (runTownStartHandshake).
 // Every other command, including every read-only one, runs against whatever
 // bd is installed. TestBDHandshakeGatedCommandsExist pins that each path

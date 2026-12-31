@@ -71,7 +71,7 @@ func runNudgePoller(cmd *cobra.Command, args []string) error {
 	}
 
 	// Resolve nudge options once at startup: if the target agent reads Escape
-	// as cancel (Claude Code does, gt-cyyg), skip the Escape keystroke during
+	// as cancel (Claude Code does), skip the Escape keystroke during
 	// delivery to avoid canceling in-flight generation.
 	//
 	// TownRoot enables the cross-process nudge lock. Without it the poller's

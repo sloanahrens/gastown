@@ -1,6 +1,6 @@
 package cmd
 
-// The --classes report as --json prints it (2d/5, gt-9ofql6): the base report's
+// The --classes report as --json prints it (2d/5): the base report's
 // own fields, unchanged, and the class-rate rows under one "classes" key.
 
 import (

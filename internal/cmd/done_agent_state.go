@@ -58,7 +58,7 @@ func clearDoneCheckpoints(bd beads.Client, agentBeadID string) {
 
 // updateAgentStateOnDone closes the hooked bead and records the turn's end.
 // Uses issueID directly to find the hooked bead instead of reading the agent bead's
-// hook_bead slot (hq-l6mm5: direct bead tracking).
+// hook_bead slot (direct bead tracking).
 //
 // Clean completions use "done" to prevent dead completed sessions from
 // re-entering the idle reuse pool before their cleanup finishes.
@@ -292,7 +292,7 @@ func updateAgentStateOnDoneIn(e doneStateEnv, cwd, townRoot, exitType, issueID s
 	}
 
 	// Find the hooked bead to close. Use issueID directly instead of reading
-	// agent bead's hook_bead slot (hq-l6mm5: direct bead tracking). Declared
+	// agent bead's hook_bead slot (direct bead tracking). Declared
 	// before the deferred record write below, which carries it.
 	hookedBeadID := issueID
 

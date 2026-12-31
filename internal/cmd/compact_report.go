@@ -703,8 +703,8 @@ var weeklyRollupTitle = regexp.MustCompile(`^Weekly Compaction Rollup (\d{4}-\d{
 // The window is a rolling (now-7d, now) pair recomputed on every invocation,
 // so an exact title match only catches a same-day re-run: a run one day
 // later shifts both dates by a day, produces a different title, and would
-// send a second rollup for effectively the same week (gt-sqk, follow-up to
-// gt-9t9). Instead, treat any existing rollup whose window overlaps the new
+// send a second rollup for effectively the same week. Instead, treat any
+// existing rollup whose window overlaps the new
 // one as already covering it — dates are "YYYY-MM-DD" so lexicographic and
 // chronological comparison agree. Windows are half-open [start, end): the
 // overlap is exclusive at the shared boundary day on both sides. A rollup

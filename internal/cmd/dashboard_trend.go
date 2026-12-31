@@ -789,7 +789,7 @@ func buildRecentLandings(now time.Time, recs []omRecord, stages []omStage, rejs 
 // the polecat when a polecat holds it; a crew member (or a bead nobody holds)
 // names no polecat, and the row then names whoever submitted the bead, the same
 // name a rejected row draws. Without this fallback the page drew the route
-// (the rig's name) in the By cell for a crew-held landing (gt-3hcp9 at 13:52).
+// (the rig's name) in the By cell for a crew-held landing.
 func livePolecatName(polecatFor, who func(rig, bead string) string) func(rig, bead string) string {
 	return func(rig, bead string) string {
 		if polecatFor != nil {

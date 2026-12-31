@@ -25,7 +25,7 @@ import (
 
 // gt done is a thin cobra shell: it binds the flags into done.Options, supplies
 // the command layer's seams (role detection, the agent-bead state write), and
-// calls the leaf package (D10, gt-638go.14). The submission logic itself lives
+// calls the leaf package (D10). The submission logic itself lives
 // in internal/done so the phase-3 landing path can call it in process.
 
 var doneCmd = &cobra.Command{

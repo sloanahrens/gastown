@@ -1558,7 +1558,7 @@ func superviseHandoff(sessionName, verb, reason string, run func() error) error 
 // a second window is what that lists first. The lookup asks through
 // a tmux client, so the session router sends a sandboxed session's question to
 // the sandbox's own tmux server; a host session is answered by the default
-// socket's server (sling 8, gt-nb840).
+// socket's server (sling 8).
 func getSessionPane(sessionName string) (string, error) {
 	return tmux.NewTmuxWithSocket(tmux.GetDefaultSocket()).GetPaneID(sessionName)
 }

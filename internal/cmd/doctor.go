@@ -499,7 +499,7 @@ func newDoctorForCommand(rig string) *doctor.Doctor {
 	d.Register(doctor.NewBeadsExposureCheck())
 	d.Register(doctor.NewLegacyGastownCheck())
 	registerWrapHostCommands(d)
-	// NOTE: ClaudeSettingsCheck moved before DaemonCheck (gt-99u race fix)
+	// NOTE: ClaudeSettingsCheck moved before DaemonCheck
 	d.Register(doctor.NewDeprecatedMergeQueueKeysCheck())
 	d.Register(doctor.NewHooksPathAllRigsCheck())
 

@@ -165,7 +165,7 @@ func schedulerSlingParams(b capacity.PendingBead, townRoot string) (SlingParams,
 // deferral: the context stays queued and no dispatch failure is recorded, so
 // it never counts toward the circuit breaker. Capacity admission refusals and
 // sling's surviving-work refusal (a dead holder's work survives or cannot be
-// verified, gt-vm5g4) are deferrals; everything else is a failure.
+// verified) are deferrals; everything else is a failure.
 //
 // A content-duplicate refusal is deliberately a failure. It clears
 // itself once the overlapping bead is slung or closes — an overlapping bead
