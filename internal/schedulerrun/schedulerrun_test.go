@@ -90,7 +90,7 @@ func TestRun_OperatorHold_DispatchesNothing(t *testing.T) {
 }
 
 // gt-c0nvv: a queue dispatch cycle holds while a gt install is pending, as gt
-// sling and the spec dispatcher do (gt-2rp64), and holds before it plans — no
+// sling and the spec dispatcher do, and holds before it plans — no
 // seat read, no lock, nothing dispatched or failed — so no polecat is spawned
 // from a binary an install is replacing.
 func TestRun_HoldsWhileAnInstallIsPending(t *testing.T) {
@@ -160,7 +160,7 @@ func TestRun_HoldsWhileAnInstallIsPending(t *testing.T) {
 // The hold both the run's gate and each planned sling read (the second one as a
 // Deferral, so a context that reached its sling stays queued instead of closing
 // as circuit-broken): a live marker names the install, and a marker that has
-// aged out or none holds nothing (gt-c0nvv).
+// aged out or none holds nothing.
 func TestInstallPendingHold_HoldsOnlyWhileAnInstallIsPending(t *testing.T) {
 	t.Parallel()
 	now := time.Now()
@@ -252,7 +252,7 @@ func TestInstallPendingHold_HoldsOnlyWhileAnInstallIsPending(t *testing.T) {
 
 // A sling that fails for its own reason reaches the cycle as that failure, not
 // as a pending-install deferral: only a marker that stands keeps the context
-// queued (gt-c0nvv).
+// queued.
 func TestDispatchReady_ReturnsTheSlingFailure(t *testing.T) {
 	t.Parallel()
 	r := &runner{deps: Deps{
@@ -442,7 +442,7 @@ func TestPlanReportsRigHeldWhenEveryReadyBeadIsHeld(t *testing.T) {
 // A bead whose last sling failed at session start leaves the plan until its
 // backoff elapses, and the beads behind it still dispatch: the resting bead is
 // counted as skipped, not failed, so its sling context stays queued for the
-// first run after the window (gt-811f6).
+// first run after the window.
 func TestPlanDropsBeadRestingAfterAFailedStartup(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -474,7 +474,7 @@ func TestPlanDropsBeadRestingAfterAFailedStartup(t *testing.T) {
 
 // A failure record nobody can read is dispatched as before: the backoff is a
 // throttle, not a safety hold, so a corrupt record must not park a bead for
-// good (gt-811f6).
+// good.
 func TestPlanDispatchesABeadWhoseStartupRecordCannotBeRead(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -496,7 +496,7 @@ func TestPlanDispatchesABeadWhoseStartupRecordCannotBeRead(t *testing.T) {
 
 // A resting bead is skipped by the dispatcher rather than failed, so the
 // operator first learns of it from the run's error stream: the line names the
-// bead, the window and the failure behind it (gt-811f6).
+// bead, the window and the failure behind it.
 func TestPlanNamesARestingBeadOnTheErrorStream(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()

@@ -84,7 +84,7 @@ type Deps struct {
 	// PendingInstall reads the pending-install marker in force for townRoot:
 	// nil when none stands, an error when it cannot be read. A gt install
 	// replaces the binary a new polecat session would run, so a run holds
-	// while one stands (gt-2rp64). Optional; nil reads no marker.
+	// while one stands. Optional; nil reads no marker.
 	PendingInstall func(townRoot string) (*installpending.Marker, error)
 }
 
@@ -248,7 +248,7 @@ func runWith(ctx context.Context, opts Options, deps Deps, contexts contextStore
 	// A gt install in flight replaces the binary a new polecat session would
 	// run, so the cycle holds here, before it plans anything and before a dry
 	// run previews a dispatch it would not make, as gt sling and the spec
-	// dispatcher do (gt-2rp64). Queued contexts stay open and dispatch after it
+	// dispatcher do. Queued contexts stay open and dispatch after it
 	// lands; a marker that has aged out or none holds nothing. A marker that
 	// cannot be read holds too: a run that must not race an install never reads
 	// broken state as no install.
@@ -273,7 +273,7 @@ func runWith(ctx context.Context, opts Options, deps Deps, contexts contextStore
 		return Report{SkippedStores: dispatchPlan.SkippedStores}, nil
 	}
 
-	// The operator's town-wide dispatch hold parks the scheduler (gt-ifijm).
+	// The operator's town-wide dispatch hold parks the scheduler.
 	// Every caller — the daemon heartbeat, the witness on SLOT_OPEN, and a
 	// hand-typed `gt scheduler run` — passes through here, so this is the one
 	// gate for all of them. Queued contexts stay open and dispatch after the
@@ -393,7 +393,7 @@ func asDeferral(err error) (*Deferral, bool) {
 // it. The plan was made once, but an install can start while the cycle runs it
 // (the slings and the delay between them), so the marker is read again here:
 // the context stays queued as a deferral, never a failure the circuit breaker
-// would close it on (gt-2rp64, gt-c0nvv). A run whose context has ended slings
+// would close it on. A run whose context has ended slings
 // nothing.
 func (r *runner) dispatchReady(ctx context.Context, townRoot string, b capacity.PendingBead, polecatNames map[string]string, successfulRigs map[string]bool) error {
 	if err := ctx.Err(); err != nil {
@@ -529,7 +529,7 @@ func (r *runner) buildPlan(townRoot string, batchOverride int, cleanup bool) (*s
 	// One read of the open sling contexts serves the whole cycle: the cleanup
 	// closes the stale ones against it and the plan is built from what
 	// survives. A paused or direct-mode run skips the cleanup but still pays
-	// the one read, since the plan below needs it either way (gt-pjcpb).
+	// the one read, since the plan below needs it either way.
 	// One read before both steps is safe: the cleanup opens no context of its
 	// own and only closes entries of that read, so the plan judges the same
 	// snapshot the cleanup closed from.

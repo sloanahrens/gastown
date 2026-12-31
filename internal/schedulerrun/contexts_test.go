@@ -113,7 +113,7 @@ func TestIsScheduledWorkBeadReadyFailsClosedForBlockedUnknown(t *testing.T) {
 	}
 }
 
-// --- Merge-aware dependency gating (gt-0r0z) -----------------------------
+// --- Merge-aware dependency gating -----------------------------
 
 // dependencyGatingFixture builds a town root whose routes send every `gt-`
 // bead to one rig, plus the beadStatusInfo map a `bd show` batch would have
@@ -293,11 +293,11 @@ func TestMergeReadyGateComposesWithStatusBasedGates(t *testing.T) {
 	}
 }
 
-// --- One sling-context read per dispatch cycle (gt-pjcpb) ----------------
+// --- One sling-context read per dispatch cycle ----------------
 
 // townWithRigDirs builds a town whose .beads holds the root plus one per named
 // rig, and registers those rigs: the scan reads the town's registry, not the
-// folders, so a scan of it has one store per rig (gt-qczeve).
+// folders, so a scan of it has one store per rig.
 func townWithRigDirs(t *testing.T, rigs ...string) string {
 	t.Helper()
 	townRoot := t.TempDir()
@@ -409,7 +409,7 @@ func writeCapacityTownSettings(t *testing.T, townRoot string) {
 
 // A dispatch cycle issues one sling-context query per search dir, where each
 // step used to issue its own: the cycle reads the contexts once and the
-// cleanup and the plan share that read (gt-pjcpb). The count covers the
+// cleanup and the plan share that read. The count covers the
 // unpaused plan, the paused plan (which skips the cleanup), a cycle with no
 // contexts, and the list path.
 func TestDispatchCycleQueriesSlingContextsOncePerSearchDir(t *testing.T) {
@@ -621,8 +621,7 @@ func TestListScheduledReportsTheScansOwnFailure(t *testing.T) {
 
 // The production listing reads the town's registry, so a town without one is
 // reported as an error, not searched as the folders on disk: a schedulerrun
-// fixture that reaches the scan registers its rigs through townWithRigDirs
-// (gt-qczeve).
+// fixture that reaches the scan registers its rigs through townWithRigDirs.
 func TestListScheduledReportsATownWithoutARegistry(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -720,8 +719,7 @@ func seedEmptyScan(t *testing.T, townRoot string, started time.Time, scan *conte
 
 // While the last full scan found no sling context and nothing has been created
 // since, the heartbeat must answer "nothing scheduled" without opening a store:
-// that empty scan is the eleven to fourteen bd calls a minute a quiet town pays
-// (gt-66e5d).
+// that empty scan is the eleven to fourteen bd calls a minute a quiet town pays.
 func TestScanSkipsWhileNoContextCouldExist(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()

@@ -26,7 +26,7 @@ type ContextInfo struct {
 	// MergePending is set when the bead is held not because a blocker is open
 	// but because a blocker was submitted and its merge request has not landed.
 	// Operators need to distinguish the two: the first is normal waiting, the
-	// second means "look at the merge queue" (gt-0r0z).
+	// second means "look at the merge queue".
 	MergePending bool `json:"merge_pending,omitempty"`
 	// BlockerMR is the open merge request holding the bead back, when known.
 	BlockerMR string `json:"blocker_mr,omitempty"`
@@ -49,7 +49,7 @@ type assessment struct {
 	found          bool
 	blocked        bool
 	blockedUnknown bool
-	mergePending   bool   // a blocker is submitted but unmerged (gt-0r0z)
+	mergePending   bool   // a blocker is submitted but unmerged
 	mergePendingMR string // the open MR holding it back
 	ready          bool
 }
@@ -122,7 +122,7 @@ func ListScheduled(townRoot string) ([]ContextInfo, error) {
 func listScheduledWith(townRoot string, store contextStore) ([]ContextInfo, error) {
 	// The operator's listing always reads every database: answering "nothing
 	// is scheduled" from the heartbeat's skip would be a wrong answer to a
-	// direct question (gt-66e5d).
+	// direct question.
 	contexts, err := store.readAllFresh(townRoot)
 	if err != nil {
 		return nil, fmt.Errorf("listing sling contexts: %w", err)
@@ -142,7 +142,7 @@ func listScheduledWith(townRoot string, store contextStore) ([]ContextInfo, erro
 // underlying beads DB (e.g., when a rig's top-level .beads is a redirect to
 // mayor/rig/.beads), and both paths would otherwise return the same contexts.
 //
-// It always reads every database: the heartbeat's skip (gt-66e5d) is for the
+// It always reads every database: the heartbeat's skip is for the
 // dispatch cycle, and an operator asking for the contexts gets an answer read
 // now.
 func ListAllSlingContexts(townRoot string) ([]*beads.Issue, error) {
@@ -160,15 +160,15 @@ func ListAllSlingContexts(townRoot string) ([]*beads.Issue, error) {
 // listAllSlingContextRecords is the dispatch heartbeat's and cycle's read of
 // the open sling contexts. It answers with none without opening a store while a
 // full scan found none, no context has been created since that scan started,
-// and the scan started less than beads.SlingContextScanMaxAge ago (gt-66e5d).
-// It reads partially (gt-xhurru): failed stores are named and only an all-store failure is an error.
+// and the scan started less than beads.SlingContextScanMaxAge ago.
+// It reads partially: failed stores are named and only an all-store failure is an error.
 //
 // The read is a literal here rather than a call to scanAllSlingContextRecords
 // so this function is the heartbeat's one read of the stores, with the skip in
 // front of it; the operator surfaces go through scanAllSlingContextRecords
 // instead. The bd call has to stay declared in this function: the census charges
 // a read to the nearest function outside internal/beads, and
-// censusCallerBudgets keys the heartbeat's row to this name (gt-gojo0), so
+// censusCallerBudgets keys the heartbeat's row to this name, so
 // routing the read through a helper would re-key the row.
 func listAllSlingContextRecords(townRoot string, w io.Writer) ([]contextRecord, []string, error) {
 	recs, errs := beads.ListOpenSlingContextRecordsPartial(townRoot)
@@ -247,7 +247,7 @@ func listAllSlingContextRecordsWith(townRoot string, now func() time.Time, scan 
 // scanAllSlingContextRecords reads every open sling context from every
 // database, without the heartbeat's skip. The operator surfaces and the
 // `gt scheduler` commands use it: a listing must show what is scheduled even
-// while the heartbeat would answer from its marker (gt-66e5d).
+// while the heartbeat would answer from its marker.
 func scanAllSlingContextRecords(townRoot string) ([]contextRecord, error) {
 	recs, err := beads.ListOpenSlingContextRecords(townRoot)
 	if err != nil {
@@ -306,8 +306,7 @@ func (s contextStore) readAll(townRoot string, w io.Writer) ([]contextRecord, []
 }
 
 // readAllFresh reads every database without the heartbeat's skip. The operator
-// listing uses it so the answer is read now rather than from a scan marker
-// (gt-66e5d).
+// listing uses it so the answer is read now rather than from a scan marker.
 func (s contextStore) readAllFresh(townRoot string) ([]contextRecord, error) {
 	if s.scan != nil {
 		return s.scan(townRoot)
@@ -342,7 +341,7 @@ func (s contextStore) blockedQuery() blockedWorkQuery {
 // reads them once, lets the cleanup close the stale ones against that same
 // read, and assesses what survives. The read is shared, so a cycle costs one
 // sling-context scan (one store read per search dir) rather than one scan per
-// step (gt-pjcpb).
+// step.
 //
 // Staleness is bounded by the cycle and nothing else: a context opened after
 // this read is not seen until the next cycle, and a context this cycle's
@@ -745,7 +744,7 @@ func isScheduledWorkBeadReady(workBeadID string, info beadStatusInfo, found bool
 }
 
 // isScheduledWorkBeadMergeReady is isScheduledWorkBeadReady plus the
-// merge-aware dependency gate (gt-0r0z).
+// merge-aware dependency gate.
 //
 // `bd blocked` answers "is this bead blocked?" from bead STATUS alone: a
 // blocker that a polecat closed at MR-creation time reads as satisfied even
@@ -778,7 +777,7 @@ func runOpenMRIndexLookup(beadsDir string) (map[string]*beads.Issue, error) {
 // value is the open merge-request bead holding the dependency back, which is
 // what the worker is told about its starting context.
 //
-// This is the merge-aware half of dispatch readiness (gt-0r0z). It is
+// This is the merge-aware half of dispatch readiness. It is
 // deliberately cheap in the common case: a work bead with no dependencies, or
 // whose blockers are all still open, needs no merge-queue lookup at all, so if
 // nothing in the batch has a closed blocking dependency NO query is issued and
