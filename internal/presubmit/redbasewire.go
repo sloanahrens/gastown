@@ -33,7 +33,7 @@ func RedBaseRunCheck(a RedBaseAdapters, base, dir string, out io.Writer) (bool, 
 	)
 }
 
-// logHangs wraps goTest to write the hung-on-base line for a run that timed out, naming the tests the panic lists as running (none listed when it lists none), and returns a failed write as the error (gt-of7rdb).
+// logHangs wraps goTest to write the hung-on-base line for a run that timed out, naming the tests the panic lists as running (none listed when it lists none), and returns a failed write as the error.
 func logHangs(goTest func(dir string, args []string) ([]byte, error), w io.Writer) func(dir string, args []string) ([]byte, error) {
 	return func(dir string, args []string) ([]byte, error) {
 		out, err := goTest(dir, args)

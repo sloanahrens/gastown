@@ -15,7 +15,7 @@ const redBaseStableUID = 1187
 var errRedBaseStable = errors.New("refused")
 var redBaseStableParent = filepath.Join("/fake-root", "gt-redbase-"+strconv.Itoa(redBaseStableUID))
 
-// redBaseStableFake is the RedBaseStableFS every test here uses: it records each call and the make mode, and returns the canned result (gt-nh8o4f).
+// redBaseStableFake is the RedBaseStableFS every test here uses: it records each call and the make mode, and returns the canned result.
 type redBaseStableFake struct {
 	info                          RedBaseStableInfo
 	lstatErr, removeErr, mkdirErr error
@@ -97,7 +97,7 @@ func TestRedBaseStableDirChecksCreatedParent(t *testing.T) {
 }
 
 // TestRedBaseStableDirTouchesNoChildUnderARefusedCreatedParent: when the parent is absent and what the make left in its place is
-// refused, the child is neither removed nor made, so a symlink planted in the window is never followed (gt-nh8o4f).
+// refused, the child is neither removed nor made, so a symlink planted in the window is never followed.
 func TestRedBaseStableDirTouchesNoChildUnderARefusedCreatedParent(t *testing.T) {
 	t.Parallel()
 	f := &redBaseStableFake{info: RedBaseStableInfo{Symlink: true, Uid: redBaseStableUID}, missing: true}

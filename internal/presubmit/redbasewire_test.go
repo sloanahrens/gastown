@@ -32,7 +32,7 @@ func (g *wireGit) run(args []string) ([]byte, error) {
 	return g.planGit.run(args)
 }
 
-// TestRedBaseRunCheck: a changed test that passes in the tree is not ok and names its line, one that fails is ok, a red test lets a passing one in another package pass with the passes line, a failed build counts as its package's red, go runs in the tree under dir, the tree is removed, and a go or git error is returned and never ok (gt-o9cxm4, gt-6marp2).
+// TestRedBaseRunCheck: a changed test that passes in the tree is not ok and names its line, one that fails is ok, a red test lets a passing one in another package pass with the passes line, a failed build counts as its package's red, go runs in the tree under dir, the tree is removed, and a go or git error is returned and never ok.
 func TestRedBaseRunCheck(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -164,7 +164,7 @@ func TestRedBaseRunCheck(t *testing.T) {
 	}
 }
 
-// TestRedBaseRunCheckReportsAHang: a base run that hits its timeout writes one hung-on-base line naming the package and the tests the panic lists as running (none listed when it lists none), and the check stays ok because the hung test is red on base (gt-8clymx, gt-of7rdb).
+// TestRedBaseRunCheckReportsAHang: a base run that hits its timeout writes one hung-on-base line naming the package and the tests the panic lists as running (none listed when it lists none), and the check stays ok because the hung test is red on base.
 func TestRedBaseRunCheckReportsAHang(t *testing.T) {
 	t.Parallel()
 	panicLine := `{"Action":"output","Package":"p","Output":"panic: test timed out after 2m0s\n"}` + "\n"
@@ -189,7 +189,7 @@ func TestRedBaseRunCheckReportsAHang(t *testing.T) {
 	}
 }
 
-// TestRedBaseRunCheckFailsWhenTheHangLineCannotBeWritten: a hung-on-base line that cannot be written is the check's error, not a clean run (gt-8clymx).
+// TestRedBaseRunCheckFailsWhenTheHangLineCannotBeWritten: a hung-on-base line that cannot be written is the check's error, not a clean run.
 func TestRedBaseRunCheckFailsWhenTheHangLineCannotBeWritten(t *testing.T) {
 	t.Parallel()
 	g := wireGit{planGit: planGit{fakeGit: fakeGit{diff: "M\tpkg/a_test.go\n", mergeBase: "abc", atBase: map[string]string{"pkg/a_test.go": wireBaseSrc}}}}
@@ -209,7 +209,7 @@ func TestRedBaseRunCheckFailsWhenTheHangLineCannotBeWritten(t *testing.T) {
 	}
 }
 
-// TestRedBaseRunCheckRefusesNilAdapter: each nil adapter field returns an error naming it before any adapter or the report runs (gt-o9cxm4).
+// TestRedBaseRunCheckRefusesNilAdapter: each nil adapter field returns an error naming it before any adapter or the report runs.
 func TestRedBaseRunCheckRefusesNilAdapter(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
