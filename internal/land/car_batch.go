@@ -37,16 +37,24 @@ func (l *Lander) stackBatch(ctx context.Context, works []Work) (members []batchM
 		dir, landing, restore string
 		wt                    Repo
 		remove                func()
+		broken                bool
 	)
 	// out records a work that did not join and resets the worktree to the last
 	// member's commit.
 	out := func(w Work, left bool, res Result, err error) {
 		if wt != nil {
-			_ = wt.ResetHard(restore)
+			if resetErr := wt.ResetHard(restore); resetErr != nil && len(members) > 0 {
+				broken = true
+				l.logf("%s: batch: the worktree could not be reset (%v); the stack ends here", w.BeadID, resetErr)
+			}
 		}
 		outcomes = append(outcomes, BatchOutcome{Work: w, Result: res, Err: err, Left: left})
 	}
 	for _, w := range works {
+		if broken {
+			outcomes = append(outcomes, BatchOutcome{Work: w, Left: true})
+			continue
+		}
 		// A carried stored-only flag would hide a stored request for changes
 		// and delete records the stack leaves alone.
 		w.StoredOnly = false

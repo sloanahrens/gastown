@@ -313,12 +313,13 @@ func TestStackBatchStoredRequestChangesRejects(t *testing.T) {
 	}
 }
 
-// batchFailRepo makes the stack's path read fail, or PatchID fail for a base
-// other than okBase.
+// batchFailRepo makes the stack's path read or ResetHard fail, or PatchID fail
+// for a base other than okBase.
 type batchFailRepo struct {
 	Repo
-	failDiff bool
-	okBase   string
+	failDiff  bool
+	failReset bool
+	okBase    string
 }
 
 func (r batchFailRepo) DiffNameOnly(base, head string) ([]string, error) {
@@ -326,6 +327,12 @@ func (r batchFailRepo) DiffNameOnly(base, head string) ([]string, error) {
 		return nil, errors.New("git diff: bad revision")
 	}
 	return r.Repo.DiffNameOnly(base, head)
+}
+func (r batchFailRepo) ResetHard(ref string) error {
+	if r.failReset {
+		return errors.New("git reset: failed")
+	}
+	return r.Repo.ResetHard(ref)
 }
 func (r batchFailRepo) PatchID(base, head string) (string, error) {
 	if r.okBase != "" && base != r.okBase {
@@ -373,6 +380,59 @@ func TestStackBatchWorkErrors(t *testing.T) {
 			bw.cleanupRemovesWorktree(t, cleanup)
 		})
 	}
+}
+
+// TestStackBatchResetFailureEndsTheStack: a failed reset after a member stacked
+// leaves every later work left, and with no member stacked the stack goes on.
+func TestStackBatchResetFailureEndsTheStack(t *testing.T) {
+	t.Parallel()
+	failReset := func(bw *batchWorld) {
+		base := bw.l.openRepo
+		bw.l.openRepo = func(dir string) Repo { return batchFailRepo{Repo: base(dir), failReset: true} }
+	}
+	t.Run("after a stacked member", func(t *testing.T) {
+		t.Parallel()
+		bw := newBatchWorld(t)
+		failReset(bw)
+		g1 := bw.addWork(t, "gt-one", "polecat/one/gt-one+x1", bw.f.base, map[string]string{"g1.txt": "one\n"}, true)
+		unrev := bw.addWork(t, "gt-two", "polecat/two/gt-two+x1", bw.f.base, map[string]string{"g2.txt": "two\n"}, false)
+		g2 := bw.addWork(t, "gt-three", "polecat/three/gt-three+x1", bw.f.base, map[string]string{"g3.txt": "three\n"}, true)
+		members, outcomes, cleanup := bw.l.stackBatch(context.Background(), []Work{g1, unrev, g2})
+		defer cleanup()
+		if len(members) != 1 || members[0].car.w.BeadID != g1.BeadID {
+			t.Fatalf("members = %d; want only %s stacked", len(members), g1.BeadID)
+		}
+		if len(outcomes) != 2 || outcomes[0].Work.BeadID != unrev.BeadID || outcomes[1].Work.BeadID != g2.BeadID {
+			t.Fatalf("outcomes = %+v; want left outcomes for %s and %s", outcomes, unrev.BeadID, g2.BeadID)
+		}
+		for _, o := range outcomes {
+			if !o.Left || o.Err != nil {
+				t.Errorf("outcome %s: Left=%v Err=%v; want Left with no error", o.Work.BeadID, o.Left, o.Err)
+			}
+		}
+	})
+	t.Run("with no member stacked", func(t *testing.T) {
+		t.Parallel()
+		bw := newBatchWorld(t)
+		failReset(bw)
+		unrev := bw.addWork(t, "gt-one", "polecat/one/gt-one+x1", bw.f.base, map[string]string{"g1.txt": "one\n"}, false)
+		g1 := bw.addWork(t, "gt-two", "polecat/two/gt-two+x1", bw.f.base, map[string]string{"g2.txt": "two\n"}, true)
+		g2 := bw.addWork(t, "gt-three", "polecat/three/gt-three+x1", bw.f.base, map[string]string{"g3.txt": "three\n"}, true)
+		members, outcomes, cleanup := bw.l.stackBatch(context.Background(), []Work{unrev, g1, g2})
+		defer cleanup()
+		if len(outcomes) != 1 || outcomes[0].Work.BeadID != unrev.BeadID || !outcomes[0].Left || outcomes[0].Err != nil {
+			t.Fatalf("outcomes = %+v; want one Left outcome for %s", outcomes, unrev.BeadID)
+		}
+		if len(members) != 2 || members[0].car.w.BeadID != g1.BeadID || members[1].car.w.BeadID != g2.BeadID {
+			t.Fatalf("members = %d; want %s then %s stacked", len(members), g1.BeadID, g2.BeadID)
+		}
+		if members[0].car.base != bw.f.base {
+			t.Errorf("first member base = %s; want %s", members[0].car.base, bw.f.base)
+		}
+		if p := bw.f.parents(members[1].car.merged); len(p) == 0 || p[0] != members[0].car.merged {
+			t.Errorf("last member parents = %v; want first parent %s", p, members[0].car.merged)
+		}
+	})
 }
 
 // TestReuseOnlyReviewStagesTheStoredVerdictOnly: reuseOnly runs no om, keeps the record.
