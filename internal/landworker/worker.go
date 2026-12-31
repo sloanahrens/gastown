@@ -1378,7 +1378,7 @@ func (w *Worker) offerReview(ctx context.Context, issues []*beads.Issue, landing
 
 // pruneStored drops the review-ahead store's records for beads the pass's ready
 // list does not name, once for the worker's life; a bead back from rework costs
-// at most one review again (gt-vlecqo). A failed call is one log line and is
+// at most one review again. A failed call is one log line and is
 // not repeated; a nil field, a failed list and an empty list prune nothing.
 func (w *Worker) pruneStored(issues []*beads.Issue) {
 	if w.PruneStored == nil || w.prunedStored {
@@ -1387,7 +1387,7 @@ func (w *Worker) pruneStored(issues []*beads.Issue) {
 	// An empty list names no bead, so it says nothing about which stored reviews
 	// still wait, and the first list after a restart can read empty while the
 	// queue holds them: pruning on it would drop them all. Wait for a list that
-	// names a bead (gt-xrgiwm).
+	// names a bead.
 	if len(issues) == 0 {
 		return
 	}
@@ -1433,9 +1433,9 @@ func (w *Worker) reviewWorks(issues []*beads.Issue, landing string) ([]land.Work
 		}
 		// The holds landReady keeps a bead under, read from the same in-memory
 		// state: the pass skips such a bead, so a review of it now is spent on
-		// a landing this pass will not make (gt-u8s6m7). A bead whose queued
+		// a landing this pass will not make. A bead whose queued
 		// bookkeeping has not written its record yet still reads as ready, so
-		// the pass skips it too (gt-ppcl1g).
+		// the pass skips it too.
 		if w.parked(issue.ID) || w.outcomeMemo().held(issue.ID, issue.UpdatedAt) || w.booksHold(issue.ID) {
 			continue
 		}
@@ -1491,7 +1491,7 @@ func (w *Worker) actorRefusal(id, actor string) (key, msg string) {
 	return "", ""
 }
 
-// SeatAgentRecordReader reads the agent a polecat's seat record under townRoot names, for a landing worker of rig (gt-gznkza).
+// SeatAgentRecordReader reads the agent a polecat's seat record under townRoot names, for a landing worker of rig.
 func SeatAgentRecordReader(townRoot, rig string) func(polecat string) (string, error) {
 	return func(polecat string) (string, error) {
 		rec, err := intent.Read(townRoot, intent.Seat{Rig: rig, Role: constants.RolePolecat, Name: polecat})
@@ -1500,8 +1500,8 @@ func SeatAgentRecordReader(townRoot, rig string) func(polecat string) (string, e
 }
 
 // seatAgent is the agent a landing's polecat seat ran on: the agent its seat
-// record names, which the sling wrote and the session's end leaves in place
-// (gt-gznkza, gt-mukgk.6). A crew landing has no seat and asks nobody. A blank
+// record names, which the sling wrote and the session's end leaves in place.
+// A crew landing has no seat and asks nobody. A blank
 // record records no agent, and an unreadable record fails closed: it is logged
 // and the landing records no agent.
 func (w *Worker) seatAgent(polecat string) string {
@@ -1518,7 +1518,7 @@ func (w *Worker) seatAgent(polecat string) string {
 
 // beadPriority is the landed bead's priority, read from the bead the way
 // writeSPActual reads it. A failed read is logged and leaves the priority nil:
-// the record carries none, and the landing stands (gt-tnml1k).
+// the record carries none, and the landing stands.
 func (w *Worker) beadPriority(id string) *int {
 	issue, err := w.Beads.Show(id)
 	if err != nil {
@@ -1533,8 +1533,8 @@ func (w *Worker) beadPriority(id string) *int {
 }
 
 // beadSPLabels reads the landed bead once for the three sp label values the
-// record carries, so the three cost one Show of the bead and not one each
-// (gt-fqaj7z): its sp: estimate, its sp-minutes:<n> and the sp-slung:<reason>
+// record carries, so the three cost one Show of the bead and not one each:
+// its sp: estimate, its sp-minutes:<n> and the sp-slung:<reason>
 // the dispatcher wrote. A failed read is logged once and leaves all three
 // empty: the record carries none, and the landing stands, as it did when each
 // value read the bead alone. A bead with no such label, or with two that
@@ -1556,7 +1556,7 @@ func (w *Worker) beadSPLabels(id string) (estimate *int, minutes *float64, slung
 }
 
 // beadSPEstimate is the sp: estimate among labels. A bead with no estimate, or
-// with two that conflict, has none and is no failure (gt-cdhagm).
+// with two that conflict, has none and is no failure.
 func beadSPEstimate(labels []string) *int {
 	points, ok := storypoints.EstimateOf(labels)
 	if !ok {
@@ -1566,7 +1566,7 @@ func beadSPEstimate(labels []string) *int {
 }
 
 // spSlungPrefix begins the label the dispatcher writes on a bead it slings at
-// or over the sp: split trigger, sp-slung:<reason> (gt-l04nj0). The landing
+// or over the sp: split trigger, sp-slung:<reason>. The landing
 // worker reads it but cannot import the command package that writes it, so the
 // prefix is repeated here.
 const spSlungPrefix = "sp-slung:"
@@ -1661,7 +1661,7 @@ func classify(ctx context.Context, err error) outcome {
 		// A stored-only pass found no stored verdict to consume: the pass asked
 		// and was answered, so nothing failed and nothing is owed. The bead
 		// keeps its ordinary turn rather than being parked on a verdict the
-		// pass was never going to find (gt-ixvxt5).
+		// pass was never going to find.
 		return outNoStored
 	case errors.Is(err, land.ErrCISilence):
 		// The candidate gate reported nothing: infrastructure, never a
@@ -1695,8 +1695,7 @@ func (w *Worker) landOne(ctx context.Context, work land.Work, rep *Report) {
 	// not infraFailure, since the merge may already be on the target. It skips
 	// countCISilence and countFailingLanding (panicFailure does not call them). The
 	// pending-verdict poll and sweep above are guarded separately, so a panic there
-	// parks no bead. The rest of Pass stays unguarded: a crash and restart is right there
-	// (gt-32xqe6, gt-7pfcie).
+	// parks no bead. The rest of Pass stays unguarded: a crash and restart is right there.
 	defer func() {
 		if r := recover(); r != nil {
 			w.panicFailure(work, r, rep)
@@ -1710,12 +1709,12 @@ func (w *Worker) landOne(ctx context.Context, work land.Work, rep *Report) {
 		timeout = DefaultLandTimeout
 	}
 	// A gate the previous landing left running hands its SHA on to a landing of the
-	// head it tested (gt-bbh235); a bead resubmitted with another head would
-	// otherwise get that head's red for a head that was never gated (gt-jvfbem).
+	// head it tested; a bead resubmitted with another head would
+	// otherwise get that head's red for a head that was never gated.
 	if st := w.bead(work.BeadID); st.pendingHead == work.Head {
 		work.PendingGate = st.pendingGate
 	} else if st.pendingRun != 0 {
-		// Another head does not carry the held gate run on, so cancel it (gt-xrsw1e).
+		// Another head does not carry the held gate run on, so cancel it.
 		w.cancelGate(ctx, work.BeadID, st)
 	}
 	lctx, cancel := context.WithTimeout(ctx, timeout)
@@ -1739,7 +1738,7 @@ func (w *Worker) landOne(ctx context.Context, work land.Work, rep *Report) {
 	}
 	_, wasRepair := w.pendingRepair[work.BeadID]
 	// Only a new landing carries the label's request: a repair finishes a
-	// landing an earlier pass already accounted for (gt-3qmv4.2).
+	// landing an earlier pass already accounted for.
 	installNow := st.installNow && !wasRepair
 	oc := classify(ctx, err)
 	// A stored-only pass that consumed nothing attempted no landing, so it
@@ -1764,7 +1763,7 @@ func (w *Worker) landOne(ctx context.Context, work land.Work, rep *Report) {
 			// A deferred landing still owes the bead half of its record: the job
 			// finishes it and runs the four landing steps off this goroutine when
 			// a queue is set, and the bead stays held (booksHold) until the
-			// record is written, so no later pass lands it again (gt-c3vl2u).
+			// record is written, so no later pass lands it again.
 			w.finishDeferredQueued(work, res, wasRepair)
 		} else {
 			w.refreshAuthorSeats(work, w.reapBeadBranches(work.BeadID))
@@ -1841,7 +1840,7 @@ func (w *Worker) landOne(ctx context.Context, work land.Work, rep *Report) {
 		}
 		w.logf("%s: %v (left for the overseer: %s)", work.BeadID, err, land.LabelNeedsOverseer)
 		// NoEscalate is set when an earlier block of the refusal's lane already
-		// escalated the loop, so the operator is not alerted again (gt-dtx3ht).
+		// escalated the loop, so the operator is not alerted again.
 		if w.shouldEscalate(work, rej) {
 			w.escalate(work.BeadID, land.LaneOf(work.Branch), escalationText(work, rej))
 		}
@@ -1856,7 +1855,7 @@ func (w *Worker) landOne(ctx context.Context, work land.Work, rep *Report) {
 		}
 		// The bead keeps its ready label until someone acts on the refusal,
 		// so it is re-read on the wait a human refusal gets rather than on
-		// every pass (gt-r9pj9).
+		// every pass.
 		w.bead(work.BeadID).until = w.now().Add(humanWaitBackoff)
 		w.annotate(work.BeadID, "human-rejection:"+work.Head, "adding the human-rejection comment", humanMessage(rej))
 		w.clearIntent(work)
@@ -1879,7 +1878,7 @@ func (w *Worker) landOne(ctx context.Context, work land.Work, rep *Report) {
 		rep.Skipped++
 		// Not ready means the store's bead disagrees with the row the pass
 		// listed, so the next list shows the change; until it does, the bead
-		// waits the refusal's wait rather than every pass (gt-r9pj9).
+		// waits the refusal's wait rather than every pass.
 		st.until = w.now().Add(humanWaitBackoff)
 		w.logf("%s: %v", work.BeadID, err)
 	case outReadBack:
@@ -1893,7 +1892,7 @@ func (w *Worker) landOne(ctx context.Context, work land.Work, rep *Report) {
 		// Nothing was stored to consume, so there is nothing to count, write,
 		// wait or hold: no report line either, since a stored-only sweep
 		// crosses every ready bead each interval and the ordinary pass owns
-		// the bead's turn (gt-ixvxt5).
+		// the bead's turn.
 	default:
 		w.infraFailure(work.BeadID, "landing", err, rep)
 		w.countCISilence(work, err)
@@ -1905,7 +1904,7 @@ func (w *Worker) landOne(ctx context.Context, work land.Work, rep *Report) {
 // refreshes the authors' seats, writes sp-actual and runs the after-landed hook,
 // in that order. It runs on BookQueue's goroutine, so any Worker state it must
 // write goes through Later to w's own goroutine; a finish it cannot make leaves
-// the work in pendingRepair for the next pass (gt-k78e8j, gt-dci9k8).
+// the work in pendingRepair for the next pass.
 func (w *Worker) finishDeferred(work land.Work, res land.Result) {
 	f, ok := w.Lander.(finisher)
 	if !ok {
@@ -1931,7 +1930,7 @@ func (w *Worker) finishDeferred(work land.Work, res land.Result) {
 // bead, so the queue goroutine may ask it; RevertLanded writes red-main state
 // the pass also writes, so with a queue it goes through Later and runs at the
 // next pass. With no queue the steps already run on the worker's goroutine, and
-// it runs there directly (gt-dci9k8).
+// it runs there directly.
 func (w *Worker) finishRevert(work land.Work, res land.Result) {
 	if w.Reverts == nil || !w.Reverts.IsRevert(work.BeadID) {
 		return
@@ -1950,7 +1949,7 @@ func (w *Worker) finishRevert(work land.Work, res land.Result) {
 // revert's call waits in the queue for the worker's next pass, and a process
 // that stops first leaves it only in the red-main owner's in-flight record on
 // disk; the owner answers with the landing it recorded, and the call runs here,
-// on the worker's own goroutine, once per run (gt-qxm7y3). A check that could
+// on the worker's own goroutine, once per run. A check that could
 // not read makes nothing and is asked again on the next pass, since nothing
 // else holds the call.
 func (w *Worker) recoverRevertLanded(ctx context.Context) {
@@ -1971,10 +1970,10 @@ func (w *Worker) recoverRevertLanded(ctx context.Context) {
 
 // finishDeferredQueued runs a deferred landing's finishing steps on BookQueue's
 // goroutine when a queue is set, so the pass lands the next bead meanwhile; with
-// no queue it runs them here, so a deferred result is never dropped (gt-c3vl2u).
+// no queue it runs them here, so a deferred result is never dropped.
 // finishRevert follows the finish attempt whatever it returned, and only for a
 // new landing: a repair pass made after a failed finish must not call
-// RevertLanded a second time (gt-dci9k8).
+// RevertLanded a second time.
 func (w *Worker) finishDeferredQueued(work land.Work, res land.Result, wasRepair bool) {
 	steps := func() {
 		w.finishDeferred(work, res)
@@ -1990,7 +1989,7 @@ func (w *Worker) finishDeferredQueued(work land.Work, res land.Result, wasRepair
 }
 
 // repairLater puts work in pendingRepair: through Books.Later (the worker's own
-// goroutine) when a queue is set, directly when it is nil (gt-k78e8j).
+// goroutine) when a queue is set, directly when it is nil.
 func (w *Worker) repairLater(work land.Work) {
 	repair := func() {
 		if w.pendingRepair == nil {
@@ -2008,7 +2007,7 @@ func (w *Worker) repairLater(work land.Work) {
 // supersededRejection ends a landing whose bead was closed or changed hands
 // while the gate ran (land.Rejection.Superseded): nobody waits on the refusal,
 // so the pass logs one line, ends the failure run, writes no comment or
-// escalation, and gives the bead the human wait (gt-favqpo).
+// escalation, and gives the bead the human wait.
 func (w *Worker) supersededRejection(work land.Work, rej *land.Rejection) {
 	w.logf("%s: %v; the bead changed during the landing, so no comment and no escalation", work.BeadID, rej.RecordErr)
 	w.endFailureRun(work.BeadID)
@@ -2019,8 +2018,7 @@ func (w *Worker) supersededRejection(work land.Work, rej *land.Rejection) {
 // escalation. A lane that never escalated raises as it always has. A lane
 // that escalated raises again once its escalation is closed, and stays silent
 // only while the check reads it open; a check that errors or is missing
-// raises again and says so every time, since a silenced alarm is the defect
-// (gt-dtx3ht, gt-fjzstx, gt-il3out).
+// raises again and says so every time, since a silenced alarm is the defect.
 func (w *Worker) shouldEscalate(work land.Work, rej *land.Rejection) bool {
 	if !rej.NoEscalate {
 		return true
@@ -2067,8 +2065,7 @@ func (w *Worker) alertAsync(beadID string, call func()) {
 // the run raised closes. Everything the run accumulated goes — the state is
 // dropped whole rather than field by field, so a field added later starts the
 // next run at zero like the rest — except the annotations the bead already
-// carries, which outlive the run so a refusal is not posted a second time
-// (gt-r9pj9).
+// carries, which outlive the run so a refusal is not posted a second time.
 func (w *Worker) endFailureRun(beadID string) {
 	st := w.state[beadID]
 	w.closeFailureRun(beadID)
@@ -2113,7 +2110,7 @@ func (w *Worker) countCISilence(work land.Work, err error) {
 		return
 	}
 	st.escalated = true
-	// The CI-silence alert names no lane: its key stays per bead (gt-il3out).
+	// The CI-silence alert names no lane: its key stays per bead.
 	w.escalate(work.BeadID, "", fmt.Sprintf("Landing of %s (%s @ %s) has waited on the candidate gate %d times in a row with no verdict (%v). The bead is parked, not retried, until the cause is fixed and the daemon restarts; no rework is needed; look for a down, busy or hung Forgejo runner.",
 		work.BeadID, work.Branch, work.Head, st.ciSilences, err))
 }
@@ -2122,7 +2119,7 @@ func (w *Worker) countCISilence(work land.Work, err error) {
 // FailingEscalateAfter times in a row at any stage. A lint timeout and a CI
 // silence each escalate on their own count; a bead that already raised one of
 // those has raised its escalation for this run, so this rule stays quiet and
-// the run raises exactly one (gt-fn9e6.44).
+// the run raises exactly one.
 func (w *Worker) countFailingLanding(work land.Work, err error) {
 	st := w.bead(work.BeadID)
 	if st.escalated {
@@ -2185,17 +2182,17 @@ func reworkMessage(rej *land.Rejection) string {
 // humanMessage is the comment a rejection left for a human leaves: the same
 // verdict word, score, summary and findings a rework rejection gets, with a
 // first sentence saying the loop is escalated so a reader of the comments
-// sees it is not reworked again (gt-7nidu).
+// sees it is not reworked again.
 func humanMessage(rej *land.Rejection) string {
 	return rejectionComment(rej, fmt.Sprintf("Landing rejected (%s) and escalated to a human, not reworked again: %s.",
 		rej.Kind, land.NoteField(rej.Reason)))
 }
 
-// maxEscalationFindings caps the findings an escalation carries (gt-yo36hx).
+// maxEscalationFindings caps the findings an escalation carries.
 const maxEscalationFindings = 6
 
 // escalationText is the alarm for a rejection left for a human: the lane and
-// its findings, so the overseer need not open the branch (gt-yo36hx).
+// its findings, so the overseer need not open the branch.
 func escalationText(work land.Work, rej *land.Rejection) string {
 	text := fmt.Sprintf("Landing of %s (%s @ %s) left for the overseer (%s): %s; lane %s",
 		work.BeadID, work.Branch, work.Head, rej.Kind, land.NoteField(rej.Reason), land.NoteField(land.LaneOf(work.Branch)))
@@ -2239,7 +2236,7 @@ func rejectionComment(rej *land.Rejection, first string) string {
 
 // reviewVerdictWord is the verdict the rework comment names. A rejection
 // carrying none is om's own refusal, which is what every review rejection was
-// before the finding rules could refuse an approve om reached (gt-oi4je).
+// before the finding rules could refuse an approve om reached.
 func reviewVerdictWord(verdict string) string {
 	if verdict == "" {
 		return land.VerdictRequestChanges
@@ -2254,8 +2251,7 @@ func reviewVerdictWord(verdict string) string {
 // deterministic failure on a timer (be-4sgb failed six times in a row on a
 // missing BEADS_DIR). The park is in memory: a restart, which is how a fix
 // rolls out, lets the bead land again. It is held on the bead's state, not on
-// its list row, so a comment or a label anyone writes does not lift it
-// (gt-5phoiv).
+// its list row, so a comment or a label anyone writes does not lift it.
 func (w *Worker) infraFailure(id, stage string, err error, rep *Report) {
 	st := w.parkFailure(id, stage, err, rep)
 	if st.failures == infraAnnounceAfter {
@@ -2286,7 +2282,7 @@ func (w *Worker) parkFailure(id, stage string, err error, rep *Report) *beadStat
 
 // panicFailure parks the bead whose landing panicked, labels it for the
 // overseer, announces the panic once and escalates it at once; landOne's guard
-// calls it (gt-32xqe6, gt-c8y6us). The merge may already be on the target, so
+// calls it. The merge may already be on the target, so
 // the announcement says the target is unchecked. It does not call
 // countCISilence (it counts only land.ErrCISilence, so a panic is not CI
 // silence) nor countFailingLanding (a panic escalates itself at once).
@@ -2314,13 +2310,13 @@ func (w *Worker) announce(id, key, msg string) {
 
 // annotate posts msg on id once per key, whatever the pass's outcome was
 // repeated from: the bead already carries the annotation, and posting it again
-// is a write nothing reads (gt-r9pj9). Every key posted is remembered, not just
+// is a write nothing reads. Every key posted is remembered, not just
 // the last, so a bead whose outcome alternates — refused for one reason, then
 // another, then the first again — does not re-post each one in turn. A failed
 // write is logged as what failed, then queued as an annotation record for the
 // drain, and the key is set so neither the queue nor a later pass posts it
 // again. With no queue, or a queue that refuses it, the key stays unset and the
-// next pass tries again (gt-o021qa).
+// next pass tries again.
 func (w *Worker) annotate(id, key, what, msg string) {
 	st := w.bead(id)
 	if st.annotated[key] {
@@ -2412,11 +2408,11 @@ func (w *Worker) writeSPActual(beadID, landedCommit string) {
 // or a pending status wait) and tells the red-main owner, which finishes the
 // landing if it was a revert. A deferred landing's revert is told by its
 // bookkeeping job instead: RevertLanded writes state the pass also writes, so
-// it must not run on the queue goroutine (gt-dci9k8).
+// it must not run on the queue goroutine.
 func (w *Worker) afterLanding(ctx context.Context, work land.Work, res land.Result) {
 	if res.LandedCommit != "" && work.Target == w.WatchTarget {
 		// A base the watch never saw is a direct push: its tip read failed, and
-		// lastSeen is about to move past it unflagged (gt-lbgsn8).
+		// lastSeen is about to move past it unflagged.
 		if (w.PostLand != nil || w.PostLandIntegration != nil) && w.lastSeen != "" && res.Base != "" && res.Base != w.lastSeen {
 			if _, ok := w.landingAt(res.Base); !ok {
 				w.runDirectPush(ctx, w.lastSeen, res.Base)
@@ -2461,11 +2457,11 @@ func (w *Worker) guardedSweepIfDue(ctx context.Context) {
 
 // watchTarget runs the post-landing command for a WatchTarget tip that no
 // landing put there: a direct push bypasses the worker, and without this
-// nothing would test it (gt-v4ssj.4.1). There is no work bead to blame, so
+// nothing would test it. There is no work bead to blame, so
 // the red-main owner names the commit range and never reverts.
 //
 // The first watch after a start also resumes a landing's run that a daemon
-// restart cut short (gt-gb4ij): when the tip is a recorded landing but the
+// restart cut short: when the tip is a recorded landing but the
 // last verdict was at another commit, the landing's run starts again.
 func (w *Worker) watchTarget(ctx context.Context) {
 	if w.WatchTarget == "" || (w.PostLand == nil && w.PostLandIntegration == nil) || ctx.Err() != nil {
@@ -2607,7 +2603,7 @@ func (w *Worker) clearIntent(work land.Work) {
 // clock the alarms read too), then the lower priority number, then ID. Oldest
 // first means a submission waits at most the queue ahead of it; priority only
 // breaks a tie in submission time. A P0 leads because it is the one class the
-// queue must not make wait (gt-rrwwet).
+// queue must not make wait.
 func sortByLandingOrder(issues []*beads.Issue) {
 	sort.SliceStable(issues, func(i, j int) bool {
 		a, b := issues[i], issues[j]
@@ -2632,7 +2628,7 @@ func sortByLandingOrder(issues []*beads.Issue) {
 // bead's id and the time of its last READY TO LAND block. A bead the pass tried
 // that is still ready with the same block is the same submission and is not
 // tried twice; a bead its seat resubmitted carries a newer block, so it is a new
-// entry and is picked in landing order (gt-jx9f8g). The block time, not
+// entry and is picked in landing order. The block time, not
 // land.SubmittedAt, because SubmittedAt falls back to the bead's UpdatedAt,
 // which moves with every write to the bead.
 func handledKey(issue *beads.Issue) string {
@@ -2642,7 +2638,7 @@ func handledKey(issue *beads.Issue) string {
 // sweptKey names one stored review the pass has already offered to the sweep:
 // the bead and the head the hint named. A bead whose stored-only attempt found
 // nothing stays unhandled, so a record the pool replaced for a new head while
-// its ordinary turn waits is swept once for that head too (gt-k5s380).
+// its ordinary turn waits is swept once for that head too.
 func sweptKey(bead, head string) string {
 	return bead + "@" + head
 }
@@ -2650,7 +2646,7 @@ func sweptKey(bead, head string) string {
 // nextReady returns the first bead of a listed ready board whose submission
 // this pass has not looked at yet, in landing order, or nil when it has looked
 // at every one: the pass takes the next bead from each fresh list the way it
-// lands them, so a P0 made ready mid-pass lands next (gt-wgvu6p).
+// lands them, so a P0 made ready mid-pass lands next.
 func nextReady(issues []*beads.Issue, handled map[string]bool) *beads.Issue {
 	sortByLandingOrder(issues)
 	for _, issue := range issues {
