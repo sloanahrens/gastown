@@ -12,7 +12,7 @@ import (
 // machineStdoutProblem reports what a command given --json or --quiet wrote to stdout that a
 // machine reader cannot take: with --json, a line that is not JSON (one JSON value, or JSON lines);
 // with --quiet, anything at all. Empty output passes either way. mode is "json" or "quiet". The
-// error names the rule, not the content: captured stdout can hold a secret (gt-b9j3o.7).
+// error names the rule, not the content: captured stdout can hold a secret.
 func machineStdoutProblem(mode string, stdout []byte) error {
 	body := bytes.TrimSpace(stdout)
 	if len(body) == 0 {
@@ -75,7 +75,7 @@ func checkMachineCommand(cmd *cobra.Command, run func(args []string) ([]byte, er
 
 // CheckMachineStdout reports whether captured stdout breaks the machine-readable contract of a
 // command run with --json (one JSON value, or JSON lines) or --quiet (nothing). It is the check the
-// presubmit's machine-stdout stage applies to each real command's output (gt-keakj).
+// presubmit's machine-stdout stage applies to each real command's output.
 func CheckMachineStdout(mode string, stdout []byte) error {
 	return machineStdoutProblem(mode, stdout)
 }

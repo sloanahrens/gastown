@@ -212,7 +212,7 @@ func requeueRejectedLanding(bd landRequeueBeads, remote landRequeueRemote, remot
 		return fmt.Errorf("%s does not carry %s after the requeue", beadID, land.LabelReadyToLand)
 	}
 	// The label is back on the board, so an idle worker must list it on its
-	// next pass rather than wait out its ceiling (gt-flo7a). A failed touch is a
+	// next pass rather than wait out its ceiling. A failed touch is a
 	// warning: the requeue stands, and the ceiling bounds the delay.
 	if err := land.TouchReadyStamp(townRoot, rigName, time.Now()); err != nil {
 		style.FprintWarning(out, "Re-queued %s, but its rig's ready-to-land list could not be stamped (its worker lists within three minutes at most): %v", beadID, err)

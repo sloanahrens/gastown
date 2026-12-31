@@ -55,7 +55,7 @@ var (
 
 // reachOperatorHelp is the paragraph gt mail and gt nudge both print about
 // delivery and reaching the human. It lives here once so the two help texts
-// cannot drift apart (gt-wusjq).
+// cannot drift apart.
 const reachOperatorHelp = `Nothing reads another session's mail or nudge in this town: a session
 sees only the mail and nudges addressed to it. To reach the operator or
 the overseer, use gt escalate, gt ask, or a comment on the bead you are

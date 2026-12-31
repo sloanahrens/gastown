@@ -35,7 +35,7 @@ var (
 )
 
 // lifecycleEventTypes are the event types gt log shows: the agent lifecycle
-// vocabulary the retired townlog carried (gt-i057g). The events log holds every
+// vocabulary the retired townlog carried. The events log holds every
 // type the town emits — slot telemetry, scheduler dispatches, refinery merges —
 // and gt log stays scoped to these so it remains the lifecycle view operators
 // read it as rather than becoming a firehose.
@@ -257,7 +257,7 @@ func writeLogEvents(w io.Writer, evs []events.Event) {
 
 // followLog streams the events file, printing each new lifecycle event as it
 // lands. It uses events.Tail rather than `tail -f` so it survives the daemon's
-// prune rotating the file out from under it (claude-9jq).
+// prune rotating the file out from under it.
 func followLog(eventsPath string) error {
 	tail, err := events.OpenTail(eventsPath)
 	if err != nil {
@@ -298,7 +298,7 @@ func renderRawEventLine(line string) (string, bool) {
 }
 
 // renderEventLine formats an event as an operator-readable line, keeping the
-// phrasing the retired townlog used for the lifecycle types (gt-i057g):
+// phrasing the retired townlog used for the lifecycle types:
 // 2025-12-26 15:30:45 [spawn] gt spawned for gastown/shale
 func renderEventLine(e events.Event) string {
 	ts := eventTime(e).Format("2006-01-02 15:04:05")
@@ -484,13 +484,13 @@ func logPruneWorktree(townRoot, actor, kind, owner, path string) error {
 
 // logSessionWake records an explicit agent-session resume. `gt session start`
 // and `gt session restart` are the callers; the context is what each of them
-// knew — the hooked issue, or who asked for the restart (gt-tcrgb, gt-i057g).
+// knew — the hooked issue, or who asked for the restart.
 func logSessionWake(townRoot, agent, rig, context string) error {
 	return events.LogFeedTo(townRoot, events.TypeWake, agent, events.WakePayload(rig, context))
 }
 
 // logSessionKill records an agent session stopped on purpose, by `gt session
-// stop` or `gt crew stop` (gt-i057g).
+// stop` or `gt crew stop`.
 func logSessionKill(townRoot, agent, rig, target, reason string) error {
 	return events.LogFeedTo(townRoot, events.TypeKill, agent, events.KillPayload(rig, target, reason))
 }

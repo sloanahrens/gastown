@@ -2,7 +2,7 @@ package cmd
 
 // The recurrence report behind `gt land om-stats --recurrence`: per hold-out
 // class, the held-out and filed minor findings and how many of them a later
-// review restated (gt-3ohcu0), and the JSON that prints them (gt-5hg00y; the
+// review restated, and the JSON that prints them (gt-5hg00y; the
 // table is the next part).
 
 import (
@@ -46,7 +46,7 @@ func (s *landOmStatsRecurrenceSide) finish() {
 }
 
 // rateText is the rate as the table prints it: "-" for a side with no findings,
-// which has no rate, not a measured zero (gt-4tw8kl).
+// which has no rate, not a measured zero.
 func (s landOmStatsRecurrenceSide) rateText() string {
 	if s.Findings == 0 {
 		return "-"
@@ -65,11 +65,11 @@ type landOmStatsRecurrenceClass struct {
 // falls inside the half-open hold-out window: held out when a skips line
 // records it withheld for the hold-out, and filed otherwise, counted when minor and
 // Classify names the class, the only severity the follow-up feed files a bead
-// for (gt-oi4je). A record is evidence when it names a bead, is not a queue
-// line (gt-3arxj), and its time is not after now: a record the report cannot
-// yet have seen is no evidence, and now is the only clock (gt-c9sr9p). A
+// for. A record is evidence when it names a bead, is not a queue
+// line, and its time is not after now: a record the report cannot
+// yet have seen is no evidence, and now is the only clock. A
 // counted finding is followed when a later evidence record of another bead
-// restates it (gt-o5uvti).
+// restates it.
 func recurrence(records []land.ReviewRecord, heldOut map[string]bool, now time.Time) []landOmStatsRecurrenceClass {
 	start, end := omlessons.HoldOutStart(), omlessons.HoldOutStart().AddDate(0, 0, omlessons.HoldOutDays)
 	index := landOmStatsRecurrenceIndex(records, now)
@@ -135,7 +135,7 @@ type landOmStatsRecurrenceEvidence struct {
 // recurrence call, so each follow lookup reads only the entries naming the
 // finding's file instead of every record (om b0e03f0648e2). It applies the
 // evidence test whole: a record names a bead, is not a queue line, and its time
-// is not after now (gt-c9sr9p).
+// is not after now.
 func landOmStatsRecurrenceIndex(records []land.ReviewRecord, now time.Time) map[string][]landOmStatsRecurrenceEvidence {
 	index := make(map[string][]landOmStatsRecurrenceEvidence)
 	for _, rec := range records {
@@ -177,8 +177,8 @@ func landOmStatsRecurrenceReport(out io.Writer, sinceValue, recordsFlag, logFlag
 }
 
 // landOmStatsRecurrenceReportFrom prints the base report and then the
-// recurrence section, both from one read of the records (gt-4be1z5), with now
-// the only clock (gt-c9sr9p).
+// recurrence section, both from one read of the records, with now
+// the only clock.
 func landOmStatsRecurrenceReportFrom(fsys landOmStatsFS, findTown func() (string, error), out io.Writer, sinceValue, recordsFlag, logFlag string, asJSON bool, now time.Time) error {
 	since, err := parseLandOmStatsSince(sinceValue)
 	if err != nil {
