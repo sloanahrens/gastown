@@ -37,7 +37,7 @@ func stepNames(n int) []string {
 }
 
 // A step that runs 2 seconds or more logs a line of its own; a faster one does
-// not (gt-1uz6p).
+// not.
 func TestHeartbeatLogsSlowSteps(t *testing.T) {
 	t.Parallel()
 	names := stepNames(3)
@@ -113,7 +113,7 @@ func TestHeartbeatTimingChangesNothingElse(t *testing.T) {
 }
 
 // The slow-step line starts at exactly slowHeartbeatStep: a step one
-// millisecond short of it logs nothing and a step of exactly 2s does (gt-p4ted).
+// millisecond short of it logs nothing and a step of exactly 2s does.
 func TestHeartbeatSlowStepThresholdBoundary(t *testing.T) {
 	t.Parallel()
 	names := stepNames(2)
@@ -134,7 +134,7 @@ func TestHeartbeatSlowStepThresholdBoundary(t *testing.T) {
 }
 
 // A heartbeat that ran fewer than three steps names the ones it ran and no
-// more (gt-p4ted).
+// more.
 func TestHeartbeatSummaryWithFewerThanThreeSteps(t *testing.T) {
 	t.Parallel()
 	timing := &heartbeatTiming{}

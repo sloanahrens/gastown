@@ -165,8 +165,8 @@ func TestGateRunRecorderFailures(t *testing.T) {
 
 // TestPatrolGuardGateRunRecorder: a panic in the throttle read is recovered and
 // read as a failed read: the caller takes its failure branch, logs the one line,
-// and appends the row with -1 counters, and onPanic runs once with the value
-// (gt-l8aazj). The caller runs synchronously in the bubble, and its select on the
+// and appends the row with -1 counters, and onPanic runs once with the value.
+// The caller runs synchronously in the bubble, and its select on the
 // read channel is the join, so no wait is needed. The seam panics before any I/O.
 // The append is a plain file write that does not block, so the bubble sees no
 // durable block.
@@ -194,7 +194,7 @@ func TestPatrolGuardGateRunRecorder(t *testing.T) {
 
 // TestGateRunPanicHookIsWired: the hook the landing worker passes to the recorder is
 // a Daemon method, and its call records one patrol:gate_run_recorder record with the
-// panic value (gt-0ls8o3). The row names the step, so a hook that names another step
+// panic value. The row names the step, so a hook that names another step
 // or is not wired at the call site has no row to pass through. The call is
 // synchronous: it logs and records, with no goroutine or wait.
 func TestGateRunPanicHookIsWired(t *testing.T) {

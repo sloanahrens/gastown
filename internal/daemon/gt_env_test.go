@@ -47,7 +47,7 @@ func assertDaemonIdentity(t *testing.T, what string, env []string, allowed ...st
 
 // TestWithPolecatImageTrimContext pins the one place the plugin's trim context
 // is published: the installer's environment, never this process's, and only
-// when the sweep is on and runs on an engine of its own (gt-bxp17).
+// when the sweep is on and runs on an engine of its own.
 func TestWithPolecatImageTrimContext(t *testing.T) {
 	t.Parallel()
 	runner := func(backend, context string) *DaemonPatrolConfig {
@@ -92,7 +92,7 @@ func TestWithPolecatImageTrimContext(t *testing.T) {
 
 // TestWithPolecatImageTrimContextReplacesAnInheritedValue pins that a value the
 // daemon inherited does not survive beside the one it sets: the last entry
-// wins for a child that reads the environment (gt-bxp17).
+// wins for a child that reads the environment.
 func TestWithPolecatImageTrimContextReplacesAnInheritedValue(t *testing.T) {
 	t.Parallel()
 	d := &Daemon{
@@ -115,7 +115,7 @@ func TestWithPolecatImageTrimContextReplacesAnInheritedValue(t *testing.T) {
 }
 
 // TestWithPolecatImageTrimContextRefusesADisabledSweep pins the town's disabled
-// list, which IsPatrolEnabled alone does not read (gt-bxp17).
+// list, which IsPatrolEnabled alone does not read.
 func TestWithPolecatImageTrimContextRefusesADisabledSweep(t *testing.T) {
 	t.Parallel()
 	d := &Daemon{
@@ -133,7 +133,7 @@ func TestWithPolecatImageTrimContextRefusesADisabledSweep(t *testing.T) {
 
 // TestWithPolecatImageTrimContextHonoursContainerOff pins the container rule the
 // caller applies: container_off skips the sweep only in the container daemon,
-// so the launchd daemon still hands the installer its context (gt-h3ujp).
+// so the launchd daemon still hands the installer its context.
 func TestWithPolecatImageTrimContextHonoursContainerOff(t *testing.T) {
 	t.Parallel()
 	const trim = polecatImageTrimContextEnv + "=colima-gt-control"
@@ -177,8 +177,7 @@ func trimEnvRunner(enabled bool, backend, context string) *DaemonPatrolConfig {
 }
 
 // TestPolecatImageTrimEnvActiveReturnsOneEntry pins the entry gt update hands
-// the installer: the sweep's own engine, as a single KEY=context element
-// (gt-o4sk8.22).
+// the installer: the sweep's own engine, as a single KEY=context element.
 func TestPolecatImageTrimEnvActiveReturnsOneEntry(t *testing.T) {
 	t.Parallel()
 	env, err := PolecatImageTrimEnv(trimEnvRunner(true, agentconfig.TierSweepRunnerDocker, "colima-gt-control"))
@@ -192,8 +191,7 @@ func TestPolecatImageTrimEnvActiveReturnsOneEntry(t *testing.T) {
 }
 
 // TestPolecatImageTrimEnvNoEntryWhenInactiveOrEmpty pins that a sweep that is
-// off, has no engine of its own or names no context contributes nothing
-// (gt-o4sk8.22).
+// off, has no engine of its own or names no context contributes nothing.
 func TestPolecatImageTrimEnvNoEntryWhenInactiveOrEmpty(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -223,7 +221,7 @@ func TestPolecatImageTrimEnvNoEntryWhenInactiveOrEmpty(t *testing.T) {
 
 // TestPolecatImageTrimEnvRejectsAnInvalidContext pins the input guard: a
 // context that is not one Docker context name is refused, and the error names
-// it so the typo is findable (gt-o4sk8.22).
+// it so the typo is findable.
 func TestPolecatImageTrimEnvRejectsAnInvalidContext(t *testing.T) {
 	t.Parallel()
 	env, err := PolecatImageTrimEnv(trimEnvRunner(true, agentconfig.TierSweepRunnerDocker, "-rf"))
@@ -240,8 +238,7 @@ func TestPolecatImageTrimEnvRejectsAnInvalidContext(t *testing.T) {
 
 // TestUnsafeTrimContextIsRefusedAndLogged is the alarm for the input guard: a
 // town whose runner context is not one Docker context name publishes nothing to
-// the plugin, and the log names the value it refused so the typo is findable
-// (gt-bxp17).
+// the plugin, and the log names the value it refused so the typo is findable.
 func TestUnsafeTrimContextIsRefusedAndLogged(t *testing.T) {
 	t.Parallel()
 	var logged bytes.Buffer
@@ -275,7 +272,7 @@ func TestDaemonGTEnvReplacesTheIdentity(t *testing.T) {
 // TestDaemonGTExecSitesCarryTheDaemonIdentity drives each gt the daemon runs
 // through the execCmd seam and checks that every one names the daemon as its
 // actor, so the usage log and what gt writes never read "unknown" or the
-// launching agent (gt-kyik6).
+// launching agent.
 func TestDaemonGTExecSitesCarryTheDaemonIdentity(t *testing.T) {
 	t.Parallel()
 	gt := newFakeCLI(nil)
@@ -298,7 +295,7 @@ func TestDaemonGTExecSitesCarryTheDaemonIdentity(t *testing.T) {
 	_ = d.restartPolecatSession(supervisor.SeatFor("gastown", constants.RolePolecat, "ruby"))
 
 	// The convoy feeder's dispatch is the one gt the daemon used to run that no
-	// longer runs at all: it goes through the in-process engine (gt-638go.7),
+	// longer runs at all: it goes through the in-process engine,
 	// and the bd and tmux calls that engine makes inherit this process's
 	// environment — which PublishIdentity already gives the daemon's identity.
 	calls := gt.recorded()
@@ -326,7 +323,7 @@ func TestDaemonNotifiersRunGtAsTheDaemon(t *testing.T) {
 		}
 		assertDaemonIdentity(t, name+" notifier", cli.Env())
 		// Nudges are delivered in-process, sent from the town root as the
-		// daemon (gt-22hdp.16).
+		// daemon.
 		nudger, ok := cli.Nudger.(*notify.TownNudger)
 		if !ok || nudger.Dir != "/town" || nudger.Env == nil {
 			t.Fatalf("%s notifier nudger = %+v, want an in-process TownNudger from /town with an explicit env", name, cli.Nudger)
@@ -373,8 +370,7 @@ func townWithDolt(t *testing.T, dolt string) string {
 
 // In container mode a plugin's bd has no endpoint of its own; unset, it asks
 // 127.0.0.1 and reaches the container instead of the town's server. The
-// runner gives every plugin child the endpoint the daemon's own bd calls use
-// (gt-8txy8).
+// runner gives every plugin child the endpoint the daemon's own bd calls use.
 func TestPluginEnvDoltEndpoint(t *testing.T) {
 	t.Parallel()
 	townRoot := doltEndpointTown(t)
@@ -400,8 +396,7 @@ func TestPluginEnvDoltEndpoint(t *testing.T) {
 }
 
 // An endpoint the daemon environment already names wins over the town's whole,
-// and outside container mode the environment is the daemon's own, unchanged
-// (gt-8txy8).
+// and outside container mode the environment is the daemon's own, unchanged.
 func TestPluginEnvDoltEndpointExisting(t *testing.T) {
 	t.Parallel()
 	townRoot := doltEndpointTown(t)
@@ -473,7 +468,7 @@ func TestPluginEnvDoltEndpointExisting(t *testing.T) {
 
 // The daemon's endpoint is the only source once it names one: a daemon that
 // sets only the host, or only the port, is refused, and the town's complete
-// endpoint never fills the missing half (gt-8txy8).
+// endpoint never fills the missing half.
 func TestPluginEnvDoltEndpointOneSource(t *testing.T) {
 	t.Parallel()
 	townRoot := doltEndpointTown(t)
@@ -508,7 +503,7 @@ func TestPluginEnvDoltEndpointOneSource(t *testing.T) {
 // An endpoint that cannot reach a server refuses the run before the process
 // starts, and the receipt names the variable and the problem instead of
 // reporting a green run. The port value itself is never named, since a port
-// may come from a variable that carries a secret (gt-8txy8).
+// may come from a variable that carries a secret.
 func TestPluginEnvDoltEndpointUnresolved(t *testing.T) {
 	t.Parallel()
 	const complete = `{"host":"127.0.0.1","container_host":"host.docker.internal","port":4407}`

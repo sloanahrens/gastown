@@ -21,7 +21,7 @@ func formulaDriftRig(t *testing.T, read func(string) (*formula.SyncPlan, error))
 	return f
 }
 
-// TestFormulaDriftRaisesOnlyChangedFormulas: a changed formula raises one item; unchanged, orphaned and unowned files alone raise none (gt-u661sv).
+// TestFormulaDriftRaisesOnlyChangedFormulas: a changed formula raises one item; unchanged, orphaned and unowned files alone raise none.
 func TestFormulaDriftRaisesOnlyChangedFormulas(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -66,7 +66,7 @@ func TestFormulaDriftRaisesOnlyChangedFormulas(t *testing.T) {
 	}
 }
 
-// TestFormulaDriftReturnsTheReadError: a failed plan read builds no item and is returned (gt-u661sv).
+// TestFormulaDriftReturnsTheReadError: a failed plan read builds no item and is returned.
 func TestFormulaDriftReturnsTheReadError(t *testing.T) {
 	t.Parallel()
 	f := formulaDriftRig(t, func(string) (*formula.SyncPlan, error) { return nil, errors.New("unreadable") })
@@ -77,7 +77,7 @@ func TestFormulaDriftReturnsTheReadError(t *testing.T) {
 
 // TestFormulaDriftNilSeamReadsTheTownRoot: with no seam the collector plans the
 // daemon's own town, naming only its hand-edited formula (another root would
-// name every formula as an install) (gt-u661sv).
+// name every formula as an install).
 func TestFormulaDriftNilSeamReadsTheTownRoot(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -95,7 +95,7 @@ func TestFormulaDriftNilSeamReadsTheTownRoot(t *testing.T) {
 		t.Fatalf("items = %+v err = %v, want one naming only the town root's drift", items, err)
 	}
 	// A daemon's town with no formulas directory is drift: every embedded
-	// formula is an install the sync would write (gt-u661sv).
+	// formula is an install the sync would write.
 	empty := &attentionSources{d: &Daemon{config: &Config{TownRoot: t.TempDir()}}}
 	items, err = empty.collectFormulasStale(context.Background())
 	if err != nil || len(items) != 1 || !strings.Contains(items[0].Summary, "mol-polecat-work.formula.toml") {
