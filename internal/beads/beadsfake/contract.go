@@ -1473,13 +1473,15 @@ func contractUpdateAssigneeGuard(t *testing.T, s *scope) {
 
 // contractUpdateRevisionGuard: a write guarded on the revision just read
 // applies and moves the revision; a write guarded on the old revision is
-// refused whole. A store that reports no revision cannot guard, so it skips.
+// refused whole. The revision comes from Show, where bd reports it, so a store
+// whose Show reports none fails here: no write can be guarded on one.
 func contractUpdateRevisionGuard(t *testing.T, s *scope) {
 	is := s.mustCreate(t, beads.CreateOptions{Title: "revision guard", Priority: -1})
-	if is.Revision == nil {
-		t.Skip("store reports no revision, so a write cannot be guarded on one")
+	shown := s.mustShow(t, is.ID)
+	if shown.Revision == nil {
+		t.Fatalf("Show(%s) reports no revision, so a write cannot be guarded on one", is.ID)
 	}
-	read := *is.Revision
+	read := *shown.Revision
 	mustDo(t, "guarded write at the revision read", s.Update(is.ID, beads.UpdateOptions{Title: ptr("first"), IfRevision: ptr(read)}))
 	got := s.mustShow(t, is.ID)
 	if got.Title != "first" || got.Revision == nil || *got.Revision == read {
