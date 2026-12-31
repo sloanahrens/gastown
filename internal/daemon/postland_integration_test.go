@@ -7,6 +7,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/beads/beadsfake"
+	"github.com/steveyegge/gastown/internal/forgejo"
 	"github.com/steveyegge/gastown/internal/landworker"
 )
 
@@ -73,7 +76,7 @@ func TestPostLandIntegrationWireWorkerCarriesItsRunner(t *testing.T) {
 func TestPostLandIntegrationRunnerEmptyContextRecordsNoVerdict(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
-	r := newPostLandIntegrationRunner("gastown", t.TempDir(), townRoot, nil, "gt", "gastown", nil, time.Minute, func(string, ...any) {})
+	r := newPostLandIntegrationRunner("gastown", t.TempDir(), townRoot, nil, "gt", "gastown", nil, time.Minute, func(string, ...any) {}, nil)
 	r.Trigger(context.Background(), landworker.PostLand{BeadID: "gt-abc", Commit: "c0ffee"})
 	r.PollPending(context.Background())
 	state, err := fileMainState{path: PostLandIntegrationStatePath(townRoot, "gastown")}.Load()
@@ -83,5 +86,52 @@ func TestPostLandIntegrationRunnerEmptyContextRecordsNoVerdict(t *testing.T) {
 	if len(state.PostLandPending) != 0 || state.LastRun != "" || state.LastGreen != "" {
 		t.Fatalf("the runner recorded a verdict with no context set: pending %d, last run %q, last green %q",
 			len(state.PostLandPending), state.LastRun, state.LastGreen)
+	}
+}
+
+// seedRedBead files the open red bead for pkg TestBoom, red at commit.
+func seedRedBead(t *testing.T, bd landworker.RedMainBeads, commit string) {
+	t.Helper()
+	is, err := bd.Create(beads.CreateOptions{Title: "post-land integration red: gastown example.com/beads/pkg TestBoom", Labels: []string{landworker.LabelPostLandIntegrationRed}, Priority: 1})
+	if err != nil {
+		t.Fatalf("seeding the red bead: %v", err)
+	}
+	if err := bd.Update(is.ID, beads.UpdateOptions{SetMetadata: []string{"red_commit=" + commit}}); err != nil {
+		t.Fatalf("seeding its red commit: %v", err)
+	}
+}
+
+// TestPostLandGreenKeepsARedBeadAtANewerCommit: a green run whose commit does not
+// contain the bead's red commit keeps the bead open, through the push runner's
+// green and through the scheduled watcher; a commit that contains it closes it.
+func TestPostLandGreenKeepsARedBeadAtANewerCommit(t *testing.T) {
+	t.Parallel()
+	const pass = "landed-test: PASS example.com/beads/pkg TestBoom\n"
+	for _, tc := range []struct {
+		name     string
+		contains bool
+		open     int
+	}{{"red commit not contained stays open", false, 1}, {"red commit contained closes", true, 0}} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			isAncestor := func(a, d string) (bool, error) { return tc.contains && a == "red1" && d == "c0ffee", nil }
+			bd := &scheduleBeads{Fake: beadsfake.New()}
+			seedRedBead(t, bd, "red1")
+			api := &scheduleTestAPI{runs: []forgejo.ActionRun{scheduleRun(20, forgejo.RunStatusSuccess, "")}, log: pass}
+			r := newPostLandIntegrationRunner("gastown", t.TempDir(), t.TempDir(), api, "gt", "gastown", bd, time.Minute, discardLogger.Printf, isAncestor)
+			r.OnGreen(context.Background(), "integration", landworker.PostLand{Commit: "c0ffee"}, landworker.PostLandResult{})
+			if open := openRedBeads(t, bd); open != tc.open {
+				t.Fatalf("push runner: %d open red beads, want %d", open, tc.open)
+			}
+			sb := &scheduleBeads{Fake: beadsfake.New()}
+			seedRedBead(t, sb, "red1")
+			now := time.Date(2026, 12, 31, 1, 0, 0, 0, time.UTC)
+			j := scheduleTestJudge(t, sb, &now)
+			j.isAncestor = isAncestor
+			j.poll(context.Background(), &scheduleTestAPI{runs: []forgejo.ActionRun{scheduleRun(10, forgejo.RunStatusSuccess, "schedule")}, log: pass})
+			if open := openRedBeads(t, sb); open != tc.open {
+				t.Fatalf("scheduled watcher: %d open red beads, want %d", open, tc.open)
+			}
+		})
 	}
 }
