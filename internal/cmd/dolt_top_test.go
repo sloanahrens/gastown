@@ -160,7 +160,7 @@ func TestDoltTopAggregateCountsEachReadOncePerShape(t *testing.T) {
 // The command exists to find the caller that costs the most server time. A
 // statement that runs in milliseconds and is seen in 40 of 60 reads must rank
 // above one the server reports at TIME 900 that only 5 reads caught: ranking on
-// TIME, or on the time it reports, hides exactly the hot caller (gt-tesr3).
+// TIME, or on the time it reports, hides exactly the hot caller.
 func TestDoltTopRanksBySamplesNotStatementAge(t *testing.T) {
 	t.Parallel()
 	const reads = 60

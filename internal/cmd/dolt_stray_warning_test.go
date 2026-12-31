@@ -10,7 +10,7 @@ import (
 // TestStrayWorkspaceServerLabels pins the one line `gt dolt status` adds for a
 // stray workspace server: it names the pid and the port, names nothing for the
 // town's own server, and names nothing for a workspace that is pointed at the
-// town's port (gt-4js4f).
+// town's port.
 func TestStrayWorkspaceServerLabels(t *testing.T) {
 	t.Parallel()
 	servers := []util.DoltServerProcess{

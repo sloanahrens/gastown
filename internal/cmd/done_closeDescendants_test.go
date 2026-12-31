@@ -118,7 +118,7 @@ func TestCloseDescendantsMoleculeNotFound(t *testing.T) {
 // TestDoneStateUpdateRecordsTheTurnEnd: after a completed exit the seat's
 // intent record holds the turn's end — done, and the work bead it was on — and
 // the closed wisps were purged: the rig's directory and the town (hq)
-// database's (gt-j4rxz). The agent bead is not written (gt-4xcr46).
+// database's. The agent bead is not written.
 func TestDoneStateUpdateRecordsTheTurnEnd(t *testing.T) {
 	t.Parallel()
 	db := doneMoleculeDB(true)
@@ -356,9 +356,9 @@ func TestDoneLeavesReadyToLandBeadOpenWithSubmissionNote(t *testing.T) {
 
 // TestDoneSubmissionCountsEveryRefusal: the attempt gt done records is the
 // submission's, and every refusal block a bead carries was a refused
-// submission, whatever its kind. A gate refusal spends no review attempt
-// (gt-l3zak), so counting review rounds would record the second submission as
-// the first (gt-phftg).
+// submission, whatever its kind. A gate refusal spends no review attempt,
+// so counting review rounds would record the second submission as
+// the first.
 func TestDoneSubmissionCountsEveryRefusal(t *testing.T) {
 	t.Parallel()
 	db := beadsfake.New()

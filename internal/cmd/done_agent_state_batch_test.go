@@ -64,7 +64,7 @@ func doneBatchTown(t *testing.T) string {
 // intent record. For COMPLETED, DEFERRED and ESCALATED the agent-bead store
 // sees no write: the final field write that cleared hook_bead, set
 // agent_state and carried the completion metadata is gone, so nothing mirrors
-// the record onto the bead (gt-4xcr46). The record still holds the turn's end.
+// the record onto the bead. The record still holds the turn's end.
 func TestAgentBeadRetireFinalWrite(t *testing.T) {
 	t.Parallel()
 	exits := []struct{ exit, turnState string }{
@@ -104,7 +104,7 @@ func TestAgentBeadRetireFinalWrite(t *testing.T) {
 // seat's intent record and leaves the agent bead as it was. The record is what
 // a slot's reclaim reads, so the bead needs no copy of its facts. The defer
 // keeps its empty TurnState: a refused turn leaves the session up to retry it,
-// so no agent state has ended (gt-pnce0z).
+// so no agent state has ended.
 func TestAgentBeadRetireRefusedCloseRecord(t *testing.T) {
 	t.Parallel()
 	readErr := errors.New("dial tcp 127.0.0.1:3307: connection refused")

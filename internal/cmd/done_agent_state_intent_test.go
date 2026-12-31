@@ -64,7 +64,7 @@ func doneIntentTown(t *testing.T) (string, *beadsfake.Fake) {
 
 // A gt done exit leaves the turn's end on the polecat's intent record: the
 // state it ended as, its exit type, the cleanup status gt done recorded and the
-// work bead it was on (gt-ijldj7).
+// work bead it was on.
 func TestAgentBeadRetireTurnEndReachesTheIntentRecord(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -111,7 +111,7 @@ func TestAgentBeadRetireTurnEndReachesTheIntentRecord(t *testing.T) {
 
 // An intent record that cannot be written is reported, and gt done still
 // finishes: the record is the only completion write, so its failure is the
-// whole loss and only a warning (gt-ijldj7).
+// whole loss and only a warning.
 func TestAgentBeadRetireFailedTurnEndWriteIsReported(t *testing.T) {
 	t.Parallel()
 	townRoot, db := doneIntentTown(t)
@@ -142,7 +142,7 @@ func TestAgentBeadRetireFailedTurnEndWriteIsReported(t *testing.T) {
 }
 
 // A polecat turn that cannot name its seat is refused and reported rather than
-// written somewhere no supervisor reads (gt-ijldj7).
+// written somewhere no supervisor reads.
 func TestAgentBeadRetireTurnEndRefusesASeatItCannotName(t *testing.T) {
 	t.Parallel()
 	townRoot := doneBatchTown(t)
@@ -172,7 +172,7 @@ func TestAgentBeadRetireTurnEndRefusesASeatItCannotName(t *testing.T) {
 
 // A crew run has no seat: its gt done submits a branch and retires no session,
 // so the turn-end write must name no seat rather than write a polecat record
-// under a crew member's name (gt-ijldj7).
+// under a crew member's name.
 func TestAgentBeadRetireTurnEndNamesNoSeatForCrew(t *testing.T) {
 	t.Parallel()
 	townRoot := doneBatchTown(t)
@@ -197,7 +197,7 @@ func TestAgentBeadRetireTurnEndNamesNoSeatForCrew(t *testing.T) {
 }
 
 // turnEndHead is the head a rework bead was rejected on. The worktree still
-// resolves to it, so the close chain stands the seat down (gt-3e1z4).
+// resolves to it, so the close chain stands the seat down.
 const turnEndHead = "1111111111111111111111111111111111111111"
 
 // turnEndExit is one exit whose turn end the intent record must hold: the exit
@@ -252,7 +252,7 @@ func turnEndTown(t *testing.T, rework bool, warned *[]string) (string, doneState
 // TestAgentBeadRetireTurnEndRecord: for each exit the intent record holds the
 // turn state, exit type, cleanup status and work bead gt done recorded. The
 // rework stand-down reads as stuck and DEFERRED, the exit patrol_scan restarts
-// a seat from (gt-jfhvc).
+// a seat from.
 func TestAgentBeadRetireTurnEndRecord(t *testing.T) {
 	t.Parallel()
 	for _, tt := range turnEndExits() {

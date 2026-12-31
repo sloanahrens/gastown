@@ -84,7 +84,7 @@ func TestDoltCleanupHintNamesNoBlanketRm(t *testing.T) {
 }
 
 // A dry run changes nothing, so a running daemon or Dolt server must not stop
-// it from previewing; a live migration is still refused (gt-f0gp1).
+// it from previewing; a live migration is still refused.
 func TestDoltMigrateDryRunWhileServerRunning(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

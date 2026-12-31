@@ -30,7 +30,7 @@ func (s *turnEndNoteStore) AppendNotes(id, note string) error {
 }
 
 // A completed gt done leaves one TURN END note on the hooked bead with the
-// seat, state, exit and cleanup the same turn recorded (gt-lu937g).
+// seat, state, exit and cleanup the same turn recorded.
 func TestTurnEndNoteFromCmdWrites(t *testing.T) {
 	t.Parallel()
 	townRoot, db := doneIntentTown(t)
@@ -52,7 +52,7 @@ func TestTurnEndNoteFromCmdWrites(t *testing.T) {
 
 // A close the bead refuses fatally leaves through the deferred retry write,
 // which records the exit type and cleanup status with an empty state: the
-// note carries those facts and nothing claims the turn finished (gt-lu937g).
+// note carries those facts and nothing claims the turn finished.
 func TestTurnEndNoteFromCmdRetryWrite(t *testing.T) {
 	t.Parallel()
 	townRoot := doneBatchTown(t)
@@ -116,7 +116,7 @@ func TestTurnEndNoteFromCmdSkipped(t *testing.T) {
 }
 
 // A failed append warns with the bead and says the host will not see the turn
-// end; the state update still finishes as before (gt-lu937g).
+// end; the state update still finishes as before.
 func TestTurnEndNoteFromCmdAppendFails(t *testing.T) {
 	t.Parallel()
 	townRoot, db := doneIntentTown(t)

@@ -33,8 +33,7 @@ func requireDoltServer(t *testing.T) {
 // fails the package for (internal/testutil/doltpool.go), and the next test
 // meets the last one's databases. A lease holds one scratch container
 // exclusively and drops it back to its starting catalog when the test ends, so
-// these tests share a small pool instead of starting a container each
-// (gt-16rk2, gt-6u1qd).
+// these tests share a small pool instead of starting a container each.
 func requireScratchDoltServer(t *testing.T) {
 	t.Helper()
 	testutil.LeaseScratchDoltContainer(t)
@@ -85,8 +84,8 @@ func bridgeDoltPidToTownOnPort(t *testing.T, townRoot, port string) {
 		t.Fatalf("bridgeDoltPidToTown: write PID file: %v", err)
 	}
 
-	// gt finds the server through the town's endpoint, never GT_DOLT_PORT
-	// (gt-y3pgh.3): give a town without one the test server's port, the
+	// gt finds the server through the town's endpoint, never GT_DOLT_PORT:
+	// give a town without one the test server's port, the
 	// listener gt dolt start would have written.
 	if _, ok := config.ResolveDoltEndpoint(townRoot); ok {
 		return
