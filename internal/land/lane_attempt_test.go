@@ -17,7 +17,7 @@ func laneBlocks(branch string, n int, kind RejectionKind) string {
 }
 
 // TestRejectionEscalateFlag: a human refusal is NoEscalate once its lane has
-// escalated. Each row runs a fresh Lander over its notes alone (gt-dtx3ht).
+// escalated. Each row runs a fresh Lander over its notes alone.
 func TestRejectionEscalateFlag(t *testing.T) {
 	t.Parallel()
 	const head = "head-now"
@@ -55,7 +55,7 @@ func TestRejectionEscalateFlag(t *testing.T) {
 }
 
 // TestLaneAttemptRefusalIsNumberedByLane: a crew takeover is attempt 1, for
-// every kind; a polecat stays capped (gt-mo4uj3).
+// every kind; a polecat stays capped.
 func TestLaneAttemptRefusalIsNumberedByLane(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -93,7 +93,7 @@ func TestLaneAttemptRefusalIsNumberedByLane(t *testing.T) {
 // interrupted pass wrote and numbers in that block's lane, not the lane of the
 // branch the takeover resubmits on. The block is at the ceiling in its own
 // lane, so counting the new lane's zero would reset a capped loop to attempt 0
-// and rework it again instead of escalating (gt-mo4uj3).
+// and rework it again instead of escalating.
 func TestLaneAttemptRepeatNumbersInTheBlocksLane(t *testing.T) {
 	t.Parallel()
 	const interrupted = "crew/dunlin/gt-x"
@@ -117,7 +117,7 @@ func TestLaneAttemptRepeatNumbersInTheBlocksLane(t *testing.T) {
 }
 
 // TestLaneOf: a branch names its lane, and a rename outside polecat/ and crew/
-// cannot reset the cap (gt-mo4uj3).
+// cannot reset the cap.
 func TestLaneOf(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, branch, want string }{
@@ -167,8 +167,7 @@ func TestLaneAttemptCountsEachLaneApart(t *testing.T) {
 
 // TestRejectionPriorEscalated: PriorEscalated carries whether the refusal's
 // lane already holds an escalated block, whatever the refusal's own kind or
-// rework, so the worker can raise again once that escalation is closed
-// (gt-fjzstx).
+// rework, so the worker can raise again once that escalation is closed.
 func TestRejectionPriorEscalated(t *testing.T) {
 	t.Parallel()
 	escalated := func(branch string) string {

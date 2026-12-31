@@ -1,5 +1,5 @@
 // Package landtest holds the verdict-store fixtures the land and cmd tests share,
-// so both build the store in the layout the landing worker writes (gt-lh0sc).
+// so both build the store in the layout the landing worker writes.
 package landtest
 
 import (

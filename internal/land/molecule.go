@@ -20,7 +20,7 @@ type moleculeBeads interface {
 // closeAttachedMolecule closes the molecule a closed work bead carries in its
 // attached_molecule field: its step wisps first, then the root, unforced.
 // A bead that is not closed keeps its molecule — the molecule is the
-// polecat's workflow, and only the landing ends it (gt-oqz0r).
+// polecat's workflow, and only the landing ends it.
 //
 // Best effort. A molecule bd refuses to close is left open with a line in the
 // landing log: the landing is already on the target, and failing the record
@@ -54,7 +54,7 @@ func (l *Lander) closeAttachedMolecule(beadID string) {
 
 // closeMolecule closes rootID's open descendants and then rootID, unforced,
 // and reports how many beads it closed. Pinned steps are unpinned first, as
-// gt mol close does, because bd refuses to close a pinned issue (gt-o6kks).
+// gt mol close does, because bd refuses to close a pinned issue.
 // A failed unpin does not stop the close: the step stays pinned, so bd refuses
 // it, and the molecule stays open with the unpin error in the result. Root
 // last, because bd refuses a parent with open children; the work bead the
@@ -146,7 +146,7 @@ func openDescendants(b moleculeBeads, children []*beads.Issue) ([]*beads.Issue, 
 // refuses while a pass still closes something, and reports how many closed.
 // bd refuses an issue whose blocker is open at its turn even when the blocker
 // is later in the same batch, and a molecule's steps are a chain of blocks
-// dependencies, so one pass closes only part of a chain (gt-oqz0r).
+// dependencies, so one pass closes only part of a chain.
 func closeUnforced(b moleculeBeads, ids []string) (int, error) {
 	closed := 0
 	pending := ids
