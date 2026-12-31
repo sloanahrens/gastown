@@ -17,9 +17,8 @@ import (
 // record this daemon keeps in memory is empty — no previous report, no
 // dispatch tick, no seat-settings read, no landing-infra observation. The
 // first tick of a freshly started daemon computes from this result, so the
-// cold-start tables read today's behaviour without touching production code
-// (gt-ogxa07). A table adds rows about fields; it leaves this helper alone
-// (gt-53pe0n).
+// cold-start tables read today's behaviour without touching production code.
+// A table adds rows about fields; it leaves this helper alone.
 func coldStartHealth(t *testing.T) townhealth.Inputs {
 	t.Helper()
 	now := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
@@ -41,8 +40,8 @@ func coldStartHealth(t *testing.T) townhealth.Inputs {
 	}
 	src := &healthSources{d: d, evidence: townhealth.DefaultThresholds().SeatEvidence}
 	stubHealthProbes(src, d.config.TownRoot, now)
-	// A roll drains the landing passes before it restarts the daemon
-	// (gt-u98suh), so no slot lock is held at the first tick.
+	// A roll drains the landing passes before it restarts the daemon,
+	// so no slot lock is held at the first tick.
 	src.slots = func() (slot.Report, error) { return slot.Report{}, nil }
 	th := townhealth.DefaultThresholds()
 	th.DeadSamples = PatrolScanDeadSamples(d.patrol())
@@ -55,7 +54,7 @@ func coldStartHealth(t *testing.T) townhealth.Inputs {
 // first tick of a freshly rolled daemon for the process fields, all of which
 // are answered from the daemon itself or a live probe rather than bd. It
 // records today's behaviour; a field that reads UNKNOWN here is a cold-start
-// defect and is named in the bead notes (gt-ogxa07).
+// defect and is named in the bead notes.
 func TestTownHealthColdStartProcessFields(t *testing.T) {
 	t.Parallel()
 	in := coldStartHealth(t)
@@ -91,8 +90,8 @@ func TestTownHealthColdStartProcessFields(t *testing.T) {
 // first tick of a freshly rolled daemon for the fields a persisted record or a
 // bd read answers: landing, main, backup, config, seat, escalation and the
 // three person fields. Each of them answers here rather than reading UNKNOWN,
-// so this records today's values and names none as a cold-start defect
-// (gt-53pe0n). The fixture's rig names no promote_target, and a town where no
+// so this records today's values and names none as a cold-start defect.
+// The fixture's rig names no promote_target, and a town where no
 // rig promotes grows no promote field, so the test pins that absence. Every
 // field here answers, so the NEW and UNKNOWN rows the criterion names are
 // pinned by TestTownHealthColdStartRecordedFieldsNewOrUnknown.
@@ -175,7 +174,7 @@ func TestTownHealthColdStartRecordedFieldsNewOrUnknown(t *testing.T) {
 			d, _ := healthTown(t, now)
 			town := d.config.TownRoot
 			// A rig with no post-land check reads its missing verdict as n/a,
-			// so both rows configure one (gt-fn9e6.34).
+			// so both rows configure one.
 			writeTownFile(t, town, filepath.Join("gastown", "settings", "config.json"),
 				`{"type":"rig-settings","version":1,"merge_queue":{"post_land_command":"make gate"}}`)
 			// The fixture records a red verdict, so both rows clear it.
@@ -225,7 +224,7 @@ func TestTownHealthColdStartProcessFieldsWithNoRecords(t *testing.T) {
 	src := &healthSources{d: d, evidence: townhealth.DefaultThresholds().SeatEvidence}
 	stubHealthProbes(src, d.config.TownRoot, now)
 	// Slots stay free as coldStartHealth leaves them: a roll drains the
-	// landing passes before it restarts the daemon (gt-u98suh).
+	// landing passes before it restarts the daemon.
 	src.slots = func() (slot.Report, error) { return slot.Report{}, nil }
 	th := townhealth.DefaultThresholds()
 	th.DeadSamples = PatrolScanDeadSamples(d.patrol())

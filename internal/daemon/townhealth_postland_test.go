@@ -83,7 +83,7 @@ func (r workflowReadFails) ShowFileAtRev(ref, file string) (string, error) {
 // A workflow on main that posts the rig's status context on no push leaves the
 // main field UNKNOWN with the matcher's reason at the first read, and a
 // workflow that posts it on every push leaves the field with neither an error
-// nor a note (gt-gg9hv.7.4).
+// nor a note.
 func TestMainsPostLandWorkflowMissReadsUnknown(t *testing.T) {
 	t.Parallel()
 	settings := map[string]any{"post_land_status_context": postLandTestContext}
@@ -115,7 +115,7 @@ func TestMainsPostLandWorkflowMissReadsUnknown(t *testing.T) {
 
 // A workflow that posts the context only for pushes touching a paths filter is
 // not an error: the rig keeps its verdict, and the matcher's reason rides as the
-// note beside it (gt-gg9hv.7.4).
+// note beside it.
 func TestMainsPostLandWorkflowSomeCommitsWarns(t *testing.T) {
 	t.Parallel()
 	files := map[string][]byte{".forgejo/workflows/post-land.yml": []byte(postLandPathsFilter)}
@@ -136,7 +136,7 @@ func TestMainsPostLandWorkflowSomeCommitsWarns(t *testing.T) {
 
 // A read the repository cannot make is UNKNOWN with its reason, never a clean
 // verdict. A rig with no status context, or only a command, reads no workflow
-// at all, so a failing repository leaves it unchanged (gt-gg9hv.7.4).
+// at all, so a failing repository leaves it unchanged.
 func TestMainsPostLandWorkflowUnreadableAndUnconfigured(t *testing.T) {
 	t.Parallel()
 	readErr := errors.New("fatal: bad object")

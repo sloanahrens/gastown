@@ -739,7 +739,7 @@ func sortedFileKeys(m map[string][]byte) []string {
 	return keys
 }
 
-// TestPatrolGuard2TownStateBackupSurvivesAPanic: a panic in the file read ends the cycle, not the daemon, and releases both guards (gt-5s29no).
+// TestPatrolGuard2TownStateBackupSurvivesAPanic: a panic in the file read ends the cycle, not the daemon, and releases both guards.
 func TestPatrolGuard2TownStateBackupSurvivesAPanic(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -762,7 +762,7 @@ func TestPatrolGuard2TownStateBackupSurvivesAPanic(t *testing.T) {
 	})
 }
 
-// TestTickWhileOffT1TownStateBackup: a tick while town_state_backup is off reads no town file; the same tick with the patrol on reads them (gt-d1v12f).
+// TestTickWhileOffT1TownStateBackup: a tick while town_state_backup is off reads no town file; the same tick with the patrol on reads them.
 func TestTickWhileOffT1TownStateBackup(t *testing.T) {
 	t.Parallel()
 	for _, on := range []bool{false, true} {

@@ -6,7 +6,7 @@ import (
 )
 
 // The dispatch record carries when the ticker last returned on a town hold, and
-// zero when none is stored, so a lifted hold reads apart from silence (gt-w61yng).
+// zero when none is stored, so a lifted hold reads apart from silence.
 func TestTownHealthHeldAt(t *testing.T) {
 	t.Parallel()
 	stored := time.Date(2026, 12, 7, 9, 50, 4, 0, time.UTC)

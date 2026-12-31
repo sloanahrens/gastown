@@ -100,7 +100,7 @@ func TestTownStateNightlyWritesVerifiedNight(t *testing.T) {
 			t.Errorf("the log names the town's %s: %q", name, logs.String())
 		}
 	}
-	// Nor a path: no line names the backup root (gt-18rrbw).
+	// Nor a path: no line names the backup root.
 	if logged := logs.String(); strings.Contains(logged, root) {
 		t.Errorf("the log carries a backup path: %q", logged)
 	}
@@ -507,7 +507,7 @@ func TestTownStateNightlyRotatesTo14(t *testing.T) {
 
 // TestTownStateNightlyWarnsWhenRotationFails drives the branch a failed
 // rotation takes: the night is committed and verified, so the run reports
-// success and the log warns instead (gt-18rrbw). The rotation is a failing stub
+// success and the log warns instead. The rotation is a failing stub
 // rather than a directory whose mode denies the removal, so the branch runs
 // under any uid, Windows included, where the mode bits would be ignored.
 func TestTownStateNightlyWarnsWhenRotationFails(t *testing.T) {

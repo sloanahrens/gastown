@@ -59,7 +59,7 @@ const maxResolveDepth = 12
 var formatVerb = regexp.MustCompile(`%%|%[a-zA-Z]`)
 
 // TestDaemonNeverWritesIntoABirdDirectory fails when daemon code writes below
-// a .runtime/<bird> directory, one the manifest classes session (gt-gg9hv.67).
+// a .runtime/<bird> directory, one the manifest classes session.
 // In the pod only the daemon-owned set is on the volume, so such a write would
 // land in a directory the daemon does not have.
 //

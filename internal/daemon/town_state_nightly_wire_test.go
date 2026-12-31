@@ -277,7 +277,7 @@ func TestTownStateNightlyWireRootEmptyIsOffOncePerDay(t *testing.T) {
 // box's other half: a night whose export leaves the town config out raises the
 // config-omitted alert, and the operator turning the step off (an explicit
 // empty root) clears it, because an off step never exports and would otherwise
-// leave the alert open for good (gt-agg7vo).
+// leave the alert open for good.
 func TestTownStateNightlyWireOffClearsTheConfigOmittedAlert(t *testing.T) {
 	t.Parallel()
 	town := nightlyTestTown(t)
