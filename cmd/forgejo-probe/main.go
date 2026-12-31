@@ -1,5 +1,5 @@
 // Command forgejo-probe proves a rig's gate runs green in the real Forgejo
-// runner before the rig is cut over (gt-tpg0p.85). Its exit codes are in -h.
+// runner. Its exit codes are in -h.
 package main
 
 import (

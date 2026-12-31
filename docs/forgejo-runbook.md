@@ -52,7 +52,7 @@ to repeat after a partial failure:
   matches, admins and the landing bot included, and the worker deletes
   `land/<bead>` after every merge (the API merge does not apply the
   repository's delete-branch-after-merge setting, which only the web UI's merge
-  honours). A run reports a `land/*` rule left by an earlier cutover and
+  honours). A run reports a `land/*` rule already on the repository and
   removes it; under `--dry-run` it reports the removal without sending it.
   A protection write whose read-back differs from what was sent exits
   non-zero, so a field Forgejo dropped stops the run instead of leaving a rule
@@ -157,7 +157,7 @@ Every landing outcome belongs to one class, and the class decides who acts:
 | Work | the change caused a red | reworks the bead to the polecat with the failure excerpt | nothing |
 | Infrastructure | the runner, Forgejo, Docker or the network failed | announces on the bead and escalates at the first failure, then parks the bead: no retry until the cause is fixed and the daemon restarts, or the bead is labeled gt:landing-retry | fix the machinery; watch the alert |
 | Policy | `om` rejected, a forged status, a refused merge | escalates to the overseer with the `gt:needs-overseer` label (the old `gt:needs-human` label still holds until it is retired) | decide |
-| Operator | cutover, config, mirror or image | nothing automatic | run the procedure on this page |
+| Operator | config, mirror or image | nothing automatic | run the procedure on this page |
 
 The failures seen on the live rigs so far, each closed or ticketed:
 
