@@ -133,7 +133,7 @@ func reviewPrefix(bin, dir string) []string {
 // TestOMReviewerAlwaysPassesTheBead: the id is on the argv of every review that
 // names a bead, whatever the installed om's help says. The id in om's prompt is
 // the only thing usage attribution can join a review to its work on, so a
-// review that quietly omits it is one the feed cannot place (gt-r3fg9).
+// review that quietly omits it is one the feed cannot place.
 func TestOMReviewerAlwaysPassesTheBead(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -197,7 +197,7 @@ func TestOMReviewerKeepsTheBeadWhenTheOnlyFlagIsMissing(t *testing.T) {
 }
 
 // TestLandNamesEveryOMReviewForItsWorkBead: the landing's own om run carries the
-// id of the bead it is landing, on the argv of a first landing (gt-r3fg9).
+// id of the bead it is landing, on the argv of a first landing.
 func TestLandNamesEveryOMReviewForItsWorkBead(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -213,7 +213,7 @@ func TestLandNamesEveryOMReviewForItsWorkBead(t *testing.T) {
 // TestLandNamesEveryOMReviewForAReworkedBead: a landing om asked changes on is
 // reworked by its author and lands on a later head. Every om run over that bead
 // names it, so the review the feed places is the one that judged the head that
-// actually landed (gt-r3fg9).
+// actually landed.
 func TestLandNamesEveryOMReviewForAReworkedBead(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -359,8 +359,7 @@ func (r *recordBeadReviewer) ReviewBead(_ context.Context, in ReviewInput) (Verd
 }
 
 // TestLandNamesTheWorkBeadToTheReviewer: the landing gives the reviewer the bead
-// it is landing, the range it merged and the log writer its warnings belong in
-// (gt-pwvv4).
+// it is landing, the range it merged and the log writer its warnings belong in.
 func TestLandNamesTheWorkBeadToTheReviewer(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)

@@ -11,7 +11,7 @@ import (
 // reply it saved, and that reply rides its own bead comment. Left in, it is the
 // tail elideMiddle keeps while om's own stderr line, the cause, falls in the
 // dropped middle; so it is taken out before the cut, and an error with no saved
-// reply, or a non-execution error, answers as before (gt-6h06uh).
+// reply, or a non-execution error, answers as before.
 func TestReviewErrorReasonLeavesOutTheReply(t *testing.T) {
 	t.Parallel()
 	stderr := "the reviewer backend claude-deepseek-flash exited 1 in 0 seconds"

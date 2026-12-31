@@ -13,7 +13,7 @@ import (
 )
 
 // rawReplyAt is the injected clock every raw-reply row runs on: the attempt starts
-// at this whole second, so no row reads the filesystem clock (gt-8kwtyu). It is in
+// at this whole second, so no row reads the filesystem clock. It is in
 // the past, so a run that drops the clock sees this run's files as stale.
 var rawReplyAt = time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
 
@@ -60,7 +60,7 @@ func writeRaw(t *testing.T, dir, name, body string, mod time.Time) {
 
 const rawReplyStub = "om review execution error: exited 2: om: reviewing" // before the appended reply
 
-// TestOMRawReplyAppendedToExecutionError: the error carries what om said (gt-v8ontb).
+// TestOMRawReplyAppendedToExecutionError: the error carries what om said.
 func TestOMRawReplyAppendedToExecutionError(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -73,7 +73,7 @@ func TestOMRawReplyAppendedToExecutionError(t *testing.T) {
 }
 
 // TestOMRawReplyBounded drives both attempts and every refusal: the 2048-byte
-// cut, controls collapsed, a symlink, a stale or rewritten file, and a token (gt-v8ontb).
+// cut, controls collapsed, a symlink, a stale or rewritten file, and a token.
 func TestOMRawReplyBounded(t *testing.T) {
 	t.Parallel()
 	// big's first rawReplyHeadMax bytes are max-2 copies of fill, end and a newline; tail is the part the cut drops.
@@ -162,7 +162,7 @@ func TestOMRawReplyBounded(t *testing.T) {
 }
 
 // TestOMRawReplyMissingFile: with no saved reply the execution error is the text
-// it had before a raw reply was attached (gt-uhrhop).
+// it had before a raw reply was attached.
 func TestOMRawReplyMissingFile(t *testing.T) {
 	t.Parallel()
 	if got := rawReplyError(t, t.TempDir(), nil).Error(); got != rawReplyStub {
@@ -171,7 +171,7 @@ func TestOMRawReplyMissingFile(t *testing.T) {
 }
 
 // TestOMRawReplyReadFromTheError: OMRawReply returns the saved reply whole and
-// scrubbed through a wrapper, the error text unchanged, and "" for none (gt-jrprii).
+// scrubbed through a wrapper, the error text unchanged, and "" for none.
 func TestOMRawReplyReadFromTheError(t *testing.T) {
 	t.Parallel()
 	// Over the 200-rune bound a recorded reason keeps, so a cut reply could not read back whole.
@@ -203,7 +203,7 @@ func TestOMRawReplyReadFromTheError(t *testing.T) {
 
 // TestOMRawReplyBoundary: the injected clock sets the attempt's start, so a reply
 // stamped a millisecond before it is another run's and one a millisecond after it
-// is this run's, with no wall clock in the boundary (gt-tjuc75). The instant is a
+// is this run's, with no wall clock in the boundary. The instant is a
 // whole second, the precision the start is truncated to.
 func TestOMRawReplyBoundary(t *testing.T) {
 	t.Parallel()

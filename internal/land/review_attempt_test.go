@@ -12,7 +12,7 @@ import (
 
 // TestReviewAttemptLogLedgerAndHeaderAgree: a crew takeover's first review after
 // three polecat refusals is round 1 in the reviews log, the rounds ledger and
-// the refusal header (gt-df37yo).
+// the refusal header.
 func TestReviewAttemptLogLedgerAndHeaderAgree(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -41,7 +41,7 @@ func TestReviewAttemptLogLedgerAndHeaderAgree(t *testing.T) {
 }
 
 // TestLogRoundsKeepsThePolecatRoundsUnderATakeover: a takeover's first review
-// is its lane's round 1, added beside the polecat's rounds (gt-p28de8).
+// is its lane's round 1, added beside the polecat's rounds.
 func TestLogRoundsKeepsThePolecatRoundsUnderATakeover(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -80,8 +80,7 @@ func TestLogRoundsKeepsThePolecatRoundsUnderATakeover(t *testing.T) {
 }
 
 // TestReviewAttemptNumbersTheRoundInItsLane: a review is numbered among the
-// refusals in its own lane, so a re-dispatched polecat continues its count
-// (gt-df37yo).
+// refusals in its own lane, so a re-dispatched polecat continues its count.
 func TestReviewAttemptNumbersTheRoundInItsLane(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

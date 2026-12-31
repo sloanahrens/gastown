@@ -1640,7 +1640,7 @@ func TestVerdictReuseAheadStoresRejectAfterRescore(t *testing.T) {
 // TestVerdictReuseAheadReportsUsageOnce: a review that ran is told to the usage
 // sink once, with the checkout om judged and the window from the review's start
 // to its return, whether it stored a verdict, failed, or degraded in a way the
-// pool refuses. A submission skipped before om ran reports no usage (gt-fz846s).
+// pool refuses. A submission skipped before om ran reports no usage.
 func TestVerdictReuseAheadReportsUsageOnce(t *testing.T) {
 	t.Parallel()
 	omErr := errors.New("om: no verdict")

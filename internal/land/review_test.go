@@ -142,7 +142,7 @@ func TestOMReviewerFailsClosed(t *testing.T) {
 }
 
 // TestOMReviewerMarksAnExecutionError: exit 2 is the one om failure Land reads
-// by type, to report the merged tree's size alongside it (gt-hhid7).
+// by type, to report the merged tree's size alongside it.
 func TestOMReviewerMarksAnExecutionError(t *testing.T) {
 	t.Parallel()
 	var argv []string
@@ -173,7 +173,7 @@ func hangThenOM(t *testing.T, hangs int, calls *int) runFunc {
 
 // TestOMReviewerRunsOnce: om is never retried. A run that hangs past its
 // timeout is killed and reported as ErrOMTimeout; a run that fails fast is
-// reported too; either way om ran once (gt-is0ep).
+// reported too; either way om ran once.
 func TestOMReviewerRunsOnce(t *testing.T) {
 	t.Parallel()
 	calls := 0
@@ -220,7 +220,7 @@ func TestOMReviewerDoesNotRetryAVerdict(t *testing.T) {
 }
 
 // TestOMReviewerRecordsTheVersionOnTheVerdict: the verdict names the om behind
-// it, read from the binary rather than from om's verdict file (gt-uebmq).
+// it, read from the binary rather than from om's verdict file.
 func TestOMReviewerRecordsTheVersionOnTheVerdict(t *testing.T) {
 	t.Parallel()
 	stub := &omStub{t: t, help: omHelpWithBead, bead: "gt-abc"}
@@ -239,7 +239,7 @@ func TestOMReviewerRecordsTheVersionOnTheVerdict(t *testing.T) {
 
 // TestOMReviewerRecordsTheVersionOfAReviewThatFailed: a review that produced no
 // verdict is exactly when the binary is worth naming, so the version is read
-// either way (gt-uebmq).
+// either way.
 func TestOMReviewerRecordsTheVersionOfAReviewThatFailed(t *testing.T) {
 	t.Parallel()
 	stub := &criteriaStub{t: t, help: omHelpWithCriteria, fail: errors.New("exec: om: not found")}
@@ -255,7 +255,7 @@ func TestOMReviewerRecordsTheVersionOfAReviewThatFailed(t *testing.T) {
 
 // TestOMReviewerProbesTheVersionOncePerBinary: the version is a property of the
 // installed binary, so later verdicts in this process read the cache the help
-// probe shares (gt-uebmq).
+// probe shares.
 func TestOMReviewerProbesTheVersionOncePerBinary(t *testing.T) {
 	t.Parallel()
 	stub := &omStub{t: t, help: omHelpWithBead, bead: "gt-abc"}
@@ -274,7 +274,7 @@ func TestOMReviewerProbesTheVersionOncePerBinary(t *testing.T) {
 // TestOMReviewerRestartsAnExecTheKernelCalledBusy: a start the kernel refuses
 // with ETXTBSY is a moment, not a verdict, so the om exec is started again and
 // an om that was just written -- the fake om of the contract tests, an om a
-// deploy renamed into place -- still names its version (gt-0pt32).
+// deploy renamed into place -- still names its version.
 func TestOMReviewerRestartsAnExecTheKernelCalledBusy(t *testing.T) {
 	t.Parallel()
 	var calls int
@@ -296,7 +296,7 @@ func TestOMReviewerRestartsAnExecTheKernelCalledBusy(t *testing.T) {
 }
 
 // TestOMReviewerBoundsTheRestarts: an om that stays busy is still a failure,
-// with the reason in the warning, rather than a review held open (gt-0pt32).
+// with the reason in the warning, rather than a review held open.
 func TestOMReviewerBoundsTheRestarts(t *testing.T) {
 	t.Parallel()
 	var calls int
@@ -319,8 +319,7 @@ func TestOMReviewerBoundsTheRestarts(t *testing.T) {
 }
 
 // TestOMReviewerRestartsNothingElse: only a busy executable earns a second
-// start; any other run error is the answer the first attempt already gave
-// (gt-0pt32).
+// start; any other run error is the answer the first attempt already gave.
 func TestOMReviewerRestartsNothingElse(t *testing.T) {
 	t.Parallel()
 	var calls int
@@ -338,7 +337,7 @@ func TestOMReviewerRestartsNothingElse(t *testing.T) {
 }
 
 // TestOMReviewerRecordsAnUnreadableVersionAsUnknown: an om that names no
-// version is still a reviewer, and the verdict says so (gt-uebmq).
+// version is still a reviewer, and the verdict says so.
 func TestOMReviewerRecordsAnUnreadableVersionAsUnknown(t *testing.T) {
 	t.Parallel()
 	stub := &omStub{t: t, help: omHelpWithBead, bead: "gt-abc", noVersion: true}
@@ -359,7 +358,7 @@ func TestOMReviewerRecordsAnUnreadableVersionAsUnknown(t *testing.T) {
 // TestOMReviewerRecordsTheVersionOfTheOMThatRanTheReview: an install that swaps
 // the om binary while a review runs must not rename the reviewer, so the
 // verdict carries the version read before the review, not the one the path
-// answers after it (gt-f3da3).
+// answers after it.
 func TestOMReviewerRecordsTheVersionOfTheOMThatRanTheReview(t *testing.T) {
 	t.Parallel()
 	bin := omBinary(t)
