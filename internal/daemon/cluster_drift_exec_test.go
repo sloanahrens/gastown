@@ -12,7 +12,7 @@ import (
 // TestParseClusterDriftRun: one run of gt town cluster drift answers with its
 // exit status, its stdout and whether the child ran at all. Exit 0 is an empty
 // result with no error; exit 1 is the non-empty stdout lines, kept as printed;
-// every other answer, runErr or no line is an error with no result (gt-hhsi66).
+// every other answer, runErr or no line is an error with no result.
 func TestParseClusterDriftRun(t *testing.T) {
 	t.Parallel()
 	three := []string{
@@ -88,7 +88,7 @@ func TestParseClusterDriftRun(t *testing.T) {
 
 // TestClusterDriftItemsSkipExplainedRole: an explained Role line is not drift,
 // so a run whose only real difference is a deployment raises one medium item
-// whose summary does not name the Role (gt-kfiwkc).
+// whose summary does not name the Role.
 func TestClusterDriftItemsSkipExplainedRole(t *testing.T) {
 	t.Parallel()
 	stdout := "deployment/gt-daemon: spec.replicas fingerprint a1b2 != c3d4\n" +
@@ -113,7 +113,7 @@ func TestClusterDriftItemsSkipExplainedRole(t *testing.T) {
 // error with no result. It names the first stderr line past the beads version
 // banner (or the banner header when it is all there is), cut to 200 characters,
 // never stdout, and wraps errNoRecordedRender when either stream says no live
-// render has recorded its flags (gt-b7p6jn, gt-9xw4b4).
+// render has recorded its flags.
 func TestParseClusterDriftRunExitTwo(t *testing.T) {
 	t.Parallel()
 	recorded := "no live render has recorded its flags, so there is nothing to compare; run gt town cluster render --record-flags"

@@ -11,7 +11,7 @@ import (
 // TestClusterDriftCacheKeepsTheAnswerForFifteenMinutes: the first call runs the
 // compare; a call 14 minutes after the run returns its answer without running
 // again; a call at 15 minutes runs it again, and the answer from that run is the
-// one the calls after it return (gt-0cdmgq).
+// one the calls after it return.
 func TestClusterDriftCacheKeepsTheAnswerForFifteenMinutes(t *testing.T) {
 	t.Parallel()
 
@@ -51,7 +51,7 @@ func TestClusterDriftCacheKeepsTheAnswerForFifteenMinutes(t *testing.T) {
 // TestClusterDriftCacheKeepsAFailedRunUntilTheNextRun: a failed run's error is
 // returned unchanged by every call within the interval, with no second run; the
 // run at the interval that succeeds replaces the failure, and the calls after it
-// return the success (gt-0cdmgq).
+// return the success.
 func TestClusterDriftCacheKeepsAFailedRunUntilTheNextRun(t *testing.T) {
 	t.Parallel()
 

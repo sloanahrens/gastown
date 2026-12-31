@@ -10,7 +10,7 @@ import (
 // TestIntegrationNewRecordsTheDriftPatrolStart drives New itself and checks the
 // daemon recorded its start between the call's bounds, so the drift patrol's
 // start delay runs from when the daemon started. Deleting the New assignment
-// leaves the start zero and turns it red (gt-myyr6e).
+// leaves the start zero and turns it red.
 func TestIntegrationNewRecordsTheDriftPatrolStart(t *testing.T) {
 	before := time.Now()
 	d := newDaemonForEnvWiring(t, "")

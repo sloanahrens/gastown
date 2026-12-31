@@ -146,7 +146,7 @@ func TestCITestWatchEscalatesATestFailingOnTwoBeads(t *testing.T) {
 
 // The repair bead the watch files must pass the spec dispatcher's lint, under
 // the change budget its Size section states, or the dispatcher holds it and the
-// test is never fixed. The bead must still name the beads that failed (gt-jrdfii).
+// test is never fixed. The bead must still name the beads that failed.
 func TestCIFailureRepairBeadLintsClean(t *testing.T) {
 	t.Parallel()
 	w := newWatch(t)
@@ -178,7 +178,7 @@ func TestCIFailureRepairBeadLintsClean(t *testing.T) {
 
 // A test that passes on main failed for these beads because their diffs broke
 // what it guards, so the repair is in the diff and a P1 for the test would send
-// a worker to the wrong file (gt-42ulv).
+// a worker to the wrong file.
 func TestCITestWatchDoesNotFileATestThatPassesOnMain(t *testing.T) {
 	t.Parallel()
 	w := newWatch(t)
@@ -236,7 +236,7 @@ func TestCITestWatchFilesWhenMainIsRedForThePackage(t *testing.T) {
 }
 
 // An unknown main files, as the watch always has: a repair bead a worker reads
-// costs one look, while a suppressed real failure leaves main red (gt-42ulv).
+// costs one look, while a suppressed real failure leaves main red.
 // The explicit unknown verdict and the unwired seam are the same case.
 func TestCITestWatchFilesWhenTheMainStatusIsUnknown(t *testing.T) {
 	t.Parallel()
@@ -326,7 +326,7 @@ func TestMainStatusFromStatusReadsTheRigsStatusLine(t *testing.T) {
 }
 
 // A status that cannot be read is an unknown main, and an unknown main files:
-// suppressing the repair on it would hide a live failure (gt-42ulv).
+// suppressing the repair on it would hide a live failure.
 func TestMainStatusFromStatusLeavesAnUnreadableStatusUnknown(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -341,7 +341,7 @@ func TestMainStatusFromStatusLeavesAnUnreadableStatusUnknown(t *testing.T) {
 }
 
 // The rig's status is the watch's whole input, so a rig with no status yet
-// still files rather than reading as a green main (gt-42ulv).
+// still files rather than reading as a green main.
 func TestCITestWatchFilesWhenTheRigHasNoStatusLine(t *testing.T) {
 	t.Parallel()
 	w := newWatch(t)

@@ -125,5 +125,5 @@ func (b *lockedBuffer) String() string {
 // discardLogger is what a test reaches for when it needs a Daemon.logger but
 // never inspects what it writes. os.Stderr is the process-wide fd go test
 // streams, so fixture text logged there landed in gate logs beside real
-// output (gt-tw45); io.Discard touches no fd.
+// output; io.Discard touches no fd.
 var discardLogger = log.New(io.Discard, "", 0)

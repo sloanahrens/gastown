@@ -57,7 +57,7 @@ func TestIntegrationStartDriftChildRealProcess(t *testing.T) {
 // TestIntegrationDriftChildEnvIsFiltered: the child startDriftChild runs
 // inherits PATH but not a credential-named variable this process holds. The
 // filter runs inside startDriftChild, so passing os.Environ() whole makes this
-// row fail (gt-66luy0).
+// row fail.
 func TestIntegrationDriftChildEnvIsFiltered(t *testing.T) {
 	// Not parallel: t.Setenv changes the process environment the child reads.
 	const token = "drift-child-test-token-0123456789"
@@ -91,7 +91,7 @@ func TestIntegrationDriftChildEnvIsFiltered(t *testing.T) {
 // TestIntegrationStartDriftChildDeadlineEndsAChildThatIgnoresSIGTERM: a child
 // that ignores SIGTERM and blocks is ended at a real deadline with exit -1 and
 // the context error, so the timeout mapping is pinned by a process rather than
-// the outcome table's fake (gt-mk9uh3).
+// the outcome table's fake.
 func TestIntegrationStartDriftChildDeadlineEndsAChildThatIgnoresSIGTERM(t *testing.T) {
 	t.Parallel()
 	// The child waits in read(2) on a FIFO with no data and, because the test
@@ -130,8 +130,7 @@ func TestIntegrationStartDriftChildDeadlineEndsAChildThatIgnoresSIGTERM(t *testi
 
 // TestIntegrationStartDriftChildKeepsTheFirstBytesOfAFlood: a child writing
 // twenty megabytes to a small limit is neither blocked nor failed, the bytes
-// kept are the first limit written, and its stderr is still reported
-// (gt-mk9uh3).
+// kept are the first limit written, and its stderr is still reported.
 func TestIntegrationStartDriftChildKeepsTheFirstBytesOfAFlood(t *testing.T) {
 	t.Parallel()
 	const (
@@ -166,7 +165,7 @@ func TestIntegrationStartDriftChildKeepsTheFirstBytesOfAFlood(t *testing.T) {
 // the output pipes is ended at a real deadline with exit -1 and the context
 // error, and the call returns promptly. Only the group kill (driftChildCmd)
 // reaches the grandchild; a deadline that killed the child alone would leave
-// Run blocked on the pipes until the grandchild exits, 30 seconds here (gt-tduwd3).
+// Run blocked on the pipes until the grandchild exits, 30 seconds here.
 func TestIntegrationDriftChildGrandchildDeadline(t *testing.T) {
 	t.Parallel()
 	// The background sleep is the grandchild: it inherits the child's stdout and
@@ -193,7 +192,7 @@ func TestIntegrationDriftChildGrandchildDeadline(t *testing.T) {
 // TestIntegrationDriftChildExitZeroWithLingeringGrandchild: a child that exits
 // 0 while its grandchild keeps the output pipes open returns at WaitDelay with
 // exit 0, the bytes it wrote, and no error, rather than blocking until the
-// grandchild ends (gt-i9dyt0). The group is never killed here, so the test
+// grandchild ends. The group is never killed here, so the test
 // kills the grandchild in its own cleanup.
 func TestIntegrationDriftChildExitZeroWithLingeringGrandchild(t *testing.T) {
 	t.Parallel()
@@ -242,8 +241,7 @@ func TestIntegrationDriftChildExitZeroWithLingeringGrandchild(t *testing.T) {
 // a child whose grandchild holds the output pipes, the grandchild's pid is
 // gone, so the group kill reached it. A cancel that signalled only the child
 // would leave the grandchild alive in its sleep. The child reports the
-// grandchild's pid on a FIFO the test reads before the deadline (gt-tduwd3,
-// gt-orcopo).
+// grandchild's pid on a FIFO the test reads before the deadline.
 func TestIntegrationDriftChildGroupKillEndsTheGrandchild(t *testing.T) {
 	t.Parallel()
 	// The FIFO is the pipe the child reports the grandchild's pid on. The test

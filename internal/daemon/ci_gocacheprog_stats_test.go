@@ -15,7 +15,7 @@ import (
 	"github.com/steveyegge/gastown/internal/jobledger"
 )
 
-// ciGocacheprogStatsLine is one line the cache program appends (gt-l4bzgs). The
+// ciGocacheprogStatsLine is one line the cache program appends. The
 // sum ignores its start field.
 const ciGocacheprogStatsLine = `{"gets":3,"hits":2,"misses":1,"puts":4,"put_bytes":400,"hit_bytes":200,"errors":0,"start":"2026-11-28T00:00:00Z","elapsed_ms":1500}`
 
@@ -33,7 +33,7 @@ func ciGocacheprogStatsWant(sums map[string]int64, processes, badLines int64) ma
 }
 
 // ciGocacheprogCountsPart is the eight counts of an eviction line; the eviction
-// figures follow it in the same object (gt-p9mvuy).
+// figures follow it in the same object.
 const ciGocacheprogCountsPart = `"gets":2,"hits":1,"misses":1,"puts":1,"put_bytes":100,"hit_bytes":50,"errors":0,"elapsed_ms":40`
 
 // ciGocacheprogEvictPart is the eight eviction figures of one line.
