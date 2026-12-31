@@ -14,7 +14,7 @@ type workflowHoldRepo struct {
 
 func (r *workflowHoldRepo) DiffNameOnly(_, _ string) ([]string, error) { return r.paths, r.err }
 
-// TestWorkflowHold: a held .forgejo/ change is refused unless its branch is crew/ (gt-zjvcka).
+// TestWorkflowHold: a held .forgejo/ change is refused unless its branch is crew/.
 func TestWorkflowHold(t *testing.T) {
 	t.Parallel()
 	work := Work{BeadID: "gt-abc", Branch: "polecat/furiosa/gt-abc", Head: "0123456789abcdef0123456789abcdef01234567"}

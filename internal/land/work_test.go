@@ -28,7 +28,7 @@ func TestReadyNoteRoundTrip(t *testing.T) {
 // ReadyBlockTime is the time the bead was submitted for landing, as the
 // overrun guard dates a rework from it. It reads the block and nothing else: a
 // bead with no block has no submission time, and an unreadable one is zero, not
-// the bead's last write, which moves with every comment (gt-chd44).
+// the bead's last write, which moves with every comment.
 func TestReadyBlockTimeReadsTheBlockAndNothingElse(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 10, 1, 13, 45, 0, 0, time.UTC)
@@ -54,7 +54,7 @@ func TestReadyBlockTimeReadsTheBlockAndNothingElse(t *testing.T) {
 }
 
 // EscalatedEndTime is the run end gt done records on a work bead for an
-// ESCALATED exit (gt-ntvac). It reads the last block and nothing else: no
+// ESCALATED exit. It reads the last block and nothing else: no
 // block, a block without a readable time, and a note that merely mentions the
 // marker are all zero, so nothing but a seat's own write moves the guard's
 // clock.
@@ -178,7 +178,7 @@ func gateBeforeSubmitted(block string) string {
 }
 
 // A READY TO LAND block carries the seat's local gate cost as one bounded
-// Gate: line (gt-urrk8u). FormatReadyNote writes it last and only when it
+// Gate: line. FormatReadyNote writes it last and only when it
 // holds text; ParseReadyNote reads it into Gate wherever the line sits,
 // leaving every other field as it was.
 func TestReadyNoteGate(t *testing.T) {
@@ -330,7 +330,7 @@ func TestWorkFromBeadNeedsLabelAndBlock(t *testing.T) {
 }
 
 // TestOverseerReviewedNeedsTheLabelAndTheHead: the review counts only with
-// the label and a note naming the exact head submitted (gt-g8t3m).
+// the label and a note naming the exact head submitted.
 func TestOverseerReviewedNeedsTheLabelAndTheHead(t *testing.T) {
 	t.Parallel()
 	head := "0123456789abcdef0123456789abcdef01234567"
@@ -355,7 +355,7 @@ func TestOverseerReviewedNeedsTheLabelAndTheHead(t *testing.T) {
 
 // HasOverseerReviewNote answers only for a review line naming exactly head:
 // the om-bypass marker (OVERSEER REVIEWED), a short sha, another head, and a
-// verdict the line does not carry are all not it (gt-vsct7.4).
+// verdict the line does not carry are all not it.
 func TestHasOverseerReviewNote(t *testing.T) {
 	t.Parallel()
 	head := "0123456789abcdef0123456789abcdef01234567"
@@ -394,7 +394,7 @@ func TestHasOverseerReviewNote(t *testing.T) {
 }
 
 // OverseerReviewVerdict names the verdict of the latest review line for the
-// head, whatever other heads' lines come around it (gt-j84bq).
+// head, whatever other heads' lines come around it.
 func TestOverseerReviewVerdict(t *testing.T) {
 	t.Parallel()
 	head := "0123456789abcdef0123456789abcdef01234567"
@@ -427,7 +427,7 @@ func TestOverseerReviewVerdict(t *testing.T) {
 
 // PolecatReviewVerdict names the verdict of the latest verdict line a review
 // document carries for the head, and passes over a document that reviewed
-// another commit (gt-b9j3o.1).
+// another commit.
 func TestPolecatReviewVerdict(t *testing.T) {
 	t.Parallel()
 	head := "0123456789abcdef0123456789abcdef01234567"
@@ -470,7 +470,7 @@ func TestPolecatReviewVerdict(t *testing.T) {
 // OverseerReviewFindings reads the finding beads off the latest review line
 // naming exactly head: what a FAIL's " findings=" suffix carries. A FAIL
 // written before the suffix existed, and a line that names no findings, both
-// read as none, so the note keeps its meaning (gt-86uzs).
+// read as none, so the note keeps its meaning.
 func TestOverseerReviewFindings(t *testing.T) {
 	t.Parallel()
 	head := "0123456789abcdef0123456789abcdef01234567"

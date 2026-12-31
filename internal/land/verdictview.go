@@ -16,7 +16,7 @@ import (
 )
 
 // The verdict view reads what the verdict store keeps and prints it for an
-// operator asking why a landing was decided (gt-lh0sc). It only reads: the
+// operator asking why a landing was decided. It only reads: the
 // store comes in as an io/fs.FS, which has no write, and the bead's notes come
 // in as a string.
 

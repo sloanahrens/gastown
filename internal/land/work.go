@@ -22,25 +22,25 @@ const (
 	LabelRework = "rework"
 	// LabelNeedsHuman marks a work bead whose landing only a human can settle:
 	// Land refused it on policy (no_merge), or the bead hit
-	// MaxReworkAttempts and the rework loop is the failure (gt-28ibg).
+	// MaxReworkAttempts and the rework loop is the failure.
 	LabelNeedsHuman = "gt:needs-human"
 	// LabelNeedsOverseer is the overseer-first spelling of LabelNeedsHuman: a
 	// landing left for a person is written with it, because the overseer is
-	// the first step of every escalation (gt-zjel5). LabelNeedsHuman stays
+	// the first step of every escalation. LabelNeedsHuman stays
 	// readable for beads written before the rename.
 	LabelNeedsOverseer = "gt:needs-overseer"
 	// LabelNeedsOperator is the operator's spelling of the same hold. Landing
-	// never writes it; it is read and cleared like LabelNeedsHuman (gt-zjel5).
+	// never writes it; it is read and cleared like LabelNeedsHuman.
 	LabelNeedsOperator = "gt:needs-operator"
 
 	// LabelOverseerReviewed marks a work bead whose head the overseer
 	// reviewed in place of om; it counts only beside an OverseerReviewedMarker
-	// note naming that exact head (gt-g8t3m). gt done removes it on every
+	// note naming that exact head. gt done removes it on every
 	// submission, so a new head is never waved through on an old review.
 	LabelOverseerReviewed = "gt:overseer-reviewed"
 	// LabelOverseerReviewWanted marks a work bead whose landing touched a
-	// risk path (RiskPathsFile) and so wants a post-landing look at that head
-	// (gt-vsct7.4). It is deliberately not LabelOverseerReviewed: that one
+	// risk path (RiskPathsFile) and so wants a post-landing look at that head.
+	// It is deliberately not LabelOverseerReviewed: that one
 	// says the overseer stood in for om, this one asks for a human. Land adds
 	// it and nothing strips it — a review does not remove it, and the
 	// attention item it feeds clears on the review note (OverseerReviewMarker).
@@ -54,7 +54,7 @@ const (
 	// answers it too, for a head reviewed another way or consciously not
 	// reviewed; the reason is required. It is not
 	// OverseerReviewedMarker — that marker says om was bypassed, and must not
-	// satisfy a risk-path item (gt-vsct7.4).
+	// satisfy a risk-path item.
 	OverseerReviewMarker = "OVERSEER REVIEW"
 	// OverseerReviewedMarker opens the note line "OVERSEER REVIEWED <full
 	// head sha>" that binds the overseer's review to one head.
@@ -73,14 +73,14 @@ const (
 	// SandboxSeatGate is the Gate line a sandbox seat's READY TO LAND block
 	// carries: the seat ran no local presubmit, only Go parse and format checks.
 	// Rehearsal GateFacts reads this exact line as its own sandbox verdict
-	// rather than an unavailable gate (gt-mffinx).
+	// rather than an unavailable gate.
 	SandboxSeatGate = "sandbox seat: Go parse and format only; presubmit not run"
 
 	// EscalatedEndMarker opens the notes block gt done appends to the work bead
-	// when a seat exits ESCALATED (gt-ntvac). It is the durable run end for that
-	// exit: the seat's done event can be lost with a sandbox seat's town
-	// (gt-1m9gr), and an escalation submits nothing, so no READY TO LAND block
-	// repairs it the way a lost submission is repaired (gt-chd44). The overrun
+	// when a seat exits ESCALATED. It is the durable run end for that
+	// exit: the seat's done event can be lost with a sandbox seat's town,
+	// and an escalation submits nothing, so no READY TO LAND block
+	// repairs it the way a lost submission is repaired. The overrun
 	// guard dates the next dispatch from it (EscalatedEndTime).
 	EscalatedEndMarker = "ESCALATED RUN END"
 )
@@ -91,7 +91,7 @@ const (
 var needsPersonLabels = []string{LabelNeedsHuman, LabelNeedsOverseer, LabelNeedsOperator}
 
 // HasNeedsPerson reports whether issue carries any label that leaves it for a
-// person (gt-zjel5).
+// person.
 func HasNeedsPerson(issue *beads.Issue) bool {
 	for _, label := range needsPersonLabels {
 		if beads.HasLabel(issue, label) {
@@ -108,44 +108,43 @@ type Work struct {
 	Rig    string
 	Branch string
 	// PendingGate is the candidate SHA a previous attempt left running, set by
-	// the landing worker; empty otherwise (gt-q6okcx).
+	// the landing worker; empty otherwise.
 	PendingGate string
 	// Head is the commit gt done pushed and verified on the rig's landing
-	// remote (gt-fn9e6.9), origin by default. Land merges this commit, never
+	// remote, origin by default. Land merges this commit, never
 	// whatever the branch holds later.
 	Head   string
 	Target string
 	Worker string
 	// Agent is the agent the polecat's seat ran on, read from its agent bead
-	// and kept after the session ends (gt-mukgk.6). A crew landing has no
+	// and kept after the session ends. A crew landing has no
 	// seat and carries none, and every record written for it leaves the field
 	// empty rather than guessing the role's default.
 	Agent string
 	// Priority is the landed bead's priority, read from the bead by the landing
 	// worker before the landing. Nil when the read failed or the worker did not
-	// read it; the record then leaves the priority out (gt-tnml1k).
+	// read it; the record then leaves the priority out.
 	Priority *int
 	// SPEstimate is the landed bead's sp: estimate, read from the bead by the
 	// landing worker before the landing. Nil when the bead has none, the read
-	// failed, or the worker did not read it; the record then leaves it out
-	// (gt-cdhagm).
+	// failed, or the worker did not read it; the record then leaves it out.
 	SPEstimate *int
 	// SPMinutes is the minutes the bead's sp: estimate was computed as, read
 	// from the bead by the landing worker before the landing. Nil when the bead
 	// carries none, the read failed, or the worker did not read it; the record
-	// then leaves it out (gt-iwzoje).
+	// then leaves it out.
 	SPMinutes *float64
 	// SPSlung is the reason a bead at or over the sp: trigger was slung, read
 	// from the bead by the landing worker before the landing. Empty when the
-	// bead carries none; the record then leaves it out (gt-iwzoje).
+	// bead carries none; the record then leaves it out.
 	SPSlung string
 	// Submitted is when the bead was submitted for landing, and is what the
 	// landing worker orders the ready queue by: a comment on the bead is not
-	// a submission and does not move it (gt-t2jhf). Zero on a bead submitted
+	// a submission and does not move it. Zero on a bead submitted
 	// before the note carried one.
 	Submitted time.Time
 	// Gate is what the seat's local presubmit gate cost, one bounded "Gate:"
-	// line so the gate's minutes can be read from the bead (gt-urrk8u).
+	// line so the gate's minutes can be read from the bead.
 	Gate string
 	// StoredOnly makes Land consume a stored review in place of running om: a
 	// review pool's pass between landings, which has no review or gate budget of
@@ -153,7 +152,7 @@ type Work struct {
 	// stored rejection rejects as an inline one would, and every other answer —
 	// an approve, another head's record, an unreadable record, a waived head, no
 	// store — ends the pass with ErrNoStoredVerdict, om never run, no gate
-	// started. The worker sets it; a READY TO LAND block carries none (gt-6r4exl).
+	// started. The worker sets it; a READY TO LAND block carries none.
 	StoredOnly bool
 	// CandidateBranch and CandidateHead name the merge candidate: the branch
 	// Land pushes it as and the merged commit on it. A READY TO LAND block
@@ -182,7 +181,7 @@ const PolecatBranchPrefix = authorkind.PolecatPrefix
 // polecat seat. It is read from the branch, which the landing fetched from the
 // remote and verified carries the head it merged, rather than from the worker
 // line of the ready note: that line is the seat's own word, and a seat must not
-// be able to name the attempt its end closes (gt-8yk78). A crew branch has no
+// be able to name the attempt its end closes. A crew branch has no
 // seat, and neither has a branch that is not a polecat's.
 func (w Work) seat() string {
 	rest, ok := strings.CutPrefix(w.Branch, PolecatBranchPrefix)
@@ -214,7 +213,7 @@ func refusalSeat(w Work) string {
 
 // readyNoteGateMax bounds the Gate line FormatReadyNote writes, cutting a
 // runaway value at a rune boundary and marking it " …" the way alertField
-// does (gt-urrk8u); FormatReadyNote is a plain string and cannot refuse one.
+// does; FormatReadyNote is a plain string and cannot refuse one.
 const readyNoteGateMax = 300
 
 func gateField(s string) string {
@@ -314,7 +313,7 @@ func polecatSeat(worker string) string {
 // SubmittedAt is when issue was submitted for landing: the READY TO LAND
 // block's time, which gt done stamps and no comment moves. A bead submitted
 // before the block carried one falls back to its last update, the only
-// ordering it ever had (gt-t2jhf). Zero when neither can be read.
+// ordering it ever had. Zero when neither can be read.
 func SubmittedAt(issue *beads.Issue) time.Time {
 	if issue == nil {
 		return time.Time{}
@@ -333,7 +332,7 @@ func SubmittedAt(issue *beads.Issue) time.Time {
 // when the notes hold no complete block or the block carries no readable
 // submission time. Unlike SubmittedAt it does not fall back to the bead's last
 // update: that time moves with every write to the bead, so a clock dated from
-// it would restart with each comment a seat adds (gt-chd44).
+// it would restart with each comment a seat adds.
 func ReadyBlockTime(notes string) time.Time {
 	if w, ok := ParseReadyNote(notes); ok {
 		return w.Submitted
@@ -401,7 +400,7 @@ func WorkFromBead(issue *beads.Issue, rig string) (Work, error) {
 // NoteField collapses a free-text note field onto one line. Branch names,
 // titles, paths and reasons are agent-supplied, and a newline in one of them
 // would inject whole lines into the notes: a forged finding, a forged
-// "MERGE REJECTION (attempt" marker, or a forged Head (gt-s4f6).
+// "MERGE REJECTION (attempt" marker, or a forged Head.
 func NoteField(s string) string {
 	return strings.Join(strings.Fields(s), " ")
 }
@@ -409,7 +408,7 @@ func NoteField(s string) string {
 // OverseerReviewed reports whether the overseer reviewed head in place of om:
 // the bead carries LabelOverseerReviewed and a notes line
 // "OVERSEER REVIEWED <sha>" whose sha is the full head. A label alone, or a
-// review of another head, is not one (gt-g8t3m).
+// review of another head, is not one.
 func OverseerReviewed(issue *beads.Issue, head string) bool {
 	if issue == nil || head == "" || !beads.HasLabel(issue, LabelOverseerReviewed) {
 		return false
@@ -424,7 +423,7 @@ func OverseerReviewed(issue *beads.Issue, head string) bool {
 }
 
 // FormatOverseerReviewedNote renders the note line OverseerReviewed reads for
-// head: the overseer's waiver for that one head (gt-g8t3m). head is collapsed
+// head: the overseer's waiver for that one head. head is collapsed
 // onto one line like every other note field.
 func FormatOverseerReviewedNote(head string) string {
 	return OverseerReviewedMarker + " " + NoteField(head)
@@ -440,9 +439,9 @@ func FormatOverseerReviewedNote(head string) string {
 // written before the suffix existed has no findings= and still parses, and a
 // suffix that is not a clean comma-separated bead-id list reads as none: the
 // list must run to whitespace or the end of the line, so a malformed suffix is
-// never partly trusted (gt-86uzs). It deliberately does not match "OVERSEER
+// never partly trusted. It deliberately does not match "OVERSEER
 // REVIEWED ...": that marker says om was bypassed, not that a human reviewed
-// this head (gt-vsct7.4).
+// this head.
 var overseerReviewLine = regexp.MustCompile(`^OVERSEER REVIEW ([0-9a-f]{7,64}) (?:(PASS|FAIL)\b(?: findings=([A-Za-z0-9._-]+(?:,[A-Za-z0-9._-]+)*)(?:\s|$))?|(WAIVED|AUDITED): +\S)`)
 
 // The verdicts a review line records. FAIL found a defect, PASS cleared the
@@ -458,7 +457,7 @@ const (
 // AUDITED with its reason. A FAIL does not answer: the review found a defect,
 // so the item stays until a later PASS (or WAIVED or AUDITED) for that head.
 // WAIVED and AUDITED say the head was consciously left unreviewed or reviewed
-// another way, and the reason is the record (gt-r5ne9).
+// another way, and the reason is the record.
 func HasOverseerReviewNote(notes, head string) bool {
 	verdict, ok := OverseerReviewVerdict(notes, head)
 	return ok && verdict != OverseerReviewFail
@@ -467,7 +466,7 @@ func HasOverseerReviewNote(notes, head string) bool {
 // OverseerReviewVerdict returns the verdict (PASS, FAIL, WAIVED or AUDITED)
 // of the latest review line in notes that names exactly head, and whether there
 // is one. Every reader of a head's verdict takes the latest line, not the
-// first, so a PASS written after a FAIL supersedes it (gt-pe01w).
+// first, so a PASS written after a FAIL supersedes it.
 func OverseerReviewVerdict(notes, head string) (string, bool) {
 	if head == "" {
 		return "", false
@@ -483,8 +482,8 @@ func OverseerReviewVerdict(notes, head string) (string, bool) {
 
 // OverseerReviewFindings returns the finding beads the latest review line in
 // notes naming exactly head names, in the order the line carries them, and nil
-// when it names none: a FAIL written before the suffix existed, or a PASS
-// (gt-86uzs). Like OverseerReviewVerdict it reads the latest line, so a PASS
+// when it names none: a FAIL written before the suffix existed, or a PASS.
+// Like OverseerReviewVerdict it reads the latest line, so a PASS
 // written over a FAIL leaves no findings.
 func OverseerReviewFindings(notes, head string) []string {
 	if head == "" {
