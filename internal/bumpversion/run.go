@@ -35,7 +35,7 @@ type Env struct {
 // error, and the restore note above, instead. Run never pushes.
 //
 // ACCEPTED-RISK: a mismatch or an unverified gt after make install is a warning, and
-// the run still commits and tags (gt-tpg0p.74). A hard stop there would leave the edits
+// the run still commits and tags. A hard stop there would leave the edits
 // uncommitted over a problem the operator can read, so the summary repeats the warning
 // as the last lines the command prints.
 func Run(env Env, opts Options) (err error) {

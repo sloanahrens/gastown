@@ -121,7 +121,7 @@ func TestNewAcceptsTheDeclaredLevel(t *testing.T) {
 // TestPreRollGuardSchemaVersionRefusesADatabaseAt66 pins the schema level at
 // 67 ahead of the migration window and shows the refusal a database still at
 // 66 meets: the pre-roll pair carries bd at 67 before any database has
-// migrated (gt-tgje6t, gt-jgsmoj).
+// migrated.
 func TestPreRollGuardSchemaVersionRefusesADatabaseAt66(t *testing.T) {
 	t.Parallel()
 	if SchemaVersion != 67 {

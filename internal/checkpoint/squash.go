@@ -13,7 +13,7 @@ import (
 const WIPCommitPrefix = "WIP: checkpoint (auto)"
 
 // AutoSaveCommitPrefix is the commit message prefix used by the gt done
-// safety-net auto-commit (gt-pvx).
+// safety-net auto-commit.
 const AutoSaveCommitPrefix = "fix: auto-save uncommitted implementation work"
 
 // IsAutoSaveSubject reports whether a commit subject is machine-generated —
@@ -46,7 +46,7 @@ func hasAutoSaveCommits(git gitRunner, workDir, baseRef, headRef string) (bool, 
 
 // AutoSaveTip describes where a branch's machine-generated commits sit
 // relative to its tip, which decides whether a caller can fold them away
-// without moving the tip off real work (gt-iki6).
+// without moving the tip off real work.
 type AutoSaveTip struct {
 	Subject  string // subject line of headRef's tip commit
 	AutoSave bool   // whether Subject is machine-generated (see IsAutoSaveSubject)
@@ -156,7 +156,7 @@ func squashWIPCommits(git gitRunner, workDir, baseRef string) (int, error) {
 
 // SquashAutoSaveCommits collapses the branch into a single commit when any
 // machine-generated commit (checkpoint_dog WIP or gt-pvx auto-save) exists in
-// merge-base..HEAD (gt-3wf). Non-generated subjects are preserved: the first
+// merge-base..HEAD. Non-generated subjects are preserved: the first
 // becomes the squash title and the rest go in the body. When every commit is
 // machine-generated, fallbackTitle (typically derived from the source issue
 // title) becomes the subject so merge history stays descriptive. Returns the

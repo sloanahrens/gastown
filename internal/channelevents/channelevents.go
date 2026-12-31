@@ -5,7 +5,7 @@
 // MERGE_READY events). This is distinct from the activity feed events in
 // the events package (~/gt/.events.jsonl).
 //
-// Channel scoping (gt-dsj): channels are single-consumer, but some channel
+// Channel scoping: channels are single-consumer, but some channel
 // names have one consumer PER RIG. Those channels are per-rig: their events live in
 // events/<channel>/<rig>/ so one rig's consumer can never read or delete
 // another rig's wake events. Town-global channels with a single consumer

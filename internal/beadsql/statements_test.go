@@ -322,7 +322,7 @@ func TestPreloadReadCarriesItsDependencyArms(t *testing.T) {
 
 	// The wisps arm must stay unfiltered by label and by status: bucketing the
 	// wisp cache happens in Go, and the wisp snapshot reader runs type/ID
-	// fallbacks over wisps a label join cannot see (gt-92zx). Labels and
+	// fallbacks over wisps a label join cannot see. Labels and
 	// statuses scope the issues arms alone, which is what lets one statement
 	// answer for both tables.
 	if wispArm := preloadArm(t, s, "FROM wisps w"); strings.Contains(wispArm, "WHERE") {
@@ -637,7 +637,7 @@ func selectFields(t *testing.T, selectList string) []string {
 // TestBackupEventsReadsFromItsBoundary: the events export appends from the
 // newest created_at it already holds, so the read is ordered created_at, id
 // and bounded at that value; a bound that is not a timestamp is refused rather
-// than sent as a literal Dolt would compare against nothing (gt-l7eeb).
+// than sent as a literal Dolt would compare against nothing.
 func TestBackupEventsReadsFromItsBoundary(t *testing.T) {
 	t.Parallel()
 	text, err := BackupEvents("hq", "2026-10-31 16:53:07").Inline()
@@ -704,8 +704,8 @@ const cutSelectList = "id, issue_id, event_type, actor, created_at, comment, LEF
 
 // TestBackupEventsPageKeysetText: a page after a row takes the rows that sort
 // after its (created_at, id), in the append's order and bounded at limit; the
-// first page has no bound at all (gt-974eod); BackupEventsLast reads one row,
-// newest first, without the value columns (gt-a3u70d).
+// first page has no bound at all; BackupEventsLast reads one row,
+// newest first, without the value columns.
 func TestBackupEventsPageKeysetText(t *testing.T) {
 	t.Parallel()
 	const ts = "2026-11-24 21:37:45"
@@ -963,7 +963,7 @@ func TestBackupKeepsRowNamesEachScrubClause(t *testing.T) {
 	if !BackupKeepsRow(ScrubRow{ID: "benchdb1", IssueType: "task"}, []string{"benchdb_"}) {
 		t.Error("BackupKeepsRow drops a task, want it kept")
 	}
-	// A title that is a sentence beginning with -- is real work (gt-n9io9); only a single token is dropped.
+	// A title that is a sentence beginning with -- is real work; only a single token is dropped.
 	if !BackupKeepsRow(ScrubRow{ID: "gt-n9io9", IssueType: "task", Title: "--help claims gh pr create is blocked"}, nil) {
 		t.Error("BackupKeepsRow drops a -- sentence title, want it kept")
 	}

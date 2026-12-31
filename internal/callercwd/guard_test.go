@@ -30,7 +30,7 @@ var guardSourceFiles = []string{
 // TestGuardPackagesDoNotReadTheVariable pins the boundary the rework set:
 // GT_CALLER_CWD may steer identity and display, never a guard or a check. A
 // guard that imported this package, or mentioned the variable, could be
-// steered by an agent setting its own environment (gt-yjzepk.1).
+// steered by an agent setting its own environment.
 func TestGuardPackagesDoNotReadTheVariable(t *testing.T) {
 	t.Parallel()
 	root := repoRoot(t)

@@ -182,7 +182,7 @@ func makefileStampLenErr(mk string) error {
 // daemon image stamp can never differ. The Makefile's stamp variables all take
 // their characters from HEAD_STAMP, which cuts to STAMP_LEN (the same Len), and
 // no listed producer asks git for an abbreviation, whose length git sizes by the
-// object count (gt-ian66).
+// object count.
 func TestProducersUseOneStampRule(t *testing.T) {
 	t.Parallel()
 	mk, err := readRepoFile(makefilePath)
