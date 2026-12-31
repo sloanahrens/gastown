@@ -15,7 +15,7 @@ import (
 // rosterCallsBefore is the number of bd reads the unfolded roster made over
 // seatTown(t, 20) at d6851c36e: one ShowMultiple asking for the twenty agent
 // beads and one List asking for the rig's assigned work. The agent-bead batch
-// has since been deleted (gt-1ybt27), so the roster now pays only the List and
+// has since been deleted, so the roster now pays only the List and
 // is held to half the recorded baseline.
 const rosterCallsBefore = 2
 
@@ -32,8 +32,8 @@ func countingCalls(store *countingStore) int {
 // TestSpecRosterReadsTwentySeatsInHalfTheBaseline is gt-4efmk: the roster over
 // the twenty-seat fixture costs at most half the bd calls it cost at
 // d6851c36e, when the work list and the agent beads were two batches, and the
-// seats it counts are the per-seat read's. The agent-bead batch is gone
-// (gt-1ybt27), so over this fixture the roster's only batched read is the work
+// seats it counts are the per-seat read's. The agent-bead batch is gone,
+// so over this fixture the roster's only batched read is the work
 // list.
 func TestSpecRosterReadsTwentySeatsInHalfTheBaseline(t *testing.T) {
 	t.Parallel()
@@ -82,8 +82,8 @@ type seatShape struct {
 }
 
 // seatShapeTown is a rig of polecats in the shapes a roster has to tell apart.
-// The seat's facts live in its intent record, the seat read's only source
-// (gt-fqlkmr): the record is written done on s.hook with s.hint as its last
+// The seat's facts live in its intent record, the seat read's only source:
+// the record is written done on s.hook with s.hint as its last
 // source issue. The agent bead is seeded with the status the shape asks for and
 // is not read. A hook or hint bead with an empty status is left absent, as a
 // reference to a bead that no longer exists is.
@@ -124,7 +124,7 @@ func seatShapeTown(t *testing.T, shapes []seatShape) (string, *beadsfake.Fake, *
 // polecat in one state the decision turns on — a live session, a hooked bead, an
 // assigned bead, a closed or absent hook, a closed source issue, an agent bead
 // filed outside the work list, or no agent bead at all — and holds the batched
-// read to the per-seat read's answer (gt-4efmk).
+// read to the per-seat read's answer.
 func TestSpecRosterSeatDispositionsAreUnchanged(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

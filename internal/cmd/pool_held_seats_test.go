@@ -13,7 +13,7 @@ import (
 // says the list is unavailable rather than printing nothing, so a reading of
 // 9/8 with no entries is not mistaken for no overage. At or under the cap the
 // page is unchanged and prints nothing. Each line carries the scope it was
-// given, key, so a seat's list and the total's are told apart (gt-e6i442).
+// given, key, so a seat's list and the total's are told apart.
 func TestWriteHeldSeats(t *testing.T) {
 	t.Parallel()
 	held := []specdispatch.HeldSeat{

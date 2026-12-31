@@ -8,7 +8,7 @@ import (
 )
 
 // TestPoolRosterDoesNotCountAHandedBackSeat is the overrun guard's release
-// (gt-stu4g) read by the roster the spec dispatcher ticks on. After the stop,
+// read by the roster the spec dispatcher ticks on. After the stop,
 // polecat.HandBack leaves the bead open with no assignee, and the seat's agent
 // bead names no hook (the slot is no longer maintained): the stopped seat holds
 // nothing, so it is not dead-hooked and the pool has its seat back. Before the

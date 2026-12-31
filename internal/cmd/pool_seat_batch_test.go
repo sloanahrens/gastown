@@ -39,8 +39,8 @@ func seatReadsOver(store beads.Client) poolSeatReads {
 }
 
 // seedPolecatAgentBead gives name a bare agent bead and the intent record that
-// carries the seat's facts: the seat read answers from the record, not the bead
-// (gt-fqlkmr). A record cannot hold idle, so the last turn is recorded done,
+// carries the seat's facts: the seat read answers from the record, not the bead.
+// A record cannot hold idle, so the last turn is recorded done,
 // which is the state a cleanly finished seat reads.
 func seedPolecatAgentBead(t *testing.T, db *beadsfake.Fake, town, rig, name, hook string) {
 	t.Helper()
@@ -50,7 +50,7 @@ func seedPolecatAgentBead(t *testing.T, db *beadsfake.Fake, town, rig, name, hoo
 
 // seedPolecatAgentBeadOnly gives name a bare agent bead and writes no intent
 // record, for a fixture that means the seat's record to be silent. No seat read
-// takes a fact from the bead (gt-fqlkmr), so the bead carries none; its
+// takes a fact from the bead, so the bead carries none; its
 // presence is the whole fixture and the hook argument is the caller's own.
 func seedPolecatAgentBeadOnly(db *beadsfake.Fake, town, rig, name, _ string) {
 	id := beads.PolecatBeadIDWithPrefix(beads.GetPrefixForRig(town, rig), rig, name)
@@ -60,7 +60,7 @@ func seedPolecatAgentBeadOnly(db *beadsfake.Fake, town, rig, name, _ string) {
 // seedSeatRecordForHook writes the seat's intent record with the hook and the
 // clean cleanup status, unless the seat already has a record a test wrote (a
 // landing seat's, for instance). The record is the seat read's only field
-// source (gt-fqlkmr).
+// source.
 func seedSeatRecordForHook(t *testing.T, town, rig, name, hook string) {
 	t.Helper()
 	seat := intent.Seat{Rig: rig, Role: constants.RolePolecat, Name: name}
@@ -96,7 +96,7 @@ func seatTown(t *testing.T, polecats int) (town string, db *beadsfake.Fake, list
 		beads.Issue{ID: "gt-dead", Status: string(beads.StatusInProgress), Assignee: "gastown/polecats/p04"},
 		beads.Issue{ID: "gt-done", Status: "closed", Assignee: "gastown/polecats/p05"},
 	)
-	// A live seat's class comes from its record, not its session (gt-5h87d7).
+	// A live seat's class comes from its record, not its session.
 	recordSlungSeats(t, town, lister)
 	return town, db, lister
 }
@@ -125,7 +125,7 @@ func poolSeatSessionsOverBatch(t *testing.T, lister sessionLister, town string, 
 // TestPoolSeatBatchReadsIdlePolecatsInBatches is the roster over 25 polecat
 // directories: the seats counted are the per-seat read's, and the reads are one
 // batched assigned-work list for the rig. The idle polecats with no session and
-// no hooked work cost nothing of their own (gt-u8rbh, gt-4efmk).
+// no hooked work cost nothing of their own.
 func TestPoolSeatBatchReadsIdlePolecatsInBatches(t *testing.T) {
 	t.Parallel()
 	town, db, lister := seatTown(t, 25)
@@ -200,7 +200,7 @@ func TestPoolShowLiveReadsTheRigInBatches(t *testing.T) {
 
 	// seatTown's seats: p01 to p03 live, p04 dead with its bead still in
 	// progress — and the dead-hooked seat counted inside the live count, the
-	// way the page prints it (gt-bc9b6).
+	// way the page prints it.
 	if !got.ok {
 		t.Fatalf("occupancy read failed: ok=false, want the seats counted")
 	}
@@ -228,7 +228,7 @@ func TestPoolShowLiveReadsTheRigInBatches(t *testing.T) {
 // TestPoolShowLiveCountsWhenTheBatchFails is the batch-failure path at the
 // entry point gt pool show uses: a rig whose batched reads fail is read
 // polecat by polecat, and the page still prints the count. A failed batch
-// costs calls, never the occupancy (gt-lj299).
+// costs calls, never the occupancy.
 func TestPoolShowLiveCountsWhenTheBatchFails(t *testing.T) {
 	t.Parallel()
 	town, db, lister := seatTown(t, 20)
@@ -355,7 +355,7 @@ func TestAssignedByAssigneeMatchesGetAssignedIssue(t *testing.T) {
 
 // closedSourceTown is a rig of polecats with no hook, each last working a
 // source issue lastSource names. The source issues are closed beads, so the
-// seat read needs their status and nothing else (gt-kvp82). The first two
+// seat read needs their status and nothing else. The first two
 // polecats have a live session.
 func closedSourceTown(t *testing.T, polecats int, lastSource func(name string) string) (town string, db *beadsfake.Fake, lister *fakeLister) {
 	t.Helper()
@@ -381,7 +381,7 @@ func closedSourceOf(name string) string { return "gt-old-" + name }
 // holdSeatHook gives a fixture polecat an open hook and the hint hint, so the
 // cheap hold read finds its seat held and the full seat read runs for it — the
 // read a test about the full read's own lookups needs. The seat's facts are its
-// intent record's (gt-fqlkmr). The helper changes only the turn's state, its
+// intent record's. The helper changes only the turn's state, its
 // work bead and its last source issue: the record keeps the exit type, cleanup
 // status and agent a test wrote there.
 func holdSeatHook(t *testing.T, town string, db *beadsfake.Fake, rig, name, hint string) {
@@ -500,7 +500,7 @@ func TestPoolSeatBatchReadsSourceIssuesLiveWhenTheBatchFails(t *testing.T) {
 	town, db, lister := closedSourceTown(t, 6, closedSourceOf)
 	// The dead seats hold a hook, so every seat's read runs and every source
 	// issue is looked up live: the test is about where that lookup goes, not
-	// about which seats the cheap hold read can skip (gt-gg9hv.73).
+	// about which seats the cheap hold read can skip.
 	for i := 3; i <= 6; i++ {
 		name := fmt.Sprintf("p%02d", i)
 		holdSeatHook(t, town, db, "gastown", name, closedSourceOf(name))
@@ -551,7 +551,7 @@ func TestPoolSeatBatchReadsAbsentSourceIssueLive(t *testing.T) {
 		return closedSourceOf(name)
 	})
 	// p04's seat holds a hook, so its full read runs and its absent source issue
-	// is the read this test is about (gt-gg9hv.73).
+	// is the read this test is about.
 	holdSeatHook(t, town, db, "gastown", "p04", "gt-elsewhere")
 	pool := seatPool("deepseek-flash", 30)
 
@@ -619,8 +619,7 @@ func hookTown(t *testing.T, hooks []hookCase) (town string, db *beadsfake.Fake, 
 // names no bead at all: it is asked for, the batch holds nothing for it, and
 // the seat read falls back to one live read. No hook costs its own live read,
 // and each seat's verdict is the per-seat read's: the hooked one holds a seat,
-// the closed one does not, and the unreadable one holds it as a failed lookup
-// (gt-kvp82).
+// the closed one does not, and the unreadable one holds it as a failed lookup.
 func TestPoolSeatBatchAnswersHookBeads(t *testing.T) {
 	t.Parallel()
 	town, db, lister := hookTown(t, []hookCase{
@@ -872,7 +871,7 @@ func TestPoolSeatBatchRecordPrefetchNames(t *testing.T) {
 
 // TestPoolSeatBatchSubmittedSandboxSeat: a working seat with no session whose
 // assigned bead carries gt:ready-to-land is free only when the batch's probe
-// answers it as a sandbox (gt-e3kool).
+// answers it as a sandbox.
 func TestPoolSeatBatchSubmittedSandboxSeat(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
@@ -912,7 +911,7 @@ func TestPoolSeatBatchSubmittedSandboxSeat(t *testing.T) {
 }
 
 // TestPoolSeatBatchWiresTheSandboxProbe: a batch with a town root carries the
-// town's probe, one with none carries nil (gt-e3kool).
+// town's probe, one with none carries nil.
 func TestPoolSeatBatchWiresTheSandboxProbe(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {

@@ -5,9 +5,9 @@ import (
 	"testing"
 )
 
-// TestWithSeatClaims pins which claims an occupied seat already counts
-// (gt-sofi3m): a sling's claim and the seat its spawn hooks are one seat
-// (gt-il6mm7), matched on (agent, bead), one claim per covering seat.
+// TestWithSeatClaims pins which claims an occupied seat already counts:
+// a sling's claim and the seat its spawn hooks are one seat,
+// matched on (agent, bead), one claim per covering seat.
 func TestWithSeatClaims(t *testing.T) {
 	t.Parallel()
 	at := func(name, agent, bead string) poolSession {

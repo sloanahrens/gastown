@@ -51,7 +51,7 @@ func TestPoolOccupancyCountsEachStateOnce(t *testing.T) {
 }
 
 // TestPoolOccupancyCountsDeadHookedByClass pins that the dead-hooked seats are
-// counted once each under the class they carry (gt-fp32o8): two idle-submitted
+// counted once each under the class they carry: two idle-submitted
 // and one idle-recovery-needed are three dead-hooked seats, split two and one.
 func TestPoolOccupancyCountsDeadHookedByClass(t *testing.T) {
 	t.Parallel()
@@ -292,8 +292,8 @@ func poolOccupancyDoc(t *testing.T) string {
 	return ""
 }
 
-// TestNamedClassSplit pins the one rule both readers of a split share
-// (gt-glwmdc): a seat whose read named no class counts under "", and that
+// TestNamedClassSplit pins the one rule both readers of a split share:
+// a seat whose read named no class counts under "", and that
 // blank is a name neither reader can print, so the split is dropped.
 func TestNamedClassSplit(t *testing.T) {
 	t.Parallel()

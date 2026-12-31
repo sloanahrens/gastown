@@ -18,8 +18,7 @@ import (
 
 // deadHookedSeatTown stages one sessionless polecat and returns the town, its
 // store and the batch the dead-hooked walk reads it through. The agent bead is
-// seeded alone; the test writes the intent record the seat read answers from
-// (gt-fqlkmr).
+// seeded alone; the test writes the intent record the seat read answers from.
 func deadHookedSeatTown(t *testing.T, name, hook string) (town string, db *beadsfake.Fake, batch *poolSeatBatch) {
 	t.Helper()
 	town = t.TempDir()
@@ -32,7 +31,7 @@ func deadHookedSeatTown(t *testing.T, name, hook string) (town string, db *beads
 }
 
 // TestAgentBeadRetireDeadHookedSecondAskReusesTheRead: a second ask answers
-// from the batch's cached read instead of reading the beads again (gt-ac14z9).
+// from the batch's cached read instead of reading the beads again.
 func TestAgentBeadRetireDeadHookedSecondAskReusesTheRead(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -68,9 +67,9 @@ func TestAgentBeadRetireDeadHookedSecondAskReusesTheRead(t *testing.T) {
 
 // TestAgentBeadRetireDeadHookedCountReadsTheRecord is gt-ejojbn: the count takes
 // a sessionless seat's work bead from its intent record (poolSeatWorkBead). The
-// record is the seat read's only field source now (gt-fqlkmr), so an empty
+// record is the seat read's only field source now, so an empty
 // work_bead names no work and a clean finished turn frees the seat. It is also
-// the silent-seat rule's test (gt-7ce4d8): the stopped silent row frees the
+// the silent-seat rule's test: the stopped silent row frees the
 // seat, and each row after it is one fact the rule must still count.
 func TestAgentBeadRetireDeadHookedCountReadsTheRecord(t *testing.T) {
 	t.Parallel()
@@ -135,7 +134,7 @@ func TestAgentBeadRetireDeadHookedCountReadsTheRecord(t *testing.T) {
 	}
 	// Each row runs through the batch's read and through the sling's own seat
 	// read, poolPolecatSeatStateWith, which the batch's cache never fills: the
-	// silent-seat rule must answer both the same (gt-7ce4d8).
+	// silent-seat rule must answer both the same.
 	for _, path := range []string{"batch", "direct"} {
 		for _, tc := range cases {
 			t.Run(path+"/"+tc.name, func(t *testing.T) {
@@ -203,7 +202,7 @@ func TestAgentBeadRetireDeadHookedCountReadsTheRecord(t *testing.T) {
 	}
 }
 
-// stopSeat applies the overrun stop's own writes to the seat (gt-7ce4d8).
+// stopSeat applies the overrun stop's own writes to the seat.
 func stopSeat(town string, seat intent.Seat, bead string, now time.Time) error {
 	if err := intent.RecordClaim(town, seat, "deepseek-flash", bead, "gt sling", now); err != nil {
 		return err
@@ -307,7 +306,7 @@ func TestAgentBeadRetirePoolSeatSilentAndError(t *testing.T) {
 // from its intent record alone, as the non-batch constructor does. A seeded
 // agent bead naming a hook gives the seat no facts while the record is silent,
 // and the record's work bead is the one the seat answers, so the agent bead is
-// never the source (gt-fqlkmr).
+// never the source.
 func TestAgentBeadRetireBatchIgnoresTheAgentBead(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -331,7 +330,7 @@ func TestAgentBeadRetireBatchIgnoresTheAgentBead(t *testing.T) {
 
 // TestAgentBeadRetireBatchRecordError: a batch whose seat record cannot be read
 // returns that error rather than a seat with no facts, as the non-batch read
-// does (gt-fqlkmr).
+// does.
 func TestAgentBeadRetireBatchRecordError(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -350,7 +349,7 @@ func TestAgentBeadRetireBatchRecordError(t *testing.T) {
 		t.Fatal("a batch over an unreadable record answered no error, want the record's error")
 	}
 	// The answer names the seat and the read that failed, so a seat read that
-	// fails says whose record it could not answer and why (gt-fqlkmr).
+	// fails says whose record it could not answer and why.
 	if !strings.Contains(err.Error(), "gastown/polecats/ember") || !strings.Contains(err.Error(), "malformed intent record") {
 		t.Fatalf("batch record error = %q, want the seat name and the malformed-record error", err)
 	}
@@ -358,7 +357,7 @@ func TestAgentBeadRetireBatchRecordError(t *testing.T) {
 
 // TestAgentBeadRetireSeatFieldsWithHookCopies: the wrapper the batch folds the
 // record's chosen work bead through copies the fields it answers, so one seat's
-// read never rewrites another's (gt-fqlkmr).
+// read never rewrites another's.
 func TestAgentBeadRetireSeatFieldsWithHookCopies(t *testing.T) {
 	t.Parallel()
 	base := &beads.AgentFields{HookBead: "gt-base"}
@@ -378,7 +377,7 @@ func TestAgentBeadRetireSeatFieldsWithHookCopies(t *testing.T) {
 
 // TestAgentBeadRetireSeatFieldsWithHookPassesTheRead: a wrapped read that fails
 // makes the wrapper return that error and apply no hook, and a wrapped read that
-// answers no fields and no error answers none (gt-fqlkmr).
+// answers no fields and no error answers none.
 func TestAgentBeadRetireSeatFieldsWithHookPassesTheRead(t *testing.T) {
 	t.Parallel()
 	readErr := errors.New("intent record unreadable")
@@ -413,8 +412,8 @@ func TestAgentBeadRetireLandingReadFailureKeepsTheProbedCount(t *testing.T) {
 }
 
 // TestAgentBeadRetireDirectReadHoldsAnUnreadableRecord: the early return of the
-// seat state reads the record itself when the read came from outside the batch
-// (gt-7ce4d8), so a seam that answers no fields without reading the record
+// seat state reads the record itself when the read came from outside the batch,
+// so a seam that answers no fields without reading the record
 // still fails closed on a record that cannot be read.
 func TestAgentBeadRetireDirectReadHoldsAnUnreadableRecord(t *testing.T) {
 	t.Parallel()
