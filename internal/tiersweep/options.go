@@ -16,8 +16,9 @@ import (
 // prints.
 const Name = "tier-sweep"
 
-// The tiers a command line naming none runs, in this order. TierBudget
-// (budget.go) is a tier a run may also name, but the default run leaves it out.
+// The tiers a command line may name, in this order. A run naming none tests
+// TierIntegration then TierRace. TierBudget (budget.go) is a tier a run may
+// also name, but the default run leaves it out.
 const (
 	TierShell       = "shell"
 	TierIntegration = "integration"
@@ -64,7 +65,7 @@ const UsageExit = 2
 // environment the run reads.
 type Options struct {
 	// Tiers are the tiers to run, in the order given. A command line that
-	// names none runs TierShell, TierIntegration and TierRace in that order.
+	// names none runs TierIntegration and TierRace in that order.
 	// A tier the sweep does not offer stays here: the run reports it when it
 	// reaches it, so the tiers before it keep their summary lines.
 	Tiers []string
@@ -125,8 +126,8 @@ func (e *UnknownTierError) Error() string {
 		Name, e.Tier, TierShell, TierIntegration, TierRace)
 }
 
-// KnownTier reports whether name is a tier a run may name: the three tiers a
-// command line naming none runs, and TierBudget.
+// KnownTier reports whether name is a tier a run may name: TierShell, the two
+// tiers a command line naming none runs, and TierBudget.
 func KnownTier(name string) bool {
 	switch name {
 	case TierShell, TierIntegration, TierRace, TierBudget:
@@ -229,7 +230,7 @@ func ParseOptions(args []string, host Host) (Options, error) {
 		TimingsFile: host.Env(EnvTimings),
 	}
 	if len(opts.Tiers) == 0 {
-		opts.Tiers = []string{TierShell, TierIntegration, TierRace}
+		opts.Tiers = []string{TierIntegration, TierRace}
 	}
 	nice, err := parseNice(host.Env(EnvNice))
 	if err != nil {

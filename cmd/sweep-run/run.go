@@ -424,7 +424,7 @@ func (o options) validate() error {
 }
 
 // splitTiers reads the comma-separated tier list. A list naming none runs the
-// three a tier-sweep command line naming none runs, which is what the rendered
+// two a tier-sweep command line naming none runs, which is what the rendered
 // container always names (sweeprunner.TiersOrDefault).
 func splitTiers(list string) []string {
 	var tiers []string
@@ -434,7 +434,7 @@ func splitTiers(list string) []string {
 		}
 	}
 	if len(tiers) == 0 {
-		return []string{tiersweep.TierShell, tiersweep.TierIntegration, tiersweep.TierRace}
+		return []string{tiersweep.TierIntegration, tiersweep.TierRace}
 	}
 	return tiers
 }

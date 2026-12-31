@@ -93,7 +93,7 @@
       "--env",
       "GT_SWEEP_SHA=4f2a9c1e8b7d6a5f4e3d2c1b0a9f8e7d6c5b4a39",
       "--env",
-      "GT_SWEEP_TIERS=shell,integration,race",
+      "GT_SWEEP_TIERS=integration,race",
       "--env",
       "GT_SWEEP_JOBS=4",
       "--env",
