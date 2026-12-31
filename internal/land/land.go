@@ -192,6 +192,9 @@ type Lander struct {
 	// findings each om round raised and what became of them, the history
 	// gt-3l5qy hands om through --rounds-file (gt-yphcl). Empty means off.
 	RoundsDir string
+	// RoundsFS, when set, is the filesystem the rounds ledger reads and writes
+	// through; nil means the host's, so a test drives a write failure with a fake.
+	RoundsFS LedgerFS
 	// roundsWarnMu guards roundsWarned: a bead whose ledger is unreadable is
 	// named once in the log, not on every round (gt-yphcl).
 	roundsWarnMu sync.Mutex
@@ -1283,7 +1286,7 @@ func (l *Lander) logRounds(issue *beads.Issue, w Work, comments []beads.Comment,
 	if l.RoundsDir == "" || (v.Verdict != VerdictApprove && v.Verdict != VerdictRequestChanges) {
 		return
 	}
-	ledger := RoundsLedger{OutDir: l.RoundsDir, Bead: w.BeadID, Now: l.now}
+	ledger := RoundsLedger{OutDir: l.RoundsDir, Bead: w.BeadID, FS: l.RoundsFS, Now: l.now}
 	if err := ledger.AppendLane(ledgerLane(w.Branch), reviewAttempt(issue.Notes, w.Branch), w.Head, v.Findings); err != nil {
 		if errors.Is(err, ErrRoundsCorrupt) && !l.firstRoundsWarning(w.BeadID) {
 			return
@@ -1291,7 +1294,7 @@ func (l *Lander) logRounds(issue *beads.Issue, w Work, comments []beads.Comment,
 		l.logf("%s: could not record the round in the rounds ledger (%v); the landing is unaffected, and om reviews without the rounds", w.BeadID, err)
 		return
 	}
-	if err := ledger.settlePriors(v.PriorFindings, comments, l.operatorConfig(w.BeadID)); err != nil {
+	if err := ledger.settlePriors(withoutRaised(v.PriorFindings, v.Findings), comments, l.operatorConfig(w.BeadID)); err != nil {
 		l.logf("%s: could not settle the rounds ledger's findings (%v); the landing is unaffected", w.BeadID, err)
 	}
 }

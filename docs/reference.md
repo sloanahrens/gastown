@@ -398,8 +398,10 @@ lets them decide.
 by its exact id, the word after the marker, so a comment carries one line per finding. A
 line that only mentions an id in prose settles nothing, and a file name settles nothing:
 the ledger's identity for a finding is the (file, id) pair, and a comment names only the id.
-When the landing records a round it settles the ledger's findings from om's classification and from these comments; a finding neither names stays as it was. The landing review reads these comments through the bead brief, and `gt done`
-reads them when it checks an unchanged resubmission.
+When the landing records a round it settles the ledger's findings from om's classification
+and from these comments; a finding neither names stays as it was. The landing review reads
+these comments through the bead brief, and `gt done` reads them when it checks an
+unchanged resubmission.
 
 Never poll the slot, and never script a retry around `gt done` or `gt slot`: a
 polling loop holds the gate every other agent is queued behind, one pass at a

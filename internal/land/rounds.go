@@ -1,11 +1,9 @@
 package land
 
 import (
-	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -307,23 +305,26 @@ func (l *RoundsLedger) Settle(key FindingKey, outcome Outcome) error {
 	return l.save(doc)
 }
 
-// settlePriors settles each finding priorOutcomes changes, in file then id order,
-// and returns the first error. An unreadable ledger settles nothing.
+// settlePriors settles every finding whose exact (file, id) key priorOutcomes
+// changes, in every round, writing once. When nothing changes it writes nothing.
+// An unreadable ledger settles nothing.
 func (l *RoundsLedger) settlePriors(pc *PriorClassification, comments []beads.Comment, op *config.OperatorConfig) error {
 	doc, err := l.load()
 	if err != nil {
 		return err
 	}
 	outcomes := priorOutcomes(doc.Rounds, pc, comments, op)
-	keys := slices.SortedFunc(maps.Keys(outcomes), func(a, b FindingKey) int {
-		return cmp.Or(strings.Compare(a.File, b.File), strings.Compare(a.ID, b.ID))
-	})
-	for _, key := range keys {
-		if err := l.Settle(key, outcomes[key]); err != nil {
-			return err
+	if len(outcomes) == 0 {
+		return nil
+	}
+	for i := range doc.Rounds {
+		for j := range doc.Rounds[i].Findings {
+			if outcome, ok := outcomes[doc.Rounds[i].Findings[j].key()]; ok {
+				doc.Rounds[i].Findings[j].Outcome = outcome
+			}
 		}
 	}
-	return nil
+	return l.save(doc)
 }
 
 // priorOutcomes is what each finding settles to: FindingOutcome from the outcome
@@ -341,6 +342,26 @@ func priorOutcomes(rounds []ledgerRound, pc *PriorClassification, comments []bea
 	for key, was := range prev {
 		if got := FindingOutcome(was, priorClassification(pc, key.ID), comments, key, op); got != was {
 			out[key] = got
+		}
+	}
+	return out
+}
+
+// withoutRaised drops from pc's resolved ids any id a finding in raised carries:
+// a finding this verdict raises again is not resolved. Unresolved and Regressed
+// are kept, and pc and its slices are not changed. A nil pc stays nil.
+func withoutRaised(pc *PriorClassification, raised []Finding) *PriorClassification {
+	if pc == nil {
+		return nil
+	}
+	again := make(map[string]bool, len(raised))
+	for _, f := range raised {
+		again[f.ID] = true
+	}
+	out := &PriorClassification{Unresolved: pc.Unresolved, Regressed: pc.Regressed}
+	for _, id := range pc.Resolved {
+		if !again[id] {
+			out.Resolved = append(out.Resolved, id)
 		}
 	}
 	return out

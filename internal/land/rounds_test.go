@@ -695,29 +695,111 @@ func TestLogRoundsSettlesResolvedFindings(t *testing.T) {
 	}
 }
 
-// settleReread serves the ledger once, then an empty one: Settle's read finds nothing.
-type settleReread struct {
-	osLedgerFS
-	reads int
-	first []byte
-}
-
-func (f *settleReread) ReadFile(string) ([]byte, error) {
-	f.reads++
-	if f.reads == 1 {
-		return f.first, nil
-	}
-	return []byte(`{"bead":"gt-x","rounds":[]}`), nil
-}
-
-// TestSettlePriorsReturnsTheSettleError: Settle's refusal is the error returned.
-func TestSettlePriorsReturnsTheSettleError(t *testing.T) {
+// TestSettlePriorsWritesOnlyTheKeysItChanged: settlePriors writes a finding by
+// its exact (file, id) key, so a fileless key does not reach a same-id finding
+// in a file, and a key already at its settled outcome is left alone.
+func TestSettlePriorsWritesOnlyTheKeysItChanged(t *testing.T) {
 	t.Parallel()
-	first := []byte(`{"bead":"gt-x","rounds":[{"round":1,"head":"p1","at":"2026-10-26T12:00:00Z","findings":[{"id":"F1","file":"b.txt","text":"broken","outcome":"open"}]}]}`)
-	ledger := RoundsLedger{OutDir: t.TempDir(), Bead: "gt-x", FS: &settleReread{first: first}}
-	err := ledger.settlePriors(&PriorClassification{Resolved: []string{"F1"}}, nil, nil)
-	if err == nil || !strings.Contains(err.Error(), "no round records finding") {
-		t.Fatalf("settlePriors = %v, want Settle's refusal that no round records the finding", err)
+	dir := t.TempDir()
+	const stored = `{"bead":"gt-x","rounds":[` +
+		`{"round":1,"head":"p1","at":"2026-10-26T12:00:00Z","findings":[` +
+		`{"id":"F1","file":"b.txt","text":"broken","outcome":"open"}]},` +
+		`{"round":2,"head":"p2","at":"2026-10-26T12:00:00Z","findings":[` +
+		`{"id":"F1","file":"b.txt","text":"still broken","outcome":"accepted"},` +
+		`{"id":"F1","text":"no file named","outcome":"open"}]}]}`
+	if err := os.WriteFile(filepath.Join(dir, "rounds-gt-x.json"), []byte(stored), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ledger := RoundsLedger{OutDir: dir, Bead: "gt-x"}
+	comments := []beads.Comment{{Author: "town/crew/overseer", Text: "ACCEPTED-RISK: F1 accepted"}}
+	if err := ledger.settlePriors(nil, comments, testOperatorConfig(t)); err != nil {
+		t.Fatalf("settlePriors: %v", err)
+	}
+	doc, err := ledger.load()
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if len(doc.Rounds) != 2 || len(doc.Rounds[0].Findings) != 1 || len(doc.Rounds[1].Findings) != 2 {
+		t.Fatalf("rounds = %+v, want round 1's b.txt F1 and round 2's b.txt and fileless F1", doc.Rounds)
+	}
+	if got := doc.Rounds[0].Findings[0].Outcome; got != OutcomeOpen {
+		t.Errorf("round 1 b.txt F1 = %q, want open: the fileless key must not settle it", got)
+	}
+	if got := doc.Rounds[1].Findings[0].Outcome; got != OutcomeAccepted {
+		t.Errorf("round 2 b.txt F1 = %q, want accepted", got)
+	}
+	if got := doc.Rounds[1].Findings[1].Outcome; got != OutcomeAccepted {
+		t.Errorf("round 2 fileless F1 = %q, want accepted", got)
+	}
+}
+
+// settleRefusingFS writes everything except a ledger carrying a fixed outcome:
+// the seam a test uses to reach the settle save failure without a broken host.
+type settleRefusingFS struct {
+	osLedgerFS
+}
+
+func (f settleRefusingFS) WriteFile(name string, data []byte, perm os.FileMode) error {
+	if strings.Contains(string(data), `"outcome":"fixed"`) {
+		return errors.New("settle write refused")
+	}
+	return f.osLedgerFS.WriteFile(name, data, perm)
+}
+
+// TestLogRoundsLogsARefusedSettle: a settle that cannot be saved is logged with
+// the bead id, the round is still recorded, and the earlier outcome stands.
+func TestLogRoundsLogsARefusedSettle(t *testing.T) {
+	t.Parallel()
+	dir := filepath.Join(t.TempDir(), "landing")
+	ledger := RoundsLedger{OutDir: dir, Bead: "gt-x"}
+	must(t, ledger.Append(1, "p1", []Finding{{ID: "F1", Path: "b.txt", Severity: "major", Title: "broken"}}))
+	var out strings.Builder
+	l := &Lander{RoundsDir: dir, RoundsFS: settleRefusingFS{}, Out: &out}
+	issue := &beads.Issue{ID: "gt-x", Notes: laneBlocks("polecat/furiosa/gt-x+nonce", 1, RejectReview)}
+	l.logRounds(issue, Work{BeadID: "gt-x", Branch: "polecat/nux/gt-x+nonce", Head: "p2"}, nil,
+		Verdict{Verdict: VerdictApprove, PriorFindings: &PriorClassification{Resolved: []string{"F1"}}})
+	found := false
+	for _, line := range strings.Split(out.String(), "\n") {
+		if strings.Contains(line, "could not settle") && strings.Contains(line, "gt-x") {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("log = %q, want a line naming gt-x and could not settle", out.String())
+	}
+	rounds := renderedOf(t, &RoundsLedger{OutDir: dir, Bead: "gt-x"}, 0)
+	if len(rounds) != 2 || rounds[1].Round != 2 || len(rounds[0].Findings) != 1 {
+		t.Fatalf("rounds = %+v, want round 2 recorded beside round 1", rounds)
+	}
+	if got := rounds[0].Findings[0].Outcome; got != string(OutcomeOpen) {
+		t.Errorf("round 1 F1 = %q, want open: the refused settle wrote nothing", got)
+	}
+}
+
+// TestLogRoundsKeepsARaisedFindingOpen: a finding the verdict raises again is
+// not resolved, so it stays open in both rounds.
+func TestLogRoundsKeepsARaisedFindingOpen(t *testing.T) {
+	t.Parallel()
+	dir := filepath.Join(t.TempDir(), "landing")
+	ledger := RoundsLedger{OutDir: dir, Bead: "gt-x"}
+	must(t, ledger.Append(1, "p1", []Finding{{ID: "F1", Path: "b.txt", Severity: "major", Title: "broken"}}))
+	l := &Lander{RoundsDir: dir, Out: io.Discard}
+	issue := &beads.Issue{ID: "gt-x", Notes: laneBlocks("polecat/furiosa/gt-x+nonce", 1, RejectReview)}
+	l.logRounds(issue, Work{BeadID: "gt-x", Branch: "polecat/nux/gt-x+nonce", Head: "p2"}, nil,
+		Verdict{Verdict: VerdictRequestChanges,
+			Findings:      []Finding{{ID: "F1", Path: "b.txt", Severity: "major", Title: "still broken"}},
+			PriorFindings: &PriorClassification{Resolved: []string{"F1"}}})
+	rounds := renderedOf(t, &RoundsLedger{OutDir: dir, Bead: "gt-x"}, 0)
+	if len(rounds) != 2 {
+		t.Fatalf("rounds = %+v, want 2", rounds)
+	}
+	for i, r := range rounds {
+		if len(r.Findings) != 1 || r.Findings[0].Outcome != string(OutcomeOpen) {
+			t.Errorf("round %d findings = %+v, want its F1 open", i+1, r.Findings)
+		}
+	}
+	if got := withoutRaised(nil, nil); got != nil {
+		t.Errorf("withoutRaised(nil, nil) = %+v, want nil", got)
 	}
 }
 
