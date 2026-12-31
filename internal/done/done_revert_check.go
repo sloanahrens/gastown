@@ -16,9 +16,9 @@ import (
 
 // This file guards gt done against a branch whose commit REVERTS work already
 // merged into the target. That is not a hypothetical: two local-coder polecat
-// MRs in one night (gt-wisp-hrau, gt-wisp-p7nl) each submitted an unrelated fix
+// MRs in one night each submitted an unrelated fix
 // wrapped around a full revert of everything merged since their worktree was
-// cut — 17 files +972/-1711 and 9 files +106/-472 (gt-63sz).
+// cut — 17 files +972/-1711 and 9 files +106/-472.
 //
 // The mechanism is a squash-onto-fresh-base habit, not staleness of the
 // COMMIT graph: the polecat runs
@@ -55,7 +55,7 @@ const revertPathsPerCommit = 4
 // listed 9 and 17 files each, nearly none of them the author's.
 //
 // Changes the branch merely relocated are printed and accepted: their code is
-// still in the tree, so there is nothing to refuse (gt-x748o).
+// still in the tree, so there is nothing to refuse.
 //
 // A revert commit merged on the target whose subject starts `revert:` or
 // `Revert "` and names the submitted bead is a re-landing: it restores that
@@ -132,7 +132,7 @@ func revertedMergesReport(warn io.Writer, g revertReportGit, detect func() (git.
 
 // revertWaiver is the source bead's deletes-by-spec claim. The label alone
 // waives nothing: the description must also name every path the branch deletes,
-// because the author of a bead can label it (gt-b8f9z).
+// because the author of a bead can label it.
 //
 // bead is the submitted bead's id, the one a revert commit must name for the
 // branch to be re-landing that bead's work (relandedMerges). Empty names none.
@@ -154,7 +154,7 @@ func waiverFromIssue(issue *beads.Issue) revertWaiver {
 // reportRevertedMergesRecording is reportRevertedMerges for the submit path: a
 // refusal that names reverted commits is recorded in the town's attention
 // ledger before the same refusal is returned. A refusal is the strongest
-// evidence a polecat is destroying other people's merged work (gt-63sz), and
+// evidence a polecat is destroying other people's merged work, and
 // without the record it lives only in the refused pane.
 //
 // The record is best-effort and never touches the refusal: the refusal is what
@@ -253,7 +253,7 @@ func relocatedMergesNote(g revertReportGit, relocated []git.RevertedMerge) strin
 // the branch, or to ask for an override, instead. Two shapes produce the same
 // detection — a tree stale against its base, and a deliberate rewrite of a line
 // a recent commit added — so the message gives both causes and the remedy for
-// each rather than asserting the stale one (gt-tceuf). unnamed is the reverted
+// each rather than asserting the stale one. unnamed is the reverted
 // paths a deletes-by-spec waiver could not cover, and is empty unless the bead
 // carries that label.
 func revertedMergeRefusal(g revertReportGit, target string, found []git.RevertedMerge, unnamed []string) error {
@@ -296,8 +296,8 @@ func revertedMergeRefusal(g revertReportGit, target string, found []git.Reverted
 }
 
 // rewritesLineRemedy is the refusal's second cause: what to do when the diff is
-// a deliberate rewrite of a line a recent commit added rather than a stale tree
-// (gt-tceuf). It caps the path list at revertPathsPerCommit so a wide change
+// a deliberate rewrite of a line a recent commit added rather than a stale tree.
+// It caps the path list at revertPathsPerCommit so a wide change
 // cannot flood the refusal, and a report carrying no path still reads as a
 // sentence.
 func rewritesLineRemedy(found []git.RevertedMerge) string {

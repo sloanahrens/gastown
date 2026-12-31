@@ -6,7 +6,7 @@ import "strings"
 // trimmed of surrounding space, the package arguments go test is given, the
 // pattern -run selects, and the -tags list as written. Packages, the pattern
 // and the tags hold only safe characters, so the branch check can pass them
-// as arguments, never through a shell (gt-hx8f5i, gt-mwzlyk). Tags is empty
+// as arguments, never through a shell. Tags is empty
 // when the line names no tags or its list holds an unsafe character.
 type GateRun struct {
 	Line     string
@@ -19,7 +19,7 @@ type GateRun struct {
 // the run with -run, in the order they appear. A line that is not go test, one
 // whose -run pattern or package arguments are missing or unreadable, one
 // naming ./..., and one that is not a single plain command are dropped: the
-// branch check reads one pattern against named packages (gt-hx8f5i).
+// branch check reads one pattern against named packages.
 func gateRunLines(gate string) []GateRun {
 	var runs []GateRun
 	for _, line := range strings.Split(gate, "\n") {
@@ -144,7 +144,7 @@ func unquotePattern(pattern string) string {
 // safePattern reports whether a -run pattern is non-empty, does not start with
 // a dash (the shape of a flag, meaning -run lost its value), and holds only
 // pattern characters and end anchors: '^TestA$' is the commonest Gate pattern,
-// and dropping it would let the line through unchecked (gt-hx8f5i).
+// and dropping it would let the line through unchecked.
 func safePattern(pattern string) bool {
 	if pattern == "" || strings.HasPrefix(pattern, "-") {
 		return false
@@ -166,7 +166,7 @@ const tagCharacters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ01234
 
 // safeTags returns tags as written when it holds only tag characters, and
 // the empty string otherwise: a list with any other text is read as no tags,
-// so no unchecked tag text is kept for go test (gt-mwzlyk).
+// so no unchecked tag text is kept for go test.
 func safeTags(tags string) string {
 	for _, r := range tags {
 		if !strings.ContainsRune(tagCharacters, r) {

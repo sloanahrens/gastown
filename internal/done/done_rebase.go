@@ -34,8 +34,7 @@ type divergedPushGit interface {
 // local history was rebased after an earlier dispatch already pushed this same
 // branch to origin — gt done always rebases onto the target, and so does the
 // branch-reuse formula step. Usually origin's tip and the new local tip carry
-// the same work, just rebased onto a newer base — not real work loss
-// (gt-bf5x).
+// the same work, just rebased onto a newer base — not real work loss.
 //
 // Two shapes of "same work" are safe to lease-over:
 //
@@ -47,7 +46,7 @@ type divergedPushGit interface {
 //     origin already has (mol-polecat-work's branch-reuse step rebases *and*
 //     re-implements), so origin's per-commit patch-ids are all present locally
 //     even though the range patch-ids differ. Nothing on origin is lost by
-//     pushing over it (gt-i0z3).
+//     pushing over it.
 //
 // This compares origin's patch-ids against local's, each relative to its own
 // merge-base with target (patch-id is base-invariant, so a rebase with no new
@@ -68,14 +67,14 @@ type divergedPushGit interface {
 // diff against its first parent (which is exactly a merge's net content, per
 // FirstParentPatchIDs' doc). For the common case of a linear, rebase-only
 // range the two functions agree commit-for-commit, so this changes nothing
-// there (gt-5wp5).
+// there.
 //
 // A third shape is safe to lease-over only for a bead in rework: origin's tip
 // is the rejected head and holds only this seat's commits (see reworkPush), and
 // local HEAD carries at least one commit origin lacks. A content-changing
 // rework alters patch-ids, so the comparison above would call it divergence;
 // that tip is the refused submission, so overwriting it is the point of the
-// rework (gt-dq6p8). A stale local behind that tip is not a rework (gt-k44d0).
+// rework. A stale local behind that tip is not a rework.
 //
 // A fourth shape is a rebase that resolved a conflict. The resolution rewrites
 // a commit's diff, so its patch-id changes and the comparison above calls it
@@ -451,7 +450,7 @@ func summariesBySHA(list []git.CommitSummary) map[string]git.CommitSummary {
 // divergenceRefusal is the message for origin holding changes local does not.
 // A patch-id hashes a diff, not a commit, so each id is named with the origin
 // commit it came from; a reader would otherwise look for a commit that does
-// not exist (gt-dq6p8).
+// not exist.
 func divergenceRefusal(originSHA, localSHA string, missing []git.PatchIDCommit, origin []git.CommitSummary) string {
 	subjects := summariesBySHA(origin)
 	var b strings.Builder
