@@ -86,7 +86,7 @@ func (dockerCLI) List() ([]string, error) {
 type RemoveOptions struct {
 	// Volumes also removes the container's anonymous volumes (-v), so it is
 	// set only for a container the caller can PROVE is gate debris by its
-	// owner labels (ContainerVerdict.OwnerGone, gt-ehlga): the Dolt test image
+	// owner labels (ContainerVerdict.OwnerGone): the Dolt test image
 	// declares a data volume, and the owner process being dead means nothing
 	// else will ever remove it.
 	//
@@ -193,7 +193,7 @@ func (r funcRuntime) Info() (VMInfo, error) { return r.base.Info() }
 // main-branch runner, the witness) and must never shell out to the real
 // docker CLI: a stray dolt/testcontainers/ryuk container on a shared Gas Town
 // host would otherwise make Acquire poll for the full batchSlotTimeout and
-// hang the whole test binary (gt-tuiy attempt 4, CRITICAL). Returns a restore
+// hang the whole test binary. Returns a restore
 // func the caller must invoke (typically via t.Cleanup) — the override is
 // process-wide state shared by every test in the binary.
 //
@@ -296,7 +296,7 @@ type Gate struct {
 
 	// scratch is the documented scratch project's identity, which decides
 	// whether a container is a known holder rather than an unwrapped suite
-	// (see ScratchIdentity, gt-4gixm).
+	// (see ScratchIdentity).
 	scratch ScratchIdentity
 
 	// probeOut carries the gate's `docker ps` and telemetry diagnostics, and

@@ -316,7 +316,7 @@ func debrisLogger(w io.Writer) func(ContainerVerdict) {
 // container of its session left is debris: it is the last thing to exit a
 // session, so one that outlived its session leaked.
 //
-// Owner labels outrank all of that (gt-ehlga, see owner_labels.go): a
+// Owner labels outrank all of that (see owner_labels.go): a
 // container whose labeled owner process on this host is certainly gone is
 // debris at any age, and one whose owner is confirmed alive (same pid and
 // start time) is live at any age. An owner that only looks alive decides only

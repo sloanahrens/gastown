@@ -79,7 +79,7 @@ type ReapReport struct {
 // owner process is provably dead, so nothing can be using the container.
 //
 // A removed container's anonymous volumes go with it only when its owner
-// labels proved it is this gate's debris (gt-lsxps, see RemoveOptions).
+// labels proved it is this gate's debris (see RemoveOptions).
 //
 // A non-nil error means the container half could not run — the list came back
 // unreadable, so nothing was classified and nothing removed. The owner-file
@@ -148,7 +148,7 @@ func (g *Gate) Reap(townRoot string, opts ReapOptions) (ReapReport, error) {
 			continue
 		}
 		// Only OwnerGone is proved debris, so only OwnerGone takes the
-		// container's volume with it (see RemoveOptions, gt-lsxps).
+		// container's volume with it (see RemoveOptions).
 		if removeErr := g.runtime.Remove(verdict.Container.ID, RemoveOptions{Volumes: verdict.OwnerGone}); removeErr != nil {
 			report.Failed = append(report.Failed, fmt.Sprintf("%s: %v", verdict.Container.Display(), removeErr))
 			continue

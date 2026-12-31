@@ -88,7 +88,7 @@ func (c GateContainer) OwnerProcess() (pid int, host string, ok bool) {
 // unavailable the pid alone cannot rule out reuse, so it counts as alive only
 // while the container is younger than window: past that, the age/ryuk rules
 // decide as they did before owner labels existed, and a reused pid can never
-// hold the gate for longer than it could before (gt-ehlga review).
+// hold the gate for longer than it could before.
 func (p ownerProbe) ownerVerdict(c GateContainer, now time.Time, window time.Duration) (verdict ContainerVerdict, ok bool) {
 	pid, host, labeled := c.OwnerProcess()
 	if !labeled {

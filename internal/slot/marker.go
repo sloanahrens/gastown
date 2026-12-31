@@ -118,7 +118,7 @@ type MarkerHandle struct {
 // genuinely held. liveMarkers and StatusPoolLocksOnly test a marker by taking
 // its flock and releasing it with no work in between — microseconds — so a
 // real reviewer's AcquireMarker landing in that window must not be refused as
-// though another review held it (gt-97cm finding 1). A real holder keeps the
+// though another review held it. A real holder keeps the
 // flock for the life of the review and fails every retry the same way it
 // failed the first, so the window costs nothing but latency when the marker
 // truly is held.
@@ -177,7 +177,7 @@ func (g *Gate) AcquireMarker(townRoot, name, role string) (*MarkerHandle, error)
 
 // Release drops the marker: the owner file, then the lock file itself, then
 // the flock. Removing the lock file while still holding it is what keeps one
-// file per ever-reviewed MR from accumulating forever (gt-97cm finding 3). It
+// file per ever-reviewed MR from accumulating forever. It
 // is safe only because every acquirer verifies it locked the file the path
 // names (lock.FlockTryAcquireStable): an opener whose open landed before this
 // unlink holds a descriptor on an inode with no name left, and trusting the
