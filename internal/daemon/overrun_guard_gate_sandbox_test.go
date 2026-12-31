@@ -30,7 +30,7 @@ func (f *fakeSandboxReads) ProcessTable(s string) (string, error) {
 }
 
 // A sandboxed seat's gate suite runs where the host's list-panes and ps cannot
-// see it, so its panes and processes are read through the sandbox (gt-akky5).
+// see it, so its panes and processes are read through the sandbox.
 func TestOverrunGateReaderReadsASandboxedSeatInsideItsSandbox(t *testing.T) {
 	t.Parallel()
 	seat := overrunSeat{Rig: "gastown", Polecat: "capable", Bead: "gt-gate1"}

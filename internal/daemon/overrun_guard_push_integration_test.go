@@ -17,7 +17,7 @@ import (
 // check on real git: a local branch sitting at an old main commit, with origin
 // holding a different history for the same branch name, pushes nothing origin
 // lacks, so the push counts as done and the stop releases the seat instead of
-// parking it (gt-ao7zh).
+// parking it.
 func TestIntegrationOverrunPushNonFastForwardNothingUnique(t *testing.T) {
 	t.Parallel()
 	d, _ := newOverrunDaemon(t, false)
@@ -42,7 +42,7 @@ func TestIntegrationOverrunPushNonFastForwardNothingUnique(t *testing.T) {
 // TestIntegrationOverrunPushNonFastForwardLandedPatch runs the same check when
 // the local branch holds a copy of origin's patch with a different commit id
 // (a cherry-pick, as a rebase leaves one): ancestry cannot see it, and git
-// cherry's "-" line is what makes the push count as done (gt-ao7zh).
+// cherry's "-" line is what makes the push count as done.
 func TestIntegrationOverrunPushNonFastForwardLandedPatch(t *testing.T) {
 	t.Parallel()
 	d, _ := newOverrunDaemon(t, false)
@@ -59,7 +59,7 @@ func TestIntegrationOverrunPushNonFastForwardLandedPatch(t *testing.T) {
 }
 
 // TestIntegrationOverrunPushNonFastForwardUniqueWork keeps the divergent case
-// that really carries unpushed work refused and paused (gt-ao7zh).
+// that really carries unpushed work refused and paused.
 func TestIntegrationOverrunPushNonFastForwardUniqueWork(t *testing.T) {
 	t.Parallel()
 	d, _ := newOverrunDaemon(t, false)
@@ -77,7 +77,7 @@ func TestIntegrationOverrunPushNonFastForwardUniqueWork(t *testing.T) {
 // origin's branch after the seat pushed and fetched it: the clone's
 // origin/<branch> still names the local tip, while origin itself holds a
 // history that lacks the tip's patch. The stale ref is not proof, so the push
-// stays refused and the seat paused (gt-ao7zh).
+// stays refused and the seat paused.
 func TestIntegrationOverrunPushNonFastForwardStaleTrackingRefStaysPaused(t *testing.T) {
 	t.Parallel()
 	d, _ := newOverrunDaemon(t, false)
@@ -109,8 +109,7 @@ func TestIntegrationOverrunPushNonFastForwardStaleTrackingRefStaysPaused(t *test
 // branch tip whose object the seat never fetched. The read accepts it as
 // finished work and brings the object in through FETCH_HEAD alone — no ref
 // moves and the working tree is untouched — so the "fetched into no
-// destination" contract no longer rests on the stub's refspec string
-// (gt-x32qui, gt-xg5pl0).
+// destination" contract no longer rests on the stub's refspec string.
 func TestIntegrationOriginHeadSinceFetchesTheMissingHeadIntoFetchHeadOnly(t *testing.T) {
 	t.Parallel()
 	d, _ := newOverrunDaemon(t, false)

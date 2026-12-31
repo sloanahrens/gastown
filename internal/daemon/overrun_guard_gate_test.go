@@ -252,7 +252,7 @@ func tickOverrunGuard(d *Daemon, f *overrunFake, ticks int, stride time.Duration
 }
 
 // A seat inside its own gate is working, not overrunning: 25 minutes of wall
-// time behind a held gate is neither the nudge nor the stop (gt-vfwuc).
+// time behind a held gate is neither the nudge nor the stop.
 func TestRunOverrunGuard_GateTimeIsNotCounted(t *testing.T) {
 	t.Parallel()
 	d, buf := newOverrunDaemon(t, false)
@@ -269,7 +269,7 @@ func TestRunOverrunGuard_GateTimeIsNotCounted(t *testing.T) {
 
 // A configured gate_allowance is the ceiling on one sling's banked gate time: a
 // seat that spends 20 minutes inside its gate under gate_allowance 5m banks 5
-// minutes, and the rest of the wait counts as its own time (gt-nbwd87).
+// minutes, and the rest of the wait counts as its own time.
 func TestOverrunGuardGateAllowanceCapsOneSlingsBankedGateTime(t *testing.T) {
 	t.Parallel()
 	d, buf := newOverrunDaemon(t, false)
@@ -311,7 +311,7 @@ func TestOverrunGuardGateAllowanceCapsOneSlingsBankedGateTime(t *testing.T) {
 }
 
 // Without a gate_allowance the ceiling is unchanged: twice the stop threshold,
-// and no more, however long the gate holds the seat (gt-nbwd87).
+// and no more, however long the gate holds the seat.
 func TestOverrunGuardGateAllowanceDefaultBanksTwiceStopAfter(t *testing.T) {
 	t.Parallel()
 	d, buf := newOverrunDaemon(t, false)
@@ -355,7 +355,7 @@ func TestRunOverrunGuard_HeldGateSlotIsNotAnOverrun(t *testing.T) {
 
 // Gate time is subtracted, not forgiven: the seat is stopped once its *non-gate*
 // time passes the 20 minute threshold, even though that is 27 minutes of wall
-// time behind an 8 minute gate (gt-vfwuc).
+// time behind an 8 minute gate.
 func TestRunOverrunGuard_NonGateTimeStillStops(t *testing.T) {
 	t.Parallel()
 	d, buf := newOverrunDaemon(t, false)
@@ -393,7 +393,7 @@ func TestRunOverrunGuard_NonGateTimeStillStops(t *testing.T) {
 }
 
 // A gate state that cannot be read counts all of the seat's time: the guard
-// fails toward stopping, never toward letting a seat run unbounded (gt-vfwuc).
+// fails toward stopping, never toward letting a seat run unbounded.
 func TestRunOverrunGuard_UnreadableGateStateCountsAllTime(t *testing.T) {
 	t.Parallel()
 	d, buf := newOverrunDaemon(t, false)
@@ -432,7 +432,7 @@ func TestRunOverrunGuard_DryRunInAGateLogsNoStop(t *testing.T) {
 
 // The same holds for an escalation wait, read from the live escalation state: a
 // dry run banks no escalation time either, so a seat the live guard exempts
-// must not read as past the stop threshold on every dry tick (gt-4nqej).
+// must not read as past the stop threshold on every dry tick.
 func TestRunOverrunGuard_DryRunWaitingOnAnEscalationLogsNoStop(t *testing.T) {
 	t.Parallel()
 	d, buf := newOverrunDaemon(t, true)
@@ -453,7 +453,7 @@ func TestRunOverrunGuard_DryRunWaitingOnAnEscalationLogsNoStop(t *testing.T) {
 }
 
 // The ceiling: however long a gate runs, one sling banks at most maxTotal of
-// it (gt-vfwuc).
+// it.
 func TestOverrunStateWithGate_TotalIsCapped(t *testing.T) {
 	t.Parallel()
 	slung := overrunSlung
@@ -472,7 +472,7 @@ func TestOverrunStateWithGate_TotalIsCapped(t *testing.T) {
 
 // The ceiling binds a record that already holds more than it, such as a state
 // file written for a sling under a longer threshold, whether or not the seat is
-// still inside the gate (gt-vfwuc).
+// still inside the gate.
 func TestOverrunStateWithGate_TotalCapsALoadedRecord(t *testing.T) {
 	t.Parallel()
 	slung := overrunSlung
@@ -497,8 +497,7 @@ func TestOverrunStateWithGate_TotalCapsALoadedRecord(t *testing.T) {
 }
 
 // A clock that steps back does not give banked gate time back: the stretch since
-// the stamp is dropped, and what is not charged counts toward the stop
-// (gt-vfwuc).
+// the stamp is dropped, and what is not charged counts toward the stop.
 func TestOverrunStateWithGate_BackwardStepKeepsBankedTime(t *testing.T) {
 	t.Parallel()
 	slung := overrunSlung
@@ -522,7 +521,7 @@ func TestOverrunStateWithGate_BackwardStepKeepsBankedTime(t *testing.T) {
 
 // A gate that never returns is a stuck seat: past the ceiling the clock runs
 // again even inside the gate, so the seat is nudged and then stopped a stop
-// threshold after the ceiling — an hour of wall time at the defaults (gt-vfwuc).
+// threshold after the ceiling — an hour of wall time at the defaults.
 func TestRunOverrunGuard_HungGateIsStopped(t *testing.T) {
 	t.Parallel()
 	d, buf := newOverrunDaemon(t, false)
@@ -558,7 +557,7 @@ func TestRunOverrunGuard_HungGateIsStopped(t *testing.T) {
 }
 
 // The gate accounting outlives the tick that saw it: it is saved when it moves,
-// so a later tick — and the stop — measures the same clock (gt-vfwuc).
+// so a later tick — and the stop — measures the same clock.
 func TestRunOverrunGuard_GateAccountingIsSaved(t *testing.T) {
 	t.Parallel()
 	d, _ := newOverrunDaemon(t, false)
@@ -585,7 +584,7 @@ func TestRunOverrunGuard_GateAccountingIsSaved(t *testing.T) {
 
 // An unset gate seam is no exemption: with no gate reader the guard counts every
 // seat's time, so a daemon that cannot answer the question still stops an
-// overrun (gt-vfwuc).
+// overrun.
 func TestRunOverrunGuard_UnsetGateSeamCountsAllTime(t *testing.T) {
 	t.Parallel()
 	d, _ := newOverrunDaemon(t, false)

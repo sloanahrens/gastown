@@ -166,7 +166,7 @@ func TestStop_DivergedSandboxIsAskedAgainByTheNextStop(t *testing.T) {
 	}
 	f.resetWorktree = func(overrunSeat) error { return nil }
 	// The second stop's push finds the sandbox gone, so it reads origin back
-	// before it removes the record, and origin holds the branch (gt-lahjz4).
+	// before it removes the record, and origin holds the branch.
 	seedHostWorktreeStub(t, d)
 	d.openGitFn = func(string) daemonGit {
 		return &pushStubGit{originRefs: []git.RemoteRef{{Name: "refs/heads/" + stopSeat.Branch, Hash: "aaa111"}}}

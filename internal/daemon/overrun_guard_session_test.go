@@ -6,7 +6,7 @@ import (
 )
 
 // TestSlungFloorOverrunGuard: a run is never measured from before the session
-// that is running it (gt-i6recg). The sling event of a dispatch whose session
+// that is running it. The sling event of a dispatch whose session
 // never started is inherited by the next sling of the bead; the session's own
 // creation time is the floor for it, unless a restart accounts for the later
 // session or the session was created within the sling's own startup.

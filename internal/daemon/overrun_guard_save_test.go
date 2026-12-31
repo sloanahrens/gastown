@@ -527,7 +527,7 @@ func TestOverrunStop_RefusedSaveIsRetriedOnTheNextTick(t *testing.T) {
 // A refused save, a plain push error or a refused rescue push, is retried on
 // the next tick and, when it never clears, parks the seat once on the cap tick:
 // stopped, sandbox kept, the reason in the hand-back note, no hand-back on later
-// ticks. Each attempt counts as a refused save (gt-xfza4j).
+// ticks. Each attempt counts as a refused save.
 func TestOverrunSave_RefusedSaveParksAfterTheCap(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -614,7 +614,7 @@ func (g pushCountingGit) Push(remote, refspec string, force bool) error {
 
 // A server hook's refusal is the answer every retry gets: the save gives up on
 // its first push, the seat is parked with the sandbox kept, and the refusal is
-// named in the hand-back note (gt-jbk9dy).
+// named in the hand-back note.
 func TestOverrunSave_HookRefusedPushParksOnTheFirstAttempt(t *testing.T) {
 	t.Parallel()
 	w := newResetWorld(t)
@@ -704,7 +704,7 @@ func (g pushRecordingGit) Push(remote, refspec string, force bool) error {
 
 // A push that fails for any reason but a divergence is not rescued: only a
 // non-fast-forward refusal sends the saved head to a rescue branch, so a plain
-// failure is an error the stop retries (gt-louinm).
+// failure is an error the stop retries.
 func TestOverrunSaveWork_PlainPushFailureIsNotRescued(t *testing.T) {
 	t.Parallel()
 	w := newResetWorld(t)
@@ -1217,7 +1217,7 @@ func TestOverrunWorktreeDirty_UnresolvableWorktreeIsAnError(t *testing.T) {
 // TestOverrunSaveStage_ClassifiesEachReturn: the save names the step that failed
 // through an overrunSaveStageError: "commit" for a refused WIP commit, "push" for
 // a WIP commit that cannot reach the kept branch and for a refused push or rescue
-// push, and no stage for a failure that is neither (gt-98tbow).
+// push, and no stage for a failure that is neither.
 func TestOverrunSaveStage_ClassifiesEachReturn(t *testing.T) {
 	t.Parallel()
 	refuse := func(w *resetWorld, git func(daemonGit) daemonGit) {
@@ -1308,7 +1308,7 @@ func TestOverrunSaveStage_ClassifiesEachReturn(t *testing.T) {
 // TestOverrunSaveStageError_ErrorIsTheWrappedText: the stage error's text is the
 // failure it wraps, unchanged. The stop logs Error(), and the hand-back note
 // quotes it for the same failure, so a stage prefixed onto the text would report
-// one failure two ways (gt-5cpjpt).
+// one failure two ways.
 func TestOverrunSaveStageError_ErrorIsTheWrappedText(t *testing.T) {
 	t.Parallel()
 	err := &overrunSaveStageError{Stage: "push", Err: errors.New("origin refused")}
@@ -1319,7 +1319,7 @@ func TestOverrunSaveStageError_ErrorIsTheWrappedText(t *testing.T) {
 
 // TestOverrunSaveStageError_StageSurvivesASecondWrap: a caller may wrap a save
 // failure again with %w before it reaches the note, and the stage is still read
-// through both wraps; a plain error names no stage (gt-5cpjpt).
+// through both wraps; a plain error names no stage.
 func TestOverrunSaveStageError_StageSurvivesASecondWrap(t *testing.T) {
 	t.Parallel()
 	se := &overrunSaveStageError{Stage: "push", Err: errors.New("origin refused")}
