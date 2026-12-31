@@ -49,7 +49,7 @@ import (
 	"github.com/steveyegge/gastown/internal/workspace"
 )
 
-// Spec dispatcher (gt-4k3fj.5, gt-4k3fj.8.8).
+// Spec dispatcher.
 //
 // `gt spec lint <id>` validates one work bead's shape against the D10 spec
 // template and prints one line (--json prints every refusal). `gt spec
@@ -58,11 +58,11 @@ import (
 // above the operator's priority ceiling, in priority/created/id order, is
 // linted and — when it clears the shape gate and a seat is free — slung through
 // executeSling in-process. The label spec and type feature are retired and
-// accepted-but-ignored (gt-mmsr2): neither admits or refuses a bead now. The
+// accepted-but-ignored: neither admits or refuses a bead now. The
 // daemon's spec_dispatch ticker runs `gt spec dispatch --json` on its cadence
 // (internal/cmd imports internal/daemon, so the call cannot go the other way).
 //
-// This is the dispatcher that replaced the seat-refill plugin (gt-4k3fj.8.8):
+// This is the dispatcher that replaced the seat-refill plugin:
 // the pool's seats (polecat_pool.seats) and the town's total
 // (polecat_pool.max_total), the operator's
 // ceiling (polecat_pool.max_priority) and the shape gate
@@ -71,13 +71,12 @@ import (
 //
 // A rig whose red-main owner has a revert in flight holds that rig's red-main
 // beads out of the candidate set: a seat spent on the fix forward would race
-// the revert over the same package (gt-zkdwt).
+// the revert over the same package.
 //
 // A bead the patrol tick readied after its polecat died carries the branch its
 // work survives on (patrol_scan's resume_branch note). The dispatch resumes
 // that branch — the equivalent of `gt sling --branch` — so the reopened work
-// continues where it stopped instead of starting a second polecat from main
-// (gt-gzhin.3).
+// continues where it stopped instead of starting a second polecat from main.
 //
 // Seat accounting counts every live polecat session plus the in-flight seat
 // claims other slings hold, whoever slung them. A hand-run sling lands in that
@@ -97,13 +96,13 @@ const (
 	specShapeLabel = "needs-shape"
 	// specPlanNeedsPlan and specPlanProposed are the two states a spec the
 	// lint routes to planning is reported in: no plan proposal yet, and a
-	// proposal the operator files by hand (gt-4k3fj.14).
+	// proposal the operator files by hand.
 	specPlanNeedsPlan = "needs plan"
 	specPlanProposed  = "plan proposed"
 	// specStaleReason is the skip reason for a candidate the last-moment
 	// re-read before its sling no longer admits: the board's read is a
 	// snapshot, so a submission or another holder can take the bead between
-	// that read and the seat being spent (gt-01gix).
+	// that read and the seat being spent.
 	specStaleReason = "the ready board read is stale"
 )
 
@@ -301,8 +300,7 @@ func init() {
 }
 
 // specPlanState is what a needs-planning spec is waiting on: the plan job's
-// PLAN PROPOSAL block in its notes means the operator's turn (gt-4k3fj.13,
-// gt-4k3fj.14).
+// PLAN PROPOSAL block in its notes means the operator's turn.
 func specPlanState(notes string) string {
 	if specdispatch.HasPlanProposal(notes) {
 		return specPlanProposed
@@ -329,11 +327,11 @@ func specPlanNote(key, state, reason string) string {
 }
 
 // specPlanHold takes a spec that needs planning off the dispatch path under
-// every gate that holds one — warn as well as refuse (gt-tod3q). The tick
+// every gate that holds one — warn as well as refuse. The tick
 // reports the bead by its planning state, labels it needs-planning, and
-// comments once per state. Nothing is spawned: the planner was retired
-// (gt-4rizh), and a planner files nothing from a proposal anyway (gt-4k3fj.13,
-// gt-4k3fj.14). The caller always skips the sling.
+// comments once per state. Nothing is spawned: the planner was retired,
+// and a planner files nothing from a proposal anyway.
+// The caller always skips the sling.
 func specPlanHold(report *specDispatchReport, env specDispatchEnv, c specCandidate, full specdispatch.Spec, verdict specdispatch.LintVerdict) {
 	state := specPlanState(full.Notes)
 	report.Planning = append(report.Planning, specDispatchEntry{Bead: full.ID, Rig: c.Rig, Line: specPlanLine(full.ID, state, verdict.Reason)})
@@ -383,9 +381,9 @@ func specFromIssue(issue *beads.Issue) specdispatch.Spec {
 // nothing later settled: a complete READY TO LAND block after the last LANDING
 // RECORD and the last MERGE REJECTION. gt done writes that block with the
 // gt:ready-to-land label in one update (internal/done markReadyToLand); the
-// label is the half of an answer known to go missing (gt-q6zoo), which leaves
+// label is the half of an answer known to go missing, which leaves
 // the notes as the signal that survives. Holding on the block keeps such a
-// bead off the candidate board and out of a sling (gt-kr5xv). A land or a rejection written after the block settles it,
+// bead off the candidate board and out of a sling. A land or a rejection written after the block settles it,
 // so a landed bead and a rework are left to their own paths.
 func specLiveLandingRequest(notes string) bool {
 	if _, ok := land.ParseReadyNote(notes); !ok {
@@ -405,20 +403,20 @@ func showSpec(townRoot, beadID string) (specdispatch.Spec, error) {
 }
 
 // specBeadUnreadError marks a bead read that failed for a reason other than bd
-// saying the bead does not exist, so the lint reports it as a failure (gt-hplot6).
+// saying the bead does not exist, so the lint reports it as a failure.
 type specBeadUnreadError struct{ err error }
 
 func (e specBeadUnreadError) Error() string { return e.err.Error() }
 func (e specBeadUnreadError) Unwrap() error { return e.err }
 
 // showSpecWith is showSpec through the tick's ledger when reads is one, so a
-// bead the tick already read is not read again (gt-u8rbh).
+// bead the tick already read is not read again.
 func showSpecWith(reads *specTickReads, beadID string, read func(id string) (*beads.Issue, error)) (specdispatch.Spec, error) {
 	issue, err := reads.show(beadID, func() (*beads.Issue, error) { return read(beadID) })
 	if err != nil {
 		// Only bd saying the bead does not exist makes it not found; any other
 		// failed read did not learn that the bead is absent and must not report
-		// it as gone (gt-hplot6).
+		// it as gone.
 		if errors.Is(err, beads.ErrNotFound) {
 			return specdispatch.Spec{}, fmt.Errorf("bead %s not found: %w", beadID, err)
 		}
@@ -428,7 +426,7 @@ func showSpecWith(reads *specTickReads, beadID string, read func(id string) (*be
 }
 
 // specTickReads is one tick's read ledger: a bead any read of the tick fetched
-// is served from here, and every read that reaches bd is counted (gt-u8rbh).
+// is served from here, and every read that reaches bd is counted.
 // It lives for one tick; the pre-sling re-read (specDispatchEnv.ShowFresh)
 // bypasses it. A nil ledger reads through and counts nothing.
 type specTickReads struct {
@@ -437,11 +435,11 @@ type specTickReads struct {
 	calls int
 	// phase is the phase the tick has entered (specPhase*), and phaseCalls the
 	// calls made under each one, so the daemon's 'tick took' line can name what
-	// a phase costs in bd calls as well as in time (gt-139dp).
+	// a phase costs in bd calls as well as in time.
 	phase      string
 	phaseCalls map[string]int
 	// late is the ids an earlier tick's chunk left unread because its read timed
-	// out, kept in a file across ticks (gt-6f2yal). Nil keeps none.
+	// out, kept in a file across ticks. Nil keeps none.
 	late *specLateIDs
 }
 
@@ -671,7 +669,7 @@ func (c specTickClient) ShowMultiple(ids []string) (map[string]*beads.Issue, err
 
 func (c specTickClient) List(opts beads.ListOptions) ([]*beads.Issue, error) {
 	// The roster's fan-out reads several rigs at once, so this ledger write
-	// races another rig's without the lock count requires (gt-0mzpm).
+	// races another rig's without the lock count requires.
 	c.reads.mu.Lock()
 	c.reads.count()
 	c.reads.mu.Unlock()
@@ -686,7 +684,7 @@ func (c specTickClient) Children(parentID string) ([]*beads.Issue, error) {
 }
 
 // specChildren reads a bead's direct children and reduces them to what the
-// container rule reads (gt-gektq). The read is slingStores.children, whose
+// container rule reads. The read is slingStores.children, whose
 // comment says why it is bd's view and not the raw dependency scan.
 func specChildren(townRoot, beadID string) ([]specdispatch.Child, error) {
 	issues, err := slingStores{}.children(townRoot, beadID)
@@ -776,10 +774,10 @@ func specChildrenFromSQL(c sqlReader, ids []string) (map[string][]*beads.Issue, 
 // rig's database at dir, read through stores. A store that answers SQLCSV is
 // read through specChildrenFromSQL, one call per chunk at about 100 to 200 ms;
 // one without it is read through specChildrenRead, whose per-bead bd show costs
-// 350 to 923 ms (gt-ci4bf3). A SQL read that fails for any reason but the
+// 350 to 923 ms. A SQL read that fails for any reason but the
 // deadline falls back to specChildrenRead for the same chunk, so a schema
 // change slows the tick rather than stopping it; a timed-out chunk makes no
-// second call and waits for the next tick (gt-jvv9do, gt-qrz8rm). The tick
+// second call and waits for the next tick. The tick
 // passes the zero value; a test passes a store that counts its reads.
 func specChildrenReader(stores slingStores) func(dir string, ids []string) (map[string][]*beads.Issue, error) {
 	return func(dir string, ids []string) (map[string][]*beads.Issue, error) {
@@ -799,7 +797,7 @@ func specChildrenReader(stores slingStores) func(dir string, ids []string) (map[
 // specCandidateChildren is the tick's children read for the candidates of a
 // board read: one bd view per rig the candidates live in, answered per bead,
 // with a per-bead fallback when the grouped read fails so one unreadable bead
-// does not cost the whole rig its children (gt-km9jt). A candidate the verdict
+// does not cost the whole rig its children. A candidate the verdict
 // memory refuses is not read at all (see childrenWanted). Every other candidate
 // is read fresh each tick: a child's change does not move its parent's row, and
 // a child added to a childless parent does not move the parent's row either, so
@@ -808,7 +806,7 @@ func specChildrenReader(stores slingStores) func(dir string, ids []string) (map[
 // The default read keeps the childless parents a resolved answer names (see
 // specChildrenRead), so only an id with no key is read alone. Almost every
 // candidate is childless, and a read that drops those would cost each of them a
-// second bd call (gt-4u2gt).
+// second bd call.
 func specCandidateChildren(townRoot string, reads *specTickReads, cands []specCandidate, verdicts *specCandidateVerdicts, read func(dir string, ids []string) (map[string][]*beads.Issue, error)) func(beadID string) ([]specdispatch.Child, error) {
 	byDir := map[string][]string{}
 	unread := map[string]bool{}
@@ -827,7 +825,7 @@ func specCandidateChildren(townRoot string, reads *specTickReads, cands []specCa
 	kids := map[string][]specdispatch.Child{}
 	errs := map[string]error{}
 	// readIDs holds every id a read has been made for this tick, a failed read
-	// included, so an id is read at most once (gt-0kwle3).
+	// included, so an id is read at most once.
 	readIDs := map[string]bool{}
 	return func(beadID string) ([]specdispatch.Child, error) {
 		mu.Lock()
@@ -838,7 +836,7 @@ func specCandidateChildren(townRoot string, reads *specTickReads, cands []specCa
 		dir := resolveBeadDirFromTownRoot(townRoot, beadID)
 		if !readIDs[beadID] {
 			// The read is the chunk the loop's request opens, not the whole rig:
-			// the loop usually stops after a few candidates (gt-0kwle3).
+			// the loop usually stops after a few candidates.
 			ids := specChildrenChunk(byDir[dir], beadID, readIDs, specChildrenChunkSize, reads.lateIDs())
 			for _, id := range ids {
 				readIDs[id] = true
@@ -850,7 +848,7 @@ func specCandidateChildren(townRoot string, reads *specTickReads, cands []specCa
 			case isBDTimeout(err):
 				// A timed-out chunk read is the gateway's cap, not one bad
 				// parent: each id is left for the next tick rather than read
-				// alone at two bd calls each (gt-qrz8rm).
+				// alone at two bd calls each.
 				for _, id := range ids {
 					errs[id] = errSpecChildrenTimeout
 				}
@@ -860,8 +858,7 @@ func specCandidateChildren(townRoot string, reads *specTickReads, cands []specCa
 				// children and only the unreadable bead reports. With the default
 				// read each alone read is two bd calls, so a failed rig costs
 				// about two calls per candidate. A failure is rare, and the
-				// per-bead read keeps one unreadable bead from failing the rest
-				// (gt-4u2gt).
+				// per-bead read keeps one unreadable bead from failing the rest.
 				for _, id := range ids {
 					reads.call()
 					single, readErr := read(dir, []string{id})
@@ -884,7 +881,7 @@ func specCandidateChildren(townRoot string, reads *specTickReads, cands []specCa
 				// entry for it means bd has no children for it, and a failed
 				// read is that bead's error. Reading the grouped absence as "no
 				// children" would hide a held container's children from the
-				// container hold (gt-k3me9).
+				// container hold.
 				for _, id := range ids {
 					if _, answered := group[id]; answered {
 						continue
@@ -907,17 +904,16 @@ func specCandidateChildren(townRoot string, reads *specTickReads, cands []specCa
 }
 
 // specChildrenChunkSize bounds one children read: the grouped read of every
-// wanted candidate is one 11 to 30 s call (gt-8gvizh).
+// wanted candidate is one 11 to 30 s call.
 const specChildrenChunkSize = 8
 
 // errSpecChildrenTimeout is what every id of a chunk reports when its read
 // timed out: the read's own end, not one bad parent, so the ids are left for
-// the next tick rather than retried one bead at a time (gt-qrz8rm).
+// the next tick rather than retried one bead at a time.
 var errSpecChildrenTimeout = errors.New("children read timed out")
 
 // isBDTimeout reports whether err is a bd call the deadline ended: one that
-// wraps context.DeadlineExceeded, or the gateway's kill, which exits 124
-// (gt-qrz8rm).
+// wraps context.DeadlineExceeded, or the gateway's kill, which exits 124.
 func isBDTimeout(err error) bool {
 	return err != nil && (errors.Is(err, context.DeadlineExceeded) || exitCodeOf(err) == 124)
 }
@@ -940,7 +936,7 @@ func specChildrenChunk(wanted []string, asked string, read map[string]bool, size
 	if at := slices.Index(wanted, asked); at >= 0 {
 		rest := wanted[at+1:]
 		// Two passes: the ids that are not late fill the chunk first, so this
-		// tick reaches past a chunk that keeps timing out (gt-6f2yal).
+		// tick reaches past a chunk that keeps timing out.
 		for _, id := range rest {
 			if len(chunk) >= size {
 				break
@@ -977,21 +973,21 @@ type specHoldKnobs struct {
 	// not a bead with no record: the guard cannot tell a resting bead from a
 	// dispatchable one, answers "not held", and refuses the resting bead's
 	// whole cluster for as long as it rests — the standoff the answer exists
-	// to end (gt-mqa3r). specPeerHeldFrom says so on Warn rather than skipping
+	// to end. specPeerHeldFrom says so on Warn rather than skipping
 	// the question in silence.
 	Backoff func(beadID string) string
 	// Target reads the files the branch beadID's rig lands on holds, for the
-	// shape gate's path check (gt-7t1im). The guard asks what the tick asks, so
+	// shape gate's path check. The guard asks what the tick asks, so
 	// a peer whose Constraints name a file the branch never got is held here
 	// too. Nil is a caller that never wired the reader: the lint then refuses a
 	// peer naming a file, which holds its cluster rather than reading the peer
 	// as next.
 	Target func(beadID string) *specdispatch.TargetTree
-	// Rig names beadID's own rig, for the lint's other-rig check (gt-qotsst).
+	// Rig names beadID's own rig, for the lint's other-rig check.
 	// Nil names no rig, so every known rig counts as another for the peer.
 	Rig func(beadID string) string
-	// TownRigs is the town's rig names the other-rig check reads, sorted
-	// (gt-qotsst). Nil still refuses a path into another rig; it only leaves
+	// TownRigs is the town's rig names the other-rig check reads, sorted.
+	// Nil still refuses a path into another rig; it only leaves
 	// the prose advisory unable to name the rigs.
 	TownRigs []string
 	// Warn is where a question left unanswered because its inputs would not
@@ -1072,7 +1068,7 @@ func specHoldKnobsFrom(townRoot string, warn io.Writer) (specHoldKnobs, bool) {
 // with one still open is never reached at all — the formula declaration, the
 // shape gate's verdict, and the container rule. The sling-time overlap guard
 // asks this of an unstarted peer, so a cluster whose head is held dispatches
-// its next eligible bead instead of none (gt-00gee, gt-mknmb).
+// its next eligible bead instead of none.
 //
 // The questions read the peer's own pool row rather than the bead: the fields
 // they need are the ones a pool fetch already holds (sling.Readiness), so a
@@ -1084,13 +1080,13 @@ func specHoldKnobsFrom(townRoot string, warn io.Writer) (specHoldKnobs, bool) {
 //
 // Whether a working seat holds the peer, and the startup backoff, are answered
 // because both outlast a tick: a peer resting after a failed session start is
-// not the dispatcher's next move for up to an hour (gt-mqa3r), and a peer a
+// not the dispatcher's next move for up to an hour, and a peer a
 // working seat already has in hand is skipped until that seat closes. Either
 // one read as next refuses its whole cluster for as long as it holds. Answering
 // whether a working seat holds the peer is also what keeps the backoff answer
 // from lapsing into that refusal: once a rest ends the peer is next again, and
 // if live work held it all along, the hold — not the rest — is why it cannot be
-// slung (gt-36qvt).
+// slung.
 //
 // A hold the tick decides from its own state that lifts within a tick or two —
 // seat availability, the per-tick limit, a red-main revert in flight — is not
@@ -1099,7 +1095,7 @@ func specHoldKnobsFrom(townRoot string, warn io.Writer) (specHoldKnobs, bool) {
 // Nor is a hold that holds every bead of a rig together, such as a parked or
 // docked rig: the comparison pool is the candidate's own rig, so such a hold
 // can never tell a peer apart from the bead being slung. Nor is the tick's
-// other formula skip, a declaration the rig has no formula for (gt-j5cr2):
+// other formula skip, a declaration the rig has no formula for:
 // answering that one needs the formula-existence query the row cannot give,
 // and asking it would spend a bd read per weighed peer on a hold that is rare
 // and self-clearing, since whoever renamed the formula names the new one in
@@ -1121,7 +1117,7 @@ func specPeerHeldFrom(store beads.Client, knobs specHoldKnobs, peer sling.Duplic
 	}
 	// The startup backoff is a throttle the tick keeps outside the bead: a head
 	// resting for up to an hour is not the dispatcher's next move, so it must
-	// not refuse its whole cluster for the length of its rest (gt-mqa3r). A
+	// not refuse its whole cluster for the length of its rest. A
 	// nil reader is a caller that never wired the question; skipping it reads
 	// the resting head as next and refuses the cluster, so it is reported as
 	// the unanswered read it is rather than passed over in silence.
@@ -1133,17 +1129,17 @@ func specPeerHeldFrom(store beads.Client, knobs specHoldKnobs, peer sling.Duplic
 	// A peer's open blockers keep it off the ready board the dispatcher draws
 	// from, so the query never slings it however eligible it is, and ranking it
 	// ahead of a candidate refuses the rest of its cluster until the dependency
-	// closes (gt-mknmb).
+	// closes.
 	if why := specPeerBlocked(peer.Ready.OpenBlockers); why != "" {
 		return why
 	}
 	// A declaration the tick cannot read is a skip: the bead stays ready and is
-	// never slung with a declaration the dispatcher could not parse (gt-j5cr2).
+	// never slung with a declaration the dispatcher could not parse.
 	// Left unasked here, a head in that state answered "the dispatcher would
 	// sling it" and so refused every lower-ranked bead sharing its test for as
 	// long as its declaration stayed broken, while it was itself never slung —
-	// the cluster's whole tail waiting on a bead the dispatcher cannot take
-	// (gt-7cmjp). The declaration is the row's own labels and vars section, so
+	// the cluster's whole tail waiting on a bead the dispatcher cannot take.
+	// The declaration is the row's own labels and vars section, so
 	// the question costs the guard no read.
 	if _, err := specdispatch.FormulaRunOf(spec); err != nil {
 		return err.Error()
@@ -1176,8 +1172,7 @@ func specPeerHeldFrom(store beads.Client, knobs specHoldKnobs, peer sling.Duplic
 //
 // Without this question the peer-hold answer lapses the moment a rest ends: the
 // peer stops resting, the guard reads it as next, and it refuses the whole
-// cluster behind a peer that live work will hold for as long as that work runs
-// (gt-36qvt).
+// cluster behind a peer that live work will hold for as long as that work runs.
 func specPeerHeldBySeat(peer sling.Duplicate, pool []sling.Duplicate) string {
 	if len(pool) == 0 {
 		return ""
@@ -1196,7 +1191,7 @@ func specPeerHeldBySeat(peer sling.Duplicate, pool []sling.Duplicate) string {
 	}
 	// The peer's own priority decides whether the hold takes it: an urgent peer
 	// the tick would sling despite an overlap is next, so the guard refuses the
-	// candidate behind it exactly as it does for an unheld peer (gt-iydx1).
+	// candidate behind it exactly as it does for an unheld peer.
 	return specdispatch.HeldOverlap(specHoldFiles(peer.Refs.Files, peer.Ready.Description, peer.Refs.Text), peer.Refs.Tests, peer.Priority, held).Reason
 }
 
@@ -1228,7 +1223,7 @@ const maxNamedBlockers = 3
 
 // specBlocked names why the tick may not sling a candidate: sling.Admit's
 // reasons, which name the status each blocker was read with, under the prefix
-// its skip line carries (gt-ndad8).
+// its skip line carries.
 func specBlocked(blockers []string) string {
 	return specNamedBlockers(specdispatch.SkipBlocked, blockers)
 }
@@ -1237,7 +1232,7 @@ func specBlocked(blockers []string) string {
 // ready board, and "" when it has none open: the dispatcher's draw is that
 // board, so a peer the query leaves out is never slung however eligible it is,
 // and ranking it ahead of a candidate refuses the rest of its cluster until the
-// dependency closes (gt-mknmb).
+// dependency closes.
 func specPeerBlocked(open []string) string {
 	return specNamedBlockers(specdispatch.SkipPeerBlocked, open)
 }
@@ -1327,7 +1322,7 @@ func specPeerHeldPinnedTo(warn io.Writer, stores slingStores, townRoot, beadsDir
 // runSpecLintSeveral is gt spec lint with two or more ids: each bead lints in
 // order, and the command answers the worst code rather than stopping at a
 // refusal. --json and --graph describe one bead, so each refuses more than one
-// id before any lint runs (gt-afq2ui).
+// id before any lint runs.
 func runSpecLintSeveral(args []string, asJSON, graph bool, one func(id string) int) error {
 	if asJSON {
 		return errors.New("--json prints one bead's report; gt spec lint takes one bead id with --json")
@@ -1373,21 +1368,21 @@ func runSpecLintOnWith(cmd *cobra.Command, args []string, townRoot string, graph
 	if graph {
 		// --graph checks an epic's children, so there is no one bead for
 		// --estimate to estimate; the pair is refused rather than silently
-		// dropping the estimate (gt-5ynb86).
+		// dropping the estimate.
 		if withEstimate {
 			return errors.New("--estimate estimates one bead; --graph checks an epic's children, so there is no one bead to estimate")
 		}
 		return runSpecGraph(cmd.OutOrStdout(), cmd.ErrOrStderr(), stores, townRoot, args[0], specLintJSON)
 	}
 	// The dispatch block is read once: it holds both the template path and the
-	// story-point size gate the lint applies (gt-mtzx6s).
+	// story-point size gate the lint applies.
 	sd := loadSpecDispatchConfig(townRoot)
 	path := specLintTemplate
 	if path == "" {
 		path = specTemplatePath(sd)
 	}
 	// The settings are read before the bead: a config the accessor refuses is
-	// the answer the lint has, and no bead read changes it (gt-p2zuge).
+	// the answer the lint has, and no bead read changes it.
 	opts, err := specLintOptsFor(sd, townRoot, withEstimate, allowUnestimated, cmd.ErrOrStderr())
 	if err != nil {
 		return err
@@ -1398,12 +1393,12 @@ func runSpecLintOnWith(cmd *cobra.Command, args []string, townRoot string, graph
 }
 
 // specForLint reads beadID for gt spec lint with the target inventory the
-// lint's path check reads (gt-7t1im). A bead that did not read is linted on its
+// lint's path check reads. A bead that did not read is linted on its
 // read failure alone, so no inventory is asked for it.
 //
 // A bead with a Files section also gets the paths its open transitive blockers
-// create, so a Files "modify:" path an open blocker adds passes the check
-// (gt-hgt9j.12). read is that walk's read: specBlockerRead over bd in
+// create, so a Files "modify:" path an open blocker adds passes the check.
+// read is that walk's read: specBlockerRead over bd in
 // runSpecLint, a seeded graph in a test. A blocker the walk cannot read returns
 // its error here, and the lint refuses the bead on it: a graph read as empty
 // would refuse the path. A blocker whose Files section does not parse holds the
@@ -1418,7 +1413,7 @@ func specForLint(townRoot, beadID string, show func(string) (specdispatch.Spec, 
 	// The rig list is read here and not defaulted: a registry that will not
 	// load refuses the lint, since the advisory cannot tell which names are
 	// rigs without it, and a town with an unreadable registry is not an empty
-	// one (gt-qotsst).
+	// one.
 	rigs, err := specTownRigs(townRoot)
 	if err != nil {
 		return spec, fmt.Errorf("cannot read the town's rig list: %w", err)
@@ -1461,8 +1456,8 @@ func specRiskPaths(spec specdispatch.Spec, target *specdispatch.TargetTree) ([]s
 // specFollowupBudget is a rig's follow-up budget, the added lines and files an
 // om-followup bead's change may spend, read as gt done reads it: the rig's
 // merge_queue settings, or land's defaults for a rig that sets none. A rig the
-// resolver does not know reads the defaults, as an unset budget does
-// (gt-hixqtv). internal/land imports internal/specdispatch, so the lint is
+// resolver does not know reads the defaults, as an unset budget does.
+// internal/land imports internal/specdispatch, so the lint is
 // handed these numbers here rather than reading them there.
 func specFollowupBudget(townRoot, rig string) (maxAdded, maxFiles int) {
 	maxAdded, maxFiles = land.DefaultFollowupMaxAddedLines, land.DefaultFollowupMaxFiles
@@ -1474,7 +1469,7 @@ func specFollowupBudget(townRoot, rig string) (maxAdded, maxFiles int) {
 
 // specBeadRig is the rig beadID belongs to, by its ID prefix: the rig the lint's
 // other-rig check treats as the bead's own. Empty for a town bead or an unknown
-// prefix (gt-qotsst).
+// prefix.
 func specBeadRig(townRoot, beadID string) string {
 	return beads.GetRigNameForPrefix(townRoot, beads.ExtractPrefix(beadID))
 }
@@ -1482,7 +1477,7 @@ func specBeadRig(townRoot, beadID string) string {
 // specTownRigs is the town's rig names, sorted, from the rig registry. A town
 // with no registry has none; a registry that will not load is an error, never
 // an empty list, so the rig names the other-rig check narrows to are not read
-// as absent (gt-qotsst).
+// as absent.
 func specTownRigs(townRoot string) ([]string, error) {
 	rc, err := config.LoadRigsConfigOrEmpty(constants.MayorRigsPath(townRoot))
 	if err != nil {
@@ -1497,7 +1492,7 @@ func specTownRigs(townRoot string) ([]string, error) {
 }
 
 // specLintTarget is the target-branch inventory gt spec lint checks beadID's
-// Constraints against (gt-7t1im). A bead of no rig, a town bead included, gets
+// Constraints against. A bead of no rig, a town bead included, gets
 // a tree carrying that error rather than none: the lint then holds a bead
 // naming a path with the error named.
 func specLintTarget(townRoot, beadID string, open treeOpener) *specdispatch.TargetTree {
@@ -1543,7 +1538,7 @@ func openRigTree(repoDir string) treeReader { return git.NewGitWithDir(repoDir, 
 
 // specTargetTree is the inventory the lint checks a rig's Constraints paths
 // against: the branch the rig's landings target, read from the repo under
-// rigPath (gt-7t1im). Every failure is carried in the tree and never dropped: a
+// rigPath. Every failure is carried in the tree and never dropped: a
 // tree that could not be read must not read as one holding no files.
 //
 // origin's branch is read first, the local one only when origin has none: a
@@ -1615,7 +1610,7 @@ func specRiskGlobs(reader treeReader, ref string) ([]string, string) {
 // the parse the inventory test reads. A document absent at ref is an empty map
 // and no error, as the risk list is. Any other read or parse failure also
 // leaves the map empty and raises nothing: the pinned-doc warning is advice, so
-// a failed read is not a warning the lint must name (gt-g3axjd.1).
+// a failed read is not a warning the lint must name.
 func specPinnedBy(reader treeReader, ref string) map[string]string {
 	pinned := map[string]string{}
 	text, err := reader.ShowFileAtRev(ref, presubmit.PodEngineDoc)
@@ -1638,7 +1633,7 @@ func specPinnedBy(reader treeReader, ref string) map[string]string {
 // revision. The name comes from a rig's config.json, so it is checked before
 // the read: a leading "-" would be taken as an ls-tree option, and ".." or
 // "^"/"~" (refused below as not a branch-name character) would be taken as a
-// revision range or another ref, not the branch a landing targets (gt-7t1im).
+// revision range or another ref, not the branch a landing targets.
 func validTargetBranch(name string) bool {
 	if name == "" || strings.HasPrefix(name, "-") || strings.HasPrefix(name, ".") {
 		return false
@@ -1674,13 +1669,13 @@ type specLintReport struct {
 	// the exit code. The array is omitted when there is none.
 	Warnings []string `json:"warnings,omitempty"`
 	// Hints are the town's prior records on slow tests, shown when the bead's
-	// text mentions one. The array is omitted when there are none (gt-p07bw).
+	// text mentions one. The array is omitted when there are none.
 	Hints []hmhints.Hit `json:"hints,omitempty"`
 }
 
 // specHintLimit is how many prior records a hint shows, and specHintWords are
 // the words added to the bead's title for the hm query: a bead that mentions a
-// timeout names few of the words its prior records do (gt-p07bw).
+// timeout names few of the words its prior records do.
 const (
 	specHintLimit = 3
 	specHintWords = "slow tests timeout"
@@ -1696,7 +1691,7 @@ type specHintSource func(ctx context.Context, text string, limit int) ([]hmhints
 // hmHintSource returns the production specHintSource: hmhints.Query with run
 // (nil runs the real hm) under specHintTimeout. run is the seam hmhints.Query
 // already takes, so a test drives this wrapper with a fake and no hm process
-// starts (gt-xoqk0).
+// starts.
 func hmHintSource(run hmhints.Runner) specHintSource {
 	return func(ctx context.Context, text string, limit int) ([]hmhints.Hit, error) {
 		ctx, cancel := context.WithTimeout(ctx, specHintTimeout)
@@ -1709,7 +1704,7 @@ func hmHintSource(run hmhints.Runner) specHintSource {
 // test and, when it does, the query a hint source takes: the title plus the
 // words its prior records are likely to use. Both the polecat's prime hint and
 // the spec lint's hint build the trigger and query here, so they ask hm the
-// same question (gt-jamix).
+// same question.
 func slowHintQuery(title, description string) (string, bool) {
 	if !specdispatch.SlowTextHint(title + "\n" + description) {
 		return "", false
@@ -1719,8 +1714,7 @@ func slowHintQuery(title, description string) (string, bool) {
 
 // specSlowHints asks hint for the top prior records on slow tests when the
 // bead's text mentions one, and returns nothing otherwise. A nil source, and
-// any hm failure (unavailable, timeout, bad output), is a bead without hints
-// (gt-p07bw).
+// any hm failure (unavailable, timeout, bad output), is a bead without hints.
 func specSlowHints(spec specdispatch.Spec, hint specHintSource) []hmhints.Hit {
 	if hint == nil {
 		return nil
@@ -1754,12 +1748,12 @@ func writeSpecHints(w io.Writer, hits []hmhints.Hit) {
 // specLintExitNeedsPlan. With asJSON, it prints a specLintReport instead of
 // the one line; the exit code is the same either way. A human-form refusal also
 // writes the required skeleton to errOut, after the one-line verdict on out, so
-// a refusal shows what a right bead looks like (gt-ngtev). A marked bead read
-// failure is not a refusal and prints no skeleton (gt-hplot6). After the verdict
+// a refusal shows what a right bead looks like. A marked bead read
+// failure is not a refusal and prints no skeleton. After the verdict
 // is decided, a bead whose text mentions slow or
 // timed-out tests also gets the town's top prior records on stderr (or in the
 // report's hints with --json); the hint is advice and changes neither the
-// verdict line nor the exit code (gt-p07bw). The report's advice lines
+// verdict line nor the exit code. The report's advice lines
 // (specdispatch.Advice) are printed on errOut after the verdict line in human
 // form and carried in the report's advice array with --json; like the hint,
 // they change neither the verdict nor the exit code.
@@ -1772,36 +1766,35 @@ func specLint(out, errOut io.Writer, beadID string, spec specdispatch.Spec, show
 type specLintOpts struct {
 	// LintOverMinutes is story_points.lint_over_minutes: the size at or over
 	// which the lint refuses a bead by its own sp-minutes label. Zero is off,
-	// and the lint then reads no story-point label (gt-mtzx6s).
+	// and the lint then reads no story-point label.
 	LintOverMinutes float64
 	// BudgetMaxLines is story_points.lint_budget_max_lines: the change budget
 	// in added lines a bead's Size section may declare, past which the lint
-	// refuses it. Zero or below is off (gt-muzkwi).
+	// refuses it. Zero or below is off.
 	BudgetMaxLines int
 	// BudgetRequired is story_points.lint_budget_required: the lint refuses a
-	// bead whose Size section declares no change budget at all. False is off
-	// (gt-muzkwi).
+	// bead whose Size section declares no change budget at all. False is off.
 	BudgetRequired bool
 	// RequireEstimate is the lint's default: a work bead carrying no sp-minutes
 	// label, or one whose labels do not read, is refused so the filer hears
-	// about the missing estimate now (gt-1cx0o0, gt-uffeik).
+	// about the missing estimate now.
 	// --allow-unestimated turns it off for a caller linting a bead that cannot
 	// have an estimate yet. False is the zero value, so a test seam or another
 	// caller of the lint reads no requirement.
 	RequireEstimate bool
 	// Estimate is --estimate's run of one bead's estimate, nil when the flag
 	// is off. It writes the labels and the note before the check, and the lint
-	// reads the size that run wrote (gt-5ynb86).
+	// reads the size that run wrote.
 	Estimate func(ctx context.Context, beadID string) (specEstimateOutcome, error)
 	// EstimateWait bounds the lint's wait for Estimate; zero is
-	// specLintEstimateWait, and a test sets it short (gt-floskq).
+	// specLintEstimateWait, and a test sets it short.
 	EstimateWait time.Duration
 	// ReworkLandings reads a rig's landings of the advisory window, set with
-	// --estimate; nil prints no rework advice (gt-ntel2p).
+	// --estimate; nil prints no rework advice.
 	ReworkLandings func(rig string) ([]land.LandingRecord, error)
 	// FollowupBudget is a rig's follow-up budget, the added lines and files
 	// the lint holds an om-followup bead's Change line to, read as gt done
-	// reads it (gt-hixqtv). Nil leaves both at zero, and the lint then reads
+	// reads it. Nil leaves both at zero, and the lint then reads
 	// land's defaults.
 	FollowupBudget func(rig string) (maxAdded, maxFiles int)
 }
@@ -1809,14 +1802,13 @@ type specLintOpts struct {
 // specLintEstimateWait is the longest the lint waits for --estimate's run: the
 // same specStoryPointTimeout the dispatcher gives the estimate it runs before a
 // sling. The estimate has a longer budget of its own (specEstimateTimeout), so
-// this shorter bound is what the lint answers to (gt-floskq).
+// this shorter bound is what the lint answers to.
 const specLintEstimateWait = specStoryPointTimeout
 
 // specLintOptsFrom is the settings gt spec lint runs with, read from the town's
-// spec_dispatch block: the story-point size gate (gt-mtzx6s) and the change
-// budget gate (gt-muzkwi). A nil block is every setting off. A change budget
-// the accessor refuses stops the lint rather than running the gate off
-// (gt-p2zuge).
+// spec_dispatch block: the story-point size gate and the change
+// budget gate. A nil block is every setting off. A change budget
+// the accessor refuses stops the lint rather than running the gate off.
 func specLintOptsFrom(sd *config.SpecDispatchConfig) (specLintOpts, error) {
 	budget, err := sd.StoryPointsLintBudgetMaxLines()
 	if err != nil {
@@ -1831,8 +1823,8 @@ func specLintOptsFrom(sd *config.SpecDispatchConfig) (specLintOpts, error) {
 
 // specLintOptsFor is the settings and flags one gt spec lint run reads: the
 // size gate from the town's spec_dispatch block, --estimate's run when the flag
-// is set (gt-5ynb86), and the estimate requirement unless --allow-unestimated
-// turns it off (gt-1cx0o0). The estimate is attached only when asked for: the
+// is set, and the estimate requirement unless --allow-unestimated
+// turns it off. The estimate is attached only when asked for: the
 // lint never makes one by default.
 func specLintOptsFor(sd *config.SpecDispatchConfig, townRoot string, withEstimate, allowUnestimated bool, errw io.Writer) (specLintOpts, error) {
 	opts, err := specLintOptsFrom(sd)
@@ -1862,7 +1854,7 @@ func (o specLintOpts) lintOptions() specdispatch.LintOptions {
 
 // lintOptionsFor is lintOptions with the follow-up budget of the bead's rig,
 // read as gt done reads it, so the lint refuses an om-followup bead that
-// declares more than the gate accepts (gt-hixqtv). lintOptions stays the
+// declares more than the gate accepts. lintOptions stays the
 // story-point settings alone, which is what a caller with no bead rig reads.
 func (o specLintOpts) lintOptionsFor(rig string) specdispatch.LintOptions {
 	opts := o.lintOptions()
@@ -1872,7 +1864,7 @@ func (o specLintOpts) lintOptionsFor(rig string) specdispatch.LintOptions {
 	return opts
 }
 
-// gt spec lint --estimate (gt-5ynb86): the lint never estimates by itself, so
+// gt spec lint --estimate: the lint never estimates by itself, so
 // a filer who wants the answer before the bead is slung asks for the estimate
 // with the flag. It is the same run gt spec estimate makes — the same labels
 // and note — so the lint then reads exactly the size the estimate command
@@ -1915,8 +1907,7 @@ func specLintEstimateFirst(ctx context.Context, beadID string, spec specdispatch
 	outcome, err := run(ctx, beadID)
 	if err != nil {
 		// An embedder that missed the deadline names the cause rather than the
-		// raw context error, so the refusal says why the estimate was cut off
-		// (gt-u1brlc).
+		// raw context error, so the refusal says why the estimate was cut off.
 		if errors.Is(err, estimate.ErrEmbedderBusy) {
 			return spec, fmt.Errorf("embedder busy: Ollama did not answer in %s", specLintEstimateWait)
 		}
@@ -1957,9 +1948,8 @@ func specWithEstimateLabels(spec specdispatch.Spec, o specEstimateOutcome) specd
 }
 
 // specLintVerdict is specLint with opts, the town's settings and flags the lint
-// reads: the size gate (gt-mtzx6s) and --estimate's run, which makes the
-// estimate first (gt-5ynb86). It prints the verdict and writes no ledger
-// (gt-suaka3).
+// reads: the size gate and --estimate's run, which makes the
+// estimate first. It prints the verdict and writes no ledger.
 func specLintVerdict(out, errOut io.Writer, beadID string, spec specdispatch.Spec, showErr error, templatePath string, hint specHintSource, asJSON bool, opts specLintOpts) error {
 	tmpl := specdispatch.LoadTemplate(templatePath)
 	report := specLintReport{ID: beadID, Refusals: []specdispatch.Refusal{}}
@@ -1968,7 +1958,7 @@ func specLintVerdict(out, errOut io.Writer, beadID string, spec specdispatch.Spe
 		report.Refusals = append(report.Refusals, specdispatch.Refusal{Field: "bead", Reason: reason})
 		// A bead read that failed for any reason other than absence is the lint
 		// failing, not a refusal of the bead: it says "failed" and prints no
-		// skeleton (gt-hplot6).
+		// skeleton.
 		var unread specBeadUnreadError
 		if errors.As(showErr, &unread) {
 			return emitSpecLint(out, errOut, tmpl, report, fmt.Sprintf("%s: spec lint failed: bead: %v", beadID, showErr), specLintExitRefused, asJSON, false)
@@ -1978,11 +1968,11 @@ func specLintVerdict(out, errOut io.Writer, beadID string, spec specdispatch.Spe
 	// --estimate estimates before the check, as gt spec estimate does, and the
 	// lint then reads the labels that run wrote. A failed or absent estimate is
 	// a refusal naming its error: a bead the estimate could not judge has not
-	// been checked, and must not pass as a small one (gt-5ynb86).
+	// been checked, and must not pass as a small one.
 	if opts.Estimate != nil {
 		// The estimate's run is given a deadline shorter than its own
 		// budget (specEstimateTimeout), so an estimator still working at the
-		// lint's deadline is refused rather than waited out (gt-floskq).
+		// lint's deadline is refused rather than waited out.
 		wait := opts.EstimateWait
 		if wait <= 0 {
 			wait = specLintEstimateWait
@@ -2012,8 +2002,7 @@ func specLintVerdict(out, errOut io.Writer, beadID string, spec specdispatch.Spe
 	// Advice and the hint are asked for only after the code is decided: both
 	// are advice, so neither changes the verdict line nor the exit code. The
 	// size advice reads the spec after --estimate's run, so the sp-large label
-	// that run wrote — or removed — is the one the author is told about
-	// (gt-9poneu).
+	// that run wrote — or removed — is the one the author is told about.
 	report.Advice = specdispatch.Advice(spec)
 	if advice := specLintSizeAdvice(spec); advice != "" {
 		report.Advice = append(report.Advice, advice)
@@ -2031,7 +2020,7 @@ func specLintVerdict(out, errOut io.Writer, beadID string, spec specdispatch.Spe
 // specLintReworkAdvice is the line that says how often beads at the bead's
 // estimate needed a second attempt, from the rig's landings. Empty when the
 // bead has no sp estimate or the ledger holds too few landings at it; a ledger
-// that cannot be read says so, so the missing figure is seen (gt-ntel2p).
+// that cannot be read says so, so the missing figure is seen.
 func specLintReworkAdvice(s specdispatch.Spec, read func(rig string) ([]land.LandingRecord, error)) string {
 	points, ok := storypoints.EstimateOf(s.Labels)
 	if !ok || read == nil {
@@ -2053,7 +2042,7 @@ const specEstimateMinutesLabelPrefix = "sp-minutes:"
 // specLintSizeAdvice is the advisory line a bead the estimate flagged sp-large
 // gets: the flag marks an estimate that predicts a landing over
 // storypoints.SizeFlagLines added lines, and the line names the minutes the
-// estimate was made from so a filer sees both where they file (gt-9poneu).
+// estimate was made from so a filer sees both where they file.
 // Empty when the bead carries no sp-large label, so a bead the
 // estimate did not flag prints nothing extra. It is advice: it changes no
 // verdict and no exit code.
@@ -2095,16 +2084,16 @@ func specLintSizeMinutes(labels []string) (float64, bool) {
 
 // runSpecLintAt is the gt spec lint run with the town root and clock given, so
 // a test can run the command with the settings of an empty specLintOpts. The
-// lint writes no ledger (gt-suaka3), so it reads neither the town root nor the
+// lint writes no ledger, so it reads neither the town root nor the
 // clock.
 func runSpecLintAt(out, errOut io.Writer, townRoot, beadID string, spec specdispatch.Spec, showErr error, templatePath string, hint specHintSource, asJSON bool, now time.Time) error {
 	return runSpecLintAtWith(out, errOut, townRoot, beadID, spec, showErr, templatePath, hint, asJSON, now, specLintOpts{})
 }
 
 // runSpecLintAtWith is runSpecLintAt with the town's settings given, so a test
-// can drive the size gate through the command (gt-mtzx6s). The town root and
+// can drive the size gate through the command. The town root and
 // clock stay in the signature for the existing callers; the lint writes no
-// ledger, so it reads neither the town root nor the clock (gt-suaka3).
+// ledger, so it reads neither the town root nor the clock.
 func runSpecLintAtWith(out, errOut io.Writer, _ string, beadID string, spec specdispatch.Spec, showErr error, templatePath string, hint specHintSource, asJSON bool, _ time.Time, opts specLintOpts) error {
 	return specLintVerdict(out, errOut, beadID, spec, showErr, templatePath, hint, asJSON, opts)
 }
@@ -2128,7 +2117,7 @@ func writeSpecWarnings(w io.Writer, warnings []string) {
 
 // emitSpecLint prints one lint run's verdict. skeleton says whether a non-zero
 // exit also offers the template; a lint that could not read the bead passes
-// false, having no description to fix (gt-hplot6).
+// false, having no description to fix.
 func emitSpecLint(out, errOut io.Writer, tmpl specdispatch.Template, report specLintReport, line string, code int, asJSON, skeleton bool) error {
 	if asJSON {
 		data, err := json.Marshal(report)
@@ -2159,11 +2148,11 @@ type specDispatchReport struct {
 	Candidates int    `json:"candidates"`
 	// LabeledFailed counts the ready beads the tick found carrying
 	// specdispatch.DispatchFailedLabel: they are out of the queue until the
-	// label is cleared, and the health line surfaces the count (gt-q6zoo).
+	// label is cleared, and the health line surfaces the count.
 	LabeledFailed int `json:"labeled_failed,omitempty"`
 	// DetailsFetched, DetailsCached and DetailsUnread count the pool beads
 	// whose design and notes the tick showed, answered from the daemon's
-	// cache, and left for a later tick by the per-tick limit (gt-l0vlf).
+	// cache, and left for a later tick by the per-tick limit.
 	DetailsFetched int                 `json:"details_fetched,omitempty"`
 	DetailsCached  int                 `json:"details_cached,omitempty"`
 	DetailsUnread  int                 `json:"details_unread,omitempty"`
@@ -2177,11 +2166,10 @@ type specDispatchReport struct {
 	// refusal, a serialization failure that outlasted its retries, a sandbox
 	// image or cache volume the seat lacks). The entries stay in Skipped too,
 	// so the tick line and its cap count them as before; the daemon logs each
-	// one on its own 'deferred:' line, where the cap cannot truncate it
-	// (gt-4wcqd).
+	// one on its own 'deferred:' line, where the cap cannot truncate it.
 	Deferred []specDispatchEntry `json:"deferred,omitempty"`
 	// Notices are lines the tick decided on but no single candidate owns,
-	// logged once each (gt-wgyca).
+	// logged once each.
 	Notices []string `json:"notices,omitempty"`
 	// Pending is the slings a --background-slings tick planned and did not run:
 	// the daemon runs each as `gt spec sling` (spec_background.go).
@@ -2196,18 +2184,18 @@ type specDispatchReport struct {
 	SlingTook      time.Duration `json:"sling_ns,omitempty"`
 	// CandidatesSteps is what the candidates phase spent per step outside bd,
 	// summed over its candidates on the tick's clock, so the cost line can name
-	// the lint (gt-dld6qn); a held tick runs no candidate, so it sets none.
+	// the lint; a held tick runs no candidate, so it sets none.
 	CandidatesSteps map[string]time.Duration `json:"candidates_steps_ns,omitempty"`
 	// The bd reads each phase made, counted by the tick's ledger; the daemon
 	// logs them on its 'tick took' line beside the phase times, so a slow
-	// phase is also known by how many calls it cost (gt-139dp).
+	// phase is also known by how many calls it cost.
 	RosterCalls     int      `json:"roster_calls,omitempty"`
 	BoardCalls      int      `json:"board_calls,omitempty"`
 	CandidatesCalls int      `json:"candidates_calls,omitempty"`
 	Errors          []string `json:"errors,omitempty"`
 	// ProbedWorktrees is how many polecat worktrees the roster's dead-hooked
 	// walk probed: the seats it ran the full seat read for. The daemon logs it
-	// beside the tick's timing, so the probe's cost is visible (gt-gg9hv.73).
+	// beside the tick's timing, so the probe's cost is visible.
 	// Nil is a tick that read no roster — a held tick, or one whose roster read
 	// failed — which is not the same as a roster that probed none.
 	ProbedWorktrees *int `json:"probed_worktrees,omitempty"`
@@ -2281,18 +2269,18 @@ type specCandidate struct {
 	Rig  string
 	// UpdatedAt and DepCount are the board row's updated_at and dependency
 	// count: the key a stored shape-and-label verdict is served against, so an
-	// unchanged candidate is not read again (gt-km9jt).
+	// unchanged candidate is not read again.
 	UpdatedAt string
 	DepCount  int
 	// Blockers are the bead's blocking edges, from the board's detail read, for
 	// the admission check (sling.Admit). The ready board carries no dependency
-	// rows (gt-ndad8), so an empty slice is a bead the read answered as having
+	// rows, so an empty slice is a bead the read answered as having
 	// none; a candidate whose edges could not be read is dropped before the
 	// tick sees it, because a bead with no list is not a bead with no blockers
 	// (specBoardDetails, the rule for Admit's caller).
 	Blockers []beads.IssueDep
 	// Run is the formula, variables and actor the bead declares for its own
-	// sling; the zero value is a bead that declares none (gt-j5cr2). The tick
+	// sling; the zero value is a bead that declares none. The tick
 	// fills it from the fresh read, before the seat is chosen.
 	Run specdispatch.FormulaRun
 	// order is the candidate's position among the slings of its tick, set
