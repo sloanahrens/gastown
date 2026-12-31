@@ -9,11 +9,11 @@ import (
 )
 
 // TestRepoConfigKeepsContentionVisible is the regression the om review of the
-// lint-lock work asked for (gt-kqwu): this repo's .golangci.yml must not set
+// lint-lock work asked for: this repo's .golangci.yml must not set
 // run.allow-serial-runners, so the choice stays with the caller.
 //
 // The gate passes --allow-serial-runners and blocks on the lint lock
-// deliberately, waiting its turn (gt-uoppq); plain make lint keeps the
+// deliberately, waiting its turn; plain make lint keeps the
 // fail-fast evidence and retries on it (scripts/lint-lock-wait.sh). Set in the
 // config, the setting takes that choice from both: golangci-lint takes the
 // module lock on a deadline-less context, so a contended lint prints neither

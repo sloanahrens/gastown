@@ -7,7 +7,7 @@
 // that matters. The refinery once keyed its verdict on the number of retries
 // rather than on what the final attempt did, so a lint that contended once and
 // then reported real errors was forwarded as "nothing was linted; re-run the
-// gate", and the agent re-ran it into the same errors (gt-ijqw).
+// gate", and the agent re-ran it into the same errors.
 package lintlock
 
 import (
@@ -27,7 +27,7 @@ const Marker = "parallel golangci-lint is running"
 // TimeoutSentinel is what golangci-lint prints when it stops at its own
 // --timeout without reporting findings. run.timeout's clock starts only once
 // the module lock is held, so this covers a lint that took the lock and ran too
-// long — never one that was still waiting for it (gt-ijqw, gt-kqwu).
+// long — never one that was still waiting for it.
 const TimeoutSentinel = "Timeout exceeded: try increasing it by passing --timeout option"
 
 // RetryDelay is how long to wait before each re-run of a contended lint: one
@@ -40,7 +40,7 @@ const TimeoutSentinel = "Timeout exceeded: try increasing it by passing --timeou
 // More attempts is the cure, not longer waits: with five polecats plus the
 // refinery on one host the lock was measured passing straight from one holder
 // to the next with no gap, so a would-be holder that gives up early gives up
-// while the lock is merely busy (gt-xsty).
+// while the lock is merely busy.
 //
 // A var because the internal/cmd and internal/refinery tests still shorten it;
 // Retry reads it on every call. This package's own tests inject a schedule and
@@ -73,14 +73,13 @@ const ContendedAttempt = 5 * time.Second
 // MinBudget is a lint budget the whole schedule can be spent inside: every
 // wait, Reserve for the lint that finally gets the lock, and one contended
 // attempt. Size a lint gate from this rather than from a guess — below it,
-// RoomForRetry refuses early waits and the retry quietly stops happening
-// (gt-xsty).
+// RoomForRetry refuses early waits and the retry quietly stops happening.
 //
 // It is a floor for the shape where a contended attempt fails fast. A lint
 // command that hides the lock — a serial runner, or a wrapper that waits
 // internally — reports no contention at all, so its budget buys no retries and
 // the waiting has to happen inside that command, where no caller can attribute
-// or bound it (gt-kqwu).
+// or bound it.
 func MinBudget() time.Duration {
 	return Schedule() + Reserve + ContendedAttempt
 }
@@ -117,7 +116,7 @@ func Contended(output string) bool {
 
 // Unfinished reports whether a failed attempt's output says the lint never
 // analyzed anything: the lock marker, or golangci-lint's own timeout, which is
-// how a lint that held the lock and outran run.timeout ends (gt-ijqw). Retrying
+// how a lint that held the lock and outran run.timeout ends. Retrying
 // on this is safe from the opposite error, because a lint that ran and found
 // something prints findings rather than either sentinel.
 func Unfinished(output string) bool {
@@ -126,7 +125,7 @@ func Unfinished(output string) bool {
 
 // Outcome is Retry's result. Waits is the number of waits it spent on the lock.
 // Output and the two verdicts describe the FINAL attempt, so a caller reports
-// what actually failed instead of inferring it from the retry count (gt-ijqw).
+// what actually failed instead of inferring it from the retry count.
 type Outcome struct {
 	Err        error
 	Waits      int
@@ -197,7 +196,7 @@ func retry(ctx context.Context, clk clockwork.Clock, delays []time.Duration, att
 //
 // Callers word their own failure detail (the command to re-run differs), but
 // they take the verdict from here so a lint that found something is never
-// described as one that never ran (gt-ijqw).
+// described as one that never ran.
 func (o Outcome) LockWait() string {
 	if o.Waits == 0 {
 		return "while this lint ran"
