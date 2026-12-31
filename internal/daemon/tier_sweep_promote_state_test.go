@@ -14,7 +14,7 @@ import (
 
 // midPushVerdictRepo is a promotion target whose push writes what the landing
 // worker's verdict writes while the push runs: the record's last_green and
-// last_run, at the path the promote path saves (gt-8iq4h).
+// last_run, at the path the promote path saves.
 type midPushVerdictRepo struct {
 	*tierSweepPromoteRepo
 	path  string
@@ -58,7 +58,7 @@ func midPushSweep(t *testing.T, green string) (*Daemon, string, string) {
 // runs for seconds against the network while the landing worker writes its
 // verdict into the same record, so the sweep re-reads the record after the
 // push and replaces only the promotion State — last_green and last_run the
-// push ran over are the record's, not the copy's (gt-8iq4h).
+// push ran over are the record's, not the copy's.
 func TestTierSweepPromoteKeepsAVerdictWrittenDuringThePush(t *testing.T) {
 	t.Parallel()
 	d, path, sha := midPushSweep(t, "verdict-during-the-push")
@@ -79,7 +79,7 @@ func TestTierSweepPromoteKeepsAVerdictWrittenDuringThePush(t *testing.T) {
 
 // TestTierSweepRetryOwedPromotionKeepsAVerdictWrittenDuringThePush: the
 // unchanged-main skip's retry runs the same push over the same record, so a
-// verdict written while it runs survives it too (gt-fn9e6.52, gt-8iq4h).
+// verdict written while it runs survives it too.
 func TestTierSweepRetryOwedPromotionKeepsAVerdictWrittenDuringThePush(t *testing.T) {
 	t.Parallel()
 	d, path, sha := midPushSweep(t, "verdict-during-the-retry")
@@ -125,7 +125,7 @@ func (f fixedLandings) Recent(int) ([]land.LandingRecord, error) {
 // of the copy from before the push would put back a commit main has left
 // behind, and the culprit's landing — built on the commit a verdict recorded
 // during the push called green — would read as one of several changes and
-// never be reverted (gt-8iq4h).
+// never be reverted.
 func TestTierSweepPromoteLeavesTheLastGreenARevertIsJudgedAgainst(t *testing.T) {
 	t.Parallel()
 	const green = "1111111111111111111111111111111111111111"

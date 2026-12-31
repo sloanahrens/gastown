@@ -109,7 +109,7 @@ func TestTierSweepLogSlowestPackages(t *testing.T) {
 }
 
 // TestTierSweepLogsSlowestPackages: a runner stage whose run left timings logs
-// its tier's slowest packages (gt-1slzuh). Mutation: drop the call in tierSweepRunnerStageResult and this goes red.
+// its tier's slowest packages. Mutation: drop the call in tierSweepRunnerStageResult and this goes red.
 func TestTierSweepLogsSlowestPackages(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)

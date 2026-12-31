@@ -14,7 +14,7 @@ import (
 )
 
 // freshRunner is a daemon and stage whose run directory holds a result finished
-// before the stage's freshAfter (gt-fmlzbk).
+// before the stage's freshAfter.
 func freshRunner(t *testing.T, now time.Time) (*Daemon, sweeprunner.Spec, tierSweepStage, *runnerFakeCmds) {
 	t.Helper()
 	cmds := &runnerFakeCmds{}
@@ -44,7 +44,7 @@ func freshRunLaunch(t *testing.T, now time.Time, launches *int) func(context.Con
 // TestTierSweepRunnerFreshStaleLaunches: a result finished at or before the
 // stage's freshAfter is not adopted. The run is taken down, its directory is
 // reset, and the stage launches a fresh run whose result it folds. A reset that
-// fails is RED and launches nothing (gt-fmlzbk).
+// fails is RED and launches nothing.
 func TestTierSweepRunnerFreshStaleLaunches(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)

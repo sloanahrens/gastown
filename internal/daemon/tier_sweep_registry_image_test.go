@@ -77,8 +77,7 @@ func registryImageLaunch(t *testing.T, d *Daemon, now time.Time, launched *sweep
 // TestTierSweepEnsureImageUsesTheRegistryWhenConfigured: with image_registry set
 // and the tag in the registry, the run starts on the image named inside the
 // registry, the registry is asked for that tag with a HEAD, and no engine
-// command runs: no image look, no save, no load, and no load lock is taken
-// (gt-gg9hv.26).
+// command runs: no image look, no save, no load, and no load lock is taken.
 func TestTierSweepEnsureImageUsesTheRegistryWhenConfigured(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
@@ -113,7 +112,7 @@ func TestTierSweepEnsureImageUsesTheRegistryWhenConfigured(t *testing.T) {
 
 // TestTierSweepEnsureImageRefusesAMissingRegistryTag: a 404 is an error that
 // names the full image and the publish step, the stage is RED, nothing is
-// launched and nothing is streamed (gt-gg9hv.26).
+// launched and nothing is streamed.
 func TestTierSweepEnsureImageRefusesAMissingRegistryTag(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
@@ -147,7 +146,7 @@ func TestTierSweepEnsureImageRefusesAMissingRegistryTag(t *testing.T) {
 // TestTierSweepEnsureImageRegistryErrorIsNeitherPresentNorMissing: an answer
 // other than 200 or 404, and a call that fails, are each an error. The stage is
 // RED and nothing launches, so neither a present image nor a missing one is
-// assumed (gt-gg9hv.26).
+// assumed.
 func TestTierSweepEnsureImageRegistryErrorIsNeitherPresentNorMissing(t *testing.T) {
 	t.Parallel()
 
@@ -184,7 +183,7 @@ func TestTierSweepEnsureImageRegistryErrorIsNeitherPresentNorMissing(t *testing.
 // TestTierSweepEnsureImageRefusesAnImageThatIsNotAPathInTheRegistry: the tag and
 // the repository reach the request path, so an image that is not named inside
 // the registry, or whose repository or tag is not a shape the registry accepts,
-// is refused before any request is sent (gt-gg9hv.26).
+// is refused before any request is sent.
 func TestTierSweepEnsureImageRefusesAnImageThatIsNotAPathInTheRegistry(t *testing.T) {
 	t.Parallel()
 
@@ -215,7 +214,7 @@ func TestTierSweepEnsureImageRefusesAnImageThatIsNotAPathInTheRegistry(t *testin
 // TestTierSweepEnsureImageRefusesARegistryThatIsNotAnAddress: a config built in
 // code is not decoded, so its registry can carry an address the config check
 // would refuse. The request cannot be built from it, so the stage is RED, the
-// registry is never asked and nothing is launched or streamed (gt-gg9hv.26).
+// registry is never asked and nothing is launched or streamed.
 func TestTierSweepEnsureImageRefusesARegistryThatIsNotAnAddress(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
@@ -251,7 +250,7 @@ func TestTierSweepEnsureImageRefusesARegistryThatIsNotAnAddress(t *testing.T) {
 // TestTierSweepEnsureImageWithoutARegistryIsUnchanged: with image_registry unset,
 // the image is the one the engine path has always used: the image is looked for
 // in the sweep engine, streamed from the default engine when missing, and
-// launched under its bare name. The registry is never asked (gt-gg9hv.26).
+// launched under its bare name. The registry is never asked.
 func TestTierSweepEnsureImageWithoutARegistryIsUnchanged(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
@@ -285,7 +284,7 @@ func TestTierSweepEnsureImageWithoutARegistryIsUnchanged(t *testing.T) {
 // and the runner image pinned, the pin is launched as named, the registry is
 // never asked (it answers 404 here, which would fail the stage if asked), and
 // the engine runs nothing, as it does for a pin with no registry. A pin is the
-// operator's, so the registry names only the installed build (gt-gg9hv.26).
+// operator's, so the registry names only the installed build.
 func TestTierSweepEnsureImagePinnedImageKeepsTheEnginePath(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)

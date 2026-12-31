@@ -82,7 +82,7 @@ func preflightDaemon(t *testing.T, now time.Time, cmds *runnerFakeCmds) (*Daemon
 // Job is created, the cycle defers without a bead and without advancing the
 // patrol clock, and the decline line is one line an hour while the reason
 // stands. Once the node has room, the same stage creates the Job and logs the
-// three figures first (gt-gg9hv.38).
+// three figures first.
 func TestTierSweepPreflightDeclinesWithoutHeadroom(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
@@ -176,7 +176,7 @@ func TestTierSweepPreflightDeclinesWithoutHeadroom(t *testing.T) {
 // A node that cannot be read is not a pass: a failing command and an answer
 // that is not the listing each decline the launch, with the error in the line,
 // and create nothing. A Kubernetes plan with no capacity check at all is
-// refused the same way, one line an hour while it stays broken (gt-gg9hv.38).
+// refused the same way, one line an hour while it stays broken.
 func TestTierSweepPreflightRefusesWhenTheNodeCannotBeRead(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

@@ -82,7 +82,7 @@ func runnerBudgetNeverEnds(time.Duration) (<-chan time.Time, func()) {
 // the test with shell's output: the runner branch is what the tests below
 // exercise.
 // The daily budget check stays stubbed and its goroutine joined at cleanup: both
-// come from newTierSweepDaemon (gt-p32f31). Only budgetCycleDaemon runs it for real.
+// come from newTierSweepDaemon. Only budgetCycleDaemon runs it for real.
 func runnerCycleDaemon(t *testing.T, now time.Time, cfg *config.TierSweepRunnerConfig, shell string) (*Daemon, *tierSweepFakeBeads) {
 	t.Helper()
 	d, _, bd, _ := newTierSweepDaemon(t, now, "gastown")
@@ -104,8 +104,7 @@ func runnerCycleDaemon(t *testing.T, now time.Time, cfg *config.TierSweepRunnerC
 // With a runner configured, the container stage leaves the host: the daemon
 // renders a Spec, launches it, reads the result.json the run wrote, and records
 // the same verdicts, counts and logs a host stage's summary lines give it. The
-// run starts its own engine, so the stage takes no container-gate slot
-// (gt-z4ppb).
+// run starts its own engine, so the stage takes no container-gate slot.
 func TestTierSweepRunnerStageLaunchesAndReadsTheResult(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
@@ -204,7 +203,7 @@ func TestTierSweepRunnerStageLaunchesAndReadsTheResult(t *testing.T) {
 }
 
 // A stage the runner ran puts the split of its wall time in the finished line,
-// after the elapsed time (gt-qc72jj). The fake clock does not move, so the run
+// after the elapsed time. The fake clock does not move, so the run
 // started before the stage (lag 0s), its tests are its own ten minutes, and the
 // tail is 0s; its RED race tier exits the stage 1. Mutation: drop the fold's
 // timingNote or its Printf argument and this goes red.
@@ -230,8 +229,7 @@ func TestTierSweepLogsRunnerTimingNote(t *testing.T) {
 }
 
 // TestTierSweepSweptLineCoversACollectedResult: the swept total runs from the
-// start of a result an earlier cycle collected, and the log names that start
-// (gt-8eusd6).
+// start of a result an earlier cycle collected, and the log names that start.
 func TestTierSweepSweptLineCoversACollectedResult(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
@@ -256,7 +254,7 @@ func TestTierSweepSweptLineCoversACollectedResult(t *testing.T) {
 	}
 }
 
-// TestTierSweepNoteWritesTheStageLogLine: a tier's note is its own line in the stage output, and the tier keeps its failed names (gt-nl4xwr).
+// TestTierSweepNoteWritesTheStageLogLine: a tier's note is its own line in the stage output, and the tier keeps its failed names.
 func TestTierSweepNoteWritesTheStageLogLine(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
@@ -275,7 +273,7 @@ func TestTierSweepNoteWritesTheStageLogLine(t *testing.T) {
 
 // A stage whose own budget passes with no result judged nothing: it is RED with
 // the runner's own reason, never GREEN, and the run it waited on is taken down
-// so its containers, network and volume are not left behind (gt-z4ppb).
+// so its containers, network and volume are not left behind.
 func TestTierSweepRunnerBudgetWithNoResultTearsDown(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
@@ -306,7 +304,7 @@ func TestTierSweepRunnerBudgetWithNoResultTearsDown(t *testing.T) {
 // A cycle that ends the wait takes no verdict: the run keeps going in its
 // containers, so the stage reports that it did not run and the cycle defers it.
 // Its teardown must not run, or the restart the cycle is preparing for would cut
-// the very run that is supposed to survive it (gt-z4ppb).
+// the very run that is supposed to survive it.
 func TestTierSweepRunnerCycleCancelLeavesTheRunAlive(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
@@ -347,7 +345,7 @@ func TestTierSweepRunnerCycleCancelLeavesTheRunAlive(t *testing.T) {
 // and tiers name the same run directory, a record there says it is going, and a
 // result written while no cycle was watching folds as a host stage's verdicts
 // would. Starting a second engine beside it would run the suite twice on one
-// host (gt-z4ppb).
+// host.
 func TestTierSweepRunnerNextCycleAdoptsTheRunAndReadsItsResult(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
@@ -413,7 +411,7 @@ func TestTierSweepRunnerNextCycleAdoptsTheRunAndReadsItsResult(t *testing.T) {
 
 // A result that arrives torn judged nothing: the integration and race tiers are
 // RED with the runner's own reason, never GREEN, and the teardown still runs so
-// the containers are not left behind (gt-z4ppb).
+// the containers are not left behind.
 func TestTierSweepRunnerMissingResultIsRed(t *testing.T) {
 	t.Parallel()
 
@@ -463,7 +461,7 @@ func TestTierSweepRunnerMissingResultIsRed(t *testing.T) {
 
 // A runner the daemon cannot launch is refused, never replaced by the host
 // path: a sweep run on the host would answer for a machine the operator took
-// the tiers off (gt-z4ppb).
+// the tiers off.
 func TestTierSweepRunnerRefusesWhatItCannotLaunch(t *testing.T) {
 	t.Parallel()
 
@@ -501,7 +499,7 @@ func TestTierSweepRunnerRefusesWhatItCannotLaunch(t *testing.T) {
 // runner takes: a slot stage leaves the host whatever command its tree runs,
 // because cmd/sweep-run runs that command in the container. A slot stage with no
 // runner block, and a stage that starts no container, stay on the host. Dropping
-// the slot check turns the first row red (gt-rhwx1).
+// the slot check turns the first row red.
 func TestTierSweepRunnerSpec_TakesASlotStage(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -561,7 +559,7 @@ func TestTierSweepRunnerSpec_TakesASlotStage(t *testing.T) {
 // lines and RED exit the cycle records. The context is canceled first so that,
 // with the slot check dropped, the stage falls to the host gate and that gate
 // refuses its slot at once instead of waiting on the town's real one: the launch
-// count is then what goes red (gt-rhwx1).
+// count is then what goes red.
 func TestTierSweepRunnerStageLaunchesAndFoldsAScriptStage(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
@@ -598,7 +596,7 @@ func TestTierSweepRunnerStageLaunchesAndFoldsAScriptStage(t *testing.T) {
 }
 
 // A stage that asked for no tier judged nothing: it starts no run and folds no
-// result, and an empty fold never reads as a clean sweep of nothing (gt-z4ppb).
+// result, and an empty fold never reads as a clean sweep of nothing.
 func TestTierSweepRunnerNoTiersIsRed(t *testing.T) {
 	t.Parallel()
 
@@ -688,7 +686,7 @@ func runnerLauncher(t *testing.T, cmds *runnerFakeCmds) (*Daemon, sweeprunner.Sp
 // The production launcher, driven step by step through the daemon's command
 // seam: a start that fails still hands back the teardown, a teardown that fails
 // is logged rather than returned, and the teardown outlives the context the run
-// was launched under (gt-z4ppb).
+// was launched under.
 func TestTierSweepRunnerLauncher(t *testing.T) {
 	t.Parallel()
 
@@ -791,7 +789,7 @@ func TestTierSweepRunnerLauncher(t *testing.T) {
 
 // The two names the config declares are the names sweeprunner's backends
 // answer to, so a rename in either package cannot leave the config naming an
-// engine the daemon does not build (gt-z4ppb).
+// engine the daemon does not build.
 func TestTierSweepRunnerBackendNamesAgreeWithTheRunner(t *testing.T) {
 	t.Parallel()
 	for _, name := range []string{config.TierSweepRunnerDocker, config.TierSweepRunnerKubernetes} {
@@ -807,7 +805,7 @@ func TestTierSweepRunnerBackendNamesAgreeWithTheRunner(t *testing.T) {
 // The launch record is what keeps a second cycle from starting a second engine
 // beside a live run, so every way it can fail to be written or read has an
 // answer: a record that cannot be read is an error, never "no run", and a stage
-// that finds one stops instead of launching (gt-z4ppb).
+// that finds one stops instead of launching.
 func TestTierSweepRunnerLaunchRecord(t *testing.T) {
 	t.Parallel()
 
@@ -901,7 +899,7 @@ func runnerKubernetesDaemon(t *testing.T, now time.Time) (*Daemon, sweeprunner.S
 	// at its first look; the copy path reads its result without waiting on it.
 	// A test that polls through a failed read sets runnerBudgetNeverEnds.
 	d.tierSweepSeams.budgetTimer = runnerBudgetSpent
-	// A run deferred behind a foreign Job past its budget escalates (gt-pihhr4);
+	// A run deferred behind a foreign Job past its budget escalates;
 	// the fake notifier takes that delivery, so no runner test reaches the real
 	// one and waits on it.
 	d.notifier = notifyfake.New()
@@ -1184,7 +1182,7 @@ func runnerCalls(ran []string, words ...string) []int {
 // A Kubernetes run is launched as its plan renders it: the sync stage fills the
 // repo claim, the output claim is applied before the Job, both as the rendered
 // documents, and the stage folds the verdicts of the result the copy brought
-// back (gt-2j3t7).
+// back.
 func TestTierSweepRunnerKubernetesLaunchesJob(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
@@ -1294,7 +1292,7 @@ func TestRenderPlanSyncStepFailureIsRed(t *testing.T) {
 }
 
 // TestRenderPlanOwnClaimRemovalFailureStopsTheLaunch fails the launch's removal of a
-// claim of its own run id: it stops there, applies neither document, and names the claim (gt-595q5q).
+// claim of its own run id: it stops there, applies neither document, and names the claim.
 func TestRenderPlanOwnClaimRemovalFailureStopsTheLaunch(t *testing.T) {
 	t.Parallel()
 	d, spec, st := runnerKubernetesDaemon(t, atHour(time.Now(), 15))
@@ -1323,7 +1321,7 @@ func TestRenderPlanOwnClaimRemovalFailureStopsTheLaunch(t *testing.T) {
 // TestSweepMirrorWithNoRefsFailsBeforeTheFetch drives a mirror a killed clone left
 // behind (HEAD resolves to nothing): the HEAD check fails, the stage is RED naming
 // that step, and neither the fetch nor anything after it runs, so no full fetch
-// reaches an empty repository (gt-4dx0su).
+// reaches an empty repository.
 func TestSweepMirrorWithNoRefsFailsBeforeTheFetch(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
@@ -1403,7 +1401,7 @@ func (m *mirrorFSRecorder) fs() *tierSweepMirrorFS {
 // the built mirror path and the marker before the steps (so the clone rebuilds it),
 // a launch that succeeds removes the marker and keeps the mirror, one that fails
 // leaves the marker, and a rig name that is not one path segment is refused before
-// any removal (gt-kx3plk).
+// any removal.
 func TestTierSweepMirrorRebuildsAfterAnInterruptedUpdate(t *testing.T) {
 	t.Parallel()
 	// run builds one daemon whose mirror is the rig's built path and launches twice
@@ -1517,7 +1515,7 @@ func TestTierSweepMirrorRebuildsAfterAnInterruptedUpdate(t *testing.T) {
 
 // TestTierSweepMirrorPreparationFailuresAreLoud holds that every filesystem failure of
 // the marker and the rebuild fails the launch with the operation's own error and the
-// path it was about, never a silent skip (gt-kx3plk).
+// path it was about, never a silent skip.
 func TestTierSweepMirrorPreparationFailuresAreLoud(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -1548,7 +1546,7 @@ func TestTierSweepMirrorPreparationFailuresAreLoud(t *testing.T) {
 // TestTierSweepMirrorLaunchesAreSequential pins the ordering the shared mirror needs:
 // a launch returns only after its copy out of the mirror has run, and the marker is
 // removed before the next launch writes its own, so no fetch runs while a copy of
-// the previous launch is still reading (gt-kx3plk).
+// the previous launch is still reading.
 func TestTierSweepMirrorLaunchesAreSequential(t *testing.T) {
 	t.Parallel()
 	d, spec, st := runnerKubernetesDaemon(t, atHour(time.Now(), 15))
@@ -1597,7 +1595,7 @@ func TestTierSweepMirrorLaunchesAreSequential(t *testing.T) {
 
 // TestSweepMirrorStepsLogTheirSeconds holds the log line the delta-fetch reading
 // depends on: the mirror's clone and its fetch each log the rig and the seconds
-// the command took, and no other command does (gt-4dx0su).
+// the command took, and no other command does.
 func TestSweepMirrorStepsLogTheirSeconds(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
@@ -1638,8 +1636,7 @@ func TestSweepMirrorStepsLogTheirSeconds(t *testing.T) {
 
 // TestTierSweepMirrorCloneOfAnExistingMirrorLogsSkipped holds the clone's log
 // line to the outcome the clone step decided: the marker the step skips on logs
-// a skip, another clone failure still logs failed, and a clone that ran logs ok
-// (gt-te7hd1).
+// a skip, another clone failure still logs failed, and a clone that ran logs ok.
 func TestTierSweepMirrorCloneOfAnExistingMirrorLogsSkipped(t *testing.T) {
 	t.Parallel()
 	mirror := "/town/.runtime/sweep-repo/gastown.git"
@@ -1753,8 +1750,8 @@ func TestTierSweepRunnerGuardsRefuseAMalformedGuard(t *testing.T) {
 // TestSyncRefusesWhileASweepJobReadsTheClaim drives the guard through a fake
 // kubectl: a rig sweep Job still active defers the run, naming it, with no RED
 // verdict and nothing applied; a listing that cannot be read defers the run
-// too, since a read that did not answer is no verdict on the sweep Job
-// (gt-gg9hv.56). A Job whose listing holds three true condition types ending in
+// too, since a read that did not answer is no verdict on the sweep Job.
+// A Job whose listing holds three true condition types ending in
 // Complete is ended, not refused, so the run goes on in its order.
 func TestSyncRefusesWhileASweepJobReadsTheClaim(t *testing.T) {
 	t.Parallel()
@@ -1839,7 +1836,7 @@ func TestSyncRefusesWhileASweepJobReadsTheClaim(t *testing.T) {
 // A run's objects come down only after its result is read, whichever way the
 // Job ended: the copy runs first, then the teardown removes the sync pod, the
 // Job, the reader pod and the output claim. The repo claim every run reuses is
-// never removed (gt-2j3t7).
+// never removed.
 func TestTierSweepRunnerKubernetesTeardown(t *testing.T) {
 	t.Parallel()
 	for _, status := range []string{"Complete", "Failed"} {
@@ -1892,7 +1889,7 @@ func TestTierSweepRunnerKubernetesTeardown(t *testing.T) {
 
 // A Kubernetes run whose result the daemon cannot bring home is RED with the
 // no-result reason, and its objects still come down, so no run is left behind a
-// verdict the daemon has already taken (gt-2j3t7).
+// verdict the daemon has already taken.
 func TestTierSweepRunnerKubernetesRedAndTornDown(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -1956,7 +1953,7 @@ func TestTierSweepRunnerKubernetesRedAndTornDown(t *testing.T) {
 
 // One failed status read is not a verdict: a run that is going well can fail a
 // read, and the poll asks again on its next tick, so the run's result is still
-// folded and the run is torn down after it is read (gt-2j3t7).
+// folded and the run is torn down after it is read.
 func TestTierSweepRunnerKubernetesStatusReadRetried(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
@@ -1987,7 +1984,7 @@ func TestTierSweepRunnerKubernetesStatusReadRetried(t *testing.T) {
 
 // tierSweepRunnerCollect is the step the poll takes each time the result is not
 // on the host yet. It copies only a run that has ended, reports a run still going
-// as not yet, and refuses what it cannot read or copy (gt-2j3t7).
+// as not yet, and refuses what it cannot read or copy.
 func TestTierSweepRunnerCollect(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -2186,7 +2183,7 @@ func TestTierSweepRunnerProgress(t *testing.T) {
 // TestTierSweepRunnerProgressLoop is the copy the wait makes on each poll while
 // the run goes on. Two failing Progress steps in a row are logged once for the
 // run and change nothing: the wait still reaches the result. A single failing
-// step logs nothing. A run that has ended does not call the step (gt-8rk2ql).
+// step logs nothing. A run that has ended does not call the step.
 func TestTierSweepRunnerProgressLoop(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -2244,9 +2241,9 @@ func TestTierSweepRunnerProgressLoop(t *testing.T) {
 // TestTierSweepRunnerHostSummary pins the one mapping the recorded line has:
 // a log directory under the engine's OutputDir moves to the same relative path
 // in the host run directory; a line with no group, or a directory the backend
-// does not bring home, is left as printed (gt-4lj2q). A path that walks up out
+// does not bring home, is left as printed. A path that walks up out
 // of OutputDir with ".." is left as printed too: joining it would name a host
-// path outside the run directory (gt-s7idr).
+// path outside the run directory.
 func TestTierSweepRunnerHostSummary(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -2298,7 +2295,7 @@ func TestTierSweepRunnerHostSummary(t *testing.T) {
 // A run that wrote no logs leaves the reader's /out/logs absent, and the copy
 // of it fails with "no such file": that is not the run's failure, so the copied
 // result's verdicts stand and the collect reports no error. Any other copy
-// failure is still the run's (gt-4lj2q).
+// failure is still the run's.
 func TestK8sCollectToleratesNoLogsDirectory(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
@@ -2330,8 +2327,7 @@ func TestK8sCollectToleratesNoLogsDirectory(t *testing.T) {
 }
 
 // The summary the daemon records names the host directory the logs were copied
-// to, not the engine's /out/logs, which the teardown removes with the claim
-// (gt-4lj2q).
+// to, not the engine's /out/logs, which the teardown removes with the claim.
 func TestTierSweepSummaryNamesTheHostLogPath(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
@@ -2374,7 +2370,7 @@ func TestTierSweepSummaryNamesTheHostLogPath(t *testing.T) {
 
 // A cycle that ends while the run's status is being read defers the stage: the
 // run is left going on its cluster for the next cycle to adopt, so its objects
-// are not removed and nothing is judged (gt-2j3t7).
+// are not removed and nothing is judged.
 func TestTierSweepRunnerKubernetesCycleEndsDuringCollect(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
@@ -2425,8 +2421,7 @@ const runnerPriorityDeclineListing = `{"kind":"List","items":[
 // cycle defers. The line naming the pod is logged at most once an hour while
 // the reason stands, and at once again when the preflight clears and the
 // decline re-arises inside that hour. The decline comes from the priority
-// guard over the launcher's kubectl listing, the path a cycle really takes
-// (gt-gg9hv.39).
+// guard over the launcher's kubectl listing, the path a cycle really takes.
 func TestTierSweepRunnerPriorityDeclineDefers(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
@@ -2511,9 +2506,9 @@ func TestTierSweepRunnerPriorityDeclineDefers(t *testing.T) {
 // TestTierSweepRunnerSpecTakesTheRunnerBlockFromConfigSpec: the Spec the daemon
 // builds starts from sweeprunner.ConfigSpec, so each runner-block field equals
 // the literal the config names; comparing against literals, not against
-// ConfigSpec itself, fails when the builder drops a field (gt-zo7z6e). The CPU
+// ConfigSpec itself, fails when the builder drops a field. The CPU
 // request is one of those fields: the real sweep Job asks for the cores the
-// config names, and for its whole share when it names none (gt-o9gx83).
+// config names, and for its whole share when it names none.
 func TestTierSweepRunnerSpecTakesTheRunnerBlockFromConfigSpec(t *testing.T) {
 	t.Parallel()
 	d, _, _, _ := newTierSweepDaemon(t, atHour(time.Now(), 15), "gastown")
@@ -2547,7 +2542,7 @@ func TestTierSweepRunnerSpecTakesTheRunnerBlockFromConfigSpec(t *testing.T) {
 
 	// The rendered runner container asks for the configured cores and keeps its
 	// limit at the runner's whole share; with no request named, the Spec carries
-	// 0 and the runner asks for the whole share (gt-o9gx83).
+	// 0 and the runner asks for the whole share.
 	for _, tc := range []struct {
 		setting      int
 		wantRequests string
@@ -2581,8 +2576,7 @@ func TestTierSweepRunnerSpecTakesTheRunnerBlockFromConfigSpec(t *testing.T) {
 
 // TestTierSweepGoCacheProgSpec: a Spec the daemon builds from the runner block
 // carries go_cache_prog_max_bytes, so the run's Go builds go through the cache
-// program; with the setting omitted the field is 0 and the builds run as before
-// (gt-v6i7s6).
+// program; with the setting omitted the field is 0 and the builds run as before.
 func TestTierSweepGoCacheProgSpec(t *testing.T) {
 	t.Parallel()
 	d, _, _, _ := newTierSweepDaemon(t, atHour(time.Now(), 15), "gastown")
@@ -2614,7 +2608,7 @@ func TestTierSweepGoCacheProgSpec(t *testing.T) {
 // TestTierSweepRunnerSpecInCluster: a daemon that decides it runs in a pod sets
 // Spec.InCluster on every Spec it builds, asks the decision for the runner's
 // context, and logs it once, not per Spec; a daemon that decides otherwise leaves
-// it unset and logs nothing (gt-2by0ke).
+// it unset and logs nothing.
 func TestTierSweepRunnerSpecInCluster(t *testing.T) {
 	t.Parallel()
 	for _, inPod := range []bool{true, false} {
@@ -2650,7 +2644,7 @@ func TestTierSweepRunnerSpecInCluster(t *testing.T) {
 
 // TestTierSweepRunnerSpecCarriesTheSweepNamespace: the Spec the daemon builds
 // names the namespace from tier_sweep.runner.namespace, and the default is the
-// namespace the render binds the sweep role in (gt-42xdun).
+// namespace the render binds the sweep role in.
 func TestTierSweepRunnerSpecCarriesTheSweepNamespace(t *testing.T) {
 	t.Parallel()
 	if config.DefaultSweepNamespace != k8sdaemon.SweepNamespace {
@@ -2677,7 +2671,7 @@ func TestTierSweepRunnerSpecCarriesTheSweepNamespace(t *testing.T) {
 // TestTierSweepRunnerSpecCarriesDindCPUs: the Spec carries
 // tier_sweep.runner.dind_cpus, and the Kubernetes render gives the dind sidecar
 // that share: the setting when it names one, the default share when it names
-// none (gt-esfo9p).
+// none.
 func TestTierSweepRunnerSpecCarriesDindCPUs(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

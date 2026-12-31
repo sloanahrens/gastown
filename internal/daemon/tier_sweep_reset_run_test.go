@@ -10,7 +10,7 @@ import (
 )
 
 // TestTierSweepResetRunDir pins the reset a stale run's output directory gets
-// before a fresh run replaces its finished result (gt-r0d880). Row 1 removes a
+// before a fresh run replaces its finished result. Row 1 removes a
 // directory that holds files and recreates it empty at 0700. Row 2 fails the
 // removal: the error names the removal step and the path, and no recreation is
 // attempted. Row 3 fails the recreation: the error names that step and the path.
@@ -77,7 +77,7 @@ func TestTierSweepResetRunDir(t *testing.T) {
 }
 
 // TestTierSweepResetRunDirSeam pins Daemon.tierSweepResetRun, the call a run
-// makes before a fresh run replaces a stale result (gt-r0d880). With no seam set
+// makes before a fresh run replaces a stale result. With no seam set
 // it empties and recreates the directory for real. With the seam set, the seam
 // runs in place of the real removal.
 func TestTierSweepResetRunDirSeam(t *testing.T) {
