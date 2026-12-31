@@ -115,17 +115,22 @@ type overseerBacklogReaders struct {
 	now         func() time.Time
 }
 
+// overseerLandingHold returns the beat's landing-queue hold hook for townRoot:
+// the dispatcher's own gate, so a rework bead is never held, over the rig's
+// pinned bead lister as at the tick's LandingHold.
+func overseerLandingHold(townRoot string) func(rig string) (string, error) {
+	return specLandingHold(townRoot, newSpecTickReads(), func(rigPath string) dispatchMRLister {
+		return beads.NewPinned(beads.ResolveBeadsDir(rigPath))
+	})
+}
+
 // liveOverseerBacklogReaders is the production reader set: the live ready
 // board, the live sandbox registry, the landing gate hook and the landing log.
 func liveOverseerBacklogReaders() overseerBacklogReaders {
 	return overseerBacklogReaders{
-		board:   overseerBoard,
-		records: specLiveSandboxRecords,
-		hold: func(townRoot string) func(rig string) (string, error) {
-			return specLandingHold(townRoot, newSpecTickReads(), func(rigPath string) dispatchMRLister {
-				return beads.NewPinned(beads.ResolveBeadsDir(rigPath))
-			})
-		},
+		board:       overseerBoard,
+		records:     specLiveSandboxRecords,
+		hold:        overseerLandingHold,
 		lastLanding: overseerLastLanding,
 		now:         time.Now,
 	}

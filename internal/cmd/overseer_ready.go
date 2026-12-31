@@ -82,11 +82,9 @@ func overseerDropPausedBoard(board func() specBoardRead, hook func(rig string) (
 		queueHold := make(map[string]string)
 		var heldRigs []string
 		seenRig := make(map[string]bool)
-		noticedRig := make(map[string]bool)
 		for _, c := range read.Candidates {
 			reason, notice := gate.hold(c.Rig, c.Spec.Labels)
-			if notice != "" && !noticedRig[c.Rig] {
-				noticedRig[c.Rig] = true
+			if notice != "" {
 				read.Errors = append(read.Errors, notice)
 			}
 			if reason == "" {

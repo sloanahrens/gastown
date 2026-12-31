@@ -62,10 +62,14 @@ func TestOverseerBacklogCountsTheReadyBoard(t *testing.T) {
 // noSandboxRecords reads a town with no live sandbox: no record and no error.
 func noSandboxRecords() ([]session.SandboxRecord, error) { return nil, nil }
 
-// noLandingHold answers the landing-queue hold with no hold, so a backlog test
-// never reaches the production hold hook's bead read.
-func noLandingHold(string) func(string) (string, error) {
-	return func(string) (string, error) { return "", nil }
+// stubLandingReaders answers the landing readers without touching bd or the
+// landing log: no hold, no landing and the fixed test clock.
+func stubLandingReaders(r *overseerBacklogReaders) {
+	r.hold = func(string) func(string) (string, error) {
+		return func(string) (string, error) { return "", nil }
+	}
+	r.lastLanding = func(string, string) (time.Time, error) { return time.Time{}, nil }
+	r.now = func() time.Time { return overseerNow }
 }
 
 // TestOverseerBacklogReadsTheSandboxRecords: a record naming a candidate holds it
@@ -116,10 +120,16 @@ func TestOverseerBacklogReadsTheSandboxRegistry(t *testing.T) {
 	if got, want := reflect.ValueOf(readers.records).Pointer(), reflect.ValueOf(specLiveSandboxRecords).Pointer(); got != want {
 		t.Fatal("the production backlog reader set does not install specLiveSandboxRecords")
 	}
-	if readers.hold == nil || readers.lastLanding == nil || readers.now == nil {
-		t.Fatal("the production backlog reader set leaves a landing-pause reader nil")
+	if got, want := reflect.ValueOf(readers.hold).Pointer(), reflect.ValueOf(overseerLandingHold).Pointer(); got != want {
+		t.Fatal("the production backlog reader set does not install overseerLandingHold")
 	}
-	readers.hold = noLandingHold
+	if got, want := reflect.ValueOf(readers.lastLanding).Pointer(), reflect.ValueOf(overseerLastLanding).Pointer(); got != want {
+		t.Fatal("the production backlog reader set does not install overseerLastLanding")
+	}
+	if got, want := reflect.ValueOf(readers.now).Pointer(), reflect.ValueOf(time.Now).Pointer(); got != want {
+		t.Fatal("the production backlog reader set does not install time.Now")
+	}
+	stubLandingReaders(&readers)
 	readers.board = func(string) func() specBoardRead {
 		return func() specBoardRead {
 			return specBoardRead{Candidates: []specCandidate{
@@ -150,7 +160,7 @@ func TestOverseerBacklogRefusesARecordNamingNoSandbox(t *testing.T) {
 	}
 	writeTestFile(t, filepath.Join(registry, "-names-no-sandbox.json"), "{}")
 	readers := liveOverseerBacklogReaders()
-	readers.hold = noLandingHold
+	stubLandingReaders(&readers)
 	readers.board = func(string) func() specBoardRead {
 		return func() specBoardRead {
 			return specBoardRead{Candidates: []specCandidate{{Spec: specdispatch.Spec{ID: "gt-a"}}}}
@@ -283,20 +293,21 @@ func TestOverseerDropPausedBoardBacklog(t *testing.T) {
 	one := specBoardRead{Candidates: []specCandidate{cand("gt-a")}}
 	heldBoard := specBoardRead{Candidates: []specCandidate{cand("gt-a"), cand("gt-b"), cand("gt-r", reworkLabel)}}
 	tests := []struct {
-		name      string
-		board     specBoardRead
-		holdErr   error
-		lastAt    time.Time
-		lastErr   error
-		want      int
-		wantErr   string
-		holdCalls int
-		lastCalls int
+		name       string
+		board      specBoardRead
+		holdErr    error
+		lastAt     time.Time
+		lastErr    error
+		want       int
+		wantErr    string
+		holdCalls  int
+		lastCalls  int
+		noticeOnce bool
 	}{
-		{"held rig that landed recently counts only rework", heldBoard, nil, now.Add(-2 * time.Minute), nil, 1, "", 1, 1},
-		{"hold hook error refuses and names the queue read", specBoardRead{Candidates: []specCandidate{cand("gt-a"), cand("gt-b")}}, errors.New("queue unreadable"), time.Time{}, nil, 0, "reading the ready board: gastown: cannot read the landing queue, dispatching without the limit: queue unreadable", 1, 0},
-		{"last landing read error refuses and names the rig", one, nil, time.Time{}, errors.New("landings unreadable"), 0, "reading the ready board: gastown: reading the last landing: landings unreadable", 1, 1},
-		{"board errors skip the hold hook", specBoardRead{Candidates: one.Candidates, Errors: []string{"gastown: list failed"}}, nil, time.Time{}, nil, 0, "reading the ready board: gastown: list failed", 0, 0},
+		{"held rig that landed recently counts only rework", heldBoard, nil, now.Add(-2 * time.Minute), nil, 1, "", 1, 1, false},
+		{"hold hook error refuses and names the queue read", specBoardRead{Candidates: []specCandidate{cand("gt-a"), cand("gt-b")}}, errors.New("queue unreadable"), time.Time{}, nil, 0, "reading the ready board: gastown: cannot read the landing queue, dispatching without the limit: queue unreadable", 1, 0, true},
+		{"last landing read error refuses and names the rig", one, nil, time.Time{}, errors.New("landings unreadable"), 0, "reading the ready board: gastown: reading the last landing: landings unreadable", 1, 1, false},
+		{"board errors skip the hold hook", specBoardRead{Candidates: one.Candidates, Errors: []string{"gastown: list failed"}}, nil, time.Time{}, nil, 0, "reading the ready board: gastown: list failed", 0, 0, false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -321,6 +332,11 @@ func TestOverseerDropPausedBoardBacklog(t *testing.T) {
 			}
 			if got != tc.want || gotErr != tc.wantErr {
 				t.Fatalf("backlog = %d, %q; want %d with error %q", got, gotErr, tc.want, tc.wantErr)
+			}
+			if tc.noticeOnce {
+				if n := strings.Count(gotErr, "cannot read the landing queue"); n != 1 {
+					t.Fatalf("backlog error names the landing queue read %d times, want 1: %q", n, gotErr)
+				}
 			}
 			if holdCalls != tc.holdCalls || lastCalls != tc.lastCalls {
 				t.Fatalf("hold calls = %d, last landing calls = %d; want %d and %d", holdCalls, lastCalls, tc.holdCalls, tc.lastCalls)
