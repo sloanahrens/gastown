@@ -89,7 +89,7 @@ func runGitForMQSubmitTest(t *testing.T, dir string, args ...string) string {
 
 // initOrphanCleanupRepo builds a clone whose origin carries a polecat branch,
 // optionally squash-merged into main, so the orphan path runs against a real
-// remote rather than a fake. (gt-qjp2)
+// remote rather than a fake.
 func initOrphanCleanupRepo(t *testing.T, squashMerge bool) (clone, branch string) {
 	t.Helper()
 	root, f := cachedGitFixture(t, fmt.Sprintf("orphan-cleanup squash=%v", squashMerge), func(dir string) ([2]string, error) {

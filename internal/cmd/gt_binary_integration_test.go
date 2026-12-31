@@ -282,8 +282,8 @@ func TestIntegrationPRWorkflowGuard(t *testing.T) {
 		}
 	})
 
-	// The refinery subtest is gone with the refinery (gt-v4ssj.6): the
-	// merge-rehearsal exemption it pinned (gt-r2xm, gt-mo53) was removed from
+	// The refinery subtest is gone with the refinery: the
+	// merge-rehearsal exemption it pinned was removed from
 	// the guard with the role and the mol-refinery-patrol formula that ran it.
 
 	blockedShapes := []string{

@@ -162,7 +162,7 @@ func wispStub(t *testing.T) stubHistoryQuerier {
 // A wisp has no snapshot in any commit, so no floor can make its history
 // complete: bd history reports nothing for it. Reading the floor as the snapshot
 // start turns "nothing was ever recorded" into "everything was kept", which is
-// the wrong verdict this pins (gt-ivlh).
+// the wrong verdict this pins.
 func TestHistoryReportWispIsNotComplete(t *testing.T) {
 	t.Parallel()
 	stub := wispStub(t)

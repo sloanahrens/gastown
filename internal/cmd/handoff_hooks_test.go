@@ -10,8 +10,7 @@ import (
 )
 
 // A handoff or mol-step respawn syncs the successor's managed settings the
-// way its first start did, and reports hooks:present|absent for it
-// (gt-4k3fj.8.4).
+// way its first start did, and reports hooks:present|absent for it.
 func TestBuildRestartPlan_SyncsCrewSettings(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()

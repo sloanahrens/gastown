@@ -10,8 +10,7 @@ import (
 
 // hmHitLine draws a record's kind, id and title, which are another agent's text
 // from the hm index: a newline or a terminal escape in any of them must reach
-// the operator as visible text, not as a second hint line or a cursor move
-// (gt-xoqk0).
+// the operator as visible text, not as a second hint line or a cursor move.
 func TestHintLineEscapesTheRecordText(t *testing.T) {
 	t.Parallel()
 	rows := []struct {
