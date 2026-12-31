@@ -39,7 +39,7 @@ func register(rename func(oldpath, newpath string) error, townRoot, label string
 	}
 	e.path = path
 	// The entry is listed before the marker is read, so a drain that writes
-	// the marker and then lists the entries cannot miss this one (gt-bq2f6l).
+	// the marker and then lists the entries cannot miss this one.
 	if _, err := os.Stat(drainMarkerPath(townRoot)); err != nil {
 		if !os.IsNotExist(err) {
 			return nil, errors.Join(fmt.Errorf("reading drain marker: %w", err), e.drop())

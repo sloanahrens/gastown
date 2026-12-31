@@ -452,8 +452,8 @@ func TestVerifyScansLargeFiles(t *testing.T) {
 			"does not decompress", "")
 	})
 	// A second gzip layer is how a credential would be hidden from the scan, and
-	// no real export nests one: Verify refuses it as the export check does
-	// (gt-o6dpg6), whether or not the inner content holds a credential.
+	// no real export nests one: Verify refuses it as the export check does,
+	// whether or not the inner content holds a credential.
 	for _, c := range []struct {
 		name   string
 		layers int

@@ -1,6 +1,6 @@
 // Package tiertrigger decides which container-backed packages run in a tier
 // sweep: a package runs when the change touched one of its trigger paths, or
-// when the daily run is due (gt-e69b2).
+// when the daily run is due.
 package tiertrigger
 
 import (

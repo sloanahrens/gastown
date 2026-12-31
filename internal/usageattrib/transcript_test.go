@@ -548,7 +548,7 @@ func TestParseTSReadsUnreadableSuffixAsWallClock(t *testing.T) {
 
 // TestParseTSRefusesAnOffsetItCannotApply: a suffix shaped like an offset that tsPattern cannot
 // apply is an error, never the wall clock. Reading "+02:60" as 18:53:57 UTC would be off by the
-// offset with the record left complete, and the CDT price hour wrong with no signal (gt-gkzfab).
+// offset with the record left complete, and the CDT price hour wrong with no signal.
 func TestParseTSRefusesAnOffsetItCannotApply(t *testing.T) {
 	t.Parallel()
 	for _, ts := range []string{

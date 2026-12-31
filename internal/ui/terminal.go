@@ -58,7 +58,7 @@ func InitTheme(configTheme string) {
 // renders on. The lipgloss call runs even without a terminal, where
 // ApplyThemeMode returns early: until it runs, lipgloss's own renderer queries
 // the terminal the first time an AdaptiveColor renders, and a shell hook then
-// evals that query as a command (gt-xvekee).
+// evals that query as a command.
 func (e uiEnv) applyTheme(configTheme string) (ThemeMode, bool) {
 	mode := e.resolveThemeMode(configTheme)
 	dark := e.detectDarkBackground(mode)
@@ -117,7 +117,7 @@ func (e uiEnv) detectDarkBackground(mode ThemeMode) bool {
 
 // colorFGBGIsDark reports whether COLORFGBG names a dark background. Its last
 // field is the background's ANSI color index, and below 7 is dark. An unset,
-// separator-less or unparseable value is dark (gt-xvekee).
+// separator-less or unparseable value is dark.
 func (e uiEnv) colorFGBGIsDark() bool {
 	v := e.getenv("COLORFGBG")
 	i := strings.LastIndexByte(v, ';')

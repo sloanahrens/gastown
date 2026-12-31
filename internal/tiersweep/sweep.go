@@ -16,7 +16,7 @@ import (
 const usage = "usage: tier-sweep [--root dir] [integration] [race] [budget]"
 
 // sweepGoesOn ends a cleanup failure's stderr line: the run's verdict is its
-// tiers', never its log directory's (gt-xk9my).
+// tiers', never its log directory's.
 const sweepGoesOn = "the sweep goes on"
 
 // DefaultRoot is the repository root a run works from when --root names none:
@@ -26,7 +26,7 @@ const DefaultRoot = "."
 
 // A container that vanished mid-run is told from one that only stopped
 // answering by the engine's events, kept in the run's log directory and read
-// on 5 s ticks when DOCKER_HOST names the engine (gt-5bbmmm).
+// on 5 s ticks when DOCKER_HOST names the engine.
 const (
 	engineEventsLog   = "engine-events.log"
 	engineEventsEvery = 5 * time.Second
@@ -74,7 +74,7 @@ type Deps struct {
 // reads the lines byte for byte (internal/daemon/tier_sweep.go).
 //
 // Every run leaves <logdir>/timings.jsonl: one line per package it started, plus
-// one per slow test a -json package reports (gt-juo5e). It replaces
+// one per slow test a -json package reports. It replaces
 // TIER_SWEEP_TIMINGS with those lines when the environment names one.
 // A timings file that cannot be written is named on stderr once and changes no
 // verdict. TIER_SWEEP_JOBS above 1 runs that many packages at once, longest
@@ -95,7 +95,7 @@ type Deps struct {
 // nothing, and when it is the first tier no tier ran, so the run removes its own
 // directory. A prune or removal that fails is one stderr line and changes no
 // verdict, and a host that does not wire the calls they need leaves every
-// directory alone rather than falling back to os (gt-xk9my).
+// directory alone rather than falling back to os.
 func Run(args []string, stdout, stderr io.Writer, d Deps) int {
 	root, tiers, err := splitRoot(args)
 	if err != nil {
@@ -113,7 +113,7 @@ func Run(args []string, stdout, stderr io.Writer, d Deps) int {
 	// fills no default for them, unlike WriteFile and Rename above: a host that
 	// wired Env, MkdirTemp and MkdirAll but not these has no filesystem seam,
 	// and defaulting to os would list, stat and delete on the machine the run
-	// happens to be on (gt-xk9my).
+	// happens to be on.
 	cleanup := cleanupReady(host)
 	now := d.Now
 	if now == nil {
@@ -129,8 +129,7 @@ func Run(args []string, stdout, stderr io.Writer, d Deps) int {
 	// a gt-bin directory under it, and the sweep removes that directory after the
 	// tier either way. The path reaches each go test as TIER_SWEEP_GT_BIN, which
 	// a relative one would resolve from that package's own directory, so a
-	// relative --root takes the temporary directory instead (gt-pnzx3m,
-	// gt-aqosn2).
+	// relative --root takes the temporary directory instead.
 	if root != DefaultRoot && filepath.IsAbs(root) {
 		opts.WorkDir = root
 	}
@@ -154,10 +153,10 @@ func Run(args []string, stdout, stderr io.Writer, d Deps) int {
 	}
 	timings := OpenTimings(filepath.Join(opts.LogDir, TimingsName), host, stderr)
 	// The shard plan is read whole: a plan that cannot be read is the integration
-	// tier's RED, not a reason to run its packages whole (gt-rw118).
+	// tier's RED, not a reason to run its packages whole.
 	shards, shardErr := SeedShards()
 	// A parallel run starts the longest packages first, so it reads the last
-	// run's walls before the first package starts (gt-0rtgc). A sharded run reads
+	// run's walls before the first package starts. A sharded run reads
 	// them too, to balance each package's shards by its tests' walls.
 	var walls map[string]int64
 	var testWalls map[string]float64
@@ -198,7 +197,7 @@ func Run(args []string, stdout, stderr io.Writer, d Deps) int {
 		return code
 	}
 	// Every package passed at this commit and skip list, so the record has
-	// nothing left to save and the next run starts clean (gt-loqew). Only the
+	// nothing left to save and the next run starts clean. Only the
 	// record this run derives goes, one regular file (om b49f3e, om 70902e).
 	if resume != nil {
 		resume.Remove(host)
@@ -213,7 +212,7 @@ func Run(args []string, stdout, stderr io.Writer, d Deps) int {
 
 // readWalls reads the previous run's timings file. A file that is not there is
 // the first run, and no line is printed; any other failure is one stderr line.
-// Either way the run keeps its list order and goes on (gt-0rtgc).
+// Either way the run keeps its list order and goes on.
 func readWalls(host Host, path string, stderr io.Writer) (map[string]int64, map[string]float64) {
 	read := host.ReadFile
 	if read == nil {
@@ -232,7 +231,7 @@ func readWalls(host Host, path string, stderr io.Writer) (map[string]int64, map[
 
 // cleanupReady reports whether host can list a directory, describe an entry and
 // delete one. A host missing any of them leaves every log directory alone: Run
-// calls no os function in their place (gt-xk9my).
+// calls no os function in their place.
 func cleanupReady(host Host) bool {
 	return host.ReadDir != nil && host.Lstat != nil && host.RemoveAll != nil
 }
@@ -251,7 +250,7 @@ func allKnownTiers(tiers []string) bool {
 // tier ends, and returns the exit code they make: 0 when every tier was GREEN,
 // 1 when any was RED, and UsageExit for a tier the sweep does not offer. A host,
 // when given, lets the integration tier keep the container engine's events; a
-// caller that passes none watches nothing (gt-5bbmmm).
+// caller that passes none watches nothing.
 func runTiers(s *Sweep, tiers []string, stdout, stderr io.Writer, hosts ...Host) int {
 	red := false
 	for _, tier := range tiers {
@@ -265,7 +264,7 @@ func runTiers(s *Sweep, tiers []string, stdout, stderr io.Writer, hosts ...Host)
 			}
 			line, tierRed = s.Integration()
 			// The watch ends with the tier's last package, before the summary
-			// line is printed, so the log covers every package it ran (gt-5bbmmm).
+			// line is printed, so the log covers every package it ran.
 			if stop != nil {
 				stop()
 			}
@@ -339,7 +338,7 @@ func cgroupSampler(host Host) func() (CgroupSample, error) {
 }
 
 // engineLog appends each events read to the run's log, so a read that fails
-// leaves the lines before it in place (gt-5bbmmm).
+// leaves the lines before it in place.
 type engineLog struct {
 	path string
 	add  func(name string, data []byte) error
@@ -356,7 +355,7 @@ func (l engineLog) Write(p []byte) (int, error) {
 // integration tier runs, and returns nil when nothing starts: the engine's
 // address is unset, the host starts no ticks, or the log cannot be opened. The
 // stop names a failed read once and never reaches a verdict; an unwritable log
-// is named once here (gt-5bbmmm).
+// is named once here.
 func startEngineEvents(s *Sweep, host Host) (stop func()) {
 	if host.Env(envDockerHost) == "" || host.Tick == nil {
 		return nil

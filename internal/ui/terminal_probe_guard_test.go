@@ -23,7 +23,7 @@ const (
 // TestNoTerminalBackgroundProbe: no non-test file under internal/ calls
 // termenv.HasDarkBackground or lipgloss.HasDarkBackground. The one background
 // answer comes from uiEnv.detectDarkBackground, which reads COLORFGBG and never
-// queries the terminal (gt-xvekee).
+// queries the terminal.
 func TestNoTerminalBackgroundProbe(t *testing.T) {
 	t.Parallel()
 	var hits []string
