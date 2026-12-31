@@ -8,8 +8,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/spf13/cobra"
 	"github.com/steveyegge/gastown/internal/outbox"
 	"github.com/steveyegge/gastown/internal/session"
+	"github.com/steveyegge/gastown/internal/taskfile"
 )
 
 // parkedFailingReader fails the test if the stop hook reads stdin.
@@ -121,6 +123,91 @@ func TestParkedSeatStop(t *testing.T) {
 			}
 			if got := stderr.String(); got != parkedSeatMessage+"\n" {
 				t.Errorf("stderr = %q, want the parked-seat message", got)
+			}
+		})
+	}
+}
+
+// TestTapPolecatStopRunEParkedSeat drives the Stop command's RunE through the
+// injected env and caller-cwd seams: a files-mode seat parked on notes blocks,
+// and a seat root that cannot be resolved lets the stop through.
+func TestTapPolecatStopRunEParkedSeat(t *testing.T) {
+	t.Parallel()
+	env := map[string]string{
+		"GT_POLECAT":         "nux",
+		"GT_SESSION_BACKEND": session.BackendOpenShell,
+	}
+	getenv := func(key string) string { return env[key] }
+	seatErr := errors.New("caller directory is gone")
+	cases := []struct {
+		name    string
+		cwd     func(t *testing.T) func() (string, error)
+		wantErr error // non-nil: parkedSeatRootFrom(cwd) returns it
+		block   bool  // silent exit 2 with the message, not nil
+	}{
+		{
+			name: "parked seat blocks",
+			cwd: func(t *testing.T) func() (string, error) {
+				t.Helper()
+				root := t.TempDir()
+				marker := filepath.Join(root, taskfile.SeatTaskDir, taskfile.ModeFile)
+				if err := os.MkdirAll(filepath.Dir(marker), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(marker, []byte(taskfile.ModeFiles), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				outboxDir := filepath.Join(root, outbox.Dir)
+				if err := os.MkdirAll(outboxDir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(outboxDir, outbox.NotesFile), []byte("question"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				townDir := filepath.Join(root, taskfile.SeatTownDir)
+				if err := os.MkdirAll(townDir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				return func() (string, error) { return townDir, nil }
+			},
+			block: true,
+		},
+		{
+			name: "unresolvable seat root lets the stop through",
+			cwd: func(*testing.T) func() (string, error) {
+				return func() (string, error) { return "", seatErr }
+			},
+			wantErr: seatErr,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			cwd := tc.cwd(t)
+			if tc.wantErr != nil {
+				if got, err := parkedSeatRootFrom(cwd); !errors.Is(err, tc.wantErr) {
+					t.Fatalf("parkedSeatRootFrom(cwd) = %q, %v; want %v", got, err, tc.wantErr)
+				}
+			}
+			cmd := &cobra.Command{}
+			cmd.SetIn(strings.NewReader("{}"))
+			var stderr strings.Builder
+			cmd.SetErr(&stderr)
+			err := tapPolecatStopRunE(getenv, cwd)(cmd, nil)
+			if !tc.block {
+				if err != nil || stderr.Len() != 0 {
+					t.Errorf("err = %v, stderr = %q; want nil and no output", err, stderr.String())
+				}
+				return
+			}
+			if code, ok := IsSilentExit(err); !ok || code != 2 {
+				t.Fatalf("err = %v, want SilentExitError code 2", err)
+			}
+			if got := stderr.String(); got != parkedSeatMessage+"\n" {
+				t.Errorf("stderr = %q, want the parked-seat message", got)
+			}
+			if !cmd.SilenceErrors {
+				t.Error("cmd.SilenceErrors = false, want true")
 			}
 		})
 	}

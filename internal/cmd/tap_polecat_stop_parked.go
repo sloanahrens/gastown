@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/steveyegge/gastown/internal/callercwd"
 	"github.com/steveyegge/gastown/internal/outbox"
 	"github.com/steveyegge/gastown/internal/session"
 	"github.com/steveyegge/gastown/internal/taskfile"
@@ -56,10 +55,10 @@ func parkedStopHookInactive(stdin io.Reader) bool {
 	return !ok || string(raw) == "false"
 }
 
-// parkedSeatRootOfCwd is the seat root of the hook's working directory, read as
+// parkedSeatRootFrom is the seat root of the hook's working directory, read as
 // the file-mode stop checks beside it read it.
-func parkedSeatRootOfCwd() (string, error) {
-	dir, err := callercwd.Require()
+func parkedSeatRootFrom(cwd func() (string, error)) (string, error) {
+	dir, err := cwd()
 	if err != nil {
 		return "", err
 	}

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	"github.com/steveyegge/gastown/internal/callercwd"
 	"github.com/steveyegge/gastown/internal/git"
 	"github.com/steveyegge/gastown/internal/polecat"
 	"github.com/steveyegge/gastown/internal/slot"
@@ -54,7 +55,7 @@ Exit codes:
   1 - gt done was attempted but failed
   2 - A sandbox seat parked on notes.md with no result.json: the stop is
       blocked once, and the message says what to do (parkedSeatStop)`,
-	RunE:         runTapPolecatStop,
+	RunE:         tapPolecatStopRunE(os.Getenv, callercwd.Require),
 	SilenceUsage: true,
 }
 
@@ -96,123 +97,125 @@ func init() {
 	tapCmd.AddCommand(tapPolecatStopCmd)
 }
 
-func runTapPolecatStop(cmd *cobra.Command, args []string) error {
-	// Only applies to polecats
-	polecatName := os.Getenv("GT_POLECAT")
-	if polecatName == "" {
-		return nil // Not a polecat session — nothing to do
-	}
-
-	// A sandbox seat that parked on notes with no result is blocked once.
-	if err := parkedSeatStop(os.Getenv, parkedSeatRootOfCwd, cmd.InOrStdin(), cmd.ErrOrStderr()); err != nil {
-		cmd.SilenceErrors = true
-		return err
-	}
-
-	sessionName := os.Getenv("GT_SESSION")
-	if sessionName == "" {
-		return nil // No session tracking — can't check state
-	}
-
-	// Find town root for heartbeat check
-	townRoot, _, _ := workspace.FindFromCwdWithFallback()
-	if townRoot == "" {
-		townRoot = workspace.TownRootFromEnv(os.Getenv)
-	}
-	if townRoot == "" {
-		return nil // Can't find workspace — exit quietly
-	}
-
-	// Check heartbeat state: if already "exiting" or "idle", gt done already ran
-	hb := polecat.ReadSessionHeartbeat(townRoot, sessionName)
-	// In a sandbox a clean, pushed completion ends this session, so the sandbox's
-	// main process exits and the gateway deletes the sandbox; otherwise gt done
-	// already ran or the polecat is idle.
-	if polecatStopFinished(hb, polecatStopSandboxEnd(sandboxSessionEnd{}, os.Getenv, townRoot, os.Getenv("GT_RIG"), polecatName, sessionName)) {
-		return nil
-	}
-
-	// Check if the polecat is on a feature branch with work to submit.
-	rigName := os.Getenv("GT_RIG")
-	if rigName == "" {
-		return nil
-	}
-
-	// Reconstruct polecat worktree path
-	polecatDir := filepath.Join(townRoot, rigName, "polecats", polecatName)
-	// Try the nested clone layout first (polecats/<name>/<rig>/)
-	cloneDir := filepath.Join(polecatDir, rigName)
-	if _, err := os.Stat(filepath.Join(cloneDir, ".git")); err != nil {
-		// Fall back to flat layout
-		cloneDir = polecatDir
-		if _, err := os.Stat(filepath.Join(cloneDir, ".git")); err != nil {
-			return nil // No git repo found — exit quietly
+func tapPolecatStopRunE(getenv func(string) string, cwd func() (string, error)) func(*cobra.Command, []string) error {
+	return func(cmd *cobra.Command, args []string) error {
+		// Only applies to polecats
+		polecatName := getenv("GT_POLECAT")
+		if polecatName == "" {
+			return nil // Not a polecat session — nothing to do
 		}
-	}
 
-	// Check current branch — skip if on main/master
-	branchCmd := exec.Command("git", "-C", cloneDir, "rev-parse", "--abbrev-ref", "HEAD")
-	branchOut, err := branchCmd.Output()
-	if err != nil {
-		return nil // Can't determine branch — exit quietly
-	}
-	branch := strings.TrimSpace(string(branchOut))
-	if branch == "main" || branch == "master" || branch == "HEAD" {
-		return nil // On default branch — nothing to submit
-	}
+		// A sandbox seat that parked on notes with no result is blocked once.
+		if err := parkedSeatStop(getenv, parkedSeatRootFrom(cwd), cmd.InOrStdin(), cmd.ErrOrStderr()); err != nil {
+			cmd.SilenceErrors = true
+			return err
+		}
 
-	pending, reason, err := polecatStopPendingWork(cloneDir, branch)
-	if err != nil || !pending {
-		return nil // Can't check, or no work to submit — don't block session stop
-	}
+		sessionName := getenv("GT_SESSION")
+		if sessionName == "" {
+			return nil // No session tracking — can't check state
+		}
 
-	// This Stop event may just mark a turn boundary, not a real session end:
-	// the polecat can still be legitimately waiting on a
-	// background verification step. Two independent turn-end signals veto
-	// the auto-run in that case; either one is enough to hold off.
-	busy, busyReason, readErr := polecatStopVerificationRunning(townRoot, rigName, polecatName, sessionName)
-	if readErr != nil {
-		// An unreadable read does not hold the auto gt done back (see
-		// polecatStopSuite), so say so: silently it is indistinguishable from a
-		// seat that was read and found idle.
-		fmt.Fprintf(os.Stderr, "polecat-stop-check: could not read whether a verification suite is live (%v) — an unreadable read is not busy here\n", readErr)
-	}
-	if busy {
-		fmt.Fprintf(os.Stderr, "polecat-stop-check: %s — deferring gt done\n", busyReason)
+		// Find town root for heartbeat check
+		townRoot, _, _ := workspace.FindFromCwdWithFallback()
+		if townRoot == "" {
+			townRoot = workspace.TownRootFromEnv(os.Getenv)
+		}
+		if townRoot == "" {
+			return nil // Can't find workspace — exit quietly
+		}
+
+		// Check heartbeat state: if already "exiting" or "idle", gt done already ran
+		hb := polecat.ReadSessionHeartbeat(townRoot, sessionName)
+		// In a sandbox a clean, pushed completion ends this session, so the sandbox's
+		// main process exits and the gateway deletes the sandbox; otherwise gt done
+		// already ran or the polecat is idle.
+		if polecatStopFinished(hb, polecatStopSandboxEnd(sandboxSessionEnd{}, os.Getenv, townRoot, os.Getenv("GT_RIG"), polecatName, sessionName)) {
+			return nil
+		}
+
+		// Check if the polecat is on a feature branch with work to submit.
+		rigName := os.Getenv("GT_RIG")
+		if rigName == "" {
+			return nil
+		}
+
+		// Reconstruct polecat worktree path
+		polecatDir := filepath.Join(townRoot, rigName, "polecats", polecatName)
+		// Try the nested clone layout first (polecats/<name>/<rig>/)
+		cloneDir := filepath.Join(polecatDir, rigName)
+		if _, err := os.Stat(filepath.Join(cloneDir, ".git")); err != nil {
+			// Fall back to flat layout
+			cloneDir = polecatDir
+			if _, err := os.Stat(filepath.Join(cloneDir, ".git")); err != nil {
+				return nil // No git repo found — exit quietly
+			}
+		}
+
+		// Check current branch — skip if on main/master
+		branchCmd := exec.Command("git", "-C", cloneDir, "rev-parse", "--abbrev-ref", "HEAD")
+		branchOut, err := branchCmd.Output()
+		if err != nil {
+			return nil // Can't determine branch — exit quietly
+		}
+		branch := strings.TrimSpace(string(branchOut))
+		if branch == "main" || branch == "master" || branch == "HEAD" {
+			return nil // On default branch — nothing to submit
+		}
+
+		pending, reason, err := polecatStopPendingWork(cloneDir, branch)
+		if err != nil || !pending {
+			return nil // Can't check, or no work to submit — don't block session stop
+		}
+
+		// This Stop event may just mark a turn boundary, not a real session end:
+		// the polecat can still be legitimately waiting on a
+		// background verification step. Two independent turn-end signals veto
+		// the auto-run in that case; either one is enough to hold off.
+		busy, busyReason, readErr := polecatStopVerificationRunning(townRoot, rigName, polecatName, sessionName)
+		if readErr != nil {
+			// An unreadable read does not hold the auto gt done back (see
+			// polecatStopSuite), so say so: silently it is indistinguishable from a
+			// seat that was read and found idle.
+			fmt.Fprintf(os.Stderr, "polecat-stop-check: could not read whether a verification suite is live (%v) — an unreadable read is not busy here\n", readErr)
+		}
+		if busy {
+			fmt.Fprintf(os.Stderr, "polecat-stop-check: %s — deferring gt done\n", busyReason)
+			return nil
+		}
+		if recent, commitErr := polecatStopCommittedWithinGrace(cloneDir); commitErr == nil && recent {
+			fmt.Fprintf(os.Stderr, "polecat-stop-check: last commit on %s is under %s old — deferring gt done\n", branch, pendingWorkGracePeriod)
+			return nil
+		}
+
+		// Polecat has pending work! Run gt done as a safety net.
+		fmt.Fprintf(os.Stderr, "\n")
+		fmt.Fprintf(os.Stderr, "⚠️  Polecat %s has pending work on branch %s (%s)\n", polecatName, branch, reason)
+		fmt.Fprintf(os.Stderr, "   Auto-running gt done as safety net...\n")
+		fmt.Fprintf(os.Stderr, "\n")
+
+		// Find gt binary path
+		gtBin, err := os.Executable()
+		if err != nil {
+			gtBin = "gt"
+		}
+
+		// Run gt done in the polecat's worktree context
+		doneCmd := exec.Command(gtBin, "done")
+		doneCmd.Dir = cloneDir
+		doneCmd.Stdout = os.Stdout
+		doneCmd.Stderr = os.Stderr
+		// Inherit environment (GT_POLECAT, GT_RIG, etc. are already set)
+		doneCmd.Env = os.Environ()
+
+		if err := doneCmd.Run(); err != nil {
+			fmt.Fprintf(os.Stderr, "⚠️  Auto gt done failed: %v\n", err)
+			// Don't return error — don't block session stop
+			return nil
+		}
+
 		return nil
 	}
-	if recent, commitErr := polecatStopCommittedWithinGrace(cloneDir); commitErr == nil && recent {
-		fmt.Fprintf(os.Stderr, "polecat-stop-check: last commit on %s is under %s old — deferring gt done\n", branch, pendingWorkGracePeriod)
-		return nil
-	}
-
-	// Polecat has pending work! Run gt done as a safety net.
-	fmt.Fprintf(os.Stderr, "\n")
-	fmt.Fprintf(os.Stderr, "⚠️  Polecat %s has pending work on branch %s (%s)\n", polecatName, branch, reason)
-	fmt.Fprintf(os.Stderr, "   Auto-running gt done as safety net...\n")
-	fmt.Fprintf(os.Stderr, "\n")
-
-	// Find gt binary path
-	gtBin, err := os.Executable()
-	if err != nil {
-		gtBin = "gt"
-	}
-
-	// Run gt done in the polecat's worktree context
-	doneCmd := exec.Command(gtBin, "done")
-	doneCmd.Dir = cloneDir
-	doneCmd.Stdout = os.Stdout
-	doneCmd.Stderr = os.Stderr
-	// Inherit environment (GT_POLECAT, GT_RIG, etc. are already set)
-	doneCmd.Env = os.Environ()
-
-	if err := doneCmd.Run(); err != nil {
-		fmt.Fprintf(os.Stderr, "⚠️  Auto gt done failed: %v\n", err)
-		// Don't return error — don't block session stop
-		return nil
-	}
-
-	return nil
 }
 
 func polecatStopPendingWork(cloneDir, branch string) (bool, string, error) {
