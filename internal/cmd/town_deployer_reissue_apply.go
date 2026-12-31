@@ -13,7 +13,7 @@ import (
 	"github.com/steveyegge/gastown/internal/deployercred"
 )
 
-// The apply and policy identities' csr and kubeconfig run as the deployer user through sudo (gt-lq2la8).
+// The apply and policy identities' csr and kubeconfig run as the deployer user through sudo.
 const (
 	reissueDeployerGT   = "/usr/local/libexec/gt-deployer/gt"
 	reissueDeployerUser = "gt-deployer"

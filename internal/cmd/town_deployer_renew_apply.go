@@ -12,7 +12,7 @@ import (
 
 // renewApplyLocal is the apply identity's Maker and Writer when the deployer
 // account renews its own certificate: the apply key lives in that account's
-// home, so the new key and kubeconfig are made there, as that account (gt-xxpur6).
+// home, so the new key and kubeconfig are made there, as that account.
 type renewApplyLocal struct {
 	home, server string
 	ca           []byte

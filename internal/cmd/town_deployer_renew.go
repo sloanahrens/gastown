@@ -145,7 +145,7 @@ func applyCertPath(readFile func(string) ([]byte, error)) (string, error) {
 	return filepath.Clean(cert), nil
 }
 
-// applyRenewIn renews gt-deployer-apply as the deployer account (gt-xxpur6). The
+// applyRenewIn renews gt-deployer-apply as the deployer account. The
 // stamp is to the minute, so a retry after a failed attempt gets a new directory.
 // A failed attempt leaves its directory: it holds an unsigned key and request.
 func applyRenewIn(ctx context.Context, home func() (string, error), now func() time.Time, run func(*exec.Cmd) error, current func() (*user.User, error), build func(string, func(*exec.Cmd) error, func() (*user.User, error)) (reissueEnv, error)) (time.Time, error) {
@@ -191,7 +191,7 @@ func opsRenewAllowed(current func() (*user.User, error)) error {
 }
 
 // applyLoginAllowed refuses any running login but the deployer account: apply
-// renews only as that account, in its own home (gt-xxpur6).
+// renews only as that account, in its own home.
 func applyLoginAllowed(current func() (*user.User, error)) error {
 	u, err := current()
 	if err != nil {
