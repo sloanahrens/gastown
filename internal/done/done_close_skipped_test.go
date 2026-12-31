@@ -13,7 +13,7 @@ import (
 // builds for a skipped close: unchecked acceptance criteria (internal/done)
 // and commits the target lacks (internal/cmd's close-time invariant). Each
 // lands as one comment on the skipped bead itself, carrying the reason
-// verbatim, instead of a dead letter to the retired mayor/ role (gt-zx8t4).
+// verbatim, instead of a dead letter to the retired mayor/ role.
 func TestNotifyDoneCloseSkippedCommentsTheReason(t *testing.T) {
 	t.Parallel()
 	reasons := map[string]string{

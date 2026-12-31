@@ -187,7 +187,7 @@ func TestDecideWorkstateCanonicalFields(t *testing.T) {
 		{
 			// The state blocker comes first: the lifecycle state is this
 			// branch's own predicate, and the active-work blocker is the
-			// caller's supplementary one (gt-3r1h).
+			// caller's supplementary one.
 			name: "stalled active work preserves both blockers",
 			in:   WorkstateInput{State: StateStalled, CleanupStatus: CleanupClean, ActiveWorkBlocker: "assigned_work=gt-open status=open", ActiveWorkCountsTowardCapacity: true},
 			want: WorkstateDisposition{Verdict: WorkstateVerdictNeedsRecovery, Reason: "not-idle", NeedsRecovery: true, CountsTowardCapacity: true, Blockers: []string{"lifecycle_state=stalled", "assigned_work=gt-open status=open"}},
@@ -216,7 +216,7 @@ func TestDecideWorkstateCanonicalFields(t *testing.T) {
 
 // A seat inside its spawn grace has been dispatched but its session is not up
 // yet: it is starting, not stuck, so its verdict is WORKING and it needs
-// nobody (gt-ejaxkp).
+// nobody.
 func TestDecideWorkstateSpawningIsWorking(t *testing.T) {
 	t.Parallel()
 	spawning := WorkstateInput{State: StateSpawning, CleanupStatus: CleanupClean}
@@ -689,7 +689,7 @@ func TestWorkstateFactsCanIgnoreStaleCleanupStatusForNuke(t *testing.T) {
 
 // A seat whose agent bead has no cleanup_status (the seat never ran gt done)
 // is finished when the same evidence the dirty statuses need holds: terminal
-// work, a safe hook, no active MR and a clean live git probe (gt-pojsio).
+// work, a safe hook, no active MR and a clean live git probe.
 func TestCanIgnoreStaleCleanupStatusAcceptsAMissingStatusOnTheSameEvidence(t *testing.T) {
 	t.Parallel()
 	if !CanIgnoreStaleCleanupStatus("", true, true, true, true) {

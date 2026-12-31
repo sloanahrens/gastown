@@ -94,7 +94,7 @@ func TestDecideWorkstateNamesItsRefusalPredicate(t *testing.T) {
 }
 
 // TestDecideWorkstateReviewNeededNamesLifecycleState pins the disposition
-// shape behind the three reported instances (gt-3r1h): a finished polecat
+// shape behind the three reported instances: a finished polecat
 // whose work landed and whose worktree a live probe measured clean, but whose
 // session is still up with a recorded cleanup_status that is not safe, comes
 // back from Get as StateReviewNeeded. The refusal must name that state — the

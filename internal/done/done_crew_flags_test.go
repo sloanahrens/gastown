@@ -64,7 +64,7 @@ func TestCrewDoneAbsentWorktreeUsesFlags(t *testing.T) {
 
 // TestCheckFlagsMatchWorktree: with the worktree present, --branch and --head
 // must name its own branch and HEAD; a mismatch, a lone flag or a failed HEAD
-// read refuses, and no flags leaves the gated path untouched (gt-pyh5p6).
+// read refuses, and no flags leaves the gated path untouched.
 func TestCheckFlagsMatchWorktree(t *testing.T) {
 	t.Parallel()
 	const worktreeBranch = "crew/operator/gt-1"

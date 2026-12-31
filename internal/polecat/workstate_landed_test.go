@@ -11,7 +11,7 @@ import (
 )
 
 // Landed work is not work in flight: the commits that look unpushed are the
-// ones the landing took, so the seat is safe to nuke and says why (gt-jol0i).
+// ones the landing took, so the seat is safe to nuke and says why.
 func TestDecideWorkstateLandedWorkIsSafeToNuke(t *testing.T) {
 	t.Parallel()
 	in := NewWorkstateInput(WorkstateFacts{
@@ -110,7 +110,7 @@ func TestDecideWorkstateUnlandedUnpushedWorkStillNeedsRecovery(t *testing.T) {
 
 // A landed seat whose commits still read as unpushed is not cleanup-unknown:
 // the landing took those commits, so the unpushed refusal is skipped for it and
-// the shared git-safe predicate the ignore gate reads agrees (gt-v2muu). The
+// the shared git-safe predicate the ignore gate reads agrees. The
 // same facts without landed evidence stay refused.
 func TestDecideWorkstateLandedWithUnpushedCommitsIsNotCleanupUnknown(t *testing.T) {
 	t.Parallel()
@@ -145,7 +145,7 @@ func TestDecideWorkstateLandedWithUnpushedCommitsIsNotCleanupUnknown(t *testing.
 // rule must hold through the manager and not only through facts a test writes
 // by hand: a seat whose branch commit the landing took, with no recorded
 // cleanup_status, is safe to nuke, and the same seat without refs/landed stays
-// refused (gt-v2muu).
+// refused.
 func TestWorkstateDispositionForPolecatLandedUnpushedSeat(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
