@@ -88,6 +88,9 @@ const (
 	// KindHostGoCacheTrim: the host's Go cache trim has failed or has not
 	// completed for over 12 hours, so the next go command may pay a full trim.
 	KindHostGoCacheTrim Kind = "host-gocache-trim"
+	// KindHostMacTests: the Mac test run is red or records no result for the
+	// commit the daemon runs.
+	KindHostMacTests Kind = "host-mac-tests"
 	// KindHostDesktopPrune: the Docker Desktop cleanup has failed or has not
 	// completed for over 72 hours, so Docker Desktop is not being cleaned.
 	KindHostDesktopPrune Kind = "host-desktop-prune"
@@ -383,7 +386,7 @@ func Kinds() []Kind {
 		KindSlotHeld, KindSlotDeadHolder, KindBDSlow, KindTierSweepRed,
 		KindTierSweepStarved, KindTierSweepStuck, KindTierSweepGuardUnreadable, KindTierBudgetOver,
 		KindRevertRefused, KindBlockedMail, KindOverrunStopped,
-		KindHostDisk, KindHostNodeDisk, KindHostMem, KindHostGoCacheTrim, KindHostDesktopPrune, KindHostBeadTablePublish,
+		KindHostDisk, KindHostNodeDisk, KindHostMem, KindHostGoCacheTrim, KindHostMacTests, KindHostDesktopPrune, KindHostBeadTablePublish,
 		KindHostForgejo, KindHostForgejoBackup, KindHostBackupUpload, KindHostDeployerCert, KindOMRubric, KindOutboxUnfiled, KindOutboxApplyFailed, KindHostProbe, KindTownStateOmitted,
 		KindQuestionNew, KindQuestionAnswered, KindQuestionStale,
 		KindOverseerSilent, KindDispatchIdle, KindDispatchEmpty, KindDeployFailed, KindReviewBacklog,

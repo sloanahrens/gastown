@@ -53,6 +53,9 @@ var ruleOwners = map[string]Owner{
 	// The Go cache trim is the town's own maintenance to restart or repair
 	// before a person is woken.
 	RuleHostGoCacheTrim: OwnerOverseer,
+	// The Mac test run is the town's own test duty to repair before a person is
+	// woken.
+	RuleHostMacTests: OwnerOverseer,
 	// The Docker Desktop cleanup is the town's own maintenance to restart or
 	// repair before a person is woken.
 	RuleHostDesktopPrune: OwnerOverseer,

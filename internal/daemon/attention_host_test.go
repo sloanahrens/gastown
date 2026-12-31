@@ -44,6 +44,9 @@ type fakeHost struct {
 	// goCacheTrim is the trim reading a test sets; nil with no error is a host
 	// with no published trim reading.
 	goCacheTrim *hostprobe.Field[hostprobe.GoCacheTrim]
+	// macTests is the Mac test run reading a test sets; nil is a probe file
+	// without the field.
+	macTests *hostprobe.Field[hostprobe.MacTests]
 	// desktopPrune is the cleanup reading a test sets; nil is a probe file
 	// without the field.
 	desktopPrune *hostprobe.Field[hostprobe.DesktopPrune]
@@ -124,6 +127,12 @@ func (f *fakeHost) ForgejoBackup() (*hostprobe.Field[hostprobe.ForgejoBackup], e
 // a host with no published trim reading.
 func (f *fakeHost) GoCacheTrim() (*hostprobe.Field[hostprobe.GoCacheTrim], error) {
 	return f.goCacheTrim, nil
+}
+
+// MacTests answers the reading a test sets, and nil otherwise: a probe file
+// without the Mac test field.
+func (f *fakeHost) MacTests() (*hostprobe.Field[hostprobe.MacTests], error) {
+	return f.macTests, nil
 }
 
 // DesktopPrune answers the reading a test sets, and nil otherwise: a probe file

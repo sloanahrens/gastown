@@ -467,6 +467,9 @@ type attentionSources struct {
 	// daemonStartedAt is when this daemon started, the zero time when unknown;
 	// the spec dispatcher cannot record a run before then.
 	daemonStartedAt func() time.Time
+	// ownCommit is the commit this daemon was built at, passed to the Mac test
+	// duty so a result for another commit is judged against it.
+	ownCommit func() string
 	// birdReports is the last bird_reports check's items, or nil when the
 	// patrol is off (bird_reports.go).
 	birdReports func() []attention.Item
@@ -893,6 +896,9 @@ func (s *attentionSources) collectors() []attentionCollector {
 		// The Go cache duty, from the field the Mac's probe file carries; a
 		// host read without the field raises nothing.
 		{kind: attention.KindHostGoCacheTrim, collect: s.collectHostGoCacheTrim},
+		// The Mac test duty, from the field the Mac's probe file carries; a nil
+		// field raises nothing.
+		{kind: attention.KindHostMacTests, collect: s.collectHostMacTests},
 		{kind: attention.KindHostForgejo, collect: s.collectHostForgejo},
 		// The daily dump duty, from the field the Mac's probe file carries. Only
 		// a test fake lacks that read; outside container mode it raises the
@@ -1481,6 +1487,7 @@ func (d *Daemon) attentionSources(now time.Time) *attentionSources {
 		}
 		return st.StartedAt
 	}
+	s.ownCommit = d.buildCommit
 	// A patrol that is off raises nothing, so its items clear rather than
 	// outliving the setting that asked for them.
 	if d.isPatrolActive("bird_reports") {
