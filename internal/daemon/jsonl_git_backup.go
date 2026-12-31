@@ -402,11 +402,16 @@ func (d *Daemon) syncJsonlGitBackup() {
 				if errors.As(err, &supp) && supp.err != nil {
 					cause = supp.err
 				}
-				d.logger.Printf("jsonl_git_backup: %s: events export in progress, continuing next cycle: %v", db, cause)
-				partial = append(partial, db)
 				// A pass in progress for eventsPartialFailAfter or more is a failure, not a quiet hold-back.
 				var started eventsExportPartialError
-				if errors.As(err, &started) && d.clk().Now().Sub(started.FullStartedAt) >= eventsPartialFailAfter {
+				overdue := errors.As(err, &started) && d.clk().Now().Sub(started.FullStartedAt) >= eventsPartialFailAfter
+				if overdue {
+					d.logger.Printf("jsonl_git_backup: %s: events export still in progress, reported as failed: %v", db, cause)
+				} else {
+					d.logger.Printf("jsonl_git_backup: %s: events export in progress, continuing next cycle: %v", db, cause)
+				}
+				partial = append(partial, db)
+				if overdue {
 					failed = append(failed, db)
 					failures = append(failures, fmt.Sprintf("%s: the full events export has been in progress since %s: %v", db, started.FullStartedAt.UTC().Format(time.RFC3339), err))
 				} else if n > 0 {

@@ -4413,7 +4413,8 @@ func TestPartialExportCount(t *testing.T) {
 
 // TestPartialPassIsLoggedAsProgress: a partial events pass is logged as an
 // export in progress, not a failed export, while an ordinary events error is
-// still logged as export failed.
+// still logged as export failed. A pass at eventsPartialFailAfter is logged as
+// failed, not as progress.
 func TestPartialPassIsLoggedAsProgress(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -4427,6 +4428,12 @@ func TestPartialPassIsLoggedAsProgress(t *testing.T) {
 			eventsErr: fmt.Errorf("hq: 4 rows so far: %w", eventsExportPartialError{FullStartedAt: eventsFailureNow}),
 			want:      []string{"hq/events: export in progress", "hq: events export in progress"},
 			reject:    "export failed",
+		},
+		{
+			name:      "a partial events pass at the threshold is reported as failed",
+			eventsErr: fmt.Errorf("hq: 4 rows so far: %w", eventsExportPartialError{FullStartedAt: eventsFailureNow.Add(-eventsPartialFailAfter)}),
+			want:      []string{"hq: events export still in progress, reported as failed"},
+			reject:    "continuing next cycle",
 		},
 		{
 			name:      "an ordinary events error is a failed export",
