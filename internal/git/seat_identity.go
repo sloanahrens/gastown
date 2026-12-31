@@ -21,7 +21,7 @@ type SeatIdentity struct {
 // seat's compound address ("gastown/polecats/coma") and the user.email its
 // worktree resolves; gt commit authors with it and gt done's rework lease
 // compares commits against it, so the wrapper cannot write an identity the
-// lease reads as another seat's (gt-tip6u).
+// lease reads as another seat's.
 func SeatIdentityFor(seat, worktreeEmail string) SeatIdentity {
 	seat = strings.TrimSuffix(strings.TrimSpace(seat), "/")
 	return SeatIdentity{

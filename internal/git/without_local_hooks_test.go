@@ -23,7 +23,7 @@ const defaultBranchProbe = "refs/remotes/origin/HEAD"
 // "main" and every other call judged by s as before. A test that pushes answers
 // the probe here instead of scripting it: the command Push sends, its global
 // options and the hooks-off decoration are the guard's business, so a change
-// there must not fail a test about the push's own argv (gt-5t3szj).
+// there must not fail a test about the push's own argv.
 func probeTolerant(s *scripted) runFunc {
 	return func(c gitCall) (string, string, error) {
 		if len(c.args) > 0 && c.args[len(c.args)-1] == defaultBranchProbe {
@@ -107,7 +107,7 @@ func TestHooksOffArgs(t *testing.T) {
 // `-c core.hooksPath=/dev/null` before push for Push, PushWithTimeout and
 // PushForceWithLease; a WithoutLocalHooks handle and a plain one send a bare
 // push, so the pre-push fence stays on for everyone but the landing worker's
-// handle (gt-gh0vkk).
+// handle.
 func TestWithoutAllHooksDecoratesPush(t *testing.T) {
 	t.Parallel()
 	const off = "-c core.hooksPath=/dev/null "
@@ -150,7 +150,7 @@ func TestWithoutAllHooksDecoratesPush(t *testing.T) {
 
 // TestWithoutAllHooksDecoratesTheOtherPushBuilders: the branch deletes, env push
 // and notes push each send `-c core.hooksPath=/dev/null` before push on a
-// WithoutAllHooks handle, and bare on a WithoutLocalHooks one (gt-kcvawn).
+// WithoutAllHooks handle, and bare on a WithoutLocalHooks one.
 func TestWithoutAllHooksDecoratesTheOtherPushBuilders(t *testing.T) {
 	t.Parallel()
 	const off = "-c core.hooksPath=/dev/null "
@@ -189,7 +189,7 @@ func TestWithoutAllHooksDecoratesTheOtherPushBuilders(t *testing.T) {
 // TestWithoutAllHooksKeepsAnUnnameablePushHooked: a call whose subcommand reads
 // as anything but push, an alias here, keeps the pre-push fence even on a
 // WithoutAllHooks handle: without a name for the real subcommand, decorating it
-// could switch a fence off (gt-ae4m5e).
+// could switch a fence off.
 func TestWithoutAllHooksKeepsAnUnnameablePushHooked(t *testing.T) {
 	t.Parallel()
 	args := []string{"-c", "alias.p=push", "p"}
@@ -244,8 +244,7 @@ func TestWithoutLocalHooksRunsTheSubcommandWithHooksOff(t *testing.T) {
 // TestWithoutLocalHooksPutsTheOptionAfterTheHandleGitDir: on a handle built
 // with an explicit gitDir, Commit and MergeNoFF send --git-dir, then the
 // hooks-off option, then the subcommand; a push through the same handle
-// carries the --git-dir but no option, so its pre-push hook stays on
-// (gt-7efzug).
+// carries the --git-dir but no option, so its pre-push hook stays on.
 func TestWithoutLocalHooksPutsTheOptionAfterTheHandleGitDir(t *testing.T) {
 	t.Parallel()
 	dir := filepath.Join(t.TempDir(), ".repo.git")
@@ -288,7 +287,7 @@ func TestWithoutLocalHooksPutsTheOptionAfterTheHandleGitDir(t *testing.T) {
 // TestWithoutLocalHooksCoversWorktreeAndEnvPaths: a worktree add and the
 // commit-tree of a message rewrite, which build their argv in
 // runWithEnvAndTimeout, also run with the repository's local hooks off; a plain
-// handle sends neither with the option (gt-4sm3lp).
+// handle sends neither with the option.
 func TestWithoutLocalHooksCoversWorktreeAndEnvPaths(t *testing.T) {
 	t.Parallel()
 	const (
@@ -355,8 +354,7 @@ func TestWithoutLocalHooksLeavesTheReceiverAndPlainHandlesAlone(t *testing.T) {
 
 // TestWithoutLocalHooksCoversTimedStdinMergeCheck: the timed, stdin and
 // merge-check paths run with the local hooks off too; a push through them
-// keeps its pre-push hook, and a plain handle carries the option nowhere
-// (gt-eeinkv).
+// keeps its pre-push hook, and a plain handle carries the option nowhere.
 func TestWithoutLocalHooksCoversTimedStdinMergeCheck(t *testing.T) {
 	t.Parallel()
 	const off = "-c core.hooksPath=/dev/null "
@@ -572,7 +570,7 @@ var subcommandShaped = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
 // unhookedSliceSubcommands returns "file:line subcommand" for every []string
 // literal whose first element names a git subcommand outside hooked and push
 // and that a run helper receives, as an argument or through a variable of the
-// same function, whatever that variable is named (gt-8bezs0, gt-igzikp). A
+// same function, whatever that variable is named. A
 // dash-led first element is the literal scan's: skipped, not reported.
 func unhookedSliceSubcommands(t *testing.T, name string, src []byte, hooked map[string]bool) []string {
 	t.Helper()
@@ -653,7 +651,7 @@ func unhookedSliceSubcommands(t *testing.T, name string, src []byte, hooked map[
 // hookedSubcommands to the package's own source: a subcommand a run helper
 // sends, as a string literal or built into an args slice, that is not in the
 // set keeps the repository's local hooks on for every call that sends it,
-// which is the failure be-4sgb names (gt-37hfo6, gt-8bezs0).
+// which is the failure be-4sgb names.
 func TestHookedSubcommandsCoverEverySubcommandThePackageSends(t *testing.T) {
 	t.Parallel()
 

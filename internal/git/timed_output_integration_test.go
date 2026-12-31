@@ -14,7 +14,7 @@ import (
 // holdOutputAlias returns `-c alias.hold=...` arguments for a git alias that
 // prints want, leaves a background sleep holding git's stdout and stderr
 // open, and exits 0. It is a local stand-in for a credential or remote helper
-// that outlives git (gt-22hdp.50). The grandchild's pid is written to a file
+// that outlives git. The grandchild's pid is written to a file
 // and the grandchild is killed by that pid when the test ends.
 func holdOutputAlias(t *testing.T, want string) []string {
 	t.Helper()
