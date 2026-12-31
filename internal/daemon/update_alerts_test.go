@@ -95,10 +95,39 @@ func TestUpdateAlertsStaleHeartbeat(t *testing.T) {
 			if !tt.want {
 				return
 			}
-			for _, want := range []string{tt.st.RunID, string(update.StepDrain), tt.st.Hold.Note, "remove the dispatch hold file"} {
+			for _, want := range []string{tt.st.RunID, string(update.StepDrain), tt.st.Hold.Note, "remove the dispatch hold file", updateRunOutputHint(tt.st.Source)} {
 				if !strings.Contains(alert.Message, want) {
 					t.Errorf("stale message = %q, want it to name %q", alert.Message, want)
 				}
+			}
+			if gone := "run-" + tt.st.RunID + ".log"; strings.Contains(alert.Message, gone) {
+				t.Errorf("stale message = %q, want it not to name %q", alert.Message, gone)
+			}
+		})
+	}
+}
+
+func TestUpdateRunOutputHint(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		source string
+		want   string
+	}{
+		{
+			"a daemon-started run",
+			update.SourceDaemon,
+			"its output is in the gt-update Job's log in a pod (find the Job with kubectl -n gt get jobs -l app.kubernetes.io/name=gt-update), and otherwise in the newest .runtime/update/launch-*.log",
+		},
+		{"a hand run", update.SourceManual, "its output went to the terminal that ran gt update"},
+		{"an empty source", "", "its output went to the terminal that ran gt update"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := updateRunOutputHint(tt.source); got != tt.want {
+				t.Errorf("updateRunOutputHint(%q) = %q, want %q", tt.source, got, tt.want)
 			}
 		})
 	}
@@ -141,10 +170,13 @@ func TestUpdateAlertsOverrun(t *testing.T) {
 			if !tt.want {
 				return
 			}
-			for _, want := range []string{tt.st.RunID, string(update.StepInstall), "max_runtime of 2h0m0s"} {
+			for _, want := range []string{tt.st.RunID, string(update.StepInstall), "max_runtime of 2h0m0s", updateRunOutputHint(tt.st.Source)} {
 				if !strings.Contains(alert.Message, want) {
 					t.Errorf("overrun message = %q, want it to name %q", alert.Message, want)
 				}
+			}
+			if gone := "run-" + tt.st.RunID + ".log"; strings.Contains(alert.Message, gone) {
+				t.Errorf("overrun message = %q, want it not to name %q", alert.Message, gone)
 			}
 		})
 	}

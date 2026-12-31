@@ -404,10 +404,10 @@ Ring do not silence them.
 | `update:overrun` | A running run has lasted longer than `max_runtime`. | The run may still be alive — check the heartbeat. A long install or maintenance step trips it. The message names the step, the elapsed time, the limit and the log. It clears when the run ends. |
 | `update:last-run-failed` | The current record ended failed, partial or aborted within the last two hours. | Names the run, its outcome and every failed or deferred step with the detail. It clears when a later run replaces the record, or when the two hours pass. An ok or interrupted run never raises it. |
 
-The stale and overrun messages name `.runtime/update/run-<run-id>.log`, a file no
-run writes. A daemon-launched run writes its output to `launch-<timestamp>.log`
-in the same directory, stamped at launch: the latest one before the run's start
-time in `gt update status` is the run's log. A hand run writes to its terminal.
+The stale and overrun messages say where the run's output is. For a
+daemon-started run that is the `gt-update` Job's log in a pod, or the newest
+`launch-<timestamp>.log` in `.runtime/update/` outside one. A hand run writes to
+its terminal.
 
 ### A dead job or a slow step
 
