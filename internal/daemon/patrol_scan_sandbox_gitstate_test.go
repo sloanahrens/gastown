@@ -11,7 +11,7 @@ import (
 )
 
 // A sandbox seat's host worktree is a stale leftover, so patrol's git state for
-// it comes from the gateway, never from the host probe (gt-b4waf): a sandbox
+// it comes from the gateway, never from the host probe: a sandbox
 // the gateway says is gone reads clean (what was pushed is what survived), a
 // running one and a gateway that cannot be asked are unknown, and none of them
 // reaches the host worktree. A host seat still goes through the probe. A seat

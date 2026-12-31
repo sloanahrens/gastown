@@ -7,8 +7,8 @@ import (
 	"github.com/steveyegge/gastown/internal/patrolscan"
 )
 
-// TestStaleHookOfferable pins the records a stale-hook clear may be offered
-// (gt-glpyp7): a spawning record whose spawn grace has passed, one updated at
+// TestStaleHookOfferable pins the records a stale-hook clear may be offered:
+// a spawning record whose spawn grace has passed, one updated at
 // exactly the grace, a working record, and a non-spawning record carrying no
 // timestamp, which no sling is starting.
 func TestStaleHookOfferable(t *testing.T) {
@@ -33,8 +33,8 @@ func TestStaleHookOfferable(t *testing.T) {
 	}
 }
 
-// TestStaleHookNotOffered pins the records a stale-hook clear must leave alone
-// (gt-glpyp7): one holding no hook or only whitespace, a spawning record still
+// TestStaleHookNotOffered pins the records a stale-hook clear must leave alone:
+// one holding no hook or only whitespace, a spawning record still
 // inside its spawn grace, and a spawning record with no timestamp to date it.
 func TestStaleHookNotOffered(t *testing.T) {
 	t.Parallel()

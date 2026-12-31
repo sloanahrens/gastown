@@ -28,7 +28,7 @@ import (
 	"github.com/steveyegge/gastown/internal/testutil/seatrecord"
 )
 
-// podOOMFake is the pod read a probe error makes, as a seam (gt-nel7b4).
+// podOOMFake is the pod read a probe error makes, as a seam.
 type podOOMFake struct {
 	argvs [][]string
 	out   []byte
@@ -40,7 +40,7 @@ func (f *podOOMFake) run(argv []string) ([]byte, error) {
 	return f.out, f.err
 }
 
-// installPodOOM points h's pod read at a counting fake that finds no pod (gt-nel7b4).
+// installPodOOM points h's pod read at a counting fake that finds no pod.
 func installPodOOM(h *patrolScanHost) *podOOMFake {
 	f := &podOOMFake{}
 	h.podOOMRun = f.run
@@ -92,7 +92,7 @@ const recordReapSession = "gt-capable"
 
 // fakePodReadOn gives h a pod read that reports a gone pod without running
 // kubectl: a session probe error sends the walk to that read for its OOM row,
-// and the unit tier starts no real command (gt-6b66ix).
+// and the unit tier starts no real command.
 func fakePodReadOn(h *patrolScanHost) {
 	h.podOOMRun = func([]string) ([]byte, error) { return nil, nil }
 	h.podOOMGetenv = func(string) string { return "" }
@@ -212,7 +212,7 @@ func (c failingShowClient) Show(string) (*beads.Issue, error) { return nil, c.er
 // A held sandbox whose seat's record still hooks a bead is kept with its
 // record, and its outbox is copied and applied but its sandbox is not touched:
 // the seat's work is not saved yet, so the delete would lose it. The agent bead names the same
-// hook, and the record alone answers it (gt-oxahwh, gt-3wo8n6).
+// hook, and the record alone answers it.
 func TestPatrolScanSandboxRecordsKeepsAHeldSandboxWhoseSeatStillHooksABead(t *testing.T) {
 	t.Parallel()
 	r := newRecordReap(t, recordReapOpts{age: sandboxRecordGrace + time.Minute, gateway: "gw1", exists: true, marker: true, hook: "gt-1"})
@@ -228,7 +228,7 @@ func TestPatrolScanSandboxRecordsKeepsAHeldSandboxWhoseSeatStillHooksABead(t *te
 	if !r.recorded() {
 		t.Error("the record was removed although its seat still hooks gt-1")
 	}
-	// The seat's outbox is copied and applied (gt-nlauy8), and nothing is deleted.
+	// The seat's outbox is copied and applied, and nothing is deleted.
 	if got := strings.Join(r.order, ","); got != "copy" {
 		t.Errorf("the pass went on to %q although the seat still hooks gt-1, want only the copy", got)
 	}
@@ -238,7 +238,7 @@ func TestPatrolScanSandboxRecordsKeepsAHeldSandboxWhoseSeatStillHooksABead(t *te
 }
 
 // An intent record that cannot be read keeps the held sandbox and its record:
-// the hook is unknown, never clear (gt-oxahwh).
+// the hook is unknown, never clear.
 func TestPatrolScanSandboxRecordsKeepsAHeldSandboxWhoseSeatRecordCannotBeRead(t *testing.T) {
 	t.Parallel()
 	r := newRecordReap(t, recordReapOpts{age: sandboxRecordGrace + time.Minute, gateway: "gw1", exists: true, marker: true, agentErr: errors.New("dolt unavailable")})
@@ -257,7 +257,7 @@ func TestPatrolScanSandboxRecordsKeepsAHeldSandboxWhoseSeatRecordCannotBeRead(t 
 // A nuked seat's agent bead is missing, which is the normal state after a nuke
 // purges it, so the patrol deletes the seat's ended held sandbox rather than
 // leaking it. A missing bead reads as nil fields with no error, and the pass
-// goes on to the outbox copy and the delete (gt-t44zvb).
+// goes on to the outbox copy and the delete.
 func TestPatrolScanSandboxRecordsDeletesAHeldSandboxOfANukedSeatWhoseAgentBeadIsMissing(t *testing.T) {
 	t.Parallel()
 	r := newRecordReap(t, recordReapOpts{age: sandboxRecordGrace + time.Minute, gateway: "gw1", exists: true, marker: true, agentErr: beads.ErrNotFound})
@@ -273,7 +273,7 @@ func TestPatrolScanSandboxRecordsDeletesAHeldSandboxOfANukedSeatWhoseAgentBeadIs
 // Only a bead that does not exist clears the patrol's hook check: any other read
 // failure keeps the held sandbox and its record, because the hook is unknown and
 // never clear. An error that wraps beads.ErrNotFound is a missing bead, as
-// errors.Is reads it, so that one deletes (gt-t44zvb).
+// errors.Is reads it, so that one deletes.
 func TestPatrolScanSandboxRecordsKeepsAHeldSandboxWhoseAgentBeadReadFailsWithAnythingButNotFound(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -304,7 +304,7 @@ func TestPatrolScanSandboxRecordsKeepsAHeldSandboxWhoseAgentBeadReadFailsWithAny
 }
 
 // A held sandbox whose seat hooks nothing is deleted through the deleter as it
-// was before the hook check: the outbox copy comes first (gt-oxahwh).
+// was before the hook check: the outbox copy comes first.
 func TestPatrolScanSandboxRecordsStillDeletesAHeldSandboxWhoseHookIsClear(t *testing.T) {
 	t.Parallel()
 	r := newRecordReap(t, recordReapOpts{age: sandboxRecordGrace + time.Minute, gateway: "gw1", exists: true, marker: true})
@@ -319,7 +319,7 @@ func TestPatrolScanSandboxRecordsStillDeletesAHeldSandboxWhoseHookIsClear(t *tes
 
 // endListedSandbox holds the walk's keep steps for a listed sandbox: an end
 // function that returns a reason leaves the record in place, and the reason is
-// logged in the existing kept line (gt-7g2iir).
+// logged in the existing kept line.
 func TestPatrolScanEndListedSandboxKeepsWithItsReason(t *testing.T) {
 	t.Parallel()
 	r := newRecordReap(t, recordReapOpts{age: sandboxRecordGrace + time.Minute, gateway: "gw1", exists: true, marker: true})
@@ -343,7 +343,7 @@ func TestPatrolScanEndListedSandboxKeepsWithItsReason(t *testing.T) {
 	}
 }
 
-// The walk's delete releases a removed seat's claim at once (gt-bueyfj): a
+// The walk's delete releases a removed seat's claim at once: a
 // handed-back bead is released, and one in progress on the seat keeps its hook.
 func TestPatrolScanEndListedSandboxReleasesADeletedSeatsClaim(t *testing.T) {
 	t.Parallel()
@@ -378,7 +378,7 @@ func TestPatrolScanEndListedSandboxReleasesADeletedSeatsClaim(t *testing.T) {
 	}
 }
 
-// A release that fails is logged once, naming the seat (gt-bueyfj).
+// A release that fails is logged once, naming the seat.
 func TestPatrolScanEndListedSandboxLogsAFailedRelease(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
@@ -486,7 +486,7 @@ func recordClaimClears(h *patrolScanHost) *[]string {
 }
 
 // The gone-record removal releases the seat's stale claim as endListedSandbox
-// does (gt-r7srz8). A record that names no seat asks no clear, and a failed clear
+// does. A record that names no seat asks no clear, and a failed clear
 // is logged while the walk goes on to the next record.
 func TestPatrolScanSandboxRecordsGoneRecord(t *testing.T) {
 	t.Parallel()
@@ -535,7 +535,7 @@ func TestPatrolScanSandboxRecordsGoneRecord(t *testing.T) {
 
 // A young record whose seat the patrol has sampled dead is judged without
 // waiting out the grace; one with no dead sample and no ended marker is still
-// skipped, and one whose intent record cannot be read is kept (gt-svowzx).
+// skipped, and one whose intent record cannot be read is kept.
 func TestPatrolScanSandboxRecordYoungSampledDead(t *testing.T) {
 	t.Parallel()
 	young := time.Minute
@@ -623,7 +623,7 @@ func TestPatrolScanSandboxRecordsYoungRecordIsLeftAlone(t *testing.T) {
 // A young record whose seat has ended is judged inside the grace: a record one
 // minute old, with no live session and its ended marker set, applies its hooked
 // seat's outbox and deletes the submitted seat's sandbox in that walk, as an old
-// record does (gt-6eb78g).
+// record does.
 func TestPatrolScanSandboxRecordsYoungEndedHookedSeatOutboxIsApplied(t *testing.T) {
 	t.Parallel()
 	r := newRecordReap(t, recordReapOpts{age: time.Minute, gateway: "gw1", exists: true, marker: true, hook: endBead})
@@ -644,7 +644,7 @@ func TestPatrolScanSandboxRecordsYoungEndedHookedSeatOutboxIsApplied(t *testing.
 
 // A young record whose session probe errors is skipped whatever its gateway
 // says: a Stopped phase lets go only a record the grace no longer holds, so the
-// gateway is not asked the phase for it (gt-6eb78g).
+// gateway is not asked the phase for it.
 func TestPatrolScanSandboxRecordsYoungProbeErrorIsSkipped(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -677,7 +677,7 @@ func TestPatrolScanSandboxRecordsYoungProbeErrorIsSkipped(t *testing.T) {
 
 // A young record whose ended marker cannot be asked is kept under its grace: the
 // marker's error is no proof the seat has ended, so the gateway is not asked
-// for the sandbox (gt-6eb78g).
+// for the sandbox.
 func TestPatrolScanSandboxRecordsYoungMarkerErrorKeeps(t *testing.T) {
 	t.Parallel()
 	r := newRecordReap(t, recordReapOpts{age: time.Minute, gateway: "gw1", exists: true, marker: true, markerErr: errors.New("gateway unreachable")})
@@ -704,7 +704,7 @@ func writeYoungRecords(t *testing.T, town string, clk interface{ Now() time.Time
 // A tick asks the ended marker of at most sandboxRecordBudget young records: a
 // young record it probes for the marker counts as checked whether or not the
 // marker is set, so the walk cannot ask markers beyond its budget. The next
-// tick continues after the first's last name and reaches the rest (gt-6eb78g).
+// tick continues after the first's last name and reaches the rest.
 func TestPatrolScanSandboxRecordsYoungMarkerQuestionIsBoundedPerTick(t *testing.T) {
 	t.Parallel()
 	const budget = 2
@@ -737,7 +737,7 @@ func TestPatrolScanSandboxRecordsYoungMarkerQuestionIsBoundedPerTick(t *testing.
 // The young ended-marker question is outside the tick's gateway budget: a walk
 // over more young unended records than that budget could afford still leaves the
 // kept-record drop pass its questions, so the same tick asks the gateway about a
-// gateway-silent kept seat and drops it (gt-6eb78g).
+// gateway-silent kept seat and drops it.
 func TestPatrolScanSandboxRecordsYoungMarkersLeaveTheDropPassItsBudget(t *testing.T) {
 	t.Parallel()
 	p, asked, logs := keptNoSandboxPatrol(t, map[string]bool{})
@@ -762,7 +762,7 @@ func TestPatrolScanSandboxRecordsYoungMarkersLeaveTheDropPassItsBudget(t *testin
 
 // A held sandbox whose ended marker is set has its outbox copied to the host
 // before the deleter runs, and the copy is on disk afterwards: a files-mode
-// seat's result is in that outbox and nowhere else (gt-qem69c).
+// seat's result is in that outbox and nowhere else.
 func TestPatrolScanSandboxRecordsCopiesTheOutboxBeforeDeletingAHeldSandbox(t *testing.T) {
 	t.Parallel()
 	r := newRecordReap(t, recordReapOpts{age: sandboxRecordGrace + time.Minute, gateway: "gw1", exists: true, marker: true})
@@ -780,8 +780,7 @@ func TestPatrolScanSandboxRecordsCopiesTheOutboxBeforeDeletingAHeldSandbox(t *te
 }
 
 // A failed outbox copy keeps the sandbox and its record with the copy's reason,
-// and the deleter never runs: a seat's outbox is never deleted unread
-// (gt-qem69c).
+// and the deleter never runs: a seat's outbox is never deleted unread.
 func TestPatrolScanSandboxRecordsKeepsASandboxWhoseOutboxCopyFailed(t *testing.T) {
 	t.Parallel()
 	r := newRecordReap(t, recordReapOpts{age: sandboxRecordGrace + time.Minute, gateway: "gw1", exists: true, marker: true, copyErr: errors.New("exec: transport error")})
@@ -799,7 +798,7 @@ func TestPatrolScanSandboxRecordsKeepsASandboxWhoseOutboxCopyFailed(t *testing.T
 
 // A sandbox kept by a failed outbox copy is deleted on a later pass once the copy
 // succeeds: the first pass keeps the sandbox and its record, and the second runs
-// the copy and then the deleter, and removes the record (gt-5ms4cg).
+// the copy and then the deleter, and removes the record.
 func TestPatrolScanSandboxRecordsDeletesOnALaterPassOnceTheCopySucceeds(t *testing.T) {
 	t.Parallel()
 	r := newRecordReap(t, recordReapOpts{age: sandboxRecordGrace + time.Minute, gateway: "gw1", exists: true, marker: true, copyErr: errors.New("exec: transport error")})
@@ -827,7 +826,7 @@ func TestPatrolScanSandboxRecordsDeletesOnALaterPassOnceTheCopySucceeds(t *testi
 // A sandbox whose outbox copy failed on one pass is copied and deleted on a later
 // pass, and the seat end that reads the host copy afterwards applies the outbox to
 // its bead: the seat's finding is the bead's comment, and the applied record names
-// the bead as escalated and ready (gt-dytj5h).
+// the bead as escalated and ready.
 func TestPatrolScanSandboxRecordsSeatEndAppliesTheOutboxCopiedOnALaterPass(t *testing.T) {
 	t.Parallel()
 	r := newRecordReap(t, recordReapOpts{age: sandboxRecordGrace + time.Minute, gateway: "gw1", exists: true, marker: true, copyErr: errors.New("exec: transport error")})
@@ -864,7 +863,7 @@ func TestPatrolScanSandboxRecordsSeatEndAppliesTheOutboxCopiedOnALaterPass(t *te
 
 // A seat that wrote no outbox is deleted as it was before the copy-out: the
 // copy succeeds with nothing in it, the sandbox and its record go, and the seat
-// end that reads the host copy later applies nothing to the bead (gt-zcky7n).
+// end that reads the host copy later applies nothing to the bead.
 func TestPatrolScanSandboxRecordsDeletesASeatWithNoOutboxAsBefore(t *testing.T) {
 	t.Parallel()
 	r := newRecordReap(t, recordReapOpts{age: sandboxRecordGrace + time.Minute, gateway: "gw1", exists: true, marker: true, noOutbox: true})
@@ -999,7 +998,7 @@ func TestPatrolScanSandboxRecordsRotateSoKeptRecordsDoNotStarveTheRest(t *testin
 
 // readySandboxStatus answers the gateway's phase question as a running sandbox,
 // so a record-pass test whose gateway has the sandbox never reaches a real
-// gateway through session.GatewaySandboxPhase (gt-7h38pd).
+// gateway through session.GatewaySandboxPhase.
 func readySandboxStatus(string, string) (sandbox.Status, error) {
 	return sandbox.Status{Phase: "Ready"}, nil
 }
@@ -1129,7 +1128,7 @@ func TestPatrolScanSandboxRecordsBoundsTmuxProbes(t *testing.T) {
 
 // A tmux error keeps every record untouched: the probe cannot say the session
 // is gone, so the pass neither asks the gateway nor deletes anything, and it
-// logs why for each record. The next tick judges them again (gt-0vb2fy).
+// logs why for each record. The next tick judges them again.
 func TestPatrolScanSandboxRecordsKeepsEverythingWhenTmuxErrors(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -1147,7 +1146,7 @@ func TestPatrolScanSandboxRecordsKeepsEverythingWhenTmuxErrors(t *testing.T) {
 		},
 		sandboxStatus: func(string, string) (sandbox.Status, error) {
 			// A running sandbox: the probe error's phase question never reaches a
-			// real gateway, and a non-Stopped answer keeps the record (gt-94q4eh).
+			// real gateway, and a non-Stopped answer keeps the record.
 			return sandbox.Status{Phase: "Running"}, nil
 		},
 		removeSandboxRecord: func(_, _ string) error {
@@ -1172,7 +1171,7 @@ func TestPatrolScanSandboxRecordsKeepsEverythingWhenTmuxErrors(t *testing.T) {
 
 // A probe error reads the record's pod, young or old, and a kill that comes back
 // writes its row; a probe that answers reads none, so the walk reads it before
-// it decides (gt-nel7b4).
+// it decides.
 func TestPatrolScanSandboxRecordsReadsThePodOnlyWhenTheProbeErrors(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -1215,8 +1214,7 @@ func TestPatrolScanSandboxRecordsReadsThePodOnlyWhenTheProbeErrors(t *testing.T)
 }
 
 // Five records whose probe errors share one host's allowance: young and old
-// spend it alike, so the walk reads three pods and leaves the other two unread
-// (gt-nel7b4).
+// spend it alike, so the walk reads three pods and leaves the other two unread.
 func TestPatrolScanSandboxRecordsBoundsThePodReadsPerWalk(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -1254,7 +1252,7 @@ func TestPatrolScanSandboxRecordsBoundsThePodReadsPerWalk(t *testing.T) {
 
 // A probe error whose pod reports an OOM kill writes the row and otherwise walks
 // as with empty output: the same asks, ends, deletes and removals, and a log that
-// adds only the row line (gt-odwj2n).
+// adds only the row line.
 func TestPatrolScanSandboxRecordsOOMPodReadKeepsTheWalkOutcome(t *testing.T) {
 	t.Parallel()
 	const row = "pod OOM row written"
@@ -1291,7 +1289,7 @@ func TestPatrolScanSandboxRecordsOOMPodReadKeepsTheWalkOutcome(t *testing.T) {
 	}
 }
 
-// Five erroring records leave two pods unread and log them; three leave none (gt-2ndgo3).
+// Five erroring records leave two pods unread and log them; three leave none.
 func TestPatrolScanSandboxRecordsLogsThePodReadsItLeftUnread(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -1328,12 +1326,12 @@ func TestPatrolScanSandboxRecordsLogsThePodReadsItLeftUnread(t *testing.T) {
 // A Stopped sandbox whose session probe errors is ended on its gateway phase,
 // not kept for ever: the probe error is the same tmux error the record walk
 // meets on every Stopped sandbox, so the walk reaches the Stopped end, which
-// deletes the landed seat's sandbox and removes the record (gt-94q4eh).
+// deletes the landed seat's sandbox and removes the record.
 func TestPatrolScanSandboxRecordsEndsAStoppedSeatOnProbeError(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name   string
-		podErr error // the pod read's answer: a failing read changes nothing (gt-nel7b4)
+		podErr error // the pod read's answer: a failing read changes nothing
 	}{
 		{"pod_read_answers", nil},
 		{"pod_read_fails", errors.New("kubectl: connection refused")},
@@ -1372,7 +1370,7 @@ func TestPatrolScanSandboxRecordsEndsAStoppedSeatOnProbeError(t *testing.T) {
 // or a phase read that errors, is no proof the session is gone, so the walk keeps
 // the record and says tmux could not be asked. No row may call the deleter or
 // remove the record: the delete destroys the workspace volume with any unpushed
-// commits (gt-onvurl).
+// commits.
 func TestPatrolScanProbeErrorKeeps(t *testing.T) {
 	t.Parallel()
 
@@ -1585,7 +1583,7 @@ func keptSeatAttentionSeats(t *testing.T, d *Daemon, now time.Time) int {
 // The patrol that deletes a held sandbox completes the kept seat's end in the
 // same pass: the end runs again with the landing facts the kept record holds,
 // every guard agrees, the host directories and the record go, and the queue
-// raises no false sandbox-seat-kept item (gt-cz5tdz).
+// raises no false sandbox-seat-kept item.
 func TestPatrolScanCompletesTheEndOfADeletedKeptSeat(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 12, 16, 57, 28, 0, time.UTC)
@@ -1596,7 +1594,7 @@ func TestPatrolScanCompletesTheEndOfADeletedKeptSeat(t *testing.T) {
 	p.sandboxUp = true
 	p.registryRecord(t)
 	// The agent's session is still ending: its ended marker is not set yet, so
-	// the landing has no sandbox it may delete (gt-0vb2fy).
+	// the landing has no sandbox it may delete.
 	markerSet := false
 	p.host.sandboxEndedMarker = func(string, string) (bool, error) { return markerSet, nil }
 
@@ -1637,7 +1635,7 @@ func TestPatrolScanCompletesTheEndOfADeletedKeptSeat(t *testing.T) {
 // end takes, and re-reads the record under it. A landing that removed the record
 // between the pass's read and its delete leaves the patrol nothing to do: it
 // makes no deleter call and does not fail the pass. Every other answer keeps the
-// record with that condition's own reason (gt-0vb2fy).
+// record with that condition's own reason.
 func TestPatrolScanKeepsAHeldSandboxItCannotDeleteUnderTheSeatLock(t *testing.T) {
 	t.Parallel()
 	name := session.PolecatSessionName(session.DefaultPrefix, endPolecat)
@@ -1736,7 +1734,7 @@ func TestPatrolScanKeepsAHeldSandboxItCannotDeleteUnderTheSeatLock(t *testing.T)
 
 // A seat kept for a reason that stays true is still kept after the patrol
 // deletes its sandbox, and its record names that reason: the completed end
-// measured the sandbox gone and the next guard kept the seat (gt-cz5tdz).
+// measured the sandbox gone and the next guard kept the seat.
 func TestPatrolScanLeavesASeatKeptForAnotherReasonKept(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 12, 16, 57, 28, 0, time.UTC)
@@ -1773,8 +1771,7 @@ func TestPatrolScanLeavesASeatKeptForAnotherReasonKept(t *testing.T) {
 }
 
 // A kept record written before it held landing facts is left as it is and the
-// patrol logs why: with no facts to offer the end, the keep stands as today
-// (gt-cz5tdz).
+// patrol logs why: with no facts to offer the end, the keep stands as today.
 func TestPatrolScanLeavesAKeptRecordWithoutLandingFactsAlone(t *testing.T) {
 	t.Parallel()
 	r := newRecordReap(t, recordReapOpts{age: sandboxRecordGrace + time.Minute, gateway: "gw1", exists: true, marker: true})
@@ -1876,7 +1873,7 @@ func installKeptDropOutcome(t *testing.T, p *keptSeatPatrol, release bool) {
 }
 
 // A gateway-silent kept record whose seat has no sandbox record and whose
-// sandbox the seat's own gateway no longer has is dropped (gt-5lel7f).
+// sandbox the seat's own gateway no longer has is dropped.
 func TestPatrolScanKeptRecordNoSandboxIsDropped(t *testing.T) {
 	t.Parallel()
 	p, asked, logs := keptNoSandboxPatrol(t, map[string]bool{})
@@ -1896,7 +1893,7 @@ func TestPatrolScanKeptRecordNoSandboxIsDropped(t *testing.T) {
 
 // A gateway-silent kept record with no landing facts is left in place: there is
 // no end to run, so the pass asks the gateway nothing and logs the seat once; a
-// second pass logs nothing more (gt-u51j2s).
+// second pass logs nothing more.
 func TestPatrolScanKeptRecordNoSandboxWithoutLandingFactsStays(t *testing.T) {
 	t.Parallel()
 	p, asked, logs := keptNoSandboxPatrol(t, map[string]bool{})
@@ -1932,7 +1929,7 @@ func TestPatrolScanKeptRecordNoSandboxWithoutLandingFactsStays(t *testing.T) {
 	}
 }
 
-// A record whose landing facts are gone when the seat lock is taken stays, logged once (gt-u51j2s).
+// A record whose landing facts are gone when the seat lock is taken stays, logged once.
 func TestPatrolScanKeptRecordNoSandboxFactsGoneUnderTheLockStays(t *testing.T) {
 	t.Parallel()
 	p, asked, logs := keptNoSandboxPatrol(t, map[string]bool{})
@@ -1973,7 +1970,7 @@ func TestPatrolScanKeptRecordNoSandboxFactsGoneUnderTheLockStays(t *testing.T) {
 }
 
 // A gateway-silent kept record that holds landing facts runs the seat end once,
-// with those facts, in place of removing the record (gt-q6qkso).
+// with those facts, in place of removing the record.
 func TestPatrolScanKeptRecordNoSandboxRunsTheEndOnce(t *testing.T) {
 	t.Parallel()
 	p, _, logs := keptNoSandboxPatrol(t, map[string]bool{})
@@ -1993,8 +1990,7 @@ func TestPatrolScanKeptRecordNoSandboxRunsTheEndOnce(t *testing.T) {
 }
 
 // An end that does not complete leaves the kept record in place: the pass runs
-// the seat end in place of removing the record, and adds no drop line of its own
-// (gt-q6qkso).
+// the seat end in place of removing the record, and adds no drop line of its own.
 func TestPatrolScanKeptRecordNoSandboxEndFalseKeepsTheRecord(t *testing.T) {
 	t.Parallel()
 	p, _, logs := keptNoSandboxPatrol(t, map[string]bool{})
@@ -2021,7 +2017,7 @@ func TestPatrolScanKeptRecordNoSandboxEndFalseKeepsTheRecord(t *testing.T) {
 
 // An end that does not complete rewrites the kept record with the reason it
 // decided on now; the pass reads the record again, so the keep stands with that
-// new reason and the log names the seat and it (gt-jlfz5x).
+// new reason and the log names the seat and it.
 func TestPatrolScanKeptRecordNoSandboxEndKeepsTheSeat(t *testing.T) {
 	t.Parallel()
 	p, _, logs := keptNoSandboxPatrol(t, map[string]bool{})
@@ -2045,7 +2041,7 @@ func TestPatrolScanKeptRecordNoSandboxEndKeepsTheSeat(t *testing.T) {
 }
 
 // An end that lets the seat go clears the kept record; the pass logs the drop
-// once, clears the seat's tally and forgets its remembered keep (gt-q6qkso).
+// once, clears the seat's tally and forgets its remembered keep.
 func TestPatrolScanKeptRecordNoSandboxEndClearsTheRecord(t *testing.T) {
 	t.Parallel()
 	p, _, logs := keptNoSandboxPatrol(t, map[string]bool{})
@@ -2075,7 +2071,7 @@ func TestPatrolScanKeptRecordNoSandboxEndClearsTheRecord(t *testing.T) {
 }
 
 // The pass offers the seat's end after leaving its own seat lock: the end takes
-// that lock itself, and it is not re-entrant (gt-q6qkso).
+// that lock itself, and it is not re-entrant.
 func TestPatrolScanKeptRecordNoSandboxRunsTheEndOutsideTheLock(t *testing.T) {
 	t.Parallel()
 	p, _, _ := keptNoSandboxPatrol(t, map[string]bool{})
@@ -2107,7 +2103,7 @@ func TestPatrolScanKeptRecordNoSandboxRunsTheEndOutsideTheLock(t *testing.T) {
 
 // A kept record that cannot be read is logged with the seat's name and stays,
 // both when the pass reads it under the seat lock and when it re-reads it after
-// the end (gt-q6qkso).
+// the end.
 func TestPatrolScanKeptRecordNoSandboxUnreadableRecordStays(t *testing.T) {
 	t.Parallel()
 	key := endRig + "/" + endPolecat
@@ -2147,8 +2143,7 @@ func TestPatrolScanKeptRecordNoSandboxUnreadableRecordStays(t *testing.T) {
 
 // A kept record the listing read cleanly but that cannot be read at the drop
 // pass's early read stays, and the pass logs it once. The early read falls
-// through to the seat lock, which reads the record again and logs the failure
-// (gt-u51j2s).
+// through to the seat lock, which reads the record again and logs the failure.
 func TestPatrolScanKeptRecordNoSandboxUnreadableAtTheEarlyReadStays(t *testing.T) {
 	t.Parallel()
 	p, asked, logs := keptNoSandboxPatrol(t, map[string]bool{})
@@ -2178,8 +2173,7 @@ func TestPatrolScanKeptRecordNoSandboxUnreadableAtTheEarlyReadStays(t *testing.T
 // seat's gateway cannot say its sandbox is gone: an error, a timeout, and a
 // gateway that still has the sandbox each keep it, and a seat whose sandbox
 // record is still there is left to the walk. Dropping on any of them would lose
-// a record that keeps a seat whose sandbox may still hold unsaved work
-// (gt-nd3kgv).
+// a record that keeps a seat whose sandbox may still hold unsaved work.
 func TestPatrolScanKeptRecordKeeps(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -2240,7 +2234,7 @@ func TestPatrolScanKeptRecordKeeps(t *testing.T) {
 
 // A sandbox that lives on the seat's own gateway, which is not the default one,
 // keeps its record: the default gateway has none, and asking it would read the
-// seat as gone and delete the record wrongly (gt-5lel7f).
+// seat as gone and delete the record wrongly.
 func TestPatrolScanKeptRecordNoSandboxOnItsOwnGatewayStays(t *testing.T) {
 	t.Parallel()
 	p, asked, _ := keptNoSandboxPatrol(t, map[string]bool{"gw1": true})
@@ -2254,7 +2248,7 @@ func TestPatrolScanKeptRecordNoSandboxOnItsOwnGatewayStays(t *testing.T) {
 	}
 }
 
-// A gateway that errors keeps the record and says why (gt-5lel7f).
+// A gateway that errors keeps the record and says why.
 func TestPatrolScanKeptRecordNoSandboxGatewayErrorStays(t *testing.T) {
 	t.Parallel()
 	p, _, logs := keptNoSandboxPatrol(t, map[string]bool{})
@@ -2273,7 +2267,7 @@ func TestPatrolScanKeptRecordNoSandboxGatewayErrorStays(t *testing.T) {
 // same failing ask on the next pass logs nothing more and asks again, and a later
 // pass whose gateway has no sandbox drops the record through whichever end the
 // pass calls. The row pins what the drop pass does today; no timeout or retry is
-// involved (gt-76p8dm).
+// involved.
 func TestPatrolScanKeptRecordNoSandboxKilledAskKeepsTheRecord(t *testing.T) {
 	t.Parallel()
 	p, asked, logs := keptNoSandboxPatrol(t, map[string]bool{})
@@ -2317,7 +2311,7 @@ func TestPatrolScanKeptRecordNoSandboxKilledAskKeepsTheRecord(t *testing.T) {
 }
 
 // A kept record whose seat's agent cannot be resolved to a gateway is kept and
-// no gateway is asked (gt-5lel7f).
+// no gateway is asked.
 func TestPatrolScanKeptRecordNoSandboxUnknownGatewayStays(t *testing.T) {
 	t.Parallel()
 	p, asked, logs := keptNoSandboxPatrol(t, map[string]bool{})
@@ -2337,7 +2331,7 @@ func TestPatrolScanKeptRecordNoSandboxUnknownGatewayStays(t *testing.T) {
 
 // A kept record the pass cannot remove is kept, and the failure is logged. The
 // removal and the seat end both fail through their seams, not file permissions,
-// which a root process ignores (gt-5lel7f).
+// which a root process ignores.
 func TestPatrolScanKeptRecordNoSandboxUnremovableStays(t *testing.T) {
 	t.Parallel()
 	p, asked, logs := keptNoSandboxPatrol(t, map[string]bool{})
@@ -2360,12 +2354,12 @@ func TestPatrolScanKeptRecordNoSandboxUnremovableStays(t *testing.T) {
 // one record that is three questions. The walk spends two on its one
 // record, the reserve is the drop pass's, and the pass stops with a log line when
 // it is spent; the next tick continues after the seat asked last, so the second
-// kept record is reached (gt-5lel7f).
+// kept record is reached.
 func TestPatrolScanKeptRecordNoSandboxAsksShareOneBudget(t *testing.T) {
 	t.Parallel()
 	p, asked, logs := keptNoSandboxPatrol(t, map[string]bool{"gw1": true})
 	// The second seat holds landing facts so the pass reaches its budget stop: a
-	// record with no landing facts is skipped before it asks anything (gt-u51j2s).
+	// record with no landing facts is skipped before it asks anything.
 	landing := keptSeatLanding()
 	rec := keptSandboxSeatRecord{Bead: "gt-other", Reason: gatewayNoAnswerKeepReason(p.clk.Now()), Since: p.clk.Now(), Landing: &landing}
 	if err := writeKeptSandboxSeat(p.town, endRig, "basalt", rec); err != nil {
@@ -2403,7 +2397,7 @@ func TestPatrolScanKeptRecordNoSandboxAsksShareOneBudget(t *testing.T) {
 
 // A seat whose gateway cannot be resolved keeps its record, asks no gateway and
 // logs one line; the same keep on the next tick is not logged again, and a
-// changed reason is (gt-5lel7f).
+// changed reason is.
 func TestPatrolScanKeptRecordNoSandboxUnresolvedSeatLogsOncePerReason(t *testing.T) {
 	t.Parallel()
 	p, asked, logs := keptNoSandboxPatrol(t, map[string]bool{})
@@ -2434,7 +2428,7 @@ func TestPatrolScanKeptRecordNoSandboxUnresolvedSeatLogsOncePerReason(t *testing
 
 // The patrol offers a seat's end only once it has removed the sandbox's record
 // and can read the landing facts from the kept record: a removal that fails and
-// a kept record that cannot be read each leave the keep as it is (gt-cz5tdz).
+// a kept record that cannot be read each leave the keep as it is.
 func TestPatrolScanOffersNoSeatEndItCannotReadTheFactsFor(t *testing.T) {
 	t.Parallel()
 	landing := keptSeatLanding()
@@ -2533,7 +2527,7 @@ func TestPatrolScanOffersNoSeatEndItCannotReadTheFactsFor(t *testing.T) {
 
 // A seat end that does not complete is logged and does not stop the pass: every
 // other record is still removed and its seat's end offered, with the landing
-// facts its kept record holds (gt-cz5tdz).
+// facts its kept record holds.
 func TestPatrolScanSeatEndFailureDoesNotStopThePass(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -2588,7 +2582,7 @@ func TestPatrolScanSeatEndFailureDoesNotStopThePass(t *testing.T) {
 // A re-run of a kept seat's end rewrites the kept record with the reason it
 // decided on now, so the completion logs the reason the record holds after the
 // run, never the stale one read before it. A record the re-run removed or left
-// unreadable is named as such, with no reason (gt-z5ou4p).
+// unreadable is named as such, with no reason.
 func TestCompleteKeptSeatEndLogsTheReasonTheRerunLeft(t *testing.T) {
 	t.Parallel()
 	const (
@@ -2760,8 +2754,7 @@ func TestSandboxSeatEndCompletionsAskOutsideTheTickBudget(t *testing.T) {
 // A completion's seat-end questions are outside the budget: a walk record the
 // gateway no longer has is removed with one question, the completion that
 // follows asks its own, and the budget has counted only the walk's. The tick's
-// gateway questions are at most the budget plus four per checked record
-// (gt-5lel7f).
+// gateway questions are at most the budget plus four per checked record.
 func TestPatrolScanKeptRecordNoSandboxCompletionIsOutsideTheBudget(t *testing.T) {
 	t.Parallel()
 	p, asked, _ := keptNoSandboxPatrol(t, map[string]bool{})
@@ -2784,7 +2777,7 @@ func TestPatrolScanKeptRecordNoSandboxCompletionIsOutsideTheBudget(t *testing.T)
 }
 
 // A sandbox record that a sling writes between the drop pass's first read and
-// the seat lock keeps the kept record: the walk decides that seat now (gt-5lel7f).
+// the seat lock keeps the kept record: the walk decides that seat now.
 func TestPatrolScanKeptRecordNoSandboxSlingRaceKeepsTheRecord(t *testing.T) {
 	t.Parallel()
 	p, _, _ := keptNoSandboxPatrol(t, map[string]bool{})
@@ -2811,7 +2804,7 @@ func TestPatrolScanKeptRecordNoSandboxSlingRaceKeepsTheRecord(t *testing.T) {
 }
 
 // A sandbox record that cannot be re-read under the lock keeps the kept record
-// and is logged once, not on every tick (gt-5lel7f).
+// and is logged once, not on every tick.
 func TestPatrolScanKeptRecordNoSandboxLockedReadErrorLogsOnce(t *testing.T) {
 	t.Parallel()
 	p, _, logs := keptNoSandboxPatrol(t, map[string]bool{})
@@ -2837,7 +2830,7 @@ func TestPatrolScanKeptRecordNoSandboxLockedReadErrorLogsOnce(t *testing.T) {
 }
 
 // A held, ended sandbox whose seat still hooks its bead has its outbox applied,
-// then its sandbox and record deleted at submission, keeping the hook (gt-6lzzae).
+// then its sandbox and record deleted at submission, keeping the hook.
 func TestPatrolScanSandboxRecordsHookedSeatOutboxIsApplied(t *testing.T) {
 	t.Parallel()
 	r := newRecordReap(t, recordReapOpts{age: sandboxRecordGrace + time.Minute, gateway: "gw1", exists: true, marker: true, hook: endBead})
@@ -2864,7 +2857,7 @@ func TestPatrolScanSandboxRecordsHookedSeatOutboxIsApplied(t *testing.T) {
 }
 
 // A held, ended sandbox whose submitted-seat end keeps it leaves the sandbox
-// and its record with today's hook reason (gt-6lzzae).
+// and its record with today's hook reason.
 func TestPatrolScanSubmittedSeatEndKeeps(t *testing.T) {
 	t.Parallel()
 	r := newRecordReap(t, recordReapOpts{age: sandboxRecordGrace + time.Minute, gateway: "gw1", exists: true, marker: true, hook: endBead, deleterErr: errors.New("gateway refused")})
@@ -2885,7 +2878,7 @@ func TestPatrolScanSubmittedSeatEndKeeps(t *testing.T) {
 }
 
 // A held, ended sandbox whose seat still hooks its bead copies and applies
-// nothing while the ended marker is unset (gt-1r2ey0).
+// nothing while the ended marker is unset.
 func TestPatrolScanSandboxRecordsHookedSeatMarkerUnsetAppliesNothing(t *testing.T) {
 	t.Parallel()
 	r := newRecordReap(t, recordReapOpts{age: sandboxRecordGrace + time.Minute, gateway: "gw1", exists: true, marker: false, hook: endBead})
@@ -2901,7 +2894,7 @@ func TestPatrolScanSandboxRecordsHookedSeatMarkerUnsetAppliesNothing(t *testing.
 }
 
 // A failed copy of a held, ended sandbox's outbox logs why it is not applied,
-// naming the record, and keeps the seat with the hook reason (gt-1r2ey0).
+// naming the record, and keeps the seat with the hook reason.
 func TestPatrolScanSandboxRecordsHookedSeatCopyErrorLogsTheReason(t *testing.T) {
 	t.Parallel()
 	r := newRecordReap(t, recordReapOpts{age: sandboxRecordGrace + time.Minute, gateway: "gw1", exists: true, marker: true, hook: endBead, copyErr: errors.New("exec: transport error")})
@@ -2920,8 +2913,7 @@ func TestPatrolScanSandboxRecordsHookedSeatCopyErrorLogsTheReason(t *testing.T) 
 }
 
 // An unreadable intent record of a held, ended sandbox copies nothing and keeps
-// the sandbox and its record with the read's error: the hook is unknown
-// (gt-1r2ey0).
+// the sandbox and its record with the read's error: the hook is unknown.
 func TestPatrolScanSandboxRecordsHookedSeatUnreadableIntentCopiesNothing(t *testing.T) {
 	t.Parallel()
 	r := newRecordReap(t, recordReapOpts{age: sandboxRecordGrace + time.Minute, gateway: "gw1", exists: true, marker: true, agentErr: errors.New("dolt unavailable")})
@@ -2935,8 +2927,7 @@ func TestPatrolScanSandboxRecordsHookedSeatUnreadableIntentCopiesNothing(t *test
 }
 
 // A second patrol pass over an outbox an earlier pass applied to a hooked, ended
-// seat writes no second READY TO LAND block and no second ready label
-// (gt-1r2ey0).
+// seat writes no second READY TO LAND block and no second ready label.
 func TestPatrolScanSandboxRecordsHookedSeatSecondPassWritesNothingAgain(t *testing.T) {
 	t.Parallel()
 	r := newRecordReap(t, recordReapOpts{age: sandboxRecordGrace + time.Minute, gateway: "gw1", exists: true, marker: true, hook: endBead})
@@ -2961,7 +2952,7 @@ func TestPatrolScanSandboxRecordsHookedSeatSecondPassWritesNothingAgain(t *testi
 
 // A hook a landing rejected ends as the rejection's end does: copy once, delete,
 // remove the record. A hook the seat submitted is applied and its sandbox
-// deleted at submission; an unreadable one copies nothing (gt-dd66pj).
+// deleted at submission; an unreadable one copies nothing.
 func TestPatrolScanEndFreesARejectedHook(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -3005,7 +2996,7 @@ func TestPatrolScanEndFreesARejectedHook(t *testing.T) {
 }
 
 // sandboxEscalationKeep keeps an ended sandbox only while its seat waits to
-// resume; a resumed, released or unnamed seat deletes it (gt-kf9bfo).
+// resume; a resumed, released or unnamed seat deletes it.
 func TestSandboxEscalationKeep(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -3030,8 +3021,7 @@ func TestSandboxEscalationKeep(t *testing.T) {
 }
 
 // TestSeatEscalationVerdict reads a stopped seat's escalation verdict through
-// the host, the keep naming a failed read, or nothing for an empty hook bead
-// (gt-08u2ka).
+// the host, the keep naming a failed read, or nothing for an empty hook bead.
 func TestSeatEscalationVerdict(t *testing.T) {
 	t.Parallel()
 	const rig, name, bead = "gastown", "capable", "gt-08u2ka"
@@ -3087,7 +3077,7 @@ func TestSeatEscalationVerdict(t *testing.T) {
 }
 
 // endHeldSandboxWith keeps an ended ESCALATED seat's sandbox for the resume, and
-// ends a resumed seat's sandbox as before (gt-cw95df, gt-kf9bfo).
+// ends a resumed seat's sandbox as before.
 func TestEndHeldSandboxKeepsAnEscalatedSeat(t *testing.T) {
 	t.Parallel()
 	stopped := seatfacts.Facts{TurnState: "stuck", ExitType: "ESCALATED", TurnEndedAt: retireFactsNow, WorkBead: endBead}
@@ -3128,7 +3118,7 @@ func TestEndHeldSandboxKeepsAnEscalatedSeat(t *testing.T) {
 	}
 	// An ESCALATED turn end stores its bead in last_work_bead, not work_bead,
 	// so the escalation keep asks about it, and a bead the seat no longer holds
-	// (terminal, open, or another assignee's) is not kept (gt-87c7k2, gt-a73e6v).
+	// (terminal, open, or another assignee's) is not kept.
 	closed := []patrolscan.Escalation{{ID: "hq-wisp-v3l9t", EscalatedBy: endRig + "/polecats/" + endPolecat, Title: endBead + ": decide"}}
 	lastBead := seatfacts.Facts{TurnState: "stuck", ExitType: "ESCALATED", TurnEndedAt: retireFactsNow, LastWorkBead: endBead}
 	seatAddress := endRig + "/polecats/" + endPolecat
@@ -3175,7 +3165,7 @@ func TestEndHeldSandboxKeepsAnEscalatedSeat(t *testing.T) {
 
 // A held ended seat's failed apply is recorded with its reason and bead; a later
 // apply that succeeds clears it; the no-bead refusal records nothing; a deleted
-// record leaves the failure in place (gt-79rmji).
+// record leaves the failure in place.
 func TestPatrolScanSandboxRecordsOutboxApplyFailureRows(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

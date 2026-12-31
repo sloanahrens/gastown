@@ -135,7 +135,7 @@ func TestPatrolScanStreamCutAnswers(t *testing.T) {
 
 // TestPatrolScanStreamCutOnARigTheRegistryDoesNotList: a rig with no prefix is found by scanning
 // the sandbox records. No record names the seat: a host seat, false, nothing asked; the records
-// directory cannot be listed: an error naming the seat, never an intact stream (gt-jpmj3s).
+// directory cannot be listed: an error naming the seat, never an intact stream.
 func TestPatrolScanStreamCutOnARigTheRegistryDoesNotList(t *testing.T) {
 	t.Parallel()
 	seat := stopSeat.Rig + "/" + stopSeat.Polecat
@@ -170,7 +170,7 @@ func TestPatrolScanStreamCutOnARigTheRegistryDoesNotList(t *testing.T) {
 }
 
 // TestPatrolScanStreamCutWrapsTheBackendError: a failing backend's error is wrapped, so a caller
-// can still ask errors.Is of its cause (gt-jpmj3s).
+// can still ask errors.Is of its cause.
 func TestPatrolScanStreamCutWrapsTheBackendError(t *testing.T) {
 	t.Parallel()
 	cause := errors.New("tail read timed out")
@@ -190,7 +190,7 @@ func (s streamCutAnswerer) StreamCut(string) (bool, error) { return s.cut, nil }
 
 // TestSandboxStreamCutOverTheBackend: the real read builds the backend from the record's profile,
 // returns its construction error, refuses a backend that cannot answer StreamCut as an error and
-// never as an intact stream, and otherwise passes the backend's answer through (gt-jpmj3s).
+// never as an intact stream, and otherwise passes the backend's answer through.
 func TestSandboxStreamCutOverTheBackend(t *testing.T) {
 	t.Parallel()
 	rec := session.SandboxRecord{Session: "gt-x", Profile: "p", Gateway: "g", Image: "i"}
