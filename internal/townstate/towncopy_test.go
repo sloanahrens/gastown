@@ -13,7 +13,7 @@ import (
 )
 
 // TestTownCopyRowsAreTheExplicitAllowlist pins the list: the box names these
-// files and nothing else is carried (gt-pno1e6).
+// files and nothing else is carried.
 func TestTownCopyRowsAreTheExplicitAllowlist(t *testing.T) {
 	t.Parallel()
 	want := []TownCopyRow{
@@ -44,7 +44,7 @@ func TestTownCopyRowsAreTheExplicitAllowlist(t *testing.T) {
 
 // TestTownCopyPathsCarriesOnlyTheAllowlist: the expansion over a tree that holds
 // the allowlist beside secrets, unlisted files and non-theme files under themes/
-// is exactly the allowlist's files, and nothing outside it (gt-pno1e6).
+// is exactly the allowlist's files, and nothing outside it.
 func TestTownCopyPathsCarriesOnlyTheAllowlist(t *testing.T) {
 	t.Parallel()
 	tree := fstest.MapFS{
@@ -143,7 +143,7 @@ func errorFSTree() fstest.MapFS {
 
 // TestTownCopyPathsRefusesAnUnlistableDirectory: a row whose directory cannot be
 // listed is an error, never a silently empty row: a copy that ships less than the
-// town has is the failure the table exists to stop (gt-pno1e6).
+// town has is the failure the table exists to stop.
 func TestTownCopyPathsRefusesAnUnlistableDirectory(t *testing.T) {
 	t.Parallel()
 	for _, dir := range []string{"directives", "settings/themes"} {
@@ -163,7 +163,7 @@ func TestTownCopyPathsRefusesAnUnlistableDirectory(t *testing.T) {
 }
 
 // TestTownCopyPathsRefusesAnUnstatableDirectory: a directory row whose own path
-// cannot be read is an error, never an absent row (gt-pno1e6).
+// cannot be read is an error, never an absent row.
 func TestTownCopyPathsRefusesAnUnstatableDirectory(t *testing.T) {
 	t.Parallel()
 	statErr := errors.New("stat refused")
@@ -178,7 +178,7 @@ func TestTownCopyPathsRefusesAnUnstatableDirectory(t *testing.T) {
 }
 
 // TestTownCopyPathsRefusesADirectoryRowThatIsAFile: a row that names a directory
-// the tree holds as a file is an error, not an empty row (gt-pno1e6).
+// the tree holds as a file is an error, not an empty row.
 func TestTownCopyPathsRefusesADirectoryRowThatIsAFile(t *testing.T) {
 	t.Parallel()
 	tree := fstest.MapFS{"directives": {Data: []byte("not a directory")}}
@@ -189,7 +189,7 @@ func TestTownCopyPathsRefusesADirectoryRowThatIsAFile(t *testing.T) {
 }
 
 // TestTownCopyGlobFilesRefusesABadPattern: a pattern that cannot match is an
-// error, never a row that quietly matches nothing (gt-pno1e6).
+// error, never a row that quietly matches nothing.
 func TestTownCopyGlobFilesRefusesABadPattern(t *testing.T) {
 	t.Parallel()
 	tree := fstest.MapFS{"settings/themes/a.txt": {Data: []byte("x\n")}}
@@ -199,7 +199,7 @@ func TestTownCopyGlobFilesRefusesABadPattern(t *testing.T) {
 }
 
 // TestTownCopyRowSharedNamesTheSplit: the live copy's settings step carries the
-// shared rows, the town-state export the daemon rows (gt-pno1e6).
+// shared rows, the town-state export the daemon rows.
 func TestTownCopyRowSharedNamesTheSplit(t *testing.T) {
 	t.Parallel()
 	for _, row := range TownCopyRows([]string{"alpha"}) {

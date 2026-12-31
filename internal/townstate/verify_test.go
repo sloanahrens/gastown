@@ -329,7 +329,7 @@ func TestVerifyNamesARigByItsOnlyMarker(t *testing.T) {
 // directory that holds the clone is walked, so any other unclassified path
 // beside it is still a failure; nothing inside the clone is a finding of its
 // own. A clone under a directory a rig marker names is information too: the
-// manifest carries no clone row (gt-3lvcjz.26). A file where the clone would be
+// manifest carries no clone row. A file where the clone would be
 // is no clone, so that directory keeps the no-entry failure; so is a file where
 // the mayor directory would be, which the kernel reports as ENOTDIR rather than
 // an absent path.

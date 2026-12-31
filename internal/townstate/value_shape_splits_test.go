@@ -11,8 +11,8 @@ import (
 
 // TestValueShapeWiderSplits: a token in backticks or with = or : in its first 16
 // characters is a value:shape finding in a plain text line and in a JSON string
-// value, counted once when it contains a word the base split already flagged
-// (gt-bhimcy). Tokens are built at run time and a failure message never prints one.
+// value, counted once when it contains a word the base split already flagged.
+// Tokens are built at run time and a failure message never prints one.
 func TestValueShapeWiderSplits(t *testing.T) {
 	t.Parallel()
 	prefix := ""
