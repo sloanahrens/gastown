@@ -32,7 +32,7 @@ const (
 )
 
 // kindRank is the fixed order Plan sorts steps with one due time by, which is
-// the order the decision lists the kinds (claude-29a.11). A kind absent from it
+// the order the decision lists the kinds. A kind absent from it
 // is not a kind this package knows.
 var kindRank = map[Kind]int{
 	Repos:    0,
@@ -54,8 +54,7 @@ const (
 )
 
 // retention is the export window the operator decided on 2026-10-31: a closed
-// workspace's data is kept, and its export offered, for 30 days after the close
-// (claude-29a.11).
+// workspace's data is kept, and its export offered, for 30 days after the close.
 const retention = 30 * 24 * time.Hour
 
 // Step is one scheduled action on one resource kind. Ends is when a windowed
@@ -118,7 +117,7 @@ func Plan(closedAt time.Time, inv Inventory) ([]Step, error) {
 	}
 	// SliceStable keeps steps that compare equal in the order they were appended,
 	// so the plan stays deterministic if a later step ever shares a due time and
-	// kind rather than depending on the sort key never tying (gt-cswgv).
+	// kind rather than depending on the sort key never tying.
 	sort.SliceStable(steps, func(i, j int) bool {
 		if !steps[i].Due.Equal(steps[j].Due) {
 			return steps[i].Due.Before(steps[j].Due)

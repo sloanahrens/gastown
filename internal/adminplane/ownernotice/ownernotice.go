@@ -1,6 +1,5 @@
 // Package ownernotice composes the platform's notices to a workspace's owner:
-// what happened, what is still safe, and the one thing the owner can do
-// (gt-xu56t).
+// what happened, what is still safe, and the one thing the owner can do.
 //
 // Compose is pure: it reads no clock, no environment and no store, so the UTC
 // day a DedupeKey names is the day of the Event's time. Nothing here sends a

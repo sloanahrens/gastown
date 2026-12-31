@@ -13,7 +13,7 @@ import (
 var closedAt = time.Date(2026, 10, 31, 9, 30, 0, 0, time.UTC)
 
 // wantRetention is the 30 days the decision sets, written out so the package's
-// constant cannot drift without a test going red (claude-29a.11).
+// constant cannot drift without a test going red.
 const wantRetention = 30 * 24 * time.Hour
 
 // sameStep reports whether a and b are one step. Due and Ends are compared with
@@ -125,7 +125,7 @@ func TestPlanOffersTrackerExportWithoutRepos(t *testing.T) {
 
 // TestPlanWithoutExportKind: the export names the repos or the tracker, so a
 // workspace holding neither gets no offer, and its keys and data are scheduled
-// like every other kind (gt-cswgv).
+// like every other kind.
 func TestPlanWithoutExportKind(t *testing.T) {
 	t.Parallel()
 	plan := mustPlan(t, Inventory{Kinds: []Kind{Keys, Caches}})
