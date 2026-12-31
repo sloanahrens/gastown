@@ -31,7 +31,7 @@ var (
 
 // bdInfoSamplesBuild is the build the pin now names (beads 0f9f640, migration
 // 0067_create_samples): the fork report above with its ceiling at the schema
-// level gastown's SQL reads declare (gt-tgje6t).
+// level gastown's SQL reads declare.
 var bdInfoSamplesBuild = withSchemaCeiling(bdInfoFork, beadsql.SchemaVersion)
 
 // fakeStore answers the handshake's two reads. A nil levelFn answers the level
@@ -59,8 +59,7 @@ const storeRetryNow = time.Millisecond
 
 // fakeClock is the handshake's clock in a test: a budget that lasts the retry
 // waits the case passes and then ends, so a case that runs out of budget runs
-// out on the retry the clock ends and never on how fast the machine answered
-// (gt-3hcp9).
+// out on the retry the clock ends and never on how fast the machine answered.
 type fakeClock struct {
 	done   chan struct{}
 	passes int   // retry waits that pass before the budget ends
@@ -140,7 +139,7 @@ func TestCheckBDHandshake_DBLevelAsString(t *testing.T) {
 // TestPreRollGuardDatabaseAt66RefusedBySQLReadsAt67 shows the refusal the pair
 // this lands meets: bd and the database agree at the captured schema-66 level,
 // and the handshake refuses at gastown's own level, 67, which is ahead of the
-// databases until the attended migration window (gt-tgje6t, gt-jgsmoj).
+// databases until the attended migration window.
 func TestPreRollGuardDatabaseAt66RefusedBySQLReadsAt67(t *testing.T) {
 	t.Parallel()
 	if beadsql.SchemaVersion != 67 {
@@ -325,7 +324,7 @@ func storeAnswer(sqlOut string, sqlStderr string, sqlErr error) func(context.Con
 // version read that failed, and a read the handshake's own budget ended are
 // judged from bd's reports, not from a fake returning a sentinel. Each case
 // carries the clock its budget comes from, so no case waits on a wall-clock
-// deadline (gt-3hcp9).
+// deadline.
 func TestCheckBDHandshake_JudgesWhatTheSeamProduces(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -413,8 +412,7 @@ func TestCheckBDHandshake_JudgesWhatTheSeamProduces(t *testing.T) {
 
 // TestCheckBDHandshake_TheReadsCarryTheHandshakeBudget: the store built with
 // the handshake's context runs its bd calls under that deadline, so the
-// handshake budget bounds the calls themselves and not only the retry wait
-// (gt-3lvv0).
+// handshake budget bounds the calls themselves and not only the retry wait.
 func TestCheckBDHandshake_TheReadsCarryTheHandshakeBudget(t *testing.T) {
 	t.Parallel()
 	const budget = 5 * time.Second
@@ -652,7 +650,7 @@ func TestWaitForStoreRetryEndsWithTheBudget(t *testing.T) {
 }
 
 // TestCheckBDHandshake_OnlyStoreUnavailableIsRetried: bd's other failures are
-// bd answering, so they refuse on the first read (gt-2gctr).
+// bd answering, so they refuse on the first read.
 func TestCheckBDHandshake_OnlyStoreUnavailableIsRetried(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -748,7 +746,7 @@ func (f fakeTracker) Readyz(context.Context) (int, int, error) { return f.level,
 // is from its min client level (absent meaning its schema level) up to its
 // schema level. A level outside that range, a floor above the level, and a
 // tracker that did not answer ready refuse, naming the tracker, its URL and the
-// range (gt-p85pw.110).
+// range.
 func TestCheckTrackerHandshake(t *testing.T) {
 	t.Parallel()
 	const url = "http://127.0.0.1:7433"

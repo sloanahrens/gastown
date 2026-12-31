@@ -36,13 +36,13 @@ var ErrDoltUnreachable = errors.New("Dolt is not reachable")
 var ErrTrackerHandshake = errors.New("tracker handshake failed")
 
 // bdStoreRetryWait is the pause between attempts to read the database
-// migration level while the store is unavailable (gt-2gctr).
+// migration level while the store is unavailable.
 const bdStoreRetryWait = 5 * time.Second
 
 // handshakeClock is the handshake's source of the budget that ends it and of
 // the pause between its retries. Production runs on the caller's context
 // (ctxClock); a test injects a clock it ends itself, so a case that runs out of
-// budget never depends on how fast the machine answered (gt-3hcp9).
+// budget never depends on how fast the machine answered.
 type handshakeClock interface {
 	// Done closes when the budget ends; nil is a budget with no end.
 	Done() <-chan struct{}
@@ -239,7 +239,7 @@ func refuseTracker(url, reason string) error {
 // Dolt server that has not started answering yet.
 //
 // A cold boot can start the daemon before Dolt accepts connections, and this
-// read is the one that fails, with bd's store_unavailable exit (gt-2gctr), so
+// read is the one that fails, with bd's store_unavailable exit, so
 // that exit is what the wait keys on. It is bounded by the handshake's budget,
 // and every other failure — a schema skew, a bd that will not run — returns at
 // once.
@@ -268,7 +268,7 @@ func waitForStoreRetry(clk handshakeClock, wait time.Duration) bool {
 
 // refuseDoltUnreachable is the refusal when Dolt, not bd, is what failed: the
 // version report passed, so naming the bd install would send the operator down
-// the wrong path (gt-2gctr). The cause keeps the store's own failure for the
+// the wrong path. The cause keeps the store's own failure for the
 // log.
 func refuseDoltUnreachable(hs *BDHandshake, cause error) error {
 	bdPath := hs.Path
