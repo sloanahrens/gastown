@@ -25,7 +25,7 @@ func vmRow(run Runner) Row {
 // TestRebootCheckHostVMsRows pins the VMs check's findings: OK when gt-control,
 // gt-sbx and gt-kind are Running, a not-OK row with the start fix when one is
 // not (an unlisted gt-kind names devops jobhost up), and a not-OK row when the
-// output cannot be read, never an OK from nothing (gt-qrc7hp, gt-cxlxr0).
+// output cannot be read, never an OK from nothing.
 func TestRebootCheckHostVMsRows(t *testing.T) {
 	t.Parallel()
 	const fix = "gt town vms start"
@@ -167,7 +167,7 @@ func TestRebootCheckHostVMsRows(t *testing.T) {
 // TestRebootCheckHostChecksOrder pins the host checklist's order: the databases
 // check, then the VMs check, and no others. It runs the list over a recording
 // runner too, so a check that merely shares a name with the two is not counted
-// as the read the person expects (gt-szkklt).
+// as the read the person expects.
 func TestRebootCheckHostChecksOrder(t *testing.T) {
 	t.Parallel()
 	var calls [][]string
@@ -210,8 +210,7 @@ func TestRebootCheckHostChecksOrder(t *testing.T) {
 }
 
 // TestRebootCheckHostVMsReadOnly pins that the check only reads: the Runner
-// sees one list argv and never a start command, whatever the VMs' state
-// (gt-qrc7hp).
+// sees one list argv and never a start command, whatever the VMs' state.
 func TestRebootCheckHostVMsReadOnly(t *testing.T) {
 	t.Parallel()
 	wantCall := []string{"colima", "list", "--json"}
@@ -255,7 +254,7 @@ func verbOf(args []string) string {
 
 // TestRebootCheckHostChecksReadOnly pins that the whole host list only reads:
 // the Runner sees docker's ps and colima's list, each as the verb of its argv,
-// and no shell string, so no check makes another read (gt-h1w81n).
+// and no shell string, so no check makes another read.
 func TestRebootCheckHostChecksReadOnly(t *testing.T) {
 	t.Parallel()
 	var calls [][]string

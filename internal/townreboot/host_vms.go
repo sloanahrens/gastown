@@ -12,11 +12,11 @@ import (
 
 // vmProfiles are the three Colima VMs a reboot leaves stopped: the control
 // cluster's, the sandbox's and the kind cluster's, in the order the check reads
-// them (gt-qrc7hp, gt-cxlxr0).
+// them.
 var vmProfiles = []string{"gt-control", "gt-sbx", "gt-kind"}
 
 // vmKind is the kind cluster's VM. `gt town vms start` does not create it, so a
-// missing one names devops jobhost up instead (gt-cxlxr0).
+// missing one names devops jobhost up instead.
 const vmKind = "gt-kind"
 
 // vmRunning is the status `colima list --json` reports for a started VM.
@@ -24,7 +24,7 @@ const vmRunning = "Running"
 
 // vmFix is the repair when a VM is not running: the same portable start the DNS
 // check names. A host-only command such as launchctl may not appear in a gt
-// string literal, because the host-tools ratchet refuses one (gt-qrc7hp).
+// string literal, because the host-tools ratchet refuses one.
 const vmFix = "gt town vms start"
 
 // vmInstance is the part of one `colima list --json` record the check reads.
@@ -34,14 +34,14 @@ type vmInstance struct {
 }
 
 // VMCheck reads the Colima VMs over run and passes when gt-control, gt-sbx and
-// gt-kind are Running (gt-qrc7hp, gt-cxlxr0).
+// gt-kind are Running.
 func VMCheck(run Runner) Check {
 	return Check{
 		Name: "vms",
 		Run: func(ctx context.Context) Result {
 			if run == nil {
 				// A check built without a runner is a wiring bug; a panic here
-				// would hide every check after it (gt-qrc7hp).
+				// would hide every check after it.
 				return Result{Detail: "no runner configured"}
 			}
 			out, err := run(ctx, "colima", "list", "--json")
@@ -80,7 +80,7 @@ func VMCheck(run Runner) Check {
 }
 
 // HostChecks is the reboot checklist's host checks in the order a person runs
-// them: the databases first, then the VMs (gt-szkklt).
+// them: the databases first, then the VMs.
 func HostChecks(run Runner) []Check {
 	return []Check{DatabaseCheck(run), VMCheck(run)}
 }
@@ -91,7 +91,7 @@ func HostChecks(run Runner) []Check {
 // error, never an empty list, because no listed VMs is a different finding from
 // a list the check could not read. A record with no name is an error too: a
 // bare null decodes to one, and a nameless record is a list the check cannot
-// read rather than a VM it can report on (gt-qrc7hp).
+// read rather than a VM it can report on.
 func parseVMList(out []byte) ([]vmInstance, error) {
 	trimmed := bytes.TrimSpace(out)
 	if len(trimmed) == 0 {

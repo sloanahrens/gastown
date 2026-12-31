@@ -9,7 +9,7 @@ import (
 )
 
 // The fixtures are the pods list as kubectl prints it, written out here so the
-// check's JSON tags are read against kubectl's field names (gt-9deo22).
+// check's JSON tags are read against kubectl's field names.
 const (
 	readyPodsJSON = `{"items":[
 		{"metadata":{"name":"forgejo-0"},"status":{"conditions":[{"type":"Ready","status":"True"}]}},
@@ -46,7 +46,7 @@ func forgejoRow(run Runner) Row {
 // TestRebootCheckClusterForgejoRows pins the Forgejo check's findings: OK when
 // every pod is Ready, a not-OK row naming the pod that is not Ready and carrying
 // the DNS-hint fix, a not-OK row with no pods, and a failed call or parse
-// reported as not OK naming the error (gt-9deo22).
+// reported as not OK naming the error.
 func TestRebootCheckClusterForgejoRows(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -124,7 +124,7 @@ func TestRebootCheckClusterForgejoRows(t *testing.T) {
 
 // TestRebootCheckClusterForgejoReadOnly pins that the check only reads: the
 // Runner sees the one kubectl get call and nothing else, whether every pod is
-// Ready or one is not, so the fix is never run (gt-9deo22).
+// Ready or one is not, so the fix is never run.
 func TestRebootCheckClusterForgejoReadOnly(t *testing.T) {
 	t.Parallel()
 	getCall := []string{"kubectl", "--context", "colima-gt-control", "-n", "forgejo", "get", "pods", "-o", "json"}

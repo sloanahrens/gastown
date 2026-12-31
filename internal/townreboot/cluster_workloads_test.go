@@ -10,8 +10,7 @@ import (
 )
 
 // The replicas fixtures are the Deployments list as kubectl prints it, written
-// out here so the check's JSON tags are read against kubectl's field names
-// (gt-fvna6b).
+// out here so the check's JSON tags are read against kubectl's field names.
 const (
 	daemonReplicasFix    = "kubectl --context gt-deployer-ops -n gt scale deploy/daemon --replicas=1"
 	dashboardReplicasFix = "kubectl --context gt-deployer-ops -n gt scale deploy/dashboard --replicas=1"
@@ -50,7 +49,7 @@ func replicasRow(run Runner) Row {
 // saying a drained stop explains zero replicas and carrying that Deployment's
 // scale fix, a not-OK row for desired replicas that are not yet ready, and a
 // not-OK row for every read that cannot be made or parsed, which is never read
-// as OK (gt-fvna6b).
+// as OK.
 func TestRebootCheckClusterReplicasRows(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -154,7 +153,7 @@ func TestRebootCheckClusterReplicasRows(t *testing.T) {
 
 // TestRebootCheckClusterReplicasCommands pins that the check only reads: the
 // Runner sees the one kubectl get of both Deployments and no scale, patch or
-// other write verb, whether the replicas are up or not (gt-fvna6b).
+// other write verb, whether the replicas are up or not.
 func TestRebootCheckClusterReplicasCommands(t *testing.T) {
 	t.Parallel()
 	getCall := []string{"kubectl", "--context", "colima-gt-control", "-n", "gt",
@@ -188,7 +187,7 @@ func TestRebootCheckClusterReplicasCommands(t *testing.T) {
 // TestRebootCheckReplicasAbsentSpec pins that a Deployment whose JSON has no
 // spec.replicas is an unknown desired count, not a drained stop: its row fails,
 // names the missing field and carries no scale fix, while the other
-// Deployment's scale fix is still printed (gt-k59lbc).
+// Deployment's scale fix is still printed.
 func TestRebootCheckReplicasAbsentSpec(t *testing.T) {
 	t.Parallel()
 	absentDaemon := `{"metadata":{"name":"daemon"},"spec":{},"status":{"readyReplicas":0}}`
@@ -250,8 +249,7 @@ func forwardRow(run Runner) Row {
 
 // TestRebootCheckClusterForwardRows pins the forward check's findings: OK only
 // when the dashboard answers 200; any other status, a failing probe and an
-// answer with no status are not-OK rows carrying the forward plist fix
-// (gt-nxv4vr).
+// answer with no status are not-OK rows carrying the forward plist fix.
 func TestRebootCheckClusterForwardRows(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -330,7 +328,7 @@ func TestRebootCheckClusterForwardRows(t *testing.T) {
 
 // TestRebootCheckClusterForwardCommands pins that the check only reads the
 // dashboard: the Runner sees the one curl probe and nothing else, whether the
-// dashboard answers or not (gt-nxv4vr).
+// dashboard answers or not.
 func TestRebootCheckClusterForwardCommands(t *testing.T) {
 	t.Parallel()
 	want := []string{"curl", "--max-time", "8", "-s", "-o", "/dev/null",
@@ -382,7 +380,7 @@ func clusterFake(calls *[][]string) Runner {
 // TestRebootCheckClusterOrder pins that ClusterChecks returns the Forgejo,
 // replicas and forward checks in the operations doc's order, and that on a
 // healthy cluster the Runner ran exactly those three read commands and nothing
-// else (gt-ia7aq7).
+// else.
 func TestRebootCheckClusterOrder(t *testing.T) {
 	t.Parallel()
 	var calls [][]string

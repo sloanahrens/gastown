@@ -10,7 +10,7 @@ import (
 )
 
 // clusterWorkloads are the Deployments a drained stop may leave scaled to
-// zero, in the order the check reports them (gt-fvna6b).
+// zero, in the order the check reports them.
 var clusterWorkloads = []string{k8sdaemon.Name, k8sdaemon.DashboardName}
 
 // replicasDeployment is the part of a Deployment the replicas check reads: the
@@ -21,7 +21,7 @@ type replicasDeployment struct {
 	} `json:"metadata"`
 	Spec struct {
 		// A pointer, so an absent spec.replicas is nil and reads as an unknown
-		// count rather than the 0 a drained stop leaves (gt-k59lbc).
+		// count rather than the 0 a drained stop leaves.
 		Replicas *int `json:"replicas"`
 	} `json:"spec"`
 	Status struct {
@@ -52,15 +52,15 @@ func replicasScaleFix(name string) string {
 
 // ReplicasCheck reads the daemon and dashboard Deployments and passes when each
 // runs its desired replicas with every one ready; a Deployment a drained stop
-// scaled to zero is the operations doc's step 6 (gt-fvna6b). A Deployment with
-// no spec.replicas fails as an unknown count, never as a drained stop (gt-k59lbc).
+// scaled to zero is the operations doc's step 6. A Deployment with
+// no spec.replicas fails as an unknown count, never as a drained stop.
 func ReplicasCheck(run Runner) Check {
 	return Check{
 		Name: "6 replicas",
 		Run: func(ctx context.Context) Result {
 			if run == nil {
 				// A check built without a runner is a wiring bug; a panic here
-				// would hide every check after it (gt-k3bf8x).
+				// would hide every check after it.
 				return Result{Detail: "no runner configured"}
 			}
 			out, err := run(ctx, "kubectl", "--context", "colima-gt-control",
@@ -121,7 +121,7 @@ func ReplicasCheck(run Runner) Check {
 }
 
 // ForwardCheck probes the dashboard's forward and passes when the dashboard
-// answers 200 (gt-nxv4vr).
+// answers 200.
 func ForwardCheck(run Runner) Check {
 	return Check{
 		Name: "9 forward",
@@ -134,7 +134,7 @@ func ForwardCheck(run Runner) Check {
 			// The query keeps the answer within the health wait
 			// (internal/dashboard/hub.go, apiStateBound), which curl's 8 s bound
 			// exceeds, so a cold dashboard still answers before curl gives up; an
-			// error after it is a forward that is not answering (gt-8e94ah).
+			// error after it is a forward that is not answering.
 			out, err := run(ctx, "curl", "--max-time", "8", "-s", "-o", "/dev/null",
 				"-w", "%{http_code}", forwardProbeURL)
 			status := strings.TrimSpace(string(out))
@@ -162,7 +162,7 @@ func ForwardCheck(run Runner) Check {
 
 // ClusterChecks returns the cluster checks in the order the operations doc runs
 // them: the Forgejo pods, the daemon and dashboard replicas, then the dashboard
-// forward (gt-ia7aq7).
+// forward.
 func ClusterChecks(run Runner) []Check {
 	return []Check{ForgejoCheck(run), ReplicasCheck(run), ForwardCheck(run)}
 }

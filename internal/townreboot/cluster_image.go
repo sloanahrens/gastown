@@ -16,21 +16,20 @@ import (
 // polecatManifestAccept names the single-manifest types and the index types the
 // polecat image can be stored as, OCI or Docker v2. A registry answers an index
 // 404 MANIFEST_UNKNOWN unless the index type is named, so the dev tag answers
-// with its manifest or its index whichever shape the build pushed (gt-plvm2h).
+// with its manifest or its index whichever shape the build pushed.
 const polecatManifestAccept = "application/vnd.oci.image.manifest.v1+json, " +
 	"application/vnd.docker.distribution.manifest.v2+json, " +
 	"application/vnd.oci.image.index.v1+json, " +
 	"application/vnd.docker.distribution.manifest.list.v2+json"
 
 // polecatImageFix is the repair when the daemon Deployment's annotation and the
-// registry disagree: render the Deployment on the digest the registry serves
-// (gt-plvm2h).
+// registry disagree: render the Deployment on the digest the registry serves.
 const polecatImageFix = "gt town cluster render --polecat-image on the digest the registry answers"
 
 // bdGatewayFix is the repair when the gateway has no ready replica: a pod that
 // fails readiness has no Service endpoint, so nothing reaches the gateway. A
 // push goes through the push Service when the render includes it, and the
-// exec-pod route otherwise (gt-plvm2h).
+// exec-pod route otherwise.
 const bdGatewayFix = "gt bd workspace push through the push Service when the render includes it, else the exec-pod route"
 
 // daemonDeployment is the part of the daemon Deployment the image check reads.
@@ -57,8 +56,8 @@ type gatewayDeployment struct {
 
 // ImageGatewayChecks returns the operations doc's checks 7 and 8 in order: the
 // polecat image digest the daemon Deployment names against the digest the
-// registry serves, then the bd gateway Deployment's ready replicas
-// (gt-plvm2h). registryBase is the registry root the caller resolved, scheme
+// registry serves, then the bd gateway Deployment's ready replicas.
+// registryBase is the registry root the caller resolved, scheme
 // included; this package never spells one.
 func ImageGatewayChecks(run Runner, registryBase string) []Check {
 	return []Check{polecatImageCheck(run, registryBase), bdGatewayCheck(run)}
@@ -83,14 +82,14 @@ func registryManifestURL(registryBase string) (string, error) {
 
 // polecatImageCheck reads the daemon Deployment's polecat image annotation and
 // the digest the registry answers for that image, and passes when they name the
-// same digest (gt-plvm2h).
+// same digest.
 func polecatImageCheck(run Runner, registryBase string) Check {
 	return Check{
 		Name: "7 polecat image",
 		Run: func(ctx context.Context) Result {
 			if run == nil {
 				// A check built without a runner is a wiring bug; a panic here
-				// would hide every check after it (gt-k3bf8x).
+				// would hide every check after it.
 				return Result{Detail: "no runner configured"}
 			}
 			manifestURL, err := registryManifestURL(registryBase)
@@ -181,10 +180,10 @@ func headerValue(headers, want string) (string, bool) {
 }
 
 // bdGatewayCheck reads the bd gateway Deployment's ready replicas and passes at
-// one or more (gt-plvm2h). A town before the gateway cutover has no Deployment;
+// one or more. A town before the gateway cutover has no Deployment;
 // that is not deployed only after the daemon Deployment answers the same read,
-// so an empty answer with no proof the read reached the cluster is a failure
-// (gt-47r2a5). Both are read by name, so the read takes get, never a list.
+// so an empty answer with no proof the read reached the cluster is a failure.
+// Both are read by name, so the read takes get, never a list.
 func bdGatewayCheck(run Runner) Check {
 	return Check{
 		Name: "8 bd gateway",

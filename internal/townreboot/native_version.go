@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// nativeRebuildFix is the repair for a gt-native that differs from the pod's commit (gt-paixr6).
+// nativeRebuildFix is the repair for a gt-native that differs from the pod's commit.
 const nativeRebuildFix = "rebuild gt-native at the pod's commit: make build in a gastown clone " +
 	"checked out at it, keep the old binary as ~/go/bin/gt-native.bak-<date>-<sha>, " +
 	"copy ./gt to ~/go/bin/gt-native"
@@ -35,7 +35,7 @@ func commitsAgree(native, pod string) bool {
 	return strings.HasPrefix(pod, native) || strings.HasPrefix(native, pod)
 }
 
-// NativeVersionCheck passes when gt-native at commit is the commit the daemon pod runs (gt-80ekg1).
+// NativeVersionCheck passes when gt-native at commit is the commit the daemon pod runs.
 func NativeVersionCheck(run Runner, commit string) Check {
 	return Check{Name: "11 native gt", Run: func(ctx context.Context) Result {
 		if run == nil {
