@@ -8,7 +8,7 @@ import (
 )
 
 // run41103Log is the abridged log of agentlab run 30306's failing job 41103,
-// the red job the log readers are pinned to (gt-7sgyjz).
+// the red job the log readers are pinned to.
 const run41103Log = `2026-12-10T17:20:54.1870908Z ok  	github.com/sloanahrens/agent-lab/internal/eval/omrun	0.079s
 2026-12-10T17:20:54.1870968Z --- FAIL: TestHarnessErrorLetsInFlightFinish (0.01s)
 2026-12-10T17:20:54.1871050Z     runner_test.go:443: in-flight case did not finish: {Ran:14 Skipped:0 Errored:0}
@@ -20,7 +20,7 @@ const run41103Log = `2026-12-10T17:20:54.1870908Z ok  	github.com/sloanahrens/ag
 `
 
 // PackagesFromLog names each package a job log reported, in log order: the
-// bare FAIL lines name no package and are skipped (gt-7sgyjz).
+// bare FAIL lines name no package and are skipped.
 func TestPackagesFromLog(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
@@ -58,7 +58,7 @@ func TestFailureExcerptExported(t *testing.T) {
 }
 
 // FailureExcerptFromLog keeps the failing test and the lines go test printed
-// under it, with no timestamp prefix (gt-7sgyjz).
+// under it, with no timestamp prefix.
 func TestFailureExcerptFromLog(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {

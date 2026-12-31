@@ -12,7 +12,7 @@ import (
 
 // staleNodeTree is a tree whose installed eslint-plugin-react-hooks sits a
 // version behind its package-lock.json: fr-358's shape, where make lint was
-// clean on the worktree and the landing gate's npm ci was not (gt-wd12s).
+// clean on the worktree and the landing gate's npm ci was not.
 func staleNodeTree(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()

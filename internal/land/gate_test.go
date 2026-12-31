@@ -248,8 +248,8 @@ func TestCommandGateRetriesAContendedLint(t *testing.T) {
 }
 
 // The -p cap gt-5lyns puts on a polecat seat's go commands must never reach
-// a gate's steps: the gate is the command the cap exists to leave cores for
-// (gt-v4r0x). A step that named GOFLAGS would cap it.
+// a gate's steps: the gate is the command the cap exists to leave cores for.
+// A step that named GOFLAGS would cap it.
 func TestRigGateStepsCarryNoGOFLAGSEnv(t *testing.T) {
 	t.Parallel()
 	dir := writeMakefile(t, "gate:\n\tmake gate-lint gate-test\ngate-lint:\n\t@golangci-lint run\ngate-test:\n\t@go test ./...\n")
@@ -315,7 +315,7 @@ func TestWithSlotHoldsOnlyForTheTestStep(t *testing.T) {
 }
 
 // fakeClock is the gate's clock in a test: advancing it costs no wall time, so
-// a wait is measured without waiting (gt-njgu2).
+// a wait is measured without waiting.
 type fakeClock struct{ at time.Time }
 
 func (c *fakeClock) now() time.Time { return c.at }
@@ -324,7 +324,7 @@ func (c *fakeClock) advance(d time.Duration) { c.at = c.at.Add(d) }
 
 // A step's slot wait is what its wall time hid: a sweep that spends 22 minutes
 // waiting and 4 testing recorded only the 26. Elapsed keeps the step's own
-// time, so the two numbers stay separable (gt-njgu2).
+// time, so the two numbers stay separable.
 func TestStepRecordsSlotWait(t *testing.T) {
 	t.Parallel()
 	clock := &fakeClock{at: time.Unix(1000, 0)}
@@ -369,7 +369,7 @@ func TestStepRecordsSlotWait(t *testing.T) {
 }
 
 // Only a step that asks for the slot reads the clock: a gate with no slot step
-// measures nothing (gt-njgu2).
+// measures nothing.
 func TestStepWithoutSlotRoleHasNoSlotWait(t *testing.T) {
 	t.Parallel()
 	s := &scriptedRun{answers: map[string]scriptedAnswer{}}
@@ -391,7 +391,7 @@ func TestStepWithoutSlotRoleHasNoSlotWait(t *testing.T) {
 }
 
 // A refused hold still costs its wait, and the step it refused never ran: the
-// wait rides on the result, the step gets no StepResult (gt-njgu2).
+// wait rides on the result, the step gets no StepResult.
 func TestRefusedSlotReportsTheWait(t *testing.T) {
 	t.Parallel()
 	clock := &fakeClock{at: time.Unix(1000, 0)}
@@ -417,7 +417,7 @@ func TestRefusedSlotReportsTheWait(t *testing.T) {
 
 // A step whose command never ran has no exit status, and a gate that could not
 // take the slot at all must not run the step: both are the hold's own
-// outcomes, and both must leave the slot behind (gt-638go.12).
+// outcomes, and both must leave the slot behind.
 func TestWithSlotReleasesOnInfraFailureAndRefusesWithoutTheSlot(t *testing.T) {
 	t.Parallel()
 
@@ -465,8 +465,7 @@ func TestWithSlotReleasesOnInfraFailureAndRefusesWithoutTheSlot(t *testing.T) {
 }
 
 // A post-land command that declares GT_TEST_DOCKER=0 runs no containers, so
-// it takes no slot: a held gate-class slot blocks installs for nothing
-// (gt-7k0hz).
+// it takes no slot: a held gate-class slot blocks installs for nothing.
 func TestWithSlotForCommandSkipsADeclaredContainerFreeCommand(t *testing.T) {
 	t.Parallel()
 	for _, cmd := range []string{
@@ -509,9 +508,9 @@ func TestWithSlotForCommandSkipsADeclaredContainerFreeCommand(t *testing.T) {
 
 // A command whose text does not declare itself container-free keeps the slot
 // exactly as WithSlot gives it: its tests may start containers, and that is
-// not visible in the command (gt-7k0hz). A line where only one segment
+// not visible in the command. A line where only one segment
 // declares the assignment keeps the slot too: the other segment may start
-// containers and inherits the ambient value (gt-7k0hz).
+// containers and inherits the ambient value.
 func TestWithSlotForCommandKeepsTheSlotOtherwise(t *testing.T) {
 	t.Parallel()
 	for _, cmd := range []string{
@@ -562,7 +561,7 @@ func TestWithSlotForCommandKeepsTheSlotOtherwise(t *testing.T) {
 
 // Taking no slot changes no part of the run's verdict: for a declared and an
 // undeclared command alike, the step result and the full log read as the
-// always-slotted gate's own (gt-7k0hz).
+// always-slotted gate's own.
 func TestWithSlotForCommandLeavesTheResultAlone(t *testing.T) {
 	t.Parallel()
 	if _, ok := reflect.TypeOf(StepResult{}).FieldByName("ShellFailures"); ok {
@@ -651,7 +650,7 @@ func TestCommandGateLintKilledByDeadlineIsInfra(t *testing.T) {
 
 // The unit tier holds no container slot, so a rig whose test command opts
 // itself into the container suite cannot run there: RigGate refuses rather
-// than start containers beside the rest of the town (gt-0ss4).
+// than start containers beside the rest of the town.
 func TestRigGateUnitTierRefusesAContainerOptIn(t *testing.T) {
 	t.Parallel()
 	goDir := t.TempDir()
@@ -739,7 +738,7 @@ func TestRigGatePresubmitPrecedence(t *testing.T) {
 
 // TestCommandGateStepTimeoutIsAVerdict: a step that outlives its own timeout
 // is killed and reported TimedOut, the steps after it never start, and that
-// is a verdict on the tree rather than an infrastructure error (gt-b5ugw).
+// is a verdict on the tree rather than an infrastructure error.
 func TestCommandGateStepTimeoutIsAVerdict(t *testing.T) {
 	t.Parallel()
 	var ran []string

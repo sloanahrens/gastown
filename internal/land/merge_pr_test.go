@@ -250,7 +250,7 @@ func TestForgejoMergerLeavesTheCandidateWhenTheMergeDidNotHappen(t *testing.T) {
 
 // TestForgejoMergerDeletesTheSourceBranchOnlyAtTheMergedHead: after a confirmed
 // merge the source polecat/ or crew/ branch is deleted after land/<bead> only
-// while its tip is the merged head (gt-v37xc1); a pushed-again branch keeps
+// while its tip is the merged head; a pushed-again branch keeps
 // commits that did not merge. A failed read or delete deletes nothing.
 func TestForgejoMergerDeletesTheSourceBranchOnlyAtTheMergedHead(t *testing.T) {
 	t.Parallel()
@@ -491,7 +491,7 @@ func TestLandMergerRefusalIsAHumanRejection(t *testing.T) {
 // TestLandMergerOutdatedBranchIsARebuild: a stale candidate is not a rejection
 // and not a lost race the author pays for; nothing is written and the landing
 // is retried from the top — with the candidate branch intact, because the open
-// land PR the retry reuses is that branch (gt-k796q).
+// land PR the retry reuses is that branch.
 func TestLandMergerOutdatedBranchIsARebuild(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -516,7 +516,7 @@ func TestLandMergerOutdatedBranchIsARebuild(t *testing.T) {
 // TestForgejoMergerGivesEachCallItsOwnWindow: every Forgejo call's deadline is
 // set when that call starts, so a slow call spends its own budget and not the
 // next one's — under one shared deadline a slow list-pulls would consume the
-// merge's (gt-mdet3). The merge makes seven calls: post, combined status, list
+// merge's. The merge makes seven calls: post, combined status, list
 // pulls, open the pull, merge, delete the candidate, and read then delete the
 // source branch.
 func TestForgejoMergerGivesEachCallItsOwnWindow(t *testing.T) {
@@ -702,7 +702,7 @@ func (f *landFixture) originCandidate() string {
 // that time (a withdrawal, gt-fpvvbc) must not merge. The bead is read again at
 // the merge step, a read that fails refuses the merge too, and a refusal
 // discards the candidate branch the gate pushed so no land/<bead> is left to be
-// swept (gt-b3zpjb). A bead still ready merges, and its candidate branch stays
+// swept. A bead still ready merges, and its candidate branch stays
 // the merged one.
 func TestLandRefusesABeadClosedAfterTheCandidateIsBuilt(t *testing.T) {
 	t.Parallel()

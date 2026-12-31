@@ -165,8 +165,7 @@ func TestLandingsLatestForBeadAndRecent(t *testing.T) {
 
 // TestLandingsFileReadsPastATornLine: an append that stopped mid-record left
 // one unparsable line, and the reader failed on it — Find errored, Land turned
-// that into an InfraError, and every landing on the rig backed off forever
-// (gt-jr90x).
+// that into an InfraError, and every landing on the rig backed off forever.
 func TestLandingsFileReadsPastATornLine(t *testing.T) {
 	t.Parallel()
 	f, err := RigLandingsFile(t.TempDir(), "gastown")
@@ -239,7 +238,7 @@ func TestLandingsFileWarnsOnceAboutATornLine(t *testing.T) {
 
 // TestLandingsFileAppendStartsAFreshLineAfterATornTail: appending to a file
 // whose tail is torn glued the new record onto the partial one, so a reader
-// could parse neither (gt-jr90x).
+// could parse neither.
 func TestLandingsFileAppendStartsAFreshLineAfterATornTail(t *testing.T) {
 	t.Parallel()
 	f, err := RigLandingsFile(t.TempDir(), "gastown")
@@ -273,7 +272,7 @@ func TestLandingsFileAppendStartsAFreshLineAfterATornTail(t *testing.T) {
 
 // TestLandingsFileAppendRollsBackAShortWrite: a full disk part-wrote the
 // record, and leaving the part behind is what tore the file in the first
-// place, so the append puts the file back the way it found it (gt-jr90x).
+// place, so the append puts the file back the way it found it.
 func TestLandingsFileAppendRollsBackAShortWrite(t *testing.T) {
 	t.Parallel()
 	f, err := RigLandingsFile(t.TempDir(), "gastown")
@@ -317,7 +316,7 @@ func TestLandingsFileAppendRollsBackAShortWrite(t *testing.T) {
 
 // TestRepairRecordSurvivesATornLanding: repairRecord could not look at
 // anything while one line was torn — it returned an InfraError, which the
-// landing worker backs off from, so the rig stopped landing (gt-jr90x).
+// landing worker backs off from, so the rig stopped landing.
 func TestRepairRecordSurvivesATornLanding(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -383,7 +382,7 @@ func spansFor(t *testing.T, town, bead string, attempts ...time.Duration) *spans
 }
 
 // TestLandingsFileAppendFillsPolecatTime: a polecat landing whose bead has two
-// closed spans gets their sum and one entry per span (gt-yxl22).
+// closed spans gets their sum and one entry per span.
 func TestLandingsFileAppendFillsPolecatTime(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -421,7 +420,7 @@ func TestLandingsFileAppendFillsPolecatTime(t *testing.T) {
 }
 
 // TestLandingsFileAppendMarksAnOpenSpanLowerBound: a span its seat never ended
-// contributes no time, and the record says the total is a floor (gt-yxl22).
+// contributes no time, and the record says the total is a floor.
 func TestLandingsFileAppendMarksAnOpenSpanLowerBound(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -454,7 +453,7 @@ func TestLandingsFileAppendMarksAnOpenSpanLowerBound(t *testing.T) {
 // TestLandingsFileAppendSubmittedClosesTheSubmittingSeatsOpenSpan: a sandboxed
 // seat cannot write this town's span log, so its attempt stays open until the
 // landing closes it at the submission the seat reported and the host saw. The
-// record then carries the seat's real seconds instead of a dash (gt-8yk78).
+// record then carries the seat's real seconds instead of a dash.
 func TestLandingsFileAppendSubmittedClosesTheSubmittingSeatsOpenSpan(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -500,7 +499,7 @@ func TestLandingsFileAppendSubmittedClosesTheSubmittingSeatsOpenSpan(t *testing.
 // TestLandingsFileAppendSubmittedLeavesAnotherSeatsAttemptOpen: the landing
 // closes the attempt of the seat that submitted, and one an earlier seat left
 // open stays open — its end is unknown, so the record keeps the lower bound
-// rather than counting the time to someone else's submission as work (gt-8yk78).
+// rather than counting the time to someone else's submission as work.
 func TestLandingsFileAppendSubmittedLeavesAnotherSeatsAttemptOpen(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -542,7 +541,7 @@ func TestLandingsFileAppendSubmittedLeavesAnotherSeatsAttemptOpen(t *testing.T) 
 // submission stamp is the seat's own word, and a seat must not be able to write
 // time into a landing record it did not work. A stamp later than the host's
 // first sight of the submission is cut back to that sight, so the queue wait
-// after the turn ended is never credited as seat time (gt-8yk78).
+// after the turn ended is never credited as seat time.
 func TestLandingsFileAppendSubmittedCutsAStampPastTheHostsFirstSight(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -570,7 +569,7 @@ func TestLandingsFileAppendSubmittedCutsAStampPastTheHostsFirstSight(t *testing.
 
 // TestLandingsFileAppendSubmittedBoundsAgainstItsClock: a record that carries
 // no landing stamp of its own is bounded by the file's clock, so the end is
-// never written past the landing in either shape (gt-8yk78).
+// never written past the landing in either shape.
 func TestLandingsFileAppendSubmittedBoundsAgainstItsClock(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -601,7 +600,7 @@ func TestLandingsFileAppendSubmittedBoundsAgainstItsClock(t *testing.T) {
 // TestLandingsFileAppendSubmittedLeavesTheAttemptOpenWithoutAFirstSight: the
 // seat's stamp alone is not evidence the seat worked the time it claims. With
 // no first-sight record the host saw no submission, so no end is written and
-// the record keeps the lower bound (gt-8yk78).
+// the record keeps the lower bound.
 func TestLandingsFileAppendSubmittedLeavesTheAttemptOpenWithoutAFirstSight(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -642,7 +641,7 @@ func TestLandingsFileAppendSubmittedLeavesTheAttemptOpenWithoutAFirstSight(t *te
 // TestLandingsFileAppendSubmittedWritesTheLandingWhenTheFirstSightCannotBeRead:
 // the first-sight log is the bound the end needs, so a log that cannot be read
 // leaves the attempt open rather than closing it on the seat's word, and the
-// landing is written anyway with a lower bound (gt-8yk78).
+// landing is written anyway with a lower bound.
 func TestLandingsFileAppendSubmittedWritesTheLandingWhenTheFirstSightCannotBeRead(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -686,7 +685,7 @@ func TestLandingsFileAppendSubmittedWritesTheLandingWhenTheFirstSightCannotBeRea
 
 // TestLandingsFileAppendSubmittedWritesTheLandingWhenTheCloseFails: the span is
 // a measurement, so a log that cannot be written costs the time and not the
-// landing record (gt-yxl22).
+// landing record.
 func TestLandingsFileAppendSubmittedWritesTheLandingWhenTheCloseFails(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -712,7 +711,7 @@ func TestLandingsFileAppendSubmittedWritesTheLandingWhenTheCloseFails(t *testing
 
 // TestLandingsFileAppendOmitsPolecatTimeWithoutSpans: a crew landing has no
 // seat and so no log, and a record for a bead with no spans carries none of
-// the three fields (gt-yxl22).
+// the three fields.
 func TestLandingsFileAppendOmitsPolecatTimeWithoutSpans(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
@@ -764,8 +763,7 @@ func (u *unreadableSpans) EndOpen(string, string, spans.Reason, time.Time) (bool
 // TestLandingsFileAppendMarksPolecatTimeLowerBoundWhenTheLogCannotBeRead: the
 // time is not worth the landing, so the record is still written; the time is
 // left out (there is none to report), but the lower bound tells a reader the
-// log existed and the total is a floor rather than the crew landing's silence
-// (gt-yxl22).
+// log existed and the total is a floor rather than the crew landing's silence.
 func TestLandingsFileAppendMarksPolecatTimeLowerBoundWhenTheLogCannotBeRead(t *testing.T) {
 	t.Parallel()
 	f, err := RigLandingsFile(t.TempDir(), "gastown")
@@ -798,7 +796,7 @@ func TestLandingsFileAppendMarksPolecatTimeLowerBoundWhenTheLogCannotBeRead(t *t
 
 // TestLandingsFileAppendDoesNotHandAnUnsafeBeadIDToTheSpanStore: the span store
 // names one file per bead, so a record whose bead id is not a single path
-// component gets no time and never reaches the store or a path (gt-yxl22).
+// component gets no time and never reaches the store or a path.
 func TestLandingsFileAppendDoesNotHandAnUnsafeBeadIDToTheSpanStore(t *testing.T) {
 	t.Parallel()
 	for _, bead := range []string{"../escape", "gt/abc", `gt\abc`, "..", ""} {
@@ -831,7 +829,7 @@ func TestLandingsFileAppendDoesNotHandAnUnsafeBeadIDToTheSpanStore(t *testing.T)
 
 // TestLandingsFileAppendKeepsCallerSuppliedPolecatTime: a caller that sets the
 // polecat fields itself keeps them; Append fills them only when the record
-// carries none (gt-yxl22).
+// carries none.
 func TestLandingsFileAppendKeepsCallerSuppliedPolecatTime(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -877,7 +875,7 @@ func (f *fixedSpans) EndOpen(string, string, spans.Reason, time.Time) (bool, err
 // and that reading is a lower bound because the attempt is still open. The
 // summary's own lower-bound flag is left off, as a store that only knows the
 // closed attempts would, so the running reading's floor can only come from the
-// open attempt itself (gt-kmp7c).
+// open attempt itself.
 func TestLandingsFilePolecatTimeAsOfCountsAnOpenAttemptToThatTime(t *testing.T) {
 	t.Parallel()
 	start := time.Date(2026, 10, 26, 13, 50, 0, 0, time.UTC)
@@ -916,8 +914,8 @@ func TestLandingsFilePolecatTimeAsOfCountsAnOpenAttemptToThatTime(t *testing.T) 
 }
 
 // seedSling writes the town's event log line for bead's dispatch at at: the
-// sling start a record falls back on when the seat wrote no span start
-// (gt-v7ptp). The seat it names is the landing's own "gastown/opal" in the
+// sling start a record falls back on when the seat wrote no span start.
+// The seat it names is the landing's own "gastown/opal" in the
 // log's "gastown/polecats/opal" spelling.
 func seedSling(t *testing.T, town, bead string, at time.Time) {
 	t.Helper()
@@ -955,7 +953,7 @@ func seedSlingTo(t *testing.T, town, bead, seat string, at time.Time) {
 // is timed from the bead's dispatch to the end the landing trusts, and named a
 // dispatch interval rather than the seat's own measurement. It is an upper
 // bound, not a floor: the session starts after the sling, so the interval can
-// only overstate the seat's time (gt-v7ptp).
+// only overstate the seat's time.
 func TestLandingsFileAppendFloorsTheTimeASeatWithNoStartLeft(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -1004,7 +1002,7 @@ func TestLandingsFileAppendFloorsTheTimeASeatWithNoStartLeft(t *testing.T) {
 
 // TestLandingsFileAppendFloorsNothingWithoutASling: a bead the event log never
 // dispatched has no start either, so the record keeps its silence rather than
-// inventing one (gt-v7ptp).
+// inventing one.
 func TestLandingsFileAppendFloorsNothingWithoutASling(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -1038,7 +1036,7 @@ func TestLandingsFileAppendFloorsNothingWithoutASling(t *testing.T) {
 
 // TestLandingsFileAppendFloorsNothingWithoutAFirstSight: the end of a dispatch
 // floor is the host's, not the seat's, so a submission the host never saw ends
-// nothing and the record keeps its silence (gt-8yk78, gt-v7ptp).
+// nothing and the record keeps its silence.
 func TestLandingsFileAppendFloorsNothingWithoutAFirstSight(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
@@ -1080,7 +1078,7 @@ func TestLandingsFileAppendFloorsNothingWithoutAFirstSight(t *testing.T) {
 
 // TestLandingsFileAppendFloorsNothingFromASlingAfterTheEnd: a start the reader
 // dates at or after the end is not the start of the run that submitted, so it
-// times nothing (gt-v7ptp).
+// times nothing.
 func TestLandingsFileAppendFloorsNothingFromASlingAfterTheEnd(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -1116,7 +1114,7 @@ func TestLandingsFileAppendFloorsNothingFromASlingAfterTheEnd(t *testing.T) {
 // TestLandingsFileAppendFloorsNothingFromAnotherSeatsDispatch: the dispatch
 // clock belongs to the run of the seat the sling named. When that is not the
 // landing's seat — another polecat, or no seat at all — the interval is not
-// this seat's time and is not attributed to it (gt-v7ptp).
+// this seat's time and is not attributed to it.
 func TestLandingsFileAppendFloorsNothingFromAnotherSeatsDispatch(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
@@ -1158,7 +1156,7 @@ func TestLandingsFileAppendFloorsNothingFromAnotherSeatsDispatch(t *testing.T) {
 
 // TestLandingsFileAppendReadsTheFirstSightOnce: the close of the seat's attempt
 // and a dispatch floor end at the same trusted time, so one landing reads the
-// first-sight record once rather than per clock (gt-v7ptp).
+// first-sight record once rather than per clock.
 func TestLandingsFileAppendReadsTheFirstSightOnce(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -1190,8 +1188,7 @@ func TestLandingsFileAppendReadsTheFirstSightOnce(t *testing.T) {
 // clock is read from a bounded window of the event log. A log larger than it
 // may start inside the run, where a repeat sling would date the bead later than
 // its dispatch and the interval would come out short, so such a log times
-// nothing rather than an interval that may understate the seat's time
-// (gt-v7ptp).
+// nothing rather than an interval that may understate the seat's time.
 func TestLandingsFileAppendFloorsNothingFromALogPastTheReadBound(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -1288,7 +1285,7 @@ func TestLandingsFileAppendFloorsNothingWhenTheEventLogCannotBeRead(t *testing.T
 
 // TestLandingRecordOMRounds: a record carries the review rounds its bead took —
 // the highest attempt the town's review ledger holds for it — and the field is
-// left out for a bead with no rows (gt-hx18i9).
+// left out for a bead with no rows.
 func TestLandingRecordOMRounds(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -1328,8 +1325,7 @@ func TestLandingRecordOMRounds(t *testing.T) {
 }
 
 // TestLandingRecordOMRoundsUnreadable: a review ledger that cannot be read
-// leaves the count zero, logs one line, and the landing record is still written
-// (gt-hx18i9).
+// leaves the count zero, logs one line, and the landing record is still written.
 func TestLandingRecordOMRoundsUnreadable(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()

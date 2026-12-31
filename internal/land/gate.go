@@ -43,7 +43,7 @@ type GateResult struct {
 	Preflight []string
 	// SlotWait is the wait of a step the container-gate slot was refused to.
 	// That step never ran, so no StepResult carries the wait, and the wait is
-	// still what its wall time went on (gt-njgu2).
+	// still what its wall time went on.
 	SlotWait time.Duration
 	Err      error
 }
@@ -56,8 +56,7 @@ type StepResult struct {
 	Elapsed  time.Duration
 	// SlotWait is how long this step waited for its container-gate slot
 	// before holding it. Elapsed begins after the hold, so a wait is never
-	// part of it; a step with no SlotRole waited for nothing and reports zero
-	// (gt-njgu2).
+	// part of it; a step with no SlotRole waited for nothing and reports zero.
 	SlotWait time.Duration
 	// Tail is the last gateTailLines lines of the step's combined output.
 	Tail string
@@ -82,7 +81,7 @@ type PackageResult struct {
 	// whether the line carried one at all. A cached package's line carries
 	// "(cached)" instead, but a fast one reports "0.000s": Timed separates
 	// that zero from no duration, so the gate's minutes count it as none
-	// rather than as untimed (gt-1d8u0, gt-t92f5).
+	// rather than as untimed.
 	Elapsed time.Duration
 	Timed   bool
 }
@@ -158,7 +157,7 @@ type Step struct {
 	// Timeout bounds this step alone (its lint-lock retries included); 0
 	// means only ctx bounds it. A step that outlives it is killed with its
 	// whole process group and reported TimedOut, a verdict rather than an
-	// infrastructure error (gt-b5ugw).
+	// infrastructure error.
 	Timeout time.Duration
 }
 
@@ -233,7 +232,7 @@ func goGate(lint, test string, unitOnly bool) CommandGate {
 //
 // In the unit tier (gt done's pre-submit) the merge_queue.presubmit_command
 // wins when set, else `make presubmit` when a Go repo's Makefile has that
-// target, else `make gate`, else the steps above (gt-ssyxd). The rig's own
+// target, else `make gate`, else the steps above. The rig's own
 // gate on the candidate branch is the Forgejo workflow's, not this one.
 func RigGate(dir string, mq *config.MergeQueueConfig, unitOnly bool) (CommandGate, error) {
 	if unitOnly && mq != nil {
@@ -314,7 +313,7 @@ func optsIntoContainers(cmd string) bool {
 // The hold is taken here, in this process (holdTownSlot), rather than by
 // wrapping the step's argv in `gt slot run`: the gate spawns the step itself,
 // with this process's writers and its own kill-on-deadline, so the slot and
-// the command it guards stay in one place (gt-638go.12).
+// the command it guards stay in one place.
 func WithSlot(g CommandGate, townRoot, role string) CommandGate {
 	steps := make([]Step, len(g.Steps))
 	copy(steps, g.Steps)
@@ -331,7 +330,7 @@ func WithSlot(g CommandGate, townRoot, role string) CommandGate {
 // WithSlotForCommand returns WithSlot(g, townRoot, role), except that a command
 // declaring itself container-free (GT_TEST_DOCKER=0 leading every segment, see
 // declaresContainerFree) takes no slot. A command that stays silent keeps it:
-// whether `make test` starts containers is not visible in its text (gt-7k0hz).
+// whether `make test` starts containers is not visible in its text.
 func WithSlotForCommand(g CommandGate, townRoot, role, command string) CommandGate {
 	if declaresContainerFree(command) {
 		return g
@@ -445,7 +444,7 @@ func (g CommandGate) takeSlot(ctx context.Context, role string) (func(exitCode *
 // It always locks for real (slot.AcquirePoolReal) instead of taking the
 // reentrant fast path: its caller is the daemon's landing worker, which
 // outlives every hold it takes, so a marker naming that very role may be
-// inherited from a predecessor process whose flock is long gone (gt-off9).
+// inherited from a predecessor process whose flock is long gone.
 func holdTownSlot(ctx context.Context, townRoot, role string) (func(exitCode *int), error) {
 	timeout, err := slotWaitTimeout(ctx)
 	if err != nil {
@@ -547,7 +546,7 @@ func (g CommandGate) runStep(parent context.Context, dir string, run runFunc, s 
 	var buf bytes.Buffer
 	// A slot step is timed on the gate's clock, the one its SlotWait is measured
 	// on, so the wait can be shown to stay out of Elapsed. Other steps read no
-	// injected clock (gt-njgu2).
+	// injected clock.
 	clock := time.Now
 	if s.SlotRole != "" {
 		clock = g.nowTime
@@ -602,7 +601,7 @@ func (g CommandGate) runStep(parent context.Context, dir string, run runFunc, s 
 	})
 	if s.Timeout > 0 && errors.Is(ctx.Err(), context.DeadlineExceeded) && parent.Err() == nil {
 		// Its own timeout, not the landing's: the step was killed, and that
-		// is the verdict on this stage (gt-b5ugw).
+		// is the verdict on this stage.
 		last := &res.Steps[len(res.Steps)-1]
 		last.TimedOut, last.Timeout, last.ExitCode = true, s.Timeout, -1
 		killed := -1
@@ -642,7 +641,7 @@ var failedTestRE = regexp.MustCompile(`^\s*--- FAIL: (\S+)(?: \(([0-9.]+)s\))?`)
 // parseGoTestOutput reads go test's text output: each package's summary line,
 // ok or FAIL, and the wall time it reported. It reads a Forgejo job log as well
 // as a local step's output: the log API prefixes every line with a timestamp,
-// which packageLineRE's start anchor would otherwise never get past (gt-6hp28).
+// which packageLineRE's start anchor would otherwise never get past.
 func parseGoTestOutput(out string) []PackageResult {
 	var pkgs []PackageResult
 	for _, line := range strings.Split(out, "\n") {
@@ -728,7 +727,7 @@ func runStep(ctx context.Context, dir string, env, argv []string, out io.Writer,
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...) //nolint:gosec // G204: gate commands come from the rig's own config
 	cmd.Dir = dir
 	// Its own process group, so a step's timeout kills make and the test
-	// binaries under it, not only the shell (gt-b5ugw).
+	// binaries under it, not only the shell.
 	util.SetProcessGroup(cmd)
 	cmd.Env = mergeEnv(os.Environ(), env)
 	cmd.Stdout = out
@@ -769,7 +768,7 @@ func stepOutcome(ctx context.Context, err error, exitedZero bool) (int, error) {
 // entry in extra with no "=" unsets that key instead.
 // Readers resolve duplicate keys differently (Go takes the last, some libc
 // getenv the first), so a gate's GT_TEST_DOCKER=0 beside an inherited =1 could
-// start containers with no slot held (gt-0hbm).
+// start containers with no slot held.
 func mergeEnv(base, extra []string) []string {
 	override := make(map[string]bool, len(extra))
 	for _, kv := range extra {

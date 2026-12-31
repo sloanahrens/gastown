@@ -177,7 +177,7 @@ func TestLandCloseLeavesARefusedStepOpenWithoutForce(t *testing.T) {
 // TestCloseMolecule_ReleasesPinnedStep: a step left under the hand-off pin is
 // not unfinished work, but bd refuses to close a pinned issue. The landing
 // releases the pin before the close, so the step and the root above it close
-// instead of the molecule staying open after landing (gt-o6kks).
+// instead of the molecule staying open after landing.
 func TestCloseMolecule_ReleasesPinnedStep(t *testing.T) {
 	t.Parallel()
 	f := newMoleculeFixture(t)
@@ -240,7 +240,7 @@ func (c *callRecorder) matching(prefix string) []string {
 // TestCloseMoleculeClosedRoot: a molecule the landing already closed costs a
 // read of the root and a read of its children, and no recursion into the
 // tree, no write. A landing pass that runs again over the same bead walks
-// nothing (gt-vf3hs8).
+// nothing.
 func TestCloseMoleculeClosedRoot(t *testing.T) {
 	t.Parallel()
 	f := newMoleculeFixture(t)
@@ -269,7 +269,7 @@ func TestCloseMoleculeClosedRoot(t *testing.T) {
 // TestCloseMoleculeForcedClosedRootClosesItsSteps: a forced close of the root
 // skips bd's open-children fence and leaves the steps open. The root is
 // terminal, but the landing still closes the steps it finds, unpinning them
-// first, and leaves the closed root alone (gt-vf3hs8).
+// first, and leaves the closed root alone.
 func TestCloseMoleculeForcedClosedRootClosesItsSteps(t *testing.T) {
 	t.Parallel()
 	f := newMoleculeFixture(t)
