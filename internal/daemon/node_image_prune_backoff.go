@@ -13,13 +13,13 @@ const (
 	// window passes: the count must survive a retry, or a run that fails
 	// every time would never reach the limit. A full map instead drops the
 	// id whose last failure is oldest, which lets that id be tried again,
-	// the harmless direction a process restart already takes (gt-42832l).
+	// the harmless direction a process restart already takes.
 	nodePruneBackoffEntries = 512
 )
 
 // nodePruneBackoff decides when a failed node image prune may be retried: at
 // least nodePruneBackoffWindow after its last failure, and never after
-// nodePruneBackoffMax failures. Its zero value is ready to use (gt-u3d0tm).
+// nodePruneBackoffMax failures. Its zero value is ready to use.
 type nodePruneBackoff struct {
 	mu      sync.Mutex
 	entries map[string]nodePruneAttempt

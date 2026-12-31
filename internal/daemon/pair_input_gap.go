@@ -95,7 +95,7 @@ func newestImagesBuildLog(ctx context.Context, r pairReadyRig, what string) (run
 		return run, "", false, fmt.Errorf("reading %s's images build log %s: %w", r.Rig, what, err)
 	}
 	// A built run always prints output, so an empty log carries no evidence
-	// either way: it is an unread log, never a clean build (gt-mm7otm).
+	// either way: it is an unread log, never a clean build.
 	if strings.TrimSpace(log) == "" {
 		return run, log, false, fmt.Errorf("reading %s's images build log %s: the log is empty", r.Rig, what)
 	}

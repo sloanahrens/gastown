@@ -1,6 +1,6 @@
 package daemon
 
-// The om_lessons patrol (gt-vdy9do): rework-program lever 3, the lessons loop
+// The om_lessons patrol: rework-program lever 3, the lessons loop
 // that runs without a bird (docs/design/rework-program.md). daemon.patrols.
 // om_lessons.interval names the period between two passes, and each pass calls
 // one run seam that builds the week's proposals (internal/omlessons).
@@ -9,13 +9,13 @@ package daemon
 // and the numbered rules of the town's directives, and returns one proposal per
 // rejection class. Each proposal with enough findings is then filed as one
 // unshaped bead labeled overseer-only and hold:decision through the town's
-// beads client, so the shape lint refuses it and no dispatcher slings it
-// (gt-pawdfa, gt-dw2vj2), at most once per class and ISO week (gt-ygtazd).
+// beads client, so the shape lint refuses it and no dispatcher slings it,
+// at most once per class and ISO week.
 //
 // The ticker is a check cadence, not a run cadence: an in-process ticker resets
 // its countdown on every daemon start, so a ticker set to the 168h interval
 // would never fire in a town that restarts oftener, and the week would be
-// re-run from zero (gt-ima2). Due-ness is decided from the persisted last-run
+// re-run from zero. Due-ness is decided from the persisted last-run
 // record instead, so a restart reads what the town already had and skips it.
 
 import (
@@ -57,7 +57,7 @@ const (
 
 	// omLessonsDecisionHoldLabel keeps a filed proposal off every dispatch path
 	// even if its shape is waived: the directive edit is the overseer's
-	// decision, not a seat's work (gt-dw2vj2).
+	// decision, not a seat's work.
 	omLessonsDecisionHoldLabel = "hold:decision"
 )
 
@@ -197,7 +197,7 @@ func omLessonsDirectiveRules(dir string) (map[string]bool, error) {
 
 // startOmLessonsTicker makes the patrol's own ticker whether or not the patrol
 // is on, so a reload that switches it on runs from the next tick; a tick while it
-// is off does nothing, since the tick checks isPatrolActive (gt-9866my). A
+// is off does nothing, since the tick checks isPatrolActive. A
 // configured interval the patrol cannot schedule starts no ticker, and says so
 // once, rather than running on a cadence the town never asked for.
 //
@@ -221,7 +221,7 @@ func (d *Daemon) startOmLessonsTicker() (<-chan time.Time, func()) {
 
 // omLessonsRunMemo holds the last completion time each daemon itself recorded,
 // so a check in this process does not re-run the week after a save that could
-// not create the record (gt-4nqej). It is keyed by the daemon, not the town
+// not create the record. It is keyed by the daemon, not the town
 // root: a freshly built patrol over the same town must read what the previous
 // process persisted, not inherit a completion it never observed.
 //
@@ -488,7 +488,7 @@ func (e *omLessonsFilingError) Unwrap() []error {
 // fileOmLessonsProposals files one bead for each proposal with enough findings
 // to draft an edit, at most once per class and ISO week. The bead wears
 // overseer-only and hold:decision, and its text is unshaped prose, so the
-// shape lint refuses it and the dispatcher holds it (gt-dw2vj2). A too-few
+// shape lint refuses it and the dispatcher holds it. A too-few
 // class or a NoSeatAction class has no draft and files nothing. The counts
 // named in each bead are read over a window of days ending on at's day, the
 // window the pass read.

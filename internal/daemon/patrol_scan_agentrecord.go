@@ -16,7 +16,7 @@ import (
 // is written only at submission. The scan reads HookBead only in
 // finishedExitEvidence, which asks whether the LastSourceIssue bead is still
 // open, so an ESCALATED or DEFERRED seat is answered from the record and not
-// from the retired agent bead (gt-tvxjjv).
+// from the retired agent bead.
 //
 // Other facts naming no work bead answer only when seatfacts.State does, on a
 // work bead: a working seat has not submitted, so its open sling names the
@@ -25,8 +25,8 @@ import (
 // Anything else answers false and the caller answers the empty record: a State
 // answer naming no work bead never means the seat holds no work — an escalated
 // or deferred turn keeps its bead open, and no agent bead is read to fill the
-// gap (P2.1, gt-o3ab78, gt-jsnbb8, gt-a58nn4). The hook comes from the record
-// alone (gt-3wo8n6, gt-q23arx).
+// gap (P2.1, gt-o3ab78, gt-jsnbb8, gt-a58nn4). The hook comes from
+// the record alone.
 func agentRecordFromFacts(f seatfacts.Facts) (patrolscan.AgentRecord, bool) {
 	state, hookBead := f.TurnState, f.WorkBead
 	if f.WorkBead == "" {

@@ -33,7 +33,7 @@ func unresolvedThemeLines(townRoot string, rigs []string) []string {
 
 // warnUnresolvedThemes logs unresolvedThemeLines at startup. The pool refuses a
 // sling into such a rig rather than name its polecat from another rig's theme,
-// so this line is the operator's early view of the refusal (gt-pno1e6).
+// so this line is the operator's early view of the refusal.
 func (d *Daemon) warnUnresolvedThemes() {
 	for _, line := range unresolvedThemeLines(d.config.TownRoot, d.getKnownRigs()) {
 		d.logger.Print(line)

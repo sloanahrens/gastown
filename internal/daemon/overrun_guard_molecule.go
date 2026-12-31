@@ -36,7 +36,7 @@ type overrunHandBackStore interface {
 // is set) and then ends the molecule the bead carried, so a stopped run
 // leaves no open molecule beside the one a re-dispatch pours. The bead is
 // closed by neither step, which is why the closeMoleculeOfClosedBead path
-// (gt-x1d8s) never sees it.
+// never sees it.
 //
 // The molecule is named from the bead before the hand-back: once the bead is
 // open and unassigned the dispatcher can re-sling it and replace the
@@ -44,7 +44,7 @@ type overrunHandBackStore interface {
 // unchanged hand-back records the seat's kept branch in the bead's notes from that same
 // read, before the bead is opened; when the read or the append fails it
 // returns the error instead, so the stop repeats and the bead is never
-// released without its branch (gt-123cpj). The molecule itself fails closed:
+// released without its branch. The molecule itself fails closed:
 // one that cannot be read or closed is logged and the hand-back stands, since
 // the bead going back to the pool matters more than the molecule, and
 // releasing the seat must not wait on it. The stop does not repeat a hand-back
@@ -180,7 +180,7 @@ func endOverrunMolecule(store overrunHandBackStore, molID string) (int, error) {
 
 // openMoleculeDescendants lists parentID's descendants that are not closed,
 // through Children (bd show --children), which sees the ephemeral step wisps
-// that bd list --parent misses (gt-43t7).
+// that bd list --parent misses.
 func openMoleculeDescendants(store overrunHandBackStore, parentID string) ([]string, error) {
 	children, err := store.Children(parentID)
 	if err != nil {

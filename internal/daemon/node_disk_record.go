@@ -2,8 +2,8 @@ package daemon
 
 // The control node disk record: each attention pass's reading of the control
 // nodes' image filesystems, kept in a file so a later pass can be read against
-// it and a prune's effect shown (gt-9bt0of). The disk maintenance patrol writes
-// the sandbox node's reading into the same file (gt-cya9c0), so one mutex
+// it and a prune's effect shown. The disk maintenance patrol writes
+// the sandbox node's reading into the same file, so one mutex
 // guards the read-modify-write and each writer replaces only the nodes it names.
 // No entry is ever pruned, so a node that leaves the cluster keeps its last
 // reading: a stale entry is expected to persist.
@@ -27,7 +27,7 @@ const (
 	nodeDiskRecordFile = "node_disk.json"
 
 	// nodeDiskSandboxKey is the record's entry for the sandbox cluster's data
-	// disk (gt-cya9c0); what the entry holds is said at the call in
+	// disk; what the entry holds is said at the call in
 	// diskMaintenancePass.
 	nodeDiskSandboxKey = "sandbox"
 )
@@ -133,7 +133,7 @@ func recordNodeDiskIn(townRoot string, entries map[string]nodeDiskEntry, ops nod
 }
 
 // recordSandboxDiskReading writes one pass's sandbox cluster disk reading into
-// the town's node disk record under nodeDiskSandboxKey (gt-cya9c0): the share
+// the town's node disk record under nodeDiskSandboxKey: the share
 // rounded to a whole number and when it was read, and no byte counts, or, for a
 // reading that carries Err, the error and its time against the entry the file
 // already holds. What the share represents is said at its call in

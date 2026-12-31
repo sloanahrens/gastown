@@ -33,7 +33,7 @@ func goListNoteStreak(ctx context.Context, r pairReadyRig, runs []forgejo.Action
 			return streak, false
 		}
 		// A built run always prints output, so an empty log carries no evidence
-		// either way: it is an unread log, never a healthy guard (gt-mm7otm).
+		// either way: it is an unread log, never a healthy guard.
 		if strings.TrimSpace(log) == "" {
 			return streak, false
 		}
