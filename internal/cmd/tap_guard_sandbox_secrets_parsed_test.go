@@ -204,7 +204,7 @@ func TestSandboxSecretsPayloadReadsThroughInjectedReader(t *testing.T) {
 // TestSandboxSecretsSubstitutionReadsPathAsText pins the verdict on the quoted
 // and escaped environ spellings inside a substitution. parsedTokens keeps a
 // substitution as one raw word, so these read an environment block only through
-// the text reading sandboxSecretsParsedUnsafe routes them to (gt-p0y85u).
+// the text reading sandboxSecretsParsedUnsafe routes them to.
 func TestSandboxSecretsSubstitutionReadsPathAsText(t *testing.T) {
 	t.Parallel()
 	const want = "it reads a process's environment block"

@@ -82,7 +82,7 @@ func TestIsLeadingBranchCreation(t *testing.T) {
 		{"checkout -b behind git's -C", "git -C /tmp checkout -b temp origin/main", true},
 		{"switch -c behind git's -c", "git -c core.pager=cat switch -c temp origin/main", true},
 		// The exemption reads the judge's set of spellings, the substitution
-		// in the subcommand slot included (gt-g27m7, gt-n2gt8).
+		// in the subcommand slot included.
 		{"empty expansion in the subcommand slot", "git $(echo) checkout -b temp", true},
 	}
 	for _, tt := range tests {
@@ -173,7 +173,7 @@ func TestRunTapGuardPRWorkflow_NonRefineryStillBlocksRehearsalBranchName(t *test
 
 // A later-segment checkout naming an arbitrary (non-rehearsal) branch is
 // the feature-branch shape this guard blocks, refinery role included:
-// the name-scoped exemption (gt-mo53) must not widen into "refinery may
+// the name-scoped exemption must not widen into "refinery may
 // create any branch on any segment."
 func TestRunTapGuardPRWorkflow_RefineryArbitraryBranchLaterSegmentStillBlocks(t *testing.T) {
 	t.Parallel()
@@ -212,10 +212,10 @@ func TestRunTapGuardPRWorkflow_RefineryPRCreateThenRehearsalNameStillBlocks(t *t
 }
 
 // TestRunTapGuardPRWorkflow_NonRefineryStillBlocksCheckout pins that the
-// refinery's merge-rehearsal exemption (gt-r2xm) is scoped to the refinery
+// refinery's merge-rehearsal exemption is scoped to the refinery
 // role.
 //
-// Hermetic (gt-f1mun): the verdict must not move with the environment this
+// Hermetic: the verdict must not move with the environment this
 // suite runs in. The gt-6hg7 exemption reads the session's role and its own
 // worktree from the process env, so an inherited polecat context — a
 // GT_POLECAT_PATH naming a worktree, or a cwd inside one, which
@@ -260,9 +260,9 @@ func TestRunTapGuardPRWorkflow_BlocksNewlineSeparatedCommand(t *testing.T) {
 }
 
 // The following two tests pin the composition of the refinery exemption
-// (gt-r2xm) with the command self-filter (gt-pjeh): the exemption only
+// with the command self-filter: the exemption only
 // fires for the exact feature-branch shape, and the self-filter's fail-shut
-// fallback on unreadable stdin (gt-wisp-52y4) still applies under the
+// fallback on unreadable stdin still applies under the
 // refinery role — the exemption must not widen into "refinery role always
 // passes."
 func TestRunTapGuardPRWorkflow_RefineryUnrelatedCommandAllowed(t *testing.T) {
@@ -358,7 +358,7 @@ func TestEvaluatePRWorkflowGuard_UnknownInputFailsClosed(t *testing.T) {
 	})
 }
 
-// gt-cyz8: the refinery exemption (gt-r2xm) was keyed on isFeatureBranchCommand,
+// gt-cyz8: the refinery exemption was keyed on isFeatureBranchCommand,
 // which matches "git checkout -b" ANYWHERE on the line, while the "gh pr create
 // stays blocked" guard was anchored differently. Asymmetric matchers let a
 // "gh pr create ... && git checkout -b temp" chain fire the exemption (feature

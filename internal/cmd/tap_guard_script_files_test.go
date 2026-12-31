@@ -102,7 +102,7 @@ func (town scriptFileTestTown) polecatProc() guardProcess {
 }
 
 // bounded stops the checkout walk at the fake root, so a test never reads the
-// real filesystem above its temporary directory (gt-b43ra).
+// real filesystem above its temporary directory.
 func (town scriptFileTestTown) bounded(proc guardProcess) guardProcess {
 	proc.checkoutBound = town.root
 	return proc
@@ -216,7 +216,7 @@ func TestScriptFileGuardPythonAdvisory(t *testing.T) {
 
 // An unreadable payload denies when it names a denied script suffix, with the
 // same redirect as a refused script; an unreadable payload that names none is
-// allowed, because no script is named in it (gt-b43ra).
+// allowed, because no script is named in it.
 func TestScriptFileGuardUnreadablePayload(t *testing.T) {
 	t.Parallel()
 	town := newScriptFileTestTown(t)
@@ -231,7 +231,7 @@ func TestScriptFileGuardUnreadablePayload(t *testing.T) {
 }
 
 // An unparseable payload denies on a script suffix it names and is allowed
-// otherwise (gt-b43ra).
+// otherwise.
 func TestScriptFileGuardUnparseablePayload(t *testing.T) {
 	t.Parallel()
 	town := newScriptFileTestTown(t)
@@ -248,7 +248,7 @@ func TestScriptFileGuardUnparseablePayload(t *testing.T) {
 // A worker session whose own worktree cannot be placed denies a file-writing
 // call whose target names a denied script suffix, and allows every other call:
 // the guard cannot see where the session stands, so it denies only what it can
-// name (gt-b43ra).
+// name.
 func TestScriptFileGuardUnresolvedWorktreeDeniesOnlyScriptTargets(t *testing.T) {
 	t.Parallel()
 	town := newScriptFileTestTown(t)
@@ -285,7 +285,7 @@ func assertPolicyIn(t *testing.T, stderr, label string) {
 // TestScriptFileGuardNoIdentitySessionIsJudged pins the no-identity rule: a
 // session with no identifying variable is judged as a worker, because the guard
 // is installed only in worker and crew settings, so an unidentified session
-// fails closed rather than allowed (gt-b43ra).
+// fails closed rather than allowed.
 func TestScriptFileGuardNoIdentitySessionIsJudged(t *testing.T) {
 	t.Parallel()
 	town := newScriptFileTestTown(t)
@@ -312,10 +312,9 @@ func TestScriptFileGuardCrewSession(t *testing.T) {
 }
 
 // TestScriptFileGuardNoImplicitAllowlist pins by behavior that no name exempts a
-// new script: a new script is refused whatever plausible repo name it carries
-// (gt-b43ra).
+// new script: a new script is refused whatever plausible repo name it carries.
 // TestScriptFileGuardIsRegistered pins the cobra registration and the hook
-// config registration: removing either fails here (gt-b43ra).
+// config registration: removing either fails here.
 func TestScriptFileGuardIsRegistered(t *testing.T) {
 	t.Parallel()
 	c := lookupCommand(rootCmd, []string{"tap", "guard", "script-files"})
@@ -364,7 +363,7 @@ func TestScriptFileGuardNoImplicitAllowlist(t *testing.T) {
 
 // The guard judges file tools only. Bash-created scripts are to be caught at
 // commit by the planned repo guard gt-lpm8b, which has not landed, so a Bash
-// command is not judged here (gt-b43ra).
+// command is not judged here.
 func TestScriptFileGuardBashIsNotJudged(t *testing.T) {
 	t.Parallel()
 	town := newScriptFileTestTown(t)
@@ -374,7 +373,7 @@ func TestScriptFileGuardBashIsNotJudged(t *testing.T) {
 }
 
 // An unrecognized GT_ROLE does not exempt the session: it is judged as a
-// worker, so a new script in its worktree is denied (gt-b43ra).
+// worker, so a new script in its worktree is denied.
 func TestScriptFileGuardUnrecognizedRoleIsJudged(t *testing.T) {
 	t.Parallel()
 	town := newScriptFileTestTown(t)
@@ -388,7 +387,7 @@ func TestScriptFileGuardUnrecognizedRoleIsJudged(t *testing.T) {
 
 // A symlink chain longer than the guard follows is judged by the names on it:
 // a script name on the way denies, and a chain of plain names is allowed. The
-// chains live in the test's own temporary worktree (gt-b43ra).
+// chains live in the test's own temporary worktree.
 func TestScriptFileGuardLongSymlinkChain(t *testing.T) {
 	t.Parallel()
 	town := newScriptFileTestTown(t)

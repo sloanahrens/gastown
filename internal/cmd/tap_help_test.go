@@ -11,11 +11,11 @@ import (
 // help text — the example an agent copies into .claude/settings.json.
 var matcherExampleRE = regexp.MustCompile(`"matcher":\s*"([^"]*)"`)
 
-// TestTapHelpExamplesUseShellExecutingMatcher pins the copied example configs
-// (gt-kxw6d): an example matcher that fires for "Bash" must also fire for
+// TestTapHelpExamplesUseShellExecutingMatcher pins the copied example configs:
+// an example matcher that fires for "Bash" must also fire for
 // "Monitor", since Claude Code's matcher only ever matches the tool name
-// (gt-5ihs) and a bare "Bash" let a command run through Monitor reach a
-// guard's target unguarded (gt-vx2mm). Examples that do not fire for Bash
+// and a bare "Bash" let a command run through Monitor reach a
+// guard's target unguarded. Examples that do not fire for Bash
 // belong to another tool set and may name whatever tools they guard.
 func TestTapHelpExamplesUseShellExecutingMatcher(t *testing.T) {
 	t.Parallel()

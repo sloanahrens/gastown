@@ -80,7 +80,7 @@ func TestTownScanHazard(t *testing.T) {
 
 		// Blocked — a trailing '*' expands to every child of the directory
 		// before it, so it names the same hazard as that directory spelled
-		// without the glob (gt-kvwlc).
+		// without the glob.
 		{"glob over the town root", town + string(filepath.Separator) + "*", "the town root"},
 		{"glob over a rig root", rig + string(filepath.Separator) + "*", "a rig root"},
 		{"glob over a rig's polecats", filepath.Join(rig, "polecats") + string(filepath.Separator) + "*", "a rig's worktree dir"},
@@ -97,7 +97,7 @@ func TestTownScanHazard(t *testing.T) {
 		{"rig mayor clone", filepath.Join(rig, "mayor", "rig"), ""},
 
 		// Allowed — a glob over one bounded subtree, and a selective glob that
-		// matches a subset of a level rather than every child (gt-kvwlc).
+		// matches a subset of a level rather than every child.
 		{"glob over one worktree", filepath.Join(rig, "polecats", "lapis", "gastown") + string(filepath.Separator) + "*", ""},
 		{"selective glob is not every child", filepath.Join(rig, "settings") + string(filepath.Separator) + "s*", ""},
 
@@ -191,8 +191,8 @@ func TestScanRootPath(t *testing.T) {
 }
 
 // TestScanPatternPath pins how a scan tool's pattern argument resolves: a bare
-// relative name is not read as the directory that shares its spelling
-// (gt-yts7), while a token that spells a path resolves as any other scan root
+// relative name is not read as the directory that shares its spelling,
+// while a token that spells a path resolves as any other scan root
 // does, so the denylist, home-directory and town-tree rules still see it.
 func TestScanPatternPath(t *testing.T) {
 	t.Parallel()
@@ -526,7 +526,7 @@ func TestMatchesUnboundedScanGlobRoot(t *testing.T) {
 // command substitution. matchesUnboundedScan judges one token list and never
 // recurses, so these belong against evaluateDangerousCommand — the function
 // that unrolls shell wrappers and threads the resolved town root down to each
-// payload, so a wrapper cannot be used to escape the town rule (gt-6e2l).
+// payload, so a wrapper cannot be used to escape the town rule.
 func TestNestedTownScanPayloadIsBlocked(t *testing.T) {
 	t.Parallel()
 	home := t.TempDir()
@@ -641,8 +641,8 @@ func TestScanRootPathWithoutHome(t *testing.T) {
 	}
 }
 
-// TestMatchesUnboundedScanImplicitRoot covers the walker's implied root
-// (gt-3e6wa): a recursive scan that names no path walks the directory it runs
+// TestMatchesUnboundedScanImplicitRoot covers the walker's implied root:
+// a recursive scan that names no path walks the directory it runs
 // in, so one invocation is bounded inside a polecat worktree and a town-tree
 // walk from the rig root one level up. The boundary cases carry equal weight —
 // a scan that names a root is judged on that root wherever the session sits,
@@ -720,7 +720,7 @@ func TestMatchesUnboundedScanImplicitRoot(t *testing.T) {
 		{"cd into a bounded path, then a path argument", rig, "cd " + other + " && grep -rn TODO " + worktree, false, ""},
 
 		// A "||" chain names its right-hand cd's directory only for a left cd
-		// the shell certainly refused (gt-0lzdi): the chain's own target is
+		// the shell certainly refused: the chain's own target is
 		// the shell's directory only when the left cd failed, and a left cd
 		// that resolves leaves the branch the "||" took unshown, so the walk
 		// names none.
@@ -737,10 +737,10 @@ func TestMatchesUnboundedScanImplicitRoot(t *testing.T) {
 		{"cd to a directory that does not exist", rig, "cd " + missing + " && grep -rn TODO", false, ""},
 
 		// The walk keeps going. A cd the shell refuses leaves the shell where
-		// it was, so the walk keeps the directory it had (gt-34vra) — a later
+		// it was, so the walk keeps the directory it had — a later
 		// relative target resolves against it rather than against nothing —
 		// and a cd it cannot resolve loses the directory, but a later absolute
-		// target needs no base and so names one again (gt-n7ksl).
+		// target needs no base and so names one again.
 		{"a missing cd, then an absolute cd into the rig root walks the rig", worktree, "cd " + missing + " ; cd " + rig + " && grep -rn TODO", true, "cwd is a rig root"},
 		{"a refused cd keeps the rig the walk was in", worktree, "cd " + rig + " ; cd " + missing + " ; grep -rn TODO", true, "cwd is a rig root"},
 		{"a missing cd, then an absolute cd out of the town bounds the scan", rig, "cd " + missing + " ; cd " + other + " && grep -rn TODO", false, ""},
@@ -748,8 +748,7 @@ func TestMatchesUnboundedScanImplicitRoot(t *testing.T) {
 
 		// The "&&" list a refusing cd dead-ended still ends at the ";" that
 		// follows it: a cd inside the list never runs, and the walk reads on
-		// from that ";" — the shell is in the directory the refusal kept
-		// (gt-34vra).
+		// from that ";" — the shell is in the directory the refusal kept.
 		{"a cd inside the dead list is not named, and the walk stays put", worktree, "cd " + missing + " && cd " + rig + " ; grep -rn TODO", false, ""},
 		{"the walk reads on from the semicolon after a dead list", worktree, "cd " + missing + " && true ; cd " + rig + " ; grep -rn TODO", true, "cwd is a rig root"},
 
@@ -761,7 +760,7 @@ func TestMatchesUnboundedScanImplicitRoot(t *testing.T) {
 		{"an unplaceable cd in a pipeline does not blank the walk root", rig, `cd "$GT_NO_SUCH_DIR" | grep -rn TODO`, true, "cwd is a rig root"},
 
 		// pushd changes the shell's directory the same way cd does, so the
-		// walk reads it the same way (gt-n7ksl). The stack it pushes onto is
+		// walk reads it the same way. The stack it pushes onto is
 		// one the walk does not track: a popd, or a pushd with no target,
 		// leaves a directory the walk cannot place, and this rule reads that as
 		// an unknown root — not a hazard — rather than stranding the scan at
@@ -774,8 +773,7 @@ func TestMatchesUnboundedScanImplicitRoot(t *testing.T) {
 
 		// A brace group runs in this shell, so a cd inside one moves the walk
 		// root for the scan after it; a "( ... )" group's cd does not, and the
-		// "}" that closes the group is what keeps the scan's own reading
-		// (gt-ajyw8).
+		// "}" that closes the group is what keeps the scan's own reading.
 		{"a cd inside a brace group walks the rig", other, "{ cd " + rig + " ; } ; grep -rn TODO", true, "cwd is a rig root"},
 		{"a cd inside a brace group bounds the scan", rig, "cd " + other + " ; { cd " + other + " ; } ; grep -rn TODO", false, ""},
 		{"a cd inside a subshell does not move the walk root", rig, "cd " + other + " ; (cd " + rig + ") ; grep -rn TODO", false, ""},
@@ -889,7 +887,7 @@ func TestScanRootHazard(t *testing.T) {
 // TestRigAggregateDirsSet: the rig directories that are aggregates are exactly
 // mayor (the legacy layout a rig keeps until it is renamed), polecats and crew.
 // mayor is named here, not derived from rig.AgentDirs, so the scan guard does
-// not loosen when mayor/rig leaves AgentDirs (gt-3lvcjz.30).
+// not loosen when mayor/rig leaves AgentDirs.
 func TestRigAggregateDirsSet(t *testing.T) {
 	t.Parallel()
 

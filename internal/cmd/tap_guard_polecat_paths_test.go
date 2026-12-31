@@ -184,7 +184,7 @@ func TestRunTapGuardPolecatPaths_BlocksLiveHookPayload(t *testing.T) {
 // not exempt the town: it made every sibling worktree, mayor/ and settings/
 // writable. On Linux t.TempDir() is under /tmp, which is how every
 // polecat-paths test failed on the CI runner while passing on macOS, whose
-// TMPDIR is /var/folders (gt-22hdp.39).
+// TMPDIR is /var/folders.
 func TestRunTapGuardPolecatPaths_TownUnderTempDirStillGuarded(t *testing.T) {
 	t.Parallel()
 	p := newPolecatTestTown(t)
@@ -255,12 +255,12 @@ func TestPolecatPathGuardFileTargets(t *testing.T) {
 		{"sibling worktree via relative escape", "Write", fileInput("../../../" + p.other + "/" + p.rig + "/x.go"), true},
 		// The session's own config dir is writable in exactly the subdirectories
 		// Claude Code keeps its own state in — plan mode's plans/, transcription
-		// and memory's projects/, todos/ — never as a whole tree (gt-ovo1).
+		// and memory's projects/, todos/ — never as a whole tree.
 		{"CLAUDE_CONFIG_DIR/plans", "Write", fileInput(filepath.Join(configDir, "plans", "x.md")), false},
 		{"CLAUDE_CONFIG_DIR/todos", "Write", fileInput(filepath.Join(configDir, "todos", "x.md")), false},
 		{"CLAUDE_CONFIG_DIR/projects", "Write", fileInput(filepath.Join(configDir, "projects", "x.md")), false},
 		{"CLAUDE_CONFIG_DIR session transcripts", "Write", fileInput(filepath.Join(configDir, "projects", transcriptSlug, "sess-id", "memory", "note.md")), false},
-		// ...and the rest of it is live harness config: deny (gt-ovo1).
+		// ...and the rest of it is live harness config: deny.
 		{"CLAUDE_CONFIG_DIR/settings.json", "Write", fileInput(filepath.Join(configDir, "settings.json")), true},
 		{"CLAUDE_CONFIG_DIR/settings.json, Edit", "Edit", fileInput(filepath.Join(configDir, "settings.json")), true},
 		{"CLAUDE_CONFIG_DIR/.claude.json", "Write", fileInput(filepath.Join(configDir, ".claude.json")), true},
@@ -318,7 +318,7 @@ func TestPolecatPathGuardFollowsSymlinks(t *testing.T) {
 }
 
 // TestPolecatPathGuardCommonWork pins the sandbox seat's common start path
-// (gt-f80lq2) against the guard (gt-po7rdq): the seat stands in a link to its
+// against the guard: the seat stands in a link to its
 // real worktree while GT_POLECAT_PATH keeps the real path, so a write spelled
 // through the link must land in the seat's own worktree, and one that steps
 // out of it into a sibling's must still be denied.
@@ -798,15 +798,14 @@ func TestPolecatPathGuardBash(t *testing.T) {
 		{"redirect into town deacon", "echo x > " + deacon, true},
 		{"redirect into town settings", "echo x > " + settings, true},
 		// A redirection ahead of the command is setup, not the command: the
-		// write behind it is judged as the plain line is (gt-cwi1q).
+		// write behind it is judged as the plain line is.
 		{"rm a sibling behind a redirection", "2>/dev/null rm -rf " + filepath.Join(p.sibling, "internal.go"), true},
 		{"rm a sibling behind a separate-target redirection", "2> /dev/null rm -rf " + filepath.Join(p.sibling, "internal.go"), true},
 		{"cp into a sibling behind a redirection", "2>/dev/null cp a.go " + sib, true},
 		{"bash -c writing into a sibling behind a redirection", `2>/dev/null bash -c "cp a.go ` + sib + `"`, true},
 		{"find -exec shell behind a redirection", `2>/dev/null find . -name x -exec sh -c 'cd .. && rm -rf ../` + p.other + `' \;`, true},
 		// The wrapper is read from the command word, so an assignment and a
-		// redirection ahead of it are stepped over before it is found
-		// (gt-spmli).
+		// redirection ahead of it are stepped over before it is found.
 		{"find -exec shell behind an assignment and a redirection", `A=1 2>/dev/null find . -name x -exec sh -c 'cd .. && rm -rf ../` + p.other + `' \;`, true},
 		{"redirection behind a subshell paren", "(2>/dev/null rm -rf " + filepath.Join(p.sibling, "internal.go") + ")", true},
 		{"read a sibling behind a redirection", "2>/dev/null cat " + filepath.Join(p.sibling, "internal.go"), false},
@@ -816,7 +815,7 @@ func TestPolecatPathGuardBash(t *testing.T) {
 		{"cd to the town root", "cd " + town + " && ls", true},
 		// A cd moves the directory every later word resolves from: ../coral is a
 		// path inside the polecat's own directory from the worktree, and the
-		// sibling polecat's directory from one level up (gt-g2zd6).
+		// sibling polecat's directory from one level up.
 		{"cd up then rm a sibling polecat dir", "cd .. && rm -rf ../" + p.other, true},
 		{"cd up twice then rm a sibling polecat dir", "cd .. && cd .. && rm -rf " + p.other, true},
 		{"cd up with a semicolon", "cd ..; rm -rf ../" + p.other, true},
@@ -879,8 +878,7 @@ func TestPolecatPathGuardBash(t *testing.T) {
 		{"writing into a sibling in a quoted heredoc body with an unterminated quote", "cat <<'EOF'\n$(cp a.go " + sib + ") \"unterminated\nEOF", false},
 		{"writing into a sibling in an unquoted heredoc body with an unterminated quote", "cat <<EOF\n$(cp a.go " + sib + ") \"unterminated\nEOF", true},
 		{"removing an outside path in a quoted heredoc body with an unterminated quote", "cat <<'EOF'\n$(rm -rf " + sib + ") \"unterminated\nEOF", false},
-		// A body holding a parenthesis is cut whole, not at the first ")"
-		// (gt-d1mlb).
+		// A body holding a parenthesis is cut whole, not at the first ")".
 		{"writing after a quoted paren in a substitution", `echo "$(grep -E '(a|b)' f; cp a.go ` + sib + `)"`, true},
 		{"writing after a nested substitution", `echo "$(echo $(date); cp a.go ` + sib + `)"`, true},
 		{"writing inside a nested substitution", `echo "$(echo $(cp a.go ` + sib + `))"`, true},
@@ -890,7 +888,7 @@ func TestPolecatPathGuardBash(t *testing.T) {
 		{"writing inside a substitution in an unquoted heredoc body", "cat <<EOF\n$(cp a.go " + sib + ")\nEOF", true},
 		{"writing inside a substitution in a quoted heredoc body", "cat <<'EOF'\n$(cp a.go " + sib + ")\nEOF", false},
 		// sed edits in place when i sits anywhere in a short-option cluster,
-		// not only when the argument starts with -i (gt-x9gya).
+		// not only when the argument starts with -i.
 		{"sed -i on a sibling", "sed -i 's/a/b/' " + filepath.Join(p.sibling, "internal.go"), true},
 		{"sed -ri on a sibling", "sed -ri 's/a/b/' " + filepath.Join(p.sibling, "internal.go"), true},
 		{"sed -ni on a sibling", "sed -ni 's/a/b/p' " + filepath.Join(p.sibling, "internal.go"), true},
@@ -1153,7 +1151,7 @@ func TestPolecatPathGuardBashGroupingConstructs(t *testing.T) {
 		{"subshell writing to the worktree", `( cp a.go ` + filepath.Join(p.worktree, "b.go") + ` )`, false},
 		// A stray ")" in a quoted token closes the assignment's substitution
 		// early; the real ")" then reads as the command word, and the rm behind
-		// it must still be judged (gt-lhn14).
+		// it must still be judged.
 		{"stray paren in a quoted token, rm behind it", `y=$(echo ")" ) rm -rf ` + sib, true},
 		{"stray paren in a quoted token, cp behind it", `y=$(echo ")" ) cp a.go ` + sib, true},
 		{"stray paren in a quoted token, harmless command behind it", `y=$(echo ")" ) ls ` + sib, false},
@@ -1184,7 +1182,7 @@ func TestPolecatPathGuardBashGroupingConstructs(t *testing.T) {
 // alternatives, so a cd in one must not move where the next resolves from.
 // The ")" reading here is `cd sub`; the payload reading after it still stands
 // where the segment starts, where a `cd -` has no directory this line made,
-// so that payload is refused (gt-lhn14).
+// so that payload is refused.
 func TestPolecatPathGuardReadingsStartFromEntry(t *testing.T) {
 	t.Parallel()
 	p := newPolecatTestTown(t)
@@ -1194,7 +1192,7 @@ func TestPolecatPathGuardReadingsStartFromEntry(t *testing.T) {
 		wantBlock bool
 	}{
 		{"payload with cd - after a reading that cd'd", `X=$(echo ")" ) cd sub ) bash -c "cd -; echo hi"`, true},
-		// Intentional flip (gt-bogfce): the parser cannot read this line (an
+		// Intentional flip: the parser cannot read this line (an
 		// unbalanced parenthesis), so its substitution is unknown and the line
 		// is refused rather than passed, the fail-closed reading.
 		{"payload echoing after a reading that cd'd", `X=$(echo ")" ) cd sub ) bash -c "echo hi"`, true},
@@ -1214,7 +1212,7 @@ func TestPolecatPathGuardReadingsStartFromEntry(t *testing.T) {
 // TestPolecatPathGuardCdCarriedFromNonfirstReading: a stray ")" or a quoted
 // "$(" makes reading 0 of a segment miss the cd that a later reading finds,
 // and in bash that cd runs in the current shell either way. The next segment
-// is judged from the directories of every reading (gt-8lv66).
+// is judged from the directories of every reading.
 func TestPolecatPathGuardCdCarriedFromNonfirstReading(t *testing.T) {
 	t.Parallel()
 	p := newPolecatTestTown(t)
@@ -1241,7 +1239,7 @@ func TestPolecatPathGuardCdCarriedFromNonfirstReading(t *testing.T) {
 
 // TestPolecatPathGuardRefusesTooManyReadings drives the reading cap through
 // the guard: past the cap the whole segment is refused, even when no reading
-// writes anything (gt-lhn14).
+// writes anything.
 func TestPolecatPathGuardRefusesTooManyReadings(t *testing.T) {
 	t.Parallel()
 	p := newPolecatTestTown(t)
@@ -1263,7 +1261,7 @@ func TestPolecatPathGuardRefusesTooManyReadings(t *testing.T) {
 // TestPolecatPathGuardRefusesTooManyCarriedDirs: the directories of every
 // reading carry into the next segment, and that union is bounded too. Each
 // reading below stays within the cap on its own, so only the union of all of
-// them can be refused (gt-f6i8t).
+// them can be refused.
 func TestPolecatPathGuardRefusesTooManyCarriedDirs(t *testing.T) {
 	t.Parallel()
 	p := newPolecatTestTown(t)
@@ -1279,7 +1277,7 @@ func TestPolecatPathGuardRefusesTooManyCarriedDirs(t *testing.T) {
 	// Each ")" inside the quoted token is a reading of the cd that follows it,
 	// and the parser reads the substitution whole, so the line is readable and
 	// every reading is walked. A refusal here is the cap's, not the fail-closed
-	// refusal for an unreadable line (gt-bogfce).
+	// refusal for an unreadable line.
 	command := func(readings int) string {
 		parts := []string{"X=$(a"}
 		for i := 0; i < readings; i++ {
@@ -1644,15 +1642,15 @@ func TestSegmentCommandWord(t *testing.T) {
 		{"plain assignment before a substitution assignment", []string{"A=1", "y=$(echo", "a)", "bash"}, "bash"},
 		{"subshell paren after a substitution assignment", []string{"y=$(echo", "a)", "(", "bash"}, "bash"},
 		// A backtick substitution closes on a later token, as "$(" does, so the
-		// command after it is the word that follows (gt-bdct5).
+		// command after it is the word that follows.
 		{"backtick substitution closed in a later token", []string{"y=`echo", "a`", "apt-get"}, "apt-get"},
 		{"backtick substitution closed in its own token", []string{"y=`echo`", "bash"}, "bash"},
 		{"backtick substitution that never closes", []string{"y=`echo", "a", "bash"}, "echo"},
 		// shlex drops the quotes around a ")" inside a substitution, so the
-		// stray ")" tokens are not the command (gt-bdct5).
+		// stray ")" tokens are not the command.
 		{"quoted paren closes the substitution early", []string{"y=$(echo", ")", ")", "apt-get"}, "apt-get"},
 		// A launcher's own flags are not the command word: the command is the
-		// first word after them, and a value flag takes its value (gt-48buu).
+		// first word after them, and a value flag takes its value.
 		{"env with a flag before the command", []string{"env", "-i", "bash"}, "bash"},
 		{"nice with a value flag before the command", []string{"nice", "-n", "5", "bash"}, "bash"},
 		{"time with a flag before the command", []string{"time", "-p", "bash"}, "bash"},
@@ -1801,7 +1799,7 @@ func TestQuotedDollarParenHidesNoCommand(t *testing.T) {
 // is read both ways, the substitution's text first and the literal reading
 // (the assignment dropped) after it. A stray ")" in a quoted token closes the
 // substitution early, so the reading that drops the assignment through the
-// real close is read too (gt-lhn14). Segments without one are unchanged.
+// real close is read too. Segments without one are unchanged.
 func TestSegmentReadings(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
@@ -1826,9 +1824,9 @@ func TestSegmentReadings(t *testing.T) {
 // TestSegmentReadingsClosedAssignmentsStayWithinTheCap: an assignment whose
 // substitution is already closed is one reading, and a later assignment's ")"
 // is not an alternative close for it. Six of them yield 32 readings, under the
-// cap, so the command behind them runs (gt-9q6sf). The count is pinned because
+// cap, so the command behind them runs. The count is pinned because
 // a rescan that rebuilds the caller's readings is the bug this fix removed, and
-// it shows only as a count that climbs toward the cap (gt-3yhp0).
+// it shows only as a count that climbs toward the cap.
 func TestSegmentReadingsClosedAssignmentsStayWithinTheCap(t *testing.T) {
 	t.Parallel()
 	var segment []string
@@ -1851,7 +1849,7 @@ func TestSegmentReadingsClosedAssignmentsStayWithinTheCap(t *testing.T) {
 }
 
 // TestEnvAssignmentCloses pins the ")" tokens an assignment's substitution may
-// close at, other than the close envAssignmentWidth reads (gt-lhn14).
+// close at, other than the close envAssignmentWidth reads.
 func TestEnvAssignmentCloses(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
@@ -1872,7 +1870,7 @@ func TestEnvAssignmentCloses(t *testing.T) {
 
 // TestSegmentReadingsRefusesTooMany: each leading assignment with a stray
 // paren adds readings and they multiply, so a segment with enough of them is
-// refused rather than walked part way (gt-lhn14).
+// refused rather than walked part way.
 func TestSegmentReadingsRefusesTooMany(t *testing.T) {
 	t.Parallel()
 	var segment []string
@@ -1947,7 +1945,7 @@ func TestShellPayload(t *testing.T) {
 
 // TestPolecatPathGuardBashCdChainIsBounded pins that a long chain of relative
 // cds, each of which doubles the directories followCd tracks, is refused
-// rather than followed without limit (gt-g2zd6).
+// rather than followed without limit.
 func TestPolecatPathGuardBashCdChainIsBounded(t *testing.T) {
 	t.Parallel()
 	p := newPolecatTestTown(t)
@@ -2041,7 +2039,7 @@ func TestWrappedShell(t *testing.T) {
 		{"wrapper without a shell", "timeout", []string{"5", "make", "build"}, "", nil, false},
 		{"not a wrapper", "echo", []string{"bash", "-c", "ls"}, "", nil, false},
 		// A leading assignment is the caller's to step over; the word handed
-		// here is always the command word behind it (gt-spmli).
+		// here is always the command word behind it.
 		{"assignment is not a wrapper", "A=1", []string{"timeout", "5", "bash", "-c", "ls"}, "", nil, false},
 		{"empty", "", nil, "", nil, false},
 	}
