@@ -1,6 +1,6 @@
 // Package k8spolicy renders the polecat sandbox policy for a Kubernetes
 // gateway from the Docker policy (deploy/polecat/policy.yaml), so the two
-// cannot drift apart (gt-tpg0p.81). The package holds the command line and the
+// cannot drift apart. The package holds the command line and the
 // input validators (this file and validate.go) and the endpoint rewriter
 // (render.go); cmd/render-policy writes the result. It is the port of a shell
 // script that gt-tpg0p.84 deleted.
@@ -89,8 +89,7 @@ func Parse(args []string, h Host) (Options, error) {
 		case arg == "--dolt-host" || arg == "--forgejo-host" || arg == "--tracker-host" || arg == "--allowed-ip":
 			// Whatever follows the flag is its value, another flag included: the
 			// script's case took $2 the same way. Only a flag with nothing after
-			// it is refused, where the script died on an unbound variable
-			// (gt-tpg0p.81).
+			// it is refused, where the script died on an unbound variable.
 			if i+1 == len(args) {
 				return Options{}, &UsageError{Msg: fmt.Sprintf("%s: %s needs a value", Name, arg)}
 			}
