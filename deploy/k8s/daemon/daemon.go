@@ -2230,6 +2230,7 @@ func trackerBackupCopy(v Values) Container {
 		Name:         TrackerBackupCopyContainer,
 		Image:        v.Image,
 		Command:      []string{"cp", "-p", trackerBackupSource, trackerBackupBinary},
+		Resources:    &ContainerResources{Requests: map[string]string{"cpu": "100m", "memory": "128Mi"}},
 		VolumeMounts: []VolumeMount{{Name: TrackerBackupBinVolume, MountPath: TrackerBackupBinPath}},
 	}
 }
@@ -2255,6 +2256,7 @@ func trackerBackupDump(v Values) Container {
 				Key:  TrackerDSNKey,
 			}},
 		}},
+		Resources: &ContainerResources{Requests: map[string]string{"cpu": "100m", "memory": "128Mi"}},
 		VolumeMounts: []VolumeMount{
 			{Name: TrackerBackupClaim, MountPath: TrackerBackupPath},
 			{Name: TrackerBackupBinVolume, MountPath: TrackerBackupBinPath, ReadOnly: true},

@@ -30,6 +30,10 @@ spec:
                 - -p
                 - /usr/local/bin/trackerbackup
                 - /opt/trackerbackup/trackerbackup
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 128Mi
               volumeMounts:
                 - name: trackerbackup-bin
                   mountPath: /opt/trackerbackup
@@ -51,6 +55,10 @@ spec:
                     secretKeyRef:
                       name: town-tracker-dsn
                       key: dsn
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 128Mi
               volumeMounts:
                 - name: tracker-backup
                   mountPath: /backups
