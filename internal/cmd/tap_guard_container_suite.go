@@ -106,8 +106,8 @@ func tapGuardContainerSuite(stdin io.Reader, stderr io.Writer, proc guardProcess
 	// The scope rule answers first for a polecat: its advice is "iterate with
 	// -run", and it must win over the container-suite rule's "run it wrapped"
 	// line, which for a whole-suite command is exactly the run the scope rule
-	// forbids (gt-v6se: three polecats followed that line into full suites
-	// beside the refinery's gate).
+	// forbids (three polecats followed that line into full suites beside
+	// the refinery's gate).
 	if isPolecatContext(proc) {
 		if reason, matched := evaluatePolecatTestScope(proc, command); reason != "" {
 			printPolecatTestScopeBlock(stderr, reason, command, matched)
@@ -124,8 +124,8 @@ func tapGuardContainerSuite(stdin io.Reader, stderr io.Writer, proc guardProcess
 // isPolecatOrRefineryContext reports whether the current process is running
 // as a polecat or refinery — the two roles whose ad-hoc scoped go test/make
 // test invocations have repeatedly spun Dolt/testcontainers containers
-// unwrapped next to the refinery's own gt-slot-run-wrapped gate (gt-e2rs:
-// two collisions in one night, one starving the refinery for 29 minutes).
+// unwrapped next to the refinery's own gt-slot-run-wrapped gate (two
+// collisions in one night, one starving the refinery for 29 minutes).
 // Other agent contexts (crew, witness, deacon) are left unguarded — they
 // don't run scoped test suites as part of their normal work.
 func isPolecatOrRefineryContext(proc guardProcess) bool {
@@ -163,9 +163,8 @@ var containerSuiteSlotRunTokens = []string{"gt", "slot", "run"}
 // subsequence found anywhere in the segment: a subsequence match exempted
 // "GT_TEST_DOCKER=1 go test ./internal/beads -args gt slot run", where the
 // three words are go's own test arguments and no slot is involved. It is the
-// reading idleGateSlotRunPrefix gives the same wrapper (gt-jj3or, and
-// gt-sveq8's "timeout 5 gt slot run -- ..." must stay wrapped, so the
-// launchers count).
+// reading idleGateSlotRunPrefix gives the same wrapper (and "timeout
+// 5 gt slot run -- ..." must stay wrapped, so the launchers count).
 func slotRunWrapped(segment []string) bool {
 	argv, _, _ := prWorkflowCommand(segment)
 	return hasPrefix(toLowerTokens(argv), containerSuiteSlotRunTokens)
@@ -610,8 +609,8 @@ func evaluateContainerSuiteCommand(proc guardProcess, command, envOptIn string) 
 // runs in, one level down. cwdKnown is false when cwd is only standing in for
 // a directory the walk above could not place, as for the -c payload of a
 // segment whose cd the guard cannot read: nothing in command is then judged
-// against cwd, which is no evidence of where the shell is (gt-jj3or, the
-// reading evaluatePolecatTestScopeDepth gives the same handoff, gt-rws47).
+// against cwd, which is no evidence of where the shell is (the reading
+// evaluatePolecatTestScopeDepth gives the same handoff).
 func evaluateContainerSuiteCommandDepth(proc guardProcess, command, cwd string, cwdKnown bool, envOptIn string, depth int) (reason string, matched []string) {
 	script, err := shellparse.Parse(command)
 	if err != nil {
@@ -921,7 +920,7 @@ func containerSuiteWalkLine(script shellparse.Script) (tokens []string, starts [
 // follows, and a builtin or command cd after a chain element are changes the
 // shell may or may not make, so they are not carried.
 //
-// ACCEPTED RESIDUAL (overseer decision, gt-zz1t7g): a plain cd after "&&" with
+// ACCEPTED RESIDUAL (overseer decision): a plain cd after "&&" with
 // no "||" after it is read as the walk reads any "&&" list. In a pure "&&"
 // chain the command after the cd runs only when every cd ran, which the walk
 // reads right. The one shape that differs, "X && cd A; go test" with X failing,
@@ -1414,7 +1413,7 @@ func containerSuiteGuardStdinPayloads(script shellparse.Script, index int) []con
 // offset, so it cannot be ordered against a here-string; when both are on
 // stdin the guard reads the here-string too and the body walk judges the
 // here-document, which refuses either order (accepted fail-closed reading, the
-// heredoc body being the script in the other order, gt-j2n8y1).
+// heredoc body being the script in the other order).
 func containerSuiteGuardStdinSources(seg shellparse.Segment) (hereStrings []string, replaced bool) {
 	hasHeredoc := false
 	for _, h := range seg.Heredocs {
@@ -1954,7 +1953,7 @@ func containerSuiteLineOperator(op string) bool {
 // That walk also accepts the toolchain's own binary names (go, go1.22.0,
 // gotip, isGoBinaryName), and the -C one is where the invocation runs: a bare
 // or "." target is judged in the directory that flag names, not in the
-// shell's (goTestRunDir, gt-tzdpe).
+// shell's (goTestRunDir).
 func evaluateContainerSuiteSegment(tokens []string, dockerOn bool, cwd string, cwdKnown bool) (reason string, matched []string) {
 	if len(tokens) == 0 {
 		return "", nil
@@ -2135,7 +2134,7 @@ var goTestValueFlags = map[string]bool{
 	"-blockprofile": true, "-mutexprofile": true, "-outputdir": true,
 	// The value of these is a pattern or a flag list, not a package: left out,
 	// "-skip 'Test*'" would read as a package argument with a wildcard
-	// (packageArgWildcard, gt-d1e8c).
+	// (packageArgWildcard).
 	"-skip": true, "-fuzz": true, "-exec": true, "-ldflags": true, "-gcflags": true, "-mod": true,
 }
 
@@ -2213,7 +2212,7 @@ func goDirFlagArgs(tokens, lower []string, bin, sub int) []string {
 // which is enough for a bare or "." target, but a package argument spelled as a
 // path under that directory ("./beads") still reads as the module-root package
 // "beads" that go never starts, so the container rule refuses it too
-// (runDirTargetsUnknownDir, gt-8a1pa).
+// (runDirTargetsUnknownDir).
 func goDirFlagShellExpanded(tokens, lower []string, sub int) bool {
 	bin := goBinaryBefore(lower, sub)
 	if bin < 0 {
@@ -2319,8 +2318,9 @@ func normalizeGoPackageArg(arg string) string {
 // "/..." form of a directory are not wildcards in this sense:
 // normalizeGoPackageArg reads them.
 //
-// An argument the shell rewrites at run time is one too (shellExpandedPackageArg,
-// gt-e40zb): the hook sees "$PWD/internal/beads" or "./internal/$(echo beads)"
+// An argument the shell rewrites at run time is one too
+// (shellExpandedPackageArg): the hook sees "$PWD/internal/beads" or
+// "./internal/$(echo beads)"
 // as written, and the package go is handed is whatever the shell makes of it.
 func packageArgWildcard(arg string) bool {
 	if strings.ContainsAny(arg, "*?[{") || shellExpandedPackageArg(arg) {
@@ -2339,7 +2339,7 @@ func packageArgWildcard(arg string) bool {
 // user's). The hook cannot tell what such an argument becomes, so it is read as
 // a set it cannot see into rather than as the literal text, which names no
 // package on the list. A -C directory is read by the same test
-// (resolveMakeDir, gt-8a1pa).
+// (resolveMakeDir).
 func shellExpandedPackageArg(arg string) bool {
 	return strings.ContainsAny(arg, "$`") || strings.HasPrefix(arg, "~")
 }
@@ -2638,9 +2638,9 @@ func cwdContainerPackages(cwd string) []string {
 // by the same rule as any other argument — one function judges every
 // spelling, so no caller can resolve the argument form and miss the cwd form.
 // cwd is the directory the invocation runs in, so an argument
-// spelled as a path under it is judged there too (packageArgsUnderRunDir,
-// gt-g6yi7), and an absolute directory is judged by the module-relative path
-// it names (moduleRelativePackageArgs, gt-d1e8c).
+// spelled as a path under it is judged there too (packageArgsUnderRunDir), and
+// an absolute directory is judged by the module-relative path
+// it names (moduleRelativePackageArgs).
 func containerSuiteTarget(pkgArgs []string, cwd string) (wholeRepo bool, matched []string) {
 	seen := map[string]bool{}
 	for _, p := range packageArgsUnderRunDir(moduleRelativePackageArgs(pkgArgs), cwd) {
@@ -2742,7 +2742,7 @@ func makeTreeDir(cwd string, cwdKnown bool) string {
 // holds the invocation's tokens from the "make" word onward and cwd is the
 // hook process's directory; the pair is what locates the tree, because
 // judging the hook's own cwd alone let "make -C <go tree> test" run from
-// anywhere (gt-dieu9 review). The container-suite, polecat-scope and idle
+// anywhere. The container-suite, polecat-scope and idle
 // rules all read the premise through this one function.
 //
 // "make test" is "go test ./..." under another name only in a Go tree, and
@@ -2760,7 +2760,7 @@ func makeTreeDir(cwd string, cwdKnown bool) string {
 // read all leave "what does this target do here" unanswered, and "no go.mod
 // in sight" is not "there is none" (fail closed). A cwd of "" is that
 // unpinned directory: it is what the callers pass for a segment whose cd the
-// walk could not resolve (segmentWalkRoot, gt-ofj05).
+// walk could not resolve (segmentWalkRoot).
 func makeActsOnWholeGoModule(args []string, cwd string) bool {
 	dir, known := makeRunDir(args, cwd)
 	if !known || strings.TrimSpace(dir) == "" {
@@ -2929,8 +2929,8 @@ func cwdPackagePath(dir string) (pkg string, ok bool) {
 }
 
 // printContainerSuiteBlock prints the standard block banner to stderr, naming
-// the wrapped form the guard wants instead (gt-e2rs: "message names the wrapped
-// form"). It names the two lighter paths as well — the non-container packages
+// the wrapped form the guard wants instead. It names the two lighter paths as
+// well — the non-container packages
 // directly, or letting `gt done`'s gate run the containers — because a refusal
 // that names only the hardest path is what sends polecats improvising around it.
 func printContainerSuiteBlock(w io.Writer, reason, originalCommand string, matched []string, gtRole string) {

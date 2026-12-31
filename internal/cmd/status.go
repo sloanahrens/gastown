@@ -591,7 +591,7 @@ func renderAgentDetails(w io.Writer, agent townstatus.AgentRuntime, indent strin
 
 // renderAgentCompact renders a single-line agent status
 func renderAgentCompact(w io.Writer, agent townstatus.AgentRuntime, indent string, hooks []townstatus.AgentHookInfo, _ string) {
-	// Build status indicator (gt-zecmc: use tmux state, not bead state)
+	// Build status indicator (use tmux state, not bead state)
 	statusIndicator := buildStatusIndicator(agent)
 
 	// Get hook info

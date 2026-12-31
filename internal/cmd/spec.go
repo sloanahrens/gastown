@@ -64,7 +64,7 @@ import (
 //
 // This is the dispatcher that replaced the seat-refill plugin (gt-4k3fj.8.8):
 // the pool's seats (polecat_pool.seats) and the town's total
-// (polecat_pool.max_total, gt-bcpj5), the operator's
+// (polecat_pool.max_total), the operator's
 // ceiling (polecat_pool.max_priority) and the shape gate
 // (polecat_pool.shape_gate) all come from the same keys the plugin read, so the
 // town dispatches the same beads it did before the move.
@@ -93,7 +93,7 @@ const (
 	specDispatchCallerLabel = "spec-dispatch"
 	// specShapeLabel is what a refuse-mode shape gate labels a bead whose
 	// shape the lint rejected; a bead routed to the planner wears
-	// specdispatch.NeedsPlanningLabel (gt-cq5gb, carried over from seat-refill).
+	// specdispatch.NeedsPlanningLabel (carried over from seat-refill).
 	specShapeLabel = "needs-shape"
 	// specPlanNeedsPlan and specPlanProposed are the two states a spec the
 	// lint routes to planning is reported in: no plan proposal yet, and a
@@ -927,7 +927,7 @@ func isBDTimeout(err error) bool {
 // size ids or the list ends. An asked id the list does not hold is read alone.
 //
 // late optionally holds the ids an earlier tick's chunk left unread because its
-// read timed out (the tick that keeps them passes them here, gt-6f2yal): they
+// read timed out (the tick that keeps them passes them here): they
 // fill the chunk only after the ids that are not late, so a parent whose chunk
 // keeps timing out cannot hold the front of every tick. No set, or an empty
 // one, keeps the list order. Only the first set is read.
@@ -2184,7 +2184,7 @@ type specDispatchReport struct {
 	// logged once each (gt-wgyca).
 	Notices []string `json:"notices,omitempty"`
 	// Pending is the slings a --background-slings tick planned and did not run:
-	// the daemon runs each as `gt spec sling` (spec_background.go, gt-5h70s).
+	// the daemon runs each as `gt spec sling` (spec_background.go).
 	Pending      []specSlingJob `json:"pending,omitempty"`
 	SlingsRun    int            `json:"slings_run,omitempty"`
 	SlowestSling time.Duration  `json:"slowest_sling_ns,omitempty"`
@@ -2289,7 +2289,7 @@ type specCandidate struct {
 	// rows (gt-ndad8), so an empty slice is a bead the read answered as having
 	// none; a candidate whose edges could not be read is dropped before the
 	// tick sees it, because a bead with no list is not a bead with no blockers
-	// (specBoardDetails, gt-o70a9's rule for Admit's caller).
+	// (specBoardDetails, the rule for Admit's caller).
 	Blockers []beads.IssueDep
 	// Run is the formula, variables and actor the bead declares for its own
 	// sling; the zero value is a bead that declares none (gt-j5cr2). The tick
@@ -2382,11 +2382,11 @@ type specDispatchEnv struct {
 	HoldCandidates func() specBoardRead
 	// PendingInstall is the pending-install marker in force now, nil when no
 	// install is pending: a gt install is in flight and no new sling starts
-	// (installpending, gt-2rp64). It is read at the tick's clock, so a test's
+	// (installpending). It is read at the tick's clock, so a test's
 	// Now judges the marker. Nil reads no marker.
 	PendingInstall func(now time.Time) (*installpending.Marker, error)
 	// Drift is the marker a sling refused for a lagging sandbox image leaves,
-	// shared with the background sling processes (internal/imagedrift, gt-uisom).
+	// shared with the background sling processes (internal/imagedrift).
 	// The zero value records and holds nothing.
 	Drift imagedrift.Store
 	// StartupBackoff reports why an automatic sling of beadID must wait: its
@@ -2490,7 +2490,7 @@ type specDispatchEnv struct {
 	MaxInFlight int
 	DryRun      bool
 	// TownRoot is the town the tick runs on: its verdict ledger lives under
-	// that town's runtime directory (specdispatch.LedgerPath, gt-8thox). Empty
+	// that town's runtime directory (specdispatch.LedgerPath). Empty
 	// records no ledger, which is what a test that checks only what the tick
 	// decided gets.
 	TownRoot string
@@ -2515,7 +2515,7 @@ type specDispatchEnv struct {
 	MaxPriority int
 	// ShapeGate is what the lint's verdict does to a candidate: off runs no
 	// lint, warn holds a refused bead and comments the verdict, refuse also
-	// labels it needs-shape (polecat_pool.shape_gate, gt-cq5gb, gt-f8ppx).
+	// labels it needs-shape (polecat_pool.shape_gate).
 	ShapeGate string
 	// OMThreshold reads the review threshold from the rig's own .om.json: the
 	// number the overrun-stop box bands (gt-b9j3o.4). 0 is a rig that sets
@@ -2540,7 +2540,7 @@ type specDispatchEnv struct {
 	// Claims returns the target claims of the other beads in a candidate's
 	// rig: the test files and test identifiers their own text names, with the
 	// state that decides whether each holds the candidate
-	// (specdispatch.TargetClaimHold, gt-n6jbw). A read that fails holds the
+	// (specdispatch.TargetClaimHold). A read that fails holds the
 	// candidate, and so does a nil seam — a checker that is not wired holds
 	// rather than dispatching what it never checked. A peer whose own design
 	// and notes were not read holds nothing: it names no path the rule can
@@ -2554,25 +2554,24 @@ type specDispatchEnv struct {
 	// which is what a test of what the tick decided wants.
 	Reads *specTickReads
 	// StoryPointShadow runs the shadow estimate on each bead just before its
-	// sling (story_points.shadow, gt-5d9k2f.14). Off by default; a failed or
+	// sling (story_points.shadow). Off by default; a failed or
 	// timed-out estimate logs one line and the sling goes ahead.
 	StoryPointShadow bool
 	// StoryPointSplitOver is the split route's trigger in minutes
-	// (story_points.split_over_minutes, gt-5d9k2f.18). Zero is off. When set, a
+	// (story_points.split_over_minutes). Zero is off. When set, a
 	// bead at or over it on a rung of at least two inputs is labeled for
 	// splitting instead of slung.
 	StoryPointSplitOver float64
 	// StoryPointLintOver is the size gate's trigger in minutes
-	// (story_points.lint_over_minutes, gt-mtzx6s). Zero is off. When set, the
+	// (story_points.lint_over_minutes). Zero is off. When set, the
 	// lint refuses a candidate whose own sp-minutes label is at or over it, so
 	// the bead is split before a seat finds out at the overrun stop.
 	StoryPointLintOver float64
 	// StoryPointLintBudgetMaxLines is the change budget ceiling in added lines
-	// (story_points.lint_budget_max_lines, gt-muzkwi). Zero is off.
+	// (story_points.lint_budget_max_lines). Zero is off.
 	StoryPointLintBudgetMaxLines int
 	// StoryPointLintBudgetRequired refuses a candidate whose Size section
-	// declares no change budget (story_points.lint_budget_required,
-	// gt-muzkwi). False is off.
+	// declares no change budget (story_points.lint_budget_required). False is off.
 	StoryPointLintBudgetRequired bool
 	// FollowupBudget is a rig's follow-up budget, the added lines and files the
 	// lint holds an om-followup bead's Change line to, read as gt done reads it
@@ -2938,8 +2937,8 @@ func (s *specCandidateSteps) all() map[string]time.Duration {
 // by its planning state; under refuse the refused bead is also labeled
 // needs-shape, and the planning bead is held the same way. A planning bead is
 // never slung under either gate (gt-tod3q): it is the planner's, and the tick
-// only labels, comments and reports its state ("needs plan" or "plan proposed",
-// gt-4k3fj.14). Off runs no lint. A bead labeled spec-shape-waived waives the
+// only labels, comments and reports its state ("needs plan" or "plan
+// proposed"). Off runs no lint. A bead labeled spec-shape-waived waives the
 // lint and dispatches under any gate (gt-f8ppx). A container — a bead with at
 // least one open child — is held until its children close, under any gate
 // (gt-gektq), and so is a candidate whose own text names a path a bead already
@@ -4304,7 +4303,7 @@ var specHeldStatuses = []string{beads.StatusHooked, string(beads.StatusInProgres
 // prose enumerates its children's files, so a claimed epic or wayfinder map
 // would otherwise hold every ready child that names one (the sling-time guard
 // skips epics for the same reason, findDuplicateMatches). Nor is a bead no
-// polecat seat holds (specdispatch.WorksSeat, gt-xrog0, gt-asvow).
+// polecat seat holds (specdispatch.WorksSeat).
 //
 // The guard's peer-hold question is the one caller that reduces through here,
 // so a seat that holds a peer is read the same way whenever it is asked.
@@ -4650,7 +4649,7 @@ func specLiveSandboxRecords(townRoot string) ([]session.SandboxRecord, error) {
 // specRecountSeatFor is the tick's seat recount over one town: the occupancy read
 // a sling passes to routeWith (snapshotOccupied over the picture
 // specDispatchRoster kept), taken again just before each planned sling starts
-// (specSlingWithRecount, gt-cx16fq). It returns the agent's seat and cap and the
+// (specSlingWithRecount). It returns the agent's seat and cap and the
 // town's live polecats against max_total. An agent with no seat, or one whose
 // cap is 0, still answers the town's total: a request for any agent adds one of
 // the polecats max_total bounds (gt-bcpj5). The caps are known even when the
@@ -5827,7 +5826,7 @@ type specTickBoardDeps struct {
 // The candidate order takes the inherited seam over every rig's blocked list
 // (gt-4cpx5s): the seam reads all of dp.rigs, including a board with no candidate.
 // A rig whose hashes still hold and whose stored list is under five minutes old
-// gets that list instead of a blocked call (gt-bbtsi4, through reusedBlockedReader).
+// gets that list instead of a blocked call (through reusedBlockedReader).
 // Its opener is its own, as detailStore's is; the ready board keeps no handle to share.
 func specTickBoard(dp specTickBoardDeps) func(retry *specTimeoutRetry, memo *specCandidateVerdicts, drop specSplitStaleDrop) specBoardRead {
 	return func(retry *specTimeoutRetry, memo *specCandidateVerdicts, drop specSplitStaleDrop) specBoardRead {

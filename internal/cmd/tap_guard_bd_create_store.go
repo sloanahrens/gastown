@@ -320,7 +320,7 @@ func bdAssignToken(w shellparse.Word) string {
 // bdCreateUnreadable is the refusal for a command shellparse cannot read whose
 // text spells a bd create. Nothing can say which store such a command files
 // into, so it is refused whatever directory it runs in, with the construct the
-// parser named (gt-j41yim, the overseer's fail-closed ruling). The parser's own
+// parser named (the overseer's fail-closed ruling). The parser's own
 // text is not echoed; an error that is not an *shellparse.UnparseableError
 // keeps the generic construct name.
 func bdCreateUnreadable(err error) string {
