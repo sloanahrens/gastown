@@ -129,7 +129,7 @@ the rig's settings/config.json under workflow.default_formula.
 
 Options:
   --rig=NAME    Target specific rig (default: inferred from cwd, or sole registered rig)
-  --agent=ALIAS Override agent for all steps (e.g., claude-haiku)
+  --agent=ALIAS Override agent for all steps (e.g., sbx-haiku)
   --dry-run     Show what would happen without executing
 
 bd cooks the formula with the --set pairs as its vars. A workflow step's
@@ -211,7 +211,7 @@ func init() {
 	// Run flags
 	formulaRunCmd.Flags().StringVar(&formulaRunRig, "rig", "", "Target rig (default: inferred from cwd, or sole registered rig)")
 	formulaRunCmd.Flags().BoolVar(&formulaRunDryRun, "dry-run", false, "Preview execution without running")
-	formulaRunCmd.Flags().StringVar(&formulaRunAgent, "agent", "", "Override agent for all steps (e.g., claude-haiku)")
+	formulaRunCmd.Flags().StringVar(&formulaRunAgent, "agent", "", "Override agent for all steps (e.g., sbx-haiku)")
 	formulaRunCmd.Flags().StringSliceVar(&formulaRunSet, "set", nil, "Set input variables as key=value pairs (available as {{.key}} in templates)")
 
 	// Sync flags
