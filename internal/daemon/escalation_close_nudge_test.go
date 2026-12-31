@@ -162,7 +162,7 @@ func TestEscalationCloseNudgesLiveSeatOnceAcrossTicks(t *testing.T) {
 
 // The close nudge is typed into the seat's pane by the default wait-idle
 // delivery, not written to the host's file queue, which an idle seat never
-// drains and a sandbox seat cannot read (gt-h7f9cc, gt-700w3u). The recorded
+// drains and a sandbox seat cannot read. The recorded
 // send must take that path, so Queue is false.
 func TestEscalationCloseNudgeGoesToPane(t *testing.T) {
 	t.Parallel()
@@ -183,7 +183,7 @@ func TestEscalationCloseNudgeGoesToPane(t *testing.T) {
 	}
 }
 
-// A Daemon literal has no refresh seam and only New wires the production one (gt-qgqtwt).
+// A Daemon literal has no refresh seam and only New wires the production one.
 func TestEscalationCloseDaemonRefreshSeam(t *testing.T) {
 	t.Parallel()
 	for _, set := range []bool{false, true} {
@@ -274,8 +274,7 @@ func TestEscalationCloseNudgeSeatGates(t *testing.T) {
 
 // A seat with no live session when its escalation closes is settled: the close
 // is not owed. When the seat is started again later, idle, it is not nudged
-// about a close it missed, since patrol_scan resumes an ended seat instead
-// (gt-4hduq).
+// about a close it missed, since patrol_scan resumes an ended seat instead.
 func TestEscalationCloseNudgeNoLiveSessionSettles(t *testing.T) {
 	t.Parallel()
 	w := newEscalationCloseTown(t)
@@ -480,8 +479,7 @@ func TestEscalationCloseNudgeRetriesFailedSend(t *testing.T) {
 
 // The close nudge's context must outlive every wait the wait-idle delivery
 // makes. A context that ends with the fallback still in flight makes the pass
-// retry a message the seat already has, so the seat reads the close twice
-// (gt-2fgnjc).
+// retry a message the seat already has, so the seat reads the close twice.
 func TestEscalationCloseNudgeTimeoutOutlivesWaitIdle(t *testing.T) {
 	t.Parallel()
 	worst := deliver.WaitIdleTimeout + deliver.WatchTimeout + deliver.PollInterval + deliver.ProbeWindow
@@ -542,8 +540,7 @@ func TestEscalationCloseNudgeCutAtItsDeadlineIsNotRetried(t *testing.T) {
 // A send whose context ends with the deadline before it has run for the commit
 // point has typed nothing and queued nothing, however long a share it was
 // granted: it is a failed send, and the close stays owed for the next tick. The
-// commit check reads how long the send ran, not the timeout it was given
-// (gt-2fgnjc).
+// commit check reads how long the send ran, not the timeout it was given.
 func TestEscalationCloseNudgeDeadlineBeforeTheCommitPointStaysOwed(t *testing.T) {
 	t.Parallel()
 	clk := clockwork.NewFakeClockAt(time.Unix(0, 0))
@@ -585,8 +582,7 @@ func TestEscalationCloseNudgeDeadlineBeforeTheCommitPointStaysOwed(t *testing.T)
 
 // The close nudges of one pass share a send budget: a send takes a share of
 // what is left, and reading escalations between sends spends none of it, so
-// the pass's send time is bounded by the budget whatever the reads cost
-// (gt-d8wdwk).
+// the pass's send time is bounded by the budget whatever the reads cost.
 func TestEscalationCloseSendBudgetBoundsThePass(t *testing.T) {
 	t.Parallel()
 	closed := func(id string) patrolscan.Escalation {
@@ -698,8 +694,7 @@ func TestEscalationCloseSendBudgetFloorLeavesRestOwed(t *testing.T) {
 
 // A send that hangs until its context ends spends only its share of the pass's
 // send budget, so the closes queued behind it are still attempted in the same
-// pass: one hung send cannot push every later close to the next tick
-// (gt-d8wdwk).
+// pass: one hung send cannot push every later close to the next tick.
 func TestEscalationCloseHungSendDoesNotStarveLaterCloses(t *testing.T) {
 	t.Parallel()
 	seats := map[string]string{"one": "gt-work1", "two": "gt-work2", "three": "gt-work3"}
@@ -786,7 +781,7 @@ func TestEscalationCloseNudgeReadFailureKeepsState(t *testing.T) {
 
 // An escalation that opened and closed between two ticks is never seen open,
 // yet its seat is nudged once: the close time bd records is after the tick that
-// recorded the pass's start (gt-nanhzn).
+// recorded the pass's start.
 func TestEscalationCloseNudgesCloseNeverListedOpen(t *testing.T) {
 	t.Parallel()
 	w := newEscalationCloseTown(t)
@@ -908,7 +903,7 @@ func (f *escalationCloseFixture) tick(rigs ...string) {
 	runEscalationCloseNudges(f.seams(), st, rigs)
 }
 
-// A live idle seat is refreshed before its close nudge; a failed refresh is logged (gt-qgqtwt).
+// A live idle seat is refreshed before its close nudge; a failed refresh is logged.
 func TestEscalationCloseRefreshesSeatBeforeNudge(t *testing.T) {
 	t.Parallel()
 	refreshRun, sendToday := "refresh gastown/capable "+closeTestBead, "send "+closeTestPrefix+closeTestReason+closeTestSuffix
@@ -950,7 +945,7 @@ func TestEscalationCloseRefreshesSeatBeforeNudge(t *testing.T) {
 // A refresh is charged to the send budget before the send's share is taken: one
 // that spends the whole budget defers even its own send, a slow one shrinks the
 // send's timeout, and what is left after the first send leaves the second close
-// for the next tick (gt-qgqtwt).
+// for the next tick.
 func TestEscalationCloseRefreshUsesUpBudgetLeavesSecondOwed(t *testing.T) {
 	t.Parallel()
 	esc := func(id string, open bool) patrolscan.Escalation {
@@ -990,7 +985,7 @@ func TestEscalationCloseRefreshUsesUpBudgetLeavesSecondOwed(t *testing.T) {
 }
 
 // A send that fails at once after a refresh for the commit point has delivered
-// nothing, so the next tick sends it again: ran times the send alone (gt-qgqtwt).
+// nothing, so the next tick sends it again: ran times the send alone.
 func TestEscalationCloseSendFailedAfterRefreshIsRetried(t *testing.T) {
 	t.Parallel()
 	f := newEscalationCloseFixture(t)
@@ -1012,7 +1007,7 @@ func closeTestStep(f *escalationCloseFixture, escs []patrolscan.Escalation, res 
 	f.tick("gastown")
 }
 
-// A note that cleared the ticks survives a failed nudge (gt-cri5rn).
+// A note that cleared the ticks survives a failed nudge.
 func TestEscalationCloseKeepsStrongestRefreshAcrossFailedNudge(t *testing.T) {
 	t.Parallel()
 	open := []patrolscan.Escalation{{ID: closeTestEscID, EscalatedBy: closeTestSeat, RelatedBead: closeTestBead, Open: true}}
@@ -1028,7 +1023,7 @@ func TestEscalationCloseKeepsStrongestRefreshAcrossFailedNudge(t *testing.T) {
 	}
 }
 
-// A note is owed until its nudge is delivered, and a reopen drops it (gt-cri5rn).
+// A note is owed until its nudge is delivered, and a reopen drops it.
 func TestEscalationCloseNoteFromNewRefreshAfterDelivery(t *testing.T) {
 	t.Parallel()
 	open := []patrolscan.Escalation{{ID: closeTestEscID, EscalatedBy: closeTestSeat, RelatedBead: closeTestBead, Open: true}}
@@ -1058,7 +1053,7 @@ func TestEscalationCloseNoteFromNewRefreshAfterDelivery(t *testing.T) {
 
 // A delivered nudge, or one committed at its deadline, deletes its kept refresh
 // result. There is no reopen, so only the delivery's delete can drop the entry
-// the saved state is checked for (gt-cri5rn).
+// the saved state is checked for.
 func TestEscalationCloseDeliveryClearsKeptRefresh(t *testing.T) {
 	t.Parallel()
 	open := []patrolscan.Escalation{{ID: closeTestEscID, EscalatedBy: closeTestSeat, RelatedBead: closeTestBead, Open: true}}
@@ -1255,7 +1250,7 @@ func TestEscalationCloseStateCloneSharesNoNudged(t *testing.T) {
 
 // The escalations seam returns a slice its caller owns. A pass sorts the ids it
 // judged, so two passes handed one slice used to reorder it underneath each
-// other: a data race under -race, and the caller's order changed (gt-wgqrz7).
+// other: a data race under -race, and the caller's order changed.
 func TestEscalationCloseNudgeLeavesSharedSliceOrderAlone(t *testing.T) {
 	t.Parallel()
 	shared := []patrolscan.Escalation{
@@ -1470,7 +1465,7 @@ func TestEscalationCloseSettleLogsSeatAndReason(t *testing.T) {
 
 // The log lines that render escalated_by draw it on one line: the value is
 // text another agent wrote, so an escape sequence or line break in it is
-// dropped rather than written to the daemon log as typed (gt-x2r61g).
+// dropped rather than written to the daemon log as typed.
 func TestEscalationCloseLogDoesNotEmitRawEscalatedBy(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -1536,7 +1531,7 @@ func TestEscalationCloseLogDoesNotEmitRawEscalatedBy(t *testing.T) {
 // The lines the pass logs once it has read a named seat's session and sent the
 // nudge name that seat, sanitized, not the nudge target built from the raw
 // escalated_by. The send itself keeps the raw address, which is the session
-// name the seat read matched (gt-x2r61g).
+// name the seat read matched.
 func TestEscalationCloseNudgeLogsSanitiseSeat(t *testing.T) {
 	t.Parallel()
 	const (
@@ -2185,7 +2180,7 @@ func TestEscalationCloseLandingMidPassIsJudgedNextPass(t *testing.T) {
 
 // A closed escalation whose seat has no live session resumes that seat once and
 // is settled, not nudged. The resume runs only when the seat still holds the
-// bead, and a nil resume does nothing (gt-lmohcl).
+// bead, and a nil resume does nothing.
 func TestJudgeEscalationCloseResumes(t *testing.T) {
 	t.Parallel()
 	type resumeCall struct{ rig, name string }
@@ -2311,7 +2306,7 @@ func nudgedCloseSeams(seat escalationSeat, holds string) (escalationCloseSeams, 
 // A nudged seat whose session is gone on a later pass is resumed once and
 // settled; a live one is neither nudged again nor resumed; one that no longer
 // holds the bead is settled without a resume; a failed read keeps the close for
-// the next pass (gt-0k1vty).
+// the next pass.
 func TestEscalationCloseFollowsUpNudgedSeat(t *testing.T) {
 	t.Parallel()
 	boom := errors.New("boom")

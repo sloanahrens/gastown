@@ -11,7 +11,7 @@ import (
 
 // TestShutdownDrainAwaitCommands checks the drain names each command it waits
 // for, and gives a channel that closes only once every one has ended. With none
-// in flight, or a listing that fails, it gives a nil channel (gt-hlvgtj).
+// in flight, or a listing that fails, it gives a nil channel.
 func TestShutdownDrainAwaitCommands(t *testing.T) {
 	t.Parallel()
 	t.Run("a held command is named in the log and its channel closes on release", func(t *testing.T) {

@@ -80,7 +80,7 @@ func TestReconcilerParkRecordRoundTrip(t *testing.T) {
 }
 
 // TestReconcilerParkRecordUnreadable: every park path returns an error that is
-// not absence for a record that cannot be read (gt-64y56r).
+// not absence for a record that cannot be read.
 func TestReconcilerParkRecordUnreadable(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
@@ -108,7 +108,7 @@ func TestReconcilerParkRecordUnreadable(t *testing.T) {
 }
 
 // TestReconcilerParkRecordRefusals covers the park paths that refuse before the
-// record changes, and a write the record's directory refuses (gt-64y56r).
+// record changes, and a write the record's directory refuses.
 func TestReconcilerParkRecordRefusals(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
@@ -172,8 +172,7 @@ func TestReconcilerParkRecordLocked(t *testing.T) {
 	}
 	lockPath := dutyStatePath(root) + ".lock"
 	// The seed's write left a lock file; a self-link fails the open with ELOOP
-	// for every uid, where a directory there opens and locks on macOS
-	// (gt-t6jipa).
+	// for every uid, where a directory there opens and locks on macOS.
 	if err := os.Remove(lockPath); err != nil {
 		t.Fatalf("removing the lock file: %v", err)
 	}

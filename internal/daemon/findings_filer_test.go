@@ -887,7 +887,7 @@ func TestFindingsFilerEnvPinsRigDatabase(t *testing.T) {
 }
 
 // A panic at the open seam ends the pass, not the daemon: it is recorded and the
-// running flag resets (gt-5s29no). synctest.Wait lets the goroutine's defers finish.
+// running flag resets. synctest.Wait lets the goroutine's defers finish.
 func TestTriggerFindingsFilerSurvivesAPanic(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {

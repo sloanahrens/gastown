@@ -22,7 +22,7 @@ func writeUnobserved(t *testing.T, root string, at time.Time, obs []reconcile.Ob
 
 // TestDutyStateUnobservedParkKept: a parked gc:gt survives a pass that observes
 // only a duty-wide gc, unknown verdict, and the next pass that observes it again
-// keeps it (gt-afqoa0).
+// keeps it.
 func TestDutyStateUnobservedParkKept(t *testing.T) {
 	t.Parallel()
 
@@ -53,7 +53,7 @@ func TestDutyStateUnobservedParkKept(t *testing.T) {
 	}
 }
 
-// TestDutyStateUnobservedDropped: a pass drops an omitted record holding no park, never parked or released (gt-afqoa0).
+// TestDutyStateUnobservedDropped: a pass drops an omitted record holding no park, never parked or released.
 func TestDutyStateUnobservedDropped(t *testing.T) {
 	t.Parallel()
 
