@@ -28,7 +28,7 @@ const (
 	noteHead = "1111111111111111111111111111111111111111"
 	tipHead  = "2222222222222222222222222222222222222222"
 	// seededRowAt is the updated_at a seeded bead's list row carries, the key
-	// the worker's outcome memo holds it by (gt-r9pj9).
+	// the worker's outcome memo holds it by.
 	seededRowAt = "2026-09-30T11:30:00Z"
 	// crewSeat is the crew address a landing's bead and its submission
 	// comment are seeded under, one constant so the pair cannot drift.
@@ -57,7 +57,7 @@ type fakeRemote struct {
 
 	// The leftover sweep's questions: which branches are provably on the
 	// target, when their tips were committed, and the target fetch it shares
-	// across a slice (gt-mcs1uj). events records the fetch and merge-test
+	// across a slice. events records the fetch and merge-test
 	// calls in order, so a test can prove the fetch precedes the first test.
 	landed         map[string]bool
 	landedErr      error
@@ -68,7 +68,7 @@ type fakeRemote struct {
 	events         []string
 
 	// The rig repository's own branches, which the landing's local reap
-	// drives (gt-kne58): the branches it holds and the tip of each, the ones
+	// drives: the branches it holds and the tip of each, the ones
 	// a worktree has checked out, and what it deleted.
 	localBranches map[string]string
 	checkedOut    map[string]bool
@@ -83,7 +83,7 @@ type fakeRemote struct {
 	localMergedErr error
 
 	// ancestors names the commits IsAncestor answers true for, and ancestryErr
-	// fails every such read (gt-jczy2c).
+	// fails every such read.
 	ancestors   map[string]bool
 	ancestryErr error
 }
@@ -169,7 +169,7 @@ func (r *fakeRemote) DeleteRemoteBranchIfAt(branch, expectedHash string) error {
 // DeleteLocalBranch deletes a branch of the rig's own repository, refusing
 // what the worker must: an absent branch is a no-op, and a checked out one an
 // error. The delete is pinned at expectedHash as git update-ref -d is, so a
-// branch that is not at the commit the reap proved it to be stays (gt-xpmr7).
+// branch that is not at the commit the reap proved it to be stays.
 func (r *fakeRemote) DeleteLocalBranch(branch, expectedHash string) (bool, error) {
 	if err := r.localErr[branch]; err != nil {
 		return false, err
@@ -281,14 +281,14 @@ func (s failingCommentStore) AddComment(string, string) error { return s.err }
 // the harness reports that a pass's loop does not end. A correct pass lists
 // once, and once more per landing attempt; a loop that never ends lists
 // without bound. The limit sits far above any real pass and far below the
-// package's test timeout (gt-ek7hmt).
+// package's test timeout.
 const readyListLimit = 200
 
 // guardedBeads is the harness's beads fake with the pass's list guard: a pass
 // whose loop does not end lists the ready board forever, so past
 // readyListLimit calls the guard fails the test once and returns an error,
 // which the pass's own relist branch turns into a failure and a return
-// instead of a spin to the package timeout (gt-ek7hmt).
+// instead of a spin to the package timeout.
 type guardedBeads struct {
 	*beadsfake.Fake
 	t      testing.TB
@@ -317,14 +317,14 @@ func (b *guardedBeads) List(opts beads.ListOptions) ([]*beads.Issue, error) {
 // reads it without bound. The limit is twice readyListLimit, so a loop that
 // re-lists the ready board is named by the List guard's line first; this one
 // is the backstop for a loop that only skips a bead its store keeps refusing
-// and so never lists again (gt-ek7hmt).
+// and so never lists again.
 const passIterationLimit = 2 * readyListLimit
 
 // drainGuard is the harness's Draining hook with the pass's iteration guard. A
 // pass test that leaves the hook alone inherits it, including the ones that
 // swap the worker's store for their own: a loop that does not end reads the
 // flag forever, so past passIterationLimit reads the guard fails the test once
-// and answers true, which ends the pass at its next iteration (gt-ek7hmt).
+// and answers true, which ends the pass at its next iteration.
 func (h *harness) drainGuard() bool {
 	h.loopReads++
 	if h.loopReads <= passIterationLimit {
@@ -435,7 +435,7 @@ func TestPassLandsTheBranchTipNotThePinnedHead(t *testing.T) {
 }
 
 // A rejection leaves the seat's work unlanded, so the after-landing hook — the
-// daemon's sandbox-seat cleanup — must not run for it (gt-sefzt).
+// daemon's sandbox-seat cleanup — must not run for it.
 func TestPassRejectionSkipsTheAfterLandedHook(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -453,7 +453,7 @@ func TestPassRejectionSkipsTheAfterLandedHook(t *testing.T) {
 
 // TestPassRejectionRunsTheAfterRejectedHook: a refusal the worker records on
 // the bead calls the hook once with the refused work, so a caller can end the
-// author seat the refusal leaves behind (gt-x98zm9); a nil hook is skipped.
+// author seat the refusal leaves behind; a nil hook is skipped.
 func TestPassRejectionRunsTheAfterRejectedHook(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -502,7 +502,7 @@ func TestPassRejectionRunsTheAfterRejectedHook(t *testing.T) {
 
 // TestPassSkipsTheAfterRejectedHook: a refusal the worker did not record on
 // the bead leaves the author seat alone, so a superseded refusal, a refusal
-// whose record failed to write, and a landing never call the hook (gt-x98zm9).
+// whose record failed to write, and a landing never call the hook.
 func TestPassSkipsTheAfterRejectedHook(t *testing.T) {
 	t.Parallel()
 	recordErr := errors.New("bd down")
@@ -540,7 +540,7 @@ func TestPassSkipsTheAfterRejectedHook(t *testing.T) {
 
 // A landing whose record is left unfinished has not yet proved itself, so the
 // after-landing hook waits. The repair pass that finishes the record runs it,
-// once (gt-sefzt).
+// once.
 func TestPassRecordIncompleteRunsTheAfterLandedHookOnRepair(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -608,7 +608,7 @@ func TestPassMissingBranchAnnotatesOnceAndKeepsLabel(t *testing.T) {
 // and deleted is gone from origin, but its head is on the target, so the
 // lander finishes the landing instead of a human being asked. It is handed the
 // submitted head and the seat, priority and estimate fields any landing
-// carries (gt-mz3uxj).
+// carries.
 func TestPassMissingBranchOnTheTargetGoesToTheLander(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -641,7 +641,7 @@ func TestPassMissingBranchOnTheTargetGoesToTheLander(t *testing.T) {
 // TestPassMissingBranchHeadOffTargetWaitsForHumanOrFailsInfra: with no branch
 // and a head the target does not carry, the bead waits for a human as before,
 // same key and message. A failed target read is an infrastructure failure
-// instead, never a human wait (gt-mz3uxj).
+// instead, never a human wait.
 func TestPassMissingBranchHeadOffTargetWaitsForHumanOrFailsInfra(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -703,7 +703,7 @@ func TestPassReworkRejectionCommentsAndClearsIntent(t *testing.T) {
 // TestPassHumanRejectionCommentsTheVerdict: a rejection left for a human
 // leaves the same verdict, score, summary and findings a rework rejection
 // does, and its first sentence says the loop is escalated instead of
-// reworked (gt-7nidu).
+// reworked.
 func TestPassHumanRejectionCommentsTheVerdict(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -733,7 +733,7 @@ func TestPassHumanRejectionCommentsTheVerdict(t *testing.T) {
 }
 
 // TestPassHumanRejectionCommentFailureIsLogged: a comment that does not reach
-// the store is logged, and the escalation happens anyway (gt-7nidu).
+// the store is logged, and the escalation happens anyway.
 func TestPassHumanRejectionCommentFailureIsLogged(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -770,7 +770,7 @@ func TestPassHumanRejectionCommentFailureIsLogged(t *testing.T) {
 }
 
 // TestPassHumanRejectionEscalates: a rejection left for a human is raised to
-// the operator once, naming the bead and the reason (gt-is0ep).
+// the operator once, naming the bead and the reason.
 func TestPassHumanRejectionEscalates(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -791,7 +791,7 @@ func TestPassHumanRejectionEscalates(t *testing.T) {
 	}
 }
 
-// TestEscalationTextFromHumanRejection: the human-rejection alarm names the lane (gt-yo36hx).
+// TestEscalationTextFromHumanRejection: the human-rejection alarm names the lane.
 func TestEscalationTextFromHumanRejection(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -814,7 +814,7 @@ func TestEscalationTextFromHumanRejection(t *testing.T) {
 	}
 }
 
-// TestEscalationText: the alarm names the lane, at most six findings and the rest (gt-yo36hx).
+// TestEscalationText: the alarm names the lane, at most six findings and the rest.
 func TestEscalationText(t *testing.T) {
 	t.Parallel()
 	const pre = "Landing of gt-abc (crew/overseer/gt-x @ abc123) left for the overseer (review): "
@@ -839,7 +839,7 @@ func TestEscalationText(t *testing.T) {
 }
 
 // TestPassHumanRejectionEscalatesOncePerLane: a refusal whose lane already
-// escalated (NoEscalate) raises no escalation (gt-dtx3ht).
+// escalated (NoEscalate) raises no escalation.
 func TestPassHumanRejectionEscalatesOncePerLane(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -859,7 +859,7 @@ func TestPassHumanRejectionEscalatesOncePerLane(t *testing.T) {
 }
 
 // TestPassReworkRejectionDoesNotEscalate: rework goes back to the polecat,
-// so the operator is not alerted (gt-j8ade).
+// so the operator is not alerted.
 func TestPassReworkRejectionDoesNotEscalate(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -885,7 +885,7 @@ func TestPassReworkRejectionDoesNotEscalate(t *testing.T) {
 // refusal and for a rework refusal of a revert; the intent is still cleared
 // and the bead waits the human wait. The revert hook closes the bead it is
 // given, so a superseded revert must not reach it: the bead is another
-// holder's now. A refusal of an open bead still escalates (gt-favqpo).
+// holder's now. A refusal of an open bead still escalates.
 func TestPassSupersededRejection(t *testing.T) {
 	t.Parallel()
 	superseded := func(rework bool) *land.Rejection {
@@ -934,7 +934,7 @@ func TestPassSupersededRejection(t *testing.T) {
 // TestPassHumanRejectionWithRecordErrorEscalates: a rejection left for a
 // human is escalated even when writing it to the bead failed; the operator
 // hears at once, and the retry after rejectRecordBackoff re-raises it under
-// the daemon's per-bead alert key (gt-j8ade).
+// the daemon's per-bead alert key.
 func TestPassHumanRejectionWithRecordErrorEscalates(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -957,7 +957,7 @@ func TestPassHumanRejectionWithRecordErrorEscalates(t *testing.T) {
 }
 
 // TestPassEscalatePanicIsRecoveredAndLogged: a broken alert path must not
-// take the daemon down (gt-j8ade).
+// take the daemon down.
 func TestPassEscalatePanicIsRecoveredAndLogged(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -1113,7 +1113,7 @@ func TestPassInfraFailureParksAndAnnouncesEachAttempt(t *testing.T) {
 }
 
 // TestPanicFailureParksWithThePanic: a panicked landing parks its bead at the
-// landing stage, names the panic and counts one failure (gt-a04j16).
+// landing stage, names the panic and counts one failure.
 func TestPanicFailureParksWithThePanic(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -1126,7 +1126,7 @@ func TestPanicFailureParksWithThePanic(t *testing.T) {
 }
 
 // TestPanicFailureCountsEachPanic: a second panic on the same bead is a second
-// failure in the run (gt-a04j16).
+// failure in the run.
 func TestPanicFailureCountsEachPanic(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -1144,7 +1144,7 @@ func panicBead(h *harness) land.Work {
 	return land.Work{BeadID: "gt-abc", Branch: branch, Head: noteHead}
 }
 
-// TestPanicFailureLabelsTheBeadNeedsOverseer: the merge may be on the target (gt-c8y6us).
+// TestPanicFailureLabelsTheBeadNeedsOverseer: the merge may be on the target.
 func TestPanicFailureLabelsTheBeadNeedsOverseer(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -1154,7 +1154,7 @@ func TestPanicFailureLabelsTheBeadNeedsOverseer(t *testing.T) {
 	}
 }
 
-// TestPanicFailureAnnouncesThePanicOnce: one comment, unchecked target, no infra text, and each panic escalates (gt-c8y6us).
+// TestPanicFailureAnnouncesThePanicOnce: one comment, unchecked target, no infra text, and each panic escalates.
 func TestPanicFailureAnnouncesThePanicOnce(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -1174,7 +1174,7 @@ func TestPanicFailureAnnouncesThePanicOnce(t *testing.T) {
 	})
 }
 
-// TestPanicFailureEscalatesWithTheAnnouncement: one escalation, same text (gt-c8y6us).
+// TestPanicFailureEscalatesWithTheAnnouncement: one escalation, same text.
 func TestPanicFailureEscalatesWithTheAnnouncement(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -1198,7 +1198,7 @@ func TestPanicFailureEscalatesWithTheAnnouncement(t *testing.T) {
 	})
 }
 
-// TestPanicFailureLabelFailureIsLoggedAndStillAnnounces: a failed label write is logged, not fatal (gt-c8y6us).
+// TestPanicFailureLabelFailureIsLoggedAndStillAnnounces: a failed label write is logged, not fatal.
 func TestPanicFailureLabelFailureIsLoggedAndStillAnnounces(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
