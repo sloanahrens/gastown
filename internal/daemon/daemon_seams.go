@@ -2,7 +2,6 @@ package daemon
 
 import (
 	"context"
-	"encoding/json"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
@@ -56,14 +55,6 @@ func (s daemonSeams) zoneLoader() func(string) (*time.Location, error) {
 		return s.loadZone
 	}
 	return time.LoadLocation
-}
-
-// encodeShadowLanding renders one landing for the shadow note's JSON lines.
-func (s daemonSeams) encodeShadowLanding(v any) ([]byte, error) {
-	if s.shadowEncodeJSON != nil {
-		return s.shadowEncodeJSON(v)
-	}
-	return json.Marshal(v)
 }
 
 // startCensusTicker returns the census's tick channel and the func that stops

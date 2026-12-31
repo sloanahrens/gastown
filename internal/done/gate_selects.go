@@ -38,13 +38,3 @@ func checkGateStaticSelects(list gateTestLister, dir, gate string) error {
 	}
 	return nil
 }
-
-// firstLines returns up to n lines of out, so a caller can carry the start of
-// a long output and not all of it.
-func firstLines(out []byte, n int) string {
-	lines := strings.Split(strings.TrimRight(string(out), "\n"), "\n")
-	if len(lines) > n {
-		lines = lines[:n]
-	}
-	return strings.Join(lines, "\n")
-}
