@@ -105,7 +105,7 @@ func runGitCommit(args []string, seat git.SeatIdentity) error {
 	gitCmd := exec.Command("git", commitGitArgs(args, seat)...)
 	// An inherited GIT_AUTHOR_NAME or GIT_AUTHOR_EMAIL outranks -c user.*, so
 	// the author is set in the child's environment too, or the wrapper would
-	// write the identity an agent shell happened to export (gt-tip6u).
+	// write the identity an agent shell happened to export.
 	gitCmd.Env = withAuthorEnv(os.Environ(), seat)
 	gitCmd.Stdin = os.Stdin
 	gitCmd.Stdout = os.Stdout

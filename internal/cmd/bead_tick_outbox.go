@@ -65,7 +65,7 @@ func tickBoxFirstLine(text string) string {
 
 // tickToOutbox records one TASK.md acceptance box as ticked in a file-mode
 // seat's outbox result.json and reaches for no bead, as noteToOutbox and
-// updateToOutbox do for their verbs (gt-2cun08).
+// updateToOutbox do for their verbs.
 func (v *beadVerbs) tickToOutbox(seat *seatOutbox, id, box string) error {
 	if err := ownBeadWrite(seat, "ticking", id); err != nil {
 		return err
@@ -94,7 +94,7 @@ func (v *beadVerbs) tickToOutbox(seat *seatOutbox, id, box string) error {
 // outboxResultWithTick is the result.json a file-mode tick leaves: the file as
 // it stands, with box's index added to Ticked once, in ascending order. A seat
 // that has not ended has no result.json, so the one a tick starts is deferred,
-// never done (gt-2cun08).
+// never done.
 func (v *beadVerbs) outboxResultWithTick(seat *seatOutbox, boxes []taskfile.Box, box string, fsys outboxFS) ([]byte, error) {
 	notes, err := readSeatOutboxFile(fsys, filepath.Join(seat.dir, outbox.NotesFile))
 	if err != nil {
@@ -140,7 +140,7 @@ func (v *beadVerbs) outboxResultWithTick(seat *seatOutbox, boxes []taskfile.Box,
 // is read from the same items untickedBoxes (internal/done) reads with
 // beads.AcceptanceBoxes: AcceptanceItems keeps every item of that walk, so its
 // boxed ones are AcceptanceBoxes' boxes in the same order, and an index a tick
-// records is the index untickedBoxes reads back (gt-mo8pp0).
+// records is the index untickedBoxes reads back.
 func tickBoxes(taskBoxes []taskfile.Box, r outbox.Result) []taskfile.Box {
 	if r.Acceptance == nil {
 		return taskBoxes

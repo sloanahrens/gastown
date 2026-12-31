@@ -157,7 +157,7 @@ func processBirdSetup() birdSetup {
 
 // birdLeaf runs op with the runner the setup builds for a command that never
 // execs claude, so the claude path is not read and a bad bird_claude setting
-// cannot stop a list or a bind (gt-a2rs2).
+// cannot stop a list or a bind.
 func birdLeaf(s birdSetup, op func(*bird.Runner) error) error {
 	r, err := s.runner(false)
 	if err != nil {
@@ -207,8 +207,8 @@ func (s birdSetup) runner(execsClaude bool) (*bird.Runner, error) {
 
 // townRoot is the town whose .runtime/agents/state.json records the birds: the
 // one this directory is in, else ~/gt, which is where a start outside any town
-// still agrees with the sessions inside one (gt-ed525). The guard refuses a
-// root the hermetic harness marked as the operator's live town (gt-dr664).
+// still agrees with the sessions inside one. The guard refuses a
+// root the hermetic harness marked as the operator's live town.
 func (s birdSetup) townRoot(home string) (string, error) {
 	root, err := s.find()
 	if err != nil {
@@ -221,8 +221,8 @@ func (s birdSetup) townRoot(home string) (string, error) {
 }
 
 // birdClaudePath is the real claude a start execs: the town's bird_claude
-// setting, with a leading "~/" read from home, else ~/.local/bin/claude
-// (gt-qipl5, gt-08chr). A settings file that cannot be read is an error, not
+// setting, with a leading "~/" read from home, else ~/.local/bin/claude.
+// A settings file that cannot be read is an error, not
 // the default, so a start never execs a claude the town did not name. A missing
 // settings file is read as unset and writes nothing.
 func birdClaudePath(home, townRoot string) (string, error) {

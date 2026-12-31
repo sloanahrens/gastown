@@ -18,7 +18,7 @@ import (
 
 // The scheduler's queue logic — what is queued, what is ready, and one
 // capacity-controlled dispatch cycle — lives in internal/schedulerrun, which
-// `gt scheduler run` and the daemon heartbeat both call in process (gt-638go.9).
+// `gt scheduler run` and the daemon heartbeat both call in process.
 // What stays here is what that package cannot own: the sling itself
 // (executeSling, sling_dispatch.go) and the polecat-capacity probe
 // (polecatCapacitySnapshotForTown, polecat_capacity.go).
@@ -35,7 +35,7 @@ func schedulerDeps() schedulerrun.Deps {
 		},
 		// The marker is resolved here, where the environment is owned, as gt
 		// sling and the spec dispatcher resolve it; a test injects its own
-		// reader instead of whatever INSTALL_GT_DAEMON_DIR names (gt-2rp64).
+		// reader instead of whatever INSTALL_GT_DAEMON_DIR names.
 		PendingInstall: func(townRoot string) (*installpending.Marker, error) {
 			return installpending.StoreFor(townRoot).Pending(time.Now())
 		},
@@ -103,7 +103,7 @@ func fireCrossRigEscalation(rig, prefix, beadID string) {
 
 // dispatchSingleBead dispatches one scheduled bead via executeSling.
 // A queued bead is a first dispatch: runSling returns into scheduleBead before
-// its content duplicate check, so the check runs here (gt-eisp2).
+// its content duplicate check, so the check runs here.
 // Context fields are already parsed (from PendingBead.Context).
 // Returns the SlingResult (including PolecatName) on success.
 func dispatchSingleBead(b capacity.PendingBead, townRoot, _ string) (*SlingResult, error) {
@@ -167,14 +167,14 @@ func schedulerSlingParams(b capacity.PendingBead, townRoot string) (SlingParams,
 // sling's surviving-work refusal (a dead holder's work survives or cannot be
 // verified, gt-vm5g4) are deferrals; everything else is a failure.
 //
-// A content-duplicate refusal (gt-mcq) is deliberately a failure. It clears
+// A content-duplicate refusal is deliberately a failure. It clears
 // itself once the overlapping bead is slung or closes — an overlapping bead
-// the dispatcher itself holds never refuses at all (gt-00gee) — but nothing
+// the dispatcher itself holds never refuses at all — but nothing
 // bounds how long that takes, so deferring it would leave the context queued
 // and silent for the 72h lookback. As a failure it is recorded with the
 // refusal text, and after maxDispatchFailures the context closes as
 // circuit-broken: the operator's signal to clear the overlap or re-sling with
-// --force (gt-eisp2).
+// --force.
 // The breaker is per context, so one refused bead does not stop the dispatcher.
 func capacityDispatchDeferral(err error) (why string, deferred bool) {
 	var admissionErr *polecatCapacityAdmissionError

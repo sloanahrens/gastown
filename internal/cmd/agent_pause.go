@@ -3,11 +3,11 @@
 // An operator freeze (SIGSTOP) of a misbehaving agent is
 // indistinguishable from a stuck agent: the stuck-agent dog respawned a
 // frozen flint 20 minutes later, and the witness patrol restarted parked
-// agents (gt-ahik). This command is the
+// agents. This command is the
 // sanctioned pause: it writes a durable pause marker (the only source of
-// truth every scanner reads); the agent bead is not touched (gt-jetgoh). It
+// truth every scanner reads); the agent bead is not touched. It
 // sends the session no signal: tmux SIGCONTs a stopped
-// pane, so a freeze never held (gt-4k3fj.4). The session finishes or idles;
+// pane, so a freeze never held. The session finishes or idles;
 // the marker keeps every restart and kill away from it.
 //
 // Every scanner that can resurrect a session (patrol scan, the polecat
@@ -139,7 +139,7 @@ func (a *agentAddr) roleAndName() (string, string) {
 // displayAddress returns the address to print for this target, derived from
 // the marker coordinates rather than from the caller's string. One agent
 // under two names is a copy-paste bug waiting to happen at the moment an
-// operator is freezing something (gt-wisp-6ajo), and the derived form still
+// operator is freezing something, and the derived form still
 // parses, so the printed "resume with" line is copy-pasteable.
 func (a *agentAddr) displayAddress(role, name string) string {
 	if addr := agentpause.AddressFor(a.Rig, role, name); addr != "" {
@@ -164,8 +164,8 @@ func runAgentPause(cmd *cobra.Command, args []string) error {
 }
 
 // pauseAgent writes target's pause marker under townRoot. The marker is the
-// only source of truth (gt-ahik): the agent bead is neither read nor written,
-// so no prior agent state is captured or recorded (gt-jetgoh).
+// only source of truth: the agent bead is neither read nor written,
+// so no prior agent state is captured or recorded.
 func pauseAgent(out io.Writer, townRoot string, target *agentAddr, reason string) error {
 	role, name := target.roleAndName()
 	display := target.displayAddress(role, name)
@@ -185,7 +185,7 @@ func pauseAgent(out io.Writer, townRoot string, target *agentAddr, reason string
 	}
 
 	// The marker is the only source of truth. Nothing restores a prior agent
-	// state on resume, so pausing records none (gt-jetgoh).
+	// state on resume, so pausing records none.
 	if err := agentpause.Pause(townRoot, target.Rig, role, name, reason, "human", ""); err != nil {
 		return fmt.Errorf("writing pause marker: %w", err)
 	}
@@ -215,7 +215,7 @@ func runAgentResume(cmd *cobra.Command, args []string) error {
 }
 
 // resumeAgent clears target's pause marker under townRoot. The marker is the
-// only source of truth (gt-ahik): resume reads it, not the agent bead.
+// only source of truth: resume reads it, not the agent bead.
 func resumeAgent(w io.Writer, townRoot string, target *agentAddr) error {
 	role, name := target.roleAndName()
 	display := target.displayAddress(role, name)
