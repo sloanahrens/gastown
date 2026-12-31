@@ -364,7 +364,7 @@ func fileModeSeatError(warn io.Writer, status string, findings []string, err err
 // The added-line check runs after the push: a count error is returned and writes
 // no result.json, while a size refusal writes the needs-split result, returning
 // a failed write's error and otherwise no error. A malformed added-line limit
-// refuses before the push.
+// refuses before the push. The guard stamp check refuses an unstamped change.
 // findings are the --finding values, recorded in result.json by doneFileFindings.
 func runDoneFileMode(cwd, status string, g doneSeatGit, check func(baseRef string) error, warn io.Writer, target string, findings []string, now time.Time, onFindingsInOutbox ...func()) (handled bool, err error) {
 	s := strings.ToUpper(status)
@@ -469,6 +469,9 @@ func runDoneFileMode(cwd, status string, g doneSeatGit, check func(baseRef strin
 			return err
 		}
 		if err := refuseNewFailOpenGuards(g); err != nil {
+			return err
+		}
+		if err := refuseUnstampedGuardChange(g); err != nil {
 			return err
 		}
 		// The strip rewrites only origin/<base>..HEAD, so a rework whose earlier

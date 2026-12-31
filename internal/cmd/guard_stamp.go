@@ -3,6 +3,7 @@ package cmd
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"go/parser"
 	"go/printer"
@@ -28,6 +29,69 @@ const (
 // guardFreezeGuards are the guards each of which must carry a row with the
 // current stamp.
 var guardFreezeGuards = []string{corpusContainerSuite, corpusDangerous, corpusTestScope}
+
+const (
+	// The stamp check's corpus, guard dir and parser dir under the worktree root.
+	guardWorktreeCorpus    = "internal/cmd/testdata/guard_corpus.tsv"
+	guardWorktreeGuards    = "internal/cmd"
+	guardWorktreeParser    = "internal/shellparse"
+	guardCorpusColumnDoc   = "guard, context, command, verdict, reason_key, bead, stamp"
+	guardCorpusStampColumn = 6 // index of the stamp column in a split corpus row
+)
+
+// refuseUnstampedGuardChange refuses a file-mode submission whose guard sources
+// carry a stamp no corpus row has, before the push: the gate fails such a
+// branch at TestGuardChangeAddsCorpusRow and a sandbox seat runs no gate. It
+// reads the worktree, not the diff. Only a worktree without guard sources
+// (another rig) skips the check; stat, read, stamp and missing-corpus errors
+// refuse naming their cause.
+func refuseUnstampedGuardChange(g doneSeatGit) error {
+	workDir := g.WorkDir()
+	corpusPath := filepath.Join(workDir, guardWorktreeCorpus)
+	_, err := os.Stat(corpusPath)
+	if errors.Is(err, os.ErrNotExist) {
+		// Guard sources with no corpus lost it; deleting it must not skip the check.
+		guards, gerr := freezeSources(filepath.Join(workDir, guardWorktreeGuards), isGuardSource)
+		if gerr != nil && !errors.Is(gerr, os.ErrNotExist) {
+			err = gerr
+		} else if len(guards) == 0 {
+			return nil
+		} else {
+			return fmt.Errorf("cannot submit: the worktree holds guard sources but not the guard corpus %s; restore it with a row for each guard at the current stamp", guardWorktreeCorpus)
+		}
+	}
+	if err != nil {
+		return fmt.Errorf("cannot submit: checking whether the guard stamp applies: %w", err)
+	}
+	data, err := os.ReadFile(corpusPath)
+	if err != nil {
+		return fmt.Errorf("cannot submit: reading the guard corpus %s: %w", guardWorktreeCorpus, err)
+	}
+	stamp, err := guardSourceHash(filepath.Join(workDir, guardWorktreeGuards), filepath.Join(workDir, guardWorktreeParser))
+	if err != nil {
+		return fmt.Errorf("cannot submit: computing the guard source stamp: %w", err)
+	}
+	stamped := make(map[string]bool, len(guardFreezeGuards))
+	for _, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSuffix(line, "\r")
+		fields := strings.Split(line, "\t")
+		if !strings.HasPrefix(line, "#") && strings.TrimSpace(line) != "" && len(fields) > guardCorpusStampColumn && fields[guardCorpusStampColumn] == stamp {
+			stamped[fields[0]] = true
+		}
+	}
+	var missing []string
+	for _, guard := range guardFreezeGuards {
+		if !stamped[guard] {
+			missing = append(missing, guard)
+		}
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	return fmt.Errorf("cannot submit: the guard sources carry stamp %s, and no row in %s carries that stamp for any of: %s; the gate fails this at TestGuardChangeAddsCorpusRow\n"+
+		"Add a row for each missing guard to %s with %s in the stamp column; columns are %s, tab-separated, with the command a Go-quoted string, and the command must be new for that guard and context",
+		stamp, guardWorktreeCorpus, strings.Join(missing, ", "), guardWorktreeCorpus, stamp, guardCorpusColumnDoc)
+}
 
 // isGuardSource reports whether a file name is one of the guard files the stamp
 // covers. Test files are excluded by the caller.
