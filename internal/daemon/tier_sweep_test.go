@@ -92,7 +92,7 @@ func newTierSweepDaemonOn(t *testing.T, town string, now time.Time) (*Daemon, *t
 	rec := &tierSweepRunRecorder{}
 	bd := &tierSweepFakeBeads{}
 	// The work root is the test's own, so a bead's container-list read finds
-	// only what the test wrote there, never a real sweep's checkout (gt-rtwca).
+	// only what the test wrote there, never a real sweep's checkout.
 	d := &Daemon{
 		config: &Config{TownRoot: town},
 		patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{
@@ -108,21 +108,21 @@ func newTierSweepDaemonOn(t *testing.T, town string, now time.Time) (*Daemon, *t
 		clock:          clockwork.NewFakeClockAt(now),
 		dogFeedFn:      (&feedCapture{}).record,
 		tierSweepSeams: tierSweepSeams{run: rec.run, beads: func(string) tierSweepBeadStore { return bd }, treeHas: goTree, budget: func(context.Context, string, string) {}},
-		// A cycle's first launch since start clears the rig's busy escalation
-		// (gt-pihhr4); the fake notifier takes that and every other send, so no
+		// A cycle's first launch since start clears the rig's busy escalation;
+		// the fake notifier takes that and every other send, so no
 		// tier sweep test starts gt escalate.
 		notifier: notifyfake.New(),
 		// The claude-weeks heartbeat step reads an empty fake store, never the
-		// town database: a test that runs the real steps writes nothing (gt-xj0cmy).
+		// town database: a test that runs the real steps writes nothing.
 		openCostSampleBeads: func() beads.Client { return beadsfake.New() },
 	}
 	useGitfake(t, d)
-	// Join any budget check goroutine before the temp town is removed (gt-p32f31).
+	// Join any budget check goroutine before the temp town is removed.
 	t.Cleanup(func() { within(t, signalWait, "the daily budget check goroutine", d.tierSweepBudgetCyclesDone()) })
 	return d, rec, bd, &logs
 }
 
-// A sweep test daemon stubs the daily budget check and joins its goroutine (gt-p32f31).
+// A sweep test daemon stubs the daily budget check and joins its goroutine.
 func TestNewTierSweepDaemonStubsBudgetCheck(t *testing.T) {
 	t.Parallel()
 	d, _, _, _ := newTierSweepDaemon(t, atHour(time.Now(), 15), "gastown")
@@ -135,7 +135,7 @@ func TestNewTierSweepDaemonStubsBudgetCheck(t *testing.T) {
 
 // The landing work root the shared fixture sets is the one the resolver turns
 // into the sweep work dir, so a TierSweep test never reads the host's landing
-// temp dir (gt-8wf9o).
+// temp dir.
 func TestNewTierSweepDaemonIsolatesTheSweepWorkRoot(t *testing.T) {
 	t.Parallel()
 	d, _, _, _ := newTierSweepDaemon(t, atHour(time.Now(), 15), "gastown")
@@ -356,7 +356,7 @@ func atHour(t time.Time, hour int) time.Time {
 }
 
 // A pending upgrade restart keeps a cycle from starting at all, so the sweep
-// never races the restarted daemon's own cycle (gt-ccyw0).
+// never races the restarted daemon's own cycle.
 func TestRunTierSweep_SkipsWhileAnUpgradeRestartIsPending(t *testing.T) {
 	t.Parallel()
 	d, rec, _, logs := newTierSweepDaemon(t, atHour(time.Now(), 15), "gastown")
@@ -452,8 +452,7 @@ func TestRunTierSweep_StaleSweepRunsWhileARestartIsPending(t *testing.T) {
 	}
 }
 
-// A sweep inside the bound still defers, and the line carries its age
-// (gt-zvqn8).
+// A sweep inside the bound still defers, and the line carries its age.
 func TestRunTierSweep_YoungSweepStillDefersToTheRestart(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
@@ -476,7 +475,7 @@ func TestRunTierSweep_YoungSweepStillDefersToTheRestart(t *testing.T) {
 // skipped by every cycle, so its LastRun goes stale while the patrol runs. Its
 // age must not stand for the sweep's age, or it retires the restart's deferral
 // and the busy rig's sweep runs into the restart. The age of a rig that does
-// owe a sweep is the owed interval (gt-icmdq), so a landing's tip counts from
+// owe a sweep is the owed interval, so a landing's tip counts from
 // the landing, while a record that has been owed past the bound still retires
 // the deferral.
 func TestRunTierSweep_QuietRigDoesNotRetireTheRestartDeferral(t *testing.T) {
@@ -535,7 +534,7 @@ func TestRunTierSweep_QuietRigDoesNotRetireTheRestartDeferral(t *testing.T) {
 
 // The bound is the named 90m constant and includes it: a sweep exactly at the
 // bound runs, a fresher one defers. A rig with no record has no age to measure
-// and defers as it did before the bound existed (gt-zvqn8).
+// and defers as it did before the bound existed.
 func TestTierSweepDeferForRestart_StaleBound(t *testing.T) {
 	t.Parallel()
 	if defaultTierSweepStaleAfter != 90*time.Minute {
@@ -576,7 +575,7 @@ func TestTierSweepDeferForRestart_StaleBound(t *testing.T) {
 }
 
 // The override moves the bound: with restart_stale_after at 5m, a 10m-old
-// sweep runs under a pending restart (gt-zvqn8).
+// sweep runs under a pending restart.
 func TestTierSweepDeferForRestart_ConfiguredBound(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
@@ -619,7 +618,7 @@ func testTriggerTierSweep_SkipLoggedOncePerPendingRestart(t *testing.T) {
 	d.landingHolds.hold(landingHoldUpgradeRestart)
 	// The sweep above recorded the hour; step past the interval so it is due,
 	// and no further: a sweep past tierSweepStaleAfter runs despite the
-	// restart instead of logging the skip (gt-zvqn8).
+	// restart instead of logging the skip.
 	d.clock = clockwork.NewFakeClockAt(d.clk().Now().Add(tierSweepInterval(d.patrolConfig) + time.Minute))
 	d.triggerTierSweep()
 	synctest.Wait()
@@ -630,7 +629,7 @@ func testTriggerTierSweep_SkipLoggedOncePerPendingRestart(t *testing.T) {
 
 // The line saying why a stale sweep ran under a pending restart is not the
 // skip line's to suppress: a restart that first deferred a younger sweep must
-// still hear, later on, that the bound retired the deferral (gt-icmdq).
+// still hear, later on, that the bound retired the deferral.
 func TestTierSweepStaleRunLogIsNotSuppressedByTheDeferralSkipLatch(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
@@ -657,7 +656,7 @@ func TestTierSweepStaleRunLogIsNotSuppressedByTheDeferralSkipLatch(t *testing.T)
 
 // The skip line and the stale-run line each keep a latch of their own, so
 // neither one's first log swallows the other's, and a restart that is no
-// longer pending resets both (gt-kp9fo).
+// longer pending resets both.
 func TestTierSweepDeferForRestart_StaleLatch(t *testing.T) {
 	t.Parallel()
 	const staleLine = "sweeping now rather than waiting out the pending restart"
@@ -840,7 +839,7 @@ func TestTierSweepStages_EveryHourRunsEveryTier(t *testing.T) {
 
 // TestTierSweepStageHasNoScriptCommand: no stage carries a rig's script. The
 // sweep runs the Go commands only, so the field that once named a script is gone
-// and a stage cannot be built to run one (gt-mcnm0q).
+// and a stage cannot be built to run one.
 func TestTierSweepStageHasNoScriptCommand(t *testing.T) {
 	t.Parallel()
 	if _, ok := reflect.TypeOf(tierSweepStage{}).FieldByName("script"); ok {
@@ -961,9 +960,9 @@ func TestTierSweepCommand_ArgvPerTier(t *testing.T) {
 // its output line by line, and only the RED exit (1, which cmd/tier-sweep
 // reports when any tier it ran was RED) is excused by a RED line in that
 // output: the run is one command for both
-// tiers, so a RED integration leaves the race tier's GREEN standing (gt-xyigz).
+// tiers, so a RED integration leaves the race tier's GREEN standing.
 // Exit 2, a signal's -1 and exit 1 with no RED line behind it all withhold
-// GREEN, and so does a decline line (gt-hu2axj).
+// GREEN, and so does a decline line.
 func TestTierSweepCommand_ExitOverrulesGreen(t *testing.T) {
 	t.Parallel()
 	const (
@@ -1198,7 +1197,7 @@ func TestRunTierSweepReSweepsATipACompletedCycleJudged(t *testing.T) {
 // A cycle that judged the red tip and then failed to save its patrol clock is
 // not a deferral: the trigger reads that completion from memory, and the judged
 // check must read it the same way, so the cadence run re-sweeps the tip rather
-// than skipping it for another interval (gt-zq1pb).
+// than skipping it for another interval.
 func TestRunTierSweepReSweepsATipWhenTheClockSaveFailed(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
@@ -1423,7 +1422,7 @@ func TestRunTierSweep_FilesOneBeadPerFailingUnitAndClosesOnGreen(t *testing.T) {
 	// Each cycle below judges every rig, and that is what retires the sweep's
 	// own due-ness clock — triggerTierSweep's job after a cycle returns true.
 	// origin/main does not move between them, so the later cycles are the
-	// cadence re-sweep of an unchanged tip (gt-zq1pb).
+	// cadence re-sweep of an unchanged tip.
 	sweep := func() {
 		if !d.runTierSweep() {
 			t.Fatal("the cycle did not judge every rig")
@@ -1491,7 +1490,7 @@ func TestRunTierSweep_FilesOneBeadPerFailingUnitAndClosesOnGreen(t *testing.T) {
 // A run that never started, or never wrote a result the daemon could read, files
 // no bead: no unit failed, so there is nothing for a polecat to fix. The tiers
 // stay RED in the record, the record's attention items name the reason, and the
-// next sweep runs the unchanged tip again (gt-856oaq).
+// next sweep runs the unchanged tip again.
 func TestRunTierSweep_RunnerNoResultFilesNoBeadAndRaisesAnAttention(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
@@ -1554,7 +1553,7 @@ func TestRunTierSweep_RunnerNoResultFilesNoBeadAndRaisesAnAttention(t *testing.T
 }
 
 // A stage with no result names its cause on the RED line, the persisted tier
-// and the attention item; an output with no failed step reads as before (gt-jie24r).
+// and the attention item; an output with no failed step reads as before.
 func TestTierSweepNoResultNamesItsCause(t *testing.T) {
 	t.Parallel()
 	const output = `sweep-run: the run did not start (exit 1)
@@ -1611,7 +1610,7 @@ Error from server (AlreadyExists): error when creating "STDIN": object is being 
 // The no-result cause loses its credentials before it is kept: a URL word drops
 // its userinfo to util.RedactURL, a bare token goes to land.ScrubText, and only
 // then is the cause cut to tierSweepCauseLimit runes, so a cut cannot slice a
-// token past the detector (gt-v90ftl).
+// token past the detector.
 func TestTierSweepNoResultCauseIsScrubbedAndBounded(t *testing.T) {
 	t.Parallel()
 	token := "ghp_" + strings.Repeat("a", 36)
@@ -1651,7 +1650,7 @@ func TestTierSweepNoResultCauseIsScrubbedAndBounded(t *testing.T) {
 }
 
 // The stage record, both RED log lines and the attention item carry the one
-// scrubbed cause: a credential a step printed reaches none of them (gt-v90ftl).
+// scrubbed cause: a credential a step printed reaches none of them.
 func TestTierSweepNoResultCauseIsScrubbedOnEveryCopy(t *testing.T) {
 	t.Parallel()
 	token := "ghp_" + strings.Repeat("b", 36)
@@ -1691,7 +1690,7 @@ func TestTierSweepNoResultCauseIsScrubbedOnEveryCopy(t *testing.T) {
 
 // A failing package still files its bead when another tier in the same cycle
 // has no run result: the no-result tier files nothing, the failed package files
-// exactly the bead it did before (gt-856oaq).
+// exactly the bead it did before.
 func TestRunTierSweep_FailedPackageStillFilesBesideANoResultTier(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
@@ -1717,8 +1716,7 @@ func TestRunTierSweep_FailedPackageStillFilesBesideANoResultTier(t *testing.T) {
 
 // A polecat that claims a red-tier bead moves it to in_progress or hooked; the
 // next red sweep still comments on it instead of filing a second P1 bead, and
-// a green sweep closes an open bead but leaves a claimed one to its polecat
-// (gt-9hzs5, gt-2h3eo).
+// a green sweep closes an open bead but leaves a claimed one to its polecat.
 func TestTierSweepFileRed_ClaimedBead(t *testing.T) {
 	t.Parallel()
 	title := tierSweepBeadPrefix("gastown", "integration") + "./internal/x"
@@ -1790,7 +1788,7 @@ func TestTierSweepFileRedLabelsTheUnit(t *testing.T) {
 }
 
 // TestTierSweepNeedsTrace pins which red units wait for a trace: a failing
-// test, race report, panic report and mixed unit do; build failure and unreadable log do not (gt-7ofs0d).
+// test, race report, panic report and mixed unit do; build failure and unreadable log do not.
 func TestTierSweepNeedsTrace(t *testing.T) {
 	t.Parallel()
 	const unit = "./internal/pkg"
@@ -1835,7 +1833,7 @@ func TestTierSweepNeedsTrace(t *testing.T) {
 }
 
 // TestTierSweepFileRedTraceLabel pins that a new failing-test bead carries
-// sweep-untraced, a build-failure bead does not, and a second red adds none (gt-7ofs0d).
+// sweep-untraced, a build-failure bead does not, and a second red adds none.
 func TestTierSweepFileRedTraceLabel(t *testing.T) {
 	t.Parallel()
 	const rig, unit = "gastown", "./internal/cmd"
@@ -1946,7 +1944,7 @@ func redFilingEscalation(t *testing.T, bd tierSweepBeadStore, logPath string) (*
 	return &esc[0], logs
 }
 
-// A red unit left with no bead leaves no open task, so its log line and one escalation carry the refusal (gt-i5026t).
+// A red unit left with no bead leaves no open task, so its log line and one escalation carry the refusal.
 func TestTierSweepUnfiledRedIsEscalated(t *testing.T) {
 	t.Parallel()
 	bd := &tierSweepFakeBeads{err: errors.New("bd create --title=" + strings.Repeat("x", 120*1024) + "\nrefusing: title too long")}
@@ -1981,7 +1979,7 @@ func TestTierSweepUnfiledRedIsEscalated(t *testing.T) {
 }
 
 // bd writes the arguments first, so this 500-byte cut lands inside a rune; the
-// tail the escalation carries is still valid UTF-8 (gt-i5026t).
+// tail the escalation carries is still valid UTF-8.
 func TestTierSweepErrorTailKeepsRunesWhole(t *testing.T) {
 	t.Parallel()
 	errText := "bd create: " + strings.Repeat("é", 60_000) + "x"
@@ -1996,7 +1994,7 @@ func TestTierSweepErrorTailKeepsRunesWhole(t *testing.T) {
 }
 
 // A filed bead or an open one commented on is the unit's task, so neither
-// raises the unfiled-red escalation (gt-i5026t).
+// raises the unfiled-red escalation.
 func TestTierSweepFiledRedRaisesNothing(t *testing.T) {
 	t.Parallel()
 	open := &byStatusBeads{byStatus: map[string][]*beads.Issue{
@@ -2015,7 +2013,7 @@ func TestTierSweepFiledRedRaisesNothing(t *testing.T) {
 // A bead an earlier sweep filed under the runner's no-result reason names no
 // failing unit, so a tier whose run produced no result closes it while the tier
 // stays RED. A bead a polecat has claimed is left to its owner, and a bead for a
-// real unit is not the no-result tier's to touch (gt-979nyi).
+// real unit is not the no-result tier's to touch.
 func TestTierSweepRecordBeads_NoRunResultClosesStaleRunnerBead(t *testing.T) {
 	t.Parallel()
 	runnerTitle := tierSweepBeadPrefix("gastown", "shell") + tierSweepRunnerNoResult
@@ -2063,7 +2061,7 @@ func (b *failingStatusBeads) List(opts beads.ListOptions) ([]*beads.Issue, error
 
 // A status list that fails leaves the sweep unable to tell which units already
 // have a bead, so the tier files, comments and closes nothing; the open bead it
-// did find is not duplicated (gt-7useh).
+// did find is not duplicated.
 func TestTierSweepOpenBeads_ListErrorFilesNoDuplicate(t *testing.T) {
 	t.Parallel()
 	for _, failStatus := range []string{"open", string(beads.StatusInProgress), beads.StatusHooked} {
@@ -2201,8 +2199,8 @@ func TestParseTierSweepSummaries(t *testing.T) {
 
 	// A runner-written reason is a sentence, not a list of units: the record
 	// keeps it whole, and keeps it whole even past the bead-name clip, so what
-	// reads the record sees the runner's reason rather than one name per word
-	// (gt-q07xgn). The sentence starts with "no", which is not a unit.
+	// reads the record sees the runner's reason rather than one name per word.
+	// The sentence starts with "no", which is not a unit.
 	t.Run("a runner-written reason stays one name", func(t *testing.T) {
 		const reason = "no summary line was written by the runner before it exited 1 with a log directory the host could not write to for the devops tier"
 		got := parseTierSweepSummaries("tier-sweep: devops RED passed=0 failed=11 skipped=0 failed: " + reason)
@@ -2237,7 +2235,7 @@ func TestParseTierSweepSummaries(t *testing.T) {
 	}
 }
 
-// TestTierSweepEmptyLogsOnce: a zero-count GREEN integration tier is logged EMPTY once and recorded empty (gt-i61h4b).
+// TestTierSweepEmptyLogsOnce: a zero-count GREEN integration tier is logged EMPTY once and recorded empty.
 func TestTierSweepEmptyLogsOnce(t *testing.T) {
 	t.Parallel()
 	for _, passed := range []int{0, 3} {
@@ -2272,7 +2270,7 @@ func TestTierSweepEmptyLogsOnce(t *testing.T) {
 // The summary line's "(logs <dir>)" group is the directory the script wrote
 // each unit's own log into. The daemon replaces Log with the stage log it
 // writes, so without the separate field the only path to a unit log is lost and
-// a slowcheck-only red can never name its test (gt-j6vlz). A record written
+// a slowcheck-only red can never name its test. A record written
 // before the field existed must still decode.
 func TestTierSweepResultKeepsTheUnitLogDir(t *testing.T) {
 	t.Parallel()
@@ -2295,7 +2293,7 @@ func TestTierSweepResultKeepsTheUnitLogDir(t *testing.T) {
 }
 
 // TestRunTierSweep_LogsTheElapsedTimeOfTheSweep: a slow sweep must read as
-// slow in the daemon log without opening anything (gt-iqzr0). The clock is the
+// slow in the daemon log without opening anything. The clock is the
 // injected fake one and the stage seam advances it, so the test waits on no
 // real time.
 func TestRunTierSweep_LogsTheElapsedTimeOfTheSweep(t *testing.T) {
@@ -2333,8 +2331,8 @@ func TestRunTierSweep_LogsTheElapsedTimeOfTheSweep(t *testing.T) {
 }
 
 // TestTierSweepLogsSlotWait: a stage's wall can be mostly the container-gate
-// queue, so the finished line names the wait apart from the run time
-// (gt-sy14g). A runner stage's timing note comes before it (gt-qc72jj).
+// queue, so the finished line names the wait apart from the run time.
+// A runner stage's timing note comes before it.
 // Mutation: drop the waitNote append and the first row goes red; the second
 // holds the wait under a second out of the line.
 func TestTierSweepLogsSlotWait(t *testing.T) {
@@ -2392,7 +2390,7 @@ func TestTierSweepLogsSlotWait(t *testing.T) {
 
 // TestTierSweepStateRecordsSlotWait: the record keeps the wait beside the
 // verdict, so the dashboard and the next investigation read queue and work
-// apart. The tiers of the stage that held the slot carry it (gt-sy14g).
+// apart. The tiers of the stage that held the slot carry it.
 func TestTierSweepStateRecordsSlotWait(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
@@ -2447,7 +2445,7 @@ func TestTierSweepStateRecordsSlotWait(t *testing.T) {
 
 // TestRunTierSweep_LogsSweepStarted: the cycle's start names the rig's sha and
 // every tier the cycle will run, so the dashboard's tiersweep feed section
-// reads an exact running state instead of inferring it (gt-rntre).
+// reads an exact running state instead of inferring it.
 func TestRunTierSweep_LogsSweepStarted(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -2478,7 +2476,7 @@ func TestRunTierSweep_LogsSweepStarted(t *testing.T) {
 }
 
 // TestRunTierSweep_SkippedSweepLogsNoDuration: nothing ran, so there is no
-// elapsed time to report and the skip line must not imply one (gt-iqzr0).
+// elapsed time to report and the skip line must not imply one.
 func TestRunTierSweep_SkippedSweepLogsNoDuration(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
@@ -2510,7 +2508,7 @@ func TestRunTierSweep_SkippedSweepLogsNoDuration(t *testing.T) {
 
 // TestTierSweepSkipRecordsTheTime: an unchanged-tip cycle dates the
 // confirmation by its own clock, and a cycle that sweeps a moved tip leaves the
-// field as it found it (gt-upeqb5).
+// field as it found it.
 func TestTierSweepSkipRecordsTheTime(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
@@ -2534,7 +2532,7 @@ func TestTierSweepSkipRecordsTheTime(t *testing.T) {
 	}
 
 	// The swept-tip cycle runs on a later clock, so a wrong re-stamp shows as
-	// later (gt-upeqb5).
+	// later.
 	moved := "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 	later := now.Add(time.Hour)
 	d.clock.(*clockwork.FakeClock).Advance(time.Hour)
@@ -2552,7 +2550,7 @@ func TestTierSweepSkipRecordsTheTime(t *testing.T) {
 	}
 
 	// A record another writer changed after the cycle's read keeps the change:
-	// the confirmation re-reads it rather than writing the cycle's copy (gt-upeqb5).
+	// the confirmation re-reads it rather than writing the cycle's copy.
 	owed := now.Add(-30 * time.Minute)
 	d.tierSweepSeams.readState = func(_, _ string) (tierSweepState, error) {
 		return tierSweepState{LastGreenSHA: moved, LastGreenAt: later, OwedSince: owed}, nil
@@ -2568,7 +2566,7 @@ func TestTierSweepSkipRecordsTheTime(t *testing.T) {
 }
 
 // TestTierSweepSkipOldRecordWithoutTheFieldReadsAsTheZeroTime: a record an
-// older daemon wrote reads the absent confirmation as the zero time (gt-upeqb5).
+// older daemon wrote reads the absent confirmation as the zero time.
 func TestTierSweepSkipOldRecordWithoutTheFieldReadsAsTheZeroTime(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -2589,7 +2587,7 @@ func TestTierSweepSkipOldRecordWithoutTheFieldReadsAsTheZeroTime(t *testing.T) {
 
 // TestTierSweepSkipDefersWhenTheConfirmationCannotBeWritten: a skip whose
 // confirmation could not be read or written leaves the evidence aging, so the
-// cycle defers instead of reporting a verdict (gt-upeqb5).
+// cycle defers instead of reporting a verdict.
 func TestTierSweepSkipDefersWhenTheConfirmationCannotBeWritten(t *testing.T) {
 	t.Parallel()
 	sha := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -2628,7 +2626,7 @@ func TestTierSweepSkipDefersWhenTheConfirmationCannotBeWritten(t *testing.T) {
 }
 
 // TestRunTierSweep_DeferredSweepLogsNoDuration: no stage ran, so the cycle is
-// deferred and its line carries no elapsed time (gt-iqzr0).
+// deferred and its line carries no elapsed time.
 func TestRunTierSweep_DeferredSweepLogsNoDuration(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
@@ -2682,7 +2680,7 @@ func tierSweepCoverageTown(t *testing.T, patrols string, rigs ...string) string 
 
 // The sweep's coverage and its last green commit come from the town's patrol
 // config and the rig's record, and a rig the sweep runs is not the same thing
-// as a rig the town knows (gt-qk0pi).
+// as a rig the town knows.
 func TestTierSweepCoverageForReadsTheConfigAndTheRecord(t *testing.T) {
 	t.Parallel()
 	town := tierSweepCoverageTown(t, `"tier_sweep":{"enabled":true,"rigs":["gastown"]}`, "gastown", "other")
@@ -2795,7 +2793,7 @@ func TestTierSweepCoverageForRefusesAnUnreadableConfig(t *testing.T) {
 }
 
 // The daemon's own predicate and the reader a promotion is guarded by answer
-// from one rule, so they cannot drift (gt-qk0pi).
+// from one rule, so they cannot drift.
 func TestTierSweepCoversRigAgreesWithTierSweepCoverageFor(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
@@ -2982,7 +2980,7 @@ func TestTierSweepRigCycleKeepsAVerdictTheDeadlineArrivedAfter(t *testing.T) {
 // tier as the tier ends). One command runs the integration tier and then the
 // race tier, so a RED integration's exit 1 arrives with the race tier's GREEN
 // line after it — the input that was recorded as race "no verdict line
-// (exit 1)" and filed this bead (gt-xyigz).
+// (exit 1)" and filed this bead.
 const gastownIntegrationLog = "" +
 	"tier-sweep: integration ./internal/cmd ...\n" +
 	"tier-sweep: integration ./internal/daemon ...\n" +
@@ -3095,7 +3093,7 @@ func TestTierSweepRigCycleGoCommandDeclineExcusesNothing(t *testing.T) {
 // silence is not a race verdict: race leaves the results and files no bead, and
 // the cycle is Partial so the next one re-runs it. The tier the stage ended in
 // takes the RED, and it is read from the output rather than the stage's list,
-// which the rig's script does not follow (gt-zlcl6). A stage that ended on its
+// which the rig's script does not follow. A stage that ended on its
 // own terms (a clean exit) or carried a reason instead of output starves
 // nothing, and its missing tiers stay RED.
 func TestTierSweepRigCycleStarvedTierTakesNoVerdict(t *testing.T) {
@@ -3161,7 +3159,7 @@ func TestTierSweepRigCycleStarvedTierTakesNoVerdict(t *testing.T) {
 		wantIntegration: "./internal/repoguard",
 	}, {
 		// The rig's script runs race before integration, whatever the stage's
-		// list order says (gt-zlcl6). A stage cut off in race starves
+		// list order says. A stage cut off in race starves
 		// integration, which never printed, instead of filing a RED against it.
 		name:        "race ran first and the stage ended there",
 		stage:       raceMarker,
@@ -3185,7 +3183,7 @@ func TestTierSweepRigCycleStarvedTierTakesNoVerdict(t *testing.T) {
 		// line. A stage of two tiers that exits 1 having printed nothing has
 		// broken that contract, so the silence is a verdict against the stage:
 		// each tier takes the RED a missing summary line earns, not a
-		// starvation (gt-9qpxa).
+		// starvation.
 		name:            "the RED exit with no tier line is a verdict, not a starvation",
 		exitCode:        tierSweepRedExit,
 		wantRace:        "no verdict line (exit 1)",
@@ -3553,7 +3551,7 @@ func TestTierSweepRigCycleScriptDeclineIsRed(t *testing.T) {
 }
 
 // tierSweepItems is the attention the tick would raise for rig, read from the
-// record the cycle left through the collector's own source (gt-euxf1).
+// record the cycle left through the collector's own source.
 func tierSweepItems(t *testing.T, d *Daemon, now time.Time, rig string) []attention.Item {
 	t.Helper()
 	src := &attentionSources{
@@ -4028,7 +4026,7 @@ func testTriggerTierSweepRunsOneCycleAtATime(t *testing.T) {
 // A deferred early re-run records only the stages that ran, under the tip it
 // reached them at, and marks the record partial. The tip is still owed a whole
 // cycle, so the next early tick comes back for it rather than leaving it to the
-// hourly one (gt-icmdq).
+// hourly one.
 func TestRunTierSweepEarlyRetriesATipItsCycleCouldNotCover(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
@@ -4073,7 +4071,7 @@ func TestRunTierSweepEarlyRetriesATipItsCycleCouldNotCover(t *testing.T) {
 // to a tier the line gives a verdict. A tier a Partial cycle never reached
 // carries a verdict from an earlier tip in the record, so the line has to name
 // it with no verdict of its own: that, not a check at the reader, keeps the
-// carried red off this tip's row (gt-euxf1, gt-he2fi).
+// carried red off this tip's row.
 func TestTierSweepSweptLineGivesAnUnrunTierNoVerdict(t *testing.T) {
 	t.Parallel()
 	got := TierSweepSweptLine("gastown", "tipb0001ffff", [][]string{{"integration", "race"}},
@@ -4084,9 +4082,9 @@ func TestTierSweepSweptLineGivesAnUnrunTierNoVerdict(t *testing.T) {
 	}
 }
 
-// A still-red bead filed before the shape fix (gt-uzkic, gt-1lzy1) has prose
+// A still-red bead filed before the shape fix has prose
 // and no acceptance, so the dispatcher's lint refuses it and never slots it.
-// The next red run rewrites it to the shape while no polecat holds it (gt-hang2).
+// The next red run rewrites it to the shape while no polecat holds it.
 func TestTierSweepFileRed_ReshapesAnUnshapedOpenBead(t *testing.T) {
 	t.Parallel()
 	d, _, bd, _ := newTierSweepDaemon(t, atHour(time.Now(), 15), "gastown")
@@ -4163,7 +4161,7 @@ func TestTierSweepFileRed_LeavesShapedAndClaimedBeadsAlone(t *testing.T) {
 // TestTierSweepStages_ResolveInPicksTheTreesCommand: the stage runs the Go
 // command where the checked-out tree ships its directory, and no command where
 // the tree ships none. A rig's scripts/tier-sweep.sh is ignored: no stage runs
-// it (gt-mcnm0q).
+// it.
 func TestTierSweepStages_ResolveInPicksTheTreesCommand(t *testing.T) {
 	t.Parallel()
 	const (
@@ -4214,7 +4212,7 @@ func TestTierSweepStages_ResolveInPicksTheTreesCommand(t *testing.T) {
 
 // TestTierSweepRig_TreeWithNoCommandIsRed: a tree with neither the Go command
 // nor the script runs no stage. Each tier is RED with the reason, files a bead,
-// and the rig's tip is not recorded green (gt-j0wki).
+// and the rig's tip is not recorded green.
 func TestTierSweepRig_TreeWithNoCommandIsRed(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
@@ -4247,8 +4245,7 @@ func TestTierSweepRig_TreeWithNoCommandIsRed(t *testing.T) {
 
 // TestTierSweepRig_UnreadableTreeIsRedWithTheError: a tree whose check fails
 // runs no stage. Each tier is RED with the check's error, not the no-command
-// reason, since the tree may well ship a command; the tip is not recorded green
-// (gt-j0wki).
+// reason, since the tree may well ship a command; the tip is not recorded green.
 func TestTierSweepRig_UnreadableTreeIsRedWithTheError(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)
@@ -4283,7 +4280,7 @@ func TestTierSweepRig_UnreadableTreeIsRedWithTheError(t *testing.T) {
 // TestTierSweepTreeHas_ReadsTheTree reads the production tree check against a
 // real temporary tree: a file or a directory that is there is shipped, a path
 // that is not is not shipped, and a path whose parent is a file is an error,
-// not a missing command (gt-j0wki). A real stat is the one thing this test
+// not a missing command. A real stat is the one thing this test
 // checks, so it is the one test that touches a tree on disk.
 func TestTierSweepTreeHas_ReadsTheTree(t *testing.T) {
 	t.Parallel()
@@ -4329,7 +4326,7 @@ func TestTierSweepTreeHas_ReadsTheTree(t *testing.T) {
 // directories: RemoveAll follows a symlink in an ancestor of the mirror path, so
 // a linked .runtime or sweep-repo must refuse the launch with the other
 // directory's mirror untouched, while a link AT the mirror path is removed as a
-// link and its target stays (gt-6bv58o).
+// link and its target stays.
 func TestTierSweepMirrorRebuildNeverFollowsALink(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -4416,7 +4413,7 @@ func mustSymlink(t *testing.T, target, link string) {
 // town, a FIFO) refuses the launch, twice over, with the mirror left as it is (it
 // used to remove the mirror first and then fail its own removal of the marker); a
 // marker whose Lstat fails for a reason other than absence refuses it too, never
-// reading as "no marker"; a regular-file marker is rebuilt as before (gt-art4s6).
+// reading as "no marker"; a regular-file marker is rebuilt as before.
 func TestTierSweepMirrorRefusesAMarkerItCannotRead(t *testing.T) {
 	t.Parallel()
 	t.Run("a marker that is a directory holding a file", func(t *testing.T) {
