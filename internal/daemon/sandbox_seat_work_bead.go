@@ -10,7 +10,7 @@ import (
 
 // seatRecordHook is the work bead the record's own facts name as the hook the
 // seat still holds, with no agent bead: "" for a finished turn, whose work
-// bead is the work it submitted (gt-cfv8te), otherwise the work bead
+// bead is the work it submitted, otherwise the work bead
 // seatfacts.State reads from the facts — a recorded turn's work bead, the
 // slung bead of a working seat — and "" for a silent record. Every caller
 // answers a seat's hook through it, so no agent bead's hook_bead can supply

@@ -6,7 +6,7 @@ import (
 	"github.com/steveyegge/gastown/internal/session"
 )
 
-// endedSeatOutboxNoBeadReason keeps an ended seat that names no bead (gt-soi3ie).
+// endedSeatOutboxNoBeadReason keeps an ended seat that names no bead.
 const endedSeatOutboxNoBeadReason = "the seat names no bead, so its outbox is not applied"
 
 // applyEndedSeatOutbox copies an ended seat's outbox to the host, then applies the

@@ -22,14 +22,14 @@ import (
 // (internal/beads.bdSubprocessTimeout) a CPU-starved host spends in full. One
 // heartbeat evaluates it per rig from the patrol rig filters and the witness and
 // refinery auto-starts, and that repetition per rig per call site is what
-// stalled the heartbeat on a saturated host (gt-4nu3). So the bead read is
+// stalled the heartbeat on a saturated host. So the bead read is
 // memoized, for this long.
 //
 // Five minutes, not one: the memo is dropped early by the dock stamp that
 // `gt rig dock` and `gt rig undock` write (internal/rig.DockStamp), so a dock
 // through gt costs one extra read, and the window bounds only a label edited on
 // the bead by hand. The cache census counted 7.7 of these reads a minute; nine
-// rigs on this window make at most 1.8 (gt-z0dcj). (`gt rig dock` stops the
+// rigs on this window make at most 1.8. (`gt rig dock` stops the
 // rig's witness and refinery itself and drops the rig from the daemon patrol
 // config's patrols, so this read is the backstop, not the mechanism.)
 const rigOperationalCacheTTL = 5 * time.Minute
@@ -49,7 +49,7 @@ const rigOperationalFailureCacheTTL = 3 * time.Minute
 // A bead read that fails is retried once after this pause, before the failure
 // is memoized or escalated: a store that does not answer for one read is often
 // answering again a moment later. A read that timed out is not retried, because
-// it has already spent its subprocess budget (gt-4nu3).
+// it has already spent its subprocess budget.
 const rigStatusRetryDelay = 2 * time.Second
 
 // rigBeadVerdict is what a rig's identity bead says about the rig's own state.
@@ -75,7 +75,7 @@ func rigStatusAlertKey(rigName string) string {
 // the cost is the problem and the retry is bounded by the memo above; a missing
 // bead is data, where every other surface that reads that bead will fail the
 // same way - so the log line has to tell them apart instead of emitting the same
-// "(assuming not operational)" for both (gt-4nu3).
+// "(assuming not operational)" for both.
 func rigStatusFailureCategory(err error) string {
 	switch {
 	case errors.Is(err, context.DeadlineExceeded):
@@ -140,7 +140,7 @@ type rigOperationalCache struct {
 }
 
 // wireRigEscalationPanic records a panic from the escalation cache as the
-// patrol:rig_escalations heartbeat step's panic (gt-ck92xj).
+// patrol:rig_escalations heartbeat step's panic.
 func (d *Daemon) wireRigEscalationPanic() {
 	d.rigOperational.onPanic = func(r any) { d.noteHeartbeatStepPanic("patrol:rig_escalations", r) }
 }
@@ -277,8 +277,7 @@ func (c *rigOperationalCache) runEscalations(rigName string, logf func(string, .
 // takes the next one. Unguarded, it would end the goroutine with the rig's queue
 // still listed, so no worker would start again and every later escalation for the
 // rig would sit queued and never be sent. Only this call is guarded: the queue
-// locking around it stays unguarded, so a crash there is a crash and restart
-// (gt-ztphl3).
+// locking around it stays unguarded, so a crash there is a crash and restart.
 func (c *rigOperationalCache) runEscalationWork(rigName string, logf func(string, ...interface{}), work func()) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -305,7 +304,7 @@ func (d *Daemon) waitRigStatusRetry() {
 // alertRigStatusUnverified escalates a rig whose docked/parked status cannot be
 // read. This is the condition that keeps every agent for that rig from being
 // auto-started, so it must not be visible only as a warning line in a log
-// nobody reads while the rig sits dead (gt-4nu3).
+// nobody reads while the rig sits dead.
 func (d *Daemon) alertRigStatusUnverified(rigName, category string, err error) {
 	alert := d.rigStatusAlert
 	if alert == nil {

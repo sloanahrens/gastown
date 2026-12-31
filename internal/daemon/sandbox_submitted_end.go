@@ -12,11 +12,10 @@ import (
 //
 // Once the sandbox is deleted, the seat's usage record is written for its hooked
 // bead from the transcript copy the delete took before removing the sandbox, so
-// a seat re-slung or kept before its bead lands still leaves that bead's usage
-// (gt-uufyer). The start is read before the deleter runs, while the sandbox
+// a seat re-slung or kept before its bead lands still leaves that bead's usage.
+// The start is read before the deleter runs, while the sandbox
 // record still holds it. A write that fails is logged and never changes the
-// outcome: the landing's end writes the record again when none is on disk
-// (gt-2a2m56).
+// outcome: the landing's end writes the record again when none is on disk.
 func (h *patrolScanHost) submittedSeatEnd(rec session.SandboxRecord, hook string, deleter func(townRoot string, rec session.SandboxRecord) error) string {
 	issue, err := h.recoveryBeads().Show(hook)
 	if err != nil {
@@ -33,7 +32,7 @@ func (h *patrolScanHost) submittedSeatEnd(rec session.SandboxRecord, hook string
 	}
 	// The start is read while the sandbox record is still there: the delete below
 	// removes the record and the sandbox together, and the copy it takes first is
-	// what the usage write reads (gt-uufyer). The submission is stamped now, which
+	// what the usage write reads. The submission is stamped now, which
 	// is what the ledger fallback needs when the record is already gone.
 	submitted := h.d.clk().Now()
 	start, startErr := h.seatStartedAt(rec.Rig, rec.Polecat, submitted)

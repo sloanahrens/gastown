@@ -11,7 +11,7 @@ var errSandboxRequestRefused = errors.New("sandbox request refused")
 
 // sandboxRequestPass lowers each ended seat's sandbox pod CPU request once. Its
 // records, probes and lower call are function fields; it deletes nothing and
-// takes no seat lock (gt-ghpg2f).
+// takes no seat lock.
 type sandboxRequestPass struct {
 	records func() ([]session.SandboxRecord, error)
 	live    func(name string) (bool, error)

@@ -3,7 +3,7 @@ package daemon
 // The heartbeat's sandbox CPU request step runs the request pass
 // (sandbox_request_pass.go) over the town's sandbox records. Its probes are the
 // ones the patrol's record pass uses, and its lower call goes through the
-// kubeconfig the disk maintenance reads the sandbox cluster with (gt-y3lxve).
+// kubeconfig the disk maintenance reads the sandbox cluster with.
 
 import (
 	"context"

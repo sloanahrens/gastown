@@ -2,7 +2,7 @@ package daemon
 
 // A sandbox pod the scheduler cannot place never starts its agent, and nothing
 // else in the queue says so: the seat is alive, its bead is claimed, and the
-// only trace is the cluster's own event (gt-1gtq5g). The collector here reads
+// only trace is the cluster's own event. The collector here reads
 // the sandbox pods of the town's kubernetes profiles and raises one item per
 // pod that stayed Pending and unschedulable past sandboxPendingAfter, carrying
 // the scheduler's message verbatim.
@@ -23,7 +23,7 @@ import (
 const (
 	// sandboxPendingAfter is how long a pod may stay Pending and unschedulable
 	// before it raises an item: a pod placed a moment late is not news, and a
-	// minute is longer than a healthy schedule takes (gt-1gtq5g).
+	// minute is longer than a healthy schedule takes.
 	sandboxPendingAfter = time.Minute
 
 	// sandboxPendingKeyPrefix is the item key's prefix; the pod's namespace and
@@ -147,7 +147,7 @@ var errSandboxPendingNoAnswer = fmt.Errorf("no answer within %s", sandboxPending
 // pendingSandboxRead reads namespace's pod list under sandboxPendingReadTimeout.
 // The deadline runs on the daemon's clock and cancels the read's context, and
 // the read is abandoned at that point whether or not the runner honors its
-// context, so one hung cluster costs one read (gt-hlo2ac). A read that outlives
+// context, so one hung cluster costs one read. A read that outlives
 // its deadline returns an error, and the caller keeps the previous items.
 //
 // An abandoned runner goroutine stays alive until the runner returns; that is
@@ -156,7 +156,7 @@ var errSandboxPendingNoAnswer = fmt.Errorf("no answer within %s", sandboxPending
 // the previous items, so a hung cluster holds at most one goroutine per namespace.
 func (d *Daemon) pendingSandboxRead(ctx context.Context, kubeconfig, namespace string) ([]byte, error) {
 	// A read that starts after the tick's deadline never reaches the cluster, so
-	// no runner goroutine is spawned for it (gt-hlo2ac).
+	// no runner goroutine is spawned for it.
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("reading the pod list for namespace %s: %w", namespace, err)
 	}
@@ -282,7 +282,7 @@ func (d *Daemon) pendingSandboxPods(ctx context.Context, kubeconfig, namespace s
 
 // logSandboxPendingUntimed says once per daemon run that an unschedulable pod
 // has no creation time, so the pod is treated as new and never alarms on an
-// age it does not have (gt-1gtq5g).
+// age it does not have.
 func (d *Daemon) logSandboxPendingUntimed(namespace, name string) {
 	key := namespace + "/" + name
 	if _, seen := d.sandboxPendingUntimed.LoadOrStore(key, true); seen {

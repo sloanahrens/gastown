@@ -6,7 +6,7 @@ import "github.com/steveyegge/gastown/internal/polecat"
 // than the one that landed. The seat end keeps a landed record while the seat
 // works its polecat branch rather than the branch that landed; a record whose
 // seat has since been slung to another bead can never be satisfied, so the
-// patrol drops it (gt-qrzhot, gt-i72us8).
+// patrol drops it.
 //
 // seatBranch is read in the generated polecat form
 // polecat/<name>/<bead>+<suffix>, with the legacy @ separator accepted. A
