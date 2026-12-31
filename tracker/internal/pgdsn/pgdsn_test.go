@@ -130,7 +130,7 @@ func TestPassword(t *testing.T) {
 }
 
 // WithDatabase replaces the database and keeps every other setting, in both
-// forms (gt-p85pw.72).
+// forms.
 func TestWithDatabase(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -179,7 +179,7 @@ func TestWithDatabase(t *testing.T) {
 }
 
 // A parse failure never echoes the string it could not read: a password can
-// ride in it (gt-p85pw.72).
+// ride in it.
 func TestErrorsDoNotQuoteTheDSN(t *testing.T) {
 	t.Parallel()
 	const dsn = "postgres://tracker:s3cr3t@db.example.test:%zz/tracker"
@@ -200,7 +200,7 @@ func TestErrorsDoNotQuoteTheDSN(t *testing.T) {
 }
 
 // A name that is not a plain identifier is refused, so it cannot splice a
-// setting into a keyword string (gt-p85pw.72).
+// setting into a keyword string.
 func TestWithDatabaseRefusesAnUnsafeName(t *testing.T) {
 	t.Parallel()
 	for _, name := range []string{"", "Bad-Name", "probe sslmode=disable", "probe;drop"} {

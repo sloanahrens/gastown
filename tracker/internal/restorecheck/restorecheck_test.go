@@ -68,7 +68,7 @@ func config(t *testing.T, calls *[]string, read func(context.Context, string) er
 }
 
 // A clean run creates the copy, restores into it, reads it and drops it, in
-// that order (gt-p85pw.72).
+// that order.
 func TestCheckRestoresReadsThenDrops(t *testing.T) {
 	t.Parallel()
 	var calls []string
@@ -83,7 +83,7 @@ func TestCheckRestoresReadsThenDrops(t *testing.T) {
 }
 
 // A read that fails still leaves no copy behind, and the failure is the one
-// reported (gt-p85pw.72).
+// reported.
 func TestCheckDropsTheCopyWhenTheReadFails(t *testing.T) {
 	t.Parallel()
 	var calls []string
@@ -116,7 +116,7 @@ func TestCheckDropsTheCopyWhenTheRestoreFails(t *testing.T) {
 }
 
 // A create that fails drops nothing: the name it was given may belong to a
-// database this run never made (gt-p85pw.72).
+// database this run never made.
 func TestCheckDropsNothingWhenTheCreateFails(t *testing.T) {
 	t.Parallel()
 	var calls []string
@@ -146,8 +146,7 @@ func TestCheckJoinsAFailedDrop(t *testing.T) {
 	}
 }
 
-// The drop outlives a canceled context: that is when a killed run needs it
-// (gt-p85pw.72).
+// The drop outlives a canceled context: that is when a killed run needs it.
 func TestCheckDropsAfterTheContextIsCancelled(t *testing.T) {
 	t.Parallel()
 	var calls []string
@@ -167,7 +166,7 @@ func TestCheckDropsAfterTheContextIsCancelled(t *testing.T) {
 }
 
 // The argv of each command names the dump and the scratch database, and the
-// restore connects to the scratch one, not the live one (gt-p85pw.72).
+// restore connects to the scratch one, not the live one.
 func TestCheckBuildsTheCommands(t *testing.T) {
 	t.Parallel()
 	var calls []string
@@ -190,8 +189,7 @@ func TestCheckBuildsTheCommands(t *testing.T) {
 }
 
 // A password in the connection string reaches the children in the environment
-// only, and every other setting, TLS included, stays in the string they parse
-// (gt-p85pw.72).
+// only, and every other setting, TLS included, stays in the string they parse.
 func TestCheckKeepsThePasswordOutOfArgv(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -242,7 +240,7 @@ func TestCheckKeepsThePasswordOutOfArgv(t *testing.T) {
 }
 
 // A stale PGPASSWORD is replaced, not duplicated, when the connection string
-// carries its own (gt-p85pw.72).
+// carries its own.
 func TestChildEnvReplacesAStalePassword(t *testing.T) {
 	t.Parallel()
 	env := childEnv([]string{"HOME=/home/tracker", "PGPASSWORD=stale"}, "fresh")
@@ -258,7 +256,7 @@ func TestChildEnvReplacesAStalePassword(t *testing.T) {
 }
 
 // A connection string with no password leaves the environment alone, so a
-// pass file or an inherited PGPASSWORD still works (gt-p85pw.72).
+// pass file or an inherited PGPASSWORD still works.
 func TestChildEnvWithNoPasswordKeepsTheEnvironment(t *testing.T) {
 	t.Parallel()
 	env := childEnv([]string{"PGPASSWORD=inherited"}, "")
@@ -278,7 +276,7 @@ func countEnv(env []string, prefix string) int {
 	return n
 }
 
-// A missing input is refused before any command runs (gt-p85pw.72).
+// A missing input is refused before any command runs.
 func TestCheckRefusesAMissingInput(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -329,7 +327,7 @@ func TestCheckRefusesAMissingInput(t *testing.T) {
 	}
 }
 
-// A check with no Name draws a fresh scratch name per run (gt-p85pw.72).
+// A check with no Name draws a fresh scratch name per run.
 func TestCheckDrawsAFreshScratchName(t *testing.T) {
 	t.Parallel()
 	seen := map[string]bool{}

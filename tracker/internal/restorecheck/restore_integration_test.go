@@ -65,7 +65,7 @@ func scratchDatabases(t *testing.T, ctx context.Context, pool *pgxpool.Pool) []s
 }
 
 // A dump of a tracker database restores into a scratch database, the contract
-// subset passes against the copy, and the copy is dropped (gt-p85pw.72).
+// subset passes against the copy, and the copy is dropped.
 func TestADumpRestoresAndReadsBack(t *testing.T) {
 	ctx := context.Background()
 	pool := pgtest.New(t, "migrated")
@@ -92,8 +92,7 @@ func TestADumpRestoresAndReadsBack(t *testing.T) {
 }
 
 // A dump that restores but holds no issue fails the subset, and the copy is
-// dropped anyway: a refused check leaves the cluster as it found it
-// (gt-p85pw.72).
+// dropped anyway: a refused check leaves the cluster as it found it.
 func TestTheCheckDropsTheCopyOfAnEmptyDump(t *testing.T) {
 	ctx := context.Background()
 	pool := pgtest.New(t, "migrated")

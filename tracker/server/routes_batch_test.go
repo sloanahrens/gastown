@@ -190,7 +190,7 @@ func TestAnEmptyBatchReachesTheStore(t *testing.T) {
 
 // One force close anywhere in a batch refuses the whole batch before the
 // store: the store applies all operations or none, so a seat's force close
-// writes nothing, not even the operations before it (gt-gk7ga).
+// writes nothing, not even the operations before it.
 func TestBatchForceCloseNeedsAdmin(t *testing.T) {
 	t.Parallel()
 	for name, op := range map[string]string{
