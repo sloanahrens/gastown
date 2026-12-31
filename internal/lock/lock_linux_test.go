@@ -13,7 +13,7 @@ import (
 // production: procid.StartToken's answer for a live pid, from /proc. Only Linux
 // provides a start token, so this file builds only there. A host that cannot
 // read this process's own token fails the test; there is no skip, because a
-// skipped case would pass without proving the wiring (gt-dj2lv4).
+// skipped case would pass without proving the wiring.
 func TestLockInfoIsStaleReadsTheRealProcessTable(t *testing.T) {
 	t.Parallel()
 	pid := os.Getpid()

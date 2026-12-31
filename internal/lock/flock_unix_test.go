@@ -14,7 +14,7 @@ import (
 // that unlinks its lock file before letting the flock go opens up: a waiter
 // whose open landed before the unlink locks the inode the unlink left nameless,
 // so a second process opening the path takes a different file — two holders of
-// one lock (gt-xtfnq). The stable acquire must reject the nameless descriptor
+// one lock. The stable acquire must reject the nameless descriptor
 // and start over, leaving the path naming the file it locked.
 func TestFlockTryAcquireStableRetriesAnUnlinkedInode(t *testing.T) {
 	t.Parallel()

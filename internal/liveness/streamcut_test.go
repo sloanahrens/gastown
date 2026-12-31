@@ -91,7 +91,7 @@ func TestStreamCutTailRealRecord(t *testing.T) {
 	// fixture, comes from: gt-6i52o7 holds the observation), so a cut is never
 	// the literal last record. A seat that logs a
 	// retry as a system record also reads cut while retrying; the revival
-	// rule's five-minute quiet window absorbs that (gt-ze3t74).
+	// rule's five-minute quiet window absorbs that.
 	systemRecord := []byte(`{"type":"system","subtype":"turn_duration"}` + "\n")
 	if !StreamCutTail(append(append([]byte{}, cut...), systemRecord...)) {
 		t.Fatalf("the cut record followed by the harness's system record read as not a cut")

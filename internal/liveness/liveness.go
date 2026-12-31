@@ -191,7 +191,7 @@ func copyOf(p *intent.Progress) *intent.Progress {
 
 // DeadResult is a Dead verdict for a caller that knows the seat is dead without
 // a tmux answer, such as a sandbox whose gateway phase has been a terminal
-// failure past its grace (gt-tj446). It counts the sample exactly as a dead
+// failure past its grace. It counts the sample exactly as a dead
 // probe does, so a caller's dead-sample confirmation reads the same either way.
 func DeadResult(prev *intent.Progress, now time.Time, reason string) Result {
 	return deadResult(prev, now, reason)

@@ -5,7 +5,7 @@
 // Client over the SDK; nothing here makes a cloud call.
 //
 // No code calls this package yet. Its caller is the gateway, which loads a
-// workspace's keys at start, once the cloud town exists (claude-gkl).
+// workspace's keys at start, once the cloud town exists.
 //
 // Isolation: a Store is built for one workspace. Every secret it touches is
 // named with that workspace id first, and a call that names any other workspace
