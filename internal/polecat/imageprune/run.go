@@ -56,7 +56,7 @@ func PruneNode(node string, crictl Crictl, keep int, dry bool) NodeResult {
 
 // PruneNodeRepos is PruneNode over several repositories: each keeps its newest
 // keep images (PlanRepos). Every crictl call goes through Timed, so each read
-// carries the explicit deadline the 208-image node needs (gt-hhi6a5).
+// carries the explicit deadline the 208-image node needs.
 func PruneNodeRepos(node string, crictl Crictl, keep int, repos []string, dry bool) NodeResult {
 	return pruneNode(node, Timed(crictl), dry, func(images []Image, inUse map[string]bool) []Image {
 		return PlanRepos(images, inUse, keep, repos)

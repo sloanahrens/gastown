@@ -20,7 +20,7 @@ type LandedEvidenceProbe func() LandedEvidence
 
 // ProbeWorkLandedOnRef measures whether the work the active_mr carried is
 // already contained in the default branch on remote — the "the source issue's
-// work is on origin/main" half of the dangling-active_mr gate (gt-wprt).
+// work is on origin/main" half of the dangling-active_mr gate.
 //
 // It asks about the *submitted* tip, and about the local branch only as a
 // stand-in for a submitted branch deleted from origin after its merge. A
@@ -71,7 +71,7 @@ func probeWorkLandedOnRef(gits gitOpener, clonePath, branch, remote string) Land
 }
 
 // activeMRLandedEvidence is the landed evidence the dangling-active_mr gate asks
-// for a seat (gt-5bzd3). The verdict ApplyWorkLanded recorded on facts is the
+// for a seat. The verdict ApplyWorkLanded recorded on facts is the
 // answer check-recovery and the reuse gate's nuke check already act on, so the
 // gate takes it first; the submitted-tip probe only adds proofs when that
 // verdict is not landed. facts must already carry ApplyWorkLanded's verdict.
@@ -88,7 +88,7 @@ func activeMRLandedEvidence(facts WorkstateFacts, gits gitOpener, clonePath, bra
 // Every ref inside integration's history is trivially "preserved" by the
 // ancestry arm, so without this the degenerate ones — a branch created and
 // never committed to, a stale ref left at an old commit of main — read as
-// landed work for a polecat that landed nothing (gt-7pec). A branch that a
+// landed work for a polecat that landed nothing. A branch that a
 // real (non-squash) merge put into integration is an ancestor too; there the
 // landing credential is the merge, so the test is whether integration reached
 // head through a merge rather than along its own first-parent line.

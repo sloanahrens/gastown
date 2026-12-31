@@ -1,5 +1,5 @@
-// Package imagectx stages the polecat image's build context from the pins
-// (gt-gg9hv.33): the cross-compiled gt, polecat-image, sweep-run and
+// Package imagectx stages the polecat image's build context from the pins:
+// the cross-compiled gt, polecat-image, sweep-run and
 // gt-gocacheprog, the bd built at its pin, the seed sources at their pins, the
 // Go floor and the test engineering standard. Every source with no checkout is
 // fetched by URL, and no container engine runs here, so the CI job can stage
@@ -540,7 +540,7 @@ func buildEnvFrom(environ []string) []string {
 // (GIT_CONFIG_GLOBAL) and the two variables that helper prints. bdbuild.Env
 // drops them on purpose, because a compile must not see them; git does need
 // them, or the helper is gone and a private repository refuses the fetch with
-// "could not read Username" (gt-y1p1np).
+// "could not read Username".
 var gitCredentialVars = []string{"GIT_CONFIG_GLOBAL", "SOURCES_USER", "SOURCES_TOKEN"}
 
 // gitEnv is the environment the fetches and the ls-remote read run with:

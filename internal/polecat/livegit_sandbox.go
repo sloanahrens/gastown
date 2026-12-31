@@ -44,7 +44,7 @@ func SandboxSeatGitState(branch string, exists bool, existsErr error, sandboxNam
 }
 
 // SandboxSeatPhaseGitState is the git state of a seat whose gateway lists its
-// sandbox, judged by the phase the gateway reports for it (gt-dtel4n). Only
+// sandbox, judged by the phase the gateway reports for it. Only
 // Running or Ready keeps the running answer; a gateway that cannot give the
 // phase is unknown, never running.
 func SandboxSeatPhaseGitState(branch, sandboxName, phase string, phaseErr error) LiveGitState {
@@ -125,12 +125,12 @@ func sandboxSeatHostGitState(gits gitOpener, gone LiveGitState, worktreePath, ri
 // run says nothing about the work it holds. A worktree's HEAD is compared with
 // the pushed branch by patch identity, as is the rig shared repository's copy
 // of the recorded branch; once the worktree directory is gone, every branch ref
-// the shared repository holds for the seat is judged instead (gt-zgoo3).
+// the shared repository holds for the seat is judged instead.
 //
 // worktreePath is the seat's host clone; rigRoot holds the shared repository
 // that survives the clone; pushedBranch is the branch the sandbox pushed, and
 // an empty one lets the worktree's own branch stand in while the worktree
-// exists (gt-zgoo3).
+// exists.
 func sandboxSeatGoneHostGitState(gits gitOpener, worktreePath, rigRoot, pushedBranch, label string) LiveGitState {
 	path := strings.TrimSpace(worktreePath)
 	if path == "" {
@@ -188,7 +188,7 @@ func sandboxSeatGoneHostGitState(gits gitOpener, worktreePath, rigRoot, pushedBr
 	unpushed := preservation.UnpreservedPatchCount
 	if unpushed > 0 && hostHeadIsOriginBranchHead(g) {
 		// Origin holds HEAD as a branch head, so it is not unpushed work even
-		// when this comparison chose another branch (gt-dah9j9). A failed
+		// when this comparison chose another branch. A failed
 		// listing or HEAD read keeps the measured count.
 		unpushed = 0
 	}
@@ -233,7 +233,7 @@ func sandboxSeatGoneHostGitState(gits gitOpener, worktreePath, rigRoot, pushedBr
 // compared, so a ref only it holds still blocks. An absent ref holds nothing
 // unpushed; a repository that cannot be located, a branch list or comparison
 // that cannot be read, and a worktree path that names no seat are unknown,
-// never clean (gt-zgoo3).
+// never clean.
 func sandboxSeatGoneSharedRepoGitState(gits gitOpener, worktreePath, rigRoot, branch, label string) LiveGitState {
 	root := strings.TrimSpace(rigRoot)
 	if root == "" {
@@ -326,7 +326,7 @@ func sharedRepoSeatRef(gits gitOpener, rigRoot, branch string) (g gitRepo, local
 // sharedRepoRefUnpushed counts the commits localRef holds whose patches are on
 // neither the pushed branch nor, when the repository never fetched it, the
 // remote's default branch. A commit another origin branch heads is not unpushed
-// work, as for the worktree HEAD (gt-r93j9i). A comparison that cannot be read
+// work, as for the worktree HEAD. A comparison that cannot be read
 // is an error, which is never clean.
 func sharedRepoRefUnpushed(g gitRepo, localRef, branch string) (int, error) {
 	ref := "origin/" + branch
@@ -376,7 +376,7 @@ func hostHeadIsOriginBranchHead(g gitRepo) bool {
 // other than the ref named except (empty names none). It asks origin, not the
 // clone's remote-tracking refs, which outlive a deleted branch; a failed listing
 // is false. except exists because a rig's shared repository may name itself as
-// origin, and then origin lists the very ref being judged (gt-r93j9i).
+// origin, and then origin lists the very ref being judged.
 func originListsCommit(g gitRepo, commit, except string) bool {
 	refs, err := g.ListRemoteRefsWithHashes("origin", "refs/heads/")
 	if err != nil {
