@@ -181,7 +181,7 @@ func TestGitConfigReadReportNamesFiles(t *testing.T) {
 // A config file the process cannot open is reported by its path, size and the
 // open error, never its contents. The failure is injected rather than made
 // with chmod 000: root opens a mode-000 file regardless of the mode, so no
-// host can express the precondition for every user (gt-ogfp84).
+// host can express the precondition for every user.
 func TestGitConfigReadReportNamesUnreadableFile(t *testing.T) {
 	t.Parallel()
 	home := t.TempDir()

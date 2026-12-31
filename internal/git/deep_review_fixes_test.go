@@ -221,7 +221,7 @@ func TestDiffNameOnlyNonASCIIPath(t *testing.T) {
 // A move out of a rule's reach is invisible when git pairs it: --name-only
 // with rename detection on prints the destination alone, so a caller reading
 // the list against its rules loses the path that left. The call must ask for
-// both names (gt-j8m6g).
+// both names.
 func TestDiffNameOnlyNoRenames(t *testing.T) {
 	t.Parallel()
 	s := newScripted(map[string]reply{
@@ -238,7 +238,7 @@ func TestDiffNameOnlyNoRenames(t *testing.T) {
 }
 
 // DiffNamesKept asks git for --diff-filter=d, which drops the paths the range
-// deletes (gt-21ztyu). A failed diff is an error, not an empty list.
+// deletes. A failed diff is an error, not an empty list.
 func TestDiffNamesKept(t *testing.T) {
 	t.Parallel()
 	s := newScripted(map[string]reply{
@@ -266,7 +266,7 @@ func TestDiffNamesKeptFailureIsAnError(t *testing.T) {
 
 // A coverage/ directory holding a committed report and no source file is not
 // an artifact directory: HEAD tracks the report, so the polecat's edit to it
-// is work, while generated output written beside it is still reset (gt-42qp3).
+// is work, while generated output written beside it is still reset.
 // The listing stubs mirror the checkpoint dog's state after git add -A, where
 // the index lists the generated output too and only HEAD knows what is content.
 func TestRuntimeArtifactPathspecsListing_KeepsCommittedFileWithoutSource(t *testing.T) {
@@ -318,7 +318,7 @@ func TestRuntimeArtifactPathspecsListing_KeepsCommittedFileWithoutSource(t *test
 }
 
 // git ls-tree HEAD cannot be read: whether the file under the root is
-// committed content is unknown, so it is kept (gt-42qp3).
+// committed content is unknown, so it is kept.
 func TestRuntimeArtifactPathspecsListing_KeepsFilesWhenHeadListingFails(t *testing.T) {
 	t.Parallel()
 	empty := func(string) ([]string, error) { return nil, nil }
@@ -332,7 +332,7 @@ func TestRuntimeArtifactPathspecsListing_KeepsFilesWhenHeadListingFails(t *testi
 // An unborn HEAD — git's own failure for a repo before its first commit —
 // reaches the same keep rather than reset through the real *Git path, not only
 // through the listing seam above: nothing can be told about what is committed
-// under the root, so its output is kept (gt-ji90i).
+// under the root, so its output is kept.
 func TestRuntimeArtifactPathspecs_UnbornHeadKeepsOutput(t *testing.T) {
 	t.Parallel()
 	s := newScripted(map[string]reply{
@@ -347,7 +347,7 @@ func TestRuntimeArtifactPathspecs_UnbornHeadKeepsOutput(t *testing.T) {
 
 // Each artifact root costs one index listing and one HEAD listing, however
 // many files it holds: a generated directory of ten files must not spawn ten
-// git calls on the checkpoint dog's and gt done's shared path (gt-ji90i).
+// git calls on the checkpoint dog's and gt done's shared path.
 func TestRuntimeArtifactPathspecs_ReadsEachRootOnce(t *testing.T) {
 	t.Parallel()
 	s := newScripted(map[string]reply{

@@ -22,7 +22,7 @@ func TestDeleteRefDeletesTheFullRefName(t *testing.T) {
 
 // DeleteRef treats an absent ref as success: git update-ref -d exits 0 with no
 // output when the ref is already gone, and DeleteRef must not check first and
-// turn that into an error (gt-d5ojod).
+// turn that into an error.
 func TestDeleteRefAbsentRefIsNotAnError(t *testing.T) {
 	t.Parallel()
 	const ref = "refs/local-round/gt-gone"

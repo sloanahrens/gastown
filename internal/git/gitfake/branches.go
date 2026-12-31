@@ -228,7 +228,7 @@ func (h *handle) DeleteLocalBranchIfAt(branch, expectedHash string) error {
 
 // UpdateRef points a full ref name at commit, creating it when absent and
 // moving it whatever it held before, as git update-ref does: the write a
-// landing leaves at refs/landed/<bead> (gt-as9v8).
+// landing leaves at refs/landed/<bead>.
 func (h *handle) UpdateRef(ref, commit string) error {
 	h.f.mu.Lock()
 	defer h.f.mu.Unlock()
@@ -391,7 +391,7 @@ func (h *handle) ListRemoteRefsWithHashes(remote, prefix string) ([]git.RemoteRe
 }
 
 // ListRemoteRefsWithHashesEnv is ListRemoteRefsWithHashes, recording env for
-// ListRemoteEnv since the fake has no process to apply it to (gt-4tc05).
+// ListRemoteEnv since the fake has no process to apply it to.
 func (h *handle) ListRemoteRefsWithHashesEnv(remote, prefix string, env []string) ([]git.RemoteRef, error) {
 	h.f.mu.Lock()
 	h.f.lsRemoteEnv = append([]string(nil), env...)
@@ -422,7 +422,7 @@ func (h *handle) ListRemoteRefsWithHashesTimeout(remote, prefix string, _ time.D
 	var refs []git.RemoteRef
 	for ref, id := range rr.refs {
 		// ls-remote --refs lists every ref under the prefix, whatever its
-		// namespace: refs/landed/<bead> is read back this way (gt-as9v8).
+		// namespace: refs/landed/<bead> is read back this way.
 		if strings.HasPrefix(ref, "refs/") && strings.HasPrefix(ref, prefix) {
 			refs = append(refs, git.RemoteRef{Hash: id, Name: ref})
 		}

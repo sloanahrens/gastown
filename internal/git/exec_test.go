@@ -353,8 +353,7 @@ func TestRemoteGitRefusesAMutationInTheRemoteTownRoot(t *testing.T) {
 }
 
 // TestWrapErrorNamesTheSubcommand: a failed git call is named by its
-// subcommand, not by the value of a leading "-c name=value" option
-// (gt-17xtc5).
+// subcommand, not by the value of a leading "-c name=value" option.
 func TestWrapErrorNamesTheSubcommand(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

@@ -9,8 +9,7 @@ import (
 // around it. A blob:none clone is gc'd with repack.writeBitmaps=false, because
 // a reachability bitmap would cover blobs the clone does not hold; an ordinary
 // repository keeps gc --quiet, and a config that cannot be read is an error
-// with no gc at all, never a gc with flags for a clone it may not be
-// (gt-4rdv2g).
+// with no gc at all, never a gc with flags for a clone it may not be.
 func TestGCPartialClone(t *testing.T) {
 	t.Parallel()
 	const (

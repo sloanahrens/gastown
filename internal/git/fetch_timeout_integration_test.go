@@ -62,7 +62,7 @@ func stallingHTTPRemote(t *testing.T) (string, func() []net.Conn) {
 // outlast a loaded host's start of git and its git-remote-http helper, or the
 // bound expires before the connection this test needs exists: at one second
 // the helper had not started, the server saw no request, and the run failed
-// without exercising the http path (gt-ndqjn).
+// without exercising the http path.
 const stallingRemoteBound = 5 * time.Second
 
 // stallingRemoteClient returns a client for the stalling remote with the

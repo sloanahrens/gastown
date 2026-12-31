@@ -13,7 +13,7 @@ import (
 const configReadMarker = "reading the configuration files"
 
 // configReadRetryWait is the pause before the one retry. Each landing burst
-// that prompted this (gt-n3slrv) lasted about a second.
+// that prompted this lasted about a second.
 const configReadRetryWait = time.Second
 
 // WithConfigReadRetry returns a copy of g whose calls, when git fails with its
