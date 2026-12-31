@@ -80,16 +80,6 @@ func (l *Lander) reviewAhead(ctx context.Context, w Work) (AheadOutcome, aheadBu
 	if policyRejection(issue) != nil {
 		return AheadSkipped, aheadBuilt{}, nil
 	}
-	// The overseer's review of this head waives om only where the landing will
-	// honor it: on a crew/ branch. A waiver on any other branch is
-	// not honored, so the landing runs om, and the pool makes that review too.
-	if WaiverHonoured(issue, w.Branch, w.Head) {
-		return AheadSkipped, aheadBuilt{}, nil
-	}
-	// started is when this review began: the land log dates it, a stored record
-	// keeps it as started_at, and the usage record's window opens with it.
-	started := l.aheadNow()
-	l.logf("%s: ahead review of %s started at %s", w.BeadID, shortSHA(w.Head), started.UTC().Format(time.RFC3339))
 	g := l.open(l.Repo)
 	if err := l.aheadFetches(g, w); err != nil {
 		return "", aheadBuilt{}, err
@@ -100,6 +90,23 @@ func (l *Lander) reviewAhead(ctx context.Context, w Work) (AheadOutcome, aheadBu
 	if err != nil {
 		return "", aheadBuilt{}, &InfraError{Stage: "resolve target", Err: err}
 	}
+	// The overseer's review stands in for om only on a crew/ branch whose head
+	// changes a .forgejo/ path; a read that fails leaves the head unwaived, so
+	// the review is still made.
+	if WaiverHonoured(issue, w.Branch, w.Head) {
+		mergeBase, mbErr := g.MergeBase(base, w.Head)
+		if mbErr != nil {
+			l.logf("%s: reading the merge base for the .forgejo/ waiver check of %s: %v", w.BeadID, shortSHA(w.Head), mbErr)
+		} else if ok, diffErr := waiverCoversWorkflow(g, mergeBase, w.Head); diffErr != nil {
+			l.logf("%s: reading the paths the reviewed head %s changes for the .forgejo/ waiver check: %v", w.BeadID, shortSHA(w.Head), diffErr)
+		} else if ok {
+			return AheadSkipped, aheadBuilt{}, nil
+		}
+	}
+	// started is when this review began: the land log dates it, a stored record
+	// keeps it as started_at, and the usage record's window opens with it.
+	started := l.aheadNow()
+	l.logf("%s: ahead review of %s started at %s", w.BeadID, shortSHA(w.Head), started.UTC().Format(time.RFC3339))
 	// addReviewWorktree takes gitMu for the git calls it makes, and the lock is
 	// not reentrant: aheadFetches has released it, so this call takes it
 	// itself. Holding it here would deadlock the add.

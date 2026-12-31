@@ -1877,7 +1877,7 @@ func policyRejection(issue *beads.Issue) *Rejection {
 // omConfigRejection refuses a landing whose merge edits the root .om.json, the
 // config om reviews under: its rubric, context, depth and threshold keys set
 // the bar om judges the head against, so the head waits for the overseer's
-// review of that head (the OVERSEER REVIEWED waiver) before om runs.
+// review of that head before om runs; that review releases the hold.
 // The file the base .om.json names as context_file is part of that config, so
 // editing it waits the same way. Only the root file counts; a
 // nested file of the same name is not the review config. A diff that cannot be
@@ -1920,11 +1920,11 @@ func (l *Lander) omConfigRejection(g Repo, base, merged, head, beadID string) *R
 // omConfigRefusal is the policy refusal for a head that waits on the overseer.
 // Rework is false: the author's branch is not what is wrong, so no rework
 // round is spent, and the bead goes to gt:needs-overseer for the overseer to
-// review the head and waive it. A waiver counts only on a crew/ branch, so the
-// overseer pushes the head there and runs gt land takeover on it.
+// push the head to a crew/ branch and run gt land takeover; that releases the
+// hold and om then reviews the head.
 func omConfigRefusal(what, head string) *Rejection {
 	return &Rejection{Kind: RejectPolicy, Rework: false, Reason: fmt.Sprintf(
-		"%s; the overseer must review head %s before om runs: to waive that review, the overseer pushes the head to crew/<agent>/<bead> and runs gt land takeover on that branch, which writes the note %q and adds the %s label",
+		"%s; the overseer must review head %s before om runs: the overseer pushes the head to crew/<agent>/<bead> and runs gt land takeover on that branch, which writes the note %q and adds the %s label; that takeover releases this hold and om then reviews the head",
 		what, head, OverseerReviewedMarker+" "+head, LabelOverseerReviewed)}
 }
 

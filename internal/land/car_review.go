@@ -35,7 +35,18 @@ func (l *Lander) reviewCar(ctx context.Context, c *car) (reviewed, error) {
 	reviewStart := time.Now()
 	// A waiver counts only on a crew/ branch: a seat can write the label and
 	// note straight to Dolt, but cannot push a crew/ branch.
-	waived := WaiverHonoured(issue, w.Branch, w.Head)
+	released := WaiverHonoured(issue, w.Branch, w.Head)
+	// The overseer's verdict stands in for om only for a workflow change; any
+	// other reviewed head has its .om.json hold released, but om still reviews
+	// it. A diff read that fails leaves the head unwaived and om runs.
+	waived := false
+	if released {
+		ok, err := waiverCoversWorkflow(g, base, merged)
+		if err != nil {
+			l.logf("%s: reading the changed paths for the .forgejo/ waiver check: %v", w.BeadID, err)
+		}
+		waived = err == nil && ok
+	}
 	if w.StoredOnly && (waived || l.Ahead == nil) {
 		// A stored-only pass consumes a stored verdict and nothing else: a waived
 		// head needs no review and no store leaves nothing to consume, so both end
@@ -55,10 +66,12 @@ func (l *Lander) reviewCar(ctx context.Context, c *car) (reviewed, error) {
 		verdict = Verdict{Verdict: VerdictOverseerPrefix + shortSHA(w.Head)}
 	} else {
 		// A landing that edits the root .om.json changes the bar om judges
-		// the head against, so its head waits for the overseer before om runs.
-		// A waived head skipped this branch above.
-		if rej := l.omConfigRejection(g, base, merged, w.Head, w.BeadID); rej != nil {
-			return reviewed{}, l.reject(ctx, issue, w, rej, nil)
+		// the head against, so its head waits for the overseer before om runs;
+		// the overseer's review of this head releases that hold.
+		if !released {
+			if rej := l.omConfigRejection(g, base, merged, w.Head, w.BeadID); rej != nil {
+				return reviewed{}, l.reject(ctx, issue, w, rej, nil)
+			}
 		}
 		l.stage(w, StageOM)
 		omCtx, omDone := l.Slow.watch(ctx, l, w, dir, StageOM, "")
@@ -142,6 +155,17 @@ func (l *Lander) reviewCar(ctx context.Context, c *car) (reviewed, error) {
 	if reviewErr == nil && verdict.Verdict != VerdictApprove && verdict.Verdict != VerdictRequestChanges && verdict.Verdict != VerdictSkipped && !strings.HasPrefix(verdict.Verdict, VerdictOverseerPrefix) {
 		reviewErr = fmt.Errorf("reviewer returned no verdict (%q)", verdict.Verdict)
 	}
+	if reviewErr != nil && released && ctx.Err() == nil {
+		// The overseer reviewed this head and om returned no verdict: the
+		// overseer's verdict stands, recorded on the bead first.
+		line := fmt.Sprintf("OM NO VERDICT: overseer verdict stands for head %s: %s",
+			NoteField(w.Head), reviewErrorReason(reviewErr))
+		if err := l.Beads.Update(w.BeadID, beads.UpdateOptions{AppendNotes: line}); err != nil {
+			return reviewed{}, &InfraError{Stage: "record fallback", Err: err}
+		}
+		verdict = Verdict{Verdict: VerdictOverseerPrefix + shortSHA(w.Head)}
+		reviewErr = nil
+	}
 	if reviewErr != nil {
 		if ctx.Err() != nil || (!l.ReviewErrorLands && !l.ReviewErrorRejects) {
 			l.logf("%s: %s", w.BeadID, stageTimesCISkipped(omNoVerdictStage, omTime, omRetried)+reusedSuffix)
@@ -187,4 +211,15 @@ func (l *Lander) reviewCar(ctx context.Context, c *car) (reviewed, error) {
 		return reviewed{}, &InfraError{Stage: "push", Err: err}
 	}
 	return reviewed{verdict: verdict, omTime: omTime, omRetried: omRetried, waived: waived, reusedSuffix: reusedSuffix}, nil
+}
+
+// waiverCoversWorkflow reports whether the diff from from to to changes a path
+// heldForgejoPaths returns: the overseer's verdict stands in for om only for
+// a workflow change.
+func waiverCoversWorkflow(g Repo, from, to string) (bool, error) {
+	paths, err := g.DiffNameOnly(from, to)
+	if err != nil {
+		return false, err
+	}
+	return len(heldForgejoPaths(paths)) > 0, nil
 }
