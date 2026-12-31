@@ -55,8 +55,7 @@ func openTree(fake fakeTree) treeOpener {
 }
 
 // The inventory is origin's branch when origin has one, and the local branch
-// only when it does not: a local main can lag what the landing worker targets
-// (gt-7t1im).
+// only when it does not: a local main can lag what the landing worker targets.
 func TestSpecTargetTreeReadsOriginFirst(t *testing.T) {
 	t.Parallel()
 	rigPath := rigAt(t)
@@ -153,7 +152,7 @@ func TestSpecTargetTreeCarriesAFailedRead(t *testing.T) {
 
 // The tick hands the candidate's rig inventory to the lint: a bead whose
 // Constraints name a file the target branch never got is held with the path
-// named, in place of a seat (gt-7t1im).
+// named, in place of a seat.
 func TestSpecDispatchHoldsABeadNamingAPathAbsentFromTheTarget(t *testing.T) {
 	t.Parallel()
 	body := "Change internal/cmd/bird.go."
@@ -200,7 +199,7 @@ func TestSpecDispatchSlingsABeadWhosePathsAreOnTheTarget(t *testing.T) {
 // TestSpecDispatchHoldsAnOtherRigPathWhenTheRegistryIsMissing pins the tick's
 // other-rig check over a town with no rig registry: the registry reads as an
 // empty list, and a bead whose Constraints name another rig's path is refused,
-// not slung (gt-qotsst).
+// not slung.
 func TestSpecDispatchHoldsAnOtherRigPathWhenTheRegistryIsMissing(t *testing.T) {
 	t.Parallel()
 	body := "Change ~/gt/om/internal/cli/cli.go to read the flag."
@@ -228,8 +227,7 @@ func TestSpecDispatchHoldsAnOtherRigPathWhenTheRegistryIsMissing(t *testing.T) {
 
 // TestSpecForLintNamesTheBeadsRigAndTheTownsRigs pins the other-rig inputs the
 // lint reads: the bead's own rig from its prefix, and the registry's rig names.
-// A registry that will not load fails the lint rather than passing it
-// (gt-qotsst).
+// A registry that will not load fails the lint rather than passing it.
 func TestSpecForLintNamesTheBeadsRigAndTheTownsRigs(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -274,8 +272,7 @@ func TestSpecForLintNamesTheBeadsRigAndTheTownsRigs(t *testing.T) {
 }
 
 // gt spec lint asks for the bead's rig inventory, and a town bead or a bead
-// with no rig is held with the error named rather than passed as clean
-// (gt-7t1im).
+// with no rig is held with the error named rather than passed as clean.
 func TestSpecForLintCarriesTheBeadsTargetInventory(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -317,7 +314,7 @@ func TestSpecForLintCarriesTheBeadsTargetInventory(t *testing.T) {
 
 // A branch name from the rig's config reaches git only when it is one branch
 // revision: a leading "-" is an ls-tree option and ".." a range, so both are
-// held with the name reported and no git read made (gt-7t1im).
+// held with the name reported and no git read made.
 func TestSpecTargetTreeHoldsABranchNameGitWouldReadOtherwise(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -386,8 +383,7 @@ func TestSpecTargetTreeReadsAnOrdinaryBranchName(t *testing.T) {
 }
 
 // specLintTarget maps a bead's prefix to its rig and hands the rig's shared
-// repo to the opener: the shape gt spec lint reads a bead's paths against
-// (gt-7t1im).
+// repo to the opener: the shape gt spec lint reads a bead's paths against.
 func TestSpecLintTargetResolvesTheBeadsRig(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -420,7 +416,7 @@ func TestSpecLintTargetResolvesTheBeadsRig(t *testing.T) {
 
 // The peer-hold answer asks the same path question the tick asks: a peer whose
 // Constraints name a file its rig's branch never got is not "next", so the
-// guard holds the cluster behind it (gt-7t1im).
+// guard holds the cluster behind it.
 func TestSpecPeerHeldFromHoldsAPeerNamingAPathAbsentFromTheTarget(t *testing.T) {
 	t.Parallel()
 	body := "Change internal/cmd/bird.go."

@@ -146,7 +146,7 @@ func TestSpecSlingSpawnWithoutASnapshotLeavesTheReadToTheTown(t *testing.T) {
 // backpressure check and the seat decision run before the spawner reports any
 // stage of its own, and the admission follows them, so a sling that waits 30 s
 // on a seat decision says so in the tick's log instead of hiding it in the
-// total (gt-7nctk).
+// total.
 func TestSlingSeatSpawnNamesThePreSlingStepsOnTheTrace(t *testing.T) {
 	t.Parallel()
 	clock := time.Unix(1_000_000, 0)

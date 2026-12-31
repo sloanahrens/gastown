@@ -28,7 +28,7 @@ type countingStore struct {
 	lists    int
 	assigned int
 	// children counts the per-bead children reads, so a test can hold a scan's
-	// cost to the bd calls that reached the store (gt-km9jt).
+	// cost to the bd calls that reached the store.
 	children int
 	// failBatch makes the batched reads (ShowMultiple, List) fail.
 	failBatch bool
@@ -75,10 +75,10 @@ func (c *countingStore) GetAssignedIssue(assignee string) (*beads.Issue, error) 
 
 // TestSpecDispatchTickReadsEachBeadOnce runs the golden's sixteen candidates
 // through the tick's reads over a counting store: the candidate loop reads no
-// bead, since each candidate's spec is its board row (gt-bqj8q). A bead the
+// bead, since each candidate's spec is its board row. A bead the
 // roster already read is not read again, and each bead that reaches the
 // last-moment re-read before its sling is read once there. The tick's decisions
-// are the golden's (gt-u8rbh).
+// are the golden's.
 func TestSpecDispatchTickReadsEachBeadOnce(t *testing.T) {
 	t.Parallel()
 	f := specGoldenTown()
@@ -185,7 +185,7 @@ func TestSpecTickReads(t *testing.T) {
 	}
 }
 
-// The cost line names the bd subprocess time, summed, after the read count (gt-9oo03n).
+// The cost line names the bd subprocess time, summed, after the read count.
 func TestSpecTickCostPrintsBdTime(t *testing.T) {
 	t.Parallel()
 	reads := newSpecTickReads()
@@ -196,7 +196,7 @@ func TestSpecTickCostPrintsBdTime(t *testing.T) {
 	}
 }
 
-// A tick that ran no bd subprocess prints the line it always has (gt-9oo03n).
+// A tick that ran no bd subprocess prints the line it always has.
 func TestSpecTickCostWithoutBdTimeIsUnchanged(t *testing.T) {
 	t.Parallel()
 	reads := newSpecTickReads()
@@ -244,7 +244,7 @@ func (c *countingClient) ShowMultiple(ids []string) (map[string]*beads.Issue, er
 // A ledger read concurrently (a show beside a ShowMultiple, as two passes of a
 // tick can) is race-free, and every count it makes is a call the store
 // answered: the shows map and the per-phase counters are read and written under
-// the same lock (gt-139dp).
+// the same lock.
 func TestSpecTickReadsAreSafeUnderConcurrentReads(t *testing.T) {
 	t.Parallel()
 	reads := newSpecTickReads()
@@ -281,7 +281,7 @@ func TestSpecTickReadsAreSafeUnderConcurrentReads(t *testing.T) {
 
 // A bd call is counted under the phase that was active when it was made: the
 // roster's reads count as roster, the board's as board, and a call made with no
-// phase current counts in the total alone (gt-139dp).
+// phase current counts in the total alone.
 func TestSpecTickReadsCountsEachCallUnderItsPhase(t *testing.T) {
 	t.Parallel()
 	db := beadsfake.New()
@@ -313,7 +313,7 @@ func TestSpecTickReadsCountsEachCallUnderItsPhase(t *testing.T) {
 }
 
 // The tick reports each phase's bd calls through its ledger, counted as the
-// phase's own wiring made them (gt-139dp).
+// phase's own wiring made them.
 func TestSpecDispatchReportsItsPhaseCalls(t *testing.T) {
 	t.Parallel()
 	f := newFakeSpecTown(cleanSpec("gt-a", 2, "2026-09-29T10:00:00Z"))
@@ -386,8 +386,7 @@ func runSpecTickAtForTest(t *testing.T, townRoot string) (specDispatchReport, er
 
 // A tick started by a daemon writes its bd census rows to the town's census
 // file, which the daemon logs; a tick run by hand has no owner to write for,
-// and a dry run is not the tick the daemon reports, so neither writes
-// (gt-139dp).
+// and a dry run is not the tick the daemon reports, so neither writes.
 func TestSpecDispatchAtWritesTheCensusOfADaemonsTick(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -418,7 +417,7 @@ func TestSpecDispatchAtWritesTheCensusOfADaemonsTick(t *testing.T) {
 }
 
 // A census the tick cannot write is an error in its report, not a tick that
-// reads as having made no bd calls (gt-139dp).
+// reads as having made no bd calls.
 func TestSpecDispatchAtReportsACensusItCouldNotWrite(t *testing.T) {
 	t.Parallel()
 	root := specTickTownWithHold(t)
@@ -437,7 +436,7 @@ func TestSpecDispatchAtReportsACensusItCouldNotWrite(t *testing.T) {
 
 // A cache the tick cannot read is an error in its report: the daemon discards a
 // successful tick's stderr, so the report is the one path the operator learns a
-// lost cache is being re-read every tick by (gt-aaa5a).
+// lost cache is being re-read every tick by.
 func TestSpecDispatchAtReportsACacheItCouldNotRead(t *testing.T) {
 	t.Parallel()
 	root := specTickTownWithHold(t)
@@ -470,7 +469,7 @@ func specTickTownWithHold(t *testing.T) string {
 
 // TestSpecTickFailsOnAnUnreadableRigRegistry pins the tick's other-rig input: a
 // registry that will not load fails the tick before any bead is read, so the
-// tick never slings a bead the other-rig check exists to hold (gt-qotsst).
+// tick never slings a bead the other-rig check exists to hold.
 func TestSpecTickFailsOnAnUnreadableRigRegistry(t *testing.T) {
 	t.Parallel()
 	root := poolTestTown(t, specTickSettings, specTickDaemon)
@@ -485,8 +484,7 @@ func TestSpecTickFailsOnAnUnreadableRigRegistry(t *testing.T) {
 
 // The roster the tick draws, through its production wiring over a fake, counts
 // the seats the per-seat read counts, and the reads it made are exactly the bd
-// reads that reached the store, so the tick's cost line is the store's count
-// (gt-u8rbh).
+// reads that reached the store, so the tick's cost line is the store's count.
 func TestSpecRosterSessionsWiringCountsItsReads(t *testing.T) {
 	t.Parallel()
 	town, db, lister := seatTown(t, 25)

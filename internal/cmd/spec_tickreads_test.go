@@ -109,7 +109,7 @@ func readSpecTickGolden(t *testing.T) string {
 // TestSpecDispatchTickGolden pins the skip reasons and the dispatch order of
 // one tick over sixteen candidates. The golden was written before the tick's
 // reads were cut, so a change to which beads dispatch, in what order, or to any
-// printed reason shows here (gt-u8rbh).
+// printed reason shows here.
 func TestSpecDispatchTickGolden(t *testing.T) {
 	t.Parallel()
 	f := specGoldenTown()

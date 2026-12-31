@@ -201,8 +201,7 @@ func TestSpecDispatchStoryPointShadowTimeoutLogsOneLineAndSlings(t *testing.T) {
 
 // TestSpecDispatchWireStoryPointShadowReadsTheDaemonConfig: the tick takes both
 // shadow fields and the split route's trigger from the daemon config's
-// story_points block, through the tick's own read of that file (gt-cgsivu,
-// gt-5d9k2f.18).
+// story_points block, through the tick's own read of that file.
 func TestSpecDispatchWireStoryPointShadowReadsTheDaemonConfig(t *testing.T) {
 	t.Parallel()
 	const shadowOn = `{"type":"daemon-patrol-config","version":1,` +
@@ -245,7 +244,7 @@ func TestSpecDispatchWireStoryPointShadowReadsTheDaemonConfig(t *testing.T) {
 
 // TestSpecDispatchStoryPointShadowNoEstimatorLogsOneLineAndSlings: a tick with
 // the setting on and no estimator says so once and slings the bead, rather
-// than failing on a nil call (gt-cgsivu).
+// than failing on a nil call.
 func TestSpecDispatchStoryPointShadowNoEstimatorLogsOneLineAndSlings(t *testing.T) {
 	t.Parallel()
 	f := newFakeSpecTown(cleanSpec("gt-a", 1, "2026-09-29T10:00:00Z"))
@@ -268,7 +267,7 @@ func TestSpecDispatchStoryPointShadowNoEstimatorLogsOneLineAndSlings(t *testing.
 
 // TestSpecDispatchStoryPointShadowWritesTheEstimate: the shadow estimate writes
 // the labels and the note the shadow report reads, and a bead with no usable
-// estimate gets its none note and the reason the tick logs (gt-cgsivu).
+// estimate gets its none note and the reason the tick logs.
 func TestSpecDispatchStoryPointShadowWritesTheEstimate(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

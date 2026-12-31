@@ -17,7 +17,7 @@ var specStaleSeatsNow = time.Date(2026, 11, 14, 19, 40, 0, 0, time.UTC)
 
 // TestSpecStaleSeatsFailsOpenWhenTheListingDoesNotAnswer is the bead's rule for
 // a gateway read that fails: the sling goes ahead as before, and the tick logs
-// one line saying the check was skipped (gt-zapy97).
+// one line saying the check was skipped.
 func TestSpecStaleSeatsFailsOpenWhenTheListingDoesNotAnswer(t *testing.T) {
 	t.Parallel()
 	traces := &specSlingTraces{}
@@ -36,8 +36,7 @@ func TestSpecStaleSeatsFailsOpenWhenTheListingDoesNotAnswer(t *testing.T) {
 }
 
 // TestSpecStaleSeatsLogsTheListingOncePerTick: the listing is read and the
-// stale sandboxes named once, however many slings and retries read it
-// (gt-zapy97).
+// stale sandboxes named once, however many slings and retries read it.
 func TestSpecStaleSeatsLogsTheListingOncePerTick(t *testing.T) {
 	t.Parallel()
 	traces := &specSlingTraces{}
@@ -63,8 +62,7 @@ func TestSpecStaleSeatsLogsTheListingOncePerTick(t *testing.T) {
 }
 
 // TestSpecStaleSeatsLeavesAHostOnlyTownAlone: a town that names no sandbox
-// profile runs no gateway, so the check asks it nothing and adds no line
-// (gt-zapy97).
+// profile runs no gateway, so the check asks it nothing and adds no line.
 func TestSpecStaleSeatsLeavesAHostOnlyTownAlone(t *testing.T) {
 	t.Parallel()
 	traces := &specSlingTraces{}
@@ -87,7 +85,7 @@ func TestSpecStaleSeatsLeavesAHostOnlyTownAlone(t *testing.T) {
 }
 
 // TestSpecSlingSpawnCarriesTheStaleNames: the names the guard blocks reach the
-// spawn's options, which is where the pool reads them (gt-zapy97).
+// spawn's options, which is where the pool reads them.
 func TestSpecSlingSpawnCarriesTheStaleNames(t *testing.T) {
 	t.Parallel()
 	var got SlingSpawnOptions
@@ -106,7 +104,7 @@ func TestSpecSlingSpawnCarriesTheStaleNames(t *testing.T) {
 
 // TestSlingPassesOverAnIdleSeatWhoseSandboxIsStale: the dispatcher reads the
 // gateway's stale sandbox, logs its one line, and draws the next idle seat
-// instead of the name it keeps out (gt-zapy97).
+// instead of the name it keeps out.
 func TestSlingPassesOverAnIdleSeatWhoseSandboxIsStale(t *testing.T) {
 	t.Parallel()
 	const bead = "gt-stale"
@@ -146,8 +144,7 @@ func TestSlingPassesOverAnIdleSeatWhoseSandboxIsStale(t *testing.T) {
 
 // TestSpecSlingSpawnRefusesANamedStaleSeat: a sling that names its seat draws
 // no name, so the pool's pass over stale names never reaches it; the wrapper
-// refuses the named seat the gateway reports stale and lets a live one through
-// (gt-p77cm7).
+// refuses the named seat the gateway reports stale and lets a live one through.
 func TestSpecSlingSpawnRefusesANamedStaleSeat(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

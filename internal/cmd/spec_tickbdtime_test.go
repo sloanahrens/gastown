@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// The tick's cost notice carries the bd subprocess time it read at the end (gt-d2hzix).
+// The tick's cost notice carries the bd subprocess time it read at the end.
 //
 //testpolicy:allow no-global-swap — the seam is the swap this test makes; the tick cannot take it as an argument
 //testpolicy:allow parallel — it swaps the package-level tickCallTime seam, so no test may run beside it

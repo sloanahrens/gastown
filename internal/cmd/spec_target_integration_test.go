@@ -57,8 +57,7 @@ func specTargetBare(t *testing.T, work, dest, branch string) string {
 }
 
 // The inventory is origin's branch, read with git from the rig's shared repo:
-// the branch a landing targets, not the local one a rig may have left behind
-// (gt-7t1im).
+// the branch a landing targets, not the local one a rig may have left behind.
 func TestIntegrationSpecTargetTreeReadsOriginWithGit(t *testing.T) {
 	t.Parallel()
 	work := specTargetWork(t, "internal/cmd/spec.go")
@@ -88,7 +87,7 @@ func TestIntegrationSpecTargetTreeReadsOriginWithGit(t *testing.T) {
 
 // The local branch answers when the bare repo has no origin ref, and a repo
 // holding neither branch is a read that failed, carried as an error rather than
-// read as a branch holding no files (gt-7t1im).
+// read as a branch holding no files.
 func TestIntegrationSpecTargetTreeFallsBackThenFailsLoudly(t *testing.T) {
 	t.Parallel()
 	work := specTargetWork(t, "internal/cmd/spec.go")
@@ -113,7 +112,7 @@ func TestIntegrationSpecTargetTreeFallsBackThenFailsLoudly(t *testing.T) {
 
 // gt spec lint asks the bead's rig for its inventory: a real town layout, a
 // real bare repo under the rig, and the file the bead's Constraints names is
-// read from origin/main (gt-7t1im).
+// read from origin/main.
 func TestIntegrationSpecLintTargetReadsTheBeadsRig(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -156,7 +155,7 @@ func specTargetRiskList(t *testing.T, repo, text string) {
 
 // The risk list is read with the landing worker's loader from the same ref as
 // the inventory: origin's branch, so a submission cannot unlist its own paths
-// and a lagging local branch does not decide what is warned about (gt-a4yodt).
+// and a lagging local branch does not decide what is warned about.
 func TestIntegrationSpecTargetTreeReadsTheRiskListFromOrigin(t *testing.T) {
 	t.Parallel()
 	work := specTargetWork(t, "internal/cmd/spec.go")
@@ -183,7 +182,7 @@ func TestIntegrationSpecTargetTreeReadsTheRiskListFromOrigin(t *testing.T) {
 }
 
 // A branch whose risk list does not exist is no globs and no error, as the
-// landing worker's loader answers; the lint does not warn on it (gt-a4yodt).
+// landing worker's loader answers; the lint does not warn on it.
 func TestIntegrationSpecTargetTreeHasNoRiskListWithoutTheFile(t *testing.T) {
 	t.Parallel()
 	work := specTargetWork(t, "internal/cmd/spec.go")
