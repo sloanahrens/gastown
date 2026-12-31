@@ -125,7 +125,7 @@ const askTestBody = "## Question\nRetry a rejected landing once?\n\n## Recommend
 var askNow = time.Date(2026, 10, 14, 12, 0, 0, 0, time.UTC)
 
 // gt ask files the question and holds its work without texting anyone, so its
-// help names no notify command (gt-ggwp0i).
+// help names no notify command.
 func TestAskHelpNamesNoPush(t *testing.T) {
 	t.Parallel()
 	if strings.Contains(askCmd.Long, "notify command") {

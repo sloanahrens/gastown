@@ -193,7 +193,7 @@ func TestBeadCreateRefusesBlankAcceptance(t *testing.T) {
 // TestBeadFlagMapping covers the mapping each write verb does before it
 // reaches a store. An omitted --acceptance must stay nil so update leaves the
 // criteria alone, and an explicit blank one must arrive non-nil so the verb
-// refuses it (gt-aht2p). The flags come from the same registration the
+// refuses it. The flags come from the same registration the
 // commands use, so the test cannot drift from them.
 func TestBeadFlagMapping(t *testing.T) {
 	t.Parallel()
@@ -254,7 +254,7 @@ func TestBeadFlagMapping(t *testing.T) {
 		}
 		opts := beadUpdateOptions(f)
 		// The pair is bd's to read: a value holding '=' must reach it whole
-		// rather than being split here (gt-vaivp).
+		// rather than being split here.
 		want := []string{"spec_dispatch_timeout_attempts=2", "other=a=b"}
 		if !reflect.DeepEqual(opts.SetMetadata, want) {
 			t.Errorf("metadata set = %v, want %v", opts.SetMetadata, want)
@@ -445,7 +445,7 @@ func TestBeadCloseAndReopen(t *testing.T) {
 // to report no-changes (mol-deep-review's submit step) then exits without a
 // landing, so nothing else would end the molecule: gt done's close block needs a
 // COMPLETED or ESCALATED exit and a landed bead's molecule belongs to the
-// landing (gt-x1d8s).
+// landing.
 func TestBeadCloseEndsTheAttachedMolecule(t *testing.T) {
 	t.Parallel()
 	v, fake, _ := testBeadVerbs("gastown/polecats/opal")
@@ -527,7 +527,7 @@ func (s showFailingStore) Show(id string) (*beads.Issue, error) {
 // close of that bead ends, and ending it here would strand a workflow whose
 // bead never closed. A bead whose own read fails while its molecule is being
 // ended is a warning, not a failed close: the close the caller asked for had
-// already happened (gt-7cmjp).
+// already happened.
 func TestBeadClosePartialEndsOnlyClosedMolecules(t *testing.T) {
 	t.Parallel()
 	v, fake, _ := beadCloseTestVerbs("gastown/polecats/opal")
@@ -586,7 +586,7 @@ func TestBeadClosePartialEndsOnlyClosedMolecules(t *testing.T) {
 
 // Closing a bead ends its run on the town's clock: a bead closed by hand and
 // dispatched again later must start over, not be dated from the dispatch of the
-// run that was closed (gt-tzbtf). Only the beads the close actually closed are
+// run that was closed. Only the beads the close actually closed are
 // recorded.
 func TestBeadCloseRecordsTheRunEnd(t *testing.T) {
 	t.Parallel()

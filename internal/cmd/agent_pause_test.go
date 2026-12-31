@@ -114,7 +114,7 @@ func TestPauseDisplayAddressIsCanonical(t *testing.T) {
 
 // TestAgentBeadRetirePauseNoBead: pausing writes the marker with no prior
 // agent state and returns no error. The marker is the only source of truth,
-// so pause neither reads nor writes the agent bead (gt-jetgoh); the
+// so pause neither reads nor writes the agent bead; the
 // compile-time absence of any bead client in agent_pause.go is the guard.
 func TestAgentBeadRetirePauseNoBead(t *testing.T) {
 	t.Parallel()

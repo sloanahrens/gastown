@@ -164,7 +164,7 @@ func TestNoBeadAccessNoteRefusesAnotherBead(t *testing.T) {
 }
 
 // A comment in file mode reaches the seat's outbox on every call and never the
-// bead store, which file mode forbids (gt-jqo63z).
+// bead store, which file mode forbids.
 func TestNoBeadAccessCommentAppendsToTheOutbox(t *testing.T) {
 	t.Parallel()
 	root := newNoteSeat(t, "gt-own1")
@@ -221,8 +221,7 @@ func TestNoBeadAccessCommentRefusesAnotherBead(t *testing.T) {
 }
 
 // A seat whose own bead cannot be read cannot tell whether the comment names
-// that bead, so the comment refuses rather than falling through to a bead write
-// (gt-jqo63z).
+// that bead, so the comment refuses rather than falling through to a bead write.
 func TestNoBeadAccessCommentRefusesAnUnreadableSeat(t *testing.T) {
 	t.Parallel()
 	root := newNoteSeat(t, "gt-own1")
@@ -264,7 +263,7 @@ func TestNoBeadAccessCommentLeavesDoltModeAlone(t *testing.T) {
 // The command's own wiring reaches a file-mode seat's outbox. The tests above
 // drive the verb with a beadVerbs built by hand; this one runs the production
 // comment command from a worktree inside the seat, so newBeadVerbs resolving
-// the seat from the caller's working directory is exercised too (gt-8q5x67).
+// the seat from the caller's working directory is exercised too.
 //
 //testpolicy:allow parallel — newBeadVerbs resolves the seat from the process working directory, which the test sets
 func TestNoBeadAccessCommentCommandReachesTheOutbox(t *testing.T) {
@@ -293,8 +292,7 @@ func TestNoBeadAccessCommentCommandReachesTheOutbox(t *testing.T) {
 }
 
 // A comment whose outbox write fails reports the failure as a comment and
-// leaves the notes the seat already had, so a killed append never loses them
-// (gt-jqo63z).
+// leaves the notes the seat already had, so a killed append never loses them.
 func TestNoBeadAccessCommentRefusesAFailedOutboxWrite(t *testing.T) {
 	t.Parallel()
 	boom := errors.New("the seat was killed mid-write")
@@ -588,7 +586,7 @@ func TestNoBeadAccessNoteLeavesDoltModeAlone(t *testing.T) {
 
 // A files-mode marker that exists but cannot be read leaves the mode unknown.
 // The note refuses there rather than taking dolt mode and writing the bead,
-// which file mode forbids (gt-w9male).
+// which file mode forbids.
 func TestNoBeadAccessNoteRefusesAnUnreadableMarker(t *testing.T) {
 	t.Parallel()
 	root := newNoteSeat(t, "gt-own1")
@@ -618,7 +616,7 @@ func TestNoBeadAccessNoteRefusesAnUnreadableMarker(t *testing.T) {
 
 // A files-mode marker outside the caller's own town root is another run's
 // left-over. It must not turn a caller elsewhere on the host into a seat and
-// redirect its notes to that outbox (gt-w9male).
+// redirect its notes to that outbox.
 func TestNoBeadAccessNoteRefusesAMarkerOutsideItsTownRoot(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, worktree string }{
@@ -649,7 +647,7 @@ func TestNoBeadAccessNoteRefusesAMarkerOutsideItsTownRoot(t *testing.T) {
 
 // Both refusals the shared walk can return reach the verbs with the same
 // "not writing the outbox:" prefix the verbs' own refusals carry, so a seat's
-// operator reads one message shape whichever check refused (gt-qeidgp).
+// operator reads one message shape whichever check refused.
 func TestSeatRootRefusalKeepsPrefix(t *testing.T) {
 	t.Parallel()
 	// Each row names where the walk starts and whether to put a directory
@@ -684,7 +682,7 @@ func TestSeatRootRefusalKeepsPrefix(t *testing.T) {
 
 // The archive stages its marker only above the town root. A marker naming
 // another mode inside the seat's town tree is not the archive's, and it must
-// not turn a file-mode seat's writes back into bead writes (gt-w9male).
+// not turn a file-mode seat's writes back into bead writes.
 func TestNoBeadAccessNoteIgnoresAMarkerNamingAnotherMode(t *testing.T) {
 	t.Parallel()
 	root := newNoteSeat(t, "gt-own1")

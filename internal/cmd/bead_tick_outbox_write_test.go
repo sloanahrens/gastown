@@ -38,7 +38,7 @@ func tickSeat(t *testing.T, boxes ...string) (*beadVerbs, *callingStore, *bytes.
 }
 
 // A tick records the box in the outbox result.json and keeps one ascending
-// list; a repeat writes nothing (gt-2cun08).
+// list; a repeat writes nothing.
 func TestNoBeadAccessTickToOutboxWritesAndKeeps(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -81,8 +81,7 @@ func TestNoBeadAccessTickToOutboxWritesAndKeeps(t *testing.T) {
 }
 
 // Another bead, a box TASK.md does not carry, an unreadable or unparsable
-// TASK.md and an outbox the tick cannot use each refuse and change no result
-// (gt-2cun08).
+// TASK.md and an outbox the tick cannot use each refuse and change no result.
 func TestNoBeadAccessTickToOutboxRefuses(t *testing.T) {
 	t.Parallel()
 	const invalid = `{"bead_id":"gt-other","status":"done"}`
@@ -153,7 +152,7 @@ func TestNoBeadAccessTickToOutboxRefuses(t *testing.T) {
 
 // A result.json that replaced its acceptance block moves the tick index onto
 // that block: "the second box" sits at TASK.md index 1 but at replacement index
-// 0, and the tick records 0, the index untickedBoxes reads back (gt-mo8pp0).
+// 0, and the tick records 0, the index untickedBoxes reads back.
 func TestNoBeadAccessTickToOutboxReadsTheReplacementBlock(t *testing.T) {
 	t.Parallel()
 	const previous = `{"bead_id":"gt-own1","status":"deferred","acceptance":"## Acceptance\n- [ ] the second box\n- [ ] a replacement-only box"}`
@@ -172,7 +171,7 @@ func TestNoBeadAccessTickToOutboxReadsTheReplacementBlock(t *testing.T) {
 }
 
 // A tick whose write fails at the rename keeps the result.json it started with,
-// so a killed seat never leaves the outbox half-written (gt-mo8pp0).
+// so a killed seat never leaves the outbox half-written.
 func TestNoBeadAccessTickToOutboxFailedWriteKeepsThePreviousResult(t *testing.T) {
 	t.Parallel()
 	const previous = `{"bead_id":"gt-own1","status":"deferred","ticked_boxes":[0]}`

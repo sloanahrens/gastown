@@ -169,7 +169,7 @@ func TestBDHandshakeClassifiesEveryTownVerb(t *testing.T) {
 	walk(rootCmd)
 
 	// Every gated command also refuses an unparseable town config file, and
-	// does so before the handshake runs (gt-fcxe9.10).
+	// does so before the handshake runs.
 	g, handshakes := testTownStartGate(func(context.Context) error { return nil }, brokenTownConfig)
 	for path := range bdHandshakeGatedCommands {
 		if err := gateTownCommand(findCommand(t, path), g); !errors.Is(err, config.ErrUnparseable) {
@@ -268,7 +268,7 @@ func TestDefaultTownConfigCheckPassesFromInsideATown(t *testing.T) {
 }
 
 // TestDefaultTownConfigCheckRefusesARootWithoutTownJSON: a root found by its
-// mayor/ directory alone is not a town the gate lets run (gt-y3pgh.1).
+// mayor/ directory alone is not a town the gate lets run.
 func TestDefaultTownConfigCheckRefusesARootWithoutTownJSON(t *testing.T) {
 	t.Parallel()
 	town := writeTownFiles(t, map[string]string{
@@ -351,7 +351,7 @@ func trackerHandshakeAs(a trackerAnswer) func(context.Context, string) error {
 
 // TestTownStartHandshakeTrackerTownPasses: the gate a tracker town runs asks
 // trackerd for readiness and its schema level, and a reachable, migrated
-// trackerd passes it (gt-p85pw.110).
+// trackerd passes it.
 func TestTownStartHandshakeTrackerTownPasses(t *testing.T) {
 	t.Parallel()
 	err := townHandshakeFor(context.Background(), townOnTracker(t, trackerTownURL),
@@ -569,7 +569,7 @@ func TestTownStartHandshakeRefusesABackendNeitherStoreSpeaks(t *testing.T) {
 // table the gate cannot read does not refuse a town. The town runs the bd
 // handshake it ran before a route could name the tracker, so its verdict is
 // the gate's verdict, and the read error is reported once instead of being
-// dropped (gt-p85pw.110).
+// dropped.
 func TestTownStartHandshakeFallsBackToTheBDHandshakeForAnUnreadableRoute(t *testing.T) {
 	t.Parallel()
 	refusal := fmt.Errorf("%w: bd not found on PATH", deps.ErrBDHandshake)
@@ -637,7 +637,7 @@ func TestTownStartHandshakeRefusesAnUnaskableTracker(t *testing.T) {
 }
 
 // fakeBDStore answers the bd handshake's two reads from a report a test writes,
-// so the gate's bd path runs no bd subprocess (gt-pxlg).
+// so the gate's bd path runs no bd subprocess.
 type fakeBDStore struct {
 	info beads.VersionInfo
 }

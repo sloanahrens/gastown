@@ -13,7 +13,7 @@ import (
 	"github.com/steveyegge/gastown/internal/outbox"
 )
 
-// A file-mode update writes result.json rather than the bead (gt-pm55bt). These
+// A file-mode update writes result.json rather than the bead. These
 // tests drive every step from the verb to the file, on seat roots the shared
 // helper in bead_file_mode_test.go lays out.
 
@@ -51,7 +51,7 @@ func writeOutboxResult(t *testing.T, root, previous string) string {
 }
 
 // An update in file mode reaches the seat's outbox on every call and never the
-// bead store, which file mode forbids (gt-pm55bt).
+// bead store, which file mode forbids.
 func TestNoBeadAccessUpdateAppendsToTheOutbox(t *testing.T) {
 	t.Parallel()
 	root := newNoteSeat(t, "gt-own1")
@@ -92,7 +92,7 @@ func TestNoBeadAccessUpdateAppendsToTheOutbox(t *testing.T) {
 }
 
 // A file-mode seat may tick TASK.md's boxes but not reword, add or drop one:
-// the update refuses it now with gt escalate, where the host refuses at seat end (hq-jkmzk).
+// the update refuses it now with gt escalate, where the host refuses at seat end.
 func TestNoBeadAccessUpdateRefusesAnAcceptanceThatChangesTheBoxes(t *testing.T) {
 	t.Parallel()
 	const previous = `{"bead_id":"gt-own1","status":"deferred","title":"the title before"}`
@@ -153,7 +153,7 @@ func TestNoBeadAccessUpdateRefusesAnotherBead(t *testing.T) {
 }
 
 // The outbox carries a title and an acceptance block. A field it has no room
-// for must refuse rather than report a change the host never makes (gt-pm55bt).
+// for must refuse rather than report a change the host never makes.
 func TestNoBeadAccessUpdateRefusesWhatTheOutboxCannotCarry(t *testing.T) {
 	t.Parallel()
 	priority := 1
@@ -193,7 +193,7 @@ func TestNoBeadAccessUpdateRefusesWhatTheOutboxCannotCarry(t *testing.T) {
 }
 
 // An outbox the host would refuse is not an outbox to write over: the update
-// reports it and leaves the file as it stands (gt-pm55bt).
+// reports it and leaves the file as it stands.
 func TestNoBeadAccessUpdateRefusesAnOutboxThatDoesNotValidate(t *testing.T) {
 	t.Parallel()
 	root := newNoteSeat(t, "gt-own1")
@@ -216,7 +216,7 @@ func TestNoBeadAccessUpdateRefusesAnOutboxThatDoesNotValidate(t *testing.T) {
 }
 
 // Ticked boxes are indexes into the acceptance block the seat last had, so
-// replacing that block would leave them naming other lines (gt-pm55bt).
+// replacing that block would leave them naming other lines.
 func TestNoBeadAccessUpdateRefusesAnAcceptanceOverTickedBoxes(t *testing.T) {
 	t.Parallel()
 	root := newNoteSeat(t, "gt-own1")
@@ -239,7 +239,7 @@ func TestNoBeadAccessUpdateRefusesAnAcceptanceOverTickedBoxes(t *testing.T) {
 }
 
 // An outbox file that cannot be read is not an empty one: the update composes
-// nothing over it and says which file it could not read (gt-pm55bt).
+// nothing over it and says which file it could not read.
 func TestNoBeadAccessUpdateRefusesAnUnreadableOutbox(t *testing.T) {
 	t.Parallel()
 	const previous = `{"bead_id":"gt-own1","status":"deferred"}`
@@ -282,7 +282,7 @@ func TestNoBeadAccessUpdateRefusesAnUnreadableOutbox(t *testing.T) {
 
 // The update validates the bytes it is about to write, so a block over the
 // outbox's cap is refused while the seat can still report it rather than
-// written for the host to drop (gt-pm55bt).
+// written for the host to drop.
 func TestNoBeadAccessUpdateRefusesAnAcceptanceOverTheCap(t *testing.T) {
 	t.Parallel()
 	root := newNoteSeat(t, "gt-own1")
@@ -305,8 +305,7 @@ func TestNoBeadAccessUpdateRefusesAnAcceptanceOverTheCap(t *testing.T) {
 }
 
 // An update sets the fields it names and keeps every other field the outbox
-// already carries, so a later call never wipes an earlier seat's record
-// (gt-pm55bt).
+// already carries, so a later call never wipes an earlier seat's record.
 func TestNoBeadAccessUpdateKeepsWhatTheOutboxAlreadyCarries(t *testing.T) {
 	t.Parallel()
 	root := newNoteSeat(t, "gt-own1")
@@ -341,7 +340,7 @@ func TestNoBeadAccessUpdateKeepsWhatTheOutboxAlreadyCarries(t *testing.T) {
 }
 
 // An update whose write fails reports the failure and leaves the result.json
-// the seat already had, so a killed write never loses it (gt-pm55bt).
+// the seat already had, so a killed write never loses it.
 func TestNoBeadAccessUpdateFailedWriteKeepsThePreviousResult(t *testing.T) {
 	t.Parallel()
 	boom := errors.New("the seat was killed mid-write")
@@ -388,8 +387,7 @@ func TestNoBeadAccessUpdateFailedWriteKeepsThePreviousResult(t *testing.T) {
 }
 
 // A seat whose own bead cannot be read cannot tell whether the update names it,
-// so the update refuses rather than falling through to a bead write
-// (gt-pm55bt).
+// so the update refuses rather than falling through to a bead write.
 func TestNoBeadAccessUpdateRefusesAnUnreadableSeat(t *testing.T) {
 	t.Parallel()
 	root := newNoteSeat(t, "gt-own1")
