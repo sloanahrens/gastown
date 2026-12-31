@@ -23,7 +23,7 @@ func writeSeedSettingsFile(t *testing.T, town, rel, content string) {
 // seedSettingsTown is a host town whose registry names alpha and beta and that
 // holds every file of the town copy's allowlist, beside the files that must stay
 // on the host: daemon.env, a backup copy, a key, a settings file no row names,
-// and a file under themes/ that is not a theme (gt-pno1e6).
+// and a file under themes/ that is not a theme.
 func seedSettingsTown(t *testing.T) string {
 	t.Helper()
 	town := t.TempDir()
@@ -53,7 +53,7 @@ func seedSettingsTown(t *testing.T) string {
 // TestSeedCutoverPrepareSendsExactlyTheAllowlistsSharedRows: the live copy's
 // settings step sends the shared rows of internal/townstate.TownCopyRows, byte
 // for byte, and nothing else: no daemon row, no secret, no backup, no unlisted
-// settings file, no file under themes/ that is not a theme (gt-pno1e6).
+// settings file, no file under themes/ that is not a theme.
 func TestSeedCutoverPrepareSendsExactlyTheAllowlistsSharedRows(t *testing.T) {
 	t.Parallel()
 	town := seedSettingsTown(t)

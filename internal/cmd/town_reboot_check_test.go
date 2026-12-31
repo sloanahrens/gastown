@@ -44,7 +44,7 @@ func fakeRebootEnv(t *testing.T, out *bytes.Buffer, checks []townreboot.Check) t
 }
 
 // TestTownRebootCheckOK: an all-OK list prints one line per check and the boot-noise note, and
-// the command returns nil (gt-9lciim).
+// the command returns nil.
 func TestTownRebootCheckOK(t *testing.T) {
 	t.Parallel()
 	var out bytes.Buffer
@@ -65,7 +65,7 @@ func TestTownRebootCheckOK(t *testing.T) {
 }
 
 // TestTownRebootCheckFails: a failing row is printed with its repair, and the command returns the
-// exit-1 error naming the one failed check (gt-nrxgxr).
+// exit-1 error naming the one failed check.
 func TestTownRebootCheckFails(t *testing.T) {
 	t.Parallel()
 	var out bytes.Buffer
@@ -83,8 +83,7 @@ func TestTownRebootCheckFails(t *testing.T) {
 }
 
 // TestTownRebootCheckErrors: a town that cannot be found, a settings error and an output that
-// cannot be written are each an error naming their cause, and no check runs before the first two
-// (gt-9lciim).
+// cannot be written are each an error naming their cause, and no check runs before the first two.
 func TestTownRebootCheckErrors(t *testing.T) {
 	t.Parallel()
 	ran := false
@@ -126,8 +125,7 @@ func TestTownRebootCheckErrors(t *testing.T) {
 
 // TestTownRebootCheckListOrder: the host's list is the doc's five lists in order: the host's VM
 // checks, the network's, the cluster's, the image gateway's and the sandbox gateway's, then the
-// gt-native staleness row last, built over one runner and the registry base (gt-9lciim, gt-mgukqm,
-// gt-80ekg1).
+// gt-native staleness row last, built over one runner and the registry base.
 func TestTownRebootCheckListOrder(t *testing.T) {
 	t.Parallel()
 	var run townreboot.Runner = func(context.Context, string, ...string) ([]byte, error) { return nil, nil }
@@ -147,8 +145,7 @@ func TestTownRebootCheckListOrder(t *testing.T) {
 	}
 }
 
-// TestTownRebootCheckIsRegistered: the command is `gt town reboot-check` and takes no arguments
-// (gt-9lciim).
+// TestTownRebootCheckIsRegistered: the command is `gt town reboot-check` and takes no arguments.
 func TestTownRebootCheckIsRegistered(t *testing.T) {
 	t.Parallel()
 	cmd := lookupCommand(townCmd, []string{"reboot-check"})
@@ -168,7 +165,7 @@ func TestTownRebootCheckIsRegistered(t *testing.T) {
 
 // TestTownRebootCheckPassesTheRegistryBase: the registry the image-gateway checks read is the
 // town's POLECAT_IMAGE_REGISTRY setting through config.ImageRegistryBase, handed to the check
-// lists with the runner (gt-9lciim).
+// lists with the runner.
 func TestTownRebootCheckPassesTheRegistryBase(t *testing.T) {
 	t.Parallel()
 	var got string
@@ -198,7 +195,7 @@ func TestTownRebootCheckPassesTheRegistryBase(t *testing.T) {
 }
 
 // TestTownRebootCheckInPod: in a pod the command refuses before it builds the runner, names the
-// reason and starts no check (gt-9v9y1s).
+// reason and starts no check.
 func TestTownRebootCheckInPod(t *testing.T) {
 	t.Parallel()
 	var out bytes.Buffer
@@ -240,7 +237,7 @@ func rebootOKCheck(name string) townreboot.Check {
 	return townreboot.Check{Name: name, Run: func(context.Context) townreboot.Result { return townreboot.Result{OK: true, Detail: "fine"} }}
 }
 
-// rebootFailingCheck is a check whose row is not OK, with the repair the row carries (gt-ukmp5e).
+// rebootFailingCheck is a check whose row is not OK, with the repair the row carries.
 func rebootFailingCheck(name string) townreboot.Check {
 	return townreboot.Check{Name: name, Run: func(context.Context) townreboot.Result {
 		return townreboot.Result{Detail: "colima is stopped", Fix: "gt town vms start"}
@@ -276,7 +273,7 @@ func rebootTextOK(t *testing.T, text string) []bool {
 }
 
 // TestTownRebootCheckJSONRows: --json prints one array with a row per check, named as the text
-// run names them, and the same ok values as the text run (gt-ukmp5e).
+// run names them, and the same ok values as the text run.
 func TestTownRebootCheckJSONRows(t *testing.T) {
 	t.Parallel()
 	checks := func() []townreboot.Check {
@@ -311,7 +308,7 @@ func TestTownRebootCheckJSONRows(t *testing.T) {
 }
 
 // TestTownRebootCheckJSONFails: one failing row makes --json exit 1, the array is still printed,
-// and the row carries its fix (gt-ukmp5e).
+// and the row carries its fix.
 func TestTownRebootCheckJSONFails(t *testing.T) {
 	t.Parallel()
 	var out bytes.Buffer
@@ -331,7 +328,7 @@ func TestTownRebootCheckJSONFails(t *testing.T) {
 }
 
 // TestTownRebootCheckJSONEmptyIsArray: with no checks --json prints an empty array and exits 0,
-// so a reader can range the output without a null check (gt-ukmp5e).
+// so a reader can range the output without a null check.
 func TestTownRebootCheckJSONEmptyIsArray(t *testing.T) {
 	t.Parallel()
 	var out bytes.Buffer
@@ -347,7 +344,7 @@ func TestTownRebootCheckJSONEmptyIsArray(t *testing.T) {
 }
 
 // TestTownRebootCheckJSONWriteError: a JSON output that cannot be written is an error naming its
-// cause (gt-ukmp5e).
+// cause.
 func TestTownRebootCheckJSONWriteError(t *testing.T) {
 	t.Parallel()
 	env := fakeRebootEnv(t, &bytes.Buffer{}, []townreboot.Check{rebootOKCheck("1 docker")})
@@ -362,7 +359,7 @@ func TestTownRebootCheckJSONWriteError(t *testing.T) {
 }
 
 // TestTownRebootCheckJSONFlagReadsTheFlag: the registered --json flag reads as false by default
-// and as true once set (gt-ukmp5e).
+// and as true once set.
 func TestTownRebootCheckJSONFlagReadsTheFlag(t *testing.T) {
 	t.Parallel()
 	set := &cobra.Command{}
@@ -377,7 +374,7 @@ func TestTownRebootCheckJSONFlagReadsTheFlag(t *testing.T) {
 }
 
 // TestTownRebootCheckJSONFlagMissingIsError: a command without the flag is an error naming the
-// flag, not a silent text run (gt-ukmp5e).
+// flag, not a silent text run.
 func TestTownRebootCheckJSONFlagMissingIsError(t *testing.T) {
 	t.Parallel()
 	_, err := townRebootCheckJSONFlag(&cobra.Command{})
@@ -388,7 +385,7 @@ func TestTownRebootCheckJSONFlagMissingIsError(t *testing.T) {
 }
 
 // TestTownRebootCheckCmdNeedsTheFlag: the command run without its --json flag is an error that
-// names the flag, before any host check runs (gt-ukmp5e).
+// names the flag, before any host check runs.
 func TestTownRebootCheckCmdNeedsTheFlag(t *testing.T) {
 	t.Parallel()
 	err := runTownRebootCheckCmd(&cobra.Command{}, townRebootCheckEnv{})

@@ -334,7 +334,7 @@ func TestTownStateSeedRehearsalStillFailsOnARealProblem(t *testing.T) {
 
 // TestTownStateSeedCutoverToleratesChurnAndRunsTheSettingsStep: the cut-over form
 // whose verify finds only churn, files a Mac-side writer changed during the copy,
-// prints it, exits clean and runs the settings step (gt-uq4bo4).
+// prints it, exits clean and runs the settings step.
 func TestTownStateSeedCutoverToleratesChurnAndRunsTheSettingsStep(t *testing.T) {
 	t.Parallel()
 	town := cutoverTown(t)

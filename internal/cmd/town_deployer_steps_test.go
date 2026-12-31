@@ -34,7 +34,7 @@ import (
 
 // TestTownDeployerStepsCalls: the plan and apply steps call the plan and apply
 // code once with the deployer's kubeconfigs and return its error unchanged, and
-// Plan returns the plan the record names (gt-1afrbd).
+// Plan returns the plan the record names.
 func TestTownDeployerStepsCalls(t *testing.T) {
 	t.Parallel()
 	kubeconfigs := stepsKubeconfigs(t)
@@ -224,7 +224,7 @@ func TestTownDeployerStepsPlanRefusals(t *testing.T) {
 }
 
 // TestTownDeployerStepsDaemonHold: SetDaemonHold hands the trimmed hold statement
-// to the plan code, and a plan whose plan.json records it warns with the restart phrase (gt-cgh7wf).
+// to the plan code, and a plan whose plan.json records it warns with the restart phrase.
 func TestTownDeployerStepsDaemonHold(t *testing.T) {
 	t.Parallel()
 	const hold = "held by the overseer"
@@ -279,7 +279,7 @@ func TestTownDeployerStepsDaemonHold(t *testing.T) {
 
 // TestTownDeployerStepsDaemonHoldAcrossPlans: one realSteps runs two Plans, and
 // the second answers with the restart phrase only when its own plan records a
-// hold; the same hold planned twice names the phrase once (gt-cgh7wf).
+// hold; the same hold planned twice names the phrase once.
 func TestTownDeployerStepsDaemonHoldAcrossPlans(t *testing.T) {
 	t.Parallel()
 	const hold = "held by the overseer"
@@ -322,7 +322,7 @@ func TestTownDeployerStepsDaemonHoldAcrossPlans(t *testing.T) {
 
 // TestTownDeployerStepsProposalCarriesDaemonHold: a plan under a hold makes the
 // proposal the plan makes without one plus the daemon_hold key, under another
-// id (gt-6afvx5).
+// id.
 func TestTownDeployerStepsProposalCarriesDaemonHold(t *testing.T) {
 	t.Parallel()
 	const hold = "held by the overseer"
@@ -372,7 +372,7 @@ func TestTownDeployerStepsProposalCarriesDaemonHold(t *testing.T) {
 
 // TestReadPlanApprovalFiles: the plan read from disk carries each plan.json file
 // in order, with its name, change and phase word, and a plan.json file with no
-// change key is refused at the proposal (gt-ae1jx1).
+// change key is refused at the proposal.
 func TestReadPlanApprovalFiles(t *testing.T) {
 	t.Parallel()
 	flags := planFlags{policyKubeconfig: "/keys/policy.kubeconfig", applyKubeconfig: "/keys/apply.kubeconfig"}
@@ -425,7 +425,7 @@ func TestReadPlanApprovalFiles(t *testing.T) {
 // TestTownDeployerStepsLiveKey: splitLiveVersionKey returns the three parts of
 // <kind>/<namespace>/<name>, and a key of another shape or with a kind,
 // namespace or name that cannot be one is an error quoting the key with no
-// parts returned (gt-jk0q0v).
+// parts returned.
 func TestTownDeployerStepsLiveKey(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -474,7 +474,7 @@ func TestTownDeployerStepsLiveKey(t *testing.T) {
 // through the given kubeconfig and returns the object's resourceVersion; a key
 // the split refuses sends nothing, and a failed read, a non-zero exit, an
 // object the cluster does not hold and an answer with no resourceVersion are
-// each an error naming the key, with an empty version (gt-prjalg).
+// each an error naming the key, with an empty version.
 func TestTownDeployerStepsLiveObject(t *testing.T) {
 	t.Parallel()
 	const kubeconfig, key = "/d/apply.kubeconfig", "deployment/gt-system/gt-daemon"
@@ -552,7 +552,7 @@ func TestTownDeployerStepsLiveObject(t *testing.T) {
 // with one get through the apply kubeconfig and returns the key to version map;
 // an empty kubeconfig and one that is not a path give an error and a nil map
 // with no call, the first key whose read fails ends the read with a nil map, and
-// a plan with no versions is an empty map (gt-awk1iw).
+// a plan with no versions is an empty map.
 func TestTownDeployerStepsLiveVersions(t *testing.T) {
 	t.Parallel()
 	const daemon, web = "deployment/gt-system/gt-daemon", "deployment/gt-system/gt-web"
@@ -643,7 +643,7 @@ func TestTownDeployerStepsLiveVersions(t *testing.T) {
 // and the gt-deployer group by name and returns both ids; an account or group
 // that is not known, a lookup that fails and an id that is not a non-negative
 // whole number are each an error naming it with no ids, and a failed account
-// stops the call before the group lookup (gt-ijb6pv).
+// stops the call before the group lookup.
 func TestTownDeployerStepsRecordOwner(t *testing.T) {
 	t.Parallel()
 	t.Run("the owner is the gt-forge account and the gt-deployer group", func(t *testing.T) {
@@ -725,7 +725,7 @@ func TestTownDeployerStepsRecordOwner(t *testing.T) {
 // TestTownDeployerStepsReadApproval: readApproval returns the broker's record
 // from the approvals directory, answers deployerinbox.ErrNoApproval when no
 // record is there, and reports an approvals path that is a file as a different
-// error naming the path; every failure comes with a zero Record (gt-dfkhxx).
+// error naming the path; every failure comes with a zero Record.
 func TestTownDeployerStepsReadApproval(t *testing.T) {
 	t.Parallel()
 	want := clusterapproval.Record{
@@ -792,7 +792,7 @@ func TestTownDeployerStepsReadApproval(t *testing.T) {
 // TestTownDeployerStepsReadRecord: ReadRecord reads the broker's record only
 // for the owner the lookups give: it returns the record for the gt-forge uid
 // and gt-deployer gid, refuses a looked-up uid or gid that is not the tree's,
-// and returns a failed lookup's error before any record is read (gt-bo8415).
+// and returns a failed lookup's error before any record is read.
 func TestTownDeployerStepsReadRecord(t *testing.T) {
 	t.Parallel()
 	want, err := clusterapproval.ParseRecord([]byte(stepsRecordJSON()))
@@ -861,7 +861,7 @@ func stepsLookups(uid, gid int) (func(string) (*user.User, error), func(string) 
 // TestTownDeployerStepsProposalID: WriteProposal writes a proposal only under an
 // id of twelve lower-case hex characters: an id with a path separator, an
 // upper-case one and a short one are refused, naming the id and writing nothing,
-// and a good one is written (gt-0mhygj).
+// and a good one is written.
 func TestTownDeployerStepsProposalID(t *testing.T) {
 	t.Parallel()
 	data := []byte(`{"act":"apply-plan"}`)
@@ -885,7 +885,7 @@ func TestTownDeployerStepsProposalID(t *testing.T) {
 }
 
 // TestTownDeployerStepsApplyRefuses: Apply refuses a changed file byte, another
-// plan's digest and an unreadable plan with no apply call, and applies the verified plan (gt-61x4wp).
+// plan's digest and an unreadable plan with no apply call, and applies the verified plan.
 func TestTownDeployerStepsApplyRefuses(t *testing.T) {
 	t.Parallel()
 	kubeconfigs := stepsKubeconfigs(t)
@@ -948,7 +948,7 @@ func TestTownDeployerStepsApplyRefuses(t *testing.T) {
 // the plan check and refuses, with no apply call, a version that moved, a
 // verified key the re-read lacks, a key the verify did not hold, a failed
 // re-read and a disagreeing key with no name; equal maps reach the apply code,
-// nil and empty included (gt-j1qe29).
+// nil and empty included.
 func TestTownDeployerStepsApplyLive(t *testing.T) {
 	t.Parallel()
 	const daemon, web, plan = "deployment/gt-system/gt-daemon", "deployment/gt-system/gt-web", "2026-11-19-first"
@@ -1116,7 +1116,7 @@ func stepsLedgerSteps(t *testing.T, state, approvals string) (*realSteps, cluste
 
 // TestTownDeployerStepsRollback: the verified plan calls the rollback code once
 // with the deployer-apply kubeconfig and its error is returned unchanged; a plan
-// directory holding another digest or no plan record undoes nothing (gt-ws27qr).
+// directory holding another digest or no plan record undoes nothing.
 func TestTownDeployerStepsRollback(t *testing.T) {
 	t.Parallel()
 	kubeconfigs := stepsKubeconfigs(t)
@@ -1153,7 +1153,7 @@ func TestTownDeployerStepsRollback(t *testing.T) {
 // TestTownDeployerStepsProduction: with no injected steps the serve run builds
 // the production steps, which hold the approvals and proposals directories beside
 // the inbox, where the broker writes approvals, and the deployer's kubeconfigs
-// from --state's parent; an injected value is returned unchanged (gt-htcwsc).
+// from --state's parent; an injected value is returned unchanged.
 func TestTownDeployerStepsProduction(t *testing.T) {
 	t.Parallel()
 	const (
@@ -1198,7 +1198,7 @@ func TestTownDeployerStepsProduction(t *testing.T) {
 }
 
 // TestTownDeployerStepsCluster: control keeps the plan flags it always had;
-// gt-sbx names the cluster and its four inputs and refuses Rollback (gt-fu89x8).
+// gt-sbx names the cluster and its four inputs and refuses Rollback.
 func TestTownDeployerStepsCluster(t *testing.T) {
 	t.Parallel()
 	const (
@@ -1258,7 +1258,7 @@ func TestTownDeployerStepsCluster(t *testing.T) {
 
 // TestTownDeployerStepsPlanTown: the plan render reads the town --town names,
 // so a run under launchd needs no town of its own, and an empty --town keeps the
-// host's lookup from the working directory (gt-8pae9o).
+// host's lookup from the working directory.
 func TestTownDeployerStepsPlanTown(t *testing.T) {
 	t.Parallel()
 
@@ -1492,7 +1492,7 @@ func stepsCredentialSteps(t *testing.T, notAfter time.Time, ran *[]string) (*rea
 
 // TestRealStepsRefuseAnExpiredApplyCredential: Plan, LiveVersions, Apply and
 // Rollback refuse with a CredentialError naming gt-deployer-apply and its
-// not-after time, and run no render, apply, rollback or kubectl call (gt-fo061b).
+// not-after time, and run no render, apply, rollback or kubectl call.
 func TestRealStepsRefuseAnExpiredApplyCredential(t *testing.T) {
 	t.Parallel()
 	notAfter := stepsClock.Add(-24 * time.Hour)
@@ -1523,7 +1523,7 @@ func TestRealStepsRefuseAnExpiredApplyCredential(t *testing.T) {
 // TestRealStepsRefuseAnUnreadableApplyCredential: missing, directory,
 // other-content kubeconfig, missing or unparseable certificate and StateUnknown
 // with no error each refuse Plan, LiveVersions, Apply and Rollback naming the
-// failed check, quoting neither content nor path (gt-fo061b, gt-vkhz2d).
+// failed check, quoting neither content nor path.
 func TestRealStepsRefuseAnUnreadableApplyCredential(t *testing.T) {
 	t.Parallel()
 	const secret = "the certificate bytes must never reach the answer"
@@ -1600,7 +1600,7 @@ func TestRealStepsRefuseAnUnreadableApplyCredential(t *testing.T) {
 	}
 }
 
-// TestRealStepsKubeconfigReadReason: applyKubeconfigReadReason names each wrapped kubeconfig error by its sentinel (gt-vkhz2d).
+// TestRealStepsKubeconfigReadReason: applyKubeconfigReadReason names each wrapped kubeconfig error by its sentinel.
 func TestRealStepsKubeconfigReadReason(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -1622,7 +1622,7 @@ func TestRealStepsKubeconfigReadReason(t *testing.T) {
 }
 
 // TestRealStepsWarnOfANearExpiryApplyCredential: after a step has run, Warning
-// names gt-deployer-apply and its date when near expiry, and is empty when fresh (gt-4lmpxs).
+// names gt-deployer-apply and its date when near expiry, and is empty when fresh.
 func TestRealStepsWarnOfANearExpiryApplyCredential(t *testing.T) {
 	t.Parallel()
 
@@ -1651,7 +1651,7 @@ func TestRealStepsWarnOfANearExpiryApplyCredential(t *testing.T) {
 	}
 }
 
-// TestRealStepsRecomputeTheNearExpiryWarning: a later check recomputes Warning (gt-yzbrsm).
+// TestRealStepsRecomputeTheNearExpiryWarning: a later check recomputes Warning.
 func TestRealStepsRecomputeTheNearExpiryWarning(t *testing.T) {
 	t.Parallel()
 	near, later := stepsClock.Add(2*24*time.Hour), stepsClock.Add(3*24*time.Hour)
@@ -1695,7 +1695,7 @@ func TestRealStepsRecomputeTheNearExpiryWarning(t *testing.T) {
 
 // TestRealStepsLetAUsableApplyCredentialThrough: a fresh or near-expiry apply
 // certificate lets Plan, LiveVersions, Apply and Rollback reach their step
-// unchanged (gt-fo061b).
+// unchanged.
 func TestRealStepsLetAUsableApplyCredentialThrough(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
@@ -1729,7 +1729,7 @@ func TestRealStepsLetAUsableApplyCredentialThrough(t *testing.T) {
 
 // TestRealStepsRelativeCertificate: a kubeconfig naming its client certificate
 // by a path relative to the kubeconfig's folder is resolved against that folder,
-// and Plan passes the credential check to reach the render step (gt-fefrud).
+// and Plan passes the credential check to reach the render step.
 func TestRealStepsRelativeCertificate(t *testing.T) {
 	t.Parallel()
 	dir := stepsTempDir(t)

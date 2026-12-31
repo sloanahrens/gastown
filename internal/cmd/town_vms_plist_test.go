@@ -26,8 +26,7 @@ func TestTownVMsPlistGolden(t *testing.T) {
 }
 
 // TestTownVMsPlistProcessTypeStandard: the job runs at Standard priority, so the
-// VM network processes it starts, which inherit it, are not starved under load
-// (gt-bmbgpe).
+// VM network processes it starts, which inherit it, are not starved under load.
 func TestTownVMsPlistProcessTypeStandard(t *testing.T) {
 	t.Parallel()
 	got, err := renderTownVMsPlist("/Users/x/.local/bin/gt", "/Users/x")
@@ -94,7 +93,7 @@ func TestTownVMsPlistRenderFailureReturnsNoBytes(t *testing.T) {
 
 // TestTownVMsPlistCommandPrints: `gt town vms plist --gt <gt> --home <home>` prints
 // exactly what renderTownVMsPlist renders for those arguments, and only prints: it
-// takes no positional argument and is registered under `gt town vms` (gt-097npg).
+// takes no positional argument and is registered under `gt town vms`.
 func TestTownVMsPlistCommandPrints(t *testing.T) {
 	t.Parallel()
 	const gt, home = "/Users/x/.local/bin/gt", "/Users/x"
@@ -123,7 +122,7 @@ func TestTownVMsPlistCommandPrints(t *testing.T) {
 
 // TestTownVMsPlistCommandRefusals: both flags are required and no positional
 // argument is taken, each refused with nothing printed; a stdout that fails to take
-// the plist is the command's error (gt-097npg).
+// the plist is the command's error.
 func TestTownVMsPlistCommandRefusals(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -165,7 +164,7 @@ func TestTownVMsPlistCommandRefusals(t *testing.T) {
 
 // TestTownVMsPlistCommandOutWritesFile: with --out the command writes exactly the
 // bytes the print form gives to that file with mode 0644, replacing an existing file
-// of another mode, and prints nothing to stdout (gt-9tan46).
+// of another mode, and prints nothing to stdout.
 func TestTownVMsPlistCommandOutWritesFile(t *testing.T) {
 	t.Parallel()
 	const gt, home = "/Users/x/.local/bin/gt", "/Users/x"
@@ -196,7 +195,7 @@ func TestTownVMsPlistCommandOutWritesFile(t *testing.T) {
 }
 
 // TestTownVMsPlistCommandOutErrorNamesPath: an --out under a missing directory is an
-// error naming the path, and leaves no file (gt-9tan46).
+// error naming the path, and leaves no file.
 func TestTownVMsPlistCommandOutErrorNamesPath(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -220,7 +219,7 @@ func TestTownVMsPlistCommandOutErrorNamesPath(t *testing.T) {
 // TestTownVMsPlistRefuses: arguments that would render a broken launchd job are
 // refused with an error naming the flag and nothing printed or written: a relative
 // or empty --gt, a relative or empty --home, and a newline or carriage return in
-// either (gt-i6d00y).
+// either.
 func TestTownVMsPlistRefuses(t *testing.T) {
 	t.Parallel()
 	const goodGT, goodHome = "/Users/x/.local/bin/gt", "/Users/x"
@@ -268,8 +267,7 @@ func TestTownVMsPlistRefuses(t *testing.T) {
 
 // TestTownVMsPlistKeys: the rendered job is XML and carries RunAtLoad true and
 // KeepAlive false, the two keys that decide when launchd starts it and whether it
-// restarts it, so a failed start is read in its log rather than retried in a loop
-// (gt-i6d00y).
+// restarts it, so a failed start is read in its log rather than retried in a loop.
 func TestTownVMsPlistKeys(t *testing.T) {
 	t.Parallel()
 	got, err := renderTownVMsPlist("/Users/x/.local/bin/gt", "/Users/x")
