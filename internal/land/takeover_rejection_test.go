@@ -48,7 +48,7 @@ func refusedTakeover(t *testing.T, branch string, waived, conflict bool, prior i
 }
 
 // TestTakeoverRejectionStaysWithItsCrewOwner: a refused takeover head stays
-// with the crew member who took it over, never dispatch or a seat (gt-9kromh).
+// with the crew member who took it over, never dispatch or a seat.
 // A refusal without the waiver for this head stays on the release path.
 func TestTakeoverRejectionStaysWithItsCrewOwner(t *testing.T) {
 	t.Parallel()

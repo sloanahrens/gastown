@@ -16,7 +16,7 @@ import (
 	"github.com/steveyegge/gastown/internal/land/landtest"
 )
 
-// The verdict view reads the store the landing worker writes (gt-lh0sc). These
+// The verdict view reads the store the landing worker writes. These
 // tests drive the exported read and render calls over the shared landtest store.
 
 // verdictDetailCap and verdictLineCap are the caps the view prints under, as

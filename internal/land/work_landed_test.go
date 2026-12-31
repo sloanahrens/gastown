@@ -209,7 +209,7 @@ func TestWorkLandedOnTargetFallsBackWhenTheHeadIsNotInTheClone(t *testing.T) {
 // A record whose head and landed commit are both absent from the clone is a
 // failed probe, not unpushed: the record is broken, and reading it as unlanded
 // would hide that. The two missing commits differ, and one path has no head, so
-// each route to the alarm runs (gt-rrt9z).
+// each route to the alarm runs.
 func TestWorkLandedOnTargetAlarmsWhenNeitherRecordedCommitIsInTheClone(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -475,8 +475,7 @@ func TestWorkLandedOnTargetUsesTheRigDefaultBranch(t *testing.T) {
 // there is no config or it names no branch, and a failed probe when the config
 // will not decode. origin's HEAD points at trunk throughout, so a rig-shaped
 // caller that still fell back to the remote's HEAD would read the work on main
-// as unlanded; no landing consults origin/HEAD, and neither may the predicate
-// (gt-cmutl).
+// as unlanded; no landing consults origin/HEAD, and neither may the predicate.
 func TestWorkLandedOnTargetResolvesTheRigDefaultBranch(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

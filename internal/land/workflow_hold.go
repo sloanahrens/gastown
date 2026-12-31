@@ -6,8 +6,8 @@ import (
 )
 
 // workflowHoldRejection refuses a landing from a branch other than crew/ that
-// changes a path under .forgejo/, whose files decide what the gate runs
-// (gt-zjvcka). A crew member can push the same head to a crew/ branch, so Rework
+// changes a path under .forgejo/, whose files decide what the gate runs.
+// A crew member can push the same head to a crew/ branch, so Rework
 // is false: the author's branch is not what is wrong.
 func (l *Lander) workflowHoldRejection(g Repo, base, merged string, w Work) *Rejection {
 	if IsCrewBranch(w.Branch) {

@@ -55,7 +55,7 @@ type WorkLandedRepo interface {
 
 // WorkLandedQuery is what WorkLandedOnTarget is asked about. The fields are
 // named because four of the five are strings, and a caller that swapped two of
-// them would still compile (gt-cmutl).
+// them would still compile.
 type WorkLandedQuery struct {
 	// Head is the worktree HEAD ("" reads the repository's HEAD).
 	Head string
@@ -110,7 +110,7 @@ func WorkLandedOnTarget(g WorkLandedRepo, q WorkLandedQuery) WorkLandedVerdict {
 	// refs/landed/<bead> holds the head the landing took from this branch, so
 	// a worktree left at an earlier point of a branch that another seat
 	// carried on and landed is its ancestor — the state no branch-presence or
-	// per-commit check can recognize (gt-jol0i).
+	// per-commit check can recognize.
 	if beadID := strings.TrimSpace(q.BeadID); beadID != "" {
 		landed, err := headInLandedRef(g, head, LandedRef(beadID))
 		if err != nil {
@@ -153,7 +153,7 @@ func WorkLandedOnTarget(g WorkLandedRepo, q WorkLandedQuery) WorkLandedVerdict {
 
 // RigDefaultBranch is the branch a rig's landings target: the rig config's
 // default_branch, else "main". A config that exists but does not decode is an
-// error, never the "main" fallback (gt-v4r0x).
+// error, never the "main" fallback.
 func RigDefaultBranch(rigPath string) (string, error) {
 	if rigPath = strings.TrimSpace(rigPath); rigPath == "" {
 		return "", nil
@@ -233,7 +233,7 @@ func worktreeMatchesLandingRecord(g WorkLandedRepo, head, target string, issue *
 		landedRef = strings.TrimSpace(rec.LandedCommit)
 	}
 	// rev-parse echoes a full SHA whether or not the object exists, so the
-	// check peels it to a commit, which reads the object (gt-3xegd).
+	// check peels it to a commit, which reads the object.
 	if _, err := g.Rev(landedRef + "^{commit}"); err != nil {
 		landedRef = strings.TrimSpace(rec.LandedCommit)
 		if _, err := g.Rev(landedRef + "^{commit}"); err != nil {

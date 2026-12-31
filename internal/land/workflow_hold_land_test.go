@@ -9,12 +9,12 @@ import (
 )
 
 // heldGateWorkflow is a .forgejo/ path a landing from a polecat/ branch may not
-// change without the overseer (gt-zjvcka).
+// change without the overseer.
 const heldGateWorkflow = ".forgejo/workflows/gate.yml"
 
 // assertHeldRefusal: the landing was refused as policy, the bead waits for the
 // overseer, the reason names the held path, and the reviewer and the candidate's
-// gate never ran (gt-bfz2g3).
+// gate never ran.
 func assertHeldRefusal(t *testing.T, f *landFixture, err error) {
 	t.Helper()
 	rej := f.assertRejected(t, err, RejectPolicy, LabelNeedsOverseer)
@@ -34,7 +34,7 @@ func assertHeldRefusal(t *testing.T, f *landFixture, err error) {
 
 // TestLandWorkflowHoldRefusesPolecatBranch: a polecat/ branch that changes a
 // held .forgejo/ path is refused as policy before om runs and before its
-// candidate reaches the gate, and the bead waits for the overseer (gt-bfz2g3).
+// candidate reaches the gate, and the bead waits for the overseer.
 // Mutant: without the hold call in reviewCar the reviewer runs on the head and
 // the candidate reaches its gate, so the assertions fail.
 func TestLandWorkflowHoldRefusesPolecatBranch(t *testing.T) {
@@ -48,8 +48,8 @@ func TestLandWorkflowHoldRefusesPolecatBranch(t *testing.T) {
 
 // TestLandWorkflowHoldIgnoresOverseerWaiver: the same held change with an
 // OVERSEER REVIEWED note and label for its head is refused the same way. The
-// waiver lifts om's review on a crew/ branch; it never lifts this hold
-// (gt-bfz2g3). Mutant: honoring the waiver on any branch, with the hold only on
+// waiver lifts om's review on a crew/ branch; it never lifts this hold.
+// Mutant: honoring the waiver on any branch, with the hold only on
 // the om path, lets this row through to the gate.
 func TestLandWorkflowHoldIgnoresOverseerWaiver(t *testing.T) {
 	t.Parallel()
@@ -68,7 +68,7 @@ func TestLandWorkflowHoldIgnoresOverseerWaiver(t *testing.T) {
 
 // TestLandWorkflowHoldLetsCrewBranchReachReview: the same held .forgejo/ change
 // on a crew/ branch is not refused by the hold, since a crew member may push it
-// there, so the landing reaches the review and lands (gt-bfz2g3). Mutant: a hold
+// there, so the landing reaches the review and lands. Mutant: a hold
 // that ignores the branch refuses this row before the reviewer runs.
 func TestLandWorkflowHoldLetsCrewBranchReachReview(t *testing.T) {
 	t.Parallel()

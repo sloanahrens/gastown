@@ -18,7 +18,7 @@ import (
 // keep only each finding's id, severity, path and title, and reviews.jsonl
 // keeps a count and each finding's text but neither om's summary nor the rest
 // of its answer: that is what an overseer asking "why" would otherwise pay a
-// second om run for (gt-uxqb9).
+// second om run for.
 //
 // A record carries om's JSON as received, written 0600 under the private
 // landings tree (ensureLandingsDir), so the only readers are the account that
@@ -100,7 +100,7 @@ func (s VerdictStore) Write(rec VerdictRecord, logf func(format string, args ...
 	}
 	// The head names the file, so a second review of one head replaces the
 	// first. The newest verdict for a head is the one a reader wants, and the
-	// line keeps the earlier record from vanishing without a trace (gt-uxqb9).
+	// line keeps the earlier record from vanishing without a trace.
 	switch _, err := os.Stat(path); {
 	case err == nil:
 		reportf(logf, "verdict store: replacing the record for %s@%s", rec.Bead, headPrefix(rec.Head))

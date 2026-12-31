@@ -14,8 +14,7 @@ import (
 )
 
 // The verdict store keeps om's answer whole: the bead notes keep only each
-// finding's id, severity, path and title, and reviews.jsonl keeps a count
-// (gt-uxqb9).
+// finding's id, severity, path and title, and reviews.jsonl keeps a count.
 
 const storeTestHead = "ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12"
 
@@ -359,7 +358,7 @@ func TestVerdictStoreReportsADirectoryItCannotMake(t *testing.T) {
 // TestVerdictStoreRetention: after each write the bead's directory keeps the
 // newest verdictRetainNewest files and everything younger than
 // verdictRetainAge, never the file just written and never a name the store did
-// not write (gt-uxqb9).
+// not write.
 func TestVerdictStoreRetention(t *testing.T) {
 	t.Parallel()
 	// The baseline is read before anything is written, so the file the store
