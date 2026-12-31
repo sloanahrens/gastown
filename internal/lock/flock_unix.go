@@ -98,7 +98,7 @@ var ErrFlockHeld = errors.New("flock is held by another process")
 // before a holder unlinked the file it still holds locks the inode the unlink
 // left nameless the instant that holder lets go. The waiter believes it holds
 // the lock while the next process to open the path finds a fresh inode and locks
-// that — two holders of one lock (gt-xtfnq). This variant reads the link count
+// that — two holders of one lock. This variant reads the link count
 // of the descriptor it locked and starts over from a new open when the name is
 // gone.
 //

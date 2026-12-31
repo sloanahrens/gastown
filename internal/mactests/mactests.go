@@ -1,4 +1,4 @@
-// Package mactests reads the named list of tests the Mac test run (hq-9j7ds)
+// Package mactests reads the named list of tests the Mac test run
 // runs. It parses the list only and runs nothing.
 package mactests
 
