@@ -3569,9 +3569,12 @@ func (d *Daemon) applyPollutionFilter(gitRepo string, databases []string) map[st
 // maxPollutionIDsLogged caps how many dropped ids one database's log line names.
 const maxPollutionIDsLogged = 20
 
+// maxPollutionIDBytes caps the bytes of one dropped id in the log line.
+const maxPollutionIDBytes = 64
+
 // pollutionRecordID names a dropped record by its string id, or "(no id)" if it has none.
 func pollutionRecordID(record map[string]interface{}) string {
-	if id, ok := record["id"].(string); ok && id != "" {
+	if id, ok := record["id"].(string); ok {
 		return id
 	}
 	return "(no id)"
@@ -3579,6 +3582,8 @@ func pollutionRecordID(record map[string]interface{}) string {
 
 // describePollutionIDs renders dropped ids for a log line, quoted so a control
 // character cannot break the line: at most maxPollutionIDsLogged, then "and N more".
+// An id longer than maxPollutionIDBytes is cut to that many bytes and "...", so
+// one record cannot make the line huge.
 func describePollutionIDs(ids []string) string {
 	var b strings.Builder
 	for i, id := range ids {
@@ -3588,6 +3593,9 @@ func describePollutionIDs(ids []string) string {
 		}
 		if i > 0 {
 			b.WriteString(", ")
+		}
+		if len(id) > maxPollutionIDBytes {
+			id = id[:maxPollutionIDBytes] + "..."
 		}
 		b.WriteString(strconv.Quote(id))
 	}
