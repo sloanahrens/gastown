@@ -15,12 +15,8 @@ import (
 // given here is the only credential the call can reach.
 var kubeconfigPinnedFlags = []string{"--kubeconfig", "--context", "--server", "-s", "--user", "--cluster", "--token", "--as", "--as-group"}
 
-// kubeconfigPodExec runs a kubectl argv through the named kubeconfig, with no --context pin.
-func kubeconfigPodExec(kubeconfig string) podExec {
-	return kubeconfigPodExecWith(kubeconfig, (*exec.Cmd).Run)
-}
-
-// kubeconfigPodExecWith is kubeconfigPodExec with its run step passed in, so a test starts no process.
+// kubeconfigPodExecWith runs a kubectl argv through the named kubeconfig, with no
+// --context pin. run is its run step, passed in so a test starts no process.
 func kubeconfigPodExecWith(kubeconfig string, run func(*exec.Cmd) error) podExec {
 	return func(ctx context.Context, argv []string, stdin []byte) ([]byte, int, error) {
 		if err := refuseKubeconfigExec(kubeconfig, argv); err != nil {
