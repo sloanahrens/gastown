@@ -746,7 +746,8 @@ func (h *harnessHost) preserveGoEnv() error {
 // instead of hitting the "no go on PATH" branch several callers treat as a
 // silent no-op. Restored via t.Setenv's automatic cleanup. Exported so
 // packages that pin gt-mjll's loud-failure path in their own tests (e.g.
-// internal/cmd's cgo probe) share this setup instead of reimplementing it.
+// internal/testutil/icuprobe's cgo probe) share this setup instead of
+// reimplementing it.
 func WithFailingGoOnPath(t testing.TB) {
 	t.Helper()
 	binDir := t.TempDir()

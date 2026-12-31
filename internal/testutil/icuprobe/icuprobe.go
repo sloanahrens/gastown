@@ -1,18 +1,18 @@
-// Package icuprobe holds the icu4c include-path probe's flag helpers, apart from
-// internal/cmd so the Mac test run (hq-9j7ds) can import them without
+// Package icuprobe holds the icu4c include-path probe, apart from internal/cmd
+// so the Mac test run can run its tests with only a C++ compiler, without
 // internal/cmd's Docker-requiring TestMain.
 package icuprobe
 
 import "strings"
 
-// Header is the ICU header Dolt's go-icu-regex dependency includes from C++; the
+// header is the ICU header Dolt's go-icu-regex dependency includes from C++; the
 // probe compiles a translation unit that includes it.
-const Header = "<unicode/regex.h>"
+const header = "<unicode/regex.h>"
 
-// ShellSplit splits s like cmd/go's shellQuotedSplit: runs of unquoted
+// shellSplit splits s like cmd/go's shellQuotedSplit: runs of unquoted
 // whitespace separate fields; single and double quotes group, with backslash
 // escapes inside double quotes.
-func ShellSplit(s string) []string {
+func shellSplit(s string) []string {
 	var fields []string
 	var cur strings.Builder
 	inField := false
@@ -70,10 +70,10 @@ func ShellSplit(s string) []string {
 	return fields
 }
 
-// HasIncludeDir reports whether cgo flags name at least one include directory,
+// hasIncludeDir reports whether cgo flags name at least one include directory,
 // in either the joined (-I/path) or separated (-I /path) spelling. Both match on
 // the prefix, so the bare forms need no special case.
-func HasIncludeDir(cgoFlags []string) bool {
+func hasIncludeDir(cgoFlags []string) bool {
 	for _, f := range cgoFlags {
 		if strings.HasPrefix(f, "-I") || strings.HasPrefix(f, "-isystem") {
 			return true
@@ -82,9 +82,9 @@ func HasIncludeDir(cgoFlags []string) bool {
 	return false
 }
 
-// FirstLine trims compiler output to its first non-empty line, so a probe
+// firstLine trims compiler output to its first non-empty line, so a probe
 // failure reads as one actionable sentence instead of a clang banner.
-func FirstLine(out []byte) string {
+func firstLine(out []byte) string {
 	for _, line := range strings.Split(string(out), "\n") {
 		if line = strings.TrimSpace(line); line != "" {
 			return line

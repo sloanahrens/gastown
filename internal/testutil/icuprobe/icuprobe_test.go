@@ -6,7 +6,7 @@ import (
 )
 
 // The include-path probe tests (TestIntegrationVerifyCgoIncludePath_*) live in
-// internal/cmd/cgo_probe_integration_test.go: the probe guards buildGT, which
+// cgo_probe_integration_test.go in this package: the probe guards buildGT, which
 // only the integration and e2e tiers call, and each probe runs go env and the
 // C++ compiler from the serial phase.
 
@@ -29,9 +29,9 @@ func TestShellSplit_PinsCgoQuoting(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.in, func(t *testing.T) {
-			got := ShellSplit(c.in)
+			got := shellSplit(c.in)
 			if !slices.Equal(got, c.want) {
-				t.Errorf("ShellSplit(%q) = %v, want %v", c.in, got, c.want)
+				t.Errorf("shellSplit(%q) = %v, want %v", c.in, got, c.want)
 			}
 		})
 	}
