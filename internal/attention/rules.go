@@ -79,6 +79,9 @@ const (
 	// is stale or its newest run failed, so the freshness arithmetic is the
 	// alarm.
 	RuleHostGoCacheTrim = "host.gocache_trim_stale"
+	// RuleHostMacTests is the Mac test duty's rule: the Mac's last test run is
+	// red or records no result for the commit the daemon runs.
+	RuleHostMacTests = "host.mac_tests"
 	// RuleHostDesktopPrune is the Docker Desktop cleanup duty's rule: the newest
 	// run failed or the last good one is over 72 hours old, so Docker Desktop
 	// is not being cleaned.
@@ -452,6 +455,9 @@ var ruleFlags = map[string]RuleFlags{
 	// A stale or failed trim costs the next go command a full trim, not the
 	// town: the queue records it for the overseer's next look.
 	RuleHostGoCacheTrim: flagsAsk,
+	// A red Mac test run or none for the running commit is the town's own test
+	// duty: the queue records it for the overseer's next look.
+	RuleHostMacTests: flagsAsk,
 	// A Docker Desktop cleanup that failed or went stale costs disk, not the
 	// town: the queue records it for the overseer's next look.
 	RuleHostDesktopPrune: flagsAsk,
@@ -815,6 +821,7 @@ var kindRules = map[Kind]string{
 	KindOverrunStopped:                RuleOverrunStopped,
 	KindHostMem:                       RuleHostMemLow,
 	KindHostGoCacheTrim:               RuleHostGoCacheTrim,
+	KindHostMacTests:                  RuleHostMacTests,
 	KindHostDesktopPrune:              RuleHostDesktopPrune,
 	KindHostBeadTablePublish:          RuleHostBeadTablePublish,
 	KindHostForgejo:                   RuleHostForgejoDown,

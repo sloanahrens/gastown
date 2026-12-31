@@ -22,7 +22,7 @@ func TestProbeField(t *testing.T) {
 		want         Disk
 		wantErr      string
 	}{
-		{"a bad value keeps its neighbours", `"disk":{"value":{"used_pct":61.5}},"go_cache_trim":{"value":{"last_good":""}}`, false, Disk{UsedPct: 61.5}, ""},
+		{"a bad value keeps its neighbours", `"disk":{"value":{"used_pct":61.5}},"go_cache_trim":{"value":{"last_good":""}},"mac_tests":{"value":{"commit":7}}`, false, Disk{UsedPct: 61.5}, ""},
 		{"a partly decoded value stays at the zero value", `"disk":{"value":{"used_pct":61.5,"free_gb":"lots"}}`, false, Disk{}, decodeCause},
 		{"the publisher's err comes ahead of the decode cause", `"disk":{"value":{"used_pct":61.5,"free_gb":"lots"},"err":"df /: exit status 1"}`, false, Disk{}, "df /: exit status 1; " + decodeCause},
 		{"a field that is not an object refuses the file", `"disk":"oops"`, true, Disk{}, ""},
@@ -48,6 +48,10 @@ func TestProbeField(t *testing.T) {
 			if tc.wantErr == "" && (got.GoCacheTrim == nil || !strings.HasPrefix(got.GoCacheTrim.Err, decodeCause) ||
 				!got.GoCacheTrim.Value.LastGood.IsZero()) {
 				t.Errorf("GoCacheTrim = %+v, want the zero time with Err stating %q", got.GoCacheTrim, decodeCause)
+			}
+			if tc.wantErr == "" && (got.MacTests == nil || !strings.HasPrefix(got.MacTests.Err, decodeCause) ||
+				got.MacTests.Value.Commit != "") {
+				t.Errorf("MacTests = %+v, want the zero value with Err stating %q", got.MacTests, decodeCause)
 			}
 		})
 	}

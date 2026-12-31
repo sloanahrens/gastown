@@ -19,6 +19,7 @@ import (
 
 	"github.com/steveyegge/gastown/internal/buildflags"
 	"github.com/steveyegge/gastown/internal/buildpaths"
+	"github.com/steveyegge/gastown/internal/testutil/icuprobe"
 )
 
 // buildGT returns the path to a gt binary built from this checkout, with
@@ -243,8 +244,8 @@ func verifyCgoIncludePath(overrides ...string) error {
 		}
 	}
 
-	cgoFlags := shellSplit(values["CGO_CPPFLAGS"] + " " + values["CGO_CXXFLAGS"])
-	if !hasIncludeDir(cgoFlags) {
+	cgoFlags := icuprobe.ShellSplit(values["CGO_CPPFLAGS"] + " " + values["CGO_CXXFLAGS"])
+	if !icuprobe.HasIncludeDir(cgoFlags) {
 		return nil
 	}
 
@@ -263,7 +264,7 @@ func verifyCgoIncludePath(overrides ...string) error {
 	// under that standard or newer.
 	args := append(append([]string{"-std=c++17"}, cgoFlags...), "-fsyntax-only", "-x", "c++", "-")
 	probe := exec.Command(cxxParts[0], args...)
-	probe.Stdin = strings.NewReader("#include " + icu4cHeader + "\n")
+	probe.Stdin = strings.NewReader("#include " + icuprobe.Header + "\n")
 	probeOut, err := probe.CombinedOutput()
 	if err == nil {
 		return nil
@@ -278,8 +279,8 @@ icu4c installs keg-only or into a prefix the compiler does not search, and
 upgrading or reinstalling moves the prefix without updating $GOENV. Repair it
 with:
   go env -w CGO_CPPFLAGS="-I<icu4c-prefix>/include" CGO_LDFLAGS="-L<icu4c-prefix>/lib"`,
-			icu4cHeader, values["CGO_CPPFLAGS"], values["CGO_CXXFLAGS"],
-			strings.Join(cxxParts, " "), firstLine(probeOut))
+			icuprobe.Header, values["CGO_CPPFLAGS"], values["CGO_CXXFLAGS"],
+			strings.Join(cxxParts, " "), icuprobe.FirstLine(probeOut))
 	}
 	return fmt.Errorf("buildGT: %s failed the icu4c include-path probe with an error it does not recognize, so the cgo flags cannot be verified:\n%s",
 		strings.Join(cxxParts, " "), strings.TrimSpace(msg))
@@ -301,7 +302,7 @@ func probeCompiler() ([]string, error) {
 	if cxx == "" {
 		cxx = "c++"
 	}
-	parts := shellSplit(cxx)
+	parts := icuprobe.ShellSplit(cxx)
 	if len(parts) == 0 {
 		return nil, fmt.Errorf("CXX=%q does not name a compiler", cxx)
 	}
@@ -309,29 +310,6 @@ func probeCompiler() ([]string, error) {
 		return nil, fmt.Errorf("no C++ compiler at %q", parts[0])
 	}
 	return parts, nil
-}
-
-// hasIncludeDir reports whether cgo flags name at least one include
-// directory, in either the joined (-I/path) or separated (-I /path)
-// spelling. Both match on the prefix, so the bare forms need no special case.
-func hasIncludeDir(cgoFlags []string) bool {
-	for _, f := range cgoFlags {
-		if strings.HasPrefix(f, "-I") || strings.HasPrefix(f, "-isystem") {
-			return true
-		}
-	}
-	return false
-}
-
-// firstLine trims compiler output to its first non-empty line, so a probe
-// failure reads as one actionable sentence instead of a clang banner.
-func firstLine(out []byte) string {
-	for _, line := range strings.Split(string(out), "\n") {
-		if line = strings.TrimSpace(line); line != "" {
-			return line
-		}
-	}
-	return "(no output)"
 }
 
 // buildStub isolates buildGTBinary calls from the host and records what they

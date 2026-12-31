@@ -121,7 +121,6 @@ func TestDeprecatedMergeQueueKeysCheck_Fix(t *testing.T) {
 		"merge_queue": map[string]interface{}{
 			"target_branch":        "develop",
 			"integration_branches": true,
-			"batch_max":            12,
 			"build_command":        "go build ./...",
 			"test_command":         "go test ./...",
 		},
@@ -170,9 +169,6 @@ func TestDeprecatedMergeQueueKeysCheck_Fix(t *testing.T) {
 	}
 	if _, ok := mq["integration_branches"]; ok {
 		t.Error("integration_branches should have been removed by Fix()")
-	}
-	if _, ok := mq["batch_max"]; ok {
-		t.Error("batch_max should have been removed by Fix()")
 	}
 
 	// Non-deprecated keys should remain

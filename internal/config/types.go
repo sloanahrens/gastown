@@ -1319,6 +1319,10 @@ type MergeQueueConfig struct {
 	// disables the guard (no queue read at all).
 	MaxReadyForDispatch int `json:"max_ready_for_dispatch,omitempty"`
 
+	// BatchMax is how many branches one gate run may carry: 1 (one at a
+	// time) when unset or below 2, capped at 4 by GetBatchMax.
+	BatchMax int `json:"batch_max,omitempty"`
+
 	// FollowupBackpressure is the open om-followup count at which the landing
 	// worker's follow-up feed stops filing for this rig; the feed resumes on
 	// its own when the count falls back under it. Zero or unset
@@ -1553,6 +1557,17 @@ func (c *MergeQueueConfig) GetMaxReadyForDispatch() int {
 		return 0
 	}
 	return c.MaxReadyForDispatch
+}
+
+// GetBatchMax returns 1 for nil or a value under 2, the value from 2 to 4, and 4 above that.
+func (c *MergeQueueConfig) GetBatchMax() int {
+	if c == nil || c.BatchMax < 2 {
+		return 1
+	}
+	if c.BatchMax > 4 {
+		return 4
+	}
+	return c.BatchMax
 }
 
 // GetFollowupMaxAddedLines returns the added-line budget, or def when the rig

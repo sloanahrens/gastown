@@ -133,7 +133,7 @@ func TestIntegrationCPUClassFrontsTheGatesStepsInACrewCheckout(t *testing.T) {
 	g.repo = dir
 	// The town the wrapper walks up to from the crew checkout.
 	g.WriteFile("mayor/town.json", "{}")
-	g.Commit(dir, "gate", map[string]string{"Makefile": makefileText(t, repoRoot(t))})
+	g.Commit(dir, "gate", gateScratchFiles(t))
 
 	r := g.Run([]string{"-o", "lint"}, "CPU_CLASS="+cpuClassBinary(t), "GOFLAGS=")
 	if r.Code != 0 {

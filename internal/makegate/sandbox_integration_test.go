@@ -510,7 +510,7 @@ func (g *GateSandbox) runTarget(target string, makeFlags []string, vars ...strin
 // below the stubs because the recipe itself runs bash, date, mktemp and find,
 // as the shell fixture's `PATH="$TMP/bin:$PATH"` leaves them.
 func (g *GateSandbox) gateEnv(vars []string) []string {
-	drop := map[string]bool{"PATH": true, "STUB_LOG": true, "STUB_REPO": true, "GT_TEST_DOCKER": true, "CPU_CLASS": true, "GOFLAGS": true, "STUB_GATEVERDICT": true, "STUB_VET_FAIL": true}
+	drop := map[string]bool{"PATH": true, "STUB_LOG": true, "STUB_REPO": true, "GT_TEST_DOCKER": true, "CPU_CLASS": true, "GOFLAGS": true, "STUB_GATEVERDICT": true, "STUB_VET_FAIL": true, "GITHUB_ACTIONS": true}
 	for _, kv := range vars {
 		key, _, _ := strings.Cut(kv, "=")
 		drop[key] = true

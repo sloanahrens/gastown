@@ -1,0 +1,5 @@
+# Switches the integration-tagged race trial, which races the packages
+# internal/testpolicy/docker.txt leaves out so the sweep records what that costs
+# against its budget. Its result is the "race: integration-tagged trial:" line
+# in the daemon log. Deleting the integration-tagged line switches the trial off.
+integration-tagged

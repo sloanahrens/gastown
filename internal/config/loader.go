@@ -580,7 +580,7 @@ var DeprecatedMergeQueueKeys = []string{
 	"test_verify_run_timeout", "test_verify_slot_timeout", "test_verify_command",
 	"delete_merged_branches", "retry_flaky_tests", "poll_interval", "max_concurrent",
 	"stale_claim_timeout", "judgment_enabled", "review_depth", "batch_enabled",
-	"batch_min_age", "batch_max", "batch_min_count", "cycle_session_after_merge",
+	"batch_min_age", "batch_min_count", "cycle_session_after_merge",
 	"gate",
 }
 
