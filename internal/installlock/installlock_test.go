@@ -324,7 +324,7 @@ func TestMarkerThatCannotBeRemovedStopsTheInstallBeforeExec(t *testing.T) {
 }
 
 // A marker the caller already cleared, or one another run removed, must not be
-// read as a removal that failed: the install still starts (gt-trrf6).
+// read as a removal that failed: the install still starts.
 func TestMarkerThatIsAlreadyGoneLetsTheInstallStart(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

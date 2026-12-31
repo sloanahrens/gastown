@@ -261,7 +261,7 @@ func TestIdentifierShapedDomainIsNoAddress(t *testing.T) {
 		addr string
 		want int
 	}{
-		// The reverted-rule row: a camel-case last label is no address (gt-qq01cp).
+		// The reverted-rule row: a camel-case last label is no address.
 		{"metric column, camel-case last label", planted("x@", "metrics.queueLandingColumn"), 0},
 		{"bare identifier top label, camel-case", planted("x@", "metrics.landingColumn"), 0},
 		{"capitalised identifier with a digit", planted("x@", "caller.Retry2"), 0},

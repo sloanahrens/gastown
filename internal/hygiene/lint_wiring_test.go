@@ -8,9 +8,9 @@ import (
 
 // lintScanStep is the command make lint runs to enforce the tree scan. The scan
 // needs real git over the whole tracked tree, which the unit tier never starts,
-// so the gate enforces it through make lint (gt-xl8mb8) and this test holds the
+// so the gate enforces it through make lint and this test holds the
 // wiring: the command's own behaviour is tested in cmd/scan with a fake git. The
-// step carries the scan's flag variable, empty for make lint (gt-5suext).
+// step carries the scan's flag variable, empty for make lint.
 const lintScanStep = "go run ./internal/hygiene/cmd/scan $(HYGIENE_SCAN_FLAGS)"
 
 // TestLintRunsTheHygieneScan fails when the lint recipe no longer runs the tree
@@ -112,14 +112,14 @@ func lintRecipe(makefile string) (string, bool) {
 }
 
 // scanFlagsVar carries the scan's flags: empty for make lint, set by gate-lint
-// to the changed files (gt-5suext).
+// to the changed files.
 const scanFlagsVar = "HYGIENE_SCAN_FLAGS"
 
 // gateScanFlags is what gate-lint sets; the gate's checkout has origin/main.
 const gateScanFlags = "-changed-since origin/main"
 
 // TestLintWiringGateScansChangedFiles fails when the gate's lint stops scanning
-// only the changed files, or make lint stops scanning the whole tree (gt-5suext).
+// only the changed files, or make lint stops scanning the whole tree.
 func TestLintWiringGateScansChangedFiles(t *testing.T) {
 	t.Parallel()
 	data, err := os.ReadFile("../../Makefile")

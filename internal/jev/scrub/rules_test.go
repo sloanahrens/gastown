@@ -675,7 +675,7 @@ func ruleNamed(t *testing.T, name string) Rule {
 }
 
 // TestScrubDefaultCredentialShapes drives the nine credential shapes the
-// scrubber let through (gt-3rq7v) through Default, the rule list the jev
+// scrubber let through through Default, the rule list the jev
 // batteries run, and checks each value is replaced and its name kept.
 func TestScrubDefaultCredentialShapes(t *testing.T) {
 	t.Parallel()

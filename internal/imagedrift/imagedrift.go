@@ -1,7 +1,7 @@
 // Package imagedrift is the marker a sling leaves when the sandbox image lags
 // the installed gt (session.ErrImageDrift), so the slings behind it, in the
 // same process or in the background processes the daemon starts, do not each
-// create and burn a molecule for the same refusal (gt-uisom).
+// create and burn a molecule for the same refusal.
 //
 // The marker is a file beside the install-pending marker. It holds the agent
 // whose seat was refused and when, and it speaks for HoldFor: after that one

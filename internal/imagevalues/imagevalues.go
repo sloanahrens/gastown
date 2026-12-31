@@ -1,6 +1,6 @@
 // Package imagevalues is the daemon and polecat image pair for one green
 // commit: the values file gt update images writes and the later deploy steps
-// read (gt-gg9hv.63). The Registry a pair lives in is passed in by the
+// read. The Registry a pair lives in is passed in by the
 // command: this package names the two images and the commit label, never a
 // fork's registry host or account.
 package imagevalues
