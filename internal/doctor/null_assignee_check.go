@@ -21,7 +21,7 @@ import (
 // Detection uses bd sql --csv (a read-only raw SQL passthrough, not affected
 // by bd's ORM). Fix resets each affected bead to open with no assignee through
 // bd update in machine mode, so the step can be re-dispatched and bd records
-// the repair (gt-fcxe9.12).
+// the repair.
 type NullAssigneeCheck struct {
 	FixableCheck
 	affected []nullAssigneeRow
@@ -160,7 +160,7 @@ func (c *NullAssigneeCheck) Run(ctx *CheckContext) *CheckResult {
 	}
 }
 
-// DestructiveFix marks this repair as destructive (gt-638go.3): it resets in-progress tracker rows.
+// DestructiveFix marks this repair as destructive: it resets in-progress tracker rows.
 func (c *NullAssigneeCheck) DestructiveFix() bool { return true }
 
 // Fix resets each affected bead to open with no assignee through bd, in the

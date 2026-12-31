@@ -440,7 +440,7 @@ var liveFireProbeEnvKeys = []string{
 // inherit who THIS process is: an inherited role identity can hand the child
 // a guard exemption meant for that role, so the blocked shape's 'git
 // checkout -b' legitimately succeeds and the probe reads that as broken
-// matcher wiring (gt-xy4b). GT_POLECAT_PATH is stripped for the same reason:
+// matcher wiring. GT_POLECAT_PATH is stripped for the same reason:
 // it scopes the polecat-paths guard to the parent's worktree while the
 // probe's cwd is a disposable sandbox.
 func liveFireProbeEnv(environ []string) []string {

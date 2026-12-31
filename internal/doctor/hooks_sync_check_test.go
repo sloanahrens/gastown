@@ -247,7 +247,7 @@ func TestHooksSyncCheck_Fix_PreservesClaudePath(t *testing.T) {
 }
 
 // TestHooksSyncCheck_NoSyncReport_Skipped pins the "Skipped when absent"
-// requirement (claude-41j.1): every target can match what ComputeExpected
+// requirement: every target can match what ComputeExpected
 // would generate — proving the bytes are right — without proving the hooks
 // they encode were ever live-fire verified. Without sync-report.json, the
 // check must report StatusSkipped, never StatusOK.

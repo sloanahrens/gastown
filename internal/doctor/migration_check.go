@@ -140,10 +140,10 @@ func (c *DoltMetadataCheck) Fix(ctx *CheckContext) error {
 
 // expectedRigDatabase names the database a rig's metadata.json must hold and
 // reports whether that database is on the server. The registry's dolt_database,
-// when recorded, is the rig's database (gt-y3pgh.11); otherwise the rig name,
+// when recorded, is the rig's database; otherwise the rig name,
 // or, for rigs that use their prefix as the database name (e.g. "lc" for
-// laneassist), the prefix when only that directory exists in .dolt-data/
-// (gt-85w7). Run and Fix both resolve through here.
+// laneassist), the prefix when only that directory exists in .dolt-data/.
+// Run and Fix both resolve through here.
 func expectedRigDatabase(townRoot, rigName string) (db string, onServer bool) {
 	exists := func(name string) bool {
 		_, err := os.Stat(filepath.Join(townRoot, ".dolt-data", name))
@@ -269,7 +269,7 @@ type DoltServerReachableCheck struct {
 	// verify reports which expected databases the server at cfg serves;
 	// nil is doltserver.VerifyExpectedDatabasesAtConfig.
 	verify      func(cfg *doltserver.Config, expected []string) (present, missing []string, err error)
-	inContainer func() bool // names the container mode; nil reads as false (gt-8xg771)
+	inContainer func() bool // names the container mode; nil reads as false
 }
 
 func (c *DoltServerReachableCheck) dialAddr(addr string) error {
@@ -499,14 +499,14 @@ func (c *DoltServerReachableCheck) getServerAddr(beadsDir string, townRoot strin
 	if host == "" {
 		host = "127.0.0.1"
 	}
-	// In the container a loopback metadata host is the Mac's view of the server (gt-8xg771).
+	// In the container a loopback metadata host is the Mac's view of the server.
 	if c.inContainer != nil && c.inContainer() && isLoopbackDoltHost(host) {
 		if ep, ok := config.ResolveDoltEndpointFor(townRoot, true); ok && ep.Host != "" {
 			host = ep.Host
 		}
 	}
 	// The port file wins; the deprecated key is the fallback until a port file
-	// exists (gt-49f3pn).
+	// exists.
 	port := 0
 	if portData, err := os.ReadFile(filepath.Join(beadsDir, "dolt-server.port")); err == nil {
 		if parsed, err := strconv.Atoi(strings.TrimSpace(string(portData))); err == nil && parsed > 0 {
@@ -517,7 +517,7 @@ func (c *DoltServerReachableCheck) getServerAddr(beadsDir string, townRoot strin
 		port = metadata.DoltServerPort
 	}
 	if port == 0 {
-		// The town's endpoint, the port Start/Stop/Status use (gt-y3pgh.3).
+		// The town's endpoint, the port Start/Stop/Status use.
 		// A town without one has nothing to probe.
 		port = doltserver.DefaultConfig(townRoot).Port
 	}
@@ -552,7 +552,7 @@ func NewDoltOrphanedDatabaseCheck() *DoltOrphanedDatabaseCheck {
 	}
 }
 
-// DestructiveFix marks this repair as destructive (gt-638go.3): it drops Dolt databases.
+// DestructiveFix marks this repair as destructive: it drops Dolt databases.
 func (c *DoltOrphanedDatabaseCheck) DestructiveFix() bool { return true }
 
 // Run checks for orphaned databases.

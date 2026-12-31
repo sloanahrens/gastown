@@ -28,8 +28,7 @@ const macCrewHooksNativeHint = "Run 'gt doctor --check mac-crew-hooks' on a nati
 // scanned on its own. The check never writes: each finding names the repair.
 //
 // A run inside a pod reports a warning rather than a pass when it finds nothing,
-// because the pod sees only the clones mounted there, not the Mac ones
-// (gt-hhkgui).
+// because the pod sees only the clones mounted there, not the Mac ones.
 type MacCrewHooksCheck struct {
 	BaseCheck
 	// getenv reads the environment; nil reads os.Getenv. A test sets it so its
@@ -116,7 +115,7 @@ func (c *MacCrewHooksCheck) Run(ctx *CheckContext) *CheckResult {
 }
 
 // inPod reports whether the check runs in a pod, whose scan sees only the clones
-// mounted there (gt-hhkgui).
+// mounted there.
 func (c *MacCrewHooksCheck) inPod() bool {
 	getenv := c.getenv
 	if getenv == nil {

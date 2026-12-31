@@ -145,12 +145,12 @@ func (c *CheckMisclassifiedWisps) findMisplacedEphemeralsDolt(ctx *CheckContext,
 	return found, 0
 }
 
-// DestructiveFix marks this repair as destructive (gt-638go.3): it moves tracker rows to the wisps table.
+// DestructiveFix marks this repair as destructive: it moves tracker rows to the wisps table.
 func (c *CheckMisclassifiedWisps) DestructiveFix() bool { return true }
 
 // Fix moves each misplaced ephemeral bead from the issues table to the wisps
 // table through bd (bd update --ephemeral), which carries its labels,
-// comments, events and dependencies and journals the move (gt-fcxe9.12).
+// comments, events and dependencies and journals the move.
 // A failed move does not stop the others.
 func (c *CheckMisclassifiedWisps) Fix(ctx *CheckContext) error {
 	var errs []string
