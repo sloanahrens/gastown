@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -14,29 +13,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/steveyegge/gastown/internal/daemon"
 	"github.com/steveyegge/gastown/internal/jev"
 )
 
-// newJevHealthTown writes a fixture town whose only battery is progress,
-// enabled, with an answered log line written logAge ago and a day of ledger
-// calls from two callers.
-func newJevHealthTown(t *testing.T, now time.Time, logAge time.Duration) string {
+// newJevHealthTown writes a fixture town with a day of ledger calls from two
+// callers.
+func newJevHealthTown(t *testing.T, now time.Time) string {
 	t.Helper()
 	town := t.TempDir()
-	require.NoError(t, os.MkdirAll(filepath.Join(town, "mayor"), 0o755))
-	require.NoError(t, os.WriteFile(filepath.Join(town, "mayor", "town.json"), []byte("{}\n"), 0o644))
-	require.NoError(t, os.MkdirAll(filepath.Join(town, "settings"), 0o755))
-	cfg := `{"daemon":{"patrols":{"jev_progress":{"enabled":true}}}}`
-	require.NoError(t, os.WriteFile(filepath.Join(town, "settings", "config.json"), []byte(cfg), 0o644))
-
-	jevDir := filepath.Join(town, ".runtime", "jev")
-	require.NoError(t, os.MkdirAll(jevDir, 0o700))
-	line := fmt.Sprintf(`{"ts":%q,"answers":{"q":"a"}}`, now.Add(-logAge).UTC().Format(time.RFC3339))
-	logPath := filepath.Join(jevDir, "progress.jsonl")
-	require.NoError(t, os.WriteFile(logPath, []byte(line+"\n"), 0o600))
-	jevSetModTime(t, logPath, now.Add(-logAge))
-
 	writeJevSpendLedger(t, town,
 		jevSpendLine(now.Add(-30*time.Minute), "jev-progress", 100, 50),
 		jevSpendLine(now.Add(-20*time.Minute), "jev-thrash", 100, 50),
@@ -52,14 +36,6 @@ func (jevHealthFailingWriter) Write([]byte) (int, error) { return 0, errors.New(
 // townFinder resolves the fixture town the test names.
 func townFinder(town string) func() (string, error) {
 	return func() (string, error) { return town, nil }
-}
-
-// jevHealthDir is the town's Jev runtime directory, created.
-func jevHealthDir(t *testing.T, town string) string {
-	t.Helper()
-	dir := filepath.Join(town, ".runtime", "jev")
-	require.NoError(t, os.MkdirAll(dir, 0o700))
-	return dir
 }
 
 // jevSetModTime stamps a fixture file with the time the test judges it at, so
@@ -129,42 +105,15 @@ func TestJevJSONCarriesCopyFieldsAndKeepsTheOldOnes(t *testing.T) {
 }
 
 // TestJevCopyAgeReportsUnreadableInputAndNeverReturnsAnError covers the one
-// helper all three commands call: a patrol config or a file that cannot be
-// read is the note's warning, never an error the caller must handle.
+// helper gt jev spend calls: a file that cannot be read is the note's warning,
+// never an error the caller must handle.
 func TestJevCopyAgeReportsUnreadableInputAndNeverReturnsAnError(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
 
-	t.Run("a patrol config that does not parse is the warning", func(t *testing.T) {
-		t.Parallel()
-		town := t.TempDir()
-		require.NoError(t, os.MkdirAll(filepath.Dir(daemon.PatrolConfigFile(town)), 0o755))
-		require.NoError(t, os.WriteFile(daemon.PatrolConfigFile(town), []byte("{"), 0o644))
-
-		note := jevCopyAge(town, now, os.Stat, "")
-		assert.Contains(t, note.Warning, "reading the patrol config")
-		assert.Contains(t, note.Line, "log copy: WARNING: cannot be read: reading the patrol config")
-		assert.Nil(t, note.Doc)
-		assert.True(t, note.Stale)
-	})
-
-	t.Run("a file that cannot be read is the warning, and the other files still count", func(t *testing.T) {
-		t.Parallel()
-		town := newJevHealthTown(t, now, 5*time.Minute)
-		logPath := filepath.Join(jevHealthDir(t, town), "progress.jsonl")
-		require.NoError(t, os.Remove(logPath))
-		// A symlink to itself: the stat fails with ELOOP, not with "not there".
-		require.NoError(t, os.Symlink("progress.jsonl", logPath))
-
-		note := jevCopyAge(town, now, os.Stat, "")
-		assert.Contains(t, note.Warning, "progress.jsonl")
-		assert.Nil(t, note.Doc)
-		assert.True(t, note.Stale)
-	})
-
 	t.Run("an unreadable ledger is the warning, not a quiet copy", func(t *testing.T) {
 		t.Parallel()
-		town := newJevHealthTown(t, now, 5*time.Minute)
+		town := newJevHealthTown(t, now)
 		ledger := jev.UsageLedgerPath(town)
 		require.NoError(t, os.Remove(ledger))
 		// A symlink to itself: the stat fails with ELOOP, not with "not there".
@@ -174,36 +123,6 @@ func TestJevCopyAgeReportsUnreadableInputAndNeverReturnsAnError(t *testing.T) {
 		assert.Contains(t, note.Warning, filepath.Base(ledger))
 		assert.Nil(t, note.Doc)
 		assert.True(t, note.Stale)
-	})
-
-	t.Run("a disabled battery's log is left out of the copy", func(t *testing.T) {
-		t.Parallel()
-		town := newJevHealthTown(t, now, 5*time.Minute)
-		// Turn progress off, so its log is not the daemon's live copy.
-		off := `{"daemon":{"patrols":{"jev_progress":{"enabled":false}}}}`
-		require.NoError(t, os.WriteFile(filepath.Join(town, "settings", "config.json"), []byte(off), 0o644))
-		ledger := jev.UsageLedgerPath(town)
-		jevSetModTime(t, ledger, now.Add(-10*time.Minute))
-		// The disabled battery's log is newer than the ledger, so it would be the
-		// copy's newest write if it were counted.
-		jevSetModTime(t, filepath.Join(jevHealthDir(t, town), "progress.jsonl"), now.Add(-time.Minute))
-
-		note := jevCopyAge(town, now, os.Stat, "")
-		require.NotNil(t, note.Doc)
-		assert.Equal(t, ledger, note.Doc.Path, "the ledger is the copy's newest write")
-	})
-
-	t.Run("the newer of two files is the newest write", func(t *testing.T) {
-		t.Parallel()
-		town := newJevHealthTown(t, now, 5*time.Minute)
-		jevSetModTime(t, filepath.Join(jevHealthDir(t, town), "progress.jsonl"), now.Add(-3*time.Minute))
-		ledger := jev.UsageLedgerPath(town)
-		jevSetModTime(t, ledger, now.Add(-2*time.Minute))
-		note := jevCopyAge(town, now, os.Stat, "")
-		assert.Equal(t, "log copy: newest write 2026-10-30 11:58Z (2m ago) at "+ledger, note.Line)
-		require.NotNil(t, note.Doc)
-		assert.Equal(t, ledger, note.Doc.Path)
-		assert.True(t, note.Doc.At.Equal(now.Add(-2*time.Minute)))
 	})
 
 	t.Run("a quiet copy's line ends after the age", func(t *testing.T) {
@@ -218,16 +137,16 @@ func TestJevCopyAgeReportsUnreadableInputAndNeverReturnsAnError(t *testing.T) {
 
 	t.Run("a stat that fails is the warning, never an error", func(t *testing.T) {
 		t.Parallel()
-		town := newJevHealthTown(t, now, 5*time.Minute)
-		logPath := filepath.Join(jevHealthDir(t, town), "progress.jsonl")
+		town := newJevHealthTown(t, now)
+		ledger := jev.UsageLedgerPath(town)
 		failing := func(name string) (fs.FileInfo, error) {
-			if name == logPath {
+			if name == ledger {
 				return nil, errors.New("the stat was refused")
 			}
 			return os.Stat(name)
 		}
 		note := jevCopyAge(town, now, failing, "")
-		assert.Contains(t, note.Line, "log copy: WARNING: cannot be read: reading "+logPath+": the stat was refused")
+		assert.Contains(t, note.Line, "log copy: WARNING: cannot be read: reading "+ledger+": the stat was refused")
 		assert.Nil(t, note.Doc)
 		assert.True(t, note.Stale)
 		assert.Contains(t, note.Warning, "the stat was refused")

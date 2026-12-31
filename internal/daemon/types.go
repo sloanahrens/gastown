@@ -390,12 +390,10 @@ func IsPatrolEnabled(config *DaemonPatrolConfig, patrol string) bool {
 		}
 		return config.Patrols.EventsPrune.Enabled
 	}
-	// jev_progress is opt-in for the same reason.
+	// jev_progress is retired: nothing runs it. The case stays because a name
+	// with no case reads as enabled, and the config field still exists.
 	if patrol == "jev_progress" {
-		if config == nil || config.Patrols == nil || config.Patrols.JevProgress == nil {
-			return false
-		}
-		return config.Patrols.JevProgress.Enabled
+		return false
 	}
 	// jev_scorecard is retired: nothing runs it. The case stays because a name
 	// with no case reads as enabled, and the config field still exists.

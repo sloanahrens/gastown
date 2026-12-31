@@ -291,9 +291,8 @@ type overrunSeams struct {
 	// guard logs rather than swallows. The dry run never calls it, as it writes
 	// nothing. nil means no alert (gt-eb7bzu).
 	countFailed func(seat overrunSeat, err error) error
-	// nudged is told each seat the guard marks at the nudge threshold, and when,
-	// so the progress battery can ask about the seat (jev_progress.go). nil
-	// means nothing is asked.
+	// nudged is told each seat the guard marks at the nudge threshold, and when.
+	// nil means nothing is told; the daemon sets no hook.
 	nudged func(seat overrunSeat, at time.Time)
 	// passDone is told what the pass measured when it ends: its seat count,
 	// wall time, slowest seat and failed reads. It is called once per pass,
@@ -1003,8 +1002,7 @@ func (d *Daemon) runOverrunGuard(s overrunSeams) {
 			}
 			// The threshold marks the seat and nothing else: a message to the
 			// session changed nothing measurable (gt-drwph, gt-t61ft), and only
-			// the stop acts. The stamp keeps the mark once per run and keeps the
-			// progress battery's trigger.
+			// the stop acts. The stamp keeps the mark once per run.
 			if s.nudged != nil {
 				s.nudged(seat, now)
 			}
@@ -1161,7 +1159,6 @@ func (d *Daemon) overrunProdSeams() overrunSeams {
 		gateRunning:          gate.running,
 		escalationWaiting:    escalation.waiting,
 		escalationAnsweredAt: escalation.answeredAt,
-		nudged:               d.enqueueJevProgress,
 		passDone:             func(stats passStats) { d.logger.Printf("%s", overrunPassLine(stats)) },
 	})
 }
