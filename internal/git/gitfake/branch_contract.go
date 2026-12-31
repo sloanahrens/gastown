@@ -827,6 +827,26 @@ func RunBranchContract(t *testing.T, newEnv func(t *testing.T) BranchEnv) {
 			t.Errorf("judged exact tip = %+v, %v; want unpreserved work against origin/polecat/x", st, err)
 		}
 	})
+
+	t.Run("AddedLinesBetween counts an exact move and a lock file as no added line", func(t *testing.T) {
+		t.Parallel()
+		fx, g := newWtFixture(t, newEnv(t))
+		env := fx.env.(BranchEnv)
+		if err := os.Remove(filepath.Join(fx.clone, "a.txt")); err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, filepath.Join(fx.clone, "moved.txt"), "one\ntwo\nthree\n")
+		writeFile(t, filepath.Join(fx.clone, "go.sum"), "example.com/mod v1.0.0 h1:abc\n")
+		writeFile(t, filepath.Join(fx.clone, "new.txt"), "fresh\n")
+		next := env.CommitWorktree(t, fx.clone, "move a.txt and add two files")
+		got, err := g.AddedLinesBetween(fx.base, next)
+		if err != nil {
+			t.Fatalf("AddedLinesBetween: %v", err)
+		}
+		if got != 1 {
+			t.Errorf("AddedLinesBetween = %d, want 1: a lock file and an exact move add no line", got)
+		}
+	})
 }
 
 func samePath(a, b string) bool { return resolved(a) == resolved(b) }

@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
@@ -371,31 +370,64 @@ func (h *handle) DiffNumstat(base, head string) (string, error) {
 	return strings.Join(lines, "\n"), nil
 }
 
-// AddedLinesBetween returns the lines head adds over the merge base of base and head.
+// AddedLinesBetween returns the lines head adds over the merge base of base
+// and head, as *git.Git does: a lock file adds nothing. Only exact moves are
+// recognized, so an added path whose content equals that of a path the range
+// removes adds nothing, and each removed path matches once; git's partial
+// similarity renames count in full here.
 func (h *handle) AddedLinesBetween(base, head string) (int, error) {
 	mb, err := h.MergeBase(base, head)
 	if err != nil {
 		return 0, err
 	}
 	out, err := h.DiffNumstat(mb, head)
-	if err != nil || out == "" {
+	if err != nil {
 		return 0, err
 	}
-	added := 0
+	h.f.mu.Lock()
+	defer h.f.mu.Unlock()
+	args := []string{"diff", "--numstat", "--no-renames", mb + ".." + head}
+	b, hd, err := h.resolveRange(mb, head, args...)
+	if err != nil {
+		return 0, err
+	}
+	from, to := h.f.treeOf(b), h.f.treeOf(hd)
+	var removed []string
+	for p, c := range from {
+		if _, ok := to[p]; !ok {
+			removed = append(removed, c)
+		}
+	}
+	var kept []string
 	for _, line := range strings.Split(out, "\n") {
+		if line == "" {
+			continue
+		}
 		f := strings.SplitN(line, "\t", 3)
 		if len(f) != 3 {
 			return 0, fmt.Errorf("numstat line %q: want 3 tab-separated fields", line)
 		}
-		switch filepath.Base(f[2]) {
-		case "package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "go.sum", "Cargo.lock", "uv.lock", "poetry.lock":
-			continue
+		p := f[2]
+		if _, existed := from[p]; !existed {
+			if content, ok := to[p]; ok {
+				moved := false
+				for i, rc := range removed {
+					if rc == content {
+						removed = append(removed[:i], removed[i+1:]...)
+						moved = true
+						break
+					}
+				}
+				if moved {
+					continue
+				}
+			}
 		}
-		n, err := strconv.Atoi(f[0])
-		if err != nil {
-			return 0, fmt.Errorf("numstat added field %q: %w", f[0], err)
-		}
-		added += n
+		kept = append(kept, line)
+	}
+	added, _, err := git.NumstatSize(strings.Join(kept, "\n"))
+	if err != nil {
+		return 0, err
 	}
 	return added, nil
 }

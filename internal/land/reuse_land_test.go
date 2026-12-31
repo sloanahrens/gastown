@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/steveyegge/gastown/internal/beads"
 )
 
 // reuseAskRecord is the review-ahead record a stored review of key leaves, made
@@ -1427,34 +1429,198 @@ func TestVerdictReuseAheadUnreadableReadIsUnknown(t *testing.T) {
 	})
 }
 
-// TestRejectionNoteAddedLines: the count round-trips, a rejected landing records the clone's count, and an unreadable count writes no line and logs once.
+// addedLinesProbe records the base AddedLinesBetween was asked for and how many
+// times it was called, and returns err when set.
+type addedLinesProbe struct {
+	calls int
+	base  string
+	err   error
+}
+
+// probedRepo wraps a Repo so the landing's added-line read is answered by probe.
+type probedRepo struct {
+	Repo
+	probe *addedLinesProbe
+}
+
+func (r probedRepo) AddedLinesBetween(base, head string) (int, error) {
+	r.probe.calls++
+	r.probe.base = base
+	if r.probe.err != nil {
+		return 0, r.probe.err
+	}
+	return r.Repo.AddedLinesBetween(base, head)
+}
+
+// gateLogLine is a rejection note's gate log line, whose path carries the time
+// the gate ran.
+var gateLogLine = regexp.MustCompile(`(?m)^Gate log: .*$`)
+
+// normalizeNote replaces the per-run ids and the gate log path with placeholders
+// so two notes can be compared.
+func normalizeNote(f *landFixture, notes string) string {
+	notes = strings.ReplaceAll(notes, f.work.Head, "<head>")
+	notes = strings.ReplaceAll(notes, f.base, "<tip>")
+	return gateLogLine.ReplaceAllString(notes, "Gate log: <gate log>")
+}
+
+// TestRejectionNoteAddedLines: the count round-trips, the queue key ignores it,
+// a rejected landing records the clone's count over the refusal's base, and an
+// unreadable count or an empty Repo writes no line.
 func TestRejectionNoteAddedLines(t *testing.T) {
 	t.Parallel()
-	for _, added := range []int{0, 7} {
-		out := FormatRejectionNote(RejectionNote{Kind: "gate", Reason: "r", Branch: "b", Target: "main", MR: "m", Head: "h", AddedLines: added})
-		p, ok := ParseRejectionNote(out)
-		if !ok || p.AddedLines != added || strings.Contains(out, "Added lines:") != (added > 0) || added == 7 && !strings.Contains(out, "\nAdded lines: 7") {
-			t.Fatalf("added=%d: ok=%v parsed=%d:\n%s", added, ok, p.AddedLines, out)
-		}
+
+	roundTrip := []struct {
+		name     string
+		added    int
+		wantLine string
+	}{
+		{name: "unrecorded", added: 0, wantLine: ""},
+		{name: "recorded", added: 7, wantLine: "Added lines: 7"},
 	}
-	for _, want := range []int{1, 0} {
-		fail := want == 0
-		f := newLandFixture(t)
-		f.gate.fn = func(string) GateResult { return GateResult{Steps: []StepResult{{Name: "test", ExitCode: 1}}} }
-		l := f.lander()
-		if fail {
-			l.Repo = t.TempDir() + "/missing"
+	for _, tc := range roundTrip {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			out := FormatRejectionNote(RejectionNote{Kind: "gate", Reason: "r", Branch: "b", Target: "main", MR: "m", Head: "h", AddedLines: tc.added})
+			p, ok := ParseRejectionNote(out)
+			if !ok {
+				t.Fatalf("ParseRejectionNote(%q) = not a rejection note", out)
+			}
+			if p.AddedLines != tc.added {
+				t.Errorf("parsed AddedLines = %d, want %d;\n%s", p.AddedLines, tc.added, out)
+			}
+			if tc.wantLine == "" && strings.Contains(out, "Added lines:") {
+				t.Errorf("an unrecorded count wrote an Added lines line:\n%s", out)
+			}
+			if tc.wantLine != "" && !strings.Contains(out, "\n"+tc.wantLine) {
+				t.Errorf("note lacks %q:\n%s", tc.wantLine, out)
+			}
+		})
+	}
+
+	t.Run("noteRecordKey ignores the count", func(t *testing.T) {
+		t.Parallel()
+		base := RejectionNote{Kind: string(RejectGate), Reason: "r", Branch: "b", Target: "main", MR: "m", Head: "h"}
+		zero, seven := base, base
+		zero.AddedLines, seven.AddedLines = 0, 7
+		if k0, k7 := noteRecordKey("h", zero, "r"), noteRecordKey("h", seven, "r"); k0 != k7 {
+			t.Errorf("noteRecordKey = %q for AddedLines 0 and %q for 7, want the same key", k0, k7)
 		}
-		var log strings.Builder
-		l.Out = &log
+	})
+
+	// The rows run in order, not in parallel, so the unreadable-count row can
+	// compare its notes with the gate-failure row's.
+	rows := []struct {
+		name      string
+		rejection RejectionKind
+		injected  error
+		wantBase  func(*landFixture) string
+		wantLine  string
+	}{
+		{
+			name:      "gate failure",
+			rejection: RejectGate,
+			wantBase:  func(f *landFixture) string { return f.base },
+			wantLine:  "Added lines: 1",
+		},
+		{
+			name:      "review request_changes",
+			rejection: RejectReview,
+			wantBase:  func(*landFixture) string { return "origin/main" },
+			wantLine:  "Added lines: 1",
+		},
+		{
+			name:      "unreadable count",
+			rejection: RejectGate,
+			injected:  errors.New("git diff: fatal: bad revision"),
+			wantBase:  func(f *landFixture) string { return f.base },
+			wantLine:  "",
+		},
+	}
+	notes := map[string]string{}
+	for _, tc := range rows {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newLandFixture(t)
+			switch tc.rejection {
+			case RejectGate:
+				f.gate.fn = func(string) GateResult { return GateResult{Steps: []StepResult{{Name: "test", ExitCode: 1}}} }
+			case RejectReview:
+				f.review.fn = func(string) (Verdict, error) { return Verdict{Verdict: VerdictRequestChanges, Score: 0.4}, nil }
+			}
+			probe := &addedLinesProbe{err: tc.injected}
+			l := f.lander()
+			l.openRepo = func(dir string) Repo { return probedRepo{Repo: f.git.Open(dir), probe: probe} }
+			var out strings.Builder
+			l.Out = &out
+			_, err := l.Land(context.Background(), f.work)
+			f.assertRejected(t, err, tc.rejection, LabelRework)
+			if probe.calls != 1 {
+				t.Errorf("AddedLinesBetween called %d time(s), want 1", probe.calls)
+			}
+			if want := tc.wantBase(f); probe.base != want {
+				t.Errorf("AddedLinesBetween base = %q, want %q", probe.base, want)
+			}
+			got := f.bead().Notes
+			notes[tc.name] = normalizeNote(f, got)
+			if tc.wantLine == "" && strings.Contains(got, "Added lines:") {
+				t.Errorf("notes carry an Added lines line, want none:\n%s", got)
+			}
+			if tc.wantLine != "" && !strings.Contains(got, "\n"+tc.wantLine) {
+				t.Errorf("notes lack %q:\n%s", tc.wantLine, got)
+			}
+			if tc.injected != nil {
+				if n := strings.Count(out.String(), "reading the rejected branch's added lines"); n != 1 {
+					t.Errorf("the unreadable count was logged %d time(s), want 1:\n%s", n, out.String())
+				}
+			}
+		})
+	}
+	want := strings.Replace(notes["gate failure"], "\nAdded lines: 1", "", 1)
+	if got := notes["unreadable count"]; got != want {
+		t.Errorf("notes with an unreadable count:\n%s\nwant the gate-failure notes without the count:\n%s", got, want)
+	}
+
+	t.Run("empty Repo logs and writes no count", func(t *testing.T) {
+		t.Parallel()
+		f := newLandFixture(t)
+		l := f.lander()
+		l.Repo = ""
+		var out strings.Builder
+		l.Out = &out
+		err := l.reject(context.Background(), f.bead(), f.work,
+			&Rejection{Kind: RejectGate, Rework: true, Reason: "gate failed on the merged tree", TargetTip: f.base}, nil)
+		f.assertRejected(t, err, RejectGate, LabelRework)
+		line := f.work.BeadID + ": reading the rejected branch's added lines: no landing clone"
+		if !strings.Contains(out.String(), line) {
+			t.Errorf("log = %q, want it to contain %q", out.String(), line)
+		}
+		if notes := f.bead().Notes; strings.Contains(notes, "Added lines:") {
+			t.Errorf("notes carry an Added lines line, want none:\n%s", notes)
+		}
+	})
+
+	t.Run("a repeat pass reads nothing", func(t *testing.T) {
+		t.Parallel()
+		f := newLandFixture(t)
+		f.bd.Seed(beads.Issue{ID: f.work.BeadID, Title: "add b", Status: "hooked", Type: "task",
+			Labels: []string{LabelReadyToLand},
+			Notes: FormatRejectionNote(RejectionNote{
+				Attempt: 1, Kind: string(RejectGate), Reason: "earlier refusal",
+				Branch: f.work.Branch, Target: f.work.Target, MR: f.work.BeadID, Head: f.work.Head,
+			}) + "\n"})
+		f.gate.fn = func(string) GateResult { return GateResult{Steps: []StepResult{{Name: "test", ExitCode: 2}}} }
+		probe := &addedLinesProbe{}
+		l := f.lander()
+		l.openRepo = func(dir string) Repo { return probedRepo{Repo: f.git.Open(dir), probe: probe} }
+		var out strings.Builder
+		l.Out = &out
 		_, err := l.Land(context.Background(), f.work)
 		f.assertRejected(t, err, RejectGate, LabelRework)
-		p, _ := ParseRejectionNote(f.bead().Notes)
-		if p.AddedLines != want || p.Head != f.work.Head || strings.Contains(f.bead().Notes, "Added lines:") != !fail {
-			t.Errorf("fail=%v: AddedLines=%d head=%q; notes:\n%s", fail, p.AddedLines, p.Head, f.bead().Notes)
+		if probe.calls != 0 {
+			t.Errorf("AddedLinesBetween called %d time(s) on a repeat pass, want none", probe.calls)
 		}
-		if got := strings.Contains(log.String(), "reading the rejected branch's added lines"); got != fail {
-			t.Errorf("fail=%v: log=%q, want logged=%v", fail, log.String(), fail)
+		if strings.Contains(out.String(), "reading the rejected branch's added lines") {
+			t.Errorf("a repeat pass logged the added-line read:\n%s", out.String())
 		}
-	}
+	})
 }
