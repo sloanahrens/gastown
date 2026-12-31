@@ -23,7 +23,7 @@ const timingsGoesOn = "the sweep goes on"
 // package's command took, Exit the code it returned, and Start the clock
 // reading taken before it started, in RFC 3339 with nanoseconds. Kind is empty
 // on a package line and names the line's sort on any other, so a reader that
-// wants walls cannot mistake a test line for one (gt-juo5e).
+// wants walls cannot mistake a test line for one.
 type Timing struct {
 	Kind    string `json:"kind,omitempty"`
 	Tier    string `json:"tier"`
@@ -31,11 +31,11 @@ type Timing struct {
 	WallMS  int64  `json:"wall_ms"`
 	// TestMS is the time go test's final `ok` or `FAIL` line says the test binary
 	// ran, in milliseconds: a package's wall minus build, link and start. Empty
-	// on a shard's line, which has no package summary to read (gt-eeeqfj).
+	// on a shard's line, which has no package summary to read.
 	TestMS int64  `json:"test_ms,omitempty"`
 	Exit   int    `json:"exit"`
 	Start  string `json:"start"`
-	// Shard is "i/K" on a shard's line, the shard's place in its package (gt-rw118).
+	// Shard is "i/K" on a shard's line, the shard's place in its package.
 	Shard string `json:"shard,omitempty"`
 	// Cgroup is what the container spent while the package ran, when the run
 	// could read it. With more than one job it covers the whole container,
@@ -52,7 +52,7 @@ type Timing struct {
 const kindTest = "test"
 
 // kindShard is the kind of a shard's line: one per shard of a package run as
-// shards, so the package has one line for each of its K shards (gt-rw118).
+// shards, so the package has one line for each of its K shards.
 const kindShard = "shard"
 
 // TestWallKey is the key a listed test's previous wall is held under: its
@@ -61,7 +61,7 @@ func TestWallKey(tier, name, test string) string { return TimingsKey(tier, name)
 
 // TestTiming is one slow test's line in timings.jsonl: the package the sweep
 // ran, the test's own name and how long it took. It names no wall time, since
-// the test's time is inside the package's (gt-juo5e).
+// the test's time is inside the package's.
 type TestTiming struct {
 	Kind      string `json:"kind"`
 	Tier      string `json:"tier"`
@@ -99,7 +99,7 @@ func ParseWalls(data []byte) map[string]int64 {
 			}
 		default:
 			// A slow test's line names its package too, and its elapsed time is
-			// not the package's wall (gt-juo5e).
+			// not the package's wall.
 		}
 	}
 	return walls
@@ -108,7 +108,7 @@ func ParseWalls(data []byte) map[string]int64 {
 // ParseTestWalls reads the slow-test lines of timings.jsonl into each listed
 // test's wall in seconds, keyed by TestWallKey. A shard partition uses them to
 // balance a package's shards; a test below the slow threshold has no line and
-// takes the partition's default (gt-rw118).
+// takes the partition's default.
 func ParseTestWalls(data []byte) map[string]float64 {
 	walls := make(map[string]float64)
 	for _, line := range strings.Split(string(data), "\n") {
@@ -171,7 +171,7 @@ func (t *Timings) Add(tm Timing) { t.write(tm) }
 
 // AddTest records one slow test's line beside the package lines, in the order
 // the run's packages finished, so a timings file names the tests that carry a
-// package's minutes (gt-juo5e). A write that fails is Add's failure.
+// package's minutes. A write that fails is Add's failure.
 func (t *Timings) AddTest(tt TestTiming) { t.write(tt) }
 
 // write appends one line in timings.jsonl's format.

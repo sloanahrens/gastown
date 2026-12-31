@@ -132,7 +132,7 @@ func TestRaceTierRunsEveryEntryAndSumsTheirCounts(t *testing.T) {
 	if w := fmt.Sprintf("tier-sweep: race RED passed=1 failed=1 skipped=0 failed: ./two (logs %s) in 0s", s.Opts.LogDir); line != w || !red {
 		t.Errorf("raceTier() = %q, %v; want %q, true", line, red, w)
 	}
-	// A RED in the first entry is not masked by a later pass (gt-uqklea).
+	// A RED in the first entry is not masked by a later pass.
 	fake = &fakeTier{codes: map[string]int{". ./one": 1}}
 	s = raceSweep(t, fake)
 	line, red = s.raceTier(runs)
@@ -143,7 +143,7 @@ func TestRaceTierRunsEveryEntryAndSumsTheirCounts(t *testing.T) {
 
 // TestRaceTierRunsEveryPackageOfOneEntry: an entry that names several packages
 // runs each with the entry's args and label, so a package after the first is
-// run, counted and named rather than silently dropped (gt-yznnu5).
+// run, counted and named rather than silently dropped.
 func TestRaceTierRunsEveryPackageOfOneEntry(t *testing.T) {
 	t.Parallel()
 	entry := raceRun{pkgs: []string{"./one", "./two"}, args: []string{"-race", "-run", "Shared"}, label: "shared"}
@@ -421,7 +421,7 @@ func TestRacePackageList(t *testing.T) {
 // TestRaceTierRunsNestedModulesInTheirDirectory: Race() runs each nested
 // module's test packages in the module's own directory with packages relative
 // to it, so ./tracker/store is not run as a root package and a race there
-// turns the sweep RED; a module with no test file adds no command (gt-6f3jls).
+// turns the sweep RED; a module with no test file adds no command.
 func TestRaceTierRunsNestedModulesInTheirDirectory(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -528,7 +528,7 @@ func TestRaceRunsWithPackages(t *testing.T) {
 
 // TestRaceNoEntryPooled: every race entry, all-packages included, runs its
 // serial.txt packages alone; pooled, the compile of ./internal/cmd was killed
-// for memory (gt-hhvw3f).
+// for memory.
 func TestRaceNoEntryPooled(t *testing.T) {
 	t.Parallel()
 	runs, err := raceRunsWithPackages(&Sweep{Src: raceRepo([]string{"alpha/a_test.go"}, nil)})
@@ -546,7 +546,7 @@ func TestRaceNoEntryPooled(t *testing.T) {
 }
 
 // TestRaceEntryPooled: a pooled entry starts its serial.txt package beside the
-// others at 3 jobs, and the entry after it runs its serial package alone (gt-2ekofw).
+// others at 3 jobs, and the entry after it runs its serial package alone.
 func TestRaceEntryPooled(t *testing.T) {
 	t.Parallel()
 	const pooledSerial, afterSerial = "./internal/tmux", "./internal/cmd"

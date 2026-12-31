@@ -222,8 +222,7 @@ func TestResumeIgnoresAnotherShaOrSkipList(t *testing.T) {
 }
 
 // TestResumeIgnoresAnotherEnvironment: the record also belongs to one build
-// environment, so a run whose children inherit another GOFLAGS starts over
-// (gt-loqew).
+// environment, so a run whose children inherit another GOFLAGS starts over.
 func TestResumeIgnoresAnotherEnvironment(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
@@ -275,7 +274,7 @@ func TestResumeNeverRecordsAFailure(t *testing.T) {
 
 // TestResumeTornLastLineIsRerun: a record a restart cut can end in a half
 // written line, and that line is no pass while every whole line before it
-// still counts (gt-loqew).
+// still counts.
 func TestResumeTornLastLineIsRerun(t *testing.T) {
 	t.Parallel()
 	whole := func(t *testing.T) []string {
@@ -340,7 +339,7 @@ func TestResumeTornLastLineIsRerun(t *testing.T) {
 // TestResumeTornTailIsNotGluedToTheNextRecord: a record whose last line was torn
 // by a restart gets a newline before the next line is appended, so the new pass
 // is not swallowed by the torn one. A record that already ends in a newline gets
-// no extra one (gt-loqew).
+// no extra one.
 func TestResumeTornTailIsNotGluedToTheNextRecord(t *testing.T) {
 	t.Parallel()
 	whole := recordLine(t, TierIntegration, "./r1", true) + "\n"
@@ -379,7 +378,7 @@ func TestResumeTornTailIsNotGluedToTheNextRecord(t *testing.T) {
 
 // TestResumeRecordOnlyCountsAPass: the reader takes a package as passed only
 // when the line says its final verdict was a pass, so a line that says
-// otherwise is rerun (gt-loqew).
+// otherwise is rerun.
 func TestResumeRecordOnlyCountsAPass(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -502,7 +501,7 @@ func TestResumeAppendFailureIsNamedOnce(t *testing.T) {
 
 // TestResumeWithoutRemoveKeepsTheRecord: a host that wired no single-file
 // removal leaves the record for the next run and names why, rather than
-// reaching past its seams to the machine's own filesystem (gt-xk9my).
+// reaching past its seams to the machine's own filesystem.
 func TestResumeWithoutRemoveKeepsTheRecord(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
@@ -527,7 +526,7 @@ func TestResumeWithoutRemoveKeepsTheRecord(t *testing.T) {
 
 // TestResumeWithoutLstatLeavesResumeOff: a host that cannot Lstat cannot show the
 // record is a regular file, so the run does not read it and every package runs,
-// and the record is left alone (gt-loqew).
+// and the record is left alone.
 func TestResumeWithoutLstatLeavesResumeOff(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
@@ -555,7 +554,7 @@ func TestResumeWithoutLstatLeavesResumeOff(t *testing.T) {
 // what the run removes: a regular file in a real directory that holds only
 // resume records. A directory, a link, a file whose directory is a link, a file
 // of anything else, and a path that is not a file are refused or left alone: the
-// run says so once and removes nothing (gt-loqew).
+// run says so once and removes nothing.
 func TestResumeRecordIsOnlyWhatTheSweepWrote(t *testing.T) {
 	t.Parallel()
 	const dir = "/x/logs/anywhere"
@@ -681,8 +680,7 @@ func TestResumeRecordIsOnlyWhatTheSweepWrote(t *testing.T) {
 }
 
 // TestResumeRemoveNamesASeamItCannotUse: a host missing a seam the removal needs
-// leaves the record alone, names the reason and never reaches the removal
-// (gt-xk9my).
+// leaves the record alone, names the reason and never reaches the removal.
 func TestResumeRemoveNamesASeamItCannotUse(t *testing.T) {
 	t.Parallel()
 	record := testRecordPath("/x/logs")
@@ -774,7 +772,7 @@ func TestResumeRemoveFailureIsNamed(t *testing.T) {
 
 // TestGoflagsReadsOnlyTheInjectedHost: the environment key is the GOFLAGS the
 // host the run was given reports, and a host with no Env reports none, so a
-// record key is never built from the process's own environment (gt-loqew).
+// record key is never built from the process's own environment.
 func TestGoflagsReadsOnlyTheInjectedHost(t *testing.T) {
 	t.Parallel()
 	if got := goflags(Host{}); got != "" {

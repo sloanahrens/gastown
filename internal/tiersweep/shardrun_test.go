@@ -180,7 +180,7 @@ func TestShardedPackageRunsEveryListedTestOnce(t *testing.T) {
 	}
 }
 
-// TestShardCommandFlagsJoined: every shard argument is a -test. flag joined to its value (gt-lzwyc8).
+// TestShardCommandFlagsJoined: every shard argument is a -test. flag joined to its value.
 func TestShardCommandFlagsJoined(t *testing.T) {
 	t.Parallel()
 	f := &shardFake{listed: fixtureTests}
@@ -228,7 +228,7 @@ func TestShardCommandRunsThroughTest2JSON(t *testing.T) {
 }
 
 // TestShardRealBinaryOutput: a test that prints a JSON object line still has every
-// listed test counted as run (gt-d7ngi0).
+// listed test counted as run.
 func TestShardRealBinaryOutput(t *testing.T) {
 	t.Parallel()
 	f := &shardFake{listed: fixtureTests}
@@ -261,7 +261,7 @@ func TestShardedPackageRunsOnThePool(t *testing.T) {
 }
 
 // TestSerialShardsRunTogether: with jobs 4 a serial package's three shards are
-// all handed out before any finishes, and nothing else runs meanwhile (gt-0kestr).
+// all handed out before any finishes, and nothing else runs meanwhile.
 func TestSerialShardsRunTogether(t *testing.T) {
 	t.Parallel()
 	const serial, beside = "./internal/cmd", "./internal/tmux"

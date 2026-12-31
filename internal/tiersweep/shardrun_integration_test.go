@@ -13,8 +13,7 @@ import (
 // shardFixtureGoMod and shardFixtureTest are the fixture package
 // TestIntegrationShardBinary builds and runs as two shards. TestPrintsJSON
 // prints a JSON object line, and TestArgsJoined fails when any argument of its
-// own process is a bare value, the shape the shard command must never pass
-// (gt-lzwyc8).
+// own process is a bare value, the shape the shard command must never pass.
 const shardFixtureGoMod = `module example.test/fixture
 
 go 1.21
@@ -42,7 +41,7 @@ func TestArgsJoined(t *testing.T) {
 
 // TestIntegrationShardBinary runs a real test binary as two shards: the shard
 // command's joined flags and its test2json event stream are exercised by a real
-// process, not a fake that writes the events itself (gt-lzwyc8, gt-d7ngi0).
+// process, not a fake that writes the events itself.
 func TestIntegrationShardBinary(t *testing.T) {
 	root := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(root, "fixture"), 0o755); err != nil {

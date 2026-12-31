@@ -32,7 +32,7 @@ type raceRun struct {
 	// label keeps two entries on one package's log and resume key apart.
 	label string
 	// pooled starts the entry's serial.txt packages on the pool too, set per
-	// entry so one that does not ask for it never inherits it (gt-2ekofw).
+	// entry so one that does not ask for it never inherits it.
 	pooled bool
 }
 
@@ -107,7 +107,7 @@ func raceRunsWithPackages(s *Sweep) ([]raceRun, error) {
 	}
 	// The root entry's serial.txt packages run alone: compiling them beside the
 	// others under -race ran the sweep runner out of memory, and the compiler
-	// was killed on ./internal/cmd (gt-hhvw3f).
+	// was killed on ./internal/cmd.
 	runs := append(slices.Clone(raceRuns), raceRun{pkgs: pkgs, args: []string{"-race"}, label: "all-packages"})
 	for _, m := range mods {
 		runs = append(runs, raceRun{pkgs: m.pkgs, args: []string{"-race"}, dir: m.dir})
@@ -133,8 +133,7 @@ func (s *Sweep) Race() (line string, red bool) {
 // cause on stderr, and a RED summary with no counts. The reason rides the
 // stderr line because the summary's shape is the daemon's to parse
 // (tierSweepSummaryRE), which reads only a package list after the skipped
-// count, so a reason there would leave the line unparsed and its verdict lost
-// (gt-xp74il).
+// count, so a reason there would leave the line unparsed and its verdict lost.
 func raceRefusal(s *Sweep, reason string, seconds int) (string, bool) {
 	fmt.Fprintf(s.Stderr, "%s: %s: %s\n", Name, TierRace, reason)
 	return Summary(TierRace, s.Opts.LogDir, 0, 0, 0, "", seconds)

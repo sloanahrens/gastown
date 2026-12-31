@@ -70,7 +70,7 @@ func engineRun(t *testing.T, c engineCase) (int, string, string, time.Duration, 
 
 // TestSweepRecordsDockerEventsOnlyWithDockerHost: an integration run writes the
 // engine's events into engine-events.log on 5 s ticks only when the engine's
-// address and a ticker are both there (gt-5bbmmm).
+// address and a ticker are both there.
 func TestSweepRecordsDockerEventsOnlyWithDockerHost(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -105,7 +105,7 @@ func TestSweepRecordsDockerEventsOnlyWithDockerHost(t *testing.T) {
 
 // TestSweepDockerEventsFailureNeverChangesTheResult: a failed read, a failed
 // log write and an unopenable log are each named once on stderr and leave the
-// tier's exit code where the same run without the engine has it (gt-5bbmmm).
+// tier's exit code where the same run without the engine has it.
 func TestSweepDockerEventsFailureNeverChangesTheResult(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
