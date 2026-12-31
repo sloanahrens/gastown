@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// TestPatrolScanDue pins the patrol_scan due-ness gate (gt-lc0ey5): the tick
+// TestPatrolScanDue pins the patrol_scan due-ness gate: the tick
 // runs when the persisted last run is at least one interval old, or when no
 // readable record says otherwise, and a broken record runs it with a warning.
 func TestPatrolScanDue(t *testing.T) {
@@ -103,7 +103,7 @@ func savePatrolLastRunForTest(t *testing.T, townRoot string, at time.Time) {
 }
 
 // TestReportPatrolScanDue pins what the patrol_scan tick logs for each due
-// decision and what it returns (gt-q0o40s): a warning is logged whatever the
+// decision and what it returns: a warning is logged whatever the
 // due-ness, so a broken record is never silent.
 func TestReportPatrolScanDue(t *testing.T) {
 	t.Parallel()

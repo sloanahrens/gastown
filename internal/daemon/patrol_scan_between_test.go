@@ -8,7 +8,7 @@ import (
 )
 
 // TestRunBetweenPassSweeps: cuts run before records, each once; records run
-// with nil cuts; only a slow record pass logs (gt-xgcjk3).
+// with nil cuts; only a slow record pass logs.
 func TestRunBetweenPassSweeps(t *testing.T) {
 	t.Parallel()
 

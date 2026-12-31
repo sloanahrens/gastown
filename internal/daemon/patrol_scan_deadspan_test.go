@@ -28,7 +28,7 @@ func deadSpanHost(t *testing.T) (*patrolScanHost, *spans.Store) {
 // and gt done ends one, so a seat that died without either leaves its bead
 // looking unfinished. The tick that confirms the death closes it at the last
 // time the seat was seen, marked a lower bound: the time after that is not
-// known to be work (gt-dz78b).
+// known to be work.
 func TestCloseDeadSpanEndsTheAttemptAtTheLastSeenTime(t *testing.T) {
 	t.Parallel()
 	h, store := deadSpanHost(t)
@@ -70,7 +70,7 @@ func TestCloseDeadSpanEndsTheAttemptAtTheLastSeenTime(t *testing.T) {
 // TestCloseDeadSpanMovesStaleEvidenceToTheAttemptStart: the last-seen time can
 // be a sample from an attempt that already ended. Dated there, the end would
 // land before this attempt's start and be skipped on read, leaving the attempt
-// open for good, so it is moved to the start (gt-dz78b).
+// open for good, so it is moved to the start.
 func TestCloseDeadSpanMovesStaleEvidenceToTheAttemptStart(t *testing.T) {
 	t.Parallel()
 	h, store := deadSpanHost(t)

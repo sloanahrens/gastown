@@ -68,7 +68,7 @@ func TestPatrolScanPodOOM(t *testing.T) {
 	}
 }
 
-// TestPatrolScanPodOOMReadBudget: one host allows three pod reads and then refuses; a new host allows again (gt-bn9vu8).
+// TestPatrolScanPodOOMReadBudget: one host allows three pod reads and then refuses; a new host allows again.
 func TestPatrolScanPodOOMReadBudget(t *testing.T) {
 	t.Parallel()
 	first, next := &patrolScanHost{}, &patrolScanHost{}

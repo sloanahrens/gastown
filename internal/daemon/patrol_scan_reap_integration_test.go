@@ -17,12 +17,12 @@ import (
 // The reap pass's recovery batch under a deadline that really kills: the gt
 // here is a real process that outlives the bound, so what the daemon reports
 // is what exec reports for a command the deadline cut off, not a fake's canned
-// exit status (gt-uscys).
+// exit status.
 //
 // The deadline runs on the daemon's clock, so each case says whether it reaches
 // the bound: the killed case advances the fake clock once the script is
 // running, and the case that fails on its own never does, leaving the script's
-// exit status to end the run (gt-fbf5n).
+// exit status to end the run.
 func TestIntegrationReapRecoveryBatchDeadlineKillsARunningGT(t *testing.T) {
 	t.Parallel()
 	// The bound is fake time, so it costs the cases nothing; what they spend is
@@ -44,7 +44,7 @@ func TestIntegrationReapRecoveryBatchDeadlineKillsARunningGT(t *testing.T) {
 	// daemon execs a script as soon as a subtest runs it, and exec of a file
 	// still open for writing fails with "text file busy" when a sibling
 	// subtest's fork holds the write fd across its exec (golang/go#22315).
-	// A write in the parallel subtest races that fork (gt-62scpd).
+	// A write in the parallel subtest races that fork.
 	type prepared struct {
 		gtPath string
 		marker string

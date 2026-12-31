@@ -22,8 +22,7 @@ import (
 )
 
 // TestPatrolScanCutsEachRig: a nil context checks every rig in order, no rigs
-// check nothing, and a cancel during the first check ends the walk after it
-// (gt-41squ4).
+// check nothing, and a cancel during the first check ends the walk after it.
 func TestPatrolScanCutsEachRig(t *testing.T) {
 	t.Parallel()
 
@@ -55,7 +54,7 @@ func TestPatrolScanCutsEachRig(t *testing.T) {
 }
 
 // TestPatrolScanCutsLog: a quiet report logs nothing, and a finding and an
-// error log their two lines without the summary. (gt-ntva1l)
+// error log their two lines without the summary.
 func TestPatrolScanCutsLog(t *testing.T) {
 	t.Parallel()
 
@@ -79,7 +78,7 @@ func TestPatrolScanCutsLog(t *testing.T) {
 }
 
 // TestPatrolScanCutsSweep: a sweep logs the rig it cannot list and still
-// revives and logs the next rig's old cut seat, recording no patrol run (gt-4eehyd).
+// revives and logs the next rig's old cut seat, recording no patrol run.
 func TestPatrolScanCutsSweep(t *testing.T) {
 	t.Parallel()
 	const rig, name = "myr", "mycat"
@@ -127,8 +126,8 @@ func TestPatrolScanCutsSweep(t *testing.T) {
 // TestPatrolScanCutsTrigger: a free flag runs one cut sweep and then the
 // sandbox record pass, and the sweep releases the flag; a held flag runs
 // neither, leaves the sweep owed and logs the deferral; an inactive patrol runs
-// neither and owes nothing, and a nil config runs nothing (gt-pgdyvf,
-// gt-gyyh72, gt-fcc1d9). Each case runs in a synctest bubble, so synctest.Wait
+// neither and owes nothing, and a nil config runs nothing.
+// Each case runs in a synctest bubble, so synctest.Wait
 // joins the sweep goroutine that patrolScanCycles tracks without a wall-clock wait.
 func TestPatrolScanCutsTrigger(t *testing.T) {
 	t.Parallel()
@@ -221,7 +220,7 @@ func TestPatrolScanCutsTrigger(t *testing.T) {
 }
 
 // TestPatrolScanCutsAll: an active patrol sweeps its rigs, and an inactive
-// patrol and a nil config read no seat (gt-rzaxho).
+// patrol and a nil config read no seat.
 func TestPatrolScanCutsAll(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -254,7 +253,7 @@ func TestPatrolScanCutsAll(t *testing.T) {
 }
 
 // TestPatrolScanCutsCheck pins the check a patrol_scan tick that is not the
-// boot scan runs (gt-op46n0): a due check starts only the full pass, and a check
+// boot scan runs: a due check starts only the full pass, and a check
 // that starts no full pass runs one cut sweep.
 func TestPatrolScanCutsCheck(t *testing.T) {
 	t.Parallel()
@@ -326,7 +325,7 @@ func TestTickWhileOffT4PatrolScan(t *testing.T) {
 
 // TestRunPatrolScanUsesTheGateCheckSeam: the daemon's own patrol_scan pass runs
 // its timer gate check through patrolScanGateRunner, so a due tick with no rigs
-// starts no bd (gt-3kuzxx). The town database is the rig "".
+// starts no bd. The town database is the rig "".
 func TestRunPatrolScanUsesTheGateCheckSeam(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -348,8 +347,8 @@ func TestRunPatrolScanUsesTheGateCheckSeam(t *testing.T) {
 
 // TestPatrolGuardPatrolScanCuts: a panic in the cut pass goroutine ends the
 // pass, not the daemon. The record pass panics at its gateway seam, so the
-// panic is recorded as patrol:patrol_scan_cuts and the running flag is released
-// (gt-5s29no). synctest.Wait joins the goroutine, whose defers run the guard.
+// panic is recorded as patrol:patrol_scan_cuts and the running flag is released.
+// synctest.Wait joins the goroutine, whose defers run the guard.
 func TestPatrolGuardPatrolScanCuts(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
