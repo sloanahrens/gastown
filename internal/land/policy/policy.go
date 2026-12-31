@@ -42,7 +42,7 @@ type tempFile interface {
 
 // WriteBlock writes PolicyBlock to a 0600 temp file in dir, which the caller
 // has created, and returns its path; the caller removes it, as it does for the
-// criteria file (gt-lcpej). No caller passes the file to om yet: gt-3l5qy does.
+// criteria file. The review writes its --policy-file itself (OMReviewer.policyFile).
 func WriteBlock(dir string) (string, error) {
 	return writeBlock(dir, func(dir, pattern string) (tempFile, error) {
 		return os.CreateTemp(dir, pattern)

@@ -13,7 +13,7 @@ import (
 // answered false means the record says nothing about the seat's work and the
 // caller reads the agent bead as before. A read error answers nothing and is
 // returned, so an unreadable record is refused, never read as a free seat.
-// Wiring it into removePartialOrphanPolecatDir is gt-hbrg6i's task (2.3c2a-ii).
+// removePartialOrphanPolecatDir is its caller.
 func orphanSeatFactsBlocker(f seatfacts.Facts, readErr error) (blocker string, answered bool, err error) {
 	if readErr != nil {
 		return "", false, readErr
