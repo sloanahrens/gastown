@@ -1,6 +1,6 @@
 // Package authorkind is the one rule for the seat that wrote a branch, as the
-// landing worker records it on a review (gt-b9j3o.16) and the metrics report
-// attributes a review from a bead's notes with (gt-b9j3o.14). It is a leaf
+// landing worker records it on a review and the metrics report
+// attributes a review from a bead's notes with. It is a leaf
 // package so both read the same rule without the report importing the landing
 // worker.
 package authorkind

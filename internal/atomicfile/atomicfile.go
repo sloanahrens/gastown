@@ -73,14 +73,13 @@ func EnsureDirAndWriteJSONWithPerm(path string, v interface{}, perm os.FileMode)
 // content because each uses a distinct temp file. The temp file is synced
 // before the rename and the directory after it, so a power loss leaves the
 // destination holding either its old contents or the new ones, never a
-// zero-length or truncated file (gt-9rrnq).
+// zero-length or truncated file.
 func WriteFile(path string, data []byte, perm os.FileMode) error {
 	return writeFile(path, data, perm, osSyncFile, osSyncDir)
 }
 
 // writeFile is WriteFile with its two syncs injected, so a test can script the
-// failure and the refusal the real filesystem will not produce on demand
-// (gt-9rrnq).
+// failure and the refusal the real filesystem will not produce on demand.
 func writeFile(path string, data []byte, perm os.FileMode, syncFile func(*os.File) error, syncDir func(string) error) error {
 	dir := filepath.Dir(path)
 	base := filepath.Base(path)

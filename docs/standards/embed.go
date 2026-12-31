@@ -1,5 +1,5 @@
 // Package standards embeds the town standards so a landing review receives the
-// canonical text it grades against (gt-2igr1k).
+// canonical text it grades against.
 package standards
 
 import _ "embed"

@@ -15,7 +15,7 @@ import (
 
 // TestTreeSweepIsWiredToTheRealSeams: the process wiring of the tree sweep is the
 // real directory, build and run seams and the process environment, so the sweep
-// the tree ships is built and run for real (gt-j5hpnk).
+// the tree ships is built and run for real.
 func TestTreeSweepIsWiredToTheRealSeams(t *testing.T) {
 	t.Parallel()
 	env := []string{"PATH=/bin", "GT_SWEEP_RIG=gastown"}
