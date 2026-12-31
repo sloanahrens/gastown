@@ -15,7 +15,7 @@ import (
 // AgentRegistry from LoadAgentRegistryFor: each passes a built-in/registry or
 // already-resolved harness name, never a custom agent name. Key: file
 // (relative to internal/) + "#" + enclosing function. Anything else must use
-// ResolveAgentPreset (claude-9a8).
+// ResolveAgentPreset.
 var allowedPresetLookups = map[string]bool{
 	"cmd/config.go#configAgentList": true,
 	// configAgentGet checks town custom agents before this built-in lookup.
