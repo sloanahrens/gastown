@@ -7,7 +7,7 @@ import (
 
 // TestSpecLintEstimateRequiredOffByDefault: the zero LintOptions reads no
 // estimate requirement, so the dispatcher's candidate lint and every other
-// library caller keep the shape check they always made (gt-1cx0o0).
+// library caller keep the shape check they always made.
 func TestSpecLintEstimateRequiredOffByDefault(t *testing.T) {
 	t.Parallel()
 	s := goodSpec()
@@ -20,8 +20,7 @@ func TestSpecLintEstimateRequiredOffByDefault(t *testing.T) {
 // carrying no sp-minutes label is refused, and the reason names the bead and
 // the two commands that write an estimate. A bead whose sp-rung is none is not
 // refused for a missing estimate, but one whose sp-minutes label cannot be read
-// — and one carrying the none rung beside such a label — is (gt-1cx0o0,
-// gt-uffeik).
+// — and one carrying the none rung beside such a label — is.
 func TestSpecLintEstimateRequiredRefusal(t *testing.T) {
 	t.Parallel()
 	t.Run("no label", func(t *testing.T) {

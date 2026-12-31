@@ -10,7 +10,7 @@ const evidenceBoxFix = "delete the evidence clause and keep the behavior and its
 
 // TestEvidenceBox refuses every phrasing that asks for pasted or recorded
 // evidence of a run, naming the box, and accepts a command-only or red-change
-// box (gt-7qtrif).
+// box.
 func TestEvidenceBox(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

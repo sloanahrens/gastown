@@ -6,8 +6,8 @@ import (
 	"strings"
 )
 
-// Labels and section a bead uses to declare the formula that runs it
-// (gt-j5cr2). The dispatcher slings such a bead like any other, with that
+// Labels and section a bead uses to declare the formula that runs it.
+// The dispatcher slings such a bead like any other, with that
 // formula and those variables instead of the rig's default formula.
 const (
 	// FormulaLabelPrefix starts the label naming the bead's formula:
