@@ -48,8 +48,8 @@ type fakeHost struct {
 	onStart func(pid int, cmd *exec.Cmd)
 	// startExited, when set, makes every start return a child that has
 	// already exited: the handle is already reaped while the process table
-	// keeps it alive, the way an unreaped zombie still answers signal(0)
-	// (gt-fpunm). startExitErr is that child's exit error.
+	// keeps it alive, the way an unreaped zombie still answers signal(0).
+	// startExitErr is that child's exit error.
 	startExited  bool
 	startExitErr error
 	// endpointPort, when set, is every town's Dolt endpoint port (townPort).
@@ -153,7 +153,7 @@ func (f *fakeHost) probeTimeout(argv []string) time.Duration {
 }
 
 // writeTownDoltSettings writes operational.dolt into townRoot's
-// settings/config.json (gt-y3pgh.2.3). doltJSON is the dolt object's body.
+// settings/config.json. doltJSON is the dolt object's body.
 func writeTownDoltSettings(t *testing.T, townRoot, doltJSON string) {
 	t.Helper()
 	dir := filepath.Join(townRoot, "settings")
@@ -166,7 +166,7 @@ func writeTownDoltSettings(t *testing.T, townRoot, doltJSON string) {
 	}
 }
 
-// writeTownDaemonEnv writes townRoot's settings/daemon.env (gt-y3pgh.2.4):
+// writeTownDaemonEnv writes townRoot's settings/daemon.env:
 // one KEY=VALUE line per entry passed in body.
 func writeTownDaemonEnv(t *testing.T, townRoot, body string) {
 	t.Helper()
@@ -513,7 +513,7 @@ func (f *fakeHost) townPort(port int) *fakeHost {
 
 // townNamesPort is townPort, and each town also names that endpoint on disk
 // (mayor/town.json), as a production town does, so dolt-server.port is written
-// for it (gt-k3kb52). townPort alone names none: the port is injected.
+// for it. townPort alone names none: the port is injected.
 func (f *fakeHost) townNamesPort(port int) *fakeHost {
 	f.townPort(port)
 	f.mu.Lock()
