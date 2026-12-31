@@ -41,59 +41,57 @@ const (
 //
 //  1. pause the seat, so patrol_scan does not restart it;
 //  2. stop its session (a failed stop clears the pause again and does nothing
-//
-// else: a live seat must not stay parked), then
-//
-//	   remove its sandbox, pushing the commits first: a refused push keeps the
-//	   sandbox and holds the stop with the seat still paused, the next tick
-//	   trying again; a sandbox record that does not parse keeps the sandbox and
-//	   the stop goes on to hand the bead back with a note, the seat left paused
-//	   (step 6 is skipped);
-//	3. checkpoint the worktree;
-//	4. push the kept branch to origin; a failed push is retried every tick,
-//	   and the hand-back waits for it, so its comment never names a branch that
-//	   exists only in the worktree (see below for when the push is given up);
-//	5. end the bead's run (events.TypeOverrunStop) and hand the bead back
-//	   (status open, assignee cleared, needs-split) so the roster no longer
-//	   counts the seat; a bead found closed or re-slung to another polecat is
-//	   left alone. The bead is read once more here, and the run's end is
-//	   recorded only while it is still this seat's, so the record cannot end a
-//	   run another polecat has since taken. The end is stamped with the session
-//	   stop's time and saved, so a stop retried on later ticks (a hand-back that
-//	   keeps failing) records it once, at the same time, instead of writing a
-//	   later end every tick that could creep past the dispatch it ends; the
-//	   dispatch after the hand-back is then a new run the guard polices afresh,
-//	   and a failed record fails the step, so the hand-back waits for it. When
-//	   the kept branch's head was already
-//	   origin's head for it before step 4's push, the checkpoint committed
-//	   nothing (so the worktree was clean: a commit would have moved the head),
-//	   and the seat committed that head after the sling began (a seat resumed
-//	   onto a branch already on origin produced none of it), the finished work
-//	   is on origin and the label is rework, not needs-split: the comment names
-//	   the commit and tells the next polecat to reuse the branch and run
-//	   gt done. A branch holding nothing beyond the rig's target is handed back
-//	   the same way with no label and a note naming the target, so it is slung
-//	   fresh. Every other stop (a checkpoint that committed or gave up, a push
-//	   that gave up, no branch on origin, an older or undated head) keeps needs-split.
-//	   The molecule the bead carried is ended with the hand-back
-//	   (handBackEndingMolecule), so the run leaves none open. The attention
-//	   item for the stop is derived from that hand-back
-//	   (collectOverrunStopped);
-//	6. release the seat: record the cleanup status, then retire the seat — end
-//	   the pause and stop its record in the one write — so the polecat name and
-//	   its worktree can take new work and nothing reads the sessionless seat as
-//	   a running seat whose session died. No agent bead is written: giving back
-//	   the claim on the intent record is what frees the seat.
-//	   The kept branch is safe without the park: it is on origin and the bead's
-//	   comment names it. When the push is confirmed — origin, read back with
-//	   ls-remote, holds the worktree's HEAD or a history carrying every patch of
-//	   it, and the worktree holds nothing uncommitted — the release also resets
-//	   the worktree to origin's default branch, detached, and drops the local
-//	   branch (resetWorktree) when origin holds its commits, so that once another
-//	   seat lands the branch the retired seat does not read as unpushed work. A
-//	   readback that does not confirm leaves the worktree as it is. The claim on
-//	   the handed-back bead is given back after the retire ends the hold, and a
-//	   failed clear is reported like a failed reset.
+//     else: a live seat must not stay parked), then
+//     remove its sandbox, pushing the commits first: a refused push keeps the
+//     sandbox and holds the stop with the seat still paused, the next tick
+//     trying again; a sandbox record that does not parse keeps the sandbox and
+//     the stop goes on to hand the bead back with a note, the seat left paused
+//     (step 6 is skipped);
+//  3. checkpoint the worktree;
+//  4. push the kept branch to origin; a failed push is retried every tick,
+//     and the hand-back waits for it, so its comment never names a branch that
+//     exists only in the worktree (see below for when the push is given up);
+//  5. end the bead's run (events.TypeOverrunStop) and hand the bead back
+//     (status open, assignee cleared, needs-split) so the roster no longer
+//     counts the seat; a bead found closed or re-slung to another polecat is
+//     left alone. The bead is read once more here, and the run's end is
+//     recorded only while it is still this seat's, so the record cannot end a
+//     run another polecat has since taken. The end is stamped with the session
+//     stop's time and saved, so a stop retried on later ticks (a hand-back that
+//     keeps failing) records it once, at the same time, instead of writing a
+//     later end every tick that could creep past the dispatch it ends; the
+//     dispatch after the hand-back is then a new run the guard polices afresh,
+//     and a failed record fails the step, so the hand-back waits for it. When
+//     the kept branch's head was already
+//     origin's head for it before step 4's push, the checkpoint committed
+//     nothing (so the worktree was clean: a commit would have moved the head),
+//     and the seat committed that head after the sling began (a seat resumed
+//     onto a branch already on origin produced none of it), the finished work
+//     is on origin and the label is rework, not needs-split: the comment names
+//     the commit and tells the next polecat to reuse the branch and run
+//     gt done. A branch holding nothing beyond the rig's target is handed back
+//     the same way with no label and a note naming the target, so it is slung
+//     fresh. Every other stop (a checkpoint that committed or gave up, a push
+//     that gave up, no branch on origin, an older or undated head) keeps needs-split.
+//     The molecule the bead carried is ended with the hand-back
+//     (handBackEndingMolecule), so the run leaves none open. The attention
+//     item for the stop is derived from that hand-back
+//     (collectOverrunStopped);
+//  6. release the seat: record the cleanup status, then retire the seat — end
+//     the pause and stop its record in the one write — so the polecat name and
+//     its worktree can take new work and nothing reads the sessionless seat as
+//     a running seat whose session died. No agent bead is written: giving back
+//     the claim on the intent record is what frees the seat.
+//     The kept branch is safe without the park: it is on origin and the bead's
+//     comment names it. When the push is confirmed — origin, read back with
+//     ls-remote, holds the worktree's HEAD or a history carrying every patch of
+//     it, and the worktree holds nothing uncommitted — the release also resets
+//     the worktree to origin's default branch, detached, and drops the local
+//     branch (resetWorktree) when origin holds its commits, so that once another
+//     seat lands the branch the retired seat does not read as unpushed work. A
+//     readback that does not confirm leaves the worktree as it is. The claim on
+//     the handed-back bead is given back after the retire ends the hold, and a
+//     failed clear is reported like a failed reset.
 //
 // Between steps 1 and 2 the save step (overrunSaveWork, 1b) commits the seat's
 // uncommitted work as one WIP commit named for the bead and pushes the kept
