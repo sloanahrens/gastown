@@ -20,7 +20,7 @@ const (
 	// gateLogNanoFloor is the smallest stamp a kept log's name can carry in
 	// nanoseconds. A unix time in seconds stays below it for tens of thousands
 	// of years, a unix time in nanoseconds passed it in 1970, so one comparison
-	// tells the two resolutions apart (gt-zua7o).
+	// tells the two resolutions apart.
 	gateLogNanoFloor = int64(1_000_000_000_000)
 )
 
@@ -85,8 +85,7 @@ func (fs gateLogFS) rm(path string) error {
 // keepGateLog writes log to dir as <short-sha>-<unix-time>.log, deletes the
 // logs whose name dates them more than GateLogRetention before now, and returns
 // the path written. now is the one clock the file name and the retention share,
-// so the prune reads the time the name carries and never a filesystem mtime
-// (gt-zua7o).
+// so the prune reads the time the name carries and never a filesystem mtime.
 //
 // Two rejections of the same commit in the same second name one file: the
 // later log replaces the earlier, which is that same commit's gate job log. A
@@ -115,7 +114,7 @@ func keepGateLog(fs gateLogFS, dir, sha, log string, now time.Time) (string, err
 // pruneGateLogs deletes the kept logs in dir that are more than
 // GateLogRetention before now, by the time their name carries: the clock that
 // named the log is the clock that dates it, never a filesystem mtime from
-// another one (gt-zua7o). A name that dates nothing is a file the gate did not
+// another one. A name that dates nothing is a file the gate did not
 // write and is left alone. A file it cannot remove is reported and the rest are
 // still tried, so one stuck file never blocks the cleanup of the others.
 func pruneGateLogs(fs gateLogFS, dir string, now time.Time) error {
@@ -154,7 +153,7 @@ func gateLogTime(name string) (time.Time, bool) {
 	}
 	// A legacy name read as seconds would date its log to the year 58 million,
 	// so the prune would keep it forever. Reading both resolutions is what
-	// retires those files (gt-zua7o).
+	// retires those files.
 	if v >= gateLogNanoFloor {
 		return time.Unix(0, v), true
 	}

@@ -9,7 +9,7 @@ import (
 
 // TestReadGateRunsDecodesARowWithoutPackageCount: a row written before the packages cap has no
 // package_count key and every package. ReadGateRuns reads it beside a post-cap row from the same
-// file, nothing unparsed (gt-kwpn3u).
+// file, nothing unparsed.
 func TestReadGateRunsDecodesARowWithoutPackageCount(t *testing.T) {
 	t.Parallel()
 	oldPkgs := make([]GateRunPackage, 30)

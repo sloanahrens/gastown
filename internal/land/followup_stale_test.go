@@ -9,7 +9,7 @@ import (
 	"github.com/steveyegge/gastown/internal/constants"
 )
 
-// TestFeedClosesStaleUnvettedFollowups: the feed closes an open, unassigned, LabelUnvetted follow-up older than 72 hours and leaves vetted, younger, assigned, undated and unclosable ones alone (gt-3wjmmr).
+// TestFeedClosesStaleUnvettedFollowups: the feed closes an open, unassigned, LabelUnvetted follow-up older than 72 hours and leaves vetted, younger, assigned, undated and unclosable ones alone.
 func TestFeedClosesStaleUnvettedFollowups(t *testing.T) {
 	t.Parallel()
 	older := followupDay.Add(-73 * time.Hour)

@@ -4,7 +4,7 @@ import "testing"
 
 // podEngineDoc is a pod-engine inventory with one row that cites its file by
 // line, one row that names its file bare in the table cell, and prose that
-// names a file without a line (gt-63t22c).
+// names a file without a line.
 const podEngineDoc = "The inventory pins its sites.\n" +
 	"`internal/daemon/dolt.go:205` starts the external container.\n" +
 	"| File | Symbol | Evidence |\n" +
@@ -14,8 +14,7 @@ const podEngineDoc = "The inventory pins its sites.\n" +
 
 // TestPodEnginePinned: a repository path is pinned when the doc cites it as
 // path:line or names it bare in a table cell. A longer path that merely ends
-// with it, the test file of a pinned file and the empty path are not pinned
-// (gt-63t22c).
+// with it, the test file of a pinned file and the empty path are not pinned.
 func TestPodEnginePinned(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

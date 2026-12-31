@@ -6,10 +6,10 @@ import (
 	"testing"
 )
 
-// The gate pairs a landing candidate with the commit it was built on (gt-f82j9k).
+// The gate pairs a landing candidate with the commit it was built on.
 const gateGuard, gateAssignment = "ifneq ($(filter land/%,$(GITHUB_REF_NAME)),)", "gate gate-lint gate-test: PRESUBMIT_BASE := HEAD^1"
 
-// TestCandidateGateBaseIsWired fails when a landing candidate is compared with origin/main, not its first parent (gt-f82j9k).
+// TestCandidateGateBaseIsWired fails when a landing candidate is compared with origin/main, not its first parent.
 func TestCandidateGateBaseIsWired(t *testing.T) {
 	t.Parallel()
 	data, err := os.ReadFile("../../Makefile")
@@ -27,7 +27,7 @@ const candidateGateWiredBase = "# gate (gt-f82j9k)\n" +
 	gateAssignment + "\n" +
 	"endif\n\nPRESUBMIT_BASE ?= origin/main\n"
 
-// TestCandidateGateBaseRefusesAnUnwiredMakefile mutates one part of a wired Makefile per row; a row whose text is not in the base once fails (gt-f82j9k).
+// TestCandidateGateBaseRefusesAnUnwiredMakefile mutates one part of a wired Makefile per row; a row whose text is not in the base once fails.
 func TestCandidateGateBaseRefusesAnUnwiredMakefile(t *testing.T) {
 	t.Parallel()
 	if !candidateGateBaseWired(candidateGateWiredBase) {
@@ -51,7 +51,7 @@ func TestCandidateGateBaseRefusesAnUnwiredMakefile(t *testing.T) {
 	}
 }
 
-// candidateGateBaseWired reports whether gateGuard opens a conditional holding gateAssignment before its endif (gt-f82j9k).
+// candidateGateBaseWired reports whether gateGuard opens a conditional holding gateAssignment before its endif.
 func candidateGateBaseWired(makefile string) bool {
 	lines := strings.Split(makefile, "\n")
 	for i, l := range lines {

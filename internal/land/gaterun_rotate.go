@@ -57,7 +57,7 @@ func gateRunMonthExpired(name string, now time.Time, keepDays int) bool {
 
 // gateRunFirstYear is the earliest year a month file may carry and still be
 // retained or aged out; an earlier or far-future year comes from a row whose ts
-// was missing or wrong, and is kept for an operator, not deleted (gt-jir41w).
+// was missing or wrong, and is kept for an operator, not deleted.
 const gateRunFirstYear = 2020
 
 // gateRunMonthQuarantined reports whether name is a month file whose year is

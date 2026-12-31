@@ -5,7 +5,7 @@ import "strings"
 // podEnginePinned reports whether the pod-engine doc pins the repository path:
 // the doc cites it as path:line, or names it bare in a table cell. The match is
 // on the whole path, so a longer path that ends with it, or a test file of it,
-// is not pinned, and the empty path is never pinned (gt-63t22c). The doc's text
+// is not pinned, and the empty path is never pinned. The doc's text
 // is the input; the function reads no file.
 func podEnginePinned(doc, path string) bool {
 	if strings.TrimSpace(path) == "" {

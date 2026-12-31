@@ -7,7 +7,7 @@ import (
 
 // gateNoiseLog drops redbase's "passes without the change" rows from the gate
 // log the note's excerpt reads, so they neither pick the tail as its source
-// nor fill the excerpt; they stay when the gate failed at redbase (gt-ojcu5z).
+// nor fill the excerpt; they stay when the gate failed at redbase.
 func gateNoiseLog(log string) string {
 	lines := strings.Split(log, "\n")
 	for _, line := range lines {
@@ -25,7 +25,7 @@ func gateNoiseLog(log string) string {
 }
 
 // gateNoiseExcerpt drops go test's block header lines from the finished
-// excerpt, after failureSpan has used them as block boundaries (gt-ojcu5z).
+// excerpt, after failureSpan has used them as block boundaries.
 func gateNoiseExcerpt(excerpt string) string {
 	lines := strings.Split(excerpt, "\n")
 	kept := lines[:0]

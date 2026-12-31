@@ -28,7 +28,7 @@ func (e agedEntry) Info() (os.FileInfo, error) {
 
 // TestKeepGateLogReportsItsFailures: a log that cannot be written costs the
 // log and not the rejection, while a log that cannot be pruned stays kept and
-// named (gt-wwqx8). The filesystem is a fake because a directory that refuses
+// named. The filesystem is a fake because a directory that refuses
 // a write cannot be built on every host: root ignores the permission bits.
 func TestKeepGateLogReportsItsFailures(t *testing.T) {
 	t.Parallel()
@@ -84,7 +84,7 @@ func TestKeepGateLogReportsItsFailures(t *testing.T) {
 
 // TestPruneGateLogsReadsTheNamesNotTheStat: retention is decided by the time a
 // log's name carries, so a kept log is aged by the clock that wrote it and not
-// by a filesystem mtime from another one (gt-zua7o). The entries here cannot be
+// by a filesystem mtime from another one. The entries here cannot be
 // stat'ed at all: a prune that asked would fail. A name written before
 // gt-zua7o carries the same time in nanoseconds and ages the same way.
 func TestPruneGateLogsReadsTheNamesNotTheStat(t *testing.T) {
@@ -146,7 +146,7 @@ func gateLogPastTheTailCap(log string) string {
 // TestCandidateGateKeepsTheRejectedJobLog: a red candidate gate keeps the whole
 // job log it read for its verdict under its log directory, named
 // <short-sha>-<unix-time>.log, so the note's excerpt can be checked against
-// everything that log holds after the run record is gone (gt-wwqx8, gt-zua7o).
+// everything that log holds after the run record is gone.
 func TestCandidateGateKeepsTheRejectedJobLog(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -218,7 +218,7 @@ func TestCandidateGateKeepsTheRejectedJobLog(t *testing.T) {
 // TestGateLogDirKeepsLogsUnderTheTownRuntime: a rig name resolves to a
 // directory under the town's runtime, and a name that could leave it -- empty,
 // relative, or carrying a separator -- resolves to no directory at all, so no
-// log is kept (gt-wwqx8).
+// log is kept.
 func TestGateLogDirKeepsLogsUnderTheTownRuntime(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -246,7 +246,7 @@ func TestGateLogDirKeepsLogsUnderTheTownRuntime(t *testing.T) {
 
 // TestCandidateGateKeepsNoLogWhenTheWriteFails: the red verdict is the
 // rejection, and a log the gate could not keep changes neither it nor the
-// excerpt the note carries (gt-wwqx8).
+// excerpt the note carries.
 func TestCandidateGateKeepsNoLogWhenTheWriteFails(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -277,7 +277,7 @@ func TestCandidateGateKeepsNoLogWhenTheWriteFails(t *testing.T) {
 }
 
 // TestCandidateGateWithNoLogDirectoryKeepsNoLog: a gate built with no log
-// directory still rejects exactly as before, and names no log (gt-wwqx8).
+// directory still rejects exactly as before, and names no log.
 func TestCandidateGateWithNoLogDirectoryKeepsNoLog(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -301,8 +301,7 @@ func TestCandidateGateWithNoLogDirectoryKeepsNoLog(t *testing.T) {
 // TestCandidateGatePrunesGateLogsPastRetention: writing a log deletes the kept
 // logs whose name dates them more than 14 days before the new one's clock and
 // leaves the newer files, so the directory stays bounded without a second task.
-// The age is the name's, so no test stages a filesystem mtime (gt-wwqx8,
-// gt-zua7o).
+// The age is the name's, so no test stages a filesystem mtime.
 func TestCandidateGatePrunesGateLogsPastRetention(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -355,7 +354,7 @@ func TestCandidateGatePrunesGateLogsPastRetention(t *testing.T) {
 }
 
 // TestRejectGateNoteNamesTheKeptGateLog: a gate rejection's note names the kept
-// log on one line, so a polecat can read past the excerpt's cut (gt-wwqx8).
+// log on one line, so a polecat can read past the excerpt's cut.
 func TestRejectGateNoteNamesTheKeptGateLog(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
