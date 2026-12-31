@@ -9,7 +9,7 @@ import (
 	"github.com/steveyegge/gastown/internal/ui"
 )
 
-// Refusals from FixOne (gt-638go.3, deep review G4-09).
+// Refusals from FixOne (deep review G4-09).
 var (
 	// ErrUnknownCheck means no registered check has the requested name.
 	ErrUnknownCheck = errors.New("no check by that name")
@@ -23,8 +23,7 @@ var (
 
 // DestructiveFixer is implemented by checks whose repair destroys state or
 // ends a running process — it kills a session, removes a repository, purges
-// rows — so the repair needs authorization when an agent runs it (gt-638go.3,
-// deep review G4-01, G4-02, G4-09).
+// rows — so the repair needs authorization when an agent runs it (deep review G4-01, G4-02, G4-09).
 type DestructiveFixer interface {
 	// DestructiveFix reports whether this check's repair is destructive.
 	DestructiveFix() bool

@@ -253,7 +253,7 @@ func (r *Report) PrintSummaryOnly(w io.Writer, verbose bool, slowThreshold time.
 	// Print details for non-OK checks. Full details are verbose-only, but
 	// "Fix failed:" details are ALWAYS shown — a failed fix that only surfaces
 	// under --verbose looks like a silent no-op and hides the real error
-	// (gt-8po: agent-bead creation failures were invisible in default output).
+	// (agent-bead creation failures were invisible in default output).
 	if verbose {
 		printDetailsByCheck(w, warnings)
 		return
@@ -270,7 +270,7 @@ func (r *Report) PrintSummaryOnly(w io.Writer, verbose bool, slowThreshold time.
 
 // printDetailsByCheck prints a DETAILS section with each check's details
 // under that check's name, so a long verbose run shows which lines belong to
-// which check (gt-l2alj: they used to print as one unlabeled block).
+// which check (they used to print as one unlabeled block).
 func printDetailsByCheck(w io.Writer, checks []*CheckResult) {
 	header := false
 	for _, check := range checks {

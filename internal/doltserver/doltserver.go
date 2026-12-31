@@ -839,7 +839,7 @@ func (h *host) IsRunning(townRoot string) (bool, int, error) {
 			// Check if process is alive
 			if h.processAlive(pid) {
 				// Verify it's actually serving on the expected port.
-				// More reliable than ps string matching (ZFC fix: gt-utuk).
+				// More reliable than ps string matching (ZFC fix).
 				if h.isDoltServerOnPort(config.Port) {
 					if h.doltProcessMatchesTown(townRoot, pid, config) {
 						_, _ = h.refreshPIDStateFromLiveInfo(townRoot, config, pid)
@@ -1039,7 +1039,7 @@ func CheckPortConflict(townRoot string) (int, string) {
 
 // findDoltServerOnPort finds a process listening on the given port.
 // Returns the PID or 0 if not found.
-// Does not verify process identity via ps string matching (ZFC fix: gt-utuk).
+// Does not verify process identity via ps string matching (ZFC fix).
 //
 // Tries lsof first (macOS and most Linux), then ss (iproute2) as a fallback
 // for Linux systems where lsof is not installed.
@@ -1086,7 +1086,7 @@ type DoltListener struct {
 	// moments of starting by design — PPID is only meaningful for
 	// distinguishing genuinely leaked test servers from live ones, and
 	// only once the production listener has already been excluded by
-	// port (see IsOrphaned, FindZombieServers, gt-vzxq).
+	// port (see IsOrphaned, FindZombieServers).
 	PPID int
 }
 
@@ -1102,9 +1102,9 @@ func (l DoltListener) IsOrphaned() bool {
 
 // FindAllDoltListeners discovers all Dolt processes with TCP listeners using lsof.
 // Uses process binary name matching (-c dolt) instead of command-line string matching
-// (pgrep -f), avoiding fragile ps/pgrep pattern coupling (ZFC fix: gt-fj87).
+// (pgrep -f), avoiding fragile ps/pgrep pattern coupling (ZFC fix).
 // The -a flag is critical: without it, lsof ORs -c and -i selections, matching ANY
-// process with TCP listeners (not just dolt). With -a, selections are ANDed (fix: gt-lzdp).
+// process with TCP listeners (not just dolt). With -a, selections are ANDed.
 func (h *host) FindAllDoltListeners() []DoltListener {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -1171,14 +1171,14 @@ func FindAllDoltListeners() []DoltListener {
 }
 
 // isDoltServerOnPort checks if a dolt server is accepting connections on the given port.
-// More reliable than ps string matching for process identity verification (ZFC fix: gt-utuk).
+// More reliable than ps string matching for process identity verification (ZFC fix).
 func (h *host) isDoltServerOnPort(port int) bool {
 	return h.dialTCP(net.JoinHostPort("127.0.0.1", strconv.Itoa(port)), 2*time.Second) == nil
 }
 
 // getServerDataDir returns the data directory for the Dolt server associated with townRoot.
 // Reads from the persisted state file instead of parsing ps command output
-// (ZFC fix: gt-utuk — eliminates fragile ps string matching).
+// (ZFC fix: eliminates fragile ps string matching).
 // Returns empty string if the state file is missing or the PID doesn't match.
 func getServerDataDir(townRoot string, pid int) string {
 	state, err := LoadState(townRoot)
@@ -1349,7 +1349,7 @@ var ErrExpectedDatabasesUnreadable = errors.New("expected databases could not be
 func (h *host) VerifyServerDataDir(townRoot string) guard.Result {
 	config := h.DefaultConfig(townRoot)
 
-	// First check: inspect the state file for data-dir (ZFC fix: gt-utuk).
+	// First check: inspect the state file for data-dir (ZFC fix).
 	running, pid, err := h.IsRunning(townRoot)
 	if err != nil {
 		return guard.Unknown(fmt.Errorf("checking whether server is running: %w", err))
@@ -1737,7 +1737,7 @@ func (h *host) isDoltSQLServerProcess(pid int) bool {
 // read (no such process, ps missing, Windows).
 //
 // Command-line matching was removed from state inference on purpose (ZFC
-// rules 1 and 4, gt-utuk): whether a server is running is decided by flocks,
+// rules 1 and 4): whether a server is running is decided by flocks,
 // nonced pid files and port probes, never by ps strings. This is a different
 // use. It is a safety gate in front of a signal to a PID we did not start —
 // one read from a pid file or found on a port — and the only cheap way to
@@ -1938,7 +1938,7 @@ func CheckPortAvailable(port int) error {
 // PortHolder returns the PID and data directory of the process holding port.
 // Returns (0, "") if the port is free or the holder cannot be identified.
 // Note: data directory is only available when townRoot context is known;
-// without it, returns PID only (ZFC fix: gt-utuk).
+// without it, returns PID only (ZFC fix).
 func (h *host) PortHolder(port int) (pid int, dataDir string) {
 	pid = h.findDoltServerOnPort(port)
 	if pid <= 0 {
@@ -2060,7 +2060,7 @@ func writeServerConfig(config *Config, configPath string) error {
 
 	// Dolt expands environment references anywhere in this file, comments
 	// included, and refuses to start on an unset one: the template must never
-	// contain a dollar sign (gt-y3pgh.2.4 put one in a comment and every
+	// contain a dollar sign (one in a comment once made every
 	// fresh start failed).
 	content := fmt.Sprintf(`# Dolt SQL server configuration — managed by Gas Town (gt dolt start)
 # Do not edit manually; changes are overwritten on each server start.
@@ -2317,7 +2317,7 @@ func (h *host) Start(townRoot string) error {
 			// after the whole retry window belongs to a live process: a slow
 			// start, not a stale lock. Unlinking the file and locking a fresh
 			// inode would let two starts run at once, so give up and leave the
-			// lock alone (gt-dicyp, supersedes gt-tosjp's forced removal).
+			// lock alone (this supersedes the forced removal).
 			return fmt.Errorf("another gt dolt start is in progress (dolt.lock held for >%s); retry once it finishes", lockTimeout.Round(time.Second))
 		}
 	}
@@ -4163,7 +4163,7 @@ func collectReferencedDatabases(townRoot string) map[string]bool {
 	}
 
 	// Also check routes.jsonl — catches rigs that have routes but aren't in
-	// rigs.json yet (e.g., hop before gt rig add). (gt-q8f6n fix)
+	// rigs.json yet (e.g., hop before gt rig add).
 	routesPath := filepath.Join(townRoot, ".beads", "routes.jsonl")
 	if routesData, readErr := os.ReadFile(routesPath); readErr == nil {
 		for _, line := range strings.Split(string(routesData), "\n") {
@@ -4981,7 +4981,7 @@ func buildDatabaseToRigMap(townRoot string) map[string]string {
 // <townRoot>/<rigName>/mayor/rig/.beads), otherwise
 // <townRoot>/<rigName>/.beads if it exists (following a redirect
 // file if one is present, rather than returning the redirect directory
-// itself — see gt-3sck),
+// itself),
 // otherwise <townRoot>/<rigName>/.beads (for creation by caller).
 //
 // WARNING: This function has a TOCTOU race — the returned directory may change

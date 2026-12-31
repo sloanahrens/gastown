@@ -9,14 +9,14 @@ import (
 )
 
 // FixAuthLabel marks a bead as a genuine authorization record for a destructive
-// doctor repair run by an agent (gt-638go.3, deep review G4-09). It mirrors the
+// doctor repair run by an agent (deep review G4-09). It mirrors the
 // gt-61x guard on `gt dolt cleanup --force`: an agent may end a session or
 // remove data only against a decision someone else recorded.
 const FixAuthLabel = "doctor-fix-auth"
 
 // ErrUnidentifiedFixActor refuses a destructive doctor repair whose actor is
 // unknown: the process that would create the authorization bead is its only
-// requester (gt-2kwxr, the gt-kz9k0 guard for gt doctor fix).
+// requester (the identity guard for gt doctor fix).
 var ErrUnidentifiedFixActor = errors.New("destructive doctor repair refused: the actor cannot be identified; " +
 	doltserver.UnidentifiedActorRetry)
 
@@ -28,8 +28,7 @@ func ValidateFixAuthorization(issue *beads.Issue, actor string) error {
 	if issue == nil {
 		return fmt.Errorf("authorization bead not found")
 	}
-	// Refused outright, before the self-authorization check below (gt-2kwxr;
-	// see doltserver.IsUnidentifiedActor).
+	// Refused outright, before the self-authorization check below (see doltserver.IsUnidentifiedActor).
 	if doltserver.IsUnidentifiedActor(actor) {
 		return ErrUnidentifiedFixActor
 	}

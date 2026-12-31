@@ -21,7 +21,7 @@ import (
 // target that moved), and then the sanctioned move is the operator re-queueing
 // the unchanged head with gt land requeue. Otherwise the author has to change
 // the content. Either way the run falls through to the close path, which
-// records this message on the bead instead of a bare refusal (gt-6hmz's
+// records this message on the bead instead of a bare refusal (the
 // close-time invariant is unchanged: the bead stays open).
 
 // ReworkUnchangedHeadMessage returns the message gt done prints and records on

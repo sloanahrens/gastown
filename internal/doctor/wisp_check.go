@@ -11,7 +11,7 @@ import (
 // on purpose. `bd mol wisp gc` in age mode deletes without --force, and an
 // open merge-request wisp queued past the threshold is one of its
 // candidates, so gt doctor fix must never run it: deciding to delete open wisps is
-// an operator's call (gt-22hdp.13 review C1; the gt-4okk failure class).
+// an operator's call (review C1).
 type WispGCCheck struct {
 	BaseCheck
 	threshold time.Duration

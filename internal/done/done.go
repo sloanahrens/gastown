@@ -123,7 +123,7 @@ type PolecatWorktree struct {
 // unit tier (no container slot) on the rebased branch. It is `make presubmit`,
 // the changed packages only, because the rig's Forgejo CI gate runs the full
 // `make gate` on the candidate branch. CheckNodeDeps
-// is the pre-submit's own (nodedeps, gt-wd12s). Tests replace this variable.
+// is the pre-submit's own (nodedeps). Tests replace this variable.
 var doneLocalGate = func(townRoot, rigName, dir string) (land.Gate, error) {
 	g, err := land.RigGate(dir, rig.ResolveMergeQueueConfig(townRoot, rigName), true)
 	if err != nil {
@@ -566,7 +566,7 @@ func resolveCleanupStatusForSelfReport(doneCleanupStatus, observedStatus string)
 // reclaimed (nuke, check-recovery), and nothing else ever fills it in: a
 // missing/unknown status never becomes anything else. A path that skips this
 // write therefore strands the slot
-// permanently and drives re-dispatch storms (hq-vx224: flint, granite, shale,
+// permanently and drives re-dispatch storms (flint, granite, shale,
 // agate, basalt ... blocked cleanup rig-wide).
 //
 // Two shapes of skip are closed here:
@@ -1238,7 +1238,7 @@ func Run(opts Options) error {
 	}
 
 	// If issue ID not set by flag or branch name, query for hooked beads
-	// assigned to this agent (hq-l6mm5: direct bead tracking).
+	// assigned to this agent (direct bead tracking).
 	if r.issueID == "" && r.sender != "" {
 		if hookIssue, ambiguous := polecat.SelectAssignedIssue("", loadAssignedIssueIDs()); hookIssue != "" {
 			r.issueID = hookIssue
@@ -1271,7 +1271,7 @@ func Run(opts Options) error {
 		r.recordFindings(r.cwd, r.issueID, r.findings)
 	}
 
-	// Write heartbeat state="exiting" (gt-3vr5: heartbeat v2): the agent is
+	// Write heartbeat state="exiting" (heartbeat v2): the agent is
 	// trusted until the heartbeat goes stale.
 	r.heartbeatSession = getenv("GT_SESSION")
 	if r.heartbeatSession != "" && r.townRoot != "" {
@@ -1322,7 +1322,7 @@ func Run(opts Options) error {
 // produced nothing dirty (recompute normally). A chain that stopped — a
 // failed pop, or a stash list that could not be read — returns current
 // unchanged, so the caller keeps "stash": the stashes are still there and the
-// slot must not read as reclaimed (gt-638go.14 finding 5).
+// slot must not read as reclaimed.
 func popBranchStashes(g branchStashGit, current string) string {
 	entries, err := g.StashListForBranch()
 	if err != nil {
@@ -1642,7 +1642,7 @@ func checkBranchForSubmit(r *doneRun, sub doneSubmission, baseRef string) error 
 }
 
 // rewriteBranchForSubmit squashes auto-save commits, then strips AI
-// attribution trailers (gt-v4ssj.10; after the squash, so the messages
+// attribution trailers (after the squash, so the messages
 // checked are the ones that will land) and the Gas Town overlay from
 // CLAUDE.md / CLAUDE.local.md.
 func rewriteBranchForSubmit(r *doneRun, sub doneSubmission, baseRef string) error {
@@ -2092,7 +2092,7 @@ func markOverSizeAfterReady(r *doneRun, bd beads.Client, issue *beads.Issue, bas
 // which submits nothing, and DEFERRED. The dispatch clock ends the bead's run
 // on any done event; for a sandboxed escalation, whose event dies with its
 // town, the run end that reaches the host is the bead's ESCALATED
-// RUN END note (RecordEscalatedRunEnd, gt-ntvac).
+// RUN END note (RecordEscalatedRunEnd).
 func (r *doneRun) recordDoneEvent(exitType string) {
 	logEvent := r.logEvent
 	if logEvent == nil {
@@ -2245,7 +2245,7 @@ func forceCloseIssueWithRetrySleep(closeFn func(string, ...string) error, issueI
 
 // NotifyDoneCloseSkipped records on the skipped bead itself why gt done left it
 // open: one comment carrying the reason gt done already builds, no mail and no
-// new bead per skip (gt-zx8t4 — mailing it left every skip as an unread dead
+// new bead per skip (mailing it left every skip as an unread dead
 // letter in hq). A failed write warns and never fails gt done, so bd must be
 // the client routed to the skipped bead's database, not the caller's.
 func NotifyDoneCloseSkipped(bd beads.Client, issueID, reason string) {
@@ -2561,7 +2561,7 @@ func findAssignedBeadsForAgentIn(workDir, townRoot, agentID string, open assigne
 // doneIssueFromFlags is the issue an explicit flag named: --issue wins, then
 // --bead. --bead fills the same slot --issue does, which is what keeps it
 // suppressing the stale-branch guard in the Options form, the way the flag
-// variable it replaced did (gt-638go.14 finding 4).
+// variable it replaced did.
 func doneIssueFromFlags(opts Options) string {
 	if opts.Issue != "" {
 		return opts.Issue
@@ -2574,7 +2574,7 @@ func doneIssueFromFlags(opts Options) string {
 // check that id against, and no explicit issue may name one instead.
 //
 // explicitIssue is --issue, else --bead: both fill the same slot, so --bead
-// suppresses the guard exactly as --issue does (gt-638go.14 finding 4).
+// suppresses the guard exactly as --issue does.
 func staleBranchGuardApplies(explicitIssue, branchIssue, sender string) bool {
 	return explicitIssue == "" && branchIssue != "" && sender != ""
 }
@@ -2616,8 +2616,8 @@ func assignedIssueIDs(assigned []*beads.Issue) []string {
 // Both hooked AND in_progress are checked: polecats routinely claim
 // their assignment with `bd update --status=in_progress` when starting work,
 // which made a hooked-only lookup blind to the active assignment — the stale-
-// branch guard and the hook fallback silently no-op'd (same class of bug as
-// gt-pftz in the close path). Hooked wins over in_progress when both exist.
+// branch guard and the hook fallback silently no-op'd (the close path
+// has had the same class of bug). Hooked wins over in_progress when both exist.
 // Returns empty string if no assignment bead is found.
 func FindHookedBeadForAgent(bd beads.Client, agentID string) string {
 	issueID, _ := polecat.SelectAssignedIssue("", assignedIssueIDs(queryAssignedBeads(bd, agentID)))

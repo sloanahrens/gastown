@@ -11,7 +11,7 @@ import (
 // tests) run inside. Informational, but warns when the VM is below minContainerVMMemBytes.
 // An operator comparing host-idle CPU against container contention needs to know
 // the VM's actual size, since on Docker Desktop for Mac the VM is a fixed-size sandbox
-// that host-idle readings do not reflect (see gt-bcsq — a single container was
+// that host-idle readings do not reflect (a single container was
 // measured at 99% CPU while host idle read 88%).
 type ContainerCapacityCheck struct {
 	BaseCheck

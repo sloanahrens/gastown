@@ -187,7 +187,7 @@ func (c *StalledPolecatCheck) Run(ctx *CheckContext) *CheckResult {
 			// specific commits made it anywhere. Trusting it as proof silently
 			// discarded genuinely-unique work behind an unrelated closure
 			// (gt-5wse). It still stands down the auto-push below (pushing a
-			// truly-superseded branch back to origin was gt-4vbn's harm), but
+			// truly-superseded branch back to origin does harm), but
 			// it must not make the branch disappear from the report too.
 			if c.branchSupersededByTerminalBead(ctx.TownRoot, branch) {
 				issue := "unknown-issue"
