@@ -150,9 +150,21 @@ func (w *Worker) landBatch(ctx context.Context, works []land.Work, rep *Report) 
 	}
 	w.logf("batch %s: top %s: %s", strings.Join(ids, ","), short(top), summary)
 	handled := make([]string, 0, len(works))
+	var landedMembers []land.BatchOutcome
 	for _, o := range settled {
-		w.settleLanding(ctx, o.Work, o.Result, o.Err, rep)
+		w.settleLanding(ctx, o.Work, o.Result, o.Err, rep, true)
 		handled = append(handled, o.Work.BeadID)
+		if oc := classify(ctx, o.Err); oc == outLanded || oc == outRecordIncomplete {
+			landedMembers = append(landedMembers, o)
+		}
+	}
+	if len(landedMembers) > 0 {
+		// One push landed the whole batch: follow the top member once, with the
+		// first landed member's base, the tip the batch was built on.
+		topMember := landedMembers[len(landedMembers)-1]
+		res := topMember.Result
+		res.Base = landedMembers[0].Result.Base
+		w.followTarget(ctx, topMember.Work, res)
 	}
 	for _, o := range left {
 		if w.stopped(ctx) {
