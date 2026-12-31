@@ -140,7 +140,7 @@ func (d *Daemon) daemonWorkHolds() []*daemonWork {
 		// A split apply creates its two pieces before it closes the original,
 		// and its undo runs on a returned error, not on a killed process: a
 		// cut leaves them behind with nothing to redo it, so the tick holds a
-		// restart (spec_split_step.go, gt-tal4li).
+		// restart (spec_split_step.go).
 		holds = append(holds, &daemonWork{name: "a spec split tick", hard: true})
 	}
 	if d.specDispatchRunning.Load() {
@@ -230,7 +230,7 @@ func (d *Daemon) resolveOwnCommit() string {
 	if err != nil {
 		// Said once per reading: the short commit still works for the skew
 		// probes, but a bare repo that lacks the running build is a fact worth a
-		// line, not a silent fallback (gt-3lvcjz.2, review round 4).
+		// line, not a silent fallback (review round 4).
 		if d.logger != nil {
 			d.logger.Printf("resolveOwnCommit: the gastown bare repo at %s cannot resolve build commit %s (%v); using the short commit", repo, own, err)
 		}

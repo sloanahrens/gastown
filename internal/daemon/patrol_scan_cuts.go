@@ -41,7 +41,7 @@ func (d *Daemon) patrolScanCuts(h *patrolScanHost) {
 // ended files-mode seat's result is applied between full patrol passes. It does
 // nothing when the patrol is inactive or d.config is nil. A held flag skips
 // both, sets patrolScanSweepOwed and logs the deferral, so the sweep runs when
-// the flag is released (patrol_scan_owed.go, gt-fcc1d9). The goroutine is
+// the flag is released (patrol_scan_owed.go). The goroutine is
 // counted in patrolScanCycles.
 func (d *Daemon) triggerPatrolScanCuts() {
 	if !d.isPatrolActive("patrol_scan") || d.config == nil {

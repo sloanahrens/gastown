@@ -158,7 +158,7 @@ type specDispatchTickReport struct {
 	Notices  []string                `json:"notices,omitempty"`
 	Errors   []string                `json:"errors,omitempty"`
 	// Pending is the slings the tick planned and handed back to run in the
-	// background, each the tick's own job object (spec_slings.go, gt-5h70s).
+	// background, each the tick's own job object (spec_slings.go).
 	Pending []json.RawMessage `json:"pending,omitempty"`
 	// The tick's phase times, for the 'tick took' line.
 	RosterNs     time.Duration `json:"roster_ns,omitempty"`
@@ -236,7 +236,7 @@ func (d *Daemon) triggerSpecDispatch() bool {
 	}
 	d.specDispatchDeferLogged.Store(false)
 	// The seats are read here rather than at startup: an edit to the mix lands
-	// at the next tick (spec_seats.go, gt-jdnab).
+	// at the next tick (spec_seats.go).
 	if !d.specSeatsReady() {
 		// A half-read seat picture starts no tick, so the run of idle ticks
 		// ends here rather than resuming across it.

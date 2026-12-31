@@ -45,7 +45,7 @@ const scriptOutputTail = 16 * 1024
 // run record is what the runner writes on any exit — so an exit-0 skip spent
 // a full cooldown (1h for rebuild-gt) on a run that accomplished nothing.
 // For a plugin whose work waits on a window that opens and closes on its own
-// (rebuild-gt waits for the town to be quiet, gt-oqbw) that is starvation:
+// (rebuild-gt waits for the town to be quiet) that is starvation:
 // every cooldown tick landed inside a busy window, and the work never ran at
 // all. A deferral writes no record, so no gate is satisfied and the next
 // heartbeat retries; the daemon log and the plugin's own last-run log carry

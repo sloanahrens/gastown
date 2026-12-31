@@ -32,7 +32,7 @@ const (
 	sandboxPendingKeyPrefix = "sandbox-pending:"
 
 	// sandboxPendingReadTimeout bounds one namespace's pod read. A sandbox
-	// cluster that does not answer (a VM restart, gt-hlo2ac) costs this read
+	// cluster that does not answer (a VM restart) costs this read
 	// and not the collectors behind it in the attention tick.
 	sandboxPendingReadTimeout = 15 * time.Second
 

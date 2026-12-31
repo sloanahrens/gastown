@@ -42,7 +42,7 @@ const (
 // The nightly town-state backup: one date's backup set, exported
 // and verified before it is committed. The layout, the partial-directory
 // rename and rotation belong to internal/townbackup; the caller decides when a
-// night runs (the scheduled-maintenance step, gt-5dgbcy). A night is committed
+// night runs (the scheduled-maintenance step). A night is committed
 // only after its archive verifies, so a directory named for a date is always a
 // night a restore can read.
 

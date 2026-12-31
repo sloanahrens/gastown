@@ -107,11 +107,11 @@ type overrunSeat struct {
 	RestartedAt time.Time
 	// SessionStart is when the seat's current session was created, zero when it
 	// cannot be read. The guard never measures a run from before it
-	// (slungFloor, gt-i6recg).
+	// (slungFloor).
 	SessionStart time.Time
 	// Stale is set when this tick could not read the seat's bead and the guard
 	// judged it on the last good read it kept, which StaleFor dates. A stale
-	// seat may be marked but never stopped (overrunStaleStopRefusal, gt-80rmki).
+	// seat may be marked but never stopped (overrunStaleStopRefusal).
 	Stale bool
 	// StaleFor is how old the kept read a Stale seat is judged on is.
 	StaleFor time.Duration
@@ -1034,7 +1034,7 @@ func (d *Daemon) runOverrunGuard(s overrunSeams) {
 			// the hand-back — and the dispatch clock reads that same record, so
 			// a dispatch after the recorded end is a fresh run the guard
 			// polices, even one written before the stop finished
-			// (overrunState.stoppedInsideRun, gt-lfszo).
+			// (overrunState.stoppedInsideRun).
 			if state.stoppedInsideRun(slung) {
 				continue
 			}

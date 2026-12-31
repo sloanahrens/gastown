@@ -22,7 +22,7 @@ import (
 )
 
 // The rebuild_gt job brings the installed gt binary in force from main (was
-// the rebuild-gt run.sh plugin, gt-4k3fj.8.6).
+// the rebuild-gt run.sh plugin).
 //
 // The daemon's own upgrade path does not cover this: checkUpgradeRestart only
 // restarts the daemon onto a binary something else already installed, so

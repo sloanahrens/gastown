@@ -41,7 +41,7 @@ const (
 //
 //  1. pause the seat, so patrol_scan does not restart it;
 //  2. stop its session (a failed stop clears the pause again and does nothing
-//     else, the gt-fojqs ordering: a live seat must not stay parked), then
+//     else: a live seat must not stay parked), then
 //     remove its sandbox, pushing the commits first: a refused push keeps the
 //     sandbox and holds the stop with the seat still paused, the next tick
 //     trying again; a sandbox record that does not parse keeps the sandbox and
@@ -2191,7 +2191,7 @@ var errSandboxRecordCorrupt = errors.New("sandbox record is corrupt")
 // The push runs here rather than inside the removal, which then replays its
 // answer, so the stop sees a sandbox that has gone itself: the removal alone
 // treats that answer as nothing to lose, and the stop must ask origin first
-// (overrunGoneSandboxOrigin, gt-lahjz4).
+// (overrunGoneSandboxOrigin).
 func (d *Daemon) overrunRemoveSandbox(seat overrunSeat, pusher, deleter func(townRoot string, rec session.SandboxRecord) error) error {
 	sb, err := d.overrunSandboxSession(seat)
 	if err != nil || sb.Session == "" {

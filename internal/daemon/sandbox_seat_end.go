@@ -95,7 +95,7 @@ type sandboxSeatEnd struct {
 	// SeatRecord is the newest SEAT-END comment the seat shipped on its bead,
 	// when HasSeatRecord is set. The end stores it and skips the outbox and
 	// transcript pulls, but only when it is this seat's: a pool seat reuses
-	// rig, polecat and bead, so the start decides (recordOfSeat, gt-g73e2q).
+	// rig, polecat and bead, so the start decides (recordOfSeat).
 	SeatRecord    seatship.Payload
 	HasSeatRecord bool
 }

@@ -10,7 +10,7 @@ import (
 // stuckSandboxMessageMax is how much of the Ready condition's message one queue row carries.
 const stuckSandboxMessageMax = 200
 
-// appendStuckSandboxReasons appends the gateway's own Ready reason and message to each stuck sandbox's item, so a sandbox left outside Ready records why before anyone deletes it (gt-7kd8ko; gt-m7s2wf wires it into the collector). items are keyed seatSandboxStaleKeyPrefix + sandbox name; failed reports a sandbox in a terminal failure phase, whose item is returned unchanged and whose sandbox is not read. The input slice and its items are not modified.
+// appendStuckSandboxReasons appends the gateway's own Ready reason and message to each stuck sandbox's item, so a sandbox left outside Ready records why before anyone deletes it. items are keyed seatSandboxStaleKeyPrefix + sandbox name; failed reports a sandbox in a terminal failure phase, whose item is returned unchanged and whose sandbox is not read. The input slice and its items are not modified.
 func appendStuckSandboxReasons(items []attention.Item, failed func(name string) bool, read func(name string) (sandbox.Status, error)) []attention.Item {
 	out := make([]attention.Item, 0, len(items))
 	for _, it := range items {

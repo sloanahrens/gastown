@@ -186,7 +186,7 @@ func OverrunRestartClock(townRoot, bead string, slung time.Time) time.Time {
 // gate, nor the end of one that ended between ticks, and a tick it skipped — a
 // restart, a starved cycle — leaves a gap in which the seat may have left and
 // re-entered. What it cannot watch it does not charge, which keeps the clock
-// counting (the fail-safe direction, gt-vfwuc).
+// counting (the fail-safe direction).
 //
 // maxTotal is the ceiling on the whole sling (the configured gate_allowance,
 // overrunMaxGateTotal by default): a gate that does not return is a stuck

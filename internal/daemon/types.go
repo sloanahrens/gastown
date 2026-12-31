@@ -428,7 +428,7 @@ func IsPatrolEnabled(config *DaemonPatrolConfig, patrol string) bool {
 		return config.Patrols.FindingsFiler.Enabled
 	}
 	// patrol_scan defaults OFF: it restarts polecats on its own, so the
-	// operator opts in (gt-4k3fj.6, ADR 0005).
+	// operator opts in (ADR 0005).
 	if patrol == "patrol_scan" {
 		if config == nil || config.Patrols == nil || config.Patrols.PatrolScan == nil {
 			return false
@@ -444,7 +444,7 @@ func IsPatrolEnabled(config *DaemonPatrolConfig, patrol string) bool {
 		}
 		return config.Patrols.SandboxSampler.Enabled
 	}
-	// image_pins defaults OFF, and its key absent means off (gt-01lcq2; the
+	// image_pins defaults OFF, and its key absent means off (the
 	// PatrolsConfig.ImagePins field says why).
 	if patrol == "image_pins" {
 		if config == nil || config.Patrols == nil || config.Patrols.ImagePins == nil {
@@ -453,14 +453,14 @@ func IsPatrolEnabled(config *DaemonPatrolConfig, patrol string) bool {
 		return config.Patrols.ImagePins.Enabled
 	}
 	// image_pin_layers defaults OFF, and its key absent means off
-	// (gt-rhrbyd; the PatrolsConfig.ImagePinLayers field says why).
+	// (the PatrolsConfig.ImagePinLayers field says why).
 	if patrol == "image_pin_layers" {
 		if config == nil || config.Patrols == nil || config.Patrols.ImagePinLayers == nil {
 			return false
 		}
 		return config.Patrols.ImagePinLayers.Enabled
 	}
-	// outbox_poll is opt-in; its key absent means off (gt-0hkj0c; the
+	// outbox_poll is opt-in; its key absent means off (the
 	// PatrolsConfig.OutboxPoll field says why).
 	if patrol == "outbox_poll" {
 		if config == nil || config.Patrols == nil || config.Patrols.OutboxPoll == nil {
