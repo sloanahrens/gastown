@@ -9,7 +9,7 @@ import (
 )
 
 // The pins are distinct 64-hex sha256 values: two tools sharing a value is the
-// swap that the first real image build found (gt-qmd68). The values themselves
+// swap that the first real image build found. The values themselves
 // are checked against the publishers' files by hand, because no unit test
 // downloads.
 func TestDaemonClientToolPinsAreDistinctAndWellFormed(t *testing.T) {
@@ -51,7 +51,7 @@ func TestDaemonClientToolPinsMatchTheirTool(t *testing.T) {
 	}
 }
 
-// Each pin downloads from the town's Forgejo copy, not its publisher (gt-s5xi2s).
+// Each pin downloads from the town's Forgejo copy, not its publisher.
 func TestDaemonClientToolURLsAreTownCopies(t *testing.T) {
 	t.Parallel()
 	want := []struct{ name, url string }{

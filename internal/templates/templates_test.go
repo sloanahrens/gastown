@@ -20,7 +20,7 @@ func TestNew(t *testing.T) {
 }
 
 // TestRenderRole_MayorGone pins the mayor role's retirement: mayor.md.tmpl is
-// deleted, so rendering the role must fail rather than resurrect it (gt-rwp7z.13).
+// deleted, so rendering the role must fail rather than resurrect it.
 func TestRenderRole_MayorGone(t *testing.T) {
 	t.Parallel()
 	tmpl, err := New()
@@ -194,7 +194,7 @@ func TestRenderRole_NoHardcodedGtPath(t *testing.T) {
 
 // TestRenderRole_NoBDCreateRepoFlag verifies that no role template instructs
 // agents to use `bd create --repo <rig>`. That flag silently loses writes
-// (be-6mk) — the correct pattern is to cd into the target rig's beads
+// — the correct pattern is to cd into the target rig's beads
 // directory first, then run a bare `bd create`.
 func TestRenderRole_NoBDCreateRepoFlag(t *testing.T) {
 	t.Parallel()
@@ -777,7 +777,7 @@ func TestPolecatGuidanceForbidsSlotPollingLoops(t *testing.T) {
 // TestPolecatCLAUDEStatesTheBeadFilingStoreRule pins the gt-do0im line: a
 // polecat reads its provisioned CLAUDE.md before its first bead, and a bead
 // filed at the town root lands in the town store where its rig dispatcher
-// never sees it (hq-mk51i). The bd-create-store guard refuses such a create,
+// never sees it. The bd-create-store guard refuses such a create,
 // so the rule the guard enforces is stated where the polecat reads it.
 func TestPolecatCLAUDEStatesTheBeadFilingStoreRule(t *testing.T) {
 	t.Parallel()
@@ -833,7 +833,7 @@ func TestRoleTemplatesCarryInterruptPolicy(t *testing.T) {
 }
 
 // A token in settings/daemon.env stays out of the supervisor file: spawn
-// reads it from daemon.env, and the plist is not a secret store (gt-y3pgh.5).
+// reads it from daemon.env, and the plist is not a secret store.
 func TestSupervisorData_LeavesDaemonEnvTokensOut(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()

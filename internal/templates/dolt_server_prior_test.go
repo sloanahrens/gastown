@@ -11,7 +11,7 @@ import (
 
 // TestNoPriorDoltServerVersion pins the squash lab to the town server's one
 // Dolt version: no name images.go declares carries PriorVersion, the temporary
-// exception that let an image not yet rebuilt run the lab (gt-ezgu33).
+// exception that let an image not yet rebuilt run the lab.
 func TestNoPriorDoltServerVersion(t *testing.T) {
 	t.Parallel()
 

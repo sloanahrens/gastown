@@ -168,7 +168,7 @@ func TestMainPublishesTheImageItBuilds(t *testing.T) {
 
 // TestMainRebuildsWhenOnlyTheBdCommitDiffers is the bd half of the currency
 // test: a landing that changed only bd leaves the image's gt label current, so
-// the bd label alone must force the rebuild (gt-xudej).
+// the bd label alone must force the rebuild.
 func TestMainRebuildsWhenOnlyTheBdCommitDiffers(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -202,7 +202,7 @@ func TestMainRebuildsWhenOnlyTheBdCommitDiffers(t *testing.T) {
 
 // TestMainTreatsAnUnreadableBdAsCurrent is the other half of the bd check: a bd
 // that cannot answer leaves a gt-current image alone and the run says so once,
-// so a broken bd never loops the build (gt-xudej).
+// so a broken bd never loops the build.
 func TestMainTreatsAnUnreadableBdAsCurrent(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -244,7 +244,7 @@ func TestMainTreatsAnUnreadableBdAsCurrent(t *testing.T) {
 // TestMainStopsWhenTheBuiltBdLabelStillDiffers drives a build whose bd label
 // never follows the install, as a Makefile BD_COMMIT pin leaves it: the run
 // stops at the round limit and names both commits rather than rebuilding
-// forever (gt-xudej).
+// forever.
 func TestMainStopsWhenTheBuiltBdLabelStillDiffers(t *testing.T) {
 	t.Parallel()
 	tr := newTestRun(t)
@@ -272,7 +272,7 @@ func TestMainStopsWhenTheBuiltBdLabelStillDiffers(t *testing.T) {
 
 // TestMainRebuildsWhenTheImageHasNoBdLabel is an image built before the bd label
 // existed: the label reads as missing or empty, so the run builds it once and
-// the build's label makes it current (gt-xudej).
+// the build's label makes it current.
 func TestMainRebuildsWhenTheImageHasNoBdLabel(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -319,7 +319,7 @@ func stuckReply(t *testing.T, tr *testRun) *runReply {
 // TestMainDoesNotBuildAPinnedBdAgain is the cross-cycle half of the bd pin: a
 // run that ended stuck recorded its pair, so the next cycle fails at once for
 // the same pair and builds nothing, until the installed bd or the image's bd
-// moves (gt-xudej).
+// moves.
 func TestMainDoesNotBuildAPinnedBdAgain(t *testing.T) {
 	t.Parallel()
 	tr := newTestRun(t)
@@ -442,7 +442,7 @@ func TestMainDefersWhenASandboxAppearsBeforeTheLock(t *testing.T) {
 
 // TestMainBuildsWhileASlingRuns is the removal's case: the image create names
 // the digest the label check read, so a rebuild's retag cannot reach a sandbox
-// being prepared, and a running gt sling no longer defers the run (gt-atdx1).
+// being prepared, and a running gt sling no longer defers the run.
 func TestMainBuildsWhileASlingRuns(t *testing.T) {
 	t.Parallel()
 	tr := newTestRun(t)
@@ -471,8 +471,7 @@ func TestMainBuildsWhileASlingRuns(t *testing.T) {
 
 // TestMainDefersWhenASandboxAppearsBetweenRounds drives the check each build
 // round makes: a sandbox created while the run holds the lock stops the next
-// build, and under POLECAT_IMAGE_FAIL_CLOSED=1 it is the run's failure
-// (gt-i893i).
+// build, and under POLECAT_IMAGE_FAIL_CLOSED=1 it is the run's failure.
 func TestMainDefersWhenASandboxAppearsBetweenRounds(t *testing.T) {
 	t.Parallel()
 	for _, failClosed := range []bool{false, true} {
@@ -703,8 +702,7 @@ func TestMainFailsWhenTheInstallKeepsMoving(t *testing.T) {
 
 // TestMainPublishesThroughTheTownConfigsRegistryAndCrane is the hand install's
 // publish: the environment names neither, so the run takes both from the town's
-// settings/config.json, and a key it did not name never reaches its log
-// (gt-du3fi).
+// settings/config.json, and a key it did not name never reaches its log.
 func TestMainPublishesThroughTheTownConfigsRegistryAndCrane(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -742,7 +740,7 @@ func TestMainPublishesThroughTheTownConfigsRegistryAndCrane(t *testing.T) {
 
 // TestMainPublishesNothingWhenNothingNamesARegistry is the other side: the
 // environment and the town both name no registry, so the run neither publishes
-// nor reports a fault (gt-du3fi).
+// nor reports a fault.
 func TestMainPublishesNothingWhenNothingNamesARegistry(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -769,7 +767,7 @@ func TestMainPublishesNothingWhenNothingNamesARegistry(t *testing.T) {
 // TestValuesRefusesALocalBuild holds the rebuild refusal: once a values file
 // names the image, a run whose image is not current refuses before it builds
 // anything, and a values file it cannot read refuses too. With no values file
-// the run builds as it did before (gt-mwjtgg).
+// the run builds as it did before.
 func TestValuesRefusesALocalBuild(t *testing.T) {
 	t.Parallel()
 	rows := []struct {
@@ -842,8 +840,7 @@ func TestValuesRefusesALocalBuild(t *testing.T) {
 // plugin agree on where the file sits: a file at the writer's default,
 // imagevalues.PathIn under the town's gastown directory, is the one the plugin
 // reads through the production ConfigFromEnv wiring, with the process in
-// another directory. A path mismatch would build the image the file pins
-// (gt-mwjtgg).
+// another directory. A path mismatch would build the image the file pins.
 //
 //testpolicy:allow parallel — moves the working directory, which another parallel test must not change mid-run
 func TestValuesFileRoundTripFromAnotherDirectory(t *testing.T) {

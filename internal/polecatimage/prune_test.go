@@ -73,7 +73,7 @@ func newPruneReply(tags ...string) *pruneReply {
 
 // TestPruneOldImagesKeepsTheNewestTags is the prune's main path: the newest
 // keep tags stay, the rest are untagged one at a time, and :dev and a tag that
-// is not a hex commit are never touched (gt-mexpf).
+// is not a hex commit are never touched.
 func TestPruneOldImagesKeepsTheNewestTags(t *testing.T) {
 	t.Parallel()
 	tr := newTestRun(t)
@@ -179,7 +179,7 @@ func TestPruneOldImagesKeepsATagWhoseAliasWillNotGo(t *testing.T) {
 // TestPruneOldImagesKeepsEveryTagForAnUnreadableCount is the prune-only knob's
 // blast radius: a count that is not a whole number keeps every tag and stops
 // before docker is asked anything, so a typo here cannot fail a build or a
-// publish (gt-tpg0p.7).
+// publish.
 func TestPruneOldImagesKeepsEveryTagForAnUnreadableCount(t *testing.T) {
 	t.Parallel()
 	tr := newTestRun(t)
@@ -295,7 +295,7 @@ func trimContextRun(t *testing.T, context string) (*testRun, *trimContextReply) 
 
 // TestTrimContextRemovesOldTagsOnTheNamedContext is the second trim target: the
 // newest three tags stay on the sweep runner's engine and the oldest is
-// untagged there (gt-bxp17).
+// untagged there.
 func TestTrimContextRemovesOldTagsOnTheNamedContext(t *testing.T) {
 	t.Parallel()
 	tr, _ := trimContextRun(t, "colima-gt-control")
@@ -310,7 +310,7 @@ func TestTrimContextRemovesOldTagsOnTheNamedContext(t *testing.T) {
 }
 
 // TestTrimContextSkipsAnImageInUse is the safety rule on the second engine: a
-// container, running or stopped, keeps the image it runs (gt-bxp17).
+// container, running or stopped, keeps the image it runs.
 func TestTrimContextSkipsAnImageInUse(t *testing.T) {
 	t.Parallel()
 	tr, pr := trimContextRun(t, "colima-gt-control")
@@ -324,7 +324,7 @@ func TestTrimContextSkipsAnImageInUse(t *testing.T) {
 
 // TestTrimContextSkipsAnImageAContainerNamesByRegistryRef covers a container
 // created from a registry-prefixed reference: docker ps names the whole repo,
-// so the tag it selects is matched by its last path segment (gt-bxp17).
+// so the tag it selects is matched by its last path segment.
 func TestTrimContextSkipsAnImageAContainerNamesByRegistryRef(t *testing.T) {
 	t.Parallel()
 	tr, pr := trimContextRun(t, "colima-gt-control")
@@ -352,8 +352,7 @@ func TestTrimContextSkipsAnImageAContainerNamesByID(t *testing.T) {
 
 // TestTrimContextDropsTheRegistryAliasFirst keeps the second engine's trim the
 // same trim: an alias tag loaded beside the image would keep it on disk, so it
-// is untagged there before the per-commit tag, with the context named
-// (gt-bxp17).
+// is untagged there before the per-commit tag, with the context named.
 func TestTrimContextDropsTheRegistryAliasFirst(t *testing.T) {
 	t.Parallel()
 	tr, pr := trimContextRun(t, "colima-gt-control")
@@ -373,7 +372,7 @@ func TestTrimContextDropsTheRegistryAliasFirst(t *testing.T) {
 
 // TestTrimContextKeepsATagWhoseAliasWillNotGo is the alias rule on the second
 // engine: a tag whose alias docker refuses to untag is kept, so the image is
-// never left on disk with no tag naming it (gt-bxp17).
+// never left on disk with no tag naming it.
 func TestTrimContextKeepsATagWhoseAliasWillNotGo(t *testing.T) {
 	t.Parallel()
 	tr, pr := trimContextRun(t, "colima-gt-control")
@@ -400,8 +399,7 @@ func callPosition(tr *testRun, want ...string) int {
 }
 
 // TestTrimContextPrunesNothingWhenTheEngineIsUnreachable names the engine's
-// own failure: a context docker cannot reach prunes nothing and says so
-// (gt-bxp17).
+// own failure: a context docker cannot reach prunes nothing and says so.
 func TestTrimContextPrunesNothingWhenTheEngineIsUnreachable(t *testing.T) {
 	t.Parallel()
 	tr, pr := trimContextRun(t, "colima-gt-control")
@@ -415,7 +413,7 @@ func TestTrimContextPrunesNothingWhenTheEngineIsUnreachable(t *testing.T) {
 
 // TestTrimContextPrunesNothingWhenContainersCannotBeRead is the fail-closed
 // probe: a container list the plugin cannot read never reads as "no container
-// uses these" (gt-bxp17).
+// uses these".
 func TestTrimContextPrunesNothingWhenContainersCannotBeRead(t *testing.T) {
 	t.Parallel()
 	tr, pr := trimContextRun(t, "colima-gt-control")
@@ -428,7 +426,7 @@ func TestTrimContextPrunesNothingWhenContainersCannotBeRead(t *testing.T) {
 }
 
 // TestTrimContextKeepsATagWhoseImageIDCannotBeRead is the same rule per tag: an
-// id the plugin cannot read is not a candidate for removal (gt-bxp17).
+// id the plugin cannot read is not a candidate for removal.
 func TestTrimContextKeepsATagWhoseImageIDCannotBeRead(t *testing.T) {
 	t.Parallel()
 	tr, pr := trimContextRun(t, "colima-gt-control")
@@ -442,7 +440,7 @@ func TestTrimContextKeepsATagWhoseImageIDCannotBeRead(t *testing.T) {
 
 // TestTrimContextUnsetKeepsTodaysBehaviour pins the single-engine run: with
 // POLECAT_IMAGE_TRIM_CONTEXT unset, no call names a context and the default
-// engine is trimmed exactly as before (gt-bxp17).
+// engine is trimmed exactly as before.
 func TestTrimContextUnsetKeepsTodaysBehaviour(t *testing.T) {
 	t.Parallel()
 	tr := newTestRun(t)
@@ -467,7 +465,7 @@ func TestTrimContextUnsetKeepsTodaysBehaviour(t *testing.T) {
 
 // TestPruneOldImagesRefusesAnUnsafeTrimContext is the input guard: a value
 // that is not one Docker context name stops that trim and never reaches
-// docker's argv (gt-bxp17).
+// docker's argv.
 func TestPruneOldImagesRefusesAnUnsafeTrimContext(t *testing.T) {
 	t.Parallel()
 	for _, name := range []string{"-rf", "colima/gt", "colima:gt", "colima gt", ".."} {
@@ -598,7 +596,7 @@ func TestHuman(t *testing.T) {
 }
 
 // TestPruneBuildCacheRunsTheBuilderPrune pins the one command the build-cache
-// trim runs and the line it logs (gt-atxdz).
+// trim runs and the line it logs.
 func TestPruneBuildCacheRunsTheBuilderPrune(t *testing.T) {
 	t.Parallel()
 	tr := newTestRun(t)
@@ -627,7 +625,7 @@ func TestPruneBuildCacheSkipsAnotherRunsLock(t *testing.T) {
 
 // TestPruneBuildCacheDoesNothingWhenDockerIsDown pins the same first guard as
 // the dangling-image prune: a failed docker info stops the trim before the lock
-// or any size read, so a stopped daemon is never read as an empty cache (gt-n0tfr).
+// or any size read, so a stopped daemon is never read as an empty cache.
 func TestPruneBuildCacheDoesNothingWhenDockerIsDown(t *testing.T) {
 	t.Parallel()
 	tr := newTestRun(t)
@@ -659,7 +657,7 @@ func TestPruneBuildCacheLogsAFailedPrune(t *testing.T) {
 
 // forbiddenPrune reports whether a docker call is a prune this plugin may never
 // run: a system or volume prune, or any prune with --all or a short -a flag,
-// which reach past dangling images (gt-atxdz, gt-n0tfr).
+// which reach past dangling images.
 func forbiddenPrune(args []string) bool {
 	if !hasArg(args, "prune") {
 		return false
@@ -676,8 +674,7 @@ func forbiddenPrune(args []string) bool {
 }
 
 // TestPruneDanglingRunsOnlyTheDanglingForm pins the one image prune the plugin
-// runs: image prune -f, once, with no flag that reaches past dangling images
-// (gt-n0tfr).
+// runs: image prune -f, once, with no flag that reaches past dangling images.
 func TestPruneDanglingRunsOnlyTheDanglingForm(t *testing.T) {
 	t.Parallel()
 	tr := newTestRun(t)
@@ -701,7 +698,7 @@ func TestPruneDanglingRunsOnlyTheDanglingForm(t *testing.T) {
 
 // TestPruneDanglingDoesNothingWhenDockerIsDown pins the first guard: no image
 // prune or size read follows a failed docker info, so a stopped daemon is never
-// read as an empty image list (gt-n0tfr).
+// read as an empty image list.
 func TestPruneDanglingDoesNothingWhenDockerIsDown(t *testing.T) {
 	t.Parallel()
 	tr := newTestRun(t)
@@ -716,7 +713,7 @@ func TestPruneDanglingDoesNothingWhenDockerIsDown(t *testing.T) {
 }
 
 // TestPruneDanglingSkipsWithoutTheLock is the trim's lock: a dangling-image
-// prune under another run's lock never overlaps a build (gt-n0tfr).
+// prune under another run's lock never overlaps a build.
 func TestPruneDanglingSkipsWithoutTheLock(t *testing.T) {
 	t.Parallel()
 	tr := newTestRun(t)
@@ -731,7 +728,7 @@ func TestPruneDanglingSkipsWithoutTheLock(t *testing.T) {
 
 // TestPruneDanglingLogsAnUnreadableLock is the lock's error branch: a lock
 // directory that cannot be created is logged with its reason, and no image
-// prune runs under a lock this run does not hold (gt-n0tfr). The runtime
+// prune runs under a lock this run does not hold. The runtime
 // directory is replaced by a file, so the lock's parent cannot be made.
 func TestPruneDanglingLogsAnUnreadableLock(t *testing.T) {
 	t.Parallel()
@@ -754,8 +751,7 @@ func TestPruneDanglingLogsAnUnreadableLock(t *testing.T) {
 }
 
 // TestPruneDanglingFailureIsLoggedNotFatal is the failure branch: docker's
-// reason is logged, and the run carries on to the build-cache trim after it
-// (gt-n0tfr).
+// reason is logged, and the run carries on to the build-cache trim after it.
 func TestPruneDanglingFailureIsLoggedNotFatal(t *testing.T) {
 	t.Parallel()
 	tr := newTestRun(t)
@@ -774,8 +770,7 @@ func TestPruneDanglingFailureIsLoggedNotFatal(t *testing.T) {
 
 // TestPrunesLogSizesBeforeAndAfter pins the size line each prune logs: the kind
 // it trims, read from docker's size report before and after the prune. A report
-// that cannot be read is logged with its reason, and the prune still runs
-// (gt-n0tfr).
+// that cannot be read is logged with its reason, and the prune still runs.
 func TestPrunesLogSizesBeforeAndAfter(t *testing.T) {
 	t.Parallel()
 	const after = "Images 1.5GB 0B (0%)\nBuild Cache 8.0GB 0B (0%)\n"
@@ -838,7 +833,7 @@ func TestPrunesLogSizesBeforeAndAfter(t *testing.T) {
 
 // TestNoOtherPruneFormIsAllowed runs each step of a trim run and checks every
 // docker call it makes: the two prunes it may run are the only prune forms, and
-// the forms it may never run are refused by the same check (gt-atxdz, gt-n0tfr).
+// the forms it may never run are refused by the same check.
 func TestNoOtherPruneFormIsAllowed(t *testing.T) {
 	t.Parallel()
 	for _, form := range [][]string{

@@ -9,7 +9,7 @@ import (
 // references: each equals the full reference its own repository and digest
 // name. The daemon's engine and the sweep sidecar are the town's mirror
 // reference, while the scratch forge's own engine runs Docker Hub's image, so
-// its stack names no forge host (gt-1mhhh8, gt-52wb33).
+// its stack names no forge host.
 //
 // Mutation: point any reference at another repository or digest, and its row
 // goes red; split DindImage from SweepDindImage and the equality check goes
