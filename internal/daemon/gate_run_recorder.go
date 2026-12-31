@@ -41,25 +41,29 @@ func (g *gateRunLogFailure) last() string {
 	return g.msg
 }
 
-// NewGateRunRecorder returns the landing worker's gate run recorder, which fills the row's runner throttle counters and appends it, writing -1 for all four when the read fails or passes its deadline. report, when set, is told the outcome of each append. onPanic, when set, is handed a panic in the throttle read (nil is allowed; the daemon passes the hook from gateRunPanicHook, which records patrol:gate_run_recorder). A panic is recovered and read as a failed read, so the run is still appended with -1 counters.
+// NewGateRunRecorder returns the landing worker's gate run recorder, which fills the row's runner throttle counters and pressure stall totals and appends it, writing -1 for each when its read fails or passes its deadline. report, when set, is told the outcome of each append. onPanic, when set, is handed a panic in either read (nil is allowed; the daemon passes the hook from gateRunPanicHook, which records patrol:gate_run_recorder). A panic is recovered and read as a failed read, so the run is still appended with -1 totals.
 func NewGateRunRecorder(exec func(context.Context, ...string) (string, error), townRoot string, logf func(string, ...any), report func(error), onPanic func(r any)) func(land.GateRun) {
 	return newGateRunRecorder(exec, townRoot, logf, gateRunThrottleTimeout, report, onPanic)
 }
 
 // gateRunPanicHook is the onPanic the landing worker hands NewGateRunRecorder: a panic
-// recovered from the runner throttle read is recorded under patrol:gate_run_recorder,
+// recovered from the runner throttle or pressure read is recorded under patrol:gate_run_recorder,
 // the step the heartbeat-step-panic item names.
 func (d *Daemon) gateRunPanicHook() func(r any) {
 	return func(r any) { d.noteHeartbeatStepPanic("patrol:gate_run_recorder", r) }
 }
 
-// newGateRunRecorder is NewGateRunRecorder with the throttle deadline injected. onPanic, when set, is handed a panic in the throttle read (nil is allowed), which is recovered and read as a failed read, so the run is still appended with -1 counters. A failed read and a failed append are each logged, and neither blocks the caller.
+// newGateRunRecorder is NewGateRunRecorder with the read deadline injected. onPanic, when set, is handed a panic in the throttle or pressure read (nil is allowed), which is recovered and read as a failed read, so the run is still appended with -1 counters. A failed read and a failed append are each logged, and neither blocks the caller.
 func newGateRunRecorder(exec func(context.Context, ...string) (string, error), townRoot string, logf func(string, ...any), throttleTimeout time.Duration, report func(error), onPanic func(r any)) func(land.GateRun) {
 	if logf == nil {
 		logf = log.Printf
 	}
 	return func(run land.GateRun) {
 		run.RunnerPeriods, run.RunnerThrottled, run.RunnerThrottledUsec, run.RunnerUsageUsec = runnerCounters(exec, logf, throttleTimeout, onPanic)
+		run.RunnerCPUSomeUsec, run.RunnerCPUFullUsec, run.RunnerMemorySomeUsec, run.RunnerMemoryFullUsec = -1, -1, -1, -1
+		if run.RunnerPeriods >= 0 { // -1 means the throttle read failed; a parsed nr_periods is never negative
+			run.RunnerCPUSomeUsec, run.RunnerCPUFullUsec, run.RunnerMemorySomeUsec, run.RunnerMemoryFullUsec = runnerPressure(exec, logf, throttleTimeout, onPanic)
+		}
 		err := land.AppendGateRun(townRoot, run)
 		if err != nil {
 			logf("gate run recorder: appending the run for %s: %v", run.Bead, err)
@@ -110,6 +114,43 @@ func runnerCounters(exec func(context.Context, ...string) (string, error), logf 
 		return r.t.Periods, r.t.Throttled, r.t.ThrottledUsec, r.t.UsageUsec
 	case <-ctx.Done():
 		logf("gate run recorder: the runner throttle read abandoned at its %s bound: %v", throttleTimeout, ctx.Err())
+		return -1, -1, -1, -1
+	}
+}
+
+// runnerPressure reads the runner's four pressure stall totals under its own bound, answering -1 in each when the read fails, overruns the bound or panics.
+func runnerPressure(exec func(context.Context, ...string) (string, error), logf func(string, ...any), timeout time.Duration, onPanic func(r any)) (cpuSome, cpuFull, memorySome, memoryFull int64) {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	type reading struct {
+		p   RunnerPressure
+		err error
+	}
+	read := make(chan reading, 1) // buffered: an abandoned read can still end
+	go func() {
+		defer func() { // answer the caller first, then hand the panic to onPanic; the caller logs it once
+			if r := recover(); r != nil {
+				read <- reading{err: fmt.Errorf("panic: %v", r)}
+				if onPanic != nil {
+					onPanic(r)
+				}
+			}
+		}()
+		p, err := ReadRunnerPressure(ctx, exec)
+		read <- reading{p, err}
+	}()
+	select {
+	case r := <-read:
+		if r.err != nil {
+			logf("gate run recorder: reading the runner pressure: %v", r.err)
+			return -1, -1, -1, -1
+		}
+		if r.p.UnknownLines > 0 {
+			logf("gate run recorder: runner pressure: %d unknown line(s)", r.p.UnknownLines)
+		}
+		return r.p.CPUSome, r.p.CPUFull, r.p.MemorySome, r.p.MemoryFull
+	case <-ctx.Done():
+		logf("gate run recorder: reading the runner pressure: %v", ctx.Err())
 		return -1, -1, -1, -1
 	}
 }

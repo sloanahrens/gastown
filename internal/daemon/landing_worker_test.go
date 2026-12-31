@@ -2824,6 +2824,9 @@ func throttleKubectl(argvs *[][]string) cmdRunFunc {
 		if slices.Contains(cmd.Args, "get") {
 			return []byte("pod/" + runnerPod + "\n"), nil, nil
 		}
+		if slices.Contains(cmd.Args, "grep") {
+			return []byte(pressureOut), nil, nil
+		}
 		return []byte("nr_periods 40\nnr_throttled 7\nthrottled_usec 3100\n"), nil, nil
 	}
 }
@@ -2853,17 +2856,17 @@ func TestLandingWorkerGateRecorderIsSet(t *testing.T) {
 	if p, th, us := runs[0].RunnerPeriods, runs[0].RunnerThrottled, runs[0].RunnerThrottledUsec; p != 40 || th != 7 || us != 3100 {
 		t.Errorf("counters = (%d, %d, %d), want (40, 7, 3100)", p, th, us)
 	}
-	if len(argvs) != 2 {
-		t.Fatalf("the recorder ran kubectl %d time(s), want a pod lookup then the read", len(argvs))
+	if len(argvs) != 4 {
+		t.Fatalf("the recorder ran kubectl %d time(s), want a pod lookup and cpu.stat, then a lookup and pressure", len(argvs))
 	}
 	for _, argv := range argvs {
 		if i := slices.Index(argv, "--context"); i < 0 || i+1 >= len(argv) || argv[i+1] != "control" {
 			t.Errorf("kubectl argv %q does not name the control cluster's context", argv)
 		}
 	}
-	wantRead := runnerThrottleArgs(runnerPod)
-	if !argvEndsWith(argvs[1], wantRead) {
-		t.Errorf("kubectl argv %q does not end with the read into the named runner pod %q", argvs[1], wantRead)
+	wantRead, wantPressure := runnerThrottleArgs(runnerPod), runnerPressureArgs(runnerPod)
+	if !argvEndsWith(argvs[1], wantRead) || !argvEndsWith(argvs[3], wantPressure) {
+		t.Errorf("kubectl argv %q does not end with the throttle read %q or the pressure read %q", argvs, wantRead, wantPressure)
 	}
 }
 
