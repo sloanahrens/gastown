@@ -228,7 +228,7 @@ func SubprocessModeForCall(workDir string, args []string) (SubprocessEnvMode, st
 	// Routing reads its target from an ID in argv, so an ID-less call has
 	// nothing to route and bd falls back to its built-in default "beads" when
 	// the workspace it resolves names no dolt_database — a silent read of a
-	// database no rig owns (gt-170zk). Naming the workspace gt already
+	// database no rig owns. Naming the workspace gt already
 	// resolved keeps the read where the call was placed.
 	if DatabaseNameFromMetadata(beadsDir) == "" {
 		return 0, "", fmt.Errorf("%w: bd %s in %s",

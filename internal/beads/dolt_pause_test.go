@@ -31,7 +31,7 @@ func pausedTown(t *testing.T) string {
 
 // A bd call that fails while Dolt is paused reports the pause, keeping
 // ErrUnavailable and bd's own failure in the chain; a not-found answer is
-// still a not-found (gt-8z769.2).
+// still a not-found.
 func TestBdFailureWhilePaused_ReportsThePause(t *testing.T) {
 	t.Parallel()
 	town := pausedTown(t)

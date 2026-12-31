@@ -9,7 +9,7 @@ import (
 
 // TestEndpointEnvKeys pins the bdEndpointEnvKeys decision: the list is the set
 // addResolvedDoltConnectionEnv strips and re-adds, so the gateway variables are
-// absent from it and survive every branch it takes (gt-9noolf).
+// absent from it and survive every branch it takes.
 func TestEndpointEnvKeys(t *testing.T) {
 	t.Parallel()
 

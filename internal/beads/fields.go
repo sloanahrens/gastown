@@ -160,7 +160,7 @@ func FormatAttachmentFields(fields *AttachmentFields) string {
 // isModeField reports whether a "key: value" line is the Mode attachment
 // field. Mode opens ordinary prose lines, so it counts only as the lowercase
 // key FormatAttachmentFields writes, or as "Mode: ralph" in any case, the form
-// descriptions written by hand carry (gt-dk6vt).
+// descriptions written by hand carry.
 func isModeField(key, value string) bool {
 	if key == "mode" {
 		return true
@@ -354,11 +354,11 @@ type MRFields struct {
 	Target      string // Target branch (e.g., "main" or "integration/gt-epic")
 	SourceIssue string // The work item being merged (e.g., "gt-xyz")
 	Worker      string // The polecat whose branch this is, or "" when no polecat cut it
-	Submitter   string // Who filed this MR for review; see Attribution (gt-arqw3)
+	Submitter   string // Who filed this MR for review; see Attribution
 	Rig         string // Which rig
 	CommitSHA   string // HEAD commit SHA at submission time (GH#3032: dedup key)
 	// CommitSHAInferred marks commit_sha as recovered at close time rather than
-	// recorded at submission (gt-6o1u).
+	// recorded at submission.
 	CommitSHAInferred bool
 	PRURL             string // Recorded pull request URL, if one exists for this MR
 	PRNumber          int    // Recorded pull request number, scoped to the target repo
@@ -517,7 +517,7 @@ func ParseMRFields(issue *Issue) *MRFields {
 // hand-cut topic branch) because those submit paths have no polecat to name —
 // while Worker stays polecat-only, since retirement, dead-worker recovery and
 // the agent-bead lookup all act on a session a non-polecat identity has not
-// got (gt-arqw3). A review that reads Worker instead leaves every such MR
+// got. A review that reads Worker instead leaves every such MR
 // unattributable.
 func (f *MRFields) Attribution() string {
 	if f.Submitter != "" {
@@ -782,7 +782,7 @@ func FormatRoleConfig(config *RoleConfig) string {
 	if config.StartCommand != "" {
 		lines = append(lines, "start_command: "+config.StartCommand)
 	}
-	// Map order is random; sorted so formatting twice writes the same bytes (gt-rtqld)
+	// Map order is random; sorted so formatting twice writes the same bytes
 	envKeys := make([]string, 0, len(config.EnvVars))
 	for k := range config.EnvVars {
 		envKeys = append(envKeys, k)

@@ -9,7 +9,7 @@ import (
 // TestAddCommentAsPassesLeadingDashTextAsArgument pins the argv that makes an
 // authored comment body starting with a dash reach bd: bd reads
 // `comments add <id> "- [ ] x" --author me` as flags and fails, and
-// `comments add <id> --author me -- "- [ ] x"` parses (gt-1q9nl).
+// `comments add <id> --author me -- "- [ ] x"` parses.
 func TestAddCommentAsPassesLeadingDashTextAsArgument(t *testing.T) {
 	t.Parallel()
 	r := newRecorder(nil)
@@ -55,7 +55,7 @@ func TestAddCommentAsRoutedCommentKeepsLeadingDashText(t *testing.T) {
 // TestAppendNotesPassesLeadingDashTextAsArgument pins the argv for a
 // dash-leading note: bd takes the next argument as --append-notes' value
 // whatever it looks like, so no separator is needed and the argv every other
-// caller sees is unchanged (gt-1q9nl).
+// caller sees is unchanged.
 func TestAppendNotesPassesLeadingDashTextAsArgument(t *testing.T) {
 	t.Parallel()
 	r := newRecorder(nil)

@@ -101,7 +101,7 @@ func TestEventsTail_RefusesUnreadableOutput(t *testing.T) {
 
 // A viewer reads the journal either way — bd per poll, or one persistent
 // connection — so the two must show one stream: the same records, the same
-// cursor and the same pruned-past verdict (gt-jw9sr). The rows here carry the
+// cursor and the same pruned-past verdict. The rows here carry the
 // DATETIME shapes CAST(ts AS CHAR) yields, and the envelope the RFC3339Nano
 // one bd normalizes them to.
 func TestEventsPageFromJournalRows_MatchesTheBDPath(t *testing.T) {
@@ -186,7 +186,7 @@ func asTrunc(t *testing.T, err error) *EventsTruncatedError {
 	return trunc
 }
 
-// The store's config.yaml alone turns the events journal on (gt-7iwy0.7):
+// The store's config.yaml alone turns the events journal on:
 // gastown neither forces it nor passes an inherited override through.
 func TestSuppressBDSideEffects_LeavesEventsJournalToConfig(t *testing.T) {
 	t.Parallel()
