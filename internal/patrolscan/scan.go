@@ -7,20 +7,20 @@
 //     enforces the park/freeze, e-stop, submitted and 3-per-hour budget
 //     guards in one place. A submitted seat is restarted once its work bead
 //     stops reading as submitted, which is how a landing pulled for rework
-//     comes back to a session it no longer has (gt-xs1ni). A seat whose
+//     comes back to a session it no longer has. A seat whose
 //     agent bead reads stuck after a DEFERRED exit is restarted the same
 //     way, on its preserved branch: that bead is a finished turn left behind
-//     by gt done, not a polecat holding the seat (gt-ks62m). A DEFERRED or
+//     by gt done, not a polecat holding the seat. A DEFERRED or
 //     ESCALATED seat is released instead when a blocking dependency of its
 //     bead is unresolved: the bead's assignment is cleared and the bead
 //     deferred with the blocker named, because a restart only spawns a
-//     session that defers again (gt-otb5m3). A live seat whose branch is on
+//     session that defers again. A live seat whose branch is on
 //     origin with a head from this run, and whose progress evidence has stood
 //     still, finished its work and lost its turn: it is restarted onto that
-//     branch, at most once per bead per 30 minutes (gt-k6t2b3). A live seat
+//     branch, at most once per bead per 30 minutes. A live seat
 //     that stopped on an escalation of its own for its open bead, and went
 //     quiet after that escalation was closed, is restarted the same way
-//     whether or not it pushed, once the close is two minutes old (gt-r3c58b);
+//     whether or not it pushed, once the close is two minutes old;
 //   - orphaned molecules: a polecat that is gone (no session and no
 //     directory) leaves its work bead's bonded mol-polecat-work wisp and step
 //     wisps open; they are closed so the base bead is not blocked by them;
@@ -28,22 +28,22 @@
 //     (no session, no directory) is released to the ready queue — open and
 //     unassigned — with the branch its work survives on recorded as a
 //     `resume_branch:` notes line, so the dispatcher resumes that branch
-//     instead of starting fresh from main (gt-gzhin.2). A bead carrying
+//     instead of starting fresh from main. A bead carrying
 //     gt:ready-to-land, or held by a parked seat, is left alone;
 //   - idle seats: a polecat whose session is confirmed gone and which holds
 //     no work has its record retired to stop, so nothing keeps reporting the
-//     seat dead (gt-613vw). Dispatching work to it sets the record back to run.
+//     seat dead. Dispatching work to it sets the record back to run.
 //     A seat whose last turn exited ESCALATED is first cleared to idle once
 //     its blocker is provably resolved, so a spent escalation stops reading
-//     as recovery-needed work (gt-fn9e6.33); a seat whose last turn exited
+//     as recovery-needed work; a seat whose last turn exited
 //     DEFERRED with its work bead closed (a report-only job) is cleared the
-//     same way (gt-oa6du); see finishedExitEvidence.
+//     same way; see finishedExitEvidence.
 //     A seat still holding the bead it escalated on is restarted on its
 //     preserved branch once the escalation that turn raised for the bead is
 //     closed, and stays skipped while it is open or cannot be read
-//     (gt-4hduq); see SeatEscalationVerdict. A LIVE seat stalled on work that
+//     see SeatEscalationVerdict. A LIVE seat stalled on work that
 //     is already closed, or on none, is stopped and retired like an idle one:
-//     it has nothing left to progress on and only holds its seat (gt-9p99w);
+//     it has nothing left to progress on and only holds its seat;
 //   - leaked wisps: a wisp a gone polecat still holds, whether it is pinned,
 //     open or in_progress, is closed once it is a day old and its root is
 //     gone or closed too; see leakedWisps. An open molecule root a day old
@@ -100,13 +100,13 @@ const SpawningAgentState = "spawning"
 // up rather than crashed: its agent record says spawning, and the hook that
 // dispatched it was written inside the window.
 //
-// It is polecat.SpawnGrace's rule (gt-yteq), repeated here to keep this
+// It is polecat.SpawnGrace's rule, repeated here to keep this
 // package out of the polecat dependency tree;
 // TestPatrolScanSpawnGraceMatchesPolecat pins the two to one answer.
 //
 // Only an explicit spawning state earns the window: a running polecat keeps
 // writing its own work bead, so that write cannot stand in for a dispatch
-// (gt-6hby3). A missing fact (no window, no timestamp, no clock) returns
+// A missing fact (no window, no timestamp, no clock) returns
 // false, so a bead nobody can date never earns the grace.
 func SpawnGrace(agentState string, updatedAt, now time.Time, grace time.Duration) bool {
 	if strings.TrimSpace(agentState) != SpawningAgentState {
@@ -123,8 +123,7 @@ const (
 	// DefaultDeadSamples is how many consecutive dead samples a seat needs
 	// before it is restarted. The count lives in the intent record, so a
 	// daemon restart does not reset it. deadseats holds the one value, since
-	// the roster and the health line confirm a death at the same count
-	// (gt-4rxdi).
+	// the roster and the health line confirm a death at the same count.
 	DefaultDeadSamples = deadseats.DefaultSamples
 	// DefaultSpawnGrace is the window a dispatched seat is read as starting
 	// up rather than crashed in (SpawnGrace).
@@ -153,7 +152,7 @@ const Actor = "daemon/patrol-scan"
 
 // ResumeBranchKey prefixes the notes line recording the branch a gone
 // polecat's unlanded work survives on. The spec dispatcher reads the line
-// back (gt-gzhin.3), so the key is part of a bead's contract, not a log
+// back, so the key is part of a bead's contract, not a log
 // format: `resume_branch: <branch>`, one per line.
 const ResumeBranchKey = "resume_branch:"
 
@@ -209,7 +208,7 @@ type AgentRecord struct {
 	LastSourceIssue string
 	// UpdatedAt is the record's last write, zero when it carries none. Nothing
 	// writes the agent bead between the spawn and gt done, so while the state
-	// still says spawning this is the spawn time (gt-i3ky2).
+	// still says spawning this is the spawn time.
 	UpdatedAt time.Time
 }
 
@@ -217,7 +216,7 @@ type AgentRecord struct {
 // exit wrote: agent_state stuck beside exit_type ESCALATED. It is the state a
 // polecat stopped in on purpose, holding a bead it raised a blocker for, and
 // the one both the tick and the daemon's crash detector read before deciding
-// whether anything may restart the seat (gt-4hduq).
+// whether anything may restart the seat.
 func (r AgentRecord) StoppedOnEscalated() bool {
 	return strings.EqualFold(strings.TrimSpace(r.State), "stuck") &&
 		strings.EqualFold(strings.TrimSpace(r.ExitType), ExitEscalated)
@@ -243,7 +242,7 @@ type Escalation struct {
 	Open bool
 	// CloseReason is the reason the escalation was closed with, "" while it is
 	// open or when the closer gave none. The escalation close nudge carries it
-	// to the seat (gt-jx0s09).
+	// to the seat.
 	CloseReason string
 	// CreatedAt and ClosedAt are when the escalation was raised and closed,
 	// zero when the record carries no such time. SeatAnsweredAt reads them.
@@ -257,11 +256,11 @@ type EscalationVerdict string
 const (
 	// EscalationPending: the seat's escalation for the bead is still open, so
 	// the decision it stopped for is still pending and the seat is left
-	// skipped, exactly as before this rule existed (gt-fn9e6.33).
+	// skipped, exactly as before this rule existed.
 	EscalationPending EscalationVerdict = "pending"
 	// EscalationResolved: the seat's escalation for the bead is closed and none
 	// of its escalations for that bead is open, so the turn it stopped can be
-	// resumed on its preserved branch (gt-4hduq).
+	// resumed on its preserved branch.
 	EscalationResolved EscalationVerdict = "resolved"
 	// EscalationUnnamed: no escalation the seat raised names the bead. Nothing
 	// proves the blocker spent, so the seat is left skipped.
@@ -284,7 +283,7 @@ type SeatEscalation struct {
 
 // SeatEscalationVerdict applies the tie between a stopped seat, its work bead
 // and the escalations the seat raised, and says whether the seat may be
-// restarted. The tie is measured, never assumed (gt-4hduq): the raiser is the
+// restarted. The tie is measured, never assumed: the raiser is the
 // escalation's escalated_by, which gt escalate writes as the seat's own
 // address (rig/polecats/name), and the bead the turn ran on is the one the
 // title prefixes ("be-01x: ...") or related_bead names. An escalation someone
@@ -402,7 +401,7 @@ func escalationNamesBead(e Escalation, bead string) bool {
 // GitState is one polecat worktree's live git evidence. The tick measures it
 // now rather than reading back the cleanup_status gt done recorded, because
 // that record describes the turn that ended: only the worktree as it is today
-// can prove nothing is at risk in it (gt-fn9e6.33).
+// can prove nothing is at risk in it.
 type GitState struct {
 	// Branch is the worktree's branch, "" when the probe did not resolve one.
 	Branch string
@@ -465,12 +464,12 @@ func (w Work) HasLabel(label string) bool {
 }
 
 // SeatCap is the polecat_pool cap a crash restart answers to and the live
-// census behind it (gt-02tcp).
+// census behind it.
 //
 // The census counts live polecats, not the seats the pool calls occupied, and
 // it leaves out the session of the seat being restarted: a polecat whose agent
 // died with its tmux session kept is restarted in that session, one for one,
-// so the restart adds no live polecat and must not wait on itself (gt-zwiww).
+// so the restart adds no live polecat and must not wait on itself.
 //
 // The zero value is no cap holding the restart: a pool with none, or a cap
 // with room. A seat the operator closed with a cap of 0 is not that zero
@@ -483,7 +482,7 @@ type SeatCap struct {
 	// is no cap, which is the answer when the pool has none.
 	Limit int
 	// Closed is set for a seat the operator closed with a cap of 0 (gt pool
-	// set <agent>=0) or one inside its closed window (gt-her01): no restart
+	// set <agent>=0) or one inside its closed window: no restart
 	// goes onto it however few polecats are live. Limit stays 0 there, since
 	// zero is also how a pool states no cap.
 	Closed bool
@@ -552,7 +551,7 @@ type RestartPlan struct {
 // DEFERRED or ESCALATED and still holds bead: it waits until the death is
 // confirmed, releases the seat and defers the bead while one of the bead's
 // blocking dependencies is unresolved, and otherwise restarts the seat on its
-// preserved branch (gt-otb5m3).
+// preserved branch.
 //
 // blockers is BlockingDeps' answer, read by the caller; samples is the seat's
 // streak of dead samples and confirmedAt the count the patrol acts on.
@@ -585,7 +584,7 @@ func firstBlocker(blockers []WorkRef) (WorkRef, bool) {
 // Deferral is the bead's resting place, not a wait the patrol retries: nothing
 // reopens the bead when the blocker lands, because the patrol cannot know what
 // the blocker's landing means for the work. The line names the blocker so a
-// human can undefer it then (gt-otb5m3).
+// human can undefer it then.
 func DeferredBlockerNote(blocker WorkRef, exit string) string {
 	return fmt.Sprintf("patrol_scan: deferred: blocked by unresolved dependency %s (%s); the seat's last turn exited %s and was released instead of restarted. Undefer this bead once %s lands.",
 		blocker.ID, blockerStatus(blocker), exit, blocker.ID)
@@ -628,7 +627,7 @@ type Env interface {
 	AssignedWork(rig, polecat string) (*Work, error)
 	// WorkBead returns the work bead with the given ID, or nil when the bead
 	// is gone. It reads one bead a submitted seat's record names, to tell a
-	// real landing wait from a record its landing outlived (gt-xs1ni).
+	// real landing wait from a record its landing outlived.
 	WorkBead(rig, id string) (*Work, error)
 	// BlockingDeps returns the bead's unresolved blocking dependencies — the
 	// edges the dispatcher's own admission refuses the bead for — each with
@@ -636,7 +635,7 @@ type Env interface {
 	// find, means the read could not answer, and the tick acts on nothing.
 	BlockingDeps(rig, beadID string) ([]WorkRef, error)
 	// OutboxResultPending reports whether the seat's sandbox holds an unapplied
-	// outbox result (gt-huj8vd). An error means the probe could not answer.
+	// outbox result. An error means the probe could not answer.
 	OutboxResultPending(rig, name string) (bool, error)
 	// DeferBlocked defers a bead whose seat cannot proceed on it: it sets the
 	// bead deferred and clears its assignment, but only while it is still
@@ -666,8 +665,7 @@ type Env interface {
 	// that head was committed after the bead's sling clock began, "" when the
 	// branch is not on origin or its head predates the sling, and an error when
 	// the question cannot be answered — an unreadable branch, work bead, sling
-	// time or origin. A caller reads the error as Unknown and acts on nothing
-	// (gt-hgb91h).
+	// time or origin. A caller reads the error as Unknown and acts on nothing.
 	PushedSinceSling(rig, polecat string) (sha string, err error)
 	// ReviveCooldown returns when the patrol last revived the seat for bead,
 	// the zero time when it never has, and an error when the record cannot be
@@ -687,7 +685,7 @@ type Env interface {
 	// Kill stops the seat's live session through the supervisor, which
 	// refuses it for a held or e-stopped seat exactly as it refuses Restart.
 	// It is the automatic-path kill, so a stall can never outrun an operator's
-	// park or e-stop (gt-9p99w).
+	// park or e-stop.
 	Kill(rig, polecat, reason string) error
 	// StalledReleaseOwed reports whether a stalled seat's release, whose kill
 	// stopped the session, still owes its sandbox removal. An unreadable seat
@@ -715,7 +713,7 @@ type Env interface {
 	// ActiveWork lists hooked, in_progress and open beads assigned to polecats
 	// of the rig (assignee "<rig>/polecats/<name>"). All three are assigned
 	// statuses; a host that drops one hides that work from the orphan and
-	// held-wisp passes (gt-gnqmu).
+	// held-wisp passes.
 	ActiveWork(rig string) ([]Work, error)
 	// PolecatDirExists reports whether the polecat's directory exists.
 	PolecatDirExists(rig, polecat string) (bool, error)
@@ -809,7 +807,7 @@ type SpanEnv interface {
 
 // OutboxAsideEnv is the optional Env extension that moves a seat's leftover
 // sandbox outbox files aside, never deleting them. The scan calls it before
-// it resumes a seat stopped on an escalation (gt-lwkrtr).
+// it resumes a seat stopped on an escalation.
 type OutboxAsideEnv interface {
 	// MoveOutboxAside moves rig/name's leftover sandbox outbox files aside under tag.
 	MoveOutboxAside(rig, name, tag string) error
@@ -853,12 +851,12 @@ type Options struct {
 	// a gt done for workBead, and false when it was not (no such event, a
 	// newer event of the seat's, or a log that cannot be read). With
 	// DoneCloseGrace it keeps the DEFERRED recovery from restarting a seat
-	// whose bead has had no time to close behind its done (gt-iwgbd). Nil
+	// whose bead has had no time to close behind its done. Nil
 	// leaves the recovery restarting at once, as before.
 	DoneAge func(rig, name, workBead string, now time.Time) (time.Duration, bool)
 	// DoneCloseGrace is how long after its done a seat holding an unclosed
 	// bead is read as a finished turn. Zero or less turns the wait off. The
-	// daemon sets it to the window its crash detector uses (gt-0p9pv).
+	// daemon sets it to the window its crash detector uses.
 	DoneCloseGrace time.Duration
 	// Reap enables the worktree reap pass. Nil leaves it off, and it does
 	// nothing unless the Env also implements ReapEnv.
@@ -1008,7 +1006,7 @@ func (r Report) Lines() []string {
 func (s *Scanner) Tick(rig string) Report {
 	// The escalation read is shared by the seats of one pass, not held across
 	// passes: a read that failed would otherwise be answered from the cache
-	// forever, and the next tick would never ask again (gt-4sm0bu).
+	// forever, and the next tick would never ask again.
 	s.escalations = escalationsRead{}
 	r := Report{Rig: rig}
 	polecats, err := s.env.Polecats(rig)
@@ -1066,7 +1064,7 @@ func (s *Scanner) Tick(rig string) Report {
 // rest of the rig.
 func (s *Scanner) TickSeat(rig, name string) Report {
 	// The escalation read belongs to this pass alone, as in Tick: a failed
-	// read is asked again by the next pass (gt-4sm0bu).
+	// read is asked again by the next pass.
 	s.escalations = escalationsRead{}
 	r := Report{Rig: rig, Checked: 1}
 	if f, ok := s.seat(rig, name); ok {
