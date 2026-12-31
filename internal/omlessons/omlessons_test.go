@@ -140,6 +140,101 @@ func TestClassifyWordsIgnoresClass(t *testing.T) {
 	}
 }
 
+// pinnedOmClasses spells out each row's om classes here rather than read them
+// from the table, so a removed or added entry, or a row with an empty set,
+// fails TestPinnedOmClassesStayInTheirRow.
+var pinnedOmClasses = map[string][]string{
+	"fail-open":            {land.FindingClassBehaviour, land.FindingClassDesign, land.FindingClassMissingTest},
+	"silent-drop":          {land.FindingClassBehaviour, land.FindingClassDesign, land.FindingClassMissingTest},
+	"missing-refusal-test": {land.FindingClassMissingTest, land.FindingClassBehaviour},
+	"no-red-when-removed":  {land.FindingClassMissingTest, land.FindingClassTestStyle},
+	"wall-clock-wait":      {land.FindingClassTestStyle, land.FindingClassMissingTest, land.FindingClassDesign, land.FindingClassBehaviour},
+	"non-hermetic-test":    {land.FindingClassTestStyle, land.FindingClassMissingTest, land.FindingClassDesign, land.FindingClassBehaviour},
+	"doc-contradicts-code": {land.FindingClassComment, land.FindingClassBehaviour},
+	"comment-claim":        {land.FindingClassComment},
+	"scope-widened":        {land.FindingClassProcess, land.FindingClassDesign, land.FindingClassBehaviour},
+	"secret-in-output":     {land.FindingClassBehaviour, land.FindingClassDesign},
+	"script-holds-logic":   {land.FindingClassBehaviour, land.FindingClassDesign},
+	"unverified-claim":     {land.FindingClassProcess},
+	"reviewer-did-not-run": {land.FindingClassProcess, land.FindingClassMissingTest},
+}
+
+// TestPinnedOmClassesStayInTheirRow: each row's om class set is what is pinned
+// above, so a removed or added entry fails here, and a row with an empty set
+// fails too.
+func TestPinnedOmClassesStayInTheirRow(t *testing.T) {
+	t.Parallel()
+	rows := map[string]Class{}
+	for _, c := range classes {
+		rows[c.ID] = c
+		if len(c.OmClasses) == 0 {
+			t.Errorf("class %q has an empty om class set: it takes no finding", c.ID)
+		}
+		if _, ok := pinnedOmClasses[c.ID]; !ok {
+			t.Errorf("class %q is in the table but not pinned here", c.ID)
+		}
+	}
+	for id, want := range pinnedOmClasses {
+		row, ok := rows[id]
+		if !ok {
+			t.Errorf("class %q is pinned but missing from the table", id)
+			continue
+		}
+		got := slices.Clone(row.OmClasses)
+		wantSorted := slices.Clone(want)
+		slices.Sort(got)
+		slices.Sort(wantSorted)
+		if !slices.Equal(got, wantSorted) {
+			t.Errorf("class %q om classes = %v, want %v", id, row.OmClasses, want)
+		}
+	}
+}
+
+// TestClassifyByOmClass: a "shell script" finding joins script-holds-logic
+// only for an om class that row can carry; no class still matches by words
+// alone.
+func TestClassifyByOmClass(t *testing.T) {
+	t.Parallel()
+	tests := map[string]string{
+		"":                           "script-holds-logic",
+		land.FindingClassBehaviour:   "script-holds-logic",
+		land.FindingClassDesign:      "script-holds-logic",
+		land.FindingClassTestStyle:   Unclassified,
+		land.FindingClassProcess:     Unclassified,
+		land.FindingClassComment:     Unclassified,
+		land.FindingClassMissingTest: Unclassified,
+	}
+	for class, want := range tests {
+		if got := Classify(land.ReviewFindingText{Title: "the new parsing lives in a shell script", Class: class}); got != want {
+			t.Errorf("Classify(class %q) = %q, want %q", class, got, want)
+		}
+	}
+}
+
+// TestClassifyOmClassPassesOverARow: a word match on a row whose om class set
+// excludes the finding's class is passed over, so a later row may take it.
+func TestClassifyOmClassPassesOverARow(t *testing.T) {
+	t.Parallel()
+	f := land.ReviewFindingText{Title: "the parser silently changes what the comment says", Class: land.FindingClassComment}
+	if got := Classify(f); got != "comment-claim" {
+		t.Errorf("Classify(title %q, class %q) = %q, want %q", f.Title, f.Class, got, "comment-claim")
+	}
+}
+
+// TestClassifyUnknownOmClassTakesNoRow: an om class that is none of the
+// constants matches no row for any row's words, and is never read as empty.
+func TestClassifyUnknownOmClassTakesNoRow(t *testing.T) {
+	t.Parallel()
+	for _, unknown := range []string{"a-class-not-in-the-table", land.FindingClassBehaviour + " ", "unknown"} {
+		for id, f := range lessonFinding {
+			f.Class = unknown
+			if got := Classify(f); got != Unclassified {
+				t.Errorf("class %q: finding %q classified %q, want %q (its words match row %q)", unknown, f.Title, got, Unclassified, id)
+			}
+		}
+	}
+}
+
 // TestEveryKeywordClassifiesToItsRow: a finding carrying any keyword of a row
 // joins that row, so a keyword moved to the wrong row fails here.
 func TestEveryKeywordClassifiesToItsRow(t *testing.T) {

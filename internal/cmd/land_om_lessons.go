@@ -45,9 +45,9 @@ the window before it, so a class that grew or shrank reads at a glance.
 A window is --days calendar days (7 by default). Without --since it ends today,
 so each run counts the week just gone; --since pins its first day.
 
-A finding that matches no keyword of the class table is unclassified, and the
-report lists its title: that list is how a class the table is missing shows
-itself.
+A finding that matches no keyword of the class table, or whose om class is not
+one a matching row can carry, is unclassified, and the report lists its title:
+that list is how a class the table is missing shows itself.
 
 A path given with --records must exist, so a typo is an error. The town's default
 may be absent, and a town that has not landed yet is an empty report. A record
