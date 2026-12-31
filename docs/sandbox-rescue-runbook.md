@@ -4,8 +4,8 @@ Read this when `gt polecat check-recovery` answers NEEDS_RECOVERY for a seat who
 failed, suspended, or stays outside Ready (Provisioning included), and before any
 `openshell sandbox delete` of it. `openshell sandbox start` refuses an Error sandbox and
 `openshell sandbox exec` needs a running pod, so the commits are reached through the workspace
-volume on its node. The volume name, node and commit ids below belong to the 2026-11-19 rescue of
-gt-cheedo (bead gt-o9qmfe); step 1 reads the seat's own volume and node, and step 3 its commits and transcripts.
+volume on its node. The commands name the seat with placeholders: `<rig>` and `<seat>`, and `<sandbox>`, its
+name in `openshell sandbox list`. Step 1 reads `<pv>` and `<node>`, and step 3 reads `<branch>`, `<bead>` and `<tip>`.
 Since gt-5uf21m a file-mode seat's Stop hook ends the session about a minute after `gt done` once its own outbox shows the submission at HEAD, so a file-mode seat still running 20 minutes after `gt done` is a defect to file as a bead, not a seat to rescue by hand.
 The patrol's record pass applies an ended file-mode seat's outbox to its bead before landing (gt-nlauy8), so a seat whose finished work waits only in its sandbox outbox is not a seat to rescue: the bead carries its READY TO LAND block and ready-to-land label within one patrol pass after the seat ends, and the landing worker takes it from there.
 
@@ -16,8 +16,8 @@ The operator's shell on the Mac runs steps 1 to 4, and has the `colima-gt-sbx` d
 `openshell sandbox delete <sandbox>` deletes the Sandbox CR. The PVC `workspace-default--<sandbox>` carries an `ownerReference` of kind `Sandbox` naming `default--<sandbox>`, and its `rancher.io/local-path` PV has reclaim policy `Delete`: garbage collection removes the PVC and the provisioner removes the PV's directory, so every commit that never reached origin goes with it.
 
 Run `gt polecat check-recovery <rig>/<seat>` first: NEEDS_RECOVERY is why this page exists, and the
-Polecat section of [CLEANUP.md](CLEANUP.md) says what "landed" means to the verdict. For the example
-it is NEEDS_RECOVERY with `has_unpushed` and the branch, since no pod runs to show the commits.
+Polecat section of [CLEANUP.md](CLEANUP.md) says what "landed" means to the verdict. With no pod to
+show the commits it is NEEDS_RECOVERY with `has_unpushed` and the branch.
 
 ## Before step 1: a sandbox outside Ready that may still run
 
@@ -41,45 +41,45 @@ step 2, and say in the rescue record that the copy was live.
 
 ```bash
 KC=~/gt/.runtime/sbx-k8s/kubeconfig
-kubectl --kubeconfig "$KC" -n openshell get pvc workspace-default--gt-cheedo \
+kubectl --kubeconfig "$KC" -n openshell get pvc workspace-default--<sandbox> \
   -o jsonpath='{.metadata.ownerReferences}{"\n"}{.spec.volumeName}{"\n"}'
-kubectl --kubeconfig "$KC" get pv pvc-82e8d909-d83b-41df-a20e-4a0bcc1b16dd -o yaml
+kubectl --kubeconfig "$KC" get pv <pv> -o yaml
 ```
 
-For gt-cheedo the ownerReference names `default--gt-cheedo`, `.spec.volumeName` is `pvc-82e8d909-d83b-41df-a20e-4a0bcc1b16dd`, and the PV's path is `/var/local-path-provisioner/pvc-82e8d909-d83b-41df-a20e-4a0bcc1b16dd_openshell_workspace-default--gt-cheedo` on `gt-sbx-worker2`, the node its affinity names. The volume is `/sandbox` in the sandbox, so its town root is `gt/`.
+The ownerReference names `default--<sandbox>` and `.spec.volumeName` is `<pv>`. The PV's path is `/var/local-path-provisioner/<pv>_openshell_workspace-default--<sandbox>` on `<node>`, the node its affinity names. The volume is `/sandbox` in the sandbox, so its town root is `gt/`.
 
 ## Step 2: copy the volume out (read-only on the cluster)
 
 ```bash
 mkdir -p ~/gt/.runtime/rescue
-docker --context colima-gt-sbx cp gt-sbx-worker2:/var/local-path-provisioner/pvc-82e8d909-d83b-41df-a20e-4a0bcc1b16dd_openshell_workspace-default--gt-cheedo \
-  ~/gt/.runtime/rescue/gt-cheedo-pvc-copy
-du -sh ~/gt/.runtime/rescue/gt-cheedo-pvc-copy
+docker --context colima-gt-sbx cp <node>:/var/local-path-provisioner/<pv>_openshell_workspace-default--<sandbox> \
+  ~/gt/.runtime/rescue/<sandbox>-pvc-copy
+du -sh ~/gt/.runtime/rescue/<sandbox>-pvc-copy
 ```
 
-gt-cheedo's copy is 130 MB. `docker cp` reads the node's disk, so nothing on the cluster changes;
+`docker cp` reads the node's disk, so nothing on the cluster changes;
 run no node disk maintenance until the copy completes.
 
 ## Step 3: save the commits and the transcripts (read-only)
 
-The seat's worktree in the copy is `gt/<rig>/polecats/<name>/<repo>`, here `gt/gastown/polecats/cheedo/gastown`.
+The seat's worktree in the copy is `gt/<rig>/polecats/<seat>/<repo>`.
 
 ```bash
-cd ~/gt/.runtime/rescue/gt-cheedo-pvc-copy/gt/gastown/polecats/cheedo/gastown
-git log --oneline origin/main..HEAD    # 5137f61d and 95b0512c, on polecat/cheedo/gt-o9qmfe+mwo83624
-git bundle create ~/gt/.runtime/rescue/cheedo-gt-o9qmfe-95b0512c.bundle origin/main..HEAD
-git bundle verify ~/gt/.runtime/rescue/cheedo-gt-o9qmfe-95b0512c.bundle
+cd ~/gt/.runtime/rescue/<sandbox>-pvc-copy/gt/<rig>/polecats/<seat>/<repo>
+git log --oneline origin/main..HEAD    # the commits to save, on <branch>; <tip> is the newest
+git bundle create ~/gt/.runtime/rescue/<seat>-<bead>-<tip>.bundle origin/main..HEAD
+git bundle verify ~/gt/.runtime/rescue/<seat>-<bead>-<tip>.bundle
 ```
 
-`git bundle verify` must answer okay before step 4, one ref at 95b0512c requiring a8f9da44, because
+`git bundle verify` must answer okay before step 4, with one ref at `<tip>`, because
 the bundle is the copy that survives the delete.
 
 The seat's transcripts are in the seat's Claude project directory (the worktree path with each slash turned into a dash) in the step 2 copy, so copy it beside the bundle and keep the copy until the bead lands, as the bundle is kept. The daemon also copies the transcripts at seat end to `.runtime/usage/transcripts/<rig>/<name>` in the pod and archives the previous one under `.runtime/usage/transcript-archive/<rig>/<name>`, and a hand delete bypasses that copy, which is why this step exists.
 
 ```bash
-D=$(find ~/gt/.runtime/rescue/gt-cheedo-pvc-copy -type d -name projects -path "*claude*")
-cp -R "$D" ~/gt/.runtime/rescue/cheedo-gt-o9qmfe-transcripts
-ls ~/gt/.runtime/rescue/cheedo-gt-o9qmfe-transcripts/*.jsonl
+D=$(find ~/gt/.runtime/rescue/<sandbox>-pvc-copy -type d -name projects -path "*claude*")
+cp -R "$D" ~/gt/.runtime/rescue/<seat>-<bead>-transcripts
+ls ~/gt/.runtime/rescue/<seat>-<bead>-transcripts/*.jsonl
 ```
 
 ## Step 4: put the tip on origin (write step)
@@ -88,16 +88,16 @@ This step writes, creating a rescue ref on origin: the overseer runs it from the
 
 ```bash
 cd <overseer-clone>
-git fetch ~/gt/.runtime/rescue/cheedo-gt-o9qmfe-95b0512c.bundle HEAD
-git worktree add -b polecat/cheedo/gt-o9qmfe+mwo83624-95b0512 \
+git fetch ~/gt/.runtime/rescue/<seat>-<bead>-<tip>.bundle HEAD
+git worktree add -b <branch>-<sha7> \
   ~/gt/gastown/crew/overseer-rescue FETCH_HEAD
 cd ~/gt/gastown/crew/overseer-rescue
 git push origin HEAD
-git ls-remote origin 'refs/heads/polecat/cheedo/gt-o9qmfe*'
+git ls-remote origin 'refs/heads/<branch>*'
 git worktree remove ~/gt/gastown/crew/overseer-rescue
 ```
 
-The push uses the branch's own name when origin does not hold it; gt-cheedo's name already existed on origin at 00f1095c, a different commit, so the push created a new branch carrying the `-<sha7>` suffix the nuke's fallback uses. The read-back must print 95b0512c on the rescue ref; on 2026-11-19 `git ls-remote` read both refs back, the original at 00f1095c and the rescue ref at 95b0512c. `preserveBranchBeforeNuke` and `unpreservedBranchRefusal` in `internal/cmd/polecat.go` guard the nuke: a branch origin already holds at another commit is parked on `<branch>-<sha7>`, and work no remote ref holds is a refusal to delete, not a silent loss. The pre-push guard (`.githooks/pre-push`, explained by `preserveCheckout` in `internal/git/preserve.go`) refuses a `refs/heads` push from a checkout on another branch, so the rescue branch is checked out in its own worktree and pushed as `HEAD`: the guard sees the branch it is told to push, and nothing is pushed around it. The earlier nukes of dementus and rictus parked `polecat/dementus/gt-d0glu1+mwnrm11d-301dec4` and `polecat/rictus/gt-9p2wh7+mwo2agyv-1dbca18` on origin the same way.
+The push uses the branch's own name when origin does not hold it. When origin holds that name at another commit, give the rescue branch the `-<sha7>` suffix the nuke's fallback uses, as the block above does (`<sha7>` is the first seven characters of `<tip>`). The read-back must print `<tip>` on the rescue ref. `preserveBranchBeforeNuke` and `unpreservedBranchRefusal` in `internal/cmd/polecat.go` guard the nuke: a branch origin already holds at another commit is parked on `<branch>-<sha7>`, and work no remote ref holds is a refusal to delete, not a silent loss. The pre-push guard (`.githooks/pre-push`, explained by `preserveCheckout` in `internal/git/preserve.go`) refuses a `refs/heads` push from a checkout on another branch, so the rescue branch is checked out in its own worktree and pushed as `HEAD`: the guard sees the branch it is told to push, and nothing is pushed around it.
 
 Hand the nuke no local ref and no `--force`: step 4 is the only push this runbook makes, and the nuke's own preserve step finds the tip on origin. Its `--force` with `--acknowledge-unpreserved` is for a branch whose only copy is local, after a patch-id proof that origin holds the same change, as the operator handbook `gastown-operations.md` says; it is not a way past the `has_unpushed` verdict that sent you here.
 
@@ -107,12 +107,12 @@ Run this only after `git bundle verify` exited 0 and the read-back printed the t
 
 ```bash
 kubectl --context colima-gt-control -n gt exec deploy/daemon -c daemon -- \
-  openshell -g k8s sandbox delete gt-cheedo
-gt polecat nuke gastown/cheedo --dry-run
-gt polecat nuke gastown/cheedo
+  openshell -g k8s sandbox delete <sandbox>
+gt polecat nuke <rig>/<seat> --dry-run
+gt polecat nuke <rig>/<seat>
 ```
 
-The delete answered `Deleted sandbox gt-cheedo` and takes the volume through the PVC's ownerReference and the PV's `Delete` policy. The plain nuke is the `gt` wrapper's command in the pod; the dry-run read Verdict clear (hook empty), and the nuke's preserve step confirmed origin held the tip, answering `already reachable from origin/crew/merlin/gt-3jad9w, nothing to preserve` and `Nuked 1 polecat(s)`.
+The delete answers `Deleted sandbox <sandbox>` and takes the volume through the PVC's ownerReference and the PV's `Delete` policy. The plain nuke is the `gt` wrapper's command in the pod. Its dry run must read a clear verdict, and its preserve step must report the tip `already on origin` before it prints `Nuked 1 polecat(s)`.
 
 ## A delete refused as pending
 
@@ -184,7 +184,6 @@ With the gateway at zero replicas (after step 3), delete the CR with `$KC -n ope
 
 ## Not verified
 
-- With no pod, the copy is taken from the node's disk while the pod is gone, and nothing writes the volume mid-copy; for a running pod the one case seen (gt-cheedo, 2026-11-26) was copied with the agent idle and read a clean worktree, and stopping the sandbox through a stale gateway was not tried.
-- The PV name, node, path, size and commits are gt-cheedo's readings; re-read each for the next seat.
+- With no pod, the copy is taken from the node's disk and nothing writes the volume mid-copy. For a running pod, copying with the agent idle has read a clean worktree; stopping the sandbox through a stale gateway has not been tried.
 - Whether the daemon pod is allowed to push the branch its nuke preserves; a refused push stops the nuke with the branch and verified bundle intact.
 - Step 4 is one hand push because the nuke's preserve step reads only the seat's own worktree, which holds none of the commits copied out of the volume (`gt polecat nuke --help`: it "pushes the polecat's branch"). Whether the copied commits could instead be fetched into that worktree's branch, so the plain nuke pushes them and no second push path exists, has not been tried: the worktree sits in the daemon pod's town copy while the bundle sits on the Mac, and the nuke deletes it.
