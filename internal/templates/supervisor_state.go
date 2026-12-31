@@ -26,8 +26,7 @@ type SupervisorReader func(kind string) SupervisorState
 // job, the live counterpart of SupervisorStatus, which reads only whether the
 // plist / unit file is installed: a provisioned job that is not the process
 // holding daemon.lock reads as supervised while it crash-loops behind that
-// daemon, losing the flock and exiting non-zero every ThrottleInterval
-// (gt-sq9e).
+// daemon, losing the flock and exiting non-zero every ThrottleInterval.
 type SupervisorState struct {
 	Kind     string // "systemd", "container", or "" where no supervisor exists
 	Loaded   bool   // the service manager knows the job, or docker knows the container
@@ -44,7 +43,7 @@ type SupervisorState struct {
 	Image     string
 
 	// InvocationID is the systemd unit's current invocation id, the id of the
-	// process the unit last started (gt-nirga). Empty where the unit reports
+	// process the unit last started. Empty where the unit reports
 	// none and for every other kind.
 	InvocationID string
 }
@@ -112,7 +111,7 @@ func (h supervisorHost) jobState(kind string) SupervisorState {
 // SupervisorJobMissing reports whether a supervisor is provisioned for the
 // town at townRoot (its file is installed and names that town) while the
 // service manager does not know the job — the state a daemon is left in when
-// its job was unloaded and never loaded again (gt-4k3fj.11), where nothing
+// its job was unloaded and never loaded again, where nothing
 // will restart it if it dies. kind is the supervisor's kind when missing is
 // true. A job whose state could not be read is not reported missing: an
 // unreadable probe is not evidence either way. read may be nil.
@@ -210,7 +209,7 @@ func (s SupervisorState) StatusLine(lockPID int) string {
 // containerLine renders the container kind: the container the town's settings
 // named, then what docker reports for it. A PID plays no part — the daemon's
 // process is in the container's namespace, so a host process number says
-// nothing about it (gt-qpeei.10) — and an unreadable state stays "unverified"
+// nothing about it — and an unreadable state stays "unverified"
 // rather than reading as an absent container.
 func (s SupervisorState) containerLine() string {
 	line := config.SupervisorContainer

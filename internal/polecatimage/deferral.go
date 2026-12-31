@@ -7,7 +7,7 @@ import (
 )
 
 // SlingPattern is the pgrep pattern that matches a running `gt sling`, whatever
-// path it was invoked by (gt-qpeei.22).
+// path it was invoked by.
 const SlingPattern = `^([^ ]*/)?gt sling `
 
 // DeferReason is why a rebuild must wait, "" when it may run: the gateway lists
@@ -58,8 +58,8 @@ func (r *Run) DeferReason() string {
 // SlingDeferReason is the reason a gt sling holds a build, given the status
 // pgrep exited with for SlingPattern: "" when no gt sling runs, the reason
 // otherwise. A pgrep that could not answer holds the build too. The installer's
-// build before the binary swap waits on it (gt-rfwr4); the plugin's run does
-// not (gt-atdx1).
+// build before the binary swap waits on it; the plugin's run does
+// not.
 func SlingDeferReason(pgrepExit int, pgrep string) string {
 	switch pgrepExit {
 	case 0:

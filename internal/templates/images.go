@@ -60,10 +60,10 @@ const (
 
 	// sweepDockerImageDigest is the digest of docker-mirror's image index in the
 	// town registry: the upstream dind image of that name, copied
-	// there so an upstream deletion cannot stop image builds (gt-ah4ui7). The
+	// there so an upstream deletion cannot stop image builds. The
 	// mirror holds linux/amd64 and linux/arm64 only — upstream had already lost
 	// its other platforms' blobs — so the copy's digest differs from the
-	// upstream one (gt-mkz6uw). A re-pin pushes the platforms to docker-mirror
+	// upstream one. A re-pin pushes the platforms to docker-mirror
 	// before the digest changes, and takes the digest that push prints:
 	//
 	//	crane index filter --insecure <upstream>@<digest> --platform linux/amd64 --platform linux/arm64 -t forgejo:3000/bot-registry/docker-mirror:<first 8 of the upstream digest>
@@ -92,22 +92,22 @@ const (
 	// every render, pinned by digest rather than tag so a restart runs the
 	// engine the ladder proved. It is the town's mirror of the dind tag's image
 	// (sweepDockerImageDigest), the same reference SweepDindImage names, so an
-	// upstream deletion cannot stop the daemon from starting (gt-1mhhh8).
+	// upstream deletion cannot stop the daemon from starting.
 	DindImage = "forgejo:3000/bot-registry/docker-mirror@" + sweepDockerImageDigest
 
 	// ScratchForgeDindImage is the Docker engine the scratch forge's own dind
 	// service runs: Docker Hub's 28.5-dind image index, pinned by digest and
 	// named at Docker Hub's API host, because docker.io redirects and the pin
 	// check refuses a change of host. It cannot be the town's mirror, because
-	// the scratch Forgejo stack must not name the live forge host (gt-1mhhh8).
+	// the scratch Forgejo stack must not name the live forge host.
 	// It named data.forgejo.org until that registry deleted the digest and
-	// every image build's preflight failed (gt-52wb33).
+	// every image build's preflight failed.
 	ScratchForgeDindImage = "registry-1.docker.io/library/docker:28.5-dind@sha256:2a232a42256f70d78e3cc5d2b5d6b3276710a0de0596c145f627ecfae90282ac"
 
 	// SweepDindImage is the Docker engine the sweep runner's sidecar runs, and the
-	// image the polecat image's docker client is copied from (gt-2u79h). It is
+	// image the polecat image's docker client is copied from. It is
 	// the town's mirror of the dind image, so the client and the engine are one
-	// build and an upstream deletion cannot stop image builds (gt-ah4ui7).
+	// build and an upstream deletion cannot stop image builds.
 	// deploy/polecat/Dockerfile's DOCKER_CLI_DIGEST ARG moves with it:
 	// TestPolecatImageInstallsDockerCLIPinned holds that ARG equal to
 	// SweepDindImage.

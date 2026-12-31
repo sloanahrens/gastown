@@ -154,7 +154,7 @@ func CreatePolecatCLAUDEmd(worktreePath, rigName, polecatName string) (bool, err
 // This ensures crew/polecat workspaces have the handoff command and other utilities
 // even if the source repo doesn't have them tracked.
 // A command on disk that differs from the embedded template is replaced; the
-// binary is canonical (gt-4czhp).
+// binary is canonical.
 func ProvisionCommands(workspacePath string) error {
 	return commands.Provision(workspacePath)
 }
@@ -170,7 +170,7 @@ func MissingCommands(workspacePath string) []string {
 }
 
 // StaleCommands returns the list of commands present in the workspace whose
-// body no longer matches the embedded template (gt-w9afa).
+// body no longer matches the embedded template.
 func StaleCommands(workspacePath string) []string {
 	return commands.Stale(workspacePath)
 }
@@ -221,7 +221,7 @@ func supervisorData(townRoot string) (SupervisorData, error) {
 	}
 	delete(env, "GT_TOWN_ROOT")
 	// A token in daemon.env stays there: the supervisor file is not a secret
-	// store, and spawn reads the token from daemon.env itself (gt-y3pgh.5).
+	// store, and spawn reads the token from daemon.env itself.
 	for k, v := range env {
 		if config.LooksLikeSecret(k, v) {
 			delete(env, k)
@@ -304,7 +304,7 @@ func (h supervisorHost) systemdUnitPath() (string, error) {
 // (Linux). Returns "systemd" or "none"; a macOS host has no supervisor file
 // any longer. Never errors — a path resolution failure is treated as "none".
 // This is the file-presence reading; SupervisorStatusLine is the one that
-// says what the job is doing (gt-sq9e).
+// says what the job is doing.
 func SupervisorStatus() string {
 	return realHost.status()
 }
