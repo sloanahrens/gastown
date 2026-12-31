@@ -10,8 +10,8 @@ import (
 	"github.com/steveyegge/gastown/internal/beads/backend"
 )
 
-// The first read handlers: show, list and children for a tracker rig
-// (gt-p85pw.94). Each answers the flags in its spec and refuses any other flag
+// The first read handlers: show, list and children for a tracker rig.
+// Each answers the flags in its spec and refuses any other flag
 // by name, so a caller never reads a filtered answer as an unfiltered one. The
 // store is opened through the backend seam, from the route the router chose, so
 // this package holds no second tracker client.

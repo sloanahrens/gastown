@@ -97,8 +97,8 @@ func updateRevisionVerbs(t *testing.T, s store.Store) {
 	}
 }
 
-// updateLabelOrder is the label write the bd shim's label handler makes
-// (gt-p85pw.98): SetLabels, then AddLabels, then RemoveLabels, each label kept
+// updateLabelOrder is the label write the bd shim's label handler makes:
+// SetLabels, then AddLabels, then RemoveLabels, each label kept
 // once, and no updated_at bump for a patch that changes no label. The fake
 // models the same order, so the case is flagged Fake. The labels are compared
 // sorted: Postgres reads them ORDER BY label, and the fake keeps apply order.
@@ -183,7 +183,7 @@ func sortedLabels(is api.Issue) []string {
 }
 
 // updateStatusOnly is the status write the bd shim's update, close and reopen
-// handlers make (gt-p85pw.96), and the fences that answer them: the fake models
+// handlers make, and the fences that answer them: the fake models
 // this write and nothing more of a patch, so the case is flagged Fake.
 func updateStatusOnly(t *testing.T, s store.Store) {
 	is := mustCreate(t, s, api.CreateParams{Rig: "gt", Title: "t"})
@@ -227,7 +227,7 @@ func updateStatusOnly(t *testing.T, s store.Store) {
 }
 
 // updateTextFields is the text write the bd shim's delete and defer handlers
-// make (gt-p85pw.97): delete rewrites references in title, description and
+// make: delete rewrites references in title, description and
 // acceptance, and defer appends its reason to the notes. The fake models these
 // fields for those handlers' unit tests, so the case is flagged Fake.
 func updateTextFields(t *testing.T, s store.Store) {

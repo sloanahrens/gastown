@@ -14,7 +14,7 @@ import (
 )
 
 // The second read handlers: ready, blocked, query, search and count for a
-// tracker rig (gt-p85pw.95). Each answers the flags its recorded goldens cover
+// tracker rig. Each answers the flags its recorded goldens cover
 // and refuses any other flag by name, so a caller never reads a filtered answer
 // as an unfiltered one.
 //

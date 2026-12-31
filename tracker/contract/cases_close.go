@@ -124,8 +124,8 @@ func deleteBasics(t *testing.T, s store.Store) {
 	sameSet(t, "list after delete", ids(mustList(t, s, api.ListFilter{})), kid.ID, other.ID)
 }
 
-// deleteLinksBothEnds is the delete the bd shim's delete handler makes
-// (gt-p85pw.97): the fake models this write for that handler's unit tests, so
+// deleteLinksBothEnds is the delete the bd shim's delete handler makes:
+// the fake models this write for that handler's unit tests, so
 // the case is flagged Fake and holds both stores to it. deleteBasics is not
 // flagged because the fake does not derive a child's rig from its parent; this
 // case names the rig on every create.

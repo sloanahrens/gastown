@@ -60,8 +60,7 @@ func execRunner(bin string, now func() time.Time) flagrecord.Runner {
 // A non-zero exit is a result; a run that timed out or was killed, or that
 // never started, is an error, so its partial output is never read as bd's
 // answer. Any error carrying an exit code counts as bd's exit, as
-// *exec.ExitError does in production and as a test's fake error does
-// (gt-p85pw.87).
+// *exec.ExitError does in production and as a test's fake error does.
 func exitResult(stdout []byte, runErr error, timedOut bool, limit time.Duration) ([]byte, int, error) {
 	if timedOut {
 		return nil, 0, fmt.Errorf("bd ran past %s", limit)

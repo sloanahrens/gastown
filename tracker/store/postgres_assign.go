@@ -12,7 +12,7 @@ import (
 // The assignment verbs guard on the actor the request's token names, not on an
 // assignee the caller states: an actor can only give up an issue it holds, and
 // a claim loses to whoever holds it. Each reads the row FOR UPDATE inside its
-// transaction, so the guard and the write are one step (gt-p85pw.68).
+// transaction, so the guard and the write are one step.
 
 // assignActor is the caller an assignment guard compares against. A request
 // with no identity has nothing to guard on, so it is refused.

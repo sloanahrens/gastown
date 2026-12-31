@@ -11,7 +11,7 @@ import (
 )
 
 // The second write handlers: delete, defer, undefer and unclaim for a tracker
-// rig (gt-p85pw.97). Each answers the flags its recorded goldens cover and
+// rig. Each answers the flags its recorded goldens cover and
 // refuses any other flag by name, so a caller never gets a wider write than it
 // asked for. The store is opened through the backend seam, from the route the
 // router chose.

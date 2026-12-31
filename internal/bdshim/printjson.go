@@ -16,7 +16,7 @@ import (
 // the members of each row in the order bd printed them in the recorded goldens
 // (cmd/bdshim/testdata/golden), and no member bd left out. A bead's design,
 // acceptance criteria, notes and assignee are printed when set, in bd's order,
-// and left out when empty, as bd leaves them out (gt-6sv7vz).
+// and left out when empty, as bd leaves them out.
 
 // bdSchemaVersion is the schema_version bd writes on every --json answer.
 const bdSchemaVersion = 1

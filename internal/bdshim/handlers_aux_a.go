@@ -9,8 +9,8 @@ import (
 	"github.com/steveyegge/gastown/internal/beads"
 )
 
-// The first auxiliary handlers: comments and label for a tracker rig
-// (gt-p85pw.98). Each answers the flags its recorded goldens cover and refuses
+// The first auxiliary handlers: comments and label for a tracker rig.
+// Each answers the flags its recorded goldens cover and refuses
 // any other flag by name, so a caller never gets a wider read or write than it
 // asked for. The store is opened through the backend seam, from the route the
 // router chose, so this package holds no second tracker client.
@@ -153,7 +153,7 @@ func commentText(env Env, fl parsedRead, words []string) (string, error) {
 // commentsAddHandler answers bd comments add for a tracker rig: the text from
 // commentText, written as the caller. The author is the caller only, by decision
 // and not pending anything: a comment written as another name is out of scope,
-// though the gateway reads --author (gt-ef17j0).
+// though the gateway reads --author.
 func commentsAddHandler(env Env, d Decision) int {
 	fl, err := parseReadArgs("comments add", env.Args)
 	if err != nil {

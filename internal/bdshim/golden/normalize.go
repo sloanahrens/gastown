@@ -9,7 +9,7 @@ import (
 )
 
 // CreatedBeadID is what a golden calls a bead a row created. bd mints that id from the run, so the
-// committed golden holds this in its place (gt-p85pw.103).
+// committed golden holds this in its place.
 const CreatedBeadID = "fx-new"
 
 // fixedTimestamp is what a golden holds wherever bd writes the time a bead was created, changed or
@@ -25,7 +25,7 @@ var timestampFields = map[string]bool{
 
 // beadIDFields are the fields bd writes a bead's id under. Only a value here is replaced by
 // CreatedBeadID: a title or a description that happens to begin with the fixture prefix is fixture
-// text, and rewriting it would hide a difference a golden exists to show (gt-p85pw.103).
+// text, and rewriting it would hide a difference a golden exists to show.
 var beadIDFields = map[string]bool{
 	"id":            true,
 	"issue_id":      true,
@@ -84,7 +84,7 @@ type jsonMember struct {
 }
 
 // jsonObject is a decoded JSON object in bd's member order. A Go map would sort the keys on the way
-// out, so the golden would no longer read the way bd answers (gt-p85pw.103).
+// out, so the golden would no longer read the way bd answers.
 type jsonObject []jsonMember
 
 // decodeJSON returns the one JSON value stdout holds, and whether it holds exactly one.
@@ -219,7 +219,7 @@ func isCreatedBeadID(s string, keep map[string]bool) bool {
 
 // appendJSONValue writes value as JSON indented by two spaces per level, in the order it was
 // decoded, and leaves <, > and & as bd printed them. Encoding/json's own marshal would sort the
-// keys and escape those characters, so the golden would stop being bd's answer (gt-p85pw.103).
+// keys and escape those characters, so the golden would stop being bd's answer.
 func appendJSONValue(dst []byte, value any, indent string) []byte {
 	inner := indent + "  "
 	switch v := value.(type) {
