@@ -15,7 +15,7 @@ type RedBaseTest struct {
 	Line int
 }
 
-// RedBaseTests reports, in file order, each package-level function in head whose name is in names, with the line of its func keyword and File set to path (gt-ko70aq). A method sharing a name and a function not in names give no entry. A head that does not parse is an error naming path, so a file the check could not read never reads as a file with no test to run.
+// RedBaseTests reports, in file order, each package-level function in head whose name is in names, with the line of its func keyword and File set to path. A method sharing a name and a function not in names give no entry. A head that does not parse is an error naming path, so a file the check could not read never reads as a file with no test to run.
 func RedBaseTests(path string, head []byte, names []string) ([]RedBaseTest, error) {
 	fset := token.NewFileSet()
 	file, err := parser.ParseFile(fset, path, head, parser.SkipObjectResolution)
