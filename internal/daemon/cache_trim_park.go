@@ -118,7 +118,7 @@ func cacheTrimCauseLine(cause error) string {
 }
 
 // cacheTrimPendingPath is <town>/.runtime/cache-trim-pending.json, where the
-// pending mark survives a daemon restart (gt-8cchus reads it back).
+// pending mark survives a daemon restart.
 func cacheTrimPendingPath(townRoot string) string {
 	return filepath.Join(townRoot, ".runtime", "cache-trim-pending.json")
 }

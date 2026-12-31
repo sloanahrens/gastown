@@ -67,7 +67,7 @@ const (
 
 	// ciEngineKeepStorageFlag is the builder prune flag that bounds the build
 	// cache's size; the argument after it is a size such as 10240MB. The runner's
-	// engine takes --reserved-space (gt-85weve: docker 29.9.3 rejects
+	// engine takes --reserved-space (docker 29.9.3 rejects
 	// --keep-storage); this constant is the only place to change the spelling.
 	ciEngineKeepStorageFlag = "--reserved-space"
 
@@ -815,7 +815,7 @@ func planCIEnginePrune(l ciEngineListing, now time.Time, imageAge, unusedAge tim
 		if slices.Contains(repos, ciEngineBaseRepo) {
 			// A base the rollback rule does not keep still waits out the age, like
 			// any other image: a build just made and not yet tagged latest is not
-			// swept away under the runner (gt-i02983, review round 3).
+			// swept away under the runner (review round 3).
 			if !baseKeep[id] && !slices.Contains(registryKeep, id) && now.Sub(created[id]) > imageAge {
 				removable[id] = true
 			}

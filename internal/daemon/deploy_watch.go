@@ -50,7 +50,7 @@ const (
 	// pages one poll reads per repository. The run list has no ref filter that
 	// answers for a branch deploy: the route's ref parameter returns nothing
 	// for ref=main against a repository whose staging.yml has run on main
-	// (Forgejo 16.0.5, read live while building gt-hcbft), so runs are listed
+	// (Forgejo 16.0.5, read live), so runs are listed
 	// unfiltered and a busy repository can hold more of them inside the window
 	// than one page returns. A page is followed by the next while its oldest
 	// run is still inside the window, so a quiet repository costs one call and

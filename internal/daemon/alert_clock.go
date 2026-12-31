@@ -3,7 +3,7 @@ package daemon
 // The alert clock remembers when an attention item was last raised: one small
 // file per item under a directory the caller names, so a "once per window"
 // rule survives the daemon's rolls (the landing backpressure alert was raised
-// four times in a day under a once-per-24-hours rule, gt-nhmh0w).
+// four times in a day under a once-per-24-hours rule).
 
 import (
 	"fmt"

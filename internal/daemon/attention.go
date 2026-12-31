@@ -278,7 +278,7 @@ type attentionSources struct {
 	envShadowed []string
 
 	// patrolFailure is the reload failure in force, which the
-	// config.parse_failed collector names (patrol_reload.go, gt-6frjqf).
+	// config.parse_failed collector names (patrol_reload.go).
 	patrolFailure *patrolLoadFailure
 
 	// imagePins is the image_pins patrol's last tick (image_pins_patrol.go):
@@ -342,7 +342,7 @@ type attentionSources struct {
 	seatWork func(rig, name string) (bool, error)
 	// seatEndRecord reports whether a SEAT-END comment naming the seat now
 	// stands on bead: the seat-end-no-record collector's clearing check. nil is
-	// the patrol host's own read (patrolScanHost.seatEndRecord, gt-oa16rk).
+	// the patrol host's own read (patrolScanHost.seatEndRecord).
 	seatEndRecord func(rig, name, bead string) (bool, error)
 	// gateRunning reports whether the seat is inside its own gate now: a gate
 	// suite running under its pane, or a slot of the town's container-gate
@@ -772,7 +772,7 @@ func (d *Daemon) stepCollectors(collectors []attentionCollector) []attentionColl
 // collectAttention runs every collector and returns the items holding now. A
 // collector that fails contributes no items of its own, and the previous
 // tick's items it owns instead: an unanswered query must not clear a real
-// alarm (townhealth's UNKNOWN rule, gt-s3rec.1). The failure is logged once,
+// alarm (townhealth's UNKNOWN rule). The failure is logged once,
 // in the collector's name. Once the tick's context is done no further collector
 // starts: each one not started keeps its previous items the same way, and one
 // line names the collector the stop came before (gt-hlo2ac). A passed deadline
@@ -1133,7 +1133,7 @@ const updateMaintenanceItemMaxAge = 24 * time.Hour
 const updateMaintenanceFutureSlack = time.Minute
 
 // collectUpdateRollHeld raises the maintenance-flag item past
-// maintenanceFlagAlarmBound (a free flag clears the hold, gt-b3v1zz) and the
+// maintenanceFlagAlarmBound (a free flag clears the hold) and the
 // sitting item when a person's roll hold is two hours old or unreadable (gt-l40n9t).
 func (s *attentionSources) collectUpdateRollHeld(context.Context) ([]attention.Item, error) {
 	if s.d == nil {
@@ -1559,7 +1559,7 @@ func (d *Daemon) attentionSources(now time.Time) *attentionSources {
 		// No status filter: a candidate is anything IsActionable, so a bead
 		// parked on a blocker or claimed for the rework still counts, and a
 		// closed one is dropped by the collector (healthSources.actionableBeads
-		// reads the same way, gt-tk2xd).
+		// reads the same way).
 		// A landing left for a person carries whichever person label the
 		// writer or the operator set; the count reads all of them (gt-zjel5).
 		for _, label := range []string{land.LabelRework, land.LabelNeedsHuman, land.LabelNeedsOverseer, land.LabelNeedsOperator} {

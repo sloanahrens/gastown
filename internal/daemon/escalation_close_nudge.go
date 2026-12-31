@@ -39,8 +39,7 @@ import (
 // A close is a move from open to closed between two ticks, so the pass announces
 // an escalation whose id it saw open on an earlier tick. An escalation that
 // opened and closed between two ticks was never seen open, so the pass also
-// announces one that closed after the last complete pass began (CheckedAt,
-// gt-nanhzn). That state lives in the daemon's state directory, so a restarted
+// announces one that closed after the last complete pass began (CheckedAt). That state lives in the daemon's state directory, so a restarted
 // daemon neither forgets an escalation that closed while it was down nor nudges
 // again one it already announced.
 

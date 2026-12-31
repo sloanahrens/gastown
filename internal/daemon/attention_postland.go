@@ -82,8 +82,8 @@ func (s *postLandRunnerSet) sorted() ([]string, []*landworker.PostLandRunner) {
 // restarted daemon derives the same items from the same entries. An unreadable
 // store is an item, never zero alarms. Low severity is the starved tier's: the
 // check is unmeasured, not known bad. The key is the rig and landed commit, or the
-// rig alone for a store problem, so a rerun raises no second item (gt-gg9hv.7.1,
-// gt-gg9hv.7.2; the 24 hour townhealth reading is the backstop).
+// rig alone for a store problem, so a rerun raises no second item (the 24 hour
+// townhealth reading is the backstop).
 func (s *attentionSources) collectPostLandUnknown(context.Context) ([]attention.Item, error) {
 	rigs, runners := s.d.postLandRunners.sorted()
 	var out []attention.Item

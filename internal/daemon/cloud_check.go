@@ -460,7 +460,7 @@ func (d *Daemon) cloudCheckLedger(s cloudCheckSeams) {
 	}
 }
 
-// cloudCheckRunnerStoppedKind is the patrol finding kind (devops dv-j1gt0);
+// cloudCheckRunnerStoppedKind is the patrol finding kind;
 // cloudCheckRunnerStoppedAlertKey is raised while the report holds that kind,
 // and cloudCheckRunnerStoppedCheckKey while the report cannot be read.
 const (

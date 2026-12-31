@@ -558,7 +558,7 @@ func (d *Daemon) syncJsonlGitBackup() {
 		// dropping the database keeps it inside the baseline window: a database
 		// absent from the window reads as a first export and would be accepted
 		// unjudged once enough other commits rolled the window past the halt
-		// (gt-5tpas2, om round 3). The other databases are within bounds, and a
+		// (om round 3). The other databases are within bounds, and a
 		// tiny or single database's spike must not stop every rig's backup push.
 		allSpiking := len(spiking) == len(counts)
 		for _, s := range spikes {
@@ -617,7 +617,7 @@ func (d *Daemon) syncJsonlGitBackup() {
 // failure, unless this process already raised it for the same failure: gt
 // escalate records a repeat on the open escalation bead, so a database that
 // stays broken would spend a Dolt write and a subprocess every 15-minute tick
-// (gt-vwry, the write-per-tick maintenance_gc_stale.go and patrol_scan both
+// (the write-per-tick maintenance_gc_stale.go and patrol_scan both
 // skip). A failure that changed — another database, another error — is raised
 // onto that same bead, which is what refreshes its text, and a cycle where
 // every database exported, none held back as partial, clears the alert and
@@ -2405,7 +2405,7 @@ func (d *Daemon) escalateAlertCtx(ctx context.Context, key, source, message stri
 }
 
 // escalateAlertSeverity is escalateAlertErr at a chosen severity, for an alert
-// that informs rather than pages (a slow landing is "low", gt-lcu5p).
+// that informs rather than pages (a slow landing is "low").
 func (d *Daemon) escalateAlertSeverity(severity, key, source, message string) error {
 	return d.escalateAlertSeverityCtx(context.Background(), severity, key, source, message)
 }
