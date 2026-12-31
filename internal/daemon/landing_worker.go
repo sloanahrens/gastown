@@ -1131,14 +1131,14 @@ const forgejoVerifyWindow = 20
 // through and checks the gate's required context against the rig's own
 // history. A rig whose merge_queue.forgejo block is unusable (no readable
 // remote, no landing bot token) fails construction: Forgejo CI is that rig's
-// only landing path (gt-fn9e6.32).
+// only landing path.
 //
 // One client serves both halves — the same landing bot pushes the candidate,
 // posts om's verdict and merges the PR (design, "Bots and tokens"). The gate
 // carries it as a land.CandidateStatus, so its run list serves the post-land
 // orphan check too.
 //
-// remote is the rig's configured landing remote (gt-fn9e6.9): the candidate
+// remote is the rig's configured landing remote: the candidate
 // has to reach the Forgejo instance whose CI gates it, so an assumed origin
 // would push it to GitHub and the gate would wait on a verdict that never
 // comes (design, "`gt done` pushes to Forgejo"). gateLogDir is where the rig's
@@ -1157,7 +1157,7 @@ func (d *Daemon) newForgejoLanding(rigName, remote string, fj *config.ForgejoCon
 	// The landing bot's login is the only account the merge trusts to have
 	// posted om / review, so a rig that does not name it has a creator check
 	// that can never pass: fail construction rather than escalate every
-	// landing (gt-fn9e6.7).
+	// landing.
 	botLogin := fj.BotLogin(config.ForgejoRoleLanding)
 	if botLogin == "" {
 		return nil, nil, fmt.Errorf("rig %s lands through Forgejo CI but merge_queue.forgejo.bots names no %s login; the merge's creator check cannot trust a review status without it", rigName, config.ForgejoRoleLanding)
@@ -1204,7 +1204,7 @@ func candidateWait(g *land.CandidateGate) time.Duration {
 // controlClusterExec is the kubectl seam the gate run recorder reads the forgejo
 // runner's cpu.stat through: the control cluster the cache trim uses. A town
 // with no kubernetes runner has none, so the read is refused, not run with an
-// empty context (gt-57qwa5).
+// empty context.
 func (d *Daemon) controlClusterExec() func(context.Context, ...string) (string, error) {
 	kubeconfig := diskMaintKubeconfig(d.config.TownRoot, d.diskMaintenanceSeams().getenv)
 	return func(ctx context.Context, args ...string) (string, error) {
@@ -1281,7 +1281,7 @@ func (d *Daemon) verifyForgejoGate(rigName string, gate *land.CandidateGate, rep
 // for the check — its commit never went up as a candidate, so the workflow
 // test says nothing about it. A rig that has just cut over has only such
 // records, and the check must read that as "no landed candidate yet" rather
-// than flag the workflow as missing from a pre-cutover landing (gt-fn9e6.24).
+// than flag the workflow as missing from a pre-cutover landing.
 func lastLandedCandidate(landings *land.LandingsFile, logf func(string, ...any), rigName string) string {
 	recs, err := landings.Recent(forgejoVerifyWindow)
 	if err != nil {
@@ -1349,13 +1349,13 @@ func landingCIBudget() time.Duration {
 // before the daemon alerts: the candidate gate's CI wait, the one legitimate
 // stall of that length. A gate here takes 30 seconds to 3 minutes, so a
 // landing still in flight past the wait is waiting on a runner the operator
-// has to look at (gt-fn9e6.27).
+// has to look at.
 func landingStuckAfter() time.Duration {
 	return land.DefaultCandidateWaitTimeout
 }
 
 // landingOMBudget is the wall the review stage may legitimately take: the om
-// timeout the rig's lander arms the reviewer with (gt-84gcp).
+// timeout the rig's lander arms the reviewer with.
 func landingOMBudget(cfg *LandingWorkerConfig) time.Duration {
 	if cfg == nil {
 		return land.DefaultOMTimeout
@@ -1364,9 +1364,9 @@ func landingOMBudget(cfg *LandingWorkerConfig) time.Duration {
 }
 
 // landingSlowAlarm is the rig's slow-landing alarm: evidence beside the
-// landing's gate logs, a low-severity escalation per slow stage (gt-lcu5p).
+// landing's gate logs, a low-severity escalation per slow stage.
 // A ci stage waiting for a runner is recorded in the daemon's queued-landings
-// record until it drains (gt-t3vomm).
+// record until it drains.
 func (d *Daemon) landingSlowAlarm(rigName string, cfg *LandingWorkerConfig) *land.SlowAlarm {
 	return &land.SlowAlarm{
 		After: landingWorkerDuration(cfg.AlarmAfterStr, land.DefaultSlowAfter),
@@ -1399,7 +1399,7 @@ func (d *Daemon) landingVerdictUnstored(rigName string) func(bead, head string, 
 // landing-stuck:<rig> while a landing has been in flight longer than the CI
 // wait, and clears it when the landing leaves flight. The alert names the
 // bead, the rig and the candidate branch the gate pushed, so the operator
-// knows which run to read (gt-fn9e6.27).
+// knows which run to read.
 //
 // It is a second goroutine because the landing pass is blocked for the whole
 // of a Forgejo landing — inside the CI wait, then om, then the merge — and so
@@ -1493,8 +1493,8 @@ func (w *landingStuckWatch) begin(beadID string) func() {
 }
 
 // landingLogDir is one landing's log directory under logRoot: named by its
-// land.LandingID. Every landing checks out at the same worktree path now
-// (gt-2ycne.2), so the path no longer tells two landings apart; a context
+// land.LandingID. Every landing checks out at the same worktree path now,
+// so the path no longer tells two landings apart; a context
 // without an ID (not from Land) falls back to the worktree's parent name.
 func landingLogDir(ctx context.Context, logRoot, dir string) string {
 	if id := land.LandingID(ctx); id != "" {
@@ -1517,7 +1517,7 @@ func rigPostLandCommand(rigPath string) string {
 // rigPostLandStatusContext is merge_queue.post_land_status_context from the
 // rig's own settings/config.json only, for the reason rigPostLandCommand reads
 // its file: the setting decides what counts as red main, so merged repo
-// content must not choose it (gt-gg9hv.7.1).
+// content must not choose it.
 func rigPostLandStatusContext(rigPath string) string {
 	name, _ := rigPostLandStatusContextErr(rigPath)
 	return name
@@ -1526,7 +1526,7 @@ func rigPostLandStatusContext(rigPath string) string {
 // rigPostLandStatusContextErr is rigPostLandStatusContext with the reason a
 // present settings file could not be read: a missing file is no setting and no
 // error, but an unreadable or invalid one turns status mode off, and the caller
-// says so (gt-gg9hv.7.1).
+// says so.
 func rigPostLandStatusContextErr(rigPath string) (string, error) {
 	settings, err := config.LoadRigSettings(config.RigSettingsPath(rigPath))
 	if err != nil {
@@ -1575,7 +1575,7 @@ type postLandWiring struct {
 	// ended without posting a verdict; nil leaves the orphan check off.
 	RunEnded func(ctx context.Context, pl landworker.PostLand) (landworker.RunEnd, error)
 	// FailureLog reads the failed run's job log, so a red status names its
-	// failing units (gt-kvztwr); nil leaves it off.
+	// failing units; nil leaves it off.
 	FailureLog func(ctx context.Context, pl landworker.PostLand) (string, error)
 	State      landworker.MainStateStore
 	Timeout    time.Duration
@@ -1695,9 +1695,9 @@ func newPostLandWiring(client postLandStatusClient, runs postLandRunLister, owne
 // newPostLandRunner builds a rig's post-land runner. The command and the
 // status context are read from the rig's own settings at every use. An UNKNOWN
 // status verdict is recorded where the attention queue reads it, and a
-// command run holds an upgrade restart while it is in flight (gt-gb4ij). A
+// command run holds an upgrade restart while it is in flight. A
 // wiring with no run seam leaves the orphan check off, and the daemon says so
-// once per rig so it is not mistaken for one with no orphans (gt-tcnmb8).
+// once per rig so it is not mistaken for one with no orphans.
 func (d *Daemon) newPostLandRunner(rigName, rigPath string, w postLandWiring) *landworker.PostLandRunner {
 	if w.RunEnded == nil && d.postLandOrphanDisabledLogged(rigName) {
 		d.logger.Printf("%s: post-land orphan check disabled: no run seam", rigName)
@@ -1741,7 +1741,7 @@ func (d *Daemon) newPostLandRunner(rigName, rigPath string, w postLandWiring) *l
 // rigFollowupsEnabled is landing.followups from the rig's own
 // settings/config.json only, for the reason rigPostLandCommand reads its file:
 // the feed files beads, so which rig feeds is the operator's call and never
-// merged repo content's (gt-s01pn). A missing file is off with no error.
+// merged repo content's. A missing file is off with no error.
 func rigFollowupsEnabled(rigPath string) (bool, error) {
 	settings, err := config.LoadRigSettings(config.RigSettingsPath(rigPath))
 	if errors.Is(err, config.ErrNotFound) {
@@ -1780,7 +1780,7 @@ func (s *followupSwitch) read() (bool, error) {
 // own settings/config.json, and 0 when it names none — the count the feed
 // reads as its own default. It is read from there for the reason
 // rigFollowupsEnabled reads its file: it decides when the feed stops filing
-// beads nobody is waiting on (gt-4ty22).
+// beads nobody is waiting on.
 func rigFollowupBackpressure(rigPath string) int {
 	settings, err := config.LoadRigSettings(config.RigSettingsPath(rigPath))
 	if err != nil || settings == nil || settings.MergeQueue == nil {
@@ -1793,9 +1793,9 @@ func rigFollowupBackpressure(rigPath string) int {
 // rig's own settings/config.json, and 0 when it names none — the share the
 // feed reads as its own default of 25. It is read from there for the reason
 // rigFollowupsEnabled reads its file: it is the weekly budget for beads
-// nobody is waiting on (gt-wwpfo7). A present file that does not load is an
+// nobody is waiting on. A present file that does not load is an
 // error, not the default share: that would file under a budget the operator
-// never set (gt-sgy4a9).
+// never set.
 func rigFollowupBudgetPercent(rigPath string) (int, error) {
 	settings, err := config.LoadRigSettings(config.RigSettingsPath(rigPath))
 	if err != nil {
@@ -1812,12 +1812,12 @@ func rigFollowupBudgetPercent(rigPath string) (int, error) {
 
 // followupBackpressureAlertEvery is how often the feed's backpressure item may
 // reach a human for one rig: the bound holds findings back on every landing
-// until the open count falls, and a landing rate is not a news rate (gt-4ty22).
+// until the open count falls, and a landing rate is not a news rate.
 const followupBackpressureAlertEvery = 24 * time.Hour
 
 // followupBackpressureClockPath is the alert clock's directory for the feed's
 // backpressure item: <town>/.runtime/followup-backpressure, one entry per rig,
-// so the day's slot survives a daemon roll (gt-eyxn3n).
+// so the day's slot survives a daemon roll.
 func followupBackpressureClockPath(townRoot string) string {
 	return filepath.Join(townRoot, ".runtime", "followup-backpressure")
 }
@@ -1827,7 +1827,7 @@ func followupBackpressureClockPath(townRoot string) string {
 // a day. The day's record is the alert clock's entry for the rig, not the
 // closure's memory, so a daemon roll does not raise the item again. The mutex
 // makes the read and the stamp one step, and the feed's goroutine can outlive
-// the timeout that abandoned it (gt-4ty22).
+// the timeout that abandoned it.
 func (d *Daemon) followupBackpressureAlert(rigName string) func(message string) {
 	var mu sync.Mutex
 	key := "followup-backpressure:" + rigName
@@ -1838,7 +1838,7 @@ func (d *Daemon) followupBackpressureAlert(rigName string) func(message string) 
 		mu.Unlock()
 		// A day that cannot be stamped still raises: the item is the only record
 		// of what the bound held back, so the failure is logged and the item
-		// goes out (gt-eyxn3n).
+		// goes out.
 		if err != nil {
 			d.logger.Printf("landing_worker: %s: the follow-up backpressure day was not recorded: %v", rigName, err)
 		}
@@ -1846,7 +1846,7 @@ func (d *Daemon) followupBackpressureAlert(rigName string) func(message string) 
 			return
 		}
 		// A delivery that failed keeps the day's slot and is logged rather than
-		// dropped (gt-4ty22).
+		// dropped.
 		if err := d.escalateAlertSeverity("low", key, "landing_worker", message); err != nil {
 			d.logger.Printf("landing_worker: %s: the follow-up backpressure item was not raised: %v", rigName, err)
 		}
@@ -1854,7 +1854,7 @@ func (d *Daemon) followupBackpressureAlert(rigName string) func(message string) 
 }
 
 // acceptedRiskAlert is the attention item the overseer sees for a review that
-// was given an accepted risk (gt-tvhg8). It is a MEDIUM escalation: the risk
+// was given an accepted risk. It is a MEDIUM escalation: the risk
 // was accepted on purpose, so the overseer should look, not be paged. The key
 // names the bead and the head reviewed, so the escalation keeps one item per
 // head. A failed delivery goes back to the lander, which logs it and lands.
@@ -1870,7 +1870,7 @@ func (d *Daemon) acceptedRiskAlert() func(key, message string) error {
 // path segment counts as a seat, whatever the surrounding shape: a shape this
 // function does not expect must release the bead to dispatch, not leave it
 // with an owner nobody will act for. An unassigned bead has no owner to keep
-// it for, so it counts as a polecat's (gt-h4cvi).
+// it for, so it counts as a polecat's.
 func birdOwnedAssignee(assignee string) bool {
 	assignee = strings.TrimSpace(assignee)
 	if assignee == "" {
@@ -1886,7 +1886,7 @@ func birdOwnedAssignee(assignee string) bool {
 
 // rejectionAlert is the attention item a bird reads when the landing of its
 // bead is rejected: MEDIUM, like an accepted risk, because the owner must act
-// but nobody is paged (gt-h4cvi).
+// but nobody is paged.
 func (d *Daemon) rejectionAlert() func(key, message string) error {
 	return func(key, message string) error {
 		return d.escalateAlertSeverity("MEDIUM", key, "landing_worker", message)
@@ -1897,7 +1897,7 @@ func (d *Daemon) rejectionAlert() func(key, message string) error {
 // landing worker already holds: the feed's read is one bounded list across
 // open and closed beads, and its write is one create. The client is the
 // retrying wrapper, so a Dolt serialization failure retries like every other
-// bead write the worker makes (gt-s01pn).
+// bead write the worker makes.
 type followupBeads struct {
 	client followupClient
 }
@@ -2021,8 +2021,8 @@ func postLandRun(repo, workRoot, logRoot, townRoot, rigName, remote string, time
 		}()
 		// Named "test" so the slot, when taken, is held around it. A command
 		// that leads every segment with GT_TEST_DOCKER=0 starts no containers
-		// and takes no slot, so an install is not blocked by the shell tier
-		// (gt-7k0hz). Any other command takes the slot under a gate-class role
+		// and takes no slot, so an install is not blocked by the shell tier.
+		// Any other command takes the slot under a gate-class role
 		// (slot.IsGateRole): that run is the red-main detector, so it takes
 		// reserved slots and crew yield to it.
 		cg := land.WithSlotForCommand(land.CommandGate{Steps: []land.Step{{Name: "test", Command: cmd}}}, townRoot, rigName+"/post-land", cmd)
@@ -2031,7 +2031,7 @@ func postLandRun(repo, workRoot, logRoot, townRoot, rigName, remote string, time
 		defer cancel()
 		res := cg.Run(rctx, dir)
 		// The full output outlives the worktree, pruned with the landing
-		// logs; red-main beads cite it (gt-f2voh).
+		// logs; red-main beads cite it.
 		logPath := filepath.Join(cg.LogDir, "test.log")
 		if res.Err != nil || len(res.Steps) == 0 {
 			if res.Err == nil {
@@ -2047,7 +2047,7 @@ func postLandRun(repo, workRoot, logRoot, townRoot, rigName, remote string, time
 // postLandFetch makes pl.Commit present in the rig repository before a
 // worktree is added at it. A landing's commit is already there (Land built
 // it in that repository), but a direct push is only seen on origin, so the
-// target is fetched when the commit is missing (gt-p2rs0).
+// target is fetched when the commit is missing.
 func postLandFetch(g landingRemoteGit, remote string, pl landworker.PostLand) error {
 	if have, err := g.RefExists(pl.Commit + "^{commit}"); err != nil {
 		return fmt.Errorf("reading %s in the rig repository: %w", pl.Commit, err)
@@ -2115,7 +2115,7 @@ func writeRedMainStatus(townRoot, rigName, line string, now time.Time) error {
 }
 
 // newPromoter is a rig's one GitHub promotion owner for the daemon's own
-// paths (gt-fn9e6.37): the git surface reads the target's main and pushes to
+// paths: the git surface reads the target's main and pushes to
 // it from the rig's own repository, the lock is the rig's, and every failure
 // is recorded in the state the caller already keeps. Like NewRigPromoter, it
 // returns nil for a rig that does not promote, so the caller has nothing to
@@ -2124,8 +2124,8 @@ func writeRedMainStatus(townRoot, rigName, line string, now time.Time) error {
 // A rig whose promote_via names another owner gets nil here too, after one
 // log line naming it per daemon run, not one per call: the verdict and every
 // tier-sweep tick build this owner, and the opt-out is a standing fact rather
-// than an event (gt-mxa3op). app-promote lets only gt promote advance GitHub
-// main, so GitHub follows prod (gt-182zb), and an unknown value is refused
+// than an event. app-promote lets only gt promote advance GitHub
+// main, so GitHub follows prod, and an unknown value is refused
 // rather than read as the empty default. gt promote calls NewRigPromoter
 // itself, so the opt-out stays in the daemon's callers and never in the
 // constructor.
@@ -2146,8 +2146,7 @@ func (d *Daemon) newPromoter(rigName, repo string, fj *config.ForgejoConfig) *pr
 // tierSweepPromoter is the sweep's promotion owner for a rig, built from the
 // rig's own forgejo block rather than a landing worker's captured one. It is
 // the same newPromoter the post-land verdict calls, so whichever path holds a
-// rig's green verdict, one push path, one lock and one record promote it
-// (gt-fn9e6.38).
+// rig's green verdict, one push path, one lock and one record promote it.
 func (d *Daemon) tierSweepPromoter(rigName, repo string) *promote.Promoter {
 	return d.newPromoter(rigName, repo, rig.ResolveForgejoConfigIn(d.repoFileOpener(), d.config.TownRoot, rigName))
 }
@@ -2192,7 +2191,7 @@ func (f fileMainState) Save(st landworker.MainState) error {
 	}
 	// A unique temp name: the landing worker's verdict, the tier sweep and
 	// gt promote all write this record, and one shared temp path lets two
-	// writers clobber each other's bytes before either renames (gt-1ohu4).
+	// writers clobber each other's bytes before either renames.
 	tmp, err := os.CreateTemp(dir, filepath.Base(f.path)+".tmp.*")
 	if err != nil {
 		return err
@@ -2216,7 +2215,7 @@ func (f fileMainState) Save(st landworker.MainState) error {
 // rigDefaultBranch is the branch the landing worker watches for direct
 // pushes: the rig's configured default branch, else main. A file that exists
 // but does not decode yields an error, never the main fallback, so a landing
-// cannot run against a branch the rig's own file did not name (gt-v4r0x).
+// cannot run against a branch the rig's own file did not name.
 func rigDefaultBranch(rigPath string) (string, error) {
 	cfg, err := rig.LoadRigConfigIfPresent(rigPath)
 	if err != nil {
@@ -2230,7 +2229,7 @@ func rigDefaultBranch(rigPath string) (string, error) {
 
 // postLandRevert builds the revert of a landing in a throwaway worktree of
 // repo at the landed commit and pushes it to remote as branch, the rig's
-// configured landing remote (gt-fn9e6.9). A landing is a --no-ff merge
+// configured landing remote. A landing is a --no-ff merge
 // (reverted against its first parent, the target) or a squash (one parent).
 func postLandRevert(repo, workRoot, remote string) landworker.RevertBuilder {
 	return func(_ context.Context, rec land.LandingRecord, branch string) (string, error) {
@@ -2252,7 +2251,7 @@ func postLandRevert(repo, workRoot, remote string) landworker.RevertBuilder {
 			_ = g.WorktreePrune()
 		}()
 		// The revert is a landing commit made by automation: land.RevertGit sets
-		// the landing identity as both author and committer (gt-dc4y3, gt-vuv2n).
+		// the landing identity as both author and committer.
 		wt := land.RevertGit(dir)
 		parents, err := wt.Parents(rec.LandedCommit)
 		if err != nil {
@@ -2287,8 +2286,7 @@ type landingRemoteGit interface {
 	CommitTime(rev string) (time.Time, error)
 	CommitLandedOnTarget(remote, target, commit string) bool
 	DeleteRemoteBranchIfAt(remote, branch, expectedHash string) error
-	// The repository's own branches, for the local half of the reap
-	// (gt-kne58).
+	// The repository's own branches, for the local half of the reap.
 	CurrentBranch() (string, error)
 	WorktreeList() ([]git.Worktree, error)
 	Rev(ref string) (string, error)
@@ -2299,13 +2297,13 @@ type landingRemoteGit interface {
 var _ landingRemoteGit = (*git.Git)(nil)
 
 // gitRemote answers the worker's questions about the rig's landing remote
-// (gt-fn9e6.9) in the rig's bare repository.
+// in the rig's bare repository.
 type gitRemote struct {
 	g      landingRemoteGit
 	remote string
 	// lock runs the git calls of one ref write under the lander's git lock,
 	// which the landing's own fetch holds: made beside it, one of the two parks
-	// on 'cannot lock ref' (gt-5n49q4). A nil lock runs fn directly.
+	// on 'cannot lock ref'. A nil lock runs fn directly.
 	lock func(fn func() error) error
 }
 
@@ -2338,7 +2336,7 @@ func (r gitRemote) Contains(target, commit string) (bool, error) {
 }
 
 // FetchTarget brings the target into the rig repository, the one fetch a
-// sweep of many branches shares instead of fetching it per branch (gt-18ivaz).
+// sweep of many branches shares instead of fetching it per branch.
 func (r gitRemote) FetchTarget(target string) error {
 	return r.underLock(func() error {
 		return r.g.FetchRefspecWithTimeout(r.remote, fmt.Sprintf("+refs/heads/%s:refs/remotes/%s/%s", target, r.remote, target), landingRemoteFetchTimeout)
@@ -2361,9 +2359,9 @@ func (r gitRemote) ListRemoteRefs(prefix string) ([]landworker.RemoteRef, error)
 // into the rig repository when the repository lacks its commit, then asks
 // whether that commit is on the target by reachability or by patch-id. The
 // target itself is not fetched here: the sweep fetches it once per slice,
-// before its first merge test (gt-mcs1uj). A commit the repository already
+// before its first merge test. A commit the repository already
 // holds needs no branch fetch, so a sweep of hundreds of branches fetches only
-// the ones it lacks (gt-k3s82p).
+// the ones it lacks.
 func (r gitRemote) BranchLandedOn(target, branch, commit string) (bool, error) {
 	// A failing read is an error before anything is fetched, never "lacks it".
 	exists, err := r.g.RefExists(commit + "^{commit}")
@@ -2415,7 +2413,7 @@ func (r gitRemote) MergedPolecatBranches(target string) ([]git.LocalBranchTip, e
 
 // IsAncestor reads the rig repository's own history: whether ancestor is
 // reachable from descendant, which the local reap asks of a branch's tip and
-// the landed head (gt-jczy2c).
+// the landed head.
 func (r gitRemote) IsAncestor(ancestor, descendant string) (bool, error) {
 	return r.g.IsAncestor(ancestor, descendant)
 }
@@ -2508,7 +2506,7 @@ func pruneLandingLogs(root string, now time.Time) {
 
 // roundsDirFor is the directory the rounds ledger is written to: only when om
 // reviews the landing, since the ledger is the history om is handed and a
-// landing with review off has no om to hand it (gt-yphcl).
+// landing with review off has no om to hand it.
 func roundsDirFor(reviewer land.Reviewer, dir string) string {
 	if _, on := reviewer.(land.OMReviewer); !on {
 		return ""
@@ -2534,7 +2532,7 @@ func (d *Daemon) postLandSettingsErrLogged(rig string, err error) bool {
 
 // postLandOrphanDisabledLogged reports whether rig's missing run seam is new,
 // so the daemon says the orphan check is off once per rig rather than on every
-// build the landing manager retries (gt-tcnmb8).
+// build the landing manager retries.
 func (d *Daemon) postLandOrphanDisabledLogged(rig string) bool {
 	d.postLandSettingsMu.Lock()
 	defer d.postLandSettingsMu.Unlock()

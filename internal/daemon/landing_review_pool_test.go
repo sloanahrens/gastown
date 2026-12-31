@@ -44,8 +44,7 @@ func reviewPoolTestWorker() *landworker.Worker {
 }
 
 // reviewPoolTestEnv is an environment the off paths must not read: a read
-// fails the test, and a sweep fails it too, so the off path removes nothing
-// (gt-aovgi3, gt-vwrg30).
+// fails the test, and a sweep fails it too, so the off path removes nothing.
 func reviewPoolTestEnv(t *testing.T) reviewPoolEnv {
 	t.Helper()
 	return reviewPoolEnv{
@@ -66,9 +65,9 @@ func reviewPoolTestEnv(t *testing.T) reviewPoolEnv {
 
 // reviewPoolTestOMConfig puts om's config file under a fresh XDG directory and
 // returns the environment naming it plus the file's path, which the on path
-// requires to exist (gt-lfykjq). The sweep is a no-op: removing review
+// requires to exist. The sweep is a no-op: removing review
 // directories is SweepReviewDirs' own tested job, and a unit test runs no git,
-// so a test that must watch the sweep injects its own (gt-vwrg30).
+// so a test that must watch the sweep injects its own.
 func reviewPoolTestOMConfig(t *testing.T, home func() (string, error)) (reviewPoolEnv, string) {
 	t.Helper()
 	configHome := t.TempDir()
@@ -208,7 +207,7 @@ func TestReviewPoolWiringOff(t *testing.T) {
 // Worker no review pool at all: Pool and Stored stay nil, so a landing for a
 // rig without the pool runs no queue-time review and sweeps no stored verdict.
 // Every way the pool reads as off is a row, and none of them reads om's config,
-// which reviewPoolTestEnv fails the test on (gt-1xc93t).
+// which reviewPoolTestEnv fails the test on.
 func TestReviewPoolWiringOffLeavesTheWorker(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -351,8 +350,8 @@ func TestReviewPoolWiringOnSetsTheLander(t *testing.T) {
 					t.Fatalf("wiring changed more than the pool fields:\ngot  %+v\nwant %+v", lander, want)
 				}
 			}
-			// A listed rig's Worker gets the pool and the store behind it
-			// (gt-sywmws); an unlisted rig leaves the Worker as it was built.
+			// A listed rig's Worker gets the pool and the store behind it;
+			// an unlisted rig leaves the Worker as it was built.
 			if !tc.wantOn {
 				if want := reviewPoolTestWorker(); !reflect.DeepEqual(worker, want) {
 					t.Fatalf("rig not listed changed the Worker:\ngot  %+v\nwant %+v", worker, want)
@@ -367,7 +366,7 @@ func TestReviewPoolWiringOnSetsTheLander(t *testing.T) {
 // TestReviewPoolWiringOnSetsTheWorker pins the pool a listed rig's Worker
 // gets: it reviews through the Lander, reads its hints from the same store the
 // landing reads, runs the config's number of reviews at once, and logs where
-// the landing logs (gt-sywmws).
+// the landing logs.
 func TestReviewPoolWiringOnSetsTheWorker(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -438,7 +437,7 @@ func TestReviewPoolWiringOnSetsTheWorker(t *testing.T) {
 
 // TestReviewPoolWiringPrune pins that a listed rig's Worker gets the rig
 // store's Prune as PruneStored, so it drops a record the store holds for a bead
-// that is not awaiting landing (gt-vlecqo).
+// that is not awaiting landing.
 func TestReviewPoolWiringPrune(t *testing.T) {
 	t.Parallel()
 	d := &Daemon{logger: discardLogger}
@@ -472,8 +471,7 @@ func TestReviewPoolWiringPrune(t *testing.T) {
 // TestReviewPoolWiringSetsOMConfigPath pins that a listed rig's Lander is
 // given om's own config file under the XDG directory the environment names,
 // which is where the review key reads its config from. A home directory om
-// would not need is not required when XDG_CONFIG_HOME names the file
-// (gt-aovgi3).
+// would not need is not required when XDG_CONFIG_HOME names the file.
 func TestReviewPoolWiringSetsOMConfigPath(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -486,7 +484,7 @@ func TestReviewPoolWiringSetsOMConfigPath(t *testing.T) {
 		},
 		{
 			// om reads XDG_CONFIG_HOME first and never needs the home
-			// directory when it is set (gt-3fr65j).
+			// directory when it is set.
 			name: "home directory unreadable, XDG names the file",
 			home: func() (string, error) { return "", errors.New("no home for this process") },
 		},
@@ -540,8 +538,7 @@ func TestReviewPoolWiringSetsOMConfigPath(t *testing.T) {
 // stays off when om's own config file cannot be used: a missing file and a
 // location this process cannot name each undo the wiring (Ahead back to nil,
 // so the rig lands with om inline), return the error, and leave exactly one
-// log line, from the production wrapper that logs the returned error
-// (gt-lfykjq, gt-lmflya).
+// log line, from the production wrapper that logs the returned error.
 func TestReviewPoolWiringNoOMConfigStaysOff(t *testing.T) {
 	t.Parallel()
 	noXDG := func(string) (string, bool) { return "", false }
@@ -612,7 +609,7 @@ func TestReviewPoolWiringNoOMConfigStaysOff(t *testing.T) {
 				t.Fatalf("no om config file changed the Worker:\ngot  %+v\nwant %+v", worker, want)
 			}
 			// The production entry point logs the error wireReviewPool returns,
-			// once and only there (gt-lmflya): the direct call above logged
+			// once and only there: the direct call above logged
 			// nothing, so the one line below is the wrapper's.
 			d.reviewPoolEnv = tc.env
 			d.wireRigReviewPool("gastown", cfg, reviewPoolTestLander(), reviewPoolTestWorker(), "/sentinel/reviews")
@@ -630,7 +627,7 @@ func TestReviewPoolWiringNoOMConfigStaysOff(t *testing.T) {
 // TestReviewPoolWiringHoldStopsReviews pins that a listed rig's pool starts no
 // ahead review while the daemon holds new landing passes off: the pool's Begin
 // is the daemon's own landing-pass gate, so each hold a job takes answers false,
-// and the released daemon answers true (gt-zajcg2).
+// and the released daemon answers true.
 func TestReviewPoolWiringHoldStopsReviews(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -699,8 +696,7 @@ func (f aheadReviewerFunc) ReviewAhead(ctx context.Context, w land.Work) (land.A
 // TestReviewPoolWiringHoldIdleAfterEnd pins a hold's view of a running ahead
 // review: the wired Begin is the daemon's landing-pass gate, so the review
 // holds a landing pass while it runs, and a hold taken meanwhile wakes only
-// from the wired End the pool calls when that review ends (gt-zajcg2,
-// gt-dtnlf4).
+// from the wired End the pool calls when that review ends.
 func TestReviewPoolWiringHoldIdleAfterEnd(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
@@ -728,7 +724,7 @@ func TestReviewPoolWiringHoldIdleAfterEnd(t *testing.T) {
 
 	// The review stays in ReviewAhead until released, so the hold below is
 	// taken while the review's landing pass is in flight. The empty store is a
-	// miss, so the offered work starts this review (gt-548kiy).
+	// miss, so the offered work starts this review.
 	const bead, head = "gt-probe", "0000000000000000000000000000000000000001"
 	running := make(chan struct{})
 	release := make(chan struct{})
@@ -777,7 +773,7 @@ func TestReviewPoolWiringHoldIdleAfterEnd(t *testing.T) {
 // TestReviewPoolWiringNoOMConfigLeavesTheWorker pins that a listed rig whose
 // om config file is missing or cannot be named leaves the Worker exactly as it
 // was built: Pool and Stored stay nil, so a landing whose queue-time review
-// could never be reused spends no om run on one (gt-jbirx5).
+// could never be reused spends no om run on one.
 func TestReviewPoolWiringNoOMConfigLeavesTheWorker(t *testing.T) {
 	t.Parallel()
 	noXDG := func(string) (string, bool) { return "", false }
@@ -859,7 +855,7 @@ func TestReviewPoolWiringNoOMConfigLeavesTheWorker(t *testing.T) {
 // TestReviewPoolWiringRig pins that wireRigReviewPool reads om's config
 // location through the Daemon's reviewPoolEnv field, so a test's own om config
 // wires the pool; an om config the environment cannot use is logged once and
-// leaves the pool off (gt-lmflya).
+// leaves the pool off.
 func TestReviewPoolWiringRig(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -918,7 +914,7 @@ func TestReviewPoolWiringRig(t *testing.T) {
 // built from a config naming the rig carries the pool, and one built from a
 // config without the key is left exactly as built. The switch is read at
 // construction, so removing the call turns the first row red while the second
-// stays green (gt-m0s4td).
+// stays green.
 func TestReviewPoolWiringCalledAtConstruction(t *testing.T) {
 	t.Parallel()
 	const rigName = "testrig"
@@ -991,7 +987,7 @@ func TestReviewPoolWiringCalledAtConstruction(t *testing.T) {
 				return
 			}
 			// A pool on but wired without its store or om's config could never
-			// reuse a review, so the same call must set both (gt-yqoha0, gt-lfykjq).
+			// reuse a review, so the same call must set both.
 			if lander.Ahead == nil {
 				t.Fatal("pool on but Lander.Ahead is nil; the landing could not find an ahead review")
 			}
@@ -1008,7 +1004,7 @@ func TestReviewPoolWiringCalledAtConstruction(t *testing.T) {
 // TestReviewPoolWiringSweepsLeftovers pins the boot sweep: a wired pool sweeps
 // the work root once, through the injected sweep, while the Worker still has no
 // pool; a pool that is off, or whose om config cannot be used, sweeps nothing.
-// Removing the call turns the on row red (gt-vwrg30).
+// Removing the call turns the on row red.
 func TestReviewPoolWiringSweepsLeftovers(t *testing.T) {
 	t.Parallel()
 	const workRoot = "/sentinel/reviews"
@@ -1077,7 +1073,7 @@ func TestReviewPoolWiringSweepsLeftovers(t *testing.T) {
 // TestReviewPoolWiringSweepErrorKeepsThePool pins that a failed sweep is logged
 // in one line naming the rig and the pool is wired anyway: a leftover
 // directory is clutter, not a reason to lose the pool. Returning on the sweep
-// error leaves Worker.Pool nil and turns this red (gt-vwrg30).
+// error leaves Worker.Pool nil and turns this red.
 func TestReviewPoolWiringSweepErrorKeepsThePool(t *testing.T) {
 	t.Parallel()
 	sweepErr := errors.New("remove review directory /sentinel/reviews/review-1: permission denied")
@@ -1119,7 +1115,7 @@ func TestReviewPoolWiringSweepErrorKeepsThePool(t *testing.T) {
 // is swept once per daemon, so a rebuilt rig worker does not sweep again and
 // remove the directory of a review the earlier worker still runs, while a
 // second work root is swept. Removing the ledger check sweeps the first root
-// twice and turns this red (gt-vwrg30).
+// twice and turns this red.
 func TestReviewPoolWiringSweepOncePerWorkRoot(t *testing.T) {
 	t.Parallel()
 	d := &Daemon{logger: discardLogger}

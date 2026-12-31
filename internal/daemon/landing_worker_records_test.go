@@ -9,7 +9,7 @@ import (
 
 // TestNewRigLandingWorkerKeepsRecordsInTheTownLandings: the rig's Lander keeps
 // the landing records a bead write could not make in the town's landings
-// directory (gt-r2rmz6).
+// directory.
 func TestNewRigLandingWorkerKeepsRecordsInTheTownLandings(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()

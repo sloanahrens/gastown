@@ -619,7 +619,7 @@ func TestLandingUsageRealLayout(t *testing.T) {
 // answer, so a resolver that errors or is removed leaves the transcript
 // unreached. A review whose transcript sits exactly there writes its usage
 // record; a review with no transcript writes nothing and keeps the one reason
-// line (gt-xxhzf6).
+// line.
 func TestLandingUsagePodOMLayout(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -718,7 +718,7 @@ func TestLandingUsageRefusesUnsafeBeadID(t *testing.T) {
 	})
 }
 
-// A panic in the transcript read goes to onPanic, and the caller gets the read's error at once (gt-e7s1yj).
+// A panic in the transcript read goes to onPanic, and the caller gets the read's error at once.
 func TestPatrolGuardLandingUsageAnswersAPanic(t *testing.T) {
 	t.Parallel()
 	var panics []any
@@ -740,7 +740,7 @@ func TestPatrolGuardLandingUsageAnswersAPanic(t *testing.T) {
 
 // TestLandingUsageSinkPanicHookIsWired: the sink the daemon builds through
 // omUsageSinkFor hands a recovered panic to patrol:landing_usage, so a panic in
-// the transcript read is recorded and not dropped (gt-fl6fs9).
+// the transcript read is recorded and not dropped.
 func TestLandingUsageSinkPanicHookIsWired(t *testing.T) {
 	t.Parallel()
 	d := &Daemon{

@@ -12,7 +12,7 @@ import (
 // TestLandingIntegrationClient: a rig that names the landed-integration status
 // context but holds no Forgejo client is refused by construction, naming the
 // rig and the setting; a context with a stored client, or no context, builds as
-// before (gt-c0haja).
+// before.
 func TestLandingIntegrationClient(t *testing.T) {
 	t.Parallel()
 	const status = "post-land-integration / check (push)"

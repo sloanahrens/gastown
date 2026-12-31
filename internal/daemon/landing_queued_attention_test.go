@@ -10,7 +10,7 @@ import (
 
 // TestLandingQueuedItemsOnePerRunner: two beads on ci-aux and one on ci-base
 // give two items with their counts, keys and longest waits; no entries give
-// none (gt-ae34tg, gt-0w5441).
+// none.
 func TestLandingQueuedItemsOnePerRunner(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
@@ -43,7 +43,7 @@ func TestLandingQueuedItemsOnePerRunner(t *testing.T) {
 
 // TestLandingQueuedItemsSixBeads: six beads on one runner name the longest
 // wait and the five longest-waiting beads, newest omitted; the key stays the
-// same as the count and minutes change (gt-0w5441).
+// same as the count and minutes change.
 func TestLandingQueuedItemsSixBeads(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
@@ -75,7 +75,7 @@ func TestLandingQueuedItemsSixBeads(t *testing.T) {
 
 // TestLandingQueuedRecord: adding a bead twice keeps one entry with the first
 // since, remove drops it leaving no items, and removing an unknown bead leaves
-// the queue unchanged (gt-56w8tv).
+// the queue unchanged.
 func TestLandingQueuedRecord(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
@@ -103,7 +103,7 @@ func TestLandingQueuedRecord(t *testing.T) {
 
 // TestLandingQueuedCollectorReturnsRecordItem: a landing added to the daemon's
 // record is the item the registered collector returns, counted from its since
-// to the tick's clock (gt-k4xkmx).
+// to the tick's clock.
 func TestLandingQueuedCollectorReturnsRecordItem(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
@@ -122,7 +122,7 @@ func TestLandingQueuedCollectorReturnsRecordItem(t *testing.T) {
 
 // TestAttentionCollectorsLandingQueuedOwns: the landing-queued collector's owns
 // predicate keeps only landing-queued items under its key prefix, so a failed
-// read keeps its own items and no other kind's (gt-k4xkmx).
+// read keeps its own items and no other kind's.
 func TestAttentionCollectorsLandingQueuedOwns(t *testing.T) {
 	t.Parallel()
 	f := newAttentionFixture(t, time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC))
@@ -149,8 +149,7 @@ func TestAttentionCollectorsLandingQueuedOwns(t *testing.T) {
 }
 
 // TestLandingQueuedAlarmFillsRecord: the slow-landing alarm's Queued hook adds
-// the bead to the daemon's record and its Unqueued hook removes it
-// (gt-t3vomm).
+// the bead to the daemon's record and its Unqueued hook removes it.
 func TestLandingQueuedAlarmFillsRecord(t *testing.T) {
 	t.Parallel()
 	d := &Daemon{}

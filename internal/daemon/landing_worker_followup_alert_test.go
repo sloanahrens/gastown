@@ -14,7 +14,7 @@ import (
 // TestFollowupBackpressureAlertSurvivesARestart: the day's record is the alert
 // clock's entry under the town, not the closure's memory, so a daemon restart
 // (a new closure on the same town) raises nothing inside the day and raises
-// again once the day is up (gt-eyxn3n). Without the clock the second closure
+// again once the day is up. Without the clock the second closure
 // starts with no record and raises at once.
 func TestFollowupBackpressureAlertSurvivesARestart(t *testing.T) {
 	t.Parallel()
@@ -44,7 +44,7 @@ func TestFollowupBackpressureAlertSurvivesARestart(t *testing.T) {
 
 // TestFollowupBackpressureAlertLogsAStampThatFailed: a day that cannot be
 // recorded is logged, and the item still goes out because it is the only record
-// of what the bound held back (gt-eyxn3n). The town root is a file, so the
+// of what the bound held back. The town root is a file, so the
 // clock directory cannot be created beneath it.
 func TestFollowupBackpressureAlertLogsAStampThatFailed(t *testing.T) {
 	t.Parallel()
