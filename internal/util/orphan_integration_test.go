@@ -67,8 +67,7 @@ func tmuxSocketSession(t *testing.T, socketName, sessionName string) int {
 
 // killTmuxServer kills a tmux server by socket name. It goes through
 // tmux.KillServer rather than a bare `tmux kill-server` because that also
-// unlinks the socket file, which tmux leaves behind when its server exits
-// (gt-20di).
+// unlinks the socket file, which tmux leaves behind when its server exits.
 func killTmuxServer(socketName string) {
 	_ = tmux.NewTmuxWithSocket(socketName).KillServer()
 }

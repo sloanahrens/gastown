@@ -27,7 +27,7 @@ type StrayDoltFinding struct {
 // endpoint, and `gt dolt kill-imposters` matches it. Any other stray is a leak
 // that command cannot reach — it only looks at the town's port — so the remedy
 // is `kill <pid>`, the pid alone and never a pattern: a pattern wide enough to
-// catch the leak can also match another session's server (gt-gyw5w).
+// catch the leak can also match another session's server.
 func StrayDoltRemedy(p StrayDoltProcess, townPort int, townDataDir string) string {
 	if (townPort != 0 && p.Port == townPort) || (townDataDir != "" && p.DataDir == townDataDir) {
 		return "gt dolt kill-imposters"

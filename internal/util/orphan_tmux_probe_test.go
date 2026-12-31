@@ -19,7 +19,7 @@ func (e exitCodeErr) Error() string { return "exit status 1" }
 func (e exitCodeErr) ExitCode() int { return e.code }
 
 // With no tmux server, the probe's answer is ErrTmuxNoServer, which the sweep
-// reports as nothing (gt-r2kvf).
+// reports as nothing.
 func TestClassifyTmuxProbeNoServerIsNotAFailure(t *testing.T) {
 	t.Parallel()
 	for _, out := range []string{

@@ -46,7 +46,7 @@ const townGoTestTempRoot = "/Users/Shared/gt-gotmp.noindex"
 // embedded-dolt test suite leaves behind: reparented to init/launchd (PPID
 // <= 1) or running from a beads-bd-tests-* scratch config. Either shape means
 // teardown never ran — the suite was killed (e.g. its own timeout) before it
-// could stop its server (gt-twil).
+// could stop its server.
 type DoltOrphanServer struct {
 	PID        int
 	PPID       int    // Parent pid at scan time; <= 1 means reparented to launchd/init
@@ -295,14 +295,14 @@ func classifyDoltOrphanIn(townRoot string, e doltProcEntry) (DoltOrphanServer, b
 	// server is *also* reparented to PPID 1 once its launching shell exits,
 	// but it runs from a real, persistent --config, not a test scratch dir
 	// or no --config at all. Without this, PPID<=1 alone would tag any
-	// daemonized server "orphan" — the shape Fix() SIGTERMs (gt-l7za1).
+	// daemonized server "orphan" — the shape Fix() SIGTERMs.
 	reason := "unexpected"
 	switch {
 	case pathWithin(townRoot, cfg):
 		// A config under the town root is the town's own or a rig's managed
 		// server, never a leftover — whatever else its process shape says.
 		// First, because a hermetic town root itself sits under a temp root
-		// inside a Test* directory (gt-sokar).
+		// inside a Test* directory.
 	case isBeadsTestConfigPath(cfg):
 		reason = "orphan"
 	case e.PPID <= 1 && age >= doltGoTestOrphanMinAge && isGoTestConfigPath(cfg, goTestTempRoots()):
@@ -310,7 +310,7 @@ func classifyDoltOrphanIn(townRoot string, e doltProcEntry) (DoltOrphanServer, b
 		// reparented to init, still up long after the suite's timeout, and
 		// running from the test's own temp dir. Bounded to the temp roots so
 		// a server daemonized elsewhere with a Test-shaped path is never
-		// signaled (gt-sokar).
+		// signaled.
 		reason = "orphan"
 	case cfg == "" && e.PPID <= 1:
 		reason = "orphan"
@@ -334,7 +334,7 @@ func classifyDoltOrphanIn(townRoot string, e doltProcEntry) (DoltOrphanServer, b
 // daemon/dolt.pid of its own (townDoltServerPID returns 0), so without this
 // second source the real production server, which the process table scan
 // still sees since it isn't sandboxed, has nothing to match against and is
-// misclassified as an orphan (gt-l7za1).
+// misclassified as an orphan.
 func townServerPIDs(townRoot string) map[int]bool {
 	return townServerPIDsWith(townRoot, workspace.ForbiddenTownRoot())
 }

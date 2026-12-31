@@ -159,7 +159,7 @@ func TestUnownedCandidates_StrandedTmuxSurvivor(t *testing.T) {
 // Each case starts from raw ps output, so the parser's handling of the
 // retitled comm is exercised rather than assumed. The client case pins the
 // match to the server: a prefix match counted "tmux: client" as the server
-// too, but a client is an ordinary live parent (gt-pmp22).
+// too, but a client is an ordinary live parent.
 func TestUnownedCandidatesSkipsLinuxTmuxServerParent(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

@@ -48,12 +48,12 @@ func SetDetachedProcessGroup(cmd *exec.Cmd) {
 // still there after ProcessGroupKillGrace. cmd.Process.Kill() — the child exec
 // started, and so everything exec.CommandContext's default cancel reaches —
 // leaves a shell's `make test` and test binaries running past the gate that
-// started them (gt-6t43); a negative pid is what reaches them.
+// started them; a negative pid is what reaches them.
 //
 // It reports os.ErrProcessDone when the group was already empty, the error
 // exec.Cmd.Cancel documents as "the process already finished": exec takes a
 // nil Cancel error as "we interrupted it" and overwrites a command that had
-// exited 0 as its context ended with the context's error (gt-7npde).
+// exited 0 as its context ended with the context's error.
 //
 // cmd must have been started with SetProcessGroup or SetDetachedProcessGroup:
 // without Setpgid its children share the caller's process group, and this

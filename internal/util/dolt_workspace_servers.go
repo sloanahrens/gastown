@@ -29,8 +29,7 @@ type DoltServerProcess struct {
 // included — with the port and data directory its argv and --config reveal.
 //
 // This is the read-only counterpart of FindOrphanDoltServers, which subtracts
-// the town's own server and asks instead which servers should not be running
-// (gt-4js4f).
+// the town's own server and asks instead which servers should not be running.
 func FindDoltServers() ([]DoltServerProcess, error) {
 	entries, err := doltPSSnapshot()
 	if err != nil {
@@ -62,7 +61,7 @@ func FindDoltServers() ([]DoltServerProcess, error) {
 // .beads component; ok is false for a path with no .beads component.
 //
 // The component is what separates a workspace's own bd-started server from the
-// town's, which runs from .dolt-data (gt-4js4f).
+// town's, which runs from .dolt-data.
 func BeadsDirFromConfigPath(configPath string) (beadsDir, workspaceRoot string, ok bool) {
 	if configPath == "" {
 		return "", "", false
@@ -84,7 +83,7 @@ func BeadsDirFromConfigPath(configPath string) (beadsDir, workspaceRoot string, 
 // unreadable or sets none.
 //
 // A workspace server bd starts puts its random port here and nowhere else, with
-// no --port on the argv (gt-4js4f). The parser mirrors internal/config's
+// no --port on the argv. The parser mirrors internal/config's
 // parsePortFromConfigYAML, which is unexported and outside this scan's scope.
 func doltConfigListenerPort(path string) int {
 	if path == "" {

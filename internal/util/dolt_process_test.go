@@ -35,7 +35,7 @@ func TestIsDoltSQLServerArgsSlice(t *testing.T) {
 }
 
 // TestClassifyStrayDoltRemedy feeds a fake process list through the remedy
-// classifier (gt-gyw5w): the town's own endpoint points at kill-imposters, a
+// classifier: the town's own endpoint points at kill-imposters, a
 // leak on a foreign port at its own pid, and nothing at all at nothing.
 func TestClassifyStrayDoltRemedy(t *testing.T) {
 	t.Parallel()

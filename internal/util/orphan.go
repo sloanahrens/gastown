@@ -126,8 +126,7 @@ func sweepPaneGuard(d sweepDeps) (map[int]bool, error) {
 }
 
 // ErrTmuxNoServer means tmux is installed and found no server to ask. The sweep
-// refuses to signal then, and the daemon does not log that refusal as a failure
-// (gt-r2kvf).
+// refuses to signal then, and the daemon does not log that refusal as a failure.
 var ErrTmuxNoServer = errors.New("no tmux server running")
 
 // classifyTmuxProbe reads a `tmux list-sessions` answer. tmux exits 1 with
@@ -357,7 +356,7 @@ func resolveTownRoot(pid int) string {
 
 // resolveTownRootFromDir returns the Gas Town workspace root dir belongs to,
 // or "" when dir is outside every workspace. The walk belongs to
-// internal/workspace (gt-y3pgh.2), which returns the outermost workspace
+// internal/workspace, which returns the outermost workspace
 // above dir.
 func resolveTownRootFromDir(dir string) string {
 	root, err := workspace.Find(dir)
@@ -469,7 +468,7 @@ type processEntry struct {
 
 // psSnapshot reads the process table with the parent pid included.
 //
-// ppid is what separates an orphan from a live tool's child (gt-h1tq): a
+// ppid is what separates an orphan from a live tool's child: a
 // TTY-less claude whose parent is still running is that parent's
 // responsibility, never the daemon's. The parent test MUST use this same
 // snapshot — a parent that dies between two ps calls would otherwise flip the
@@ -488,7 +487,7 @@ func psSnapshot() ([]processEntry, error) {
 // comm is the only column that can contain a space — Linux retitles the tmux
 // server "tmux: server", and a macOS executable path can sit in a directory
 // with one — while etime never does. So the comm is everything between the
-// TTY and the trailing etime, not just the fourth field (gt-pmp22).
+// TTY and the trailing etime, not just the fourth field.
 func parseProcessTable(out string) []processEntry {
 	var entries []processEntry
 	for _, line := range strings.Split(out, "\n") {
@@ -533,8 +532,7 @@ func (e processEntry) hasLiveParent(live map[int]string) bool {
 // reports "tmux" and Linux retitles the server "tmux: server". A "tmux:"
 // prefix match would also swallow the client ("tmux: client") and any
 // process whose comm merely starts with those bytes, and the server is the
-// only tmux process whose identity says nothing about who owns its children
-// (gt-7fnz7, gt-pmp22).
+// only tmux process whose identity says nothing about who owns its children.
 func isTmuxServerComm(comm string) bool {
 	return comm == "tmux" || comm == "tmux: server"
 }
@@ -623,14 +621,14 @@ type OrphanedProcess struct {
 // Ownership is checked too: the pid is only orphaned when its parent is gone
 // (reparented to launchd/init, or absent from the same process table). A
 // TTY-less child of a live parent — a headless `claude -p` under a running
-// `om review`, say — belongs to that parent and is never signaled (gt-h1tq).
+// `om review`, say — belongs to that parent and is never signaled.
 //
 // Additionally, processes must be older than minOrphanAge seconds to be considered
 // orphaned. This prevents race conditions with newly spawned processes.
 //
 // With no tmux pane PIDs at all — tmux unreachable, an unreadable socket
 // directory, or no server — every TTY-less claude looks stranded, so the scan
-// refuses and returns nothing (gt-4ah8h). The zombie sweep and the cleanup
+// refuses and returns nothing. The zombie sweep and the cleanup
 // TOCTOU re-check share that refusal through sweepPaneGuard.
 func FindOrphanedClaudeProcesses() ([]OrphanedProcess, error) {
 	return findOrphanedClaudeProcesses(liveSweepDeps())

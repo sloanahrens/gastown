@@ -14,7 +14,7 @@ import (
 
 // TestIntegrationKillProcessGroup_AFinishedCommandReportsDone pins the
 // contract exec.Cmd.Cancel reads: a group that was already empty is reported
-// as os.ErrProcessDone, not as a kill that interrupted something (gt-7npde).
+// as os.ErrProcessDone, not as a kill that interrupted something.
 func TestIntegrationKillProcessGroup_AFinishedCommandReportsDone(t *testing.T) {
 	t.Parallel()
 
