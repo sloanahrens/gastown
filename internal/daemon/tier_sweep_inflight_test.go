@@ -28,7 +28,7 @@ func plantMark(t *testing.T, path, body string, dir bool) {
 
 // TestTierSweepInFlightMarkRoundTrip: a written mark reads back its commit and
 // start time from the tier-sweep directory, no mark reads as fs.ErrNotExist,
-// and clearing removes it and clearing again is no error (gt-rfsbkw).
+// and clearing removes it and clearing again is no error.
 func TestTierSweepInFlightMarkRoundTrip(t *testing.T) {
 	t.Parallel()
 	town, started := t.TempDir(), time.Date(2026, 11, 27, 5, 13, 0, 0, time.UTC)
@@ -102,7 +102,7 @@ func TestTierSweepInFlightMarkReportsFailures(t *testing.T) {
 // TestTierSweepResumeSHA: a mark younger than the run budget names the commit
 // to sweep and one line names the tip it replaces; a mark at or past the
 // budget, and no mark, give the tip silently; an unreadable mark gives the tip
-// and is logged (gt-ejsew3).
+// and is logged.
 func TestTierSweepResumeSHA(t *testing.T) {
 	t.Parallel()
 	const (
@@ -155,7 +155,7 @@ func TestTierSweepResumeSHA(t *testing.T) {
 // commit under sweep and its start; a recorded cycle, one whose record write
 // failed and one no stage ran in leave none; a cycle whose context ended keeps
 // it; a mark that cannot be written or cleared is logged and changes nothing
-// else (gt-nz89cq).
+// else.
 func TestTierSweepMarksTheCommitUnderSweep(t *testing.T) {
 	t.Parallel()
 	const sha = "abc123abc123abc123abc123abc123abc123abc1"
@@ -267,7 +267,7 @@ func TestTierSweepMarksTheCommitUnderSweep(t *testing.T) {
 
 // TestTierSweepResumesAnInterruptedSweep: a cycle started with a young mark and
 // a newer origin/main checks out, tests and records the marked commit instead
-// of the tip; with no mark it sweeps the tip (gt-vbdeh9).
+// of the tip; with no mark it sweeps the tip.
 func TestTierSweepResumesAnInterruptedSweep(t *testing.T) {
 	t.Parallel()
 	const marked, tip = "aaaa1111aaaa1111aaaa1111aaaa1111aaaa1111", "bbbb2222bbbb2222bbbb2222bbbb2222bbbb2222"

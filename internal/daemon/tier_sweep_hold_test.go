@@ -35,7 +35,7 @@ func holdBody(since, until time.Time) string {
 }
 
 // TestTierSweepHold: a sweep hold starts no cycle and says whether one is running;
-// a running cycle finishes; an unreadable hold file holds until its bound (gt-rwonzu).
+// a running cycle finishes; an unreadable hold file holds until its bound.
 func TestTierSweepHold(t *testing.T) {
 	t.Parallel()
 	t.Run("a due trigger starts no cycle until Until, then starts one", func(t *testing.T) {

@@ -10,7 +10,7 @@ import (
 
 // TestTierSweepLastGreenAt: LastGreenAt is the finish time of the cycle that set
 // LastGreenSHA. A fully green cycle moves the pair together, a red or Partial
-// cycle leaves it, and a record from before the field reads as zero (gt-igrpge).
+// cycle leaves it, and a record from before the field reads as zero.
 func TestTierSweepLastGreenAt(t *testing.T) {
 	t.Parallel()
 	now := atHour(time.Now(), 15)

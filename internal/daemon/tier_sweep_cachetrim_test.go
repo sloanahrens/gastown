@@ -11,7 +11,7 @@ import (
 )
 
 // TestTierSweepCacheNote pins the note a runner stage's finished line carries
-// when the run left a cache trim record beside its result (gt-fa3pkl): the
+// when the run left a cache trim record beside its result: the
 // over-cap figure with the cap it was trimmed to, nothing for no record or a
 // zero figure, and a note that says the record is unreadable rather than
 // reading a bad record as the clean case.
@@ -75,7 +75,7 @@ func TestTierSweepCacheNote(t *testing.T) {
 }
 
 // TestTierSweepCacheNoteRecordWindow pins the window sweep-run's ordering
-// opens (gt-fa3pkl): it writes cache-trim.json after result.json, so a note
+// opens: it writes cache-trim.json after result.json, so a note
 // composed before the record exists is empty, and a note composed after it
 // names the figures. The sweep reads the record at the fold and never waits,
 // so this is the behaviour that order gives it.
@@ -93,7 +93,7 @@ func TestTierSweepCacheNoteRecordWindow(t *testing.T) {
 }
 
 // TestTierSweepCacheAttention pins the attention item a finished sweep run raises
-// when its cache claim ended over its cap (gt-ym0o68). It folds the run through
+// when its cache claim ended over its cap. It folds the run through
 // tierSweepRunnerStageResult, the production call site, so removing the call
 // turns the over-cap row red. A repeat fold over the cap keeps one item, and a
 // run with no record or a zero record raises none. An unreadable record raises
@@ -190,7 +190,7 @@ func TestTierSweepCacheAttention(t *testing.T) {
 	}
 }
 
-// TestTierSweepCacheAttentionClears pins the item a finished run clears (gt-gi6o1j):
+// TestTierSweepCacheAttentionClears pins the item a finished run clears:
 // after an over-cap run raised it, a later finished run whose record is zero or
 // missing clears it, and a later run still over the cap keeps one item carrying
 // its new reading. Both runs fold through tierSweepRunnerStageResult, the
