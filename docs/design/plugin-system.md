@@ -1,43 +1,7 @@
 # Plugin System Design
 
-> **Status: Original design proposal (2026-01-11, crew/george session).**
->
-> The execution model shipped differently: the daemon runs cooldown script
-> plugins itself (see [Execution Model](#execution-model-daemon-runs-script-plugins)).
-> The Deacon and the dog worker pool this proposal relied on have been retired.
-
-## Problem Statement
-
-Gas Town needs extensible, project-specific automation that runs on daemon heartbeats. The immediate use case is rebuilding stale binaries (gt, bd, wv), but the pattern generalizes to any periodic maintenance task.
-
-Current state:
-- Plugin infrastructure exists conceptually (patrol step mentions it)
-- `~/gt/plugins/` directory exists with README
-- No actual plugins in production use
-- No formalized execution model
-
-## Design Principles Applied
-
-### Discover, Don't Track
-> Reality is truth. State is derived.
-
-Plugin state (last run, run count, results) lives on the ledger as wisps, not in shadow state files. Gate evaluation queries the ledger directly.
-
-### ZFC: Zero Framework Cognition
-> Agent decides. Go transports.
-
-The plugin's own script decides whether there is work (and can report `[plugin-result skipped]`). The daemon only evaluates the gate, runs the script, and records the result.
-
-### MEOW Stack Integration
-
-| Layer | Plugin Analog |
-|-------|---------------|
-| **M**olecule | `plugin.md` - work template with TOML frontmatter |
-| **E**phemeral | Plugin-run wisps - high-volume, digestible |
-| **O**bservable | Plugin runs appear in `bd activity` feed |
-| **W**orkflow | Gate → Dispatch → Execute → Record → Digest |
-
----
+> **Status: current.** The daemon runs cooldown script plugins itself (see
+> [Execution Model](#execution-model-daemon-runs-script-plugins)).
 
 ## Architecture
 
@@ -137,19 +101,6 @@ bd list --all --label type:plugin-run --label plugin:rebuild-gt --created-after 
 | Last result | Parse `result:` label from latest wisp |
 | Failure rate | Count `result:failure` vs total |
 
-### Digest Pattern
-
-Like cost digests, plugin wisps accumulate and get squashed daily:
-
-```bash
-gt plugin digest --yesterday
-```
-
-Creates: `Plugin Digest 2026-01-10` bead with summary
-Deletes: Individual plugin-run wisps from that day
-
-This keeps the ledger clean while preserving audit history.
-
 ---
 
 ## Plugin Format Specification
@@ -175,7 +126,6 @@ duration = "1h"
 
 [tracking]
 labels = ["plugin:rebuild-gt", "rig:gastown", "category:maintenance"]
-digest = true
 
 [execution]
 timeout = "5m"
@@ -205,7 +155,6 @@ on = "startup"            # For event
 
 [tracking]
 labels = ["label:value", ...]  # Labels for execution wisps
-digest = true|false            # Include in daily digest
 
 [execution]
 type = "script"                # Daemon runs the entry point; required for auto-run
@@ -228,75 +177,14 @@ directory, run with no arguments, also in place of `run.sh`. `command` and
 
 | Type | Config | Behavior |
 |------|--------|----------|
-| `cooldown` | `duration = "1h"` | Query wisps, run if none in window |
-| `cron` | `schedule = "0 9 * * *"` | Run on cron schedule |
-| `condition` | `check = "cmd"` | Run check command, run if exit 0 |
-| `event` | `on = "startup"` | Run on startup |
-| `manual` | (no gate section) | Never auto-run, dispatch explicitly |
+| `cooldown` | `duration = "1h"` | The daemon runs it when no run is recorded in the window |
+| `manual` | (no gate section) | Never auto-run; `gt plugin run` |
+
+The parser also accepts `cron`, `condition` and `event`; the daemon never runs
+a plugin with one of those gates.
 
 ### Instructions Section
 
 The markdown body after the frontmatter documents what the entry point does and how an operator runs or debugs it by hand. The daemon executes the declared command, binary, or `run.sh`, not the markdown.
 
-Standard sections:
-- **Detection**: Check if action is needed
-- **Action**: The actual work
-- **Record Result**: Create the execution wisp
-- **Notification**: On success/failure
-
 ---
-
-## New Commands Required
-
-- **`gt stale`** -- Expose binary staleness check (human-readable, `--json`, `--quiet` exit code)
-- **`gt plugin list|show|run|digest|history`** -- Plugin management and execution history
-
----
-
-## Implementation Plan
-
-### Phase 1: Foundation
-
-1. **`gt stale` command** - Expose CheckStaleBinary() via CLI
-2. **Plugin format spec** - Finalize TOML schema
-3. **Plugin scanning** - Daemon scans town + rig plugin dirs
-
-### Phase 2: Execution
-
-4. **Script execution** - Daemon runs the plugin's run.sh in-process
-5. **Failure escalation** - `gt escalate` under `plugin:<name>:failed`
-6. **Wisp creation** - Record results on ledger
-
-### Phase 3: Gates & State
-
-7. **Gate evaluation** - Cooldown via wisp query
-8. **Other gate types** - Cron, condition, event
-9. **Plugin digest** - Daily squash of plugin wisps
-
-### Phase 4: Escalation
-
-10. **`gt escalate` command** - Unified escalation API
-11. **Escalation routing** - Config-driven multi-channel
-12. **Stale escalation patrol** - Check unacknowledged
-
-### Phase 5: First Plugin
-
-13. **`rebuild-gt` plugin** - The actual gastown plugin
-14. **Documentation** - So Beads/Wyvern can create theirs
-
----
-
-## Open Questions
-
-1. **Plugin discovery in multiple clones**: If gastown has crew/george, crew/max, crew/joe - which clone's plugins/ dir is canonical? Probably: scan all, dedupe by name, prefer rig-root if exists.
-
-2. **Plugin dependencies**: Can plugins depend on other plugins? Probably not in v1.
-
-3. **Plugin disable/enable**: How to temporarily disable a plugin without deleting it? Label on a plugin bead? `enabled = false` in frontmatter?
-
----
-
-## References
-
-- PRIMING.md - Core design principles
-- ~/gt/plugins/README.md - Current plugin stub
