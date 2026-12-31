@@ -328,7 +328,6 @@ func TestClusterDriftSbxSecretsReportTheNamesTheClusterLacks(t *testing.T) {
 // call the adapter gives the guarded runner to the one shape the guard admits:
 // the Secret read carries no --context pair (the adapter drops the one Missing
 // builds) and no output flag, so it reads the default table and never a value.
-
 func TestClusterDriftSbxSecretsReadCarriesNoContextOrOutputFlag(t *testing.T) {
 	t.Parallel()
 	var calls [][]string
