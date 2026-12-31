@@ -72,7 +72,7 @@ func BootHold(townRoot string) string {
 // parsed, or that names no reasons, holds fail closed: the daemon's answer
 // cannot be ruled out, and a file a dead daemon left is removed by hand
 // (daemon/red-hold under the town root). A reason whose Rig is set holds that
-// rig only, so a record of only rig reasons leaves the town open (gt-kk2n8r).
+// rig only, so a record of only rig reasons leaves the town open.
 func RedHold(townRoot string) string {
 	if townRoot == "" {
 		return "no town root to read the red hold from; treating as held"
@@ -93,7 +93,7 @@ func RedHold(townRoot string) string {
 	var oldest time.Time
 	for _, reason := range rec.Reasons {
 		if reason.Rig != "" {
-			continue // a rig's reason holds that rig only, not the town (gt-kk2n8r)
+			continue // a rig's reason holds that rig only, not the town
 		}
 		if len(kinds) == 0 || reason.Since.Before(oldest) {
 			oldest = reason.Since
@@ -116,8 +116,8 @@ func redHoldUnreadable(err error) string {
 // now, or "" when it may. It answers for the operator's hold file, for a
 // town-wide ESTOP, for the daemon's boot hold and red hold files and for the
 // Ring when it is Waned, the holds the seat-refill plugin checked and the spec
-// dispatcher checks now. It is the one dispatch choke point for e-stop
-// (gt-4k3fj.4); restarts and kills have theirs in internal/supervisor.
+// dispatcher checks now. It is the one dispatch choke point for e-stop;
+// restarts and kills have theirs in internal/supervisor.
 //
 // Only automatic dispatchers consult it. An explicit `gt sling` typed by an
 // operator is the decision the hold file defers to; an e-stop, the boot hold
@@ -125,8 +125,8 @@ func redHoldUnreadable(err error) string {
 //
 // A hold path or ESTOP sentinel that cannot be stat'ed for any reason other
 // than not existing fails closed: the hold cannot be ruled out, and
-// dispatching through a hold is the outcome it exists to prevent (gt-ifijm,
-// gt-e7lqk). A town root that does not exist holds too (HoldView).
+// dispatching through a hold is the outcome it exists to prevent.
+// A town root that does not exist holds too (HoldView).
 func OperatorHold(townRoot string) string {
 	return operatorHold(townRoot, ring.TownKey(os.Getenv), time.Now())
 }
@@ -260,7 +260,7 @@ func holdView(townRoot string, key ring.KeyFunc, now time.Time, rigs rigLister) 
 		{Name: "Ring", Reason: ring.Hold(townRoot, key, now)},
 	}
 	// Read the rig red holds before the directory listing, so a listing that
-	// fails does not drop a rig the daemon's record holds (gt-hghgda). A read
+	// fails does not drop a rig the daemon's record holds. A read
 	// error adds nothing here: the "red hold" source above reports it.
 	if rec, err := ReadRedHold(townRoot); err == nil {
 		var held []string
@@ -347,8 +347,8 @@ func RigHold(townRoot, rig string) string {
 // RigHoldIgnoring is RigHold with the town-wide hold sources named in ignore
 // left out, by the names HoldView gives them. A tick whose only town-wide hold
 // is the operator hold file passes OperatorHoldSource, and still stops at the
-// rig's own holds: its ESTOP, its red hold and its dispatch hold (gt-r6lb5v,
-// gt-y1wgc0). A town-wide source that is not named still holds first, and so
+// rig's own holds: its ESTOP, its red hold and its dispatch hold.
+// A town-wide source that is not named still holds first, and so
 // does a missing town root.
 func RigHoldIgnoring(townRoot, rig string, ignore ...string) string {
 	for _, source := range holdView(townRoot, ring.TownKey(os.Getenv), time.Now(), noRigs).Sources {

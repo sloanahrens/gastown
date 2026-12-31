@@ -116,8 +116,7 @@ func TestSlingRefusalReason(t *testing.T) {
 // TestSlingRefusalLineMatchesDuplicateReport: the report sling.DecideDuplicates
 // prints when it refuses a sling for overlapping content is a refusal to the
 // dispatcher too, as the CLI's typed check already calls it. Its closing line
-// carries no marker, so a scheduled run refused this way was counted as failed
-// (gt-g1xiy).
+// carries no marker, so a scheduled run refused this way was counted as failed.
 func TestSlingRefusalLineMatchesDuplicateReport(t *testing.T) {
 	t.Parallel()
 	const closing = "Refusing to sling gt-new: 1 overlapping bead(s) share the test(s) above; re-sling with --force if this is genuinely distinct: gt sling gt-new <target> --force"

@@ -18,7 +18,7 @@ import (
 // Automatic dispatchers run sling as a subprocess, so this string — not the
 // typed error — is the contract between the guards and their callers. It lives
 // here, below both internal/daemon and internal/deacon, because daemon imports
-// deacon and the deacon's redispatch needs the same parse (gt-xdaq).
+// deacon and the deacon's redispatch needs the same parse.
 const SlingRefusalMarker = "sling refused:"
 
 // SlingRefusalReason extracts a refusal from a failed sling's stderr, reporting
@@ -66,7 +66,7 @@ var rigUnavailableLine = regexp.MustCompile(
 // begins: the bead refused, then the count of overlapping beads. The printer
 // builds the line through DuplicateRefusalClosing and duplicateRefusalLine is
 // derived from this same format, so rewording the sentence moves both and the
-// dispatcher cannot silently stop recognizing it (gt-ung1c).
+// dispatcher cannot silently stop recognizing it.
 const duplicateRefusalClosingFormat = "Refusing to sling %s: %d overlapping bead(s) share the test(s) above"
 
 // DuplicateRefusalClosing is the sentence the duplicate-content refusal closes
@@ -80,8 +80,8 @@ func DuplicateRefusalClosing(beadID string, n int) string {
 // as DuplicateRefusalClosing writes it. The report's first line leads with "✗"
 // and gives no count, so the closing line is the one an automatic dispatcher can
 // find by its text. It carries no SlingRefusalMarker, so without this match a
-// scheduled run refused for overlapping content reads as a failed run
-// (gt-g1xiy). Only the blocking report prints this line: an overlap that only
+// scheduled run refused for overlapping content reads as a failed run.
+// Only the blocking report prints this line: an overlap that only
 // warns proceeds and is not a refusal. Like rigUnavailableLine, the sentence
 // must lead the line or follow a wrapper's ": ".
 var duplicateRefusalLine = regexp.MustCompile(

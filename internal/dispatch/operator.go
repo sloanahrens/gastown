@@ -12,7 +12,7 @@ import (
 const OperatorLabel = "operator"
 
 // OperatorReservation reports why a bead's own record reserves it for the human
-// operator, or "" when an agent may take it (gt-21pl0).
+// operator, or "" when an agent may take it.
 //
 // Two things reserve a bead. The operator label is the operator's explicit
 // mark. The other is the assignee: every Gas Town agent is addressed by a
@@ -21,14 +21,13 @@ const OperatorLabel = "operator"
 // handle left behind when the operator takes a bead by hand. An assignee equal
 // to a name the town settings configure as the operator's (operator.names) is
 // a person's handle too, even one that carries a slash: the settings say whose
-// address it is, and no dispatcher is entitled to take that person's work
-// (gt-ywuip).
+// address it is, and no dispatcher is entitled to take that person's work.
 //
 // The reservation is a record on the bead, so every dispatcher can read it
 // without asking who wrote it: an automatic dispatcher re-slings a ready
 // bead, and on 2026-09-25 one re-slung gt-nj23.9 to a fresh polecat two
 // minutes after it had been un-slung and assigned to the operator, undoing
-// the reversal (gt-21pl0).
+// the reversal.
 func OperatorReservation(labels []string, assignee string, op *config.OperatorConfig) string {
 	for _, label := range labels {
 		if strings.EqualFold(strings.TrimSpace(label), OperatorLabel) {
