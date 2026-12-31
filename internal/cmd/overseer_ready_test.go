@@ -262,6 +262,9 @@ func TestOverseerDropPaused(t *testing.T) {
 		{"two rigs: one paused and landing, one not held", []specCandidate{a, b}, held, recent, []string{"gt-b"}, true},
 		{"landed exactly the landing wait budget ago", []specCandidate{a}, held, map[string]time.Time{"gastown": now.Add(-townhealth.LandingWaitBudget)}, nil, false},
 		{"landing stamped after now is not a recent landing", []specCandidate{a}, held, map[string]time.Time{"gastown": now.Add(time.Minute)}, []string{"gt-a"}, true},
+		{"no hold, landed exactly the sling due window ago", []specCandidate{a}, nil, map[string]time.Time{"gastown": now.Add(-overseerSlingDue)}, nil, false},
+		{"no hold, landed one second past the sling due window", []specCandidate{a}, nil, map[string]time.Time{"gastown": now.Add(-overseerSlingDue - time.Second)}, []string{"gt-a"}, true},
+		{"no hold, landing stamped after now is kept", []specCandidate{a}, nil, map[string]time.Time{"gastown": now.Add(time.Second)}, []string{"gt-a"}, true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -291,6 +294,7 @@ func TestOverseerDropPausedBoardBacklog(t *testing.T) {
 		return specCandidate{Spec: specdispatch.Spec{ID: id, Labels: append([]string{"sp:8"}, labels...)}, Rig: "gastown"}
 	}
 	one := specBoardRead{Candidates: []specCandidate{cand("gt-a")}}
+	reworkOnly := specBoardRead{Candidates: []specCandidate{cand("gt-r", reworkLabel)}}
 	heldBoard := specBoardRead{Candidates: []specCandidate{cand("gt-a"), cand("gt-b"), cand("gt-r", reworkLabel)}}
 	tests := []struct {
 		name       string
@@ -305,7 +309,9 @@ func TestOverseerDropPausedBoardBacklog(t *testing.T) {
 		noticeOnce bool
 	}{
 		{"held rig that landed recently counts only rework", heldBoard, nil, now.Add(-2 * time.Minute), nil, 1, "", 1, 1, false},
-		{"hold hook error refuses and names the queue read", specBoardRead{Candidates: []specCandidate{cand("gt-a"), cand("gt-b")}}, errors.New("queue unreadable"), time.Time{}, nil, 0, "reading the ready board: gastown: cannot read the landing queue, dispatching without the limit: queue unreadable", 1, 0, true},
+		{"hold hook error refuses and names the queue read", specBoardRead{Candidates: []specCandidate{cand("gt-a"), cand("gt-b")}}, errors.New("queue unreadable"), time.Time{}, nil, 0, "reading the ready board: gastown: cannot read the landing queue, dispatching without the limit: queue unreadable", 1, 1, true},
+		{"rework candidate landed 60 seconds ago counts nothing", reworkOnly, nil, now.Add(-60 * time.Second), nil, 0, "", 0, 1, false},
+		{"rework candidate landed 91 seconds ago counts one", reworkOnly, nil, now.Add(-91 * time.Second), nil, 1, "", 0, 1, false},
 		{"last landing read error refuses and names the rig", one, nil, time.Time{}, errors.New("landings unreadable"), 0, "reading the ready board: gastown: reading the last landing: landings unreadable", 1, 1, false},
 		{"board errors skip the hold hook", specBoardRead{Candidates: one.Candidates, Errors: []string{"gastown: list failed"}}, nil, time.Time{}, nil, 0, "reading the ready board: gastown: list failed", 0, 0, false},
 	}
