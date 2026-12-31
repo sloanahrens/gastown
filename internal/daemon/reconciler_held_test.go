@@ -6,7 +6,7 @@ import (
 )
 
 // TestReconcilerHeldTakenOnce: a held list is answered once, and the second
-// take is empty (gt-lbpqtj).
+// take is empty.
 func TestReconcilerHeldTakenOnce(t *testing.T) {
 	t.Parallel()
 	d := &Daemon{}
@@ -20,7 +20,7 @@ func TestReconcilerHeldTakenOnce(t *testing.T) {
 }
 
 // TestReconcilerHeldCopies: changing the caller's slice after holding does not
-// change the answer (gt-lbpqtj).
+// change the answer.
 func TestReconcilerHeldCopies(t *testing.T) {
 	t.Parallel()
 	d := &Daemon{}

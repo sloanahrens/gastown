@@ -12,7 +12,7 @@ import (
 
 // TestReconcilerWiringTickerUsesTheInterval: newReconcilerTicker asks its seam
 // for one ticker at the interval the patrol config names, and returns the
-// seam's channel, that same interval, and its stop func (gt-n9gpxa, gt-1l4szw).
+// seam's channel, that same interval, and its stop func.
 func TestReconcilerWiringTickerUsesTheInterval(t *testing.T) {
 	t.Parallel()
 
@@ -70,7 +70,7 @@ func TestReconcilerWiringTickerUsesTheInterval(t *testing.T) {
 }
 
 // TestReconcilerWiringTickerWithoutASeam: with no seam the ticker is a real one,
-// so the caller always gets a channel and a stop func to release it (gt-n9gpxa).
+// so the caller always gets a channel and a stop func to release it.
 func TestReconcilerWiringTickerWithoutASeam(t *testing.T) {
 	t.Parallel()
 
@@ -86,7 +86,7 @@ func TestReconcilerWiringTickerWithoutASeam(t *testing.T) {
 
 // TestIsPatrolEnabledReconciler: the reconciler is opt-in, so a nil config, an
 // absent block and a disabled block all leave the patrol off, and only
-// enabled: true turns it on (gt-ferh81). Dropping the reconciler case from
+// enabled: true turns it on. Dropping the reconciler case from
 // IsPatrolEnabled turns the first three rows red.
 func TestIsPatrolEnabledReconciler(t *testing.T) {
 	t.Parallel()
@@ -118,7 +118,7 @@ func TestIsPatrolEnabledReconciler(t *testing.T) {
 // seam's channel and a stop that stops the ticker once. A disabled patrol or a
 // daemon with no reconciler block still gets the seam's ticker, but logs nothing
 // and runs no pass, so a reload that switches the patrol on runs from the next
-// tick (gt-ykyuuc, gt-j0gpz4, gt-cqm51k, gt-ferh81, gt-9866my). The pass judges
+// tick. The pass judges
 // at time.Now() and hands d.ctx on, so the fixture is built at time.Now() and the
 // test sets d.ctx.
 func TestReconcilerWiringStartRunsOnePass(t *testing.T) {
@@ -200,7 +200,7 @@ func TestReconcilerWiringStartRunsOnePass(t *testing.T) {
 
 // TestReconcilerWiringOffStartRunsNoCycle: an off reconciler at start runs no pass,
 // reads no duty state and starts no cycle with a duty due. The control subtest
-// shows the same fixture dispatches one cycle when on (gt-aniko6).
+// shows the same fixture dispatches one cycle when on.
 func TestReconcilerWiringOffStartRunsNoCycle(t *testing.T) {
 	t.Parallel()
 	dueDaemon := func(t *testing.T) (*Daemon, *bytes.Buffer) {

@@ -148,7 +148,7 @@ func TestReconcilerParkReleaseFails(t *testing.T) {
 		ackRelease(t, root, "backup", parkAt.Add(time.Minute))
 		ackRelease(t, root, "gc:gt", parkAt.Add(time.Minute))
 		// A self-link fails the lock open with ELOOP for every uid, where a
-		// directory there opens and locks on macOS (gt-t6jipa).
+		// directory there opens and locks on macOS.
 		lockPath := dutyStatePath(root) + ".lock"
 		if err := os.Remove(lockPath); err != nil {
 			t.Fatalf("removing the lock file: %v", err)

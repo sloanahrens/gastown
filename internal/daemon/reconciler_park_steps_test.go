@@ -42,8 +42,7 @@ func assertRunning(t *testing.T, root, duty string) {
 }
 
 // TestReconcilerParkStepsFailed: a held archive duty and a held town_state duty
-// are each parked for their own failed step, and another held duty is not
-// (gt-xqoyx8).
+// are each parked for their own failed step, and another held duty is not.
 func TestReconcilerParkStepsFailed(t *testing.T) {
 	t.Parallel()
 	d, root := parkStepsDaemon(t, config.ReconcilerDutyArchive,
@@ -63,7 +62,7 @@ func TestReconcilerParkStepsFailed(t *testing.T) {
 }
 
 // TestReconcilerParkStepsClean: a clean archive and a done or off town-state
-// step park nothing (gt-xqoyx8).
+// step park nothing.
 func TestReconcilerParkStepsClean(t *testing.T) {
 	t.Parallel()
 	for _, town := range []townStateNightlyOutcome{townStateNightlyDone, townStateNightlyOff} {
@@ -77,7 +76,7 @@ func TestReconcilerParkStepsClean(t *testing.T) {
 }
 
 // TestReconcilerParkStepsNotHeld: a failed step parks nothing when its duty is
-// not held, and the held list is unchanged (gt-xqoyx8).
+// not held, and the held list is unchanged.
 func TestReconcilerParkStepsNotHeld(t *testing.T) {
 	t.Parallel()
 	for _, held := range [][]string{{config.ReconcilerDutyBackup}, nil} {

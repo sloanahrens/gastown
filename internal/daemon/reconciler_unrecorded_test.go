@@ -3,7 +3,7 @@ package daemon
 import "testing"
 
 // TestReconcilerUnrecordedRemembers: a remembered duty answers true, another
-// answers false, and a second call keeps the first duties (gt-h480gt).
+// answers false, and a second call keeps the first duties.
 func TestReconcilerUnrecordedRemembers(t *testing.T) {
 	t.Parallel()
 	d := &Daemon{}

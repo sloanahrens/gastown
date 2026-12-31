@@ -8,7 +8,7 @@ import (
 
 // TestReconcilerNightDuties: a taken night leaves backup and the gc of a
 // database it does not hold, keeps the rest in input order, and never modifies
-// the input; an untaken night keeps every duty (gt-ab8okf).
+// the input; an untaken night keeps every duty.
 func TestReconcilerNightDuties(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

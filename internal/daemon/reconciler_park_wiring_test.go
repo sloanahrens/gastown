@@ -59,7 +59,7 @@ func TestReconcilerParkWiringDeferred(t *testing.T) {
 
 // TestReconcilerParkWiringFailedBackupParksTheDutyItHeld: a reconciler cycle
 // started for the archive duty alone leaves a record holding that duty running,
-// and the failed backup then parks it for "the backup failed" (gt-d4ku52).
+// and the failed backup then parks it for "the backup failed".
 func TestReconcilerParkWiringFailedBackupParksTheDutyItHeld(t *testing.T) {
 	t.Parallel()
 	d, f, logs, _ := reconcilerStartDaemon(t, nil)

@@ -17,7 +17,7 @@ func parkRememberDaemon(t *testing.T, root string) (*Daemon, *notifyfake.Recorde
 }
 
 // TestReconcilerParkRememberWritten: a written park remembers nothing and
-// escalates nothing (gt-pqzv4x).
+// escalates nothing.
 func TestReconcilerParkRememberWritten(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -35,7 +35,7 @@ func TestReconcilerParkRememberWritten(t *testing.T) {
 }
 
 // TestReconcilerParkRememberWriteFails: a park that cannot be written
-// remembers the duties, logs the error and escalates once (gt-pqzv4x).
+// remembers the duties, logs the error and escalates once.
 func TestReconcilerParkRememberWriteFails(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()

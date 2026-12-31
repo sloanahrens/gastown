@@ -7,7 +7,7 @@ import (
 	"github.com/steveyegge/gastown/internal/notify"
 )
 
-// pushRedHold is the heartbeat step (gt-e678p8): one red-hold push pass.
+// pushRedHold is the heartbeat step: one red-hold push pass.
 func (d *Daemon) pushRedHold() {
 	d.runRedHoldPush(notify.PushRedHold)
 }
