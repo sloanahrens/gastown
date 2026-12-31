@@ -14,8 +14,7 @@ const (
 
 // TestCloudInputMountRendersReadOnly holds both cloud directories as one
 // Directory hostPath volume each, mounted read-only at the same path in a
-// rehearsal as in the live pod; unset, the Deployment is byte for byte today's
-// (gt-9gcfj3).
+// rehearsal as in the live pod; unset, the Deployment is byte for byte today's.
 func TestCloudInputMountRendersReadOnly(t *testing.T) {
 	t.Parallel()
 
@@ -40,7 +39,7 @@ func TestCloudInputMountRendersReadOnly(t *testing.T) {
 	compareGolden(t, filepath.Join(packageDir(t), "testdata"), "deployment.yaml", document(t, mustBuild(t, goldenValues(t)).Deployment))
 }
 
-// TestCloudInputMountRefusesBadPaths holds each cloud directory to an absolute, clean path no other mount holds, naming the field it refuses (gt-9gcfj3).
+// TestCloudInputMountRefusesBadPaths holds each cloud directory to an absolute, clean path no other mount holds, naming the field it refuses.
 func TestCloudInputMountRefusesBadPaths(t *testing.T) {
 	t.Parallel()
 
@@ -77,7 +76,7 @@ func TestCloudInputMountRefusesBadPaths(t *testing.T) {
 
 // TestCloudInputMountSetsTheEnv names each mounted cloud directory in the daemon
 // container's environment at the path the pod mounts it, and names neither when
-// no Values path mounts one; the dashboard names neither either (gt-9936jc).
+// no Values path mounts one; the dashboard names neither either.
 func TestCloudInputMountSetsTheEnv(t *testing.T) {
 	t.Parallel()
 
@@ -116,7 +115,7 @@ func TestCloudInputMountSetsTheEnv(t *testing.T) {
 // TestPodEnvCloudDropReasonsNameTheMount holds each cloud drop reason to its
 // exact text, so a rewrite that stops naming the Values field whose mount makes
 // the pod set the name, or the condition, fails rather than passing on a
-// substring (gt-9936jc, gt-f9pens).
+// substring.
 func TestPodEnvCloudDropReasonsNameTheMount(t *testing.T) {
 	t.Parallel()
 

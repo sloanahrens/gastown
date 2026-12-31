@@ -484,7 +484,7 @@ func TestDashboardCommandAndProbe(t *testing.T) {
 // daemon's but for the story-points embedder endpoint: both come from the shared
 // environment helper, so every other name and value agrees, and both carry the
 // container mode that resolves Dolt to the container host. The weekly retrain is
-// the daemon's alone, so the dashboard carries no STORYPOINTS_EMBED_URL (gt-mu7e87).
+// the daemon's alone, so the dashboard carries no STORYPOINTS_EMBED_URL.
 func TestDashboardEnvEqualsTheDaemonEnv(t *testing.T) {
 	t.Parallel()
 	m := mustBuild(t, dashboardValues(t))
@@ -762,7 +762,7 @@ func TestTrackerDeployment(t *testing.T) {
 }
 
 // TestTrackerdResourcesIndependentOfDaemon holds trackerd to the pair of its own
-// at the render flags that starved the tier sweep (gt-pau2nv): with --cpu 3
+// at the render flags that starved the tier sweep: with --cpu 3
 // --memory 6Gi the tracker pod must not ask for the daemon's share.
 func TestTrackerdResourcesIndependentOfDaemon(t *testing.T) {
 	t.Parallel()
@@ -1187,7 +1187,7 @@ func TestDoltBackupClaim(t *testing.T) {
 // TestDoltBackupHostPathReplacesTheClaim holds the live pod to the host's Dolt
 // backup directory. With DoltBackupHostPath set, the pod mounts that directory
 // read-write at DoltBackupPath and the render writes no dolt-backup claim; with
-// it empty, the claim carries the backups as before (gt-cbsx3k).
+// it empty, the claim carries the backups as before.
 func TestDoltBackupHostPathReplacesTheClaim(t *testing.T) {
 	t.Parallel()
 
@@ -1255,8 +1255,7 @@ func TestDoltBackupHostPathReplacesTheClaim(t *testing.T) {
 
 // TestRenderWritesTheDoltBackupClaimWhateverItsTypeMeta holds the render's choice
 // to whether Build set the claim, not to a field the claim may leave zero: a
-// claim with no TypeMeta is still written, so one document carries its name
-// (gt-1i5hjv).
+// claim with no TypeMeta is still written, so one document carries its name.
 func TestRenderWritesTheDoltBackupClaimWhateverItsTypeMeta(t *testing.T) {
 	t.Parallel()
 
@@ -1293,7 +1292,7 @@ func TestRenderWritesTheDoltBackupClaimWhateverItsTypeMeta(t *testing.T) {
 // path the pod mounts the backups at, in every live render: with the claim or
 // the host path, and whether or not the caller's environment names it. An unset
 // root makes the daemon fall back to /root/gt-backups/dolt, which the pod does
-// not have, so the town reads backup=none (gt-cbsx3k).
+// not have, so the town reads backup=none.
 func TestDoltBackupRootIsAlwaysSetOnTheLivePod(t *testing.T) {
 	t.Parallel()
 
@@ -1531,7 +1530,7 @@ func TestProxySidecars(t *testing.T) {
 // fields empty gateway-proxy asks and is limited to 250m and registry-proxy to
 // 100m, a set field carries its own figure in requests and limits, and a value
 // cpuRE does not read is refused naming the field, with or without a relay
-// rendered (gt-j9kj8y).
+// rendered.
 func TestRelayCPUShares(t *testing.T) {
 	t.Parallel()
 
@@ -1590,7 +1589,7 @@ func TestRelayCPUShares(t *testing.T) {
 // and a native sidecar (an init container with restartPolicy Always) only after
 // they have exited, so the daemon is the only regular container and the two
 // relays are the native sidecars. The daemon's SIGTERM drain then reaches the
-// gateway while it runs (gt-d4jrdc).
+// gateway while it runs.
 func TestProxySidecarsStopAfterTheDaemon(t *testing.T) {
 	t.Parallel()
 	type container struct {
@@ -1747,7 +1746,7 @@ func TestSecretsHoldNoBytes(t *testing.T) {
 // TestCloudCheckKeyIsOptional: the operator's gt-cloud-check-gcp Secret is
 // mounted at the patrol's default key path, with key.json as its one data key,
 // only when Values.CloudCheckKey says the operator has the key file; a rehearsal
-// never mounts it (gt-c57pax).
+// never mounts it.
 func TestCloudCheckKeyIsOptional(t *testing.T) {
 	t.Parallel()
 	mountAt := func(m Manifests) *VolumeMount {
@@ -1832,7 +1831,7 @@ func TestCloudCheckKeyIsOptional(t *testing.T) {
 
 // TestSMTPPasswordSecretIsOptional: the operator's gt-smtp Secret is mounted
 // read only at config.DefaultSMTPPassFile as smtp.env at mode 0400, only when
-// Values.SMTPPassword is set; a rehearsal never mounts it (gt-9h6x3j).
+// Values.SMTPPassword is set; a rehearsal never mounts it.
 func TestSMTPPasswordSecretIsOptional(t *testing.T) {
 	t.Parallel()
 	configured := goldenValues(t)
@@ -1888,7 +1887,7 @@ func TestSMTPPasswordSecretIsOptional(t *testing.T) {
 // Secret is mounted at the patrol's default key file, with deepseek.env as its
 // one data key, only when Values.DeepSeekBalanceKey says the operator has the
 // key file; a rehearsal never mounts it, and the key's content never enters a
-// manifest (gt-hfcssw).
+// manifest.
 func TestDeepSeekBalanceKeySecretIsOptional(t *testing.T) {
 	t.Parallel()
 	mountAt := func(m Manifests) *VolumeMount {
@@ -1978,7 +1977,7 @@ func TestDeepSeekBalanceKeySecretIsOptional(t *testing.T) {
 // embedder and reranker from the one JSON file HM_CONFIG names, so the pod
 // mounts the gt-hm-config Secret's key as that file, and sets HM_CONFIG to it,
 // only when the render says the derived file exists. The manifest carries no
-// password: the Secret's placeholder is empty (gt-7vrjuo).
+// password: the Secret's placeholder is empty.
 func TestHMConfigIsAnOptionalSecretReference(t *testing.T) {
 	t.Parallel()
 	envValue := func(m Manifests, name string) (string, bool) {
@@ -2529,8 +2528,8 @@ func TestDeploymentRendersAZeroGracePeriod(t *testing.T) {
 // SIGTERM drain at both ends the render takes: the minimum it accepts, and the
 // default it takes when Values names none (0 below). The drain runs the landing
 // step's bound, then the heartbeat grace, then the Dolt stop, one after another,
-// so the grace must outlast all three or the kubelet's SIGKILL lands mid-drain
-// (gt-99ys4n). The drain is summed here from its three named budgets, not from
+// so the grace must outlast all three or the kubelet's SIGKILL lands mid-drain.
+// The drain is summed here from its three named budgets, not from
 // ShutdownDrainSum, so a wrong sum cannot pass the check that relies on it.
 func TestShutdownDrainFitsTheRenderedGrace(t *testing.T) {
 	t.Parallel()
@@ -2801,7 +2800,7 @@ func envValuesNamed(pod Container, name string) []string {
 // TestForgejoAPIURLFollowsTheForgeHost holds the forge API root to the forge
 // host in both render modes: with a ForgeHost the container carries the one
 // entry the forge-reading children read, the host the git credential helper
-// reads; with none it carries no FORGEJO_API_URL (gt-s0homy).
+// reads; with none it carries no FORGEJO_API_URL.
 func TestForgejoAPIURLFollowsTheForgeHost(t *testing.T) {
 	t.Parallel()
 
@@ -2831,7 +2830,7 @@ func TestForgejoAPIURLFollowsTheForgeHost(t *testing.T) {
 
 // TestStorypointsEmbedURLNamesTheHostsOllama holds the render value the daemon
 // container's STORYPOINTS_EMBED_URL carries to the Goal's address: the gateway
-// name the live pod's hostAliases maps, on Ollama's default port (gt-mu7e87).
+// name the live pod's hostAliases maps, on Ollama's default port.
 func TestStorypointsEmbedURLNamesTheHostsOllama(t *testing.T) {
 	t.Parallel()
 
@@ -2843,8 +2842,7 @@ func TestStorypointsEmbedURLNamesTheHostsOllama(t *testing.T) {
 // TestStorypointsEmbedURLCarriesTheHostsOllama holds the endpoint to the pods
 // that can reach it: the live pod, whose hostAliases maps the name, carries the
 // render value once, while a rehearsal carries none and a live render with no
-// gateway address carries none, since neither pod can look the name up
-// (gt-mu7e87).
+// gateway address carries none, since neither pod can look the name up.
 func TestStorypointsEmbedURLCarriesTheHostsOllama(t *testing.T) {
 	t.Parallel()
 
@@ -3076,7 +3074,7 @@ type composeMount struct {
 var composeMounts = []composeMount{
 	{
 		// The daemon-openshell Secret serves the sandbox seats' gateway calls from
-		// the pod (gt-nr548n).
+		// the pod.
 		Name: "openshell config", Path: manifestdata.LiveOpenShellConfigPath,
 		Volume: openShellVolumeName,
 	},
@@ -3304,7 +3302,7 @@ func openShellSecretFor(t *testing.T, m Manifests) Secret {
 
 // TestOpenShellSecretHasOneKeyPerFile holds the Secret's shape: one key per file
 // of the openshell tree, no key holds a slash, and every key is the file's nested
-// path with each folder separator written as a double underscore (gt-nr548n).
+// path with each folder separator written as a double underscore.
 func TestOpenShellSecretHasOneKeyPerFile(t *testing.T) {
 	t.Parallel()
 	s := openShellSecretFor(t, mustBuild(t, goldenValues(t)))
@@ -3360,7 +3358,7 @@ func TestOpenShellVolumeMapsEveryKeyAndIsPrivate(t *testing.T) {
 // TestOpenShellMountIsReadOnlyAtConfigHome holds the mount: the openshell config
 // is mounted read-only at the exact path beneath XDG_CONFIG_HOME, and that env
 // value names the mount's parent, so the daemon's openshell finds its gateways
-// there (gt-nr548n).
+// there.
 func TestOpenShellMountIsReadOnlyAtConfigHome(t *testing.T) {
 	t.Parallel()
 	pod := mustBuild(t, goldenValues(t)).Deployment.Spec.Template.Spec
@@ -3425,7 +3423,7 @@ func openShellModeFinding(mode int32, users []string, sc *PodSecurityContext) st
 // TestOpenShellModeFitsTheImageUser ties the openshell volume's mode to the user
 // the daemon image runs as. The image's final stage is read the way
 // TestHelperRunsAsTheDaemonImageDoes reads it: a USER there makes the pod a
-// non-root daemon, which cannot read the root-owned 0400 files (gt-nr548n).
+// non-root daemon, which cannot read the root-owned 0400 files.
 func TestOpenShellModeFitsTheImageUser(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(packageDir(t), "..", "..", "daemon", "Dockerfile")
@@ -3535,7 +3533,7 @@ func TestPodEnvConstantsMatchConfig(t *testing.T) {
 // stays refused in the pod. podEnvDecisions drops GT_DAEMON_TAKEOVER, so the pod
 // has no takeover switch; only the operator's `--takeover` start on the Mac,
 // which the compose file passes GT_DAEMON_TAKEOVER through for, proves that
-// owner stopped (gt-wgr6ck).
+// owner stopped.
 func TestPodSetsContainerModeAndAStableOwnerName(t *testing.T) {
 	t.Parallel()
 
@@ -3631,7 +3629,7 @@ func (r *goldenRecorder) Fatalf(format string, args ...any) {
 const ledgerReaderName = "ledger-reader.dsn"
 
 // TestRenderCarriesTheLedgerReaderSecret holds the reader's DSN through the
-// Secrets loop (gt-nlf1i6): a Secret for the entry that holds only its
+// Secrets loop: a Secret for the entry that holds only its
 // placeholder, a read-only mount at the path the cloud settings name, and that
 // path resolved by the settings to the Postgres source. With the entry not
 // listed, neither the Secret nor the mount is rendered.
@@ -3696,7 +3694,7 @@ func TestRenderCarriesTheLedgerReaderSecret(t *testing.T) {
 
 // TestSecretVolumeModes holds secretVolume to the mode each entry's manifest
 // records: no entry is narrowed, so an owner-read 0400 stays 0400 and a 0600
-// stays 0600, whatever the file's name (gt-0oyfpa).
+// stays 0600, whatever the file's name.
 func TestSecretVolumeModes(t *testing.T) {
 	t.Parallel()
 	rows := []struct {
@@ -3727,7 +3725,7 @@ func TestSecretVolumeModes(t *testing.T) {
 // TestSecretVolumesCarryTheirManifestMode holds every Secret volume the loop
 // renders to its entry's manifest mode as the defaultMode. The reader refuses a
 // file readable by group or others, so a volume left at the Kubernetes default
-// 0644 would fail the cloud step closed (gt-nlf1i6).
+// 0644 would fail the cloud step closed.
 func TestSecretVolumesCarryTheirManifestMode(t *testing.T) {
 	t.Parallel()
 	v := goldenValues(t)
@@ -3751,7 +3749,7 @@ func TestSecretVolumesCarryTheirManifestMode(t *testing.T) {
 // TestDaemonHoldsNoRegistryToken holds the daemon pod to no write-capable
 // registry token: the shipped manifest records forgejo-registry.env as unclaimed,
 // with the search that found no reader, so the render carries no volume, mount
-// or Secret for it (gt-3mvtyk).
+// or Secret for it.
 func TestDaemonHoldsNoRegistryToken(t *testing.T) {
 	t.Parallel()
 	assertNoRegistryToken(t, mustBuild(t, goldenValues(t)))
@@ -3787,7 +3785,7 @@ func TestDaemonHoldsNoRegistryToken(t *testing.T) {
 const registryTokenFile = "forgejo-registry.env"
 
 // registryTokenPath is where the daemon pod would mount the registry bot's token:
-// the XDG config directory every Secrets entry lands in (gt-h53ixs).
+// the XDG config directory every Secrets entry lands in.
 const registryTokenPath = manifestdata.LiveConfigDirPath + "/" + registryTokenFile
 
 // assertNoRegistryToken fails when m mounts or writes the registry bot's token.
@@ -3814,7 +3812,7 @@ func filesHold(files []templates.SecretFile, name string) bool {
 
 // TestSecretModeRefusalSeparatesTheEntryFromTheReason holds the wording of a
 // Secret entry's mode refusal: the index and name are followed by a colon before
-// the reason, as the other Secret refusals are written (gt-4si2b0).
+// the reason, as the other Secret refusals are written.
 func TestSecretModeRefusalSeparatesTheEntryFromTheReason(t *testing.T) {
 	t.Parallel()
 	v := goldenValues(t)
@@ -3829,7 +3827,7 @@ func TestSecretModeRefusalSeparatesTheEntryFromTheReason(t *testing.T) {
 // TestSecretVolumesFitTheImageUser holds every Secret volume the loop renders to
 // the user the daemon image runs as, as TestOpenShellModeFitsTheImageUser holds
 // the openshell volume. An entry's manifest mode is root-only, so a USER in the
-// image would leave the daemon unable to read it (gt-4si2b0).
+// image would leave the daemon unable to read it.
 func TestSecretVolumesFitTheImageUser(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(packageDir(t), "..", "..", "daemon", "Dockerfile")

@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-// The bd layout the image ships (gt-p4xncz): this test holds the Dockerfile to
+// The bd layout the image ships: this test holds the Dockerfile to
 // the two paths docs/state-and-secrets.md states.
 const (
 	dockerfileName = "Dockerfile"

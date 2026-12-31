@@ -12,7 +12,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// csrNamesAdmissionFile is the policy and binding that say who may create a signing request named for a renewable identity (gt-3yw3tm).
+// csrNamesAdmissionFile is the policy and binding that say who may create a signing request named for a renewable identity.
 const csrNamesAdmissionFile = "csr-names-admission.yaml"
 
 // The policy's name, and the expressions it carries exactly: each names object.metadata.name, and the group clause is the break-glass reissue's path.
@@ -98,7 +98,7 @@ func csrNamesProblems(raw []byte, approvers []string) []string {
 	return problems
 }
 
-// TestCSRNamesAdmissionPolicy holds the renewal names policy to its exact form and refuses each variant that widens it (gt-3yw3tm).
+// TestCSRNamesAdmissionPolicy holds the renewal names policy to its exact form and refuses each variant that widens it.
 func TestCSRNamesAdmissionPolicy(t *testing.T) {
 	t.Parallel()
 	raw, err := os.ReadFile(filepath.FromSlash(csrNamesAdmissionFile))

@@ -371,7 +371,7 @@ const bdGatewayMaxConcurrentDefault = 8
 // so each pod takes the total divided by the replica count, rounded up; a zero total
 // is the gateway's own default of 8 in total, so two pods take 4 each. The 8 is under
 // the about 12 simultaneous new connections the VM-to-host path admits, since each bd
-// process opens its own (gt-w0iqhu). The flag is left off only when it would repeat
+// process opens its own. The flag is left off only when it would repeat
 // that default, one pod with no total set, so an
 // unset cap renders what the gateway applied before replicas were configurable. A
 // replica count below one reads as one so the division cannot fail; bdGatewayReplicas
