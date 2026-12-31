@@ -1,7 +1,7 @@
 // Command gt-gocacheprog is the cache program a Go build's -cacheprog runs.
 // It serves the journaled disk store under -dir, bounds the store at -max-bytes
 // when the go command closes it, and appends the serving run's counts to
-// <dir>/stats.jsonl (gt-dpjby4, gt-l4bzgs, gt-n9cohm).
+// <dir>/stats.jsonl.
 package main
 
 import (
@@ -25,12 +25,12 @@ func main() {
 // serves the requests on stdin. A close request evicts the store down to
 // -max-bytes before its answer is written, and the run's counts are appended to
 // <dir>/stats.jsonl with the eviction's figures when one ran. It returns 0, or
-// names the failing step in one stderr line and returns 1 (gt-6i1x13,
-// gt-dpjby4, gt-n9cohm, gt-p9mvuy). A stats line that cannot be written is
-// reported in one stderr line and leaves the exit status to the session
-// (gt-l4bzgs). An eviction that fails adds 1 to the line's errors and one
+// names the failing step in one stderr line and returns 1.
+// A stats line that cannot be written is
+// reported in one stderr line and leaves the exit status to the session.
+// An eviction that fails adds 1 to the line's errors and one
 // stderr line, and a journal close this run makes that fails adds 1; both leave
-// the responses and exit status alone (gt-n9cohm).
+// the responses and exit status alone.
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer, check func(dir string) error, now func() time.Time) int {
 	fs := flag.NewFlagSet("gt-gocacheprog", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -82,7 +82,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, check func(di
 }
 
 // session is the journaled store run serves. Serve calls its Close on a close
-// request before the close answer is written (gt-n9cohm).
+// request before the close answer is written.
 type session struct {
 	*gocacheprog.Journaled
 	dir      string
@@ -98,7 +98,7 @@ type session struct {
 // Close closes the journal, then evicts the store down to maxBytes. A failed
 // journal close is returned, so Serve counts it. The eviction's summary, that
 // it ran, its error and its duration are kept for run to write and report,
-// since the close answer carries none of them (gt-n9cohm, gt-p9mvuy).
+// since the close answer carries none of them.
 func (s *session) Close() error {
 	jerr := s.journal.Close()
 	begin := s.now()
@@ -107,7 +107,7 @@ func (s *session) Close() error {
 	return jerr
 }
 
-// eviction is what the stats line needs: the -max-bytes cap, the summary, and the duration on the injected clock (gt-p9mvuy).
+// eviction is what the stats line needs: the -max-bytes cap, the summary, and the duration on the injected clock.
 type eviction struct {
 	summary gocacheprog.Summary
 	cap     int64
@@ -115,16 +115,16 @@ type eviction struct {
 	ms      int64
 }
 
-// statsFileName is the file each run appends its counts to (gt-l4bzgs).
+// statsFileName is the file each run appends its counts to.
 const statsFileName = "stats.jsonl"
 
 // appendStats appends one line of counts to dir/stats.jsonl, timed from start
 // to now, and writes e's eight figures only when e.ran, so a line without an
-// eviction holds none of them (gt-p9mvuy). open is a seam, as probeWritable's
+// eviction holds none of them. open is a seam, as probeWritable's
 // are, so a test drives an open, write or close failure in process. The line
 // goes to a file opened for append in one write, so processes sharing the
 // directory do not interleave. Its fields are integers and a UTC RFC 3339 time,
-// which %q quotes as JSON does (gt-l4bzgs).
+// which %q quotes as JSON does.
 func appendStats(dir string, stats gocacheprog.Stats, e eviction, start time.Time, now func() time.Time, open func(string) (io.WriteCloser, error)) error {
 	line := fmt.Sprintf(`{"gets":%d,"hits":%d,"misses":%d,"puts":%d,"put_bytes":%d,"hit_bytes":%d,"errors":%d`,
 		stats.Gets, stats.Hits, stats.Misses, stats.Puts, stats.PutBytes, stats.HitBytes, stats.Errors)
@@ -154,12 +154,12 @@ func openStats(path string) (io.WriteCloser, error) {
 	return f, nil
 }
 
-// writableCheck is the seam main and the tests pass run (gt-6i1x13).
+// writableCheck is the seam main and the tests pass run.
 func writableCheck(dir string) error { return probeWritable(dir, os.CreateTemp, os.Remove) }
 
 // probeWritable proves dir accepts writes. NewDisk only calls MkdirAll, which
 // succeeds on an existing directory whose permissions forbid writing, so a
-// create, close or remove failure must refuse the store (gt-6i1x13).
+// create, close or remove failure must refuse the store.
 func probeWritable(dir string, create func(string, string) (*os.File, error), remove func(string) error) error { //nolint:unparam // create and remove are the seams tests drive
 	f, err := create(dir, ".gt-gocacheprog-probe-*")
 	if err != nil {
