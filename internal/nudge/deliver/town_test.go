@@ -406,7 +406,7 @@ func TestChannelSessions(t *testing.T) {
 		patterns []string
 		want     string
 	}{
-		{[]string{"mayor"}, ""}, // the mayor role is retired (gt-rwp7z): no such member
+		{[]string{"mayor"}, ""}, // the mayor role is retired: no such member
 		{[]string{"gastown/polecats/*"}, "gt-alpha gt-beta"},
 		{[]string{"gastown/polecats/alpha"}, "gt-alpha"},
 		{[]string{"gastown/crew/*"}, "gt-crew-jack gt-crew-max"},
@@ -429,7 +429,7 @@ func TestSessionAddress(t *testing.T) {
 	reg := session.NewPrefixRegistry()
 	reg.Register("gt", "gastown")
 	for session, want := range map[string]string{
-		"hq-mayor":    "", // mayor role retired (gt-rwp7z)
+		"hq-mayor":    "", // mayor role retired
 		"gt-witness":  "gastown/witness",
 		"gt-crew-max": "gastown/crew/max",
 		"gt-alpha":    "gastown/alpha",

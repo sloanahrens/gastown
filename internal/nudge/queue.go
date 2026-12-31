@@ -53,7 +53,7 @@ const (
 	staleClaimThreshold = 5 * time.Minute
 )
 
-// Expired-nudge reporting (gt-oexm).
+// Expired-nudge reporting.
 const (
 	// expiredDirName is the subdirectory of a session queue that holds nudges
 	// which reached ExpiresAt undelivered. A nudge is copied there before it
@@ -72,7 +72,7 @@ const (
 	expirySourceRequeue = "requeue"
 	// expirySourcePrune is the ExpiryEvent.Source value for expired entries
 	// found by pruneExpired, i.e. while a queue is at capacity with no active
-	// drainer (gt-9le0e).
+	// drainer.
 	expirySourcePrune = "prune"
 )
 
@@ -102,10 +102,10 @@ type QueuedNudge struct {
 	DeliverAfter time.Time `json:"deliver_after,omitempty"`
 	// Attempts counts how many times delivery of this nudge was attempted and
 	// reported as failed, causing a requeue. Requeue increments it and drops
-	// the nudge once it reaches the configured cap (gt-tmlu).
+	// the nudge once it reaches the configured cap.
 	Attempts int `json:"attempts,omitempty"`
 	// ExpiredAt is stamped when the nudge reached ExpiresAt undelivered and was
-	// recorded under the queue's expired/ directory (gt-oexm).
+	// recorded under the queue's expired/ directory.
 	ExpiredAt time.Time `json:"expired_at,omitempty"`
 }
 
@@ -126,7 +126,7 @@ type ExpiryEvent struct {
 
 // ExpiryObserver receives every expiry event, installed by the command layer to
 // deliver the message by mail. This package cannot reach the mail layer itself:
-// internal/mail imports internal/nudge, not the reverse (gt-oexm).
+// internal/mail imports internal/nudge, not the reverse.
 var ExpiryObserver func(ExpiryEvent)
 
 // ErrQueueFull is returned, wrapped, by Enqueue when the session's queue holds
@@ -230,9 +230,9 @@ func enqueue(townRoot, session string, nudge QueuedNudge, observe func(ExpiryEve
 // Requeue writes previously drained nudges back to the queue for later delivery.
 // Existing timestamps are preserved so FIFO ordering remains stable relative to
 // one another. A nudge that has expired meanwhile is not requeued, and is
-// reported through reportExpiry rather than dropped in silence (gt-oexm).
+// reported through reportExpiry rather than dropped in silence.
 //
-// Requeue is bounded (gt-tmlu). A failed injection is not proof that the nudge
+// Requeue is bounded. A failed injection is not proof that the nudge
 // was not delivered — the delivery verification can time out on a slow or busy
 // session after the text has already reached the agent — so retrying forever
 // re-injects the same message on every poll tick. One nudge was delivered 139
@@ -451,7 +451,7 @@ func drain(townRoot, session string, observe func(ExpiryEvent)) ([]QueuedNudge, 
 
 		// An expired nudge is not delivered — a stale message is noise. It is
 		// reported rather than dropped, so the sender's intent survives the
-		// queue entry (gt-oexm).
+		// queue entry.
 		if !n.ExpiresAt.IsZero() && now.After(n.ExpiresAt) {
 			reportExpiry(townRoot, session, n, expirySourceDrain, observe)
 			if rmErr := os.Remove(claimPath); rmErr != nil {
@@ -483,7 +483,7 @@ func drain(townRoot, session string, observe func(ExpiryEvent)) ([]QueuedNudge, 
 // ExpiresAt, leaving live entries untouched. Enqueue calls this once a queue
 // looks full, so a drainer that stopped running (dead poller, or an agent
 // that never goes idle) cannot leave the queue permanently rejecting new
-// nudges on the strength of garbage that expired long ago (gt-9le0e).
+// nudges on the strength of garbage that expired long ago.
 //
 // Uses the same claim-then-check dance as Drain so a concurrent Drain or
 // prune can't double-process the same file; unlike Drain, a live entry is
@@ -542,7 +542,7 @@ func pruneExpired(townRoot, session string, observe func(ExpiryEvent)) {
 // queue's expired/ directory, the expiry is printed to stderr, and
 // observe (ExpiryObserver outside tests) is called to carry it on to mail. The copy is attempted first
 // so the record survives this process; the observer runs even when the copy
-// fails, because mail is then the only durable notice left (gt-oexm).
+// fails, because mail is then the only durable notice left.
 func reportExpiry(townRoot, session string, n QueuedNudge, source string, observe func(ExpiryEvent)) {
 	n.ExpiredAt = time.Now()
 	trace, traceErr := writeExpiredTrace(townRoot, session, n)

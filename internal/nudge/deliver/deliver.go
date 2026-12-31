@@ -157,15 +157,15 @@ func (d *Delivery) Deliver(ctx context.Context, sessionName, message, sender str
 		// NudgeSessionWithOpts itself skips the Escape keystroke for agents
 		// where Escape cancels in-flight generation (Claude Code — see
 		// EscapeCancelsRequest / effectiveSkipEscape), so no
-		// per-agent opt-in is needed here. (GH#gt-wasn, gt-cyyg)
+		// per-agent opt-in is needed here.
 		opts := tmux.NudgeOpts{TownRoot: d.TownRoot}
 
 		// Refuse to interrupt a busy target: immediate mode used to send
 		// straight into whatever the pane was doing, and the only guard
 		// against that (a busy-indicator scrape) can miss a real busy window
 		// — the exact failure that turned a routine nudge into an apparent
-		// operator interrupt for gastown/refinery mid a 150s `go test` run
-		// (gt-cyyg). --force overrides for the genuine "break through a stuck
+		// operator interrupt for gastown/refinery mid a 150s `go test` run.
+		// --force overrides for the genuine "break through a stuck
 		// agent" case the mode exists for.
 		if !d.Force && d.Tmux.IsBusy(sessionName) {
 			fmt.Fprintf(d.Stderr, "immediate: %s is busy, refusing to interrupt (use --force to override); falling back to wait-idle\n", sessionName)
@@ -214,13 +214,13 @@ func (d *Delivery) consumptionWarning(ctx context.Context, sessionName, mode str
 // verdict.
 //
 // This exists because "the pty took the keystrokes" and "the agent acted on
-// them" are different claims, and only the first was ever being verified
-// (gt-eigw): on 2026-09-09 be-refinery accepted an immediate nudge, an Enter
+// them" are different claims, and only the first was ever being verified:
+// on 2026-09-09 be-refinery accepted an immediate nudge, an Enter
 // keystroke and mail, started no turn for any of them, and sat idle for ~15
 // minutes while the daemon logged "Refinery for beads already running,
 // skipping spawn" on every heartbeat. Every delivery had reported success.
 //
-// wait-idle's direct-delivery path had the same gap (gt-8hi4w): a target that
+// wait-idle's direct-delivery path had the same gap: a target that
 // WaitForIdle read as idle — a stale prompt, a frozen pane — could take the
 // keystrokes without starting a turn, and 'gt nudge' printed '✓ Nudged ...
 // (wait-idle)' regardless. mode is only used to label the warning; the probe
@@ -234,7 +234,7 @@ func (d *Delivery) consumptionWarning(ctx context.Context, sessionName, mode str
 func ConsumptionWarning(probe func(sessionName string, window time.Duration) (tmux.InputConsumption, error), window time.Duration, sessionName, mode string) string {
 	verdict, err := probe(sessionName, window)
 	if err != nil {
-		// Fail closed (gt-7xnv): an unobservable pane says nothing about the
+		// Fail closed: an unobservable pane says nothing about the
 		// nudge, so it must not read as one that was consumed — but it must not
 		// claim a wedge either, so the word here is UNKNOWN, not "started no
 		// turn". Re-probe before acting on it.
@@ -245,7 +245,7 @@ func ConsumptionWarning(probe func(sessionName string, window time.Duration) (tm
 	}
 	if verdict == tmux.InputConsumptionUndated {
 		// The pane was frozen and holding input but has no content above the
-		// input box to date it by (gt-7xnv): the nudge may be the input, or
+		// input box to date it by: the nudge may be the input, or
 		// any older text. Not a strand claim — re-probe on a longer window.
 		return fmt.Sprintf(
 			"%s: %s still holds input and the pane was frozen for %s, but it has nothing above "+
@@ -268,7 +268,7 @@ func ConsumptionWarning(probe func(sessionName string, window time.Duration) (tm
 // delivers directly. Falls back to queue on timeout or unverified submit. If
 // both idle-wait and queue fail, falls back to immediate delivery as a last
 // resort. Shared by ModeWaitIdle and the busy-refusal fallback in
-// ModeImmediate (gt-cyyg).
+// ModeImmediate.
 func (d *Delivery) waitIdle(ctx context.Context, sessionName, message, sender string) error {
 	townRoot := d.TownRoot
 	if townRoot == "" {
@@ -280,7 +280,7 @@ func (d *Delivery) waitIdle(ctx context.Context, sessionName, message, sender st
 	// WaitForIdle uses Claude Code's prompt pattern (❯) and status bar (⏵⏵).
 	// An agent preset without a ReadyPromptPrefix (or an unidentified one)
 	// makes WaitForIdle produce false positives — it sees no busy indicator
-	// and matches stale prompt characters in the pane buffer. (GH#gt-5ey3)
+	// and matches stale prompt characters in the pane buffer.
 	// Degrade to queue mode for agents without prompt-based detection.
 	if agentName, preset, ok := d.Tmux.SessionAgentPreset(sessionName, townRoot); agentName != "" {
 		if !ok || preset.ReadyPromptPrefix == "" {
@@ -356,8 +356,8 @@ func (d *Delivery) waitIdle(ctx context.Context, sessionName, message, sender st
 	// session that stays busy longer than that (a long-running patrol turn,
 	// say) needs the background poller to pick the queue back up. The poller
 	// is normally started at session launch, but if it crashed or was never
-	// started for this session, nudges would queue up and never be delivered
-	// (gt-9le0e). StartPoller is idempotent — it no-ops if a poller is
+	// started for this session, nudges would queue up and never be delivered.
+	// StartPoller is idempotent — it no-ops if a poller is
 	// already alive for this session.
 	if err := ctx.Err(); err != nil {
 		return err
@@ -438,7 +438,7 @@ func (d *Delivery) Watch(ctx context.Context, sessionName string) {
 		}
 	}
 	// Timeout — the nudge stays queued for the next watcher or a manual drain.
-	// Say so rather than exit like the success path above (gt-z4gs).
+	// Say so rather than exit like the success path above.
 	fmt.Fprintf(d.Stderr, "idle-watcher: gave up waiting for %s to go idle after %s; nudge stays queued for the next watcher or a manual drain\n", sessionName, timeout)
 }
 

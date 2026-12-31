@@ -336,7 +336,7 @@ func TestDrainSkipsExpired(t *testing.T) {
 	}
 
 	// The expired nudge leaves the queue but is preserved as a trace; only the
-	// fresh one is delivered (gt-oexm).
+	// fresh one is delivered.
 	dir := filepath.Join(townRoot, ".runtime", "nudge_queue", session)
 	entries, _ := os.ReadDir(dir)
 	if len(entries) != 1 || entries[0].Name() != expiredDirName {
@@ -922,7 +922,7 @@ func TestRemoveKindByThread(t *testing.T) {
 // so the "not ready yet" assertion failed against correct production code.
 // The window is now far larger than any plausible scheduling jitter, and the
 // transition is driven by the same DeliverAfter field Drain reads — no
-// wall-clock race in either direction (gt-v25y).
+// wall-clock race in either direction.
 func TestDeferredNudgeDeliveredAfterDelay(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -1295,7 +1295,7 @@ func observeExpiries() (func(ExpiryEvent), *[]ExpiryEvent) {
 
 // TestDrainReportsExpiredNudge is the reported failure: a nudge sitting in the
 // queue past ExpiresAt used to be deleted with no error anywhere, so the
-// message vanished and nothing said so (gt-oexm).
+// message vanished and nothing said so.
 func TestDrainReportsExpiredNudge(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -1370,7 +1370,7 @@ func TestDrainReportsExpiredNudge(t *testing.T) {
 
 // TestExpiredNudgeKeptWhenNoObserverRegistered covers a delivery plane that
 // runs without the command layer's handler: the trace must still be written, so
-// an expiry is never silent even when nothing can mail it (gt-oexm).
+// an expiry is never silent even when nothing can mail it.
 func TestExpiredNudgeKeptWhenNoObserverRegistered(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -1398,8 +1398,7 @@ func TestExpiredNudgeKeptWhenNoObserverRegistered(t *testing.T) {
 }
 
 // TestRequeueReportsExpiredNudge covers the other path that used to drop an
-// expired nudge in silence: a failed injection that requeues past the TTL
-// (gt-oexm).
+// expired nudge in silence: a failed injection that requeues past the TTL.
 func TestRequeueReportsExpiredNudge(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -1468,7 +1467,7 @@ func TestExpiredTracesPrunedAfterRetention(t *testing.T) {
 
 // TestRequeueKeepsUnenqueuedNudges: a full queue refuses every requeue, and the
 // drained nudges are the only copy, so Requeue must hand them back rather than
-// drop the slice with a bare error (gt-isb0g).
+// drop the slice with a bare error.
 func TestRequeueKeepsUnenqueuedNudges(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -1523,8 +1522,7 @@ func TestRequeueKeepsUnenqueuedNudges(t *testing.T) {
 
 // TestRequeuePartialFailureKeepsOrder: when the queue fills partway through a
 // batch, the nudges that did go back keep their timestamps and the refused
-// ones are preserved, so a later nudge cannot overtake a refused earlier one
-// (gt-isb0g).
+// ones are preserved, so a later nudge cannot overtake a refused earlier one.
 func TestRequeuePartialFailureKeepsOrder(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
