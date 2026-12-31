@@ -33,7 +33,7 @@ func newProbeClient(t *testing.T, h http.Handler) *Client {
 // TestVersionReadsTheUnauthenticatedEndpoint: the liveness probe asks
 // /version and sends no Authorization header, so it works on an instance
 // whose token file is missing — which is exactly when an operator needs to
-// know whether the instance itself is up (gt-fn9e6.11).
+// know whether the instance itself is up.
 func TestVersionReadsTheUnauthenticatedEndpoint(t *testing.T) {
 	t.Parallel()
 	rec := &recorder{body: []byte(`{"version":"16.0.5"}`)}
@@ -56,7 +56,7 @@ func TestVersionNon2xxIsAnError(t *testing.T) {
 
 // TestWaitingRunReadsTheOldestQueuedRun: the run queue read asks for the runs
 // a runner has not picked up, and answers with the oldest one — a run that
-// started is not in the queue whatever its status (gt-fn9e6.56).
+// started is not in the queue whatever its status.
 func TestWaitingRunReadsTheOldestQueuedRun(t *testing.T) {
 	t.Parallel()
 	rec := &recorder{body: []byte(`{"workflow_runs":[
@@ -85,8 +85,7 @@ func TestWaitingRunEmptyQueueIsNoWait(t *testing.T) {
 }
 
 // TestWaitingRunUnreadableCreatedIsAnError: an age the probe cannot read is
-// not evidence about the queue, so it is an error rather than a verdict
-// (gt-fn9e6.56).
+// not evidence about the queue, so it is an error rather than a verdict.
 func TestWaitingRunUnreadableCreatedIsAnError(t *testing.T) {
 	t.Parallel()
 	rec := &recorder{body: []byte(`{"workflow_runs":[{"id":7,"status":"waiting","created":"yesterday"}]}`)}
@@ -97,7 +96,7 @@ func TestWaitingRunUnreadableCreatedIsAnError(t *testing.T) {
 
 // TestWaitingRunForbiddenIsAnError: a run list the token cannot read is an
 // error, so the probe reports an unanswerable question rather than an empty
-// queue (gt-fn9e6.56).
+// queue.
 func TestWaitingRunForbiddenIsAnError(t *testing.T) {
 	t.Parallel()
 	rec := &recorder{status: http.StatusForbidden, body: []byte(`{"message":"user should be the owner of the repo"}`)}
@@ -197,7 +196,7 @@ func deployQueueCtx() context.Context {
 // TestWaitingRunDeployGroupQueue: a queued deploy-group run behind a
 // deploy-group run that started under 30 minutes ago is not counted as waiting,
 // behind one that started 30 minutes or more ago it is counted from creation,
-// and a queued gate.yml run is still counted (gt-mr8n4n).
+// and a queued gate.yml run is still counted.
 func TestWaitingRunDeployGroupQueue(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -282,7 +281,7 @@ func TestWaitingRunDeployGroupQueue(t *testing.T) {
 }
 
 // TestWaitingRunFinishedReadsOnlyWhenADeployRunIsCounted: five finished-run reads
-// (one per deploy workflow) only when a queued deploy-group run is counted (gt-akmp9r).
+// (one per deploy workflow) only when a queued deploy-group run is counted.
 func TestWaitingRunFinishedReadsOnlyWhenADeployRunIsCounted(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -307,7 +306,7 @@ func TestWaitingRunFinishedReadsOnlyWhenADeployRunIsCounted(t *testing.T) {
 }
 
 // TestWaitingRunRunningReadFailureIsAnError: a failed read of the runs in
-// flight is an error, not a queue verdict (gt-mr8n4n).
+// flight is an error, not a queue verdict.
 func TestWaitingRunRunningReadFailureIsAnError(t *testing.T) {
 	t.Parallel()
 	h := &queueClient{
@@ -322,7 +321,7 @@ func TestWaitingRunRunningReadFailureIsAnError(t *testing.T) {
 }
 
 // TestWaitingRunFinishedRunsErrorsAreErrors: a failed finished-runs read or an
-// unreadable stop is an error, not a queue aged from creation (gt-akmp9r).
+// unreadable stop is an error, not a queue aged from creation.
 func TestWaitingRunFinishedRunsErrorsAreErrors(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -343,7 +342,7 @@ func TestWaitingRunFinishedRunsErrorsAreErrors(t *testing.T) {
 
 // TestWaitingRunFinishedPageNotNewestFirstIsAnError: Forgejo's run list does not
 // document an order, so a finished page whose run ids are not strictly descending
-// may hide a newer stop behind an older run and is refused (gt-akmp9r).
+// may hide a newer stop behind an older run and is refused.
 func TestWaitingRunFinishedPageNotNewestFirstIsAnError(t *testing.T) {
 	t.Parallel()
 	h := &queueClient{queued: runList(deployQueued), running: runList(
@@ -357,7 +356,7 @@ func TestWaitingRunFinishedPageNotNewestFirstIsAnError(t *testing.T) {
 
 // TestWaitingRunFinishedGateRunsDoNotHideTheRunningDeployRun: a page of finished
 // gate runs ahead of a deploy run running 15 minutes does not push that run off
-// the runs-in-flight read, so the queued deploy run is not counted (gt-akmp9r).
+// the runs-in-flight read, so the queued deploy run is not counted.
 func TestWaitingRunFinishedGateRunsDoNotHideTheRunningDeployRun(t *testing.T) {
 	t.Parallel()
 	running := append(pageOf(holdRunPage, RunStatusSuccess, "gate.yml"),
@@ -369,8 +368,7 @@ func TestWaitingRunFinishedGateRunsDoNotHideTheRunningDeployRun(t *testing.T) {
 }
 
 // TestWaitingRunFullInFlightPageIsAnError: a full page of runs in flight may hold
-// a deploy run past it, so WaitingRun refuses it rather than read a shorter list
-// (gt-akmp9r).
+// a deploy run past it, so WaitingRun refuses it rather than read a shorter list.
 func TestWaitingRunFullInFlightPageIsAnError(t *testing.T) {
 	t.Parallel()
 	h := &queueClient{queued: runList(deployQueued), running: runList(pageOf(holdRunPage, RunStatusRunning, "gate.yml")...)}
@@ -380,7 +378,7 @@ func TestWaitingRunFullInFlightPageIsAnError(t *testing.T) {
 
 // TestWaitingRunFullWaitingPageIsAnError: a full page of waiting or blocked runs
 // may hold a started deploy run past it, so WaitingRun refuses it rather than
-// read a shorter list (gt-yr2hvw).
+// read a shorter list.
 func TestWaitingRunFullWaitingPageIsAnError(t *testing.T) {
 	t.Parallel()
 	queued := append([]string{deployQueued}, pageOf(waitRunPage-1, RunStatusWaiting, "gate.yml")...)
@@ -392,7 +390,7 @@ func TestWaitingRunFullWaitingPageIsAnError(t *testing.T) {
 
 // TestWaitingRunFullFinishedPageIsNotAnError: the group runs one run at a time, so
 // a full page of one deploy workflow's finished runs is expected, and only its
-// newest stop is used (gt-akmp9r).
+// newest stop is used.
 func TestWaitingRunFullFinishedPageIsNotAnError(t *testing.T) {
 	t.Parallel()
 	finished := append([]string{`{"id":37912,"status":"success","workflow_id":"deploy.yml","stopped":"2026-10-05T11:58:00Z"}`},
@@ -434,7 +432,7 @@ func (h *holdClient) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 
 // TestHoldingRunReadsTheRunInFlightLongestAndItsJob: the runner is held by the
 // run that has occupied it longest — the one later runs queue behind — and the
-// job holding it is the one a runner is running (gt-koxwa).
+// job holding it is the one a runner is running.
 func TestHoldingRunReadsTheRunInFlightLongestAndItsJob(t *testing.T) {
 	t.Parallel()
 	h := &holdClient{
@@ -462,7 +460,7 @@ func TestHoldingRunReadsTheRunInFlightLongestAndItsJob(t *testing.T) {
 }
 
 // TestHoldingRunNothingInFlightIsNoHolder: a repository with no run in flight
-// holds no runner, and the read stops at the run list (gt-koxwa).
+// holds no runner, and the read stops at the run list.
 func TestHoldingRunNothingInFlightIsNoHolder(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, runs string }{
@@ -483,7 +481,7 @@ func TestHoldingRunNothingInFlightIsNoHolder(t *testing.T) {
 
 // TestHoldingRunUnreadableJobsIsAnError: a run whose jobs cannot be read
 // cannot be named with the job holding the runner, so the read fails rather
-// than handing back a run whose holder is unknown (gt-koxwa).
+// than handing back a run whose holder is unknown.
 func TestHoldingRunUnreadableJobsIsAnError(t *testing.T) {
 	t.Parallel()
 	h := &holdClient{

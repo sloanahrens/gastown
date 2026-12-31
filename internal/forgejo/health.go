@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// This file holds the calls the town health probe makes (gt-fn9e6.11): the
+// This file holds the calls the town health probe makes: the
 // instance's version, which needs no token, and the state of the run queue the
 // landing path waits on being picked up.
 
@@ -38,13 +38,13 @@ const (
 
 // RunStatusRunning is the status of a run a runner has picked up and not
 // finished, and JobStatusRunning the status of the job that runner is running:
-// the pair that says which run a queue is stalled behind (gt-koxwa).
+// the pair that says which run a queue is stalled behind.
 const (
 	RunStatusRunning = "running"
 	JobStatusRunning = "running"
 )
 
-// The statuses of a run that has stopped, whatever it concluded (gt-akmp9r).
+// The statuses of a run that has stopped, whatever it concluded.
 const (
 	RunStatusSuccess   = "success"
 	RunStatusFailure   = "failure"
@@ -64,7 +64,7 @@ func finishedRun(run ActionRun) bool { return slices.Contains(finishedRunStatuse
 // The runner listing cannot answer it. Our runner is registered at the
 // instance level, so no repository listing contains it, and Forgejo answers
 // 403 to the landing bot on the repository runner API — the probe read "none
-// online" for a runner that was picking runs up (gt-fn9e6.56). The run queue
+// online" for a runner that was picking runs up. The run queue
 // is readable with the same token, and a wait in it is the state an operator
 // cares about: work is not moving.
 type RunPickup struct {
@@ -267,8 +267,7 @@ func (c *Client) WaitingRun(ctx context.Context, owner, repo string) (RunPickup,
 }
 
 // RunHolder is the run a repository's queue is stalled behind and the job of
-// it a runner is running: the run an operator cancels to free the runner
-// (gt-koxwa).
+// it a runner is running: the run an operator cancels to free the runner.
 type RunHolder struct {
 	// Found is false when no run is in flight, so nothing holds the runner.
 	Found bool
@@ -284,8 +283,7 @@ type RunHolder struct {
 const holdRunPage = 50
 
 // HoldingRun reads the run holding owner/repo's runner: the run in flight
-// whose start is earliest, and the job of it that a runner is running
-// (gt-koxwa).
+// whose start is earliest, and the job of it that a runner is running.
 func (c *Client) HoldingRun(ctx context.Context, owner, repo string) (RunHolder, error) {
 	list, err := c.ListRuns(ctx, owner, repo, RunFilter{
 		Status: []string{RunStatusRunning},

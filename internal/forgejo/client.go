@@ -55,8 +55,8 @@ func WithTokenFile(path string) Option { return func(cl *Client) { cl.tokenFile 
 
 // WithoutToken makes a client that sends no Authorization header. The calls
 // that need no account use it — the version probe answers whether an instance
-// is up, and a town whose token file is missing can still be told that
-// (gt-fn9e6.11). It skips the role's token file entirely.
+// is up, and a town whose token file is missing can still be told that.
+// It skips the role's token file entirely.
 func WithoutToken() Option { return func(cl *Client) { cl.noToken = true } }
 
 // WithRequestGuard makes the client run check on every request's URL before the

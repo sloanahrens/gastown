@@ -52,7 +52,7 @@ type RunList struct {
 
 // RunFilter narrows a run list; a zero field is not sent, except Page, which
 // always goes as at least 1: Forgejo without a page parameter ignores limit
-// and converts every run in the repository (gt-0izqj9).
+// and converts every run in the repository.
 type RunFilter struct {
 	Event   []string
 	Status  []string

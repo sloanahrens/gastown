@@ -74,7 +74,7 @@ func TestListRunsQueuedRunHasNoTimingYet(t *testing.T) {
 
 // A run list always carries a page: Forgejo reads a request without one as
 // unpaged, ignores limit and converts every run in the repository, so the list
-// costs the repo's whole run history (gt-0izqj9).
+// costs the repo's whole run history.
 func TestRunFilterValues_AlwaysSendsAPage(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

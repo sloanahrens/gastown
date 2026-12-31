@@ -45,7 +45,7 @@ func TestListUserRepos(t *testing.T) {
 
 // A viewer with more repositories than one page holds is read to its end: a
 // report built from the first page alone would leave every later repository
-// out (gt-nlrpk).
+// out.
 func TestListUserReposReadsEveryPage(t *testing.T) {
 	t.Parallel()
 	full := make([]Repository, userReposLimit)
@@ -95,8 +95,7 @@ func TestListUserReposReadsEveryPage(t *testing.T) {
 }
 
 // A page the client cannot read fails the whole list: reporting the pages it
-// did read as the whole list is what the size report must not be built from
-// (gt-nlrpk).
+// did read as the whole list is what the size report must not be built from.
 func TestListUserReposPageFailureFails(t *testing.T) {
 	t.Parallel()
 	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -113,7 +112,7 @@ func TestListUserReposPageFailureFails(t *testing.T) {
 }
 
 // A server that never runs out of repositories is a fault the read reports,
-// not a list it truncates at the guard without saying so (gt-nlrpk).
+// not a list it truncates at the guard without saying so.
 func TestListUserReposEndlessPagesFails(t *testing.T) {
 	t.Parallel()
 	full := make([]Repository, userReposLimit)

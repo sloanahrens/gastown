@@ -12,7 +12,7 @@ import (
 
 // The probe's existence check reads the repo it names: the reply decodes, and
 // the request addresses both the owner and the name, so a call for one owner
-// never asks about another's repository of the same name (gt-tpg0p.86).
+// never asks about another's repository of the same name.
 func TestRepositoryReturnsTheRepo(t *testing.T) {
 	t.Parallel()
 	rec := &recorder{body: []byte(`{
@@ -34,7 +34,7 @@ func TestRepositoryReturnsTheRepo(t *testing.T) {
 
 // A repository that is not on the instance answers 404, and the caller gets
 // the package's *APIError so it can tell "absent" from a transport or auth
-// failure rather than reading either as absent (gt-tpg0p.86).
+// failure rather than reading either as absent.
 func TestRepositoryNotFoundIsAnAPIError(t *testing.T) {
 	t.Parallel()
 	rec := &recorder{
@@ -57,7 +57,7 @@ func TestRepositoryNotFoundIsAnAPIError(t *testing.T) {
 // The other side of that distinction: a failure that is not a 404 keeps its
 // own status, so the probe's "404 means absent" check does not read a server
 // or auth failure as a missing repository and skip the run instead of failing
-// it (gt-kj9hj).
+// it.
 func TestRepositoryOtherFailuresAreNotAbsent(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -96,7 +96,7 @@ func TestRepositoryOtherFailuresAreNotAbsent(t *testing.T) {
 
 // A failure below HTTP — the instance unreachable — answers as an error with
 // no status at all rather than as a 404, so it cannot be read as an absent
-// repository either (gt-kj9hj).
+// repository either.
 func TestRepositoryTransportFailureIsNotAnAPIError(t *testing.T) {
 	t.Parallel()
 	down := errors.New("connection refused")
@@ -126,7 +126,7 @@ func (tr unreachableTransport) RoundTrip(*http.Request) (*http.Response, error) 
 
 // owner and name travel as escaped path segments, as every path this package
 // builds does (repoPath), so a character that would otherwise end the segment
-// stays inside it (gt-tpg0p.86).
+// stays inside it.
 func TestRepositoryEscapesPathSegments(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

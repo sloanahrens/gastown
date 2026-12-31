@@ -5,7 +5,7 @@ import "testing"
 // TestCommitStatusCreatorPredicates pins the two questions the landing merge
 // asks of a status's creator: whether a user posted it at all, and whether a
 // named account did. An empty login matches nobody, so a status with no
-// creator never passes the landing bot's check (gt-fn9e6.7).
+// creator never passes the landing bot's check.
 func TestCommitStatusCreatorPredicates(t *testing.T) {
 	t.Parallel()
 	byUser := &CommitStatus{Context: "ci / gate (push)", Creator: &User{Login: "mallory"}}
@@ -51,7 +51,7 @@ func TestCommitStatusCreatorPredicates(t *testing.T) {
 
 // TestStatusesForReturnsEveryMatch: the creator check must see a context's
 // second status, or a status a user posted could hide behind the one a
-// workflow posted (gt-fn9e6.7).
+// workflow posted.
 func TestStatusesForReturnsEveryMatch(t *testing.T) {
 	t.Parallel()
 	combined := &CombinedStatus{Statuses: []CommitStatus{

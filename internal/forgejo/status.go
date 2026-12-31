@@ -37,8 +37,7 @@ type CommitStatus struct {
 	// Creator is the account that posted the status, absent when a workflow
 	// run did: Forgejo attributes an Actions-posted status to no user
 	// (verified on 16.0.5). A creator is the signature of a status posted by
-	// hand, and the landing merge refuses a required status carrying one
-	// (gt-fn9e6.7).
+	// hand, and the landing merge refuses a required status carrying one.
 	Creator *User `json:"creator,omitempty"`
 }
 
@@ -101,7 +100,7 @@ func (s *CombinedStatus) StatusFor(context string) *CommitStatus {
 
 // StatusesFor returns every status carrying context, not just the first. The
 // creator check reads them all: checking only StatusFor's would let a status a
-// user posted hide behind the one a workflow posted (gt-fn9e6.7).
+// user posted hide behind the one a workflow posted.
 func (s *CombinedStatus) StatusesFor(context string) []CommitStatus {
 	var out []CommitStatus
 	for i := range s.Statuses {
