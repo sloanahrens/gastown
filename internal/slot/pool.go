@@ -26,7 +26,7 @@ import (
 // worker). One slot per concurrently-running
 // container-backed suite: the Docker VM's fixed CPU/memory bound is the
 // reason the count exists at all (see package doc), and the measured
-// per-suite footprint (200-340 MiB of an 8 GiB VM, gt-xtk4) is why the count
+// per-suite footprint (200-340 MiB of an 8 GiB VM) is why the count
 // can be more than one.
 //
 // Slot 0 keeps the original single-slot lock file name, so a gt binary that
@@ -46,7 +46,7 @@ type Pool struct {
 	// YieldToGate makes a NEW non-gate acquisition wait while any
 	// gate-reserved slot is held by a live process, so a landing gate never
 	// shares the machine with a crew or agent suite that started after it
-	// (gt-22hdp.29: a 7-12 min gate took 24 min beside two crew make-test
+	// (a 7-12 min gate took 24 min beside two crew make-test
 	// runs). A holder that is already running is never preempted, and a gate
 	// acquisition never yields. No effect when ReservedForGate is 0.
 	YieldToGate bool
@@ -58,7 +58,7 @@ type Pool struct {
 	// MaxFullSuites caps how many full-suite-class holders (IsFullSuiteRole)
 	// may run at once anywhere in the pool. A whole-tree test run is the
 	// heaviest thing a seat starts, and several at once starve the landing
-	// gate (gt-dhcmp: whole-suite runs from several seats at once pushed one
+	// gate (whole-suite runs from several seats at once pushed one
 	// landing's gate to 5m02s against a 26-39s norm). A full-suite start at
 	// the cap waits for a running one instead of competing for a free slot;
 	// ordinary package-scoped suites are unaffected. Values <= 0 mean no cap.
@@ -77,7 +77,7 @@ type Pool struct {
 }
 
 // DefaultMaxGateYield is Pool.MaxGateYield's default: longer than a slow gate
-// (24 min measured beside two crew suites, gt-22hdp.29), short enough that a
+// (24 min measured beside two crew suites), short enough that a
 // wedged one costs the town one wait rather than the day.
 const DefaultMaxGateYield = config.DefaultContainerGateMaxGateYield
 
@@ -328,8 +328,8 @@ func dropSlotClaim(townRoot string, i int, unlock func()) {
 // holder — one that has finished its acquisition probe and is running its work
 // — by non-blocking flock probes on every known slot. Used by AcquirePool to
 // decide whether running gate containers are somebody's legitimate suite
-// (some other slot is held) or an unwrapped one (no slot held at all,
-// gt-tuiy). A probe that fails to open counts as not held.
+// (some other slot is held) or an unwrapped one (no slot held at all).
+// A probe that fails to open counts as not held.
 //
 // A claimant that holds the flock but has not settled is not counted. It is
 // still deciding whether to keep the slot, and counting it is how two
@@ -453,7 +453,7 @@ func inconclusiveLogger(w io.Writer) func(error) {
 // nothing on the pane for the ordinary case of a pool whose slots are all held
 // (gt-78b8) — so the cause is named when it starts blocking, not only by the
 // timeout error at the end (gt-18zj). A wedged docker probe already names
-// itself (inconclusiveLogger, gt-a8kx), so this reports the two remaining ways
+// itself (inconclusiveLogger), so this reports the two remaining ways
 // to be held up: every candidate slot held by a live process, and an unwrapped
 // suite.
 func waitLogger(w io.Writer, role string, timeout time.Duration) func(waitInfo) {
@@ -552,7 +552,7 @@ func (g *Gate) acquirePool(townRoot, role string, timeout time.Duration, pool Po
 	// gate — hung, leaked or merely followed by another — starves it.
 	yieldApplies := pool.YieldToGate && pool.ReservedForGate > 0 && !IsGateRole(role) && !g.underGateHold(townRoot)
 
-	// The full-suite cap (Pool.MaxFullSuites, gt-dhcmp): once that many
+	// The full-suite cap (Pool.MaxFullSuites): once that many
 	// full-suite-class holders are live, a new one cedes rather than starting
 	// another whole-tree run beside them. Unlike the gate yield it is not bounded
 	// by MaxGateYield — a full-suite run is bounded work, and the caller's own
@@ -748,8 +748,8 @@ func (g *Gate) underGateHold(townRoot string) bool {
 // runs under a live full-suite hold of its own. The cap is skipped for such a
 // caller, because the holder the cap would make it wait for is the very
 // ancestor it runs inside — a wait that could only end when that ancestor's
-// own suite finishes, i.e. never (the gt-tuiy deadlock class, gt-off9's
-// reentrancy contract).
+// own suite finishes, i.e. never (a deadlock the reentrancy contract rules
+// out).
 func (g *Gate) underFullSuiteHold(townRoot string) bool {
 	return g.underHoldOfClass(townRoot, IsFullSuiteRole)
 }

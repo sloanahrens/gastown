@@ -1,7 +1,7 @@
 // Package slot implements the town-level container-suite gate slot.
 //
 // The host's Docker VM is provisioned with a fixed CPU/memory bound
-// (evidence: 12 vCPU / 8092 MiB, see gt-bcsq). Two Docker-backed test suites
+// (evidence: 12 vCPU / 8092 MiB). Two Docker-backed test suites
 // running concurrently inside it (e.g. beads' Dolt containers and gastown's
 // testcontainers-based patrol tests) starve each other even when the HOST
 // shows plenty of idle CPU, because host-idle only measures outside the VM.
@@ -44,7 +44,7 @@ import (
 const DefaultPollInterval = 2 * time.Second
 
 // dockerPSTimeout bounds the `docker ps` call DockerRuntime().List makes.
-// Status() is on gt-status's hot path (gt-tuiy: polled frequently by
+// Status() is on gt-status's hot path (polled frequently by
 // witness patrols and `gt slot status`), so a wedged docker daemon must not
 // be able to hang it indefinitely — a bounded, explicit "unknown" beats an
 // unbounded call that never returns.
@@ -104,7 +104,7 @@ const dockerPSTimeout = 5 * time.Second
 // wrote it — that contention is the deadlock this variable exists to
 // avoid.
 //
-// Deliberately NOT prefixed GT_/BD_/BEADS_ (gt-tuiy attempt 4, CRITICAL):
+// Deliberately NOT prefixed GT_/BD_/BEADS_:
 // internal/testutil's hermetic test harness scrubs every variable with
 // those prefixes from a test binary's environment before running any test
 // (see internal/testutil/hermetic.go's scrubProcessEnv), specifically so a
@@ -215,7 +215,7 @@ func (m reentrantMark) grants(townRoot, role string, selfPID int) bool {
 // inherited on townRoot's container-gate slot, if any. It is what a nested
 // wrap should pass as its own --role to ride that hold's reentrant fast
 // path instead of contending against the very ancestor it is nested under
-// (see ReentrantEnvVar and gt-off9) — the role-scoping that fast path now
+// (see ReentrantEnvVar) — the role-scoping that fast path now
 // requires is otherwise a contract a caller has no way to discharge, since
 // the ancestor's exact role string ("<rig>/landing",
 // "<rig>/crew/<name>", ...) is assembled deep in Go call paths a
@@ -223,7 +223,7 @@ func (m reentrantMark) grants(townRoot, role string, selfPID int) bool {
 // process holds no marker, the marker names a different town, or the
 // marker predates roles (an empty role carries no value to hand back, even
 // though grants() still treats it as reentrant for any role), or the ancestor
-// no longer holds the slot the marker names (a stale marker, gt-dfuxn).
+// no longer holds the slot the marker names (a stale marker).
 func InheritedRole(townRoot string) (string, bool) {
 	return NewGate().InheritedRole(townRoot)
 }
@@ -260,9 +260,8 @@ var gateContainerPatterns = []string{"dolt", "testcontainers", "ryuk"}
 // see dockerPSTimeout), a permission-denied socket, or some other failure.
 // Only the daemon-refused-connection case licenses "nothing could be
 // running" — the others mean the check was inconclusive, not that it came
-// back empty (om-editorial attempt 3 minor finding: "unreachable daemon ⇒
-// no containers" is false for a wedged daemon or a permission-denied
-// socket).
+// back empty ("unreachable daemon ⇒ no containers" is false for a
+// wedged daemon or a permission-denied socket).
 func isDaemonUnreachable(err error) bool {
 	return strings.Contains(strings.ToLower(err.Error()), "cannot connect to the docker daemon")
 }
@@ -405,7 +404,7 @@ type Handle struct {
 // out a slot that isn't actually safe to use. If the docker daemon refused
 // the connection, Acquire proceeds on the flock alone instead of failing or
 // waiting: a daemon nothing can reach can't be running any containers
-// either, so there is nothing left to verify (gt-tuiy attempt 2 — the
+// either, so there is nothing left to verify (the
 // earlier fail-fast behavior turned a stopped Docker Desktop into a
 // town-wide gate outage even for suites that never touch Docker). Any other
 // docker-ps failure (a wedged daemon that timed out, a permission-denied

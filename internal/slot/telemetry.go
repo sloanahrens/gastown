@@ -43,7 +43,7 @@ const (
 
 	// WaitReasonGateRunning: a gate holds a gate-reserved slot, and a non-gate
 	// caller does not start a suite beside it while the pool yields to the
-	// gate (Pool.YieldToGate, gt-22hdp.29). Holder names the gate.
+	// gate (Pool.YieldToGate). Holder names the gate.
 	WaitReasonGateRunning WaitReason = "gate_running"
 
 	// WaitReasonFullSuiteHeld: a full-suite-class holder is already running
@@ -53,7 +53,7 @@ const (
 	WaitReasonFullSuiteHeld WaitReason = "full_suite_held"
 
 	// WaitReasonInstallPending: a binary install is in flight (the
-	// pending-install marker stands, gt-t135z), so this post-landing suite
+	// pending-install marker stands), so this post-landing suite
 	// keeps out of the gate slot until the install takes one. InstallPID is
 	// the marker's writer, and InstallErr names an unreadable marker.
 	WaitReasonInstallPending WaitReason = "install_pending"
