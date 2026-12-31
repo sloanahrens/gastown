@@ -19,6 +19,7 @@
       "rule": 1,
       "current": {
         "findings": 1,
+        "majors": 1,
         "beads": 1,
         "rounds": 1
       },
@@ -49,6 +50,7 @@
       "rule": 3,
       "current": {
         "findings": 1,
+        "majors": 1,
         "beads": 1,
         "rounds": 2
       },
@@ -64,6 +66,7 @@
       "rule": 2,
       "current": {
         "findings": 1,
+        "majors": 1,
         "beads": 1,
         "rounds": 2
       },

@@ -50,7 +50,8 @@ func omLessonsDigest(proposals []omlessons.Proposal, window string) (title, body
 	return "om lessons digest: " + window, b.String(), nil
 }
 
-// omLessonsDigestLine is one class's counts in both windows, with its first examples.
+// omLessonsDigestLine is one class's counts in both windows, with its major or
+// critical findings, its rounds burned and its first examples.
 func omLessonsDigestLine(p omlessons.Proposal) string {
 	examples := p.Examples
 	if len(examples) > omLessonsDigestExamples {
@@ -60,9 +61,9 @@ func omLessonsDigestLine(p omlessons.Proposal) string {
 	if len(examples) > 0 {
 		shown = strings.Join(examples, ", ")
 	}
-	return fmt.Sprintf("- %s (%s): %d finding(s) on %d bead(s), prior %d on %d; examples %s",
-		p.ID, p.Name, p.Current.Findings, p.Current.Beads,
-		p.Prior.Findings, p.Prior.Beads, shown)
+	return fmt.Sprintf("- %s (%s): %d finding(s), %d major, on %d bead(s), %d round(s); prior %d, %d major, on %d, %d round(s); examples %s",
+		p.ID, p.Name, p.Current.Findings, p.Current.Majors, p.Current.Beads, p.Current.Rounds,
+		p.Prior.Findings, p.Prior.Majors, p.Prior.Beads, p.Prior.Rounds, shown)
 }
 
 // omLessonsDigestSection writes one headed section, "None." when it has no lines.

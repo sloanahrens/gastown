@@ -53,10 +53,27 @@ func TestOmLessonsDigestClassTable(t *testing.T) {
 		t.Errorf("title = %q, want %q", title, want)
 	}
 	// Sorted by current findings descending, then ID; two examples at most.
-	want := "- om-a (alpha): 7 finding(s) on 3 bead(s), prior 0 on 0; examples none\n" +
-		"- om-b (beta): 5 finding(s) on 2 bead(s), prior 1 on 1; examples gt-1, gt-2\n" +
-		"- om-c (gamma): 5 finding(s) on 1 bead(s), prior 2 on 1; examples gt-9"
+	want := "- om-a (alpha): 7 finding(s), 0 major, on 3 bead(s), 0 round(s); prior 0, 0 major, on 0, 0 round(s); examples none\n" +
+		"- om-b (beta): 5 finding(s), 0 major, on 2 bead(s), 0 round(s); prior 1, 0 major, on 1, 0 round(s); examples gt-1, gt-2\n" +
+		"- om-c (gamma): 5 finding(s), 0 major, on 1 bead(s), 0 round(s); prior 2, 0 major, on 1, 0 round(s); examples gt-9"
 	if got := digestSection(t, "Class table", proposals...); got != want {
+		t.Errorf("Class table =\n%s\nwant\n%s", got, want)
+	}
+}
+
+// TestOmLessonsDigestLineCountsMajorsAndRounds: a class's line names the
+// major or critical findings and the rounds burned in both windows.
+func TestOmLessonsDigestLineCountsMajorsAndRounds(t *testing.T) {
+	t.Parallel()
+	p := omlessons.Proposal{
+		ID:       "om-m",
+		Name:     "majors",
+		Current:  omlessons.ClassCounts{Findings: 5, Majors: 2, Beads: 3, Rounds: 4},
+		Prior:    omlessons.ClassCounts{Findings: 2, Majors: 1, Beads: 2, Rounds: 1},
+		Examples: []string{"gt-1", "gt-2", "gt-3"},
+	}
+	want := "- om-m (majors): 5 finding(s), 2 major, on 3 bead(s), 4 round(s); prior 2, 1 major, on 2, 1 round(s); examples gt-1, gt-2"
+	if got := digestSection(t, "Class table", p); got != want {
 		t.Errorf("Class table =\n%s\nwant\n%s", got, want)
 	}
 }
@@ -84,7 +101,7 @@ func TestOmLessonsDigestJumped(t *testing.T) {
 		p    omlessons.Proposal
 		want string
 	}{
-		{"3 against 1 jumps", digestProposal("om-x", "x", 3, 1), "- om-x (x): 3 finding(s) on 1 bead(s), prior 1 on 1; examples none"},
+		{"3 against 1 jumps", digestProposal("om-x", "x", 3, 1), "- om-x (x): 3 finding(s), 0 major, on 1 bead(s), 0 round(s); prior 1, 0 major, on 1, 0 round(s); examples none"},
 		{"3 against 2 does not jump", digestProposal("om-x", "x", 3, 2), "None."},
 		{"2 against 0 does not jump", digestProposal("om-x", "x", 2, 0), "None."},
 	}
@@ -105,8 +122,8 @@ func TestOmLessonsDigestJumpedListsEachJumpedClass(t *testing.T) {
 		digestProposal("om-c", "c", 9, 5),
 		digestProposal("om-d", "d", 2, 0),
 	)
-	want := "- om-b (b): 4 finding(s) on 1 bead(s), prior 1 on 1; examples none\n" +
-		"- om-a (a): 3 finding(s) on 1 bead(s), prior 1 on 1; examples none"
+	want := "- om-b (b): 4 finding(s), 0 major, on 1 bead(s), 0 round(s); prior 1, 0 major, on 1, 0 round(s); examples none\n" +
+		"- om-a (a): 3 finding(s), 0 major, on 1 bead(s), 0 round(s); prior 1, 0 major, on 1, 0 round(s); examples none"
 	if got != want {
 		t.Errorf("Jumped =\n%s\nwant\n%s", got, want)
 	}

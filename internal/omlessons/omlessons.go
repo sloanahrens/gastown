@@ -261,6 +261,9 @@ type ClassRow struct {
 type ClassCounts struct {
 	// Findings counts every finding of the class, whatever its severity.
 	Findings int `json:"findings"`
+	// Majors counts the findings whose severity blocking accepts: major or
+	// critical.
+	Majors int `json:"majors,omitempty"`
 	// Beads counts the beads it found them on.
 	Beads int `json:"beads"`
 	// Rounds counts the attempts after the first on beads where the class
@@ -324,6 +327,7 @@ func Cluster(records []land.ReviewRecord, sp Span) Report {
 
 type classTally struct {
 	findings      int
+	majors        int
 	beads         map[string]struct{}
 	blockingBeads map[string]struct{}
 }
@@ -370,6 +374,7 @@ func (w *windowTally) add(rec land.ReviewRecord) {
 		t.findings++
 		t.beads[rec.BeadID] = struct{}{}
 		if blocking(f.Severity) {
+			t.majors++
 			t.blockingBeads[rec.BeadID] = struct{}{}
 		}
 	}
@@ -395,7 +400,7 @@ func (w *windowTally) counts(id string) ClassCounts {
 			rounds += burned
 		}
 	}
-	return ClassCounts{Findings: t.findings, Beads: len(t.beads), Rounds: rounds}
+	return ClassCounts{Findings: t.findings, Majors: t.majors, Beads: len(t.beads), Rounds: rounds}
 }
 
 // examples returns the first ExampleBeadLimit bead ids, sorted, that carry a

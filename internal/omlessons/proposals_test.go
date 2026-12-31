@@ -224,6 +224,7 @@ func TestReworkProgramProposalNote(t *testing.T) {
 		"The proposal is for the class an error reads as success (fail-open).\n" +
 		"Its rule coverage is violated-anyway: rule #1 covers it and it still appears.\n" +
 		"It counted 6 finding(s) on 4 bead(s) with 2 round(s) burned, against 1 finding(s) on 1 bead(s) with 0 round(s) in the prior window.\n" +
+		"Of those, 0 are major or critical, against 0 in the prior window.\n" +
 		"That is 0.75 finding(s) per review in this window, against 0.25 in the prior window.\n" +
 		"The example beads are gt-a, gt-b, gt-c.\n" +
 		"The overseer writes the directive edit in /town/directives.\n"
@@ -235,6 +236,29 @@ func TestReworkProgramProposalNote(t *testing.T) {
 		if strings.HasPrefix(line, "## ") {
 			t.Errorf("the note carries a shaped section heading %q, want prose only", line)
 		}
+	}
+}
+
+// TestReworkProgramProposalNoteMajors: the note names the major or critical
+// findings of both windows on the line after the counts.
+func TestReworkProgramProposalNoteMajors(t *testing.T) {
+	t.Parallel()
+	p := Proposal{
+		ID:       "fail-open",
+		Name:     "an error reads as success",
+		Coverage: "violated-anyway: rule #1 covers it and it still appears",
+		Current:  ClassCounts{Findings: 6, Majors: 2, Beads: 4, Rounds: 2},
+		Prior:    ClassCounts{Findings: 1, Majors: 1, Beads: 1},
+		Examples: []string{"gt-a", "gt-b", "gt-c"},
+
+		CurrentReviews: 8,
+		PriorReviews:   4,
+	}
+	window := "2026-11-09 to 2026-11-15 (7 days), against 2026-11-02 to 2026-11-08"
+	want := "It counted 6 finding(s) on 4 bead(s) with 2 round(s) burned, against 1 finding(s) on 1 bead(s) with 0 round(s) in the prior window.\n" +
+		"Of those, 2 are major or critical, against 1 in the prior window.\n"
+	if got := ProposalNote(p, window, "/town/directives"); !strings.Contains(got, want) {
+		t.Errorf("ProposalNote() =\n%s\nwant it to contain\n%s", got, want)
 	}
 }
 
@@ -279,6 +303,7 @@ func TestReworkProgramProposalNoteWithoutText(t *testing.T) {
 				"The proposal is for the class an error reads as success (fail-open).\n" +
 				"Its rule coverage is violated-anyway: rule #1 covers it and it still appears.\n" +
 				"It counted 6 finding(s) on 4 bead(s) with 2 round(s) burned, against 1 finding(s) on 1 bead(s) with 0 round(s) in the prior window.\n" +
+				"Of those, 0 are major or critical, against 0 in the prior window.\n" +
 				tc.wantRate +
 				"The example beads are gt-a, gt-b, gt-c.\n" +
 				"The overseer writes the directive edit in /town/directives.\n"

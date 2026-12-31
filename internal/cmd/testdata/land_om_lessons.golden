@@ -14,6 +14,12 @@ a new script holds the logic                         #8    0         0.00       
 a verification claim shows no output                 #6    0         0.00        0      0       0               0.00              0            0
 om could not run the gate or check test-first order  -     0         0.00        0      0       0               0.00              0            0
 
+Major findings
+Now  Prior  Class
+1    0      an error reads as success
+1    0      a refusal branch has no test
+1    0      no test goes red when the code is removed
+
 Unclassified
 Findings  Prior  Title
 1         0      a finding from a class not yet seeded

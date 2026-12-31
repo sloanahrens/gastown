@@ -1427,7 +1427,7 @@ func TestReworkProgramOmLessonsRunBuildsOneProposalPerRejectionClass(t *testing.
 	if !ok {
 		t.Fatal("the pass built no proposal for fail-open")
 	}
-	if want := (omlessons.ClassCounts{Findings: 6, Beads: 6, Rounds: 2}); failOpen.Current != want {
+	if want := (omlessons.ClassCounts{Findings: 6, Majors: 6, Beads: 6, Rounds: 2}); failOpen.Current != want {
 		t.Errorf("fail-open's current counts are %+v, want %+v", failOpen.Current, want)
 	}
 	if want := (omlessons.ClassCounts{Findings: 1, Beads: 1}); failOpen.Prior != want {

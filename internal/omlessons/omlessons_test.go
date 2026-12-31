@@ -652,14 +652,14 @@ func TestClusterCountsEachClassInBothWindows(t *testing.T) {
 	want := map[string][2]ClassCounts{
 		// gt-a's class blocked at attempts 1 and 2, and the bead reached
 		// attempt 3: two rounds burned.
-		"missing-refusal-test": {{Findings: 1, Beads: 1, Rounds: 2}, {}},
-		"no-red-when-removed":  {{Findings: 1, Beads: 1, Rounds: 2}, {}},
+		"missing-refusal-test": {{Findings: 1, Majors: 1, Beads: 1, Rounds: 2}, {}},
+		"no-red-when-removed":  {{Findings: 1, Majors: 1, Beads: 1, Rounds: 2}, {}},
 		// A minor finding burns no round.
 		"comment-claim": {{Findings: 1, Beads: 1}, {}},
 		// gt-f's first round is older than both windows; its second is a
 		// blocking finding here, so the round after the first is counted.
-		"fail-open":       {{Findings: 1, Beads: 1, Rounds: 1}, {}},
-		"silent-drop":     {{}, {Findings: 1, Beads: 1}},
+		"fail-open":       {{Findings: 1, Majors: 1, Beads: 1, Rounds: 1}, {}},
+		"silent-drop":     {{}, {Findings: 1, Majors: 1, Beads: 1}},
 		"wall-clock-wait": {{}, {Findings: 1, Beads: 1}},
 	}
 	if len(rep.Classes) != len(classes) {
@@ -676,6 +676,45 @@ func TestClusterCountsEachClassInBothWindows(t *testing.T) {
 		if c.Prior != expected[1] {
 			t.Errorf("%s prior = %+v, want %+v", c.ID, c.Prior, expected[1])
 		}
+	}
+}
+
+// TestClusterCountsMajorsAlongsideFindings: critical and major findings of a
+// class are majors, while minor and info findings are findings only, and a
+// row whose findings are all minor or info counts no majors.
+func TestClusterCountsMajorsAlongsideFindings(t *testing.T) {
+	t.Parallel()
+	sp, err := Windows(day(30, 12), time.Time{}, 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const title = "the helper silently swallows the read error"
+	const docTitle = "the doc says the retry limit is three"
+	recs := []land.ReviewRecord{{BeadID: "gt-m", Attempt: 1, Verdict: land.VerdictRequestChanges, At: day(26, 10),
+		FindingText: []land.ReviewFindingText{
+			{Severity: "critical", Title: title},
+			{Severity: "major", Title: title},
+			{Severity: "minor", Title: title},
+			{Severity: "info", Title: title},
+			{Severity: "minor", Title: docTitle},
+			{Severity: "info", Title: docTitle},
+		}}}
+	rep := Cluster(recs, sp)
+	row := func(id string) ClassCounts {
+		t.Helper()
+		for _, c := range rep.Classes {
+			if c.ID == id {
+				return c.Current
+			}
+		}
+		t.Fatalf("the report has no %s row", id)
+		return ClassCounts{}
+	}
+	if got := row("silent-drop"); got.Findings != 4 || got.Majors != 2 {
+		t.Errorf("silent-drop current = %+v, want 4 findings and 2 majors", got)
+	}
+	if got := row("doc-contradicts-code"); got.Findings != 2 || got.Majors != 0 {
+		t.Errorf("doc-contradicts-code current = %+v, want 2 findings and no majors", got)
 	}
 }
 
@@ -828,7 +867,7 @@ func TestClusterCountsUnmatchedFindingsUnderTheirOmClass(t *testing.T) {
 	row := rep.Classes[len(rep.Classes)-1]
 	want := ClassRow{
 		ID: "om-" + land.FindingClassBehaviour, Name: "om class " + land.FindingClassBehaviour + ", no row's words",
-		NoRow: true, Current: ClassCounts{Findings: 2, Beads: 1, Rounds: 2}, ExampleBeads: []string{"gt-x"},
+		NoRow: true, Current: ClassCounts{Findings: 2, Majors: 1, Beads: 1, Rounds: 2}, ExampleBeads: []string{"gt-x"},
 	}
 	if !reflect.DeepEqual(row, want) {
 		t.Errorf("om class row = %+v, want %+v", row, want)
