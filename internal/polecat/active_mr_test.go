@@ -68,7 +68,7 @@ func TestAssessActiveMR(t *testing.T) {
 }
 
 // TestAssessActiveMRWithLandedEvidence covers both branches of the
-// dangling-pointer gate (gt-wprt): a gone-or-closed MR frees its polecat only
+// dangling-pointer gate: a gone-or-closed MR frees its polecat only
 // when the work it carried is independently proven to be on origin/main, and a
 // live MR is decided without ever consulting that evidence.
 func TestAssessActiveMRWithLandedEvidence(t *testing.T) {

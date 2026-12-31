@@ -18,7 +18,7 @@ const (
 	shortID = "3b90ab0"
 	// hostBuildID is what the installed bd reports when it was built from
 	// fullCommit in another clone, whose object count made git abbreviate the
-	// commit one character longer (gt-7qinix).
+	// commit one character longer.
 	hostBuildID = "3b90ab0c"
 )
 
@@ -240,8 +240,8 @@ func TestCompileBuildsTheCommitFromACleanWorktree(t *testing.T) {
 
 // The image's bd must report the same build id as the host's installed bd, or
 // the recorder refuses it, so the build stamps main.Build beside main.Commit
-// the way the beads Makefile does (gt-glsx8), and links with the -s -w every
-// image binary is stripped with (gt-rn1h6p).
+// the way the beads Makefile does, and links with the -s -w every
+// image binary is stripped with.
 func TestBuildStampsTheBuildIDAndTheCommit(t *testing.T) {
 	t.Parallel()
 	git := &fakeGit{revParse: fullCommit, short: shortID}
@@ -519,8 +519,8 @@ func TestCompileNamesWhatItCannotBuild(t *testing.T) {
 }
 
 // TestRefusalsNameNoMakeVariableTheRecipeDropped checks the refusals an operator
-// reads name no Makefile variable the polecat-image recipe dropped
-// (gt-gg9hv.33): the recipe stages the context from the pins now, so pointing at
+// reads name no Makefile variable the polecat-image recipe dropped:
+// the recipe stages the context from the pins now, so pointing at
 // BD_SRC or BD_COMMIT under make sends the operator to a knob that does nothing.
 // Mutation: put "(make polecat-image BD_SRC=<checkout>)" back in Compile's
 // refusal, and the first case fails.
@@ -622,7 +622,7 @@ func countCalls(g *fakeGit, verb string) int {
 }
 
 // A commit the checkout lacks is fetched for once, then looked up again, and the
-// build goes ahead when the fetch brought it in (gt-pme82).
+// build goes ahead when the fetch brought it in.
 func TestCompileFetchesOnceWhenTheCommitIsMissingThenBuilds(t *testing.T) {
 	t.Parallel()
 	git := &fakeGit{revParse: fullCommit, short: shortID, revErr: errors.New("fatal: Needed a single revision"), fetchFixes: true}

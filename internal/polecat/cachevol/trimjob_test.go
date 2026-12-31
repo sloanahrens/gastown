@@ -310,8 +310,7 @@ func TestTrimShardCountMatchesTheShardsItCounts(t *testing.T) {
 // TestBuildTrimManifestRoutesOnTheShardCount pins where the route changes. The route is decided on the
 // ConfigMaps the shard route would need, in shards rather than in bytes: a list that packs into
 // exactly TrimMaxShards shards stays in ConfigMaps, and one shard more takes the claim. So no trim
-// splits over several Jobs, and the Kubernetes objects a trim applies stop growing with its list
-// (gt-2rq36).
+// splits over several Jobs, and the Kubernetes objects a trim applies stop growing with its list.
 func TestBuildTrimManifestRoutesOnTheShardCount(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -773,7 +772,7 @@ func TestBuildTrimManifestRefusesAnAbsoluteRemoval(t *testing.T) {
 
 // TestBuildTrimManifestRefusesAClaimThatIsUnderItsCap pins the refusal at the builder, where a caller
 // meets it: a claim already under its cap plans no removals, and no manifest (and so no Job) comes
-// back for it (gt-284u5).
+// back for it.
 func TestBuildTrimManifestRefusesAClaimThatIsUnderItsCap(t *testing.T) {
 	t.Parallel()
 	in := trimInput()
@@ -789,7 +788,7 @@ func TestBuildTrimManifestRefusesAClaimThatIsUnderItsCap(t *testing.T) {
 
 // TestBuildTrimManifestNothingToRemoveNamesTheFloor pins the refusal of a trim whose listing the
 // age floor keeps whole: the message says how many bytes the floor kept and the floor's age, so a
-// reader learns why almost nothing was removed rather than suspecting the helper (gt-b07gj8).
+// reader learns why almost nothing was removed rather than suspecting the helper.
 func TestBuildTrimManifestNothingToRemoveNamesTheFloor(t *testing.T) {
 	t.Parallel()
 	in := trimInput()
@@ -813,8 +812,7 @@ func TestBuildTrimManifestNothingToRemoveNamesTheFloor(t *testing.T) {
 }
 
 // TestBuildTrimManifestNothingToRemoveWithoutAFloor pins the other side: a claim already under its
-// cap has no bytes the age floor kept, so the refusal keeps its original message and names no floor
-// (gt-b07gj8).
+// cap has no bytes the age floor kept, so the refusal keeps its original message and names no floor.
 func TestBuildTrimManifestNothingToRemoveWithoutAFloor(t *testing.T) {
 	t.Parallel()
 	in := trimInput()
@@ -834,7 +832,7 @@ func TestBuildTrimManifestNothingToRemoveWithoutAFloor(t *testing.T) {
 
 // TestTrimManifestExportsNoJobAccessor pins the claim Documents makes: it is the manifest's only
 // route to the Jobs, so no caller can apply a Job without what it reads. An exported method that
-// returns the Jobs would break it (gt-284u5).
+// returns the Jobs would break it.
 func TestTrimManifestExportsNoJobAccessor(t *testing.T) {
 	t.Parallel()
 	typ := reflect.TypeOf(&TrimManifest{})
@@ -1021,7 +1019,7 @@ func TestTrimSelectorLeavesTheSeedJobAlone(t *testing.T) {
 
 // TestBuildTrimManifestTakesTheClaimForAListPastTheShardBytesCeiling is the bead's gate at its stated
 // size: a removal list whose raw text is past TrimMaxShards times TrimShardBytes cannot be carried by
-// one set of shards, however small its paths, so it takes the claim route (gt-2rq36). The paths are
+// one set of shards, however small its paths, so it takes the claim route. The paths are
 // short on purpose: the other tests reach the ceiling with few large paths, this one with the many
 // small ones a badly overfilled go cache produces.
 func TestBuildTrimManifestTakesTheClaimForAListPastTheShardBytesCeiling(t *testing.T) {
@@ -1144,7 +1142,7 @@ func TestTrimStaleNamesEveryShardWhenTheRerunTakesTheClaim(t *testing.T) {
 
 // TestTrimStaleLeavesWhatTheSelectorDoesNotReach pins the boundary on what a rerun deletes: a caller
 // that lists the whole namespace hands over the seed Job and other applications' objects, and none of
-// them may go, so the shared namespace survives a trim's rerun (gt-tjhfe).
+// them may go, so the shared namespace survives a trim's rerun.
 func TestTrimStaleLeavesWhatTheSelectorDoesNotReach(t *testing.T) {
 	t.Parallel()
 	m := buildTrim(t, trimInput())
@@ -1229,7 +1227,7 @@ func TestTrimStaleTable(t *testing.T) {
 
 // TestTrimJobSelectsAndToleratesThePool pins the placement both trim routes carry: the shard route's
 // Job and the claim route's Job render the sandbox pool's node label and its toleration, since a
-// trim's pod mounts the same claim a sandbox does and cannot run anywhere else (gt-5paez).
+// trim's pod mounts the same claim a sandbox does and cannot run anywhere else.
 func TestTrimJobSelectsAndToleratesThePool(t *testing.T) {
 	t.Parallel()
 	selector := map[string]string{"gt.dev/pool": "sandbox"}
@@ -1319,7 +1317,7 @@ func TestCacheTrimClaimJobBuildsTheClaimRoute(t *testing.T) {
 // TestTrimJobCarriesAnActiveDeadline pins the deadline on both trim routes. The shard route's Job
 // takes trimJobDocument's TrimJobDeadline, so a wedged pod stops holding the claim's pods for ever;
 // the claim route's Job keeps its longer TrimClaimJobDeadlineSeconds, which has to outlast the
-// daemon's twenty-minute wait on a claim Job (gt-uatljg). It replaces TestCacheTrimClaimJobDeadline,
+// daemon's twenty-minute wait on a claim Job. It replaces TestCacheTrimClaimJobDeadline,
 // whose shard leg pinned the absence this changes.
 func TestTrimJobCarriesAnActiveDeadline(t *testing.T) {
 	t.Parallel()

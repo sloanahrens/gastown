@@ -98,7 +98,7 @@ func initScratchRepo(t *testing.T, dir, marker string) string {
 
 // TestIntegrationExecGitReturnsGitsLastStderrLine pins a failure of the host's
 // git to its own last stderr line. It runs real git, so it lives in the
-// integration tier (gt-6uid9).
+// integration tier.
 func TestIntegrationExecGitReturnsGitsLastStderrLine(t *testing.T) {
 	isolateGitConfig(t)
 	_, err := ExecGit(t.TempDir(), "rev-parse", "HEAD")
@@ -109,7 +109,7 @@ func TestIntegrationExecGitReturnsGitsLastStderrLine(t *testing.T) {
 
 // TestIntegrationRunGitStopsACommandItsContextEnds runs a live command through
 // the kill path behind ExecGit's ceiling and watches the context stop it,
-// whether the deadline passed or the run was canceled (gt-6uid9, gt-qivx4).
+// whether the deadline passed or the run was canceled.
 // ExecGit owns a five-minute ceiling no test can wait out, so the test hands
 // runGit, which is the code that applies it, a deadline it can wait for. The
 // stand-in writes a marker before it blocks, so an error naming the context is
@@ -207,7 +207,7 @@ func isolateGitConfig(t *testing.T) {
 // gitConfigOff reports the environment that puts the host's git configuration
 // out of a fixture's way: HOME and XDG_CONFIG_HOME name an empty directory the
 // caller owns, and GIT_CONFIG_NOSYSTEM drops /etc/gitconfig. Naming the global
-// file instead takes GIT_CONFIG_GLOBAL, which only git 2.32 reads (gt-qivx4).
+// file instead takes GIT_CONFIG_GLOBAL, which only git 2.32 reads.
 func gitConfigOff(home string) []string {
 	return []string{"HOME=" + home, "XDG_CONFIG_HOME=" + home, "GIT_CONFIG_NOSYSTEM=1"}
 }

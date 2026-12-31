@@ -234,7 +234,7 @@ func TestPlanTrimTouchesTheModuleCacheOnlyWhenIdle(t *testing.T) {
 
 // TestPlanTrimKeepsBuildFilesYoungerThanTheMinimumAge: a claim whose only over-cap build-cache files
 // are younger than the minimum age loses nothing, and the trim reports how far over the cap it
-// leaves the claim (gt-enplmw).
+// leaves the claim.
 func TestPlanTrimKeepsBuildFilesYoungerThanTheMinimumAge(t *testing.T) {
 	t.Parallel()
 	// Both files were last used half an hour before the clock reads.
@@ -316,7 +316,7 @@ func TestBuildCacheMinAgeCoversTheGoTouchInterval(t *testing.T) {
 
 // TestPlanTrimJudgesTheAgeByTheLaterOfAtimeAndMtime: the age is the later of atime and mtime, so a
 // stale access time never makes a file Go touched look old, and a recent atime protects a file whose
-// mtime is old (gt-enplmw).
+// mtime is old.
 func TestPlanTrimJudgesTheAgeByTheLaterOfAtimeAndMtime(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -381,7 +381,7 @@ func TestPlanTrimRefusesAZeroClock(t *testing.T) {
 // TestPlanTrimDoesNotTrimTheModuleCacheWhenTheAgeFloorStopsTheBuildPass: a build pass the floor
 // stopped leaves build-cache files in the claim, so the build cache has not said it cannot reach
 // the cap and the module cache is not the next resort. It still goes when the build pass ran out of
-// files, as it did before the floor (gt-enplmw).
+// files, as it did before the floor.
 func TestPlanTrimDoesNotTrimTheModuleCacheWhenTheAgeFloorStopsTheBuildPass(t *testing.T) {
 	t.Parallel()
 	aDay := at(24)
@@ -435,8 +435,8 @@ func TestPlanTrimDoesNotTrimTheModuleCacheWhenTheAgeFloorStopsTheBuildPass(t *te
 }
 
 // TestPlanTrimRemovesAnActionFileWithTheOutputItNames: a removal that takes the -a file takes the -d
-// file its header names in the same plan, so no removal leaves an index naming a file that is gone
-// (gt-udrvfw). Each case is a cap the -a file alone reaches: a planner that did not pair would stop
+// file its header names in the same plan, so no removal leaves an index naming a file that is gone.
+// Each case is a cap the -a file alone reaches: a planner that did not pair would stop
 // after the -a and leave the -d behind.
 func TestPlanTrimRemovesAnActionFileWithTheOutputItNames(t *testing.T) {
 	t.Parallel()
@@ -454,7 +454,7 @@ func TestPlanTrimRemovesAnActionFileWithTheOutputItNames(t *testing.T) {
 }
 
 // TestPlanTrimRemovesAnOutputWithEveryActionFileThatNamesIt: a removal that takes a -d file takes
-// every -a file whose header names it, in the same plan, since a build reads any of them (gt-udrvfw).
+// every -a file whose header names it, in the same plan, since a build reads any of them.
 // The cap here is reached by the -d file alone, so a planner that did not pair would leave both -a
 // files dangling.
 func TestPlanTrimRemovesAnOutputWithEveryActionFileThatNamesIt(t *testing.T) {
@@ -530,7 +530,7 @@ func TestPlanTrimPlansALoneHalfAsBefore(t *testing.T) {
 
 // TestPlanTrimKeepsAUnitWhoseActionFileIsYoung: a unit goes whole or not at all, so a young -a file
 // keeps its old -d file in the claim even while the claim is over its cap; removing the -d alone
-// would leave the young index naming a file that is gone (gt-udrvfw).
+// would leave the young index naming a file that is gone.
 func TestPlanTrimKeepsAUnitWhoseActionFileIsYoung(t *testing.T) {
 	t.Parallel()
 	listing := []Entry{
@@ -612,8 +612,7 @@ func readerFor(b []byte) func() (io.ReadCloser, error) {
 
 // TestBuildActionOutputFrom: the listing's read of an action file's header pairs the file with its
 // output; a file that is gone, is not an action file, or holds a header Go would miss is paired with
-// nothing; and a file that cannot be read is an error, since its -d file would be removed without it
-// (gt-udrvfw).
+// nothing; and a file that cannot be read is an error, since its -d file would be removed without it.
 func TestBuildActionOutputFrom(t *testing.T) {
 	t.Parallel()
 	header := actionHeader(actionOne, outputID)
@@ -678,7 +677,7 @@ func TestReadBuildActionHeader(t *testing.T) {
 }
 
 // TestBuildCacheInUse: build-cache files inside the age floor or dated after the clock are in use, old
-// ones are not; module-cache and escaping paths never are; an unset mtime or zero clock is kept (gt-40899r).
+// ones are not; module-cache and escaping paths never are; an unset mtime or zero clock is kept.
 func TestBuildCacheInUse(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

@@ -60,7 +60,7 @@ func TestSelectAssignedIssue(t *testing.T) {
 	}
 }
 
-// TestIsStaleBranchIssue verifies the stale-branch guard (hq-l0fj): a
+// TestIsStaleBranchIssue verifies the stale-branch guard: a
 // branch-derived issue id is overridden only when it conflicts with the
 // hooked bead and is not a subtask of it.
 func TestIsStaleBranchIssue(t *testing.T) {
