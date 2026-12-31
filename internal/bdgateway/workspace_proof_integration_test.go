@@ -4,7 +4,7 @@
 // through a workspace tree laid out the way the gateway's PUT /v1/workspace
 // will push one, with the redirect and the Dolt endpoint rewritten into that
 // tree, and cooks the town's formula through the same tree, since a push
-// carries the formulas a sling needs (gt-c2cghr). The reading is the proof
+// carries the formulas a sling needs. The reading is the proof
 // test below; the cooking is the proof's cook test. The proof skips unless
 // BD_PROOF_BEAD names a bead and the Dolt endpoint is set, so a sandbox starts
 // no bd and reaches no network; the env and bd-result tests start child copies
@@ -69,8 +69,7 @@ const (
 )
 
 // The phrases the skip and error lines carry, one per input the environment
-// does not provide: each names the input and where the town provides it
-// (gt-al5tjf).
+// does not provide: each names the input and where the town provides it.
 const (
 	proofMissingPrefix = "the proof is missing "
 	needBead           = proofBeadEnv + " (a bead id the Dolt database holds)"
@@ -97,7 +96,7 @@ type proofTree struct {
 }
 
 // The formula every proof tree carries. A push carries the town's formulas so a
-// sling's cook finds them (gt-c2cghr); the proof lays one out where a push puts
+// sling's cook finds them; the proof lays one out where a push puts
 // it and cooks it, so the layout the gateway writes is exercised, not only the
 // five files a bd show reads.
 const (
@@ -301,8 +300,8 @@ func TestIntegrationWorkspaceProof(t *testing.T) {
 // TestIntegrationWorkspaceProofCook is the new layout's own proof: a real bd
 // cooks the town's formula through the tree a push lays out. A sling's cook
 // carries the route target's own .beads as BEADS_DIR, which a push holds no
-// formulas under, and names the workspace root as GT_TOWN_ROOT, where it does
-// (gt-c2cghr, gt-x49njj). It skips with the proof's prerequisites, and the
+// formulas under, and names the workspace root as GT_TOWN_ROOT, where it does.
+// It skips with the proof's prerequisites, and the
 // overseer's host run exercises it when BD_PROOF_BEAD and the Dolt endpoint are
 // set.
 func TestIntegrationWorkspaceProofCook(t *testing.T) {

@@ -70,9 +70,9 @@ func pagedRunner(pages map[string]string, seen *[]string) Runner {
 
 // TestParseListPageSince covers the time each row carries: when it left Ready
 // or, when the gateway does not say, when it was created. A row whose Ready
-// condition is True has not left Ready, so it reads zero whatever its phase
-// (gt-a06bc9). An unreadable time leaves the row in the listing with a zero
-// Since (gt-0y59lg).
+// condition is True has not left Ready, so it reads zero whatever its phase.
+// An unreadable time leaves the row in the listing with a zero
+// Since.
 func TestParseListPageSince(t *testing.T) {
 	t.Parallel()
 

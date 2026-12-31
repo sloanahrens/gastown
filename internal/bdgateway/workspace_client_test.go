@@ -1055,8 +1055,7 @@ func TestBuildWorkspaceDocumentCarriesTheTownFormulasUnderEveryRig(t *testing.T)
 // TestBuildWorkspaceDocumentRefusesAnUnreadableFormula: a formula the builder
 // cannot read refuses the push rather than pushing a workspace without it, which
 // would fail only when a sling cooks that formula. The opener fails the read
-// because a mode-0 file does not fail a root process, as the container gate is
-// (gt-0713x5).
+// because a mode-0 file does not fail a root process, as the container gate is.
 func TestBuildWorkspaceDocumentRefusesAnUnreadableFormula(t *testing.T) {
 	t.Parallel()
 	root := clientTown(t)
@@ -1087,7 +1086,7 @@ func TestReadFormulaFileRefusesAFileItCannotRead(t *testing.T) {
 
 // TestReadAtMostRefusesAStreamOverTheCap: a formula read is bounded by the bytes
 // the stream yields, not by a size a stat reported, so a file that grew after
-// the stat is refused rather than held whole (gt-0713x5). The build's own row
+// the stat is refused rather than held whole. The build's own row
 // "a formula over the per-file cap" drives the same bound through
 // BuildWorkspaceDocument.
 func TestReadAtMostRefusesAStreamOverTheCap(t *testing.T) {

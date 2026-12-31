@@ -1087,7 +1087,7 @@ func TestExecutorEnvWithoutWorkspaceRoot(t *testing.T) {
 // TestExecutorCookFindsTheTownFormulas: a sling's cook carries the route
 // target's own .beads as BEADS_DIR — for a gt- bead, gastown/mayor/rig/.beads —
 // which holds no formulas, so bd finds the town's only through the workspace
-// root the environment names (gt-x49njj).
+// root the environment names.
 func TestExecutorCookFindsTheTownFormulas(t *testing.T) {
 	t.Parallel()
 	town := clientTown(t)
@@ -2150,7 +2150,7 @@ func TestEndingIsOneLockHold(t *testing.T) {
 
 // TestStderrHeadIsValidUTF8: a 3-byte rune across the head's 256-byte cut is
 // left whole, so the call's logged error is valid UTF-8 and no longer than the
-// head, while the caller still reads every stderr byte (gt-0s1wne).
+// head, while the caller still reads every stderr byte.
 func TestStderrHeadIsValidUTF8(t *testing.T) {
 	t.Parallel()
 	// 254 single-byte runes put the euro sign at bytes 254, 255 and 256, so a
