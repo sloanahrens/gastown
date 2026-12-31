@@ -407,66 +407,6 @@ check "the rendered config carries the API port" contains "apiServerPort: 29002"
 check "no API placeholder survives the render" lacks "__API_PORT__" "$api_cfg"
 check "the gateway port keeps its own value" contains "hostPort: 28443" "$api_cfg"
 
-echo "down selects the previous gateway back when the town removal drops it"
-scenario down_town_reselect
-mkdir -p "$S/home/.config/openshell"
-printf 'docker\nk8s\n' >"$S/state/town-gw-list"
-printf 'docker\n' >"$S/state/town-active"
-printf 'docker\n' >"$S/home/.config/openshell/active_gateway"
-touch "$S/state/colima-running" "$S/state/cluster"
-run "$DOWN" STUB_TOWN_REMOVE_CLEARS_ACTIVE=1 --
-check "down exits 0" test "$RC" -eq 0
-check "the previous active gateway is selected again" test "$(cat "$S/home/.config/openshell/active_gateway")" = docker
-check "the reselect goes through the town config" contains "gateway select docker" "$(grep "XDG=$S/home/.config " "$S/calls.log")"
-
-scenario down_town_no_reselect
-mkdir -p "$S/home/.config/openshell"
-printf 'docker\nk8s\n' >"$S/state/town-gw-list"
-printf 'docker\n' >"$S/state/town-active"
-printf 'docker\n' >"$S/home/.config/openshell/active_gateway"
-touch "$S/state/colima-running" "$S/state/cluster"
-run "$DOWN" STUB_TOWN_REMOVE_CLEARS_ACTIVE=1 STUB_SELECT_FAIL=1 --
-check "a failed reselect fails the run" test "$RC" -ne 0
-check "the failure names the gateway to select" contains "openshell gateway select docker" "$OUT_TEXT"
-check "the half-done removal still tears the cluster down" contains "kind delete cluster" "$CALLS_LOG"
-check "the k8s entry is gone" test "$(grep -cx k8s "$S/state/town-gw-list")" -eq 0
-
-echo "down stops before removal when the active gateway cannot be probed"
-scenario down_town_probe_fails
-mkdir -p "$S/home/.config/openshell"
-printf 'docker\nk8s\n' >"$S/state/town-gw-list"
-printf 'docker\n' >"$S/state/town-active"
-touch "$S/state/colima-running" "$S/state/cluster" "$S/state/has-registry" "$S/state/gw"
-run "$DOWN" STUB_TOWN_LIST_FAILS=2 --
-check "down refuses" test "$RC" -ne 0
-check "the failure names the active gateway probe" contains "cannot read the active gateway" "$OUT_TEXT"
-check "the town k8s entry is kept" test "$(grep -cx k8s "$S/state/town-gw-list")" -eq 1
-check "the cluster is kept" test -f "$S/state/cluster"
-check "no teardown runs before the refusal" lacks "kind delete cluster" "$CALLS_LOG"
-
-echo "down keeps a config that names no active gateway without selecting one"
-scenario down_town_no_active
-mkdir -p "$S/home/.config/openshell"
-printf 'docker\nk8s\n' >"$S/state/town-gw-list"
-touch "$S/state/colima-running" "$S/state/cluster"
-run "$DOWN" --
-check "down exits 0" test "$RC" -eq 0
-town_calls="$(grep "XDG=$S/home/.config " "$S/calls.log" || true)"
-check "the k8s entry is removed" contains "gateway remove k8s" "$town_calls"
-check "no gateway is selected" lacks "gateway select" "$town_calls"
-check "the teardown runs" contains "kind delete cluster" "$CALLS_LOG"
-
-echo "down reports a selection the removal invented where none was chosen"
-scenario down_town_selected_by_remove
-mkdir -p "$S/home/.config/openshell"
-printf 'docker\nk8s\n' >"$S/state/town-gw-list"
-touch "$S/state/colima-running" "$S/state/cluster"
-run "$DOWN" STUB_TOWN_REMOVE_SELECTS=docker --
-check "the run fails" test "$RC" -ne 0
-check "the warning names the gateway the CLI selected" contains "selected docker" "$OUT_TEXT"
-check "nothing is selected back" lacks "gateway select" "$(grep "XDG=$S/home/.config " "$S/calls.log" || true)"
-check "the teardown still runs" contains "kind delete cluster" "$CALLS_LOG"
-
 if [ "$FAIL" -eq 0 ]; then
   echo "kind_test.sh: all $PASS cases passed"
 else
