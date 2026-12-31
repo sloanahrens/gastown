@@ -34,15 +34,14 @@ type Health struct {
 	Verdict string    `json:"verdict"` // green, degraded, red, unknown
 	ReadAt  time.Time `json:"read_at"`
 	// Causes are the report's non-green fields and its NEW ones, worst first,
-	// capped: the verdict's why without a gt status --line run (gt-70aa6,
-	// gt-30ehe8).
+	// capped: the verdict's why without a gt status --line run.
 	Causes []HealthCause `json:"causes,omitempty"`
 }
 
 // HealthCause is one field that held the verdict back: the townhealth field's
 // identity, plus the phrase that explains it. A NEW cause is green and holds
-// nothing back; it is listed so the pill says a rig has no landing yet
-// (gt-30ehe8), and Tag is how the page tells it from a fault.
+// nothing back; it is listed so the pill says a rig has no landing yet,
+// and Tag is how the page tells it from a fault.
 type HealthCause struct {
 	Name    string `json:"name"`
 	Rig     string `json:"rig,omitempty"`
@@ -73,7 +72,7 @@ const (
 	StateUnknown = "unknown"
 )
 
-// Polecat phases are the values Polecat.Phase carries, finer than State (gt-h9qvuc).
+// Polecat phases are the values Polecat.Phase carries, finer than State.
 const (
 	PhaseStarting = "starting"
 	PhaseWorking  = "working"
@@ -94,7 +93,7 @@ type Polecat struct {
 	Bead  string `json:"bead,omitempty"`
 	Title string `json:"title,omitempty"`
 	// Description is the bead's description cut at DescriptionCap, for the
-	// Work panel's hover on the bead (gt-kk6gb). It rides the seat's issue,
+	// Work panel's hover on the bead. It rides the seat's issue,
 	// read once per rig per poll, so it costs no read of its own.
 	Description string `json:"description,omitempty"`
 	State       string `json:"state"`
@@ -111,33 +110,33 @@ type Polecat struct {
 	Labels   []string `json:"labels,omitempty"`
 	// SPEstimate is the seat's bead's sp: estimate. The badge labels drop it
 	// from Labels, so it rides its own field; absent when the bead has none
-	// or two that conflict (gt-cdhagm).
+	// or two that conflict.
 	SPEstimate *int `json:"sp_estimate,omitempty"`
 	// RejectCount is how many times the seat's bead has been refused for
 	// review: the rework round the seat is on, counted from the notes the
 	// row's issue read already carries. Zero means no count — the seat holds
 	// no bead, or its bead was never refused; the table does not tell them
 	// apart, and the pill is drawn only above zero, so the field stays a
-	// plain int (gt-k9s5lv, gt-addb76).
+	// plain int.
 	RejectCount int `json:"reject_count,omitempty"`
 
 	// Slung is when the seat's bead was dispatched (Hooked, when the dispatch
 	// record dates it) and ElapsedSec is that time read against the hub's
 	// clock. It is the overrun guard's clock for the bead, so the Age column
 	// and the guard agree; the feed's dispatch lines are not used, since that
-	// window cannot tell one run of a bead from the next (gt-tzbtf). The hub
+	// window cannot tell one run of a bead from the next. The hub
 	// fills both.
 	Slung      *time.Time `json:"slung,omitempty"`
 	ElapsedSec int64      `json:"elapsed_sec,omitempty"`
 	// StateSince is when the seat entered the state State names, for the one
 	// state whose clock is not the hook: a bead submitted for landing entered
-	// queued at its last write, which is the wait the Landings panel ages
-	// (gt-iv7jf). Empty for every other state, whose clock is Slung.
+	// queued at its last write, which is the wait the Landings panel ages.
+	// Empty for every other state, whose clock is Slung.
 	StateSince *time.Time `json:"state_since,omitempty"`
 	// GateSec is the time the seat's bead spent inside its own gate and
 	// WorkingSec the time it counted as work, from the overrun guard's record
 	// for the bead. Phase is PhaseStarting or PhaseWorking; all three are zero
-	// until a reader fills them (gt-h9qvuc).
+	// until a reader fills them.
 	GateSec    int64  `json:"gate_sec,omitempty"`
 	WorkingSec int64  `json:"working_sec,omitempty"`
 	Phase      string `json:"phase,omitempty"`
@@ -148,13 +147,13 @@ type Polecat struct {
 	// dispatch falls back to the agent bead's last write, which gt sling makes;
 	// a later write on that bead — a submit, a patrol clearing the hook — dates
 	// the seat rather than the dispatch, so the fallback can only read too
-	// short (gt-jwmxo, gt-tzbtf).
+	// short.
 	Hooked     *time.Time `json:"hooked,omitempty"`
 	HasSession bool       `json:"has_session"`
 	LastActive *time.Time `json:"last_active,omitempty"`
 	// LastActiveBy names the clock LastActive came from when that clock is not
 	// the seat's output: "heartbeat" is its last gt or bd command, which the page
-	// must not read as the session having printed recently (gt-stfbdl). Empty
+	// must not read as the session having printed recently. Empty
 	// for a time read from tmux.
 	LastActiveBy string `json:"last_active_by,omitempty"`
 	QuietSec     int64  `json:"quiet_sec,omitempty"`
@@ -219,7 +218,7 @@ const readStaleFactor = 3
 // ReadStatus is one poller's last read, so a pane can tell a value that is
 // current from one whose read failed or went old. A failed read keeps the last
 // good value and leaves At at the read that produced it, without which a
-// dropped read is indistinguishable from an unchanged one (gt-q6h8e).
+// dropped read is indistinguishable from an unchanged one.
 type ReadStatus struct {
 	At    time.Time `json:"at,omitempty"`
 	Error bool      `json:"error,omitempty"`
@@ -229,7 +228,7 @@ type ReadStatus struct {
 
 // PollTiming is one poll's last run, the wait for a pollGate slot kept beside
 // the reader's own time so a page can tell a slow reader from a poll that
-// waited behind others (gt-uywol3).
+// waited behind others.
 type PollTiming struct {
 	// At is when the run finished.
 	At     time.Time `json:"at"`
@@ -270,14 +269,14 @@ type Summary struct {
 	MedianDeployMin *float64 `json:"median_deploy_min,omitempty"`
 	DeployWaiting   *int     `json:"deploy_waiting,omitempty"`
 	// DeployWaitingBeads are the ids of the beads deploy_waiting counts, oldest
-	// first, at most DeployWaitingBeadsMax (gt-becesk).
+	// first, at most DeployWaitingBeadsMax.
 	DeployWaitingBeads []string `json:"deploy_waiting_beads,omitempty"`
 	OldestDeploySec    *int64   `json:"oldest_deploy_waiting_sec,omitempty"`
 
 	// SeatsError says the seats reader failed on this poll: Polecats holds no
 	// reading, which the hub reads as "keep the previous seats" rather than as a
 	// town with none. ReadyError says the same of the ready-to-land reader, so a
-	// dropped read is never read as a drained queue (gt-q6h8e).
+	// dropped read is never read as a drained queue.
 	SeatsError bool `json:"-"`
 	ReadyError bool `json:"-"`
 	// MainError says the main picture reader failed on this poll: MainTip,
@@ -286,7 +285,7 @@ type Summary struct {
 
 	// SeatsWhy and ReadyWhy name why that read failed: the first line of its
 	// error, with paths cut to the file name. A read that succeeds on a poll
-	// carries none, so the reason clears on that read (gt-6qc3nw.2).
+	// carries none, so the reason clears on that read.
 	SeatsWhy string `json:"seats_why,omitempty"`
 	ReadyWhy string `json:"ready_why,omitempty"`
 	// MainWhy names why the main picture read failed: the first line of its error.
@@ -298,7 +297,7 @@ type Machine struct {
 	// Load1, Load5 and Load15 are the load averages. macOS counts running
 	// threads in them, so they run far past the core count on a half-idle
 	// host: they are the secondary number, and CPUIdle is the reading of
-	// record (gt-auiji).
+	// record.
 	Load1  float64 `json:"load1"`
 	Load5  float64 `json:"load5"`
 	Load15 float64 `json:"load15"`
@@ -444,13 +443,13 @@ type Models struct {
 	Roles []ModelRole `json:"roles,omitempty"`
 	// Activity is the panel's last 24 hours per agent: the landings each
 	// agent's seat landed and the landings it was refused, off the records
-	// the landing worker writes with the agent it ran on (gt-mukgk.6).
+	// the landing worker writes with the agent it ran on.
 	Activity []AgentActivity `json:"activity,omitempty"`
 	// ActivityUnreadable names the landings and review sources the activity
 	// count could not read, by the name the panel shows. A source that is
 	// missing is a window with nothing to count and is not named; one that is
 	// there and cannot be read is, because its records are missing from a
-	// table that would otherwise read as an empty window (gt-h3cwd).
+	// table that would otherwise read as an empty window.
 	ActivityUnreadable []string `json:"activity_unreadable,omitempty"`
 }
 
@@ -544,7 +543,7 @@ type Dispatch struct {
 	Failed     int       `json:"failed"`
 	Held       int       `json:"held"` // held by the failed label
 	// Bypassed counts the P0 and P1 candidates dispatched despite overlapping
-	// work in flight (gt-iydx1).
+	// work in flight.
 	Bypassed int           `json:"bypassed,omitempty"`
 	Named    []SkippedBead `json:"named,omitempty"`
 	More     int           `json:"more,omitempty"` // skipped beads the line did not name
@@ -564,7 +563,7 @@ type TrendHour struct {
 // TrendPoint is one landing's stage times, off its "stages: lint Ns, gate Ns,
 // om Ns" line. OMSecs is nil when the review did not run; a reused landing
 // carries the cost its stored review took, and is nil only when that suffix
-// does not parse (gt-i99dm3).
+// does not parse.
 type TrendPoint struct {
 	At       time.Time `json:"at"`
 	LintSecs float64   `json:"lint_secs"`
@@ -584,36 +583,33 @@ type LandingRow struct {
 	Polecat string    `json:"polecat,omitempty"`
 	// Agent is the agent the landing's polecat seat ran on, from the landing
 	// record. A rejected row has no record of its own, so it reads the agent
-	// from the bead instead (gt-4ppnp3). A crew landing, a running row, and a
-	// record written before the field existed leave it empty (gt-tnml1k).
+	// from the bead instead. A crew landing, a running row, and a
+	// record written before the field existed leave it empty.
 	Agent string `json:"agent,omitempty"`
 	// Priority is the landed bead's priority (0 is the highest), from the
 	// landing record. A rejected row takes it from the bead when the day holds
-	// no record of the bead (gt-4ppnp3). It is nil on a row with no record or
-	// bead answer, or a record written before the landing worker recorded it
-	// (gt-tnml1k).
+	// no record of the bead. It is nil on a row with no record or
+	// bead answer, or a record written before the landing worker recorded it.
 	Priority *int `json:"priority,omitempty"`
 	// SPEstimate is the landed bead's sp: estimate, from the landing record. A
 	// rejected row takes it from the bead when the day holds no record of the
-	// bead (gt-4ppnp3). It is nil on a row with no record or bead answer, one
-	// written before the landing worker recorded it, or a bead with no estimate
-	// (gt-cdhagm).
+	// bead. It is nil on a row with no record or bead answer, one
+	// written before the landing worker recorded it, or a bead with no estimate.
 	SPEstimate *int `json:"sp_estimate,omitempty"`
 	// SPActual is the points the landing's polecat time earns, by the same
 	// measure as the velocity series (storypoints.Actual). It is nil unless the
 	// time is exact: a lower-bound, an upper-bound or an absent time has none.
-	// It needs no sp: label, so a landing of an unestimated bead has one too
-	// (gt-cdhagm).
+	// It needs no sp: label, so a landing of an unestimated bead has one too.
 	SPActual *int `json:"sp_actual,omitempty"`
 	// Crew marks a row built on a crew session's branch, landed or still
 	// running: no polecat built it, so the Polecat cell says there is no
 	// polecat time rather than drawing a dash, which would look like missing
-	// time (gt-kmp7c).
+	// time.
 	Crew bool `json:"crew,omitempty"`
 	// CrewAgent is the agent segment of a crew branch, "crew/<agent>/<bead>":
 	// the Polecat cell and the By cell name it, because a crew landing's
 	// assignee is not its builder — the overseer keeps a slingable agent on
-	// the bead while it lands the crew member's branch (gt-830fd).
+	// the bead while it lands the crew member's branch.
 	CrewAgent string `json:"crew_agent,omitempty"`
 	// Outcome is "landed", "rejected", "running" for a landing the worker
 	// holds right now, or "backoff" for one that keeps failing and is waiting
@@ -628,7 +624,7 @@ type LandingRow struct {
 	// counted, and on a landed row the refusals before it landed (0 is a first
 	// try). It is counted over every rejection record the reader handed in,
 	// not only the day the table draws, so a retry still reads as one when its
-	// first refusal is older than the window (gt-qyc95m).
+	// first refusal is older than the window.
 	RejectCount int      `json:"reject_count,omitempty"`
 	Verdict     string   `json:"verdict,omitempty"`
 	Kind        string   `json:"kind,omitempty"`
@@ -640,7 +636,7 @@ type LandingRow struct {
 	// om. It stands beside OMSecs rather than instead of it: OMSecs is the
 	// stored review's cost, which joins the medians and totals like a run of
 	// that length. OMSecs is nil only when the reused suffix does not parse,
-	// and the landing is then left out of the om time figures (gt-i99dm3).
+	// and the landing is then left out of the om time figures.
 	Reused bool `json:"om_reused,omitempty"`
 	// ShipSecs is the landing's total ship time, dispatched to shipped in
 	// seconds: the number the Ship time tile reports as a median. It is nil for
@@ -668,8 +664,7 @@ type LandingRow struct {
 	// marks a total that may understate the time, and PolecatUpperBound one
 	// read from the bead's dispatch because no seat wrote a start, which may
 	// overstate it. A crew landing and a record written before the fields
-	// existed carry none of them, and the page draws a dash (gt-yxl22,
-	// gt-90wi1, gt-v7ptp).
+	// existed carry none of them, and the page draws a dash.
 	PolecatSecs       *float64         `json:"polecat_secs,omitempty"`
 	PolecatAttempts   []PolecatAttempt `json:"polecat_attempts,omitempty"`
 	PolecatLowerBound bool             `json:"polecat_lower_bound,omitempty"`
@@ -682,7 +677,7 @@ type LandingRow struct {
 	// the text after "landing failed at". Failures is how many attempts in a
 	// row have failed there, and NextTry when the worker tries again. The
 	// three are absent on every other outcome; Detail is a backoff row's
-	// error and a rejected row's refusal (gt-fn9e6.44).
+	// error and a rejected row's refusal.
 	Stage    string     `json:"stage,omitempty"`
 	Failures int        `json:"failures,omitempty"`
 	NextTry  *time.Time `json:"next_try,omitempty"`
@@ -691,8 +686,7 @@ type LandingRow struct {
 // PolecatAttempt is one seat's time on a landing's bead, an entry of a row's
 // polecat_attempts: what the Landings pane's Polecat cell lists on hover. Secs
 // is the attempt's duration, LowerBound marks it a floor, and UpperBound one
-// read from the bead's dispatch rather than the seat's start (gt-90wi1,
-// gt-v7ptp).
+// read from the bead's dispatch rather than the seat's start.
 type PolecatAttempt struct {
 	Seat       string  `json:"seat"`
 	Secs       float64 `json:"secs"`
@@ -706,8 +700,7 @@ type Trend struct {
 	Hours  []TrendHour  `json:"hours"`
 	Stages []TrendPoint `json:"stages,omitempty"`
 	// LandedLastHour counts the landings in the rolling hour up to now, which
-	// is not the last clock hour: the pane reads the landing rate at a glance
-	// (gt-n89i71).
+	// is not the last clock hour: the pane reads the landing rate at a glance.
 	LandedLastHour int `json:"landed_last_hour"`
 	// Landed24h and Rejected24h count the landings and rejections of the rolling
 	// 24 hours up to now. They are not the hourly buckets' sums, which cut at
@@ -719,30 +712,29 @@ type Trend struct {
 	// Velocity is the story-point velocity the Landings pane shows, nil until
 	// its reader reports.
 	Velocity *Velocity `json:"velocity,omitempty"`
-	// LandingsPaused is the overseer's landing hold, nil when no pause stands
-	// (gt-ckc93z).
+	// LandingsPaused is the overseer's landing hold, nil when no pause stands.
 	LandingsPaused *LandingsPause `json:"landings_paused,omitempty"`
 	// EstimateDays is one line per local landing day in the window, oldest
-	// first (gt-mp1rh0). The builder always sets it, so an empty window
+	// first. The builder always sets it, so an empty window
 	// carries an empty list rather than no field at all.
 	EstimateDays []EstimateDay `json:"estimate_days"`
 	// LandingDays is one line per local landing day of the last 14, oldest
-	// first, each with every rig's landings that day (gt-suxc7b). The builder
+	// first, each with every rig's landings that day. The builder
 	// always sets it, so a quiet fortnight carries 14 zero days, not null.
 	LandingDays []LandingDay `json:"landing_days"`
 	// Unread names the inputs the trend could not read, such as "daemon log"
-	// when the daemon log, live or rotated, failed to read (gt-st4dqq). A trend
+	// when the daemon log, live or rotated, failed to read. A trend
 	// whose inputs all read leaves it out.
 	Unread []string `json:"unread,omitempty"`
 }
 
 // EstimateDay is one local landing day's estimate against actual: the N
 // landings counted, the median of their actual over estimated minutes, and
-// the share within 25 percent (gt-mp1rh0). A bound-flagged landing counts in
+// the share within 25 percent. A bound-flagged landing counts in
 // N and not in the figures, since a bound is not a measured time; a day with
 // fewer than five measured landings carries N and no ratio. Skipped counts
 // the day's landings with no usable sp: estimate, which the ratio cannot
-// judge (gt-9sh1bl).
+// judge.
 type EstimateDay struct {
 	Day         string  `json:"day"`
 	N           int     `json:"n"`
@@ -755,15 +747,14 @@ type EstimateDay struct {
 // local zone and Landed counts every rig's landings on it. Rigs splits Landed
 // by rig, one entry per rig with a landing that day, sorted by rig name; a
 // landing with no rig counts under "unknown", so the entries sum to Landed. A
-// day with no landing is present with Landed 0 and no Rigs (gt-1vmtc9,
-// gt-xxut49).
+// day with no landing is present with Landed 0 and no Rigs.
 type LandingDay struct {
 	Day    string          `json:"day"`
 	Landed int             `json:"landed"`
 	Rigs   []LandingDayRig `json:"rigs,omitempty"`
 }
 
-// LandingDayRig is one rig's share of a LandingDay's landings (gt-xxut49).
+// LandingDayRig is one rig's share of a LandingDay's landings.
 type LandingDayRig struct {
 	Rig    string `json:"rig"`
 	Landed int    `json:"landed"`
@@ -795,8 +786,8 @@ type FollowupFlow struct {
 // their smoothed first and second differences, and the headline figures. Hours
 // is the whole town's series; Classes holds the same series per seat class,
 // keyed by class name, with storypoints.AllClass for the total. A
-// difference that could not be computed is nil, and its state says why
-// (gt-vd91ny.3). A nil pointer is left out of the JSON, never shown as zero.
+// difference that could not be computed is nil, and its state says why.
+// A nil pointer is left out of the JSON, never shown as zero.
 type Velocity struct {
 	Hours   []VelocityHour            `json:"hours"`
 	Classes map[string][]VelocityHour `json:"classes"`
@@ -842,7 +833,7 @@ type VelocityFigures struct {
 
 // The states a velocity difference can be in, as the strings the feed carries.
 // They are the names storypoints.State.String gives StateSignal, StateNoise and
-// StateInsufficient (gt-vd91ny.3). This package's code does not import
+// StateInsufficient. This package's code does not import
 // storypoints: TestVelocityStateNamesMatchStoryPoints ties the two, velocityState
 // in internal/cmd maps each state onto these strings, and TestVelocityGolden
 // pins the strings themselves.
@@ -864,7 +855,7 @@ type TierSweepStage struct {
 // TierSweepRun is a sweep in flight: the stages the cycle runs and how long it
 // has been at them. Tiers is the cycle's whole stage list, off the daemon's
 // "sweep started" line, and is empty on the fallback reading of a log from a
-// daemon that logs no start (gt-rntre); there Tier names the one stage still to
+// daemon that logs no start; there Tier names the one stage still to
 // run. Since is the cycle's start on the first reading, the stage's on the
 // fallback.
 type TierSweepRun struct {
@@ -881,7 +872,7 @@ type TierSweepRun struct {
 	// Stages is each tier the runner has finished this cycle, in the order it
 	// finished them, off the cycle's progress.json rather than the log. It is
 	// empty until the runner writes its first progress record, and on the
-	// fallback reading, which knows no run directory to read (gt-ph60ia).
+	// fallback reading, which knows no run directory to read.
 	Stages []TierSweepRunStage `json:"stages,omitempty"`
 }
 
@@ -1085,7 +1076,7 @@ type State struct {
 	// Jobs is the maintenance job list the last good read of `gt jobs --json`
 	// folded. A failed read keeps that list marked failed and stale, and
 	// leaves an empty marked list when no read has succeeded, so the pane can
-	// say why rather than draw an old or blank list as current (gt-16wpss).
+	// say why rather than draw an old or blank list as current.
 	Jobs *Jobs `json:"jobs,omitempty"`
 	// Dolt is the Dolt panel's sections from the last good read. It is nil
 	// until the reader first reports; a failed read keeps it and says so in
@@ -1136,8 +1127,8 @@ type State struct {
 	Attention *Attention `json:"attention,omitempty"`
 	// Polls is the last run of each poll, keyed by its method name (pollHealth,
 	// pollFeed, ...): the time it waited for a pollGate slot and the time its
-	// reader ran, so a poll holding the gate can be told from a slow read
-	// (gt-uywol3). A poll missing from it has not run since the hub started.
+	// reader ran, so a poll holding the gate can be told from a slow read.
+	// A poll missing from it has not run since the hub started.
 	Polls map[string]PollTiming `json:"polls,omitempty"`
 	// Unread names the pollers Run started that have no run in Polls yet, sorted,
 	// so a reader can tell a section not loaded from one with nothing to report.
@@ -1345,8 +1336,7 @@ func (c *Config) defaults() {
 	def(&c.ForgejoEvery, 3*time.Minute)
 	// The front page turns over in hours and the reader holds what it read for
 	// five minutes, so the poll is a fraction of that: it only publishes a
-	// snapshot the moment it comes due, and the reader stays the pane's clock
-	// (gt-9ktrr).
+	// snapshot the moment it comes due, and the reader stays the pane's clock.
 	def(&c.NewsEvery, newsPoll)
 	// The deploys block is read on its own clock rather than the feed's three
 	// minutes: a stage of a release that is running changes within seconds,

@@ -20,15 +20,15 @@ const (
 
 	// maxParallelPolls is how many polls may run at once. The workers all start
 	// their tickers in the same instant, so the polls of one period fire together
-	// and each starts its own bd reads (gt-aezsy6). pollHealth and pollSummary
-	// are exempt and take no slot (gt-8j4bci, gt-97bdqv).
+	// and each starts its own bd reads. pollHealth and pollSummary
+	// are exempt and take no slot.
 	maxParallelPolls = 3
 )
 
 // The lists the state frame leaves out, each sent as its own event, with the
 // queue's totals beside its capped rows so a reader that counts rows still gets
 // the true counts. The lists are the bulk of the frame and change at most about
-// once a minute, so each goes out only when its bytes changed (gt-6ecd0).
+// once a minute, so each goes out only when its bytes changed.
 const (
 	evTrendRecent  = "trend.recent"
 	evQueueReady   = "queue.ready"
@@ -60,11 +60,11 @@ type Hub struct {
 	cloudMissing bool
 
 	// listSent is the bytes each list event last carried, by event name, so a
-	// poll sends a list again only when it changed (gt-6ecd0).
+	// poll sends a list again only when it changed.
 	listSent map[string][]byte
 
 	// lastState is the state frame that last encoded, which a page that
-	// connects while the state will not encode starts from (gt-hndxa).
+	// connects while the state will not encode starts from.
 	lastState []byte
 
 	// alerts decides what needs the operator's attention, and prev is the
@@ -73,15 +73,15 @@ type Hub struct {
 	prev   State
 	// keptAlerts is the alerts the hub started with, one per id. A raised alert
 	// whose key matches one and whose time is inside alertCooldown of it repeats
-	// a condition the page already holds, so it is dropped (gt-c7gw4x).
+	// a condition the page already holds, so it is dropped.
 	keptAlerts []Alert
 	// queueItems is the attention queue's items as the last poll read them,
 	// which classify the panel's rows when it next publishes, and queueFailed
-	// whether that read could be made at all (gt-tv5v2). queueKnown says those
+	// whether that read could be made at all. queueKnown says those
 	// items are a reading — the last poll read the queue and the read succeeded.
 	// It is false before the first successful read, after a failed one, and while
 	// no items reader is configured, so a pair computed from an unread queue is
-	// unknown, never absent (gt-clorl0).
+	// unknown, never absent.
 	queueItems  []attention.Item
 	queueFailed bool
 	queueKnown  bool
@@ -90,13 +90,13 @@ type Hub struct {
 	// spell, so the first page does not wait out a whole interval for fresh
 	// data. Closing the channel a worker is parked on is what releases all of
 	// them; a shared channel of tokens released whichever workers happened to
-	// be parked and left the rest to their ticker (gt-faml5).
+	// be parked and left the rest to their ticker.
 	wakeMu sync.Mutex
 	wake   chan struct{}
 
 	detailMu    sync.Mutex
 	detailCache map[string]detailEntry
-	detailGate  detailGate // bead-detail reads join Run's lifecycle (gt-fekq1)
+	detailGate  detailGate // bead-detail reads join Run's lifecycle
 
 	// pollGate holds one slot per poll that is running, so at most
 	// maxParallelPolls run at once (see runPoll).
@@ -291,7 +291,7 @@ func (h *Hub) Run(ctx context.Context) {
 // connects wakes the worker, which runs fn at once if its last run is a whole
 // interval old. Once ctx ends no further fn starts and the one running is
 // waited out, so Run returning means every poll, and every child process a poll
-// started, has finished (gt-9rwye).
+// started, has finished.
 //
 // A tick is the interval itself, so it runs fn whenever a page is open. Asking
 // due there too compared the wall clock against the last run, which the tick
@@ -337,11 +337,11 @@ func (h *Hub) workFrom(ctx context.Context, ticks <-chan time.Time, wake <-chan 
 
 // runPoll runs fn once a slot of pollGate is free, and gives the slot back when
 // fn returns. pollHealth and pollSummary take no slot: they are the polls an
-// /api/state request waits for, so they must not queue behind the other polls
-// (gt-8j4bci, gt-97bdqv). A poll whose ctx ends before it runs does not run, so
+// /api/state request waits for, so they must not queue behind the other polls.
+// A poll whose ctx ends before it runs does not run, so
 // Run returning still means no poll is left waiting on the gate. Each run that
 // starts records how long it waited for the slot and how long fn ran, under the
-// poll's name in State.Polls (gt-uywol3).
+// poll's name in State.Polls.
 func (h *Hub) runPoll(ctx context.Context, fn func()) {
 	waitStart := h.cfg.Now()
 	name := pollName(fn)
@@ -418,7 +418,7 @@ func (h *Hub) oldPolls(polls map[string]PollTiming, start time.Time) []string {
 
 // pollName is the name a poll is recorded under in State.Polls: the method name
 // of fn, with its package, receiver and the method value's "-fm" suffix
-// trimmed, so (*Hub).pollHealth records as "pollHealth" (gt-uywol3).
+// trimmed, so (*Hub).pollHealth records as "pollHealth".
 func pollName(fn func()) string {
 	f := runtime.FuncForPC(reflect.ValueOf(fn).Pointer())
 	if f == nil {
@@ -501,7 +501,7 @@ func (h *Hub) Subscribe() (*Sub, [][]byte) {
 	} else {
 		// A state that will not encode goes out as the last one that did, so a
 		// page that connects while it is broken draws a state instead of none,
-		// and the alert says why the state it just got is the old one (gt-hndxa).
+		// and the alert says why the state it just got is the old one.
 		if h.lastState != nil {
 			initial = append(initial, h.lastState)
 		}
@@ -767,7 +767,7 @@ func (h *Hub) listEvents() []listEvent {
 
 // queueTotals is the queue's true counts, sent beside the capped rows: each list
 // holds at most queueMaxRows rows per store, so a reader that counts the rows of
-// queue.ready or queue.blocked undercounts a longer queue (gt-8hdkh5).
+// queue.ready or queue.blocked undercounts a longer queue.
 func queueTotals(q *Queue) map[string]int {
 	return map[string]int{
 		"ready":        q.ReadyTotal,
@@ -781,7 +781,7 @@ func queueTotals(q *Queue) map[string]int {
 // otherwise only the lists whose bytes differ from what was last sent. What it
 // returns is recorded as sent, so the next call compares against it. A list that
 // will not encode is left out and not recorded, so the page keeps the list it had
-// and the next call tries again (gt-w346j).
+// and the next call tries again.
 func (h *Hub) listFramesLocked(all bool) [][]byte {
 	var out [][]byte
 	for _, ev := range h.listEvents() {
@@ -823,7 +823,7 @@ func (h *Hub) readOKLocked(source string, every time.Duration) {
 // readFailedLocked records that source's newest read failed. The last good
 // value stays in the state and At stays at the last successful read, so the
 // page ages the value it is showing instead of reading the failure as a
-// present-but-empty reading (gt-q6h8e).
+// present-but-empty reading.
 func (h *Hub) readFailedLocked(source string, every time.Duration) {
 	r := h.state.Reads[source]
 	r.Error = true
@@ -854,10 +854,10 @@ func (h *Hub) publishLocked() {
 	// The Attention list is rebuilt here rather than where each of its readers
 	// lands: a queue item's age is the published instant against the one it was
 	// raised at, so a list built once and published again would show a wait that
-	// stopped growing (gt-bi6w0).
+	// stopped growing.
 	h.attentionLocked()
 	// The lists go out first, so the page holds them when the state that draws
-	// them lands, and each goes out only when it changed (gt-6ecd0).
+	// them lands, and each goes out only when it changed.
 	for _, f := range h.listFramesLocked(false) {
 		h.broadcastLocked(f)
 	}
@@ -987,7 +987,7 @@ func (h *Hub) pollAttention() {
 // frame frames v as one event, and returns nil if v will not encode. A null in
 // its place would reach the page as an empty value, so every event framed here
 // — state, entry, alert and backlog alike — is left out instead, and the next
-// publish tries again (gt-utjwd, gt-hndxa).
+// publish tries again.
 func frame(event string, v any) []byte {
 	b, err := json.Marshal(v)
 	if err != nil {
@@ -1005,13 +1005,13 @@ func (h *Hub) sendLocked(event string, v any) {
 	}
 }
 
-// stateHeldKey is the alert key of a state that will not encode (gt-hndxa).
+// stateHeldKey is the alert key of a state that will not encode.
 const stateHeldKey = "state:encode"
 
 // sendStateLocked sends the state to every page. A state that will not encode
 // is not published — a null would draw as an empty state — but the drop is
 // raised as an alert rather than made silent, and the next poll tries the live
-// one again (gt-hndxa).
+// one again.
 func (h *Hub) sendStateLocked() {
 	f := frame("state", h.stateFrameLocked())
 	if f == nil {
@@ -1024,7 +1024,7 @@ func (h *Hub) sendStateLocked() {
 
 // stateHeldLocked raises the alert for a state that will not encode, once per
 // cooldown so a state that stays broken does not fill the feed with the same
-// line (gt-hndxa).
+// line.
 func (h *Hub) stateHeldLocked() {
 	al, ok := h.alerts.fire(h.cfg.Now(), LevelWarn, stateHeldKey,
 		"the dashboard's state will not encode",
@@ -1058,7 +1058,7 @@ func (h *Hub) pollMachine() {
 	defer h.mu.Unlock()
 	if err != nil {
 		// A dropped sample keeps the last good one: the page ages and greys it
-		// rather than reading the failure as a calm machine (gt-q6h8e).
+		// rather than reading the failure as a calm machine.
 		h.readFailedLocked(SourceMachine, h.cfg.MachineEvery)
 		h.publishLocked()
 		return
@@ -1106,7 +1106,7 @@ func (h *Hub) pollCloud() {
 // state it cannot read, so the panel is replaced on each poll, missing and error
 // included. A reader that hands back nothing named no state at all, so the hub
 // names it here: keeping the previous panel would pass an old analysis off as
-// the one just read (gt-1wz1k).
+// the one just read.
 func (h *Hub) pollMango() {
 	m := h.cfg.Mango()
 	if m == nil {
@@ -1137,7 +1137,7 @@ func (h *Hub) pollDisk() {
 // Freshness is a fact about the clock rather than the poll, so a page open across
 // the stale mark sees the panel turn old without waiting for the next read. A
 // panel the reader could not use keeps the state its read named: there is no
-// generation time to judge (gt-1wz1k).
+// generation time to judge.
 func mangoAt(m *Mango, now time.Time) *Mango {
 	if m == nil || m.GeneratedAt == nil || (m.State != MangoFresh && m.State != MangoStale) {
 		return m
@@ -1177,7 +1177,7 @@ func (h *Hub) pollHold() {
 
 // pollModels fills the header strip. The models come from the reader; the seat
 // counts come from the dispatcher's roster, the occupancy a sling is refused
-// against (gt-ly90n). The polecat list cannot count them: it carries polecats
+// against. The polecat list cannot count them: it carries polecats
 // queued, spawning or already released, which hold no working seat.
 func (h *Hub) pollModels() {
 	m := h.cfg.Models()
@@ -1229,7 +1229,7 @@ func (h *Hub) pollForgejo() {
 		return
 	}
 	// The hub owns the poll cadence, so it is what tells the page when a
-	// snapshot has gone longer than two intervals without a refresh (gt-faml5).
+	// snapshot has gone longer than two intervals without a refresh.
 	f.EverySec = h.cfg.ForgejoEvery.Seconds()
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -1256,7 +1256,7 @@ func (h *Hub) pollNews() {
 // 60s clock: a stage change and a run picking up a runner are the two things
 // on this page an operator watches in minutes, not three. A nil read is a
 // failed one that keeps the last good block, so the page ages and greys it
-// rather than drawing figures from a reader that has hung (gt-ve899w).
+// rather than drawing figures from a reader that has hung.
 func (h *Hub) pollDeploys() {
 	if h.cfg.Deploys == nil {
 		return
@@ -1334,7 +1334,7 @@ func (h *Hub) pollClaudePlan() {
 // pollRework reads the om rework table from the landing worker's review log. It
 // reads one small file, so it keeps the minute clock the other slow readers use.
 // A nil read is a failed one: the last good table stays and the read status
-// marks it failed, as a machine sample's does (gt-o5jkij).
+// marks it failed, as a machine sample's does.
 func (h *Hub) pollRework() {
 	if h.cfg.Rework == nil {
 		return
@@ -1364,7 +1364,7 @@ func (h *Hub) pollEscalation() {
 }
 
 // pollFollowups carries the Landings pane's follow-up flow. A read that finds
-// no flow clears the field: a stale flow would draw as current (gt-8ncq1t).
+// no flow clears the field: a stale flow would draw as current.
 func (h *Hub) pollFollowups() {
 	var f *FollowupFlow
 	if h.cfg.Followups != nil {
@@ -1571,8 +1571,7 @@ func jevSpendForRows(jev *JevSpend, r ReadStatus) *JevSpend {
 }
 
 // pollJobs reads the maintenance job list and keeps the last good one across a
-// failed read, marked so the pane can say the rows are old rather than current
-// (gt-16wpss).
+// failed read, marked so the pane can say the rows are old rather than current.
 func (h *Hub) pollJobs() {
 	j := h.cfg.Jobs()
 	h.mu.Lock()
@@ -1662,7 +1661,7 @@ func (h *Hub) pollJevSpend() {
 // failed one. Letting either empty out would read a dropped read as a town with
 // no polecats and a drained queue, and would also make the alert rules act on a
 // change that never happened: every stalled polecat announced again on
-// recovery, and the stuck-queue rule re-armed (gt-q6h8e).
+// recovery, and the stuck-queue rule re-armed.
 func (h *Hub) pollSummary() {
 	s := h.cfg.Summary()
 	h.mu.Lock()
@@ -1719,7 +1718,7 @@ func (h *Hub) polecatsLocked(now time.Time) []Polecat {
 		// judges — see Polecat.Hooked. The feed's dispatch lines are not used
 		// for it: the feed is a rolling window with no record of the bead's
 		// done events, so its earliest line can belong to an earlier run and
-		// would date the Age from a start the guard never uses (gt-tzbtf).
+		// would date the Age from a start the guard never uses.
 		// Every dispatch writes that record, the scheduled slings included: a
 		// scheduled dispatch runs the same sling, which logs the sling event
 		// beside its scheduler_dispatch line.
@@ -1732,7 +1731,7 @@ func (h *Hub) polecatsLocked(now time.Time) []Polecat {
 			}
 			// The gate time is the overrun guard's own record for the bead, the
 			// time it charges that does not count as work; the rest of the age
-			// is what the guard counted (gt-1887cf).
+			// is what the guard counted.
 			if gate, ok := readSeatGate(h.cfg.BirdsDir, p.Bead); ok {
 				p.GateSec = int64(gate / time.Second)
 			}
@@ -1742,7 +1741,7 @@ func (h *Hub) polecatsLocked(now time.Time) []Polecat {
 			}
 			// A seat with a session is starting until its first activity after
 			// the sling, and working once it has one; a seat with neither a
-			// session nor activity has no phase (gt-1887cf).
+			// session nor activity has no phase.
 			switch {
 			case p.LastActive != nil && p.LastActive.After(when):
 				p.Phase = PhaseWorking

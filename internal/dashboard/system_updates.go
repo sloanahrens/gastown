@@ -13,7 +13,7 @@ import (
 // its tier sweep, its post-land and images pipeline runs, and its roll — into
 // one row per commit, newest first. The join is by commit, not by time: a sweep
 // logs an eight-character sha and a roll records the full one, so a row's parts
-// are found by prefix (gt-yu15gd).
+// are found by prefix.
 
 const (
 	// systemUpdatesRowCap is how many commit rows the System updates section draws.
@@ -46,14 +46,14 @@ type SweepGreen struct {
 // time. internal/cmd maps each update.ReadHistory line into one, the way it maps
 // update.State into UpdateStatus, because this package cannot import
 // internal/update: the beads test that imports this package cycles through
-// notify (gt-yu15gd).
+// notify.
 type SystemUpdateRoll struct {
 	From    string `json:"from,omitempty"`
 	To      string `json:"to"`
 	Outcome string `json:"outcome"`
 	Current string `json:"current,omitempty"`
 	// Step names the step a partial roll did not pass, so the pane can say why
-	// the roll is not ok; empty when the record names none (gt-c8yqh9).
+	// the roll is not ok; empty when the record names none.
 	Step      string    `json:"step,omitempty"`
 	StartedAt time.Time `json:"started_at"`
 	EndedAt   time.Time `json:"ended_at,omitzero"`
@@ -95,15 +95,15 @@ func SystemUpdateRows(sweeps []TierSweepRow, pipeline *GastownPipeline, rolls []
 }
 
 // SystemUpdateRowsWithMore is SystemUpdateRows and how many joined commits the
-// limit left out, so the section can say how many older commits it does not show
-// (gt-71xpmh). A limit of zero or less draws no row, so every joined commit is
+// limit left out, so the section can say how many older commits it does not show.
+// A limit of zero or less draws no row, so every joined commit is
 // reported left out.
 //
 // Only the gastown rig's sweeps join: another rig's sweep, or one naming no rig,
 // makes no row and is not counted as left out.
 //
 // Each keep is a sha the section draws even when the limit cut its commit: the
-// commit under a sweep in flight, and the last green sweep's (gt-hueeyb). A keep
+// commit under a sweep in flight, and the last green sweep's. A keep
 // that no joined commit names gets a row with the sha and no stages, so the
 // panel shows it while the join has nothing for it. Kept rows follow the newest
 // rows, newest first among themselves; a keep the drawn rows or an earlier keep

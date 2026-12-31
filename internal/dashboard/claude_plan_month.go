@@ -19,8 +19,8 @@ import (
 
 // The Claude plan's month rollup folds the weekly windows into the plan's own
 // billing month, which runs from one renewal day to the next, so the operator
-// can see whether a $200 plan is the right size (gt-bcq4m). The daemon records
-// the closed windows in weeks.jsonl; the reader only reads that history (gt-3a3ave).
+// can see whether a $200 plan is the right size. The daemon records
+// the closed windows in weeks.jsonl; the reader only reads that history.
 
 const (
 	// ClaudePlanDefaultRenewalDay is the renewal day when the operator names none.
@@ -350,7 +350,7 @@ func (r *ClaudePlanReader) readHistory() ([]ClaudePlanWeek, error) {
 // records, oldest first, when its reset has passed and the history stops short
 // of it. Readings age out of the bounded tail read, so a poll that first meets a
 // reset a week or more after its last one otherwise never closes the weeks in
-// between and the month loses them (gt-qt4os).
+// between and the month loses them.
 //
 // The carry reaches back no further than one week before the oldest reading the
 // tail holds: an older window has no reading in the series at all, so it stays

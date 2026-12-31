@@ -102,7 +102,7 @@ type UsageOver20Bead struct {
 //
 // Unavailable says the read failed, which the pane draws as itself and never as
 // an empty page: "nothing ran today" and "the records could not be read" are
-// different things to tell the operator (gt-xyzs8).
+// different things to tell the operator.
 type Usage struct {
 	// AsOf is when the scan that wrote the records last ran, as the pane draws
 	// it. The reader sets it; an aggregate does not know it.

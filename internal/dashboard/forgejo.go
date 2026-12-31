@@ -24,13 +24,12 @@ const (
 	forgejoTimeout = 5 * time.Second
 	// forgejoCallTimeout bounds one API call. The repos are read in parallel
 	// and each call carries its own bound, so one slow endpoint costs that
-	// call rather than the refresh, and the other repos' feeds still arrive
-	// (gt-p7lkd).
+	// call rather than the refresh, and the other repos' feeds still arrive.
 	forgejoCallTimeout = 2 * time.Second
 	// forgejoMaxParallel bounds how many repos one refresh reads at once. The
 	// reads block on the network, so one goroutine per repo makes the fan-out
 	// the repo list's length; a fixed crew of workers keeps it bounded, and a
-	// repo past the crew waits its turn (gt-p7lkd).
+	// repo past the crew waits its turn.
 	forgejoMaxParallel = 8
 )
 
@@ -50,24 +49,23 @@ type ForgejoFeed struct {
 	Error  string         `json:"error,omitempty"`
 	// At is when these events were read, and stays put across a failed refresh:
 	// it is the age of the snapshot, which the page needs to tell a
-	// current-but-quiet feed from a stale pane (gt-faml5).
+	// current-but-quiet feed from a stale pane.
 	At time.Time `json:"at"`
 	// EverySec is the panel's poll interval in seconds, set by the hub that
 	// polls. The page marks the snapshot stale past two of them.
 	EverySec float64 `json:"every_seconds,omitempty"`
 	// Missing names the repos the viewer's token cannot see. Naming them is
 	// what keeps a rig whose repository is invisible from reading as a rig with
-	// no landings (gt-faml5).
+	// no landings.
 	Missing []string `json:"missing,omitempty"`
 	// Failed names the repos this refresh could not read — a call hit an error
 	// or outran its bound. It is kept apart from Missing because a permission
-	// to fix and an outage to retry are different answers for the operator
-	// (gt-p7lkd).
+	// to fix and an outage to retry are different answers for the operator.
 	Failed []string `json:"failed,omitempty"`
 	// Actions is the section's workflow runs, read in the same refresh as the
 	// events. It is nil when no repo answered for its runs — a reader with no
 	// repos at all, or one whose every run list failed — and then carries the
-	// last good read, exactly as the events do (gt-fn9e6.47).
+	// last good read, exactly as the events do.
 	Actions *ForgejoActions `json:"actions,omitempty"`
 }
 
@@ -122,7 +120,7 @@ func (r *ForgejoReader) Read() *ForgejoFeed {
 	if feed.Actions == nil && r.last != nil {
 		// No repo answered for its runs: the Actions section keeps the last
 		// good value rather than emptying, exactly as the feed does with its
-		// events (gt-fn9e6.47).
+		// events.
 		feed.Actions = r.last.Actions
 	}
 	feed.At = r.now()
@@ -136,7 +134,7 @@ func (r *ForgejoReader) Read() *ForgejoFeed {
 // repos are read in parallel by a fixed crew of workers, each call under its
 // own bound: a refresh of nine repos is one repo's five calls deep, not
 // forty-five calls deep, so a call slower than the whole budget allows cannot
-// starve the rest (gt-p7lkd).
+// starve the rest.
 func (r *ForgejoReader) fetch() (*ForgejoFeed, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), forgejoTimeout)
 	defer cancel()
@@ -194,7 +192,7 @@ func (r *ForgejoReader) repoNames(ctx context.Context) ([]string, error) {
 
 // callCtx bounds one API call under the refresh's deadline. Every call gets
 // its own bound, so a hung endpoint spends one call's worth of the refresh and
-// is then reported, rather than holding the rest of the refresh (gt-p7lkd).
+// is then reported, rather than holding the rest of the refresh.
 func (r *ForgejoReader) callCtx(parent context.Context) (context.Context, context.CancelFunc) {
 	t := r.callTimeout
 	if t <= 0 {
@@ -245,8 +243,7 @@ func (r *ForgejoReader) readRepo(ctx context.Context, name string) repoRead {
 // be read is named and the rest merge, so one slow or failing feed never blanks
 // the others. A refresh where no repo answered at all is an error, which Read
 // turns into the last good feed and its age — including a refresh where every
-// repo was invisible, which must not be stored as a good read of an empty town
-// (gt-p7lkd).
+// repo was invisible, which must not be stored as a good read of an empty town.
 func mergeRepoReads(reads []repoRead) (*ForgejoFeed, error) {
 	var (
 		all      []forgejo.Activity
@@ -261,7 +258,7 @@ func mergeRepoReads(reads []repoRead) (*ForgejoFeed, error) {
 		case rr.invisible:
 			// One repo the viewer cannot read must not cost the panel the repos
 			// it can: the feeds of the read repos still merge, and the rest are
-			// named (gt-faml5).
+			// named.
 			missing = append(missing, rr.name)
 			if firstErr == nil {
 				firstErr = rr.err

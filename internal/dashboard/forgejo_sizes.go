@@ -1,12 +1,12 @@
 package dashboard
 
 // The nightly Forgejo size report: one line per repository per run, the record
-// the monthly export charges storage from (gt-zg3qu). Forgejo reports a
+// the monthly export charges storage from. Forgejo reports a
 // repository's size in kilobytes on the same repository list the panel already
 // reads, so the report needs no separate size endpoint.
 //
 // It has no scheduler yet: its caller is the bead that runs it nightly beside
-// the tracker size job (gt-oujm5).
+// the tracker size job.
 
 import (
 	"context"

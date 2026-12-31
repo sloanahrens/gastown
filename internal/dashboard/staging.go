@@ -105,7 +105,7 @@ type StagingReader struct {
 // stagingRepoRuns is one repo's read: its staging runs on main, oldest first,
 // and whether it has any. has is false both for a repo the viewer cannot read
 // and for one that has never run the workflow — the two are the same answer to
-// "does this rig ship to staging?" (gt-lqqjj), and the reader does not pretend
+// "does this rig ship to staging?", and the reader does not pretend
 // to tell them apart.
 type stagingRepoRuns struct {
 	has  bool
@@ -235,7 +235,7 @@ func (r *StagingReader) repoRuns(name string) ([]forgejo.ActionRun, bool) {
 	// The ship definition is the repository's staging runs, not just a
 	// readable repository: a repo that answered with none — devops today —
 	// has no staging deploy to date a landing by, so its landings show no
-	// ship time at all rather than reading as pending forever (gt-lqqjj).
+	// ship time at all rather than reading as pending forever.
 	has := readable && len(runs) > 0
 	r.mu.Lock()
 	r.runs[name] = stagingRepoRuns{has: has, runs: runs, at: now}

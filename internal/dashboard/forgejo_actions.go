@@ -49,7 +49,7 @@ type ForgejoAction struct {
 	// carries none.
 	Bead string `json:"bead"`
 	// Polecat is the polecat a landing run's branch names, and empty for a run
-	// whose title names none (a push run, a probe, a hand push) (gt-qf6fx).
+	// whose title names none (a push run, a probe, a hand push).
 	Polecat string `json:"polecat"`
 	// Status and Event are the API's own words for the run, which the page
 	// colors by.
@@ -106,7 +106,7 @@ type repoRuns struct {
 // deadline: one query per current status (each its own page, so one busy
 // status cannot hide the others) and one for every finished status together.
 // Each query carries its own bound, so one slow run list costs that query and
-// not the refresh (gt-p7lkd).
+// not the refresh.
 func (r *ForgejoReader) readRepoRuns(ctx context.Context, name, owner, repo string) repoRuns {
 	out := repoRuns{repo: name}
 	for _, status := range forgejoCurrentStatuses {
@@ -137,7 +137,7 @@ func (r *ForgejoReader) listRuns(ctx context.Context, owner, repo string, f forg
 // current runs oldest first, the newest forgejoRecentKept completed, and the
 // stats over the newest forgejoStatsKept completed. A repo whose list failed is
 // named in errors and otherwise skipped. A nil return means no repo answered,
-// which the reader turns into the section's last good value (gt-fn9e6.47).
+// which the reader turns into the section's last good value.
 func mergeForgejoRuns(repos []repoRuns) *ForgejoActions {
 	var (
 		errs      []string
@@ -263,7 +263,7 @@ func (r runRow) action() ForgejoAction {
 
 // shortSHA is the commit as the row shows it: its first forgejoHashKept
 // characters, so a row names which commit ran without spending the cell on
-// forty. A sha the API never sent stays empty (gt-qes2r).
+// forty. A sha the API never sent stays empty.
 func shortSHA(sha string) string {
 	if len(sha) <= forgejoHashKept {
 		return sha
@@ -317,7 +317,7 @@ func medianSecs(d []float64) float64 {
 
 var (
 	// runBeadRe matches a bead id as a run title writes one: a lowercase prefix,
-	// a dash and the id body with its sub-id dots (gt-fn9e6.39). The "+" that
+	// a dash and the id body with its sub-id dots. The "+" that
 	// joins a landing branch's molecule does not match, so the id stops at the
 	// bead and leaves the molecule off.
 	runBeadRe = regexp.MustCompile(`[a-z][a-z0-9]*-[a-z0-9][a-z0-9]*(?:\.[a-z0-9]+)*`)

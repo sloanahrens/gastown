@@ -70,7 +70,7 @@ type AttentionRow struct {
 	// work already in flight (attention.ClassPipeline): the two groups the
 	// panel draws. Every escalation and question is act; a queue item's class
 	// is attention.Classify's, and an item the queue no longer holds is act, so
-	// an unread condition is seen rather than filed away (gt-tv5v2).
+	// an unread condition is seen rather than filed away.
 	Class string `json:"class,omitempty"`
 	// HeldBy is a queue item's own owner: who holds the condition now, which is
 	// not the owner tag above (that is who has to move). Empty when the item
@@ -87,7 +87,7 @@ type AttentionRow struct {
 // AttentionGroup is one half of the panel: the rows the panel draws under one
 // heading, in the panel's own order, and how many they are. The count is the
 // number the header prints, so a reader of the JSON does not have to count the
-// rows to know what the header says (gt-tv5v2).
+// rows to know what the header says.
 type AttentionGroup struct {
 	Rows  []AttentionRow `json:"rows"`
 	Count int            `json:"count"`
@@ -95,11 +95,11 @@ type AttentionGroup struct {
 
 // Attention is the panel's payload: everything waiting on a decision or an
 // action, the human's rows and the overseer's in one list, each tagged with its
-// owner so a reader of either role sees the whole of what is waiting (gt-bi6w0).
+// owner so a reader of either role sees the whole of what is waiting.
 //
 // The same rows are also split by Class into the two groups the panel draws:
 // NeedsYou, the rows that need a person, and Pipeline, the rows waiting on work
-// already in flight (gt-tv5v2). Rows keeps the whole list in the panel's order
+// already in flight. Rows keeps the whole list in the panel's order
 // for the readers that filter it by owner.
 //
 // It is built from the readers that already exist rather than read again: the
@@ -119,7 +119,7 @@ type Attention struct {
 	// Mine is how many of the rows that need a person the human owns, which is
 	// the number the strip's "needs you" fact draws. A pipeline row is left out
 	// even when the human owns it: it clears without them, and counting it is
-	// what leaves the pill loud with nothing for them to do (gt-tv5v2). A
+	// what leaves the pill loud with nothing for them to do. A
 	// non-zero More makes it a floor rather than a whole: the owner of a row the
 	// reader capped out is what that read never took (stripNeedsYouAlarm).
 	Mine int `json:"mine"`
@@ -131,7 +131,7 @@ type Attention struct {
 	// Acked is the conditions a human acknowledged that still stand, oldest first
 	// and capped at maxAckedConditions, and AckedMore counts the rest. An
 	// acknowledged condition is in neither Rows nor any count: it is listed here
-	// so the acks stay in view (gt-68jqkq).
+	// so the acks stay in view.
 	Acked     []AckedCondition `json:"acked,omitempty"`
 	AckedMore int              `json:"acked_more,omitempty"`
 }
@@ -155,7 +155,7 @@ type AttentionQueue struct {
 	Items []attention.Item
 	// Failed says the state could not be read, which is not the same as a queue
 	// holding nothing: the panel's rows still stand, and only the class, owner
-	// and waiting-on they carry are missing (gt-tv5v2).
+	// and waiting-on they carry are missing.
 	Failed bool
 }
 
@@ -276,8 +276,7 @@ func buildAttention(esc *Escalations, ask *Questions, items []Alert, queue Atten
 		at.NeedsYou.Rows = append(at.NeedsYou.Rows, r)
 	}
 	// Only the rows that need a person: a pipeline row the human owns clears
-	// without them, and counting it would make the pill loud with nothing to do
-	// (gt-tv5v2).
+	// without them, and counting it would make the pill loud with nothing to do.
 	for _, r := range at.NeedsYou.Rows {
 		if r.Owner == string(attention.OwnerOperator) {
 			at.Mine++

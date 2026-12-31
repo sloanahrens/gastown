@@ -9,8 +9,7 @@ import (
 )
 
 // SampleMachine reads the host's busyness — the CPU idle reading and the Dolt
-// server's CPU, with the load averages kept as the number macOS inflates
-// (gt-auiji).
+// server's CPU, with the load averages kept as the number macOS inflates.
 func SampleMachine() (Machine, error) {
 	return sampleMachine(hoststat.Sample)
 }
@@ -22,7 +21,7 @@ func SampleMachine() (Machine, error) {
 // the host answering none of its probes — a sandbox, or a platform with no
 // probe to run. That sample carries nothing to paint, so it is an error and
 // the hub ages the strip's host reading rather than reading it as a calm
-// machine (gt-q6h8e).
+// machine.
 func sampleMachine(sample func(context.Context) hoststat.Reading) (Machine, error) {
 	r := sample(context.Background())
 	m := Machine{At: time.Now(), Cores: r.Cores, CPUIdle: r.CPUIdle, DoltCores: r.DoltCores, HostState: hostState(r.CPUIdle)}
@@ -43,8 +42,8 @@ func sampleMachine(sample func(context.Context) hoststat.Reading) (Machine, erro
 // idle share: "bad" below hoststat.CPUIdleCritical idle, "warn" below
 // hoststat.CPUIdleScarce, "" above them. The page draws that verdict rather
 // than comparing thresholds of its own, so what the strip calls a strained
-// host is the same reading a slow exec probe calls a saturated one
-// (gt-auiji, gt-v50sn). A host that reported no idle reading gets no verdict:
+// host is the same reading a slow exec probe calls a saturated one.
+// A host that reported no idle reading gets no verdict:
 // the strip shows a dash, never a calm machine.
 func hostState(idle *float64) string {
 	switch {

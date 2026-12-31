@@ -7,7 +7,7 @@ import (
 
 // The Claude series of the Cost panel: the plan's dollars on the same buckets
 // the DeepSeek charts draw, so one chart carries both spends instead of the plan
-// meter standing alone beside them (gt-yxx98).
+// meter standing alone beside them.
 //
 // The dollars are an estimate, not a bill: the weekly limit is worth the
 // month's price spread over a week, and a rise in the seven-day percentage of
@@ -62,8 +62,7 @@ const costHeadlineHours = 24
 
 // costHourlyWindow is the last 24 hours' buckets ending at now's hour: the
 // window the headline's hourly rate is read over. The buckets are cut on the
-// clock now carries, so an hourly rate lines up with the hours the reader sees
-// (gt-iazpv).
+// clock now carries, so an hourly rate lines up with the hours the reader sees.
 func costHourlyWindow(now time.Time) []costBucket {
 	last := costHourStart(now)
 	first := last.Add(-time.Duration(costHeadlineHours-1) * time.Hour)
@@ -87,7 +86,7 @@ func costHourStart(t time.Time) time.Time {
 // spend, off the day buckets the daily chart draws, and the last 24 hours' rate,
 // off one bucket an hour. A window with no sample for some hours prices the
 // rate over the hours it read and counts them, since a rate over a window the
-// series did not read would read as spend that never happened (gt-iazpv).
+// series did not read would read as spend that never happened.
 func claudeHeadline(now time.Time, samples PlanSamples, weeklyUSD float64) *CostHeadline {
 	h := &CostHeadline{Name: claudePlanSeriesName, WindowHours: costHeadlineHours}
 	days := costDailyBuckets(now)

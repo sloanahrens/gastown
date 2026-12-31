@@ -63,7 +63,7 @@ type QuestionRow struct {
 // the pane draws as itself and never as an empty list: "the overseer has asked
 // nothing" and "the questions could not be read" are different things to tell
 // the operator. Why names the failure behind an unavailable list, the first
-// line of its error with paths cut to the file name (gt-6qc3nw.2).
+// line of its error with paths cut to the file name.
 type Questions struct {
 	Rows        []QuestionRow `json:"rows"`
 	More        int           `json:"more,omitempty"`
