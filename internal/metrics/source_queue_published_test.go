@@ -26,7 +26,7 @@ func queueLandingReads(fake *queueStores, rig string) int {
 }
 
 // A rig whose landing worker published a fresh count is answered from it, with
-// no board read for that rig (gt-hw6ih).
+// no board read for that rig.
 func TestSourceQueueLandingColumnReadsThePublishedCount(t *testing.T) {
 	t.Parallel()
 	fake := &queueStores{rows: map[string]int{
@@ -127,7 +127,7 @@ func queueLandingLists() int {
 
 // queueLandingPage is bd's side of a landing-board list: the allow-stale probe
 // answers a version and every list an empty page, because this test counts the
-// calls and not the beads (gt-hw6ih).
+// calls and not the beads.
 func queueLandingPage(_ string, args []string) ([]byte, []byte, error) {
 	if len(args) > 0 && args[len(args)-1] == "version" {
 		return []byte("bd version 1.2.2\n"), nil, nil
@@ -174,8 +174,7 @@ func TestQueueLandingColumnMakesNoBdCallForAFreshView(t *testing.T) {
 
 // A rig the landing worker does not pass publishes no count, so a burst sample
 // lists its board; every sample inside BurstSlowInterval of that read answers
-// from the kept count instead, and the sample after the interval lists again
-// (gt-pg5rb).
+// from the kept count instead, and the sample after the interval lists again.
 func TestWaitingToLandReusesABoardReadForOneMinute(t *testing.T) {
 	t.Parallel()
 	fake := &queueStores{rows: map[string]int{
@@ -329,7 +328,7 @@ func TestWaitingToLandNamesTheListedRigsOnceAMinute(t *testing.T) {
 // A count stamped after the sample's clock means the clock stepped back since
 // the read. The count's age is unknown, so the cache does not answer from it:
 // otherwise a step back of an hour would keep the count for an hour and a
-// minute (gt-t8b09).
+// minute.
 func TestBoardCacheDoesNotKeepACountStampedAfterNow(t *testing.T) {
 	t.Parallel()
 	read := fixedNow()

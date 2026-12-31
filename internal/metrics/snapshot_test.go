@@ -63,7 +63,7 @@ func TestSnapshotKillsHungRunnerAtDeadline(t *testing.T) {
 	}
 	// The hung source is alone here: one that answered instantly would share
 	// the same 1ms deadline and, on a loaded host, miss it too, adding a
-	// second errors entry for a reason this test is not about (gt-m5mxp).
+	// second errors entry for a reason this test is not about.
 	// That other groups still fill beside a failed one is Collect's contract,
 	// covered by its own tests under a budget no loaded host misses.
 	hung := sourceFunc{group: "host", fn: func(ctx context.Context, env Env) (map[string]any, error) {
@@ -198,7 +198,7 @@ func readSnapshotLine(t *testing.T, env Env) map[string]any {
 
 // The hourly record carries what was in force when it was taken: the daemon's
 // in-force build, the polecat directive's hash, the seat-to-model map and each
-// rig's gate id (gt-16efl).
+// rig's gate id.
 func TestSnapshotCarriesTheRegimeFields(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -358,7 +358,7 @@ func TestSnapshotRegimeFieldsMissingWhenUnreadable(t *testing.T) {
 }
 
 // The new keys are additive: a record written before them parses the same, and
-// a reader that does not know them simply does not see them (gt-pkrmg).
+// a reader that does not know them simply does not see them.
 func TestSnapshotOldLinesStillParse(t *testing.T) {
 	t.Parallel()
 	const oldLine = `{"v":1,"ts":"2026-09-01T00:00:00Z","placement":{"daemon":"mac-host"},` +

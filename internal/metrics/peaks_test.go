@@ -374,7 +374,7 @@ func TestReadPeaksKeepsARowItCannotOrder(t *testing.T) {
 
 // A peak row that carries the sampler's workspace id joins the same cells as one
 // without it: the reader takes the three peak values and ignores the id, which
-// the landing join has no column for (gt-3mrzx).
+// the landing join has no column for.
 func TestReadPeaksJoinsARowWithAWorkspaceField(t *testing.T) {
 	t.Parallel()
 	const bare = `{"v":1,"bead":"gt-q1","ended_at":"2026-10-24T17:33:15Z","peak_mem_bytes":5243572224,"peak_cpu_pct":272.57,"mem_limit_bytes":8589934592}`

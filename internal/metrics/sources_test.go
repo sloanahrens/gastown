@@ -31,7 +31,7 @@ func TestSourcesRegistersEveryGroup(t *testing.T) {
 // over an empty town whose seams answer no file and no command, so a source
 // added to the registry is exercised here without a host. The Source contract
 // leaves the group null when Collect errors; a source must not lean on the
-// snapshot to discard columns it returned beside one (gt-cjwx0).
+// snapshot to discard columns it returned beside one.
 func TestSourcesCollectHoldsTheContract(t *testing.T) {
 	t.Parallel()
 	env := emptyTownEnv(t)

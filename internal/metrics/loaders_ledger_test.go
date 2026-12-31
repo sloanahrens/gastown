@@ -169,7 +169,7 @@ func TestLoadStageStampsDropsAnUnparseableLine(t *testing.T) {
 
 // TestLedgerSubmittedIgnoresEscalatedDone: gt done writes a done event for
 // every exit type, so an escalated or deferred exit must not stamp the bead's
-// Submitted time; a later submitted done does (gt-qqmae).
+// Submitted time; a later submitted done does.
 func TestLedgerSubmittedIgnoresEscalatedDone(t *testing.T) {
 	t.Parallel()
 	lines := []string{
@@ -190,7 +190,7 @@ func TestLedgerSubmittedIgnoresEscalatedDone(t *testing.T) {
 }
 
 // TestLedgerSubmittedKeepsStatuslessDone: a done event written before gt done
-// recorded the exit type carries no status and is still a submission (gt-qqmae).
+// recorded the exit type carries no status and is still a submission.
 func TestLedgerSubmittedKeepsStatuslessDone(t *testing.T) {
 	t.Parallel()
 	lines := []string{
@@ -203,7 +203,7 @@ func TestLedgerSubmittedKeepsStatuslessDone(t *testing.T) {
 }
 
 // TestLedgerSubmittedIgnoresAnUnknownDoneStatus: a status the reader does not
-// know is not evidence of a submission, so it stamps nothing (gt-qqmae).
+// know is not evidence of a submission, so it stamps nothing.
 func TestLedgerSubmittedIgnoresAnUnknownDoneStatus(t *testing.T) {
 	t.Parallel()
 	lines := []string{
@@ -217,8 +217,7 @@ func TestLedgerSubmittedIgnoresAnUnknownDoneStatus(t *testing.T) {
 }
 
 // TestLoadStageStampsAnEscalatedDoneEndsTheRun: the landing clock still reads
-// a done of any status as the run end; only the Submitted stamp filters
-// (gt-qqmae).
+// a done of any status as the run end; only the Submitted stamp filters.
 func TestLoadStageStampsAnEscalatedDoneEndsTheRun(t *testing.T) {
 	t.Parallel()
 	lines := []string{
@@ -342,7 +341,7 @@ func TestLoadReviewsTable(t *testing.T) {
 		},
 		{
 			// The feed's own bookkeeping line carries no verdict and is not a
-			// row the reader lost (gt-3arxj).
+			// row the reader lost.
 			name: "a follow-up queue line is skipped uncounted",
 			lines: []string{
 				`{"bead": "gt-4", "attempt": 1, "score": 0.7, "verdict": "approve", "at": "2026-10-07T00:00:00Z"}`,

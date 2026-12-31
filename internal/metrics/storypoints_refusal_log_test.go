@@ -12,7 +12,7 @@ import (
 // off, the stronger rule with it on — so the reader and the attention item see every weekly
 // outcome. An adopted week logs no refused line, two refused weeks log two lines in the order
 // they ran, and a refusal whose line cannot be appended fails the run naming the unlogged
-// refusal (gt-7typlt).
+// refusal.
 func TestStoryPointsWeeklyLogsEachRefusal(t *testing.T) {
 	t.Parallel()
 

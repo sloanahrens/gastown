@@ -528,7 +528,7 @@ func TestQueueRigsFrom(t *testing.T) {
 }
 
 // blocked is bd blocked, the dependency-blocked beads, and not the ephemeral
-// wisp steps that are blocked by design (gt-5jve7).
+// wisp steps that are blocked by design.
 func TestSourceQueueBlockedCountsDependencyBlockedBeadsNotWisps(t *testing.T) {
 	t.Parallel()
 	fake := &queueStores{

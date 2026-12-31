@@ -50,7 +50,7 @@ func TestReadLandingsReadsAPreJevFile(t *testing.T) {
 // extract wrote before the stage columns appended. It still reads as the
 // contract it was, its header returned as written and its rows keyed by it, so
 // a reader of an older file keeps working and does not see the appended
-// columns as empty keys (gt-p9pok).
+// columns as empty keys.
 func TestReadLandingsReadsAPreChangeFile(t *testing.T) {
 	t.Parallel()
 	data, err := os.ReadFile("testdata/landings.v1.csv")
@@ -103,7 +103,7 @@ func TestReadLandingsReadsTheExtractHeader(t *testing.T) {
 // landingColumns, in its order, and the stage columns this join appends are the
 // only ones after them. The pinned reference stays at the header the extract was
 // ported with, so the Go contract extends it append-only: an existing column
-// keeps its name and place (gt-p9pok).
+// keeps its name and place.
 func TestLandingColumnsKeepThePinnedHeader(t *testing.T) {
 	t.Parallel()
 	legacy := []string{
@@ -150,7 +150,7 @@ func polecatCells(t *testing.T, line string) Row {
 
 // TestPolecatCellsFollowTheLedgerLine: a ledger line that carries the polecat
 // time, bound and agent fills the new columns, and a line from before those
-// fields existed leaves every one of them empty (gt-5d9k2f.3).
+// fields existed leaves every one of them empty.
 func TestPolecatCellsFollowTheLedgerLine(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -254,7 +254,7 @@ func TestPolecatWorkCellFollowsAgentAndRoute(t *testing.T) {
 
 // TestPolecatAttemptsCellCountsTheRecordsSeats: polecat_attempts is the number of
 // entries the landing record carries, and a record without the key, or with an
-// empty list, leaves the cell empty rather than a count of zero (gt-gk99dq).
+// empty list, leaves the cell empty rather than a count of zero.
 func TestPolecatAttemptsCellCountsTheRecordsSeats(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -333,7 +333,7 @@ func buildLedgerLandings(t *testing.T, ledger []LedgerRow, beads map[string]Bead
 
 // TestLedgerNewColumnsAppendAtTheEnd: the stage, time-to-land and polecat-time
 // columns extend the header, so a reader of the extract's existing columns finds
-// each in the place it was written (gt-p9pok).
+// each in the place it was written.
 func TestLedgerNewColumnsAppendAtTheEnd(t *testing.T) {
 	t.Parallel()
 	legacy := []string{

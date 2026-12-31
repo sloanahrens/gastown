@@ -11,7 +11,7 @@ import (
 // read the log take it rather than carrying a copy that could drift. The rows
 // below are the cases a copy has drifted on before — a null payload, an empty
 // one, a line with no field at all — so a loader that classifies any of them
-// its own way fails here (gt-3arxj).
+// its own way fails here.
 func TestReviewsLoadersAgreeWithTheQueueLinePredicate(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

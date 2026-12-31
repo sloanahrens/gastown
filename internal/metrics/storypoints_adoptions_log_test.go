@@ -37,7 +37,7 @@ func readAdoptionsLog(t *testing.T, town string) []storyPointsAdoption {
 // time, the version it was kept as and the version file the weights it replaced were kept as,
 // whichever rule adopted it: the key on (the stronger rule) and the key off (the rank rule, as
 // before the key existed) both adopt and both log; a run that adopts nothing logs its refusal
-// instead, and the run's own outcome is unchanged (gt-q2rrvb, gt-7typlt).
+// instead, and the run's own outcome is unchanged.
 func TestStoryPointsWeeklyLogsEachAdoption(t *testing.T) {
 	t.Parallel()
 	previous := adoptTestWeights{boxes: 0.05, intercept: 1}.JSON()
@@ -73,7 +73,7 @@ func TestStoryPointsWeeklyLogsEachAdoption(t *testing.T) {
 		t.Parallel()
 		// A proposal that does not rank the holdout beads is rejected, and no weights are
 		// written; the rejection is logged as one refused line carrying the rule's reason,
-		// replacing the "logs nothing" this case pinned before the refusal record (gt-7typlt).
+		// replacing the "logs nothing" this case pinned before the refusal record.
 		fix := newTrainTestFixture(t, trainTestBeads(90, 1, false))
 		writeWeeklyLastRun(t, fix.town, weeklyNow.Add(-8*24*time.Hour))
 		var out strings.Builder
@@ -96,7 +96,7 @@ func TestStoryPointsWeeklyLogsEachAdoption(t *testing.T) {
 // TestStoryPointsAdoptionLogFailures: an adoption the log cannot record fails the weekly run
 // naming that the adoption is not checked, and the weights it wrote stay; the append's own
 // failures are each an error: an unreadable log, a time the log cannot encode, a directory it
-// cannot create and a store that cannot write (gt-q2rrvb).
+// cannot create and a store that cannot write.
 func TestStoryPointsAdoptionLogFailures(t *testing.T) {
 	t.Parallel()
 	previous := adoptTestWeights{boxes: 0.05, intercept: 1}.JSON()

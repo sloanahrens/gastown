@@ -21,7 +21,7 @@ const bdListFixture = `[
 
 // bdListEnvelopeFixture is the same listing as bdListFixture in the envelope
 // bd 1.2.2 prints: the rows sit under data, beside pagination and
-// schema_version (gt-rgj98).
+// schema_version.
 const bdListEnvelopeFixture = `{
  "schema_version": 1,
  "pagination": {"limit": 0, "offset": 0, "total": 2},
@@ -104,7 +104,7 @@ func TestLoadBeadsParsesAndNormalisesLabels(t *testing.T) {
 
 // TestLoadBeadsReadsTheReadyToLandSubmissionStamp: the submission time is the
 // last READY TO LAND block's own stamp, and a bead whose block carries none
-// reads as no stamp rather than as the bead's last update (gt-t2jhf).
+// reads as no stamp rather than as the bead's last update.
 func TestLoadBeadsReadsTheReadyToLandSubmissionStamp(t *testing.T) {
 	t.Parallel()
 	const listing = `[
@@ -274,7 +274,7 @@ func TestLoadersAcceptANilDroppedLog(t *testing.T) {
 }
 
 // bd wraps a listing in an envelope; the rows are the envelope's data, so both
-// shapes must load the same beads (gt-rgj98).
+// shapes must load the same beads.
 func TestLoadBeadsAcceptsTheBdEnvelope(t *testing.T) {
 	t.Parallel()
 	var bareCalls, envelopeCalls []bdCall

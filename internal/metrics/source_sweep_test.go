@@ -43,7 +43,7 @@ func TestSourceSweepSumsTheStagesFinishedInTheHour(t *testing.T) {
 		},
 		{
 			// A stage the runner ran appends the split of its wall time after
-			// the duration; the run time still counts (gt-qc72jj).
+			// the duration; the run time still counts.
 			name: "a runner stage's timing note does not hide its run time",
 			log: sweepLog +
 				"2026/10/24 12:10:00 tier_sweep: gastown: integration finished (exit 0) in 21m0s (start lag 5s, tests 20m0s, tail 55s); last lines:\n" +

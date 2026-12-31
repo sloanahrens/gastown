@@ -12,7 +12,7 @@ import (
 
 // unrecordedRevertLog is an adoptions log holding one adoption and no check, the
 // state a revert leaves when the process died, or the append failed, between the
-// revert and the record (gt-skeyaw). previous is the log's Previous.
+// revert and the record. previous is the log's Previous.
 func unrecordedRevertLog(previous string) string {
 	return fmt.Sprintf(`{"event":"adopted","at":%q,"version":"v1","previous":%q}`+"\n",
 		autoRevertCheckAdoptedAt.Format(time.RFC3339), previous)
@@ -21,7 +21,7 @@ func unrecordedRevertLog(previous string) string {
 // TestWeeklyRunRecordsAnUnrecordedRevert: an adoption whose revert happened but whose
 // check line was never written is recorded as reverted, in both states a revert leaves,
 // and the week goes on to the retrain; any other missing file stays the loud failure
-// it was (gt-skeyaw).
+// it was.
 func TestWeeklyRunRecordsAnUnrecordedRevert(t *testing.T) {
 	t.Parallel()
 	const day = 24 * time.Hour

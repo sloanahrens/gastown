@@ -357,7 +357,7 @@ func TestSourceResourcesCollectRefusesAFileWhoseWriteTimeIsUnknown(t *testing.T)
 // The staleness rule is silence, not the clock hour: a live sampler writes about
 // every thirty seconds, so a snapshot just past an hour or midnight boundary
 // still reads its newest file as fresh, and only a writer silent for longer than
-// resourcesStaleAfter is an error (gt-vfsi6).
+// resourcesStaleAfter is an error.
 func TestSourceResourcesCollectJudgesSilenceNotTheHour(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -407,7 +407,7 @@ func TestSourceResourcesCollectJudgesSilenceNotTheHour(t *testing.T) {
 }
 
 // withWorkspace adds the schema's workspace field to a sampler row, in the
-// position the sampler appends it (gt-3mrzx).
+// position the sampler appends it.
 func withWorkspace(row, id string) string {
 	return strings.TrimSuffix(row, "}") + `,"workspace":"` + id + `"}`
 }

@@ -124,9 +124,8 @@ func TestRunAnalysisDailyHourBounds(t *testing.T) {
 
 // The plugin ticks hourly and a due run finishes five minutes later, so the
 // stamp the next tick reads is the finish, not the start. Due one tick before
-// 24h (gt-ct6f3o) the next run is the tick 24 hours after the last, keeping the
-// hour of day; due at 24h it is the tick 25 hours after, slipping an hour a day
-// (gt-dvp8w4).
+// 24h the next run is the tick 24 hours after the last, keeping the
+// hour of day; due at 24h it is the tick 25 hours after, slipping an hour a day.
 func TestRunAnalysisDailyHourStaysFixed(t *testing.T) {
 	t.Parallel()
 	town, dayDir := analysisTown(t)
@@ -302,7 +301,7 @@ func writeTownFile(t *testing.T, path, body string) {
 
 // analysisOptions is the analysis's paths for town, with the extract answered
 // by the day directory analysisTown wrote and the gateway check opted out, so a
-// test that leaves Extract unset states that decision too (gt-xzo9xr).
+// test that leaves Extract unset states that decision too.
 func analysisOptions(town string) AnalysisOptions {
 	return AnalysisOptions{
 		MangoGitDir: filepath.Join(town, "mango", ".repo.git"),
@@ -2416,7 +2415,7 @@ func TestEnsureMangoReturnsAStatThatFailsForAnotherReason(t *testing.T) {
 
 // TestAnalyseBuildsMangoInItsModuleDirectory pins the build's working directory
 // and package: mango's go.mod and CLI live under go-api/, so a build at the
-// archive root finds no module (gt-m2im9).
+// archive root finds no module.
 func TestAnalyseBuildsMangoInItsModuleDirectory(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -2719,7 +2718,7 @@ func analysisAdvancingClock(start time.Time, step time.Duration) func() time.Tim
 
 // Each phase of the daily analysis reports how long it took on the injected
 // clock, in the order the phases run, so a slow hour names the phase that spent
-// its time (gt-a8jgci).
+// its time.
 func TestAnalysisPhaseTimes(t *testing.T) {
 	t.Parallel()
 	town, dayDir := analysisTown(t)
@@ -2753,7 +2752,7 @@ func TestAnalysisPhaseTimes(t *testing.T) {
 }
 
 // A phase that fails still reports its own duration, and the phases after it
-// report nothing because the run stops there (gt-a8jgci).
+// report nothing because the run stops there.
 func TestAnalysisPhaseTimesAFailedPhaseStillReports(t *testing.T) {
 	t.Parallel()
 	town, dayDir := analysisTown(t)
@@ -2778,7 +2777,7 @@ func TestAnalysisPhaseTimesAFailedPhaseStillReports(t *testing.T) {
 	}
 }
 
-// A run that is not due runs no phase, so it reports no phase line (gt-a8jgci).
+// A run that is not due runs no phase, so it reports no phase line.
 func TestAnalysisPhaseTimesNotDueReportsNone(t *testing.T) {
 	t.Parallel()
 	town, dayDir := analysisTown(t)
