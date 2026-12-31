@@ -16,7 +16,7 @@ import (
 // Fix re-registers a worktree whose registration directory is gone, the way a
 // dog worktree looks after an rsync. The manual registration writes no index,
 // and git reads a missing index as empty, so every tracked file showed as a
-// staged deletion (gt-n9ps4). After Fix the worktree must read clean, and an
+// staged deletion. After Fix the worktree must read clean, and an
 // edit the user has not committed must still show as a modification.
 func TestIntegrationWorktreeGitdirFixPopulatesIndex(t *testing.T) {
 	t.Parallel()
