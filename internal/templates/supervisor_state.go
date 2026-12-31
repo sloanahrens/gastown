@@ -23,7 +23,7 @@ const SystemdUnit = "gastown-daemon.service"
 type SupervisorReader func(kind string) SupervisorState
 
 // SupervisorState is what the service manager is doing with the supervisor
-// job, the live counterpart of SupervisorStatus, which reads only whether the
+// job, the live counterpart of the file-presence reading, which sees only whether the
 // plist / unit file is installed: a provisioned job that is not the process
 // holding daemon.lock reads as supervised while it crash-loops behind that
 // daemon, losing the flock and exiting non-zero every ThrottleInterval.

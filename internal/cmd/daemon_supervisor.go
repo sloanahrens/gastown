@@ -380,7 +380,7 @@ func (c *daemonControl) detectDaemonSupervisor(townRoot string) (*daemonSupervis
 	switch kind {
 	case "":
 		// No resolvable home means nowhere a unit could have been
-		// provisioned; same reading as templates.SupervisorStatus.
+		// provisioned; same reading as the file-presence check in internal/templates.
 		return nil, nil
 	case config.SupervisorContainer:
 		return c.containerSupervisor(p, cfg)
