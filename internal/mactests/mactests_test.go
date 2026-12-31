@@ -1,9 +1,14 @@
 package mactests
 
 import (
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestParse(t *testing.T) {
@@ -48,5 +53,126 @@ func TestParse(t *testing.T) {
 				t.Errorf("Parse() = %+v, want %+v", got, tc.want)
 			}
 		})
+	}
+}
+
+const judgeStream = `{"Action":"run","Package":"p","Test":"TestPass"}
+{"Action":"pass","Package":"p","Test":"TestPass"}
+{"Action":"run","Package":"p","Test":"TestFail"}
+{"Action":"fail","Package":"p","Test":"TestFail"}
+{"Action":"run","Package":"p","Test":"TestSkip"}
+{"Action":"skip","Package":"p","Test":"TestSkip"}
+{"Action":"run","Package":"p","Test":"TestRunOnly"}
+{"Action":"run","Package":"q","Test":"TestOther"}
+{"Action":"pass","Package":"q","Test":"TestOther"}`
+
+func pResult(test, result string) Result {
+	return Result{Package: "p", Test: test, Result: result}
+}
+
+func TestJudge(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, stream string
+		names        []string
+		want         []Result
+	}{
+		{"pass, fail, skip, absent and run only", judgeStream, []string{"TestPass", "TestFail", "TestSkip", "TestAbsent", "TestRunOnly", "TestOther"}, []Result{pResult("TestPass", "pass"), pResult("TestFail", "fail"), pResult("TestSkip", "skip"), pResult("TestAbsent", "missing"), pResult("TestRunOnly", "missing"), pResult("TestOther", "missing")}},
+		{"build failure text reads all missing", "# p\np/a.go:1: undefined: x\nFAIL\tp [build failed]\n", []string{"TestPass"}, []Result{pResult("TestPass", "missing")}},
+		{"fail beats a later pass", "{\"Action\":\"fail\",\"Package\":\"p\",\"Test\":\"TestX\"}\n{\"Action\":\"pass\",\"Package\":\"p\",\"Test\":\"TestX\"}", []string{"TestX"}, []Result{pResult("TestX", "fail")}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := Judge("p", tc.names, strings.NewReader(tc.stream))
+			if err != nil {
+				t.Fatalf("Judge: %v", err)
+			}
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("Judge = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
+type errReader struct{}
+
+func (errReader) Read([]byte) (int, error) { return 0, errors.New("stream broke") }
+
+func TestJudgeReturnsStreamError(t *testing.T) {
+	t.Parallel()
+	if _, err := Judge("p", []string{"TestX"}, errReader{}); err == nil || !strings.Contains(err.Error(), "stream broke") {
+		t.Fatalf("Judge error = %v, want stream broke", err)
+	}
+}
+
+func TestRecordRoundTrip(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "record.json")
+	at := time.Date(2026, 12, 31, 10, 0, 0, 0, time.UTC)
+	in := Record{Commit: "abc123", Started: at.In(time.FixedZone("X", 3600)).Add(500 * time.Millisecond), Finished: at.Add(time.Minute), Results: []Result{{Package: "p", Test: "TestPass", Result: "pass"}}}
+	want := in
+	want.Started = at
+	if err := WriteRecord(path, in); err != nil {
+		t.Fatalf("WriteRecord: %v", err)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got Record
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatalf("record is not JSON: %v", err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("read back %+v, want %+v", got, want)
+	}
+	if wantJSON := `{"commit":"abc123","started":"2026-12-31T10:00:00Z","finished":"2026-12-31T10:01:00Z","results":[{"package":"p","test":"TestPass","result":"pass"}],"error":""}` + "\n"; string(raw) != wantJSON {
+		t.Errorf("record JSON = %q, want %q", raw, wantJSON)
+	}
+	errPath := filepath.Join(t.TempDir(), "error.json")
+	if err := WriteRecord(errPath, Record{Commit: "def456", Started: at, Finished: at, Error: "go test did not run"}); err != nil {
+		t.Fatalf("WriteRecord error record: %v", err)
+	}
+	if errRaw, err := os.ReadFile(errPath); err != nil || !strings.Contains(string(errRaw), `"results":[]`) || !strings.Contains(string(errRaw), `"error":"go test did not run"`) {
+		t.Errorf("error record = %s (%v), want empty results array and error", errRaw, err)
+	}
+}
+
+func TestWriteRecordFailureLeavesEarlierRecordUnchanged(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "record.json")
+	at := time.Date(2026, 12, 31, 10, 0, 0, 0, time.UTC)
+	earlier := Record{Commit: "abc123", Started: at, Finished: at, Results: []Result{{Package: "p", Test: "TestPass", Result: "pass"}}}
+	if err := WriteRecord(path, earlier); err != nil {
+		t.Fatalf("WriteRecord: %v", err)
+	}
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bad := earlier
+	bad.Started = time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC)
+	if err := WriteRecord(path, bad); err == nil {
+		t.Fatal("writing a time outside RFC3339 years: no error")
+	}
+	after, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(after) != string(before) {
+		t.Errorf("earlier record changed from %s to %s", before, after)
+	}
+}
+
+func TestWriteRecordRefusesErrorWithResults(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "record.json")
+	rec := Record{Commit: "abc123", Error: "go test did not run", Results: []Result{{Package: "p", Test: "TestPass", Result: "fail"}}}
+	if err := WriteRecord(path, rec); err == nil || !strings.Contains(err.Error(), "no results") {
+		t.Fatalf("WriteRecord() error = %v, want refusal", err)
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("refused write left a file at %s: %v", path, err)
 	}
 }

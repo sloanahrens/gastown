@@ -3,9 +3,14 @@
 package mactests
 
 import (
+	"encoding/json"
 	"fmt"
+	"io"
 	"sort"
 	"strings"
+	"time"
+
+	"github.com/steveyegge/gastown/internal/atomicfile"
 )
 
 // Entry is one named test; Held is the reason it is held, empty when it runs.
@@ -59,4 +64,72 @@ func Parse(list string) ([]Package, error) {
 		sort.Slice(pkgs[i].Entries, func(a, b int) bool { return pkgs[i].Entries[a].Name < pkgs[i].Entries[b].Name })
 	}
 	return pkgs, nil
+}
+
+// Result is one listed test's verdict: pass, fail, skip, or missing when no
+// terminating event named it.
+type Result struct {
+	Package string `json:"package"`
+	Test    string `json:"test"`
+	Result  string `json:"result"`
+}
+
+// Judge returns one result per listed name, in order, from one package's go
+// test -json stream; non-JSON lines and other packages' events are ignored,
+// and fail wins over a later pass or skip.
+func Judge(pkg string, names []string, stream io.Reader) ([]Result, error) {
+	data, err := io.ReadAll(stream)
+	if err != nil {
+		return nil, fmt.Errorf("reading test stream for %s: %w", pkg, err)
+	}
+	verdict := map[string]string{}
+	for _, line := range strings.Split(string(data), "\n") {
+		var ev struct{ Action, Package, Test string }
+		if json.Unmarshal([]byte(line), &ev) != nil || ev.Package != pkg || ev.Test == "" {
+			continue
+		}
+		if ev.Action == "fail" || ev.Action == "pass" || ev.Action == "skip" {
+			if ev.Action == "fail" || verdict[ev.Test] != "fail" {
+				verdict[ev.Test] = ev.Action
+			}
+		}
+	}
+	out := make([]Result, 0, len(names))
+	for _, name := range names {
+		v := verdict[name]
+		if v == "" {
+			v = "missing"
+		}
+		out = append(out, Result{Package: pkg, Test: name, Result: v})
+	}
+	return out, nil
+}
+
+// Record is one Mac test run's record file; Error says why a run could not be made, and a record with Error set carries no Results.
+type Record struct {
+	Commit   string    `json:"commit"`
+	Started  time.Time `json:"started"`
+	Finished time.Time `json:"finished"`
+	Results  []Result  `json:"results"`
+	Error    string    `json:"error"`
+}
+
+// WriteRecord atomically replaces path via a temp file in the same directory
+// and a rename, so a failed write leaves the earlier record unchanged; it
+// refuses a record that sets Error with results, and writes Started and
+// Finished as UTC RFC3339 whole seconds.
+func WriteRecord(path string, rec Record) error {
+	if rec.Error != "" && len(rec.Results) > 0 {
+		return fmt.Errorf("record %s: Error is set with %d result(s); an error record carries no results", path, len(rec.Results))
+	}
+	rec.Started = rec.Started.UTC().Truncate(time.Second)
+	rec.Finished = rec.Finished.UTC().Truncate(time.Second)
+	if rec.Results == nil {
+		rec.Results = []Result{}
+	}
+	data, err := json.Marshal(rec)
+	if err != nil {
+		return fmt.Errorf("encoding record %s: %w", path, err)
+	}
+	return atomicfile.WriteFile(path, append(data, '\n'), 0o644)
 }
