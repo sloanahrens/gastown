@@ -5,7 +5,7 @@ import "testing"
 // TestStoryPointsRuleMapped is the weights kind's place in the tables: Kinds()
 // lists it for readers and the rule checks, its items resolve to
 // story_points.weights whatever the adoption collector keys them by, and the
-// rule is an info record that wakes no one (gt-hlggvh).
+// rule is an info record that wakes no one.
 func TestStoryPointsRuleMapped(t *testing.T) {
 	t.Parallel()
 
@@ -34,7 +34,7 @@ func TestStoryPointsRuleMapped(t *testing.T) {
 
 // TestStoryPointsRuleOwner is the weights rule's own owner row: RuleOwner
 // answers the overseer for any unknown story_points.* rule, so the row is read
-// from the table itself to stay red when it is deleted (gt-hlggvh).
+// from the table itself to stay red when it is deleted.
 func TestStoryPointsRuleOwner(t *testing.T) {
 	t.Parallel()
 

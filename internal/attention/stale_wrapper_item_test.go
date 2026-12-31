@@ -6,7 +6,7 @@ import (
 )
 
 // TestStaleWrapperItem pins one item per case of a wrapper the town cannot
-// match to its build, the current build raising none (gt-rdzf9x).
+// match to its build, the current build raising none.
 func TestStaleWrapperItem(t *testing.T) {
 	t.Parallel()
 

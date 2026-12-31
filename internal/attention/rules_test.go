@@ -168,7 +168,7 @@ func TestEventWithoutNewFieldsReadsAsInfo(t *testing.T) {
 // tables, as one row per kind: each is listed for readers, resolves to a rule
 // of its own, and carries the severity class of the unreadable read the patrol
 // raises it beside. A kind missing from Kinds() is skipped by the rules and
-// owners checks, and a rule with no flags row has no class at all (gt-kyomsc).
+// owners checks, and a rule with no flags row has no class at all.
 func TestImagePinDurabilityDeadLayerKind(t *testing.T) {
 	t.Parallel()
 
@@ -212,7 +212,7 @@ func TestImagePinDurabilityDeadLayerKind(t *testing.T) {
 
 // TestSeatOOMKindIsTheOverseers is the seat-oom kind's place in the tables: a
 // row per kind, mapped to its own rule that the owner table gives to the
-// overseer (gt-68u2wx).
+// overseer.
 func TestSeatOOMKindIsTheOverseers(t *testing.T) {
 	t.Parallel()
 
@@ -232,7 +232,7 @@ func TestSeatOOMKindIsTheOverseers(t *testing.T) {
 }
 
 // TestBeadEventsHeavyKind pins the heavy-writer and unreadable-count kinds in
-// the kind, rule, owner and flags tables (gt-0ark2i, gt-ic48c4).
+// the kind, rule, owner and flags tables.
 func TestBeadEventsHeavyKind(t *testing.T) {
 	t.Parallel()
 	listed := map[Kind]bool{}
@@ -262,7 +262,7 @@ func TestBeadEventsHeavyKind(t *testing.T) {
 // TestDispatchEmptyRuleIsRegistered: a dispatch-empty item resolves to the
 // literal rule dispatch.empty, which wakes the overseer and has its own
 // overseer owner row; Kinds() lists the kind so the rule and owner checks
-// include it (gt-0a2nq3).
+// include it.
 func TestDispatchEmptyRuleIsRegistered(t *testing.T) {
 	t.Parallel()
 

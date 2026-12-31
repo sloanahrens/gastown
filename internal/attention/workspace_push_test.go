@@ -6,7 +6,7 @@ import (
 )
 
 // TestBDGatewayWorkspacePushRegistered pins the rule's kind, rule, flags and
-// owner before anything raises it (gt-20kvvn).
+// owner before anything raises it.
 func TestBDGatewayWorkspacePushRegistered(t *testing.T) {
 	t.Parallel()
 
@@ -29,8 +29,7 @@ func TestBDGatewayWorkspacePushRegistered(t *testing.T) {
 	}
 }
 
-// TestWorkspacePushItems is the empty-to-none and first-line-only contract
-// (gt-20kvvn).
+// TestWorkspacePushItems is the empty-to-none and first-line-only contract.
 func TestWorkspacePushItems(t *testing.T) {
 	t.Parallel()
 

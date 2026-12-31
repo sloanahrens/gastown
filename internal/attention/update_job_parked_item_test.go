@@ -5,7 +5,7 @@ import "testing"
 // TestUpdateJobParkedItem pins the item a parked update Job launch raises: one
 // medium item keyed by the commit, naming the commit, the failure and the
 // three events that un-park it, and an item that reads an empty commit or
-// failure as unknown rather than hiding it (gt-we2wrr).
+// failure as unknown rather than hiding it.
 func TestUpdateJobParkedItem(t *testing.T) {
 	t.Parallel()
 

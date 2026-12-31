@@ -6,7 +6,7 @@ import "testing"
 // the tables, one row per kind: each is listed for readers and resolves to a
 // rule of its own. A kind missing from Kinds() is skipped by the rules and
 // owners checks and gets no metrics column, and a kind with no rule id
-// resolves to no rule at all (gt-j6cwqr).
+// resolves to no rule at all.
 func TestTierSweepImagesRetryExhaustedKind(t *testing.T) {
 	t.Parallel()
 
@@ -40,7 +40,7 @@ func TestTierSweepImagesRetryExhaustedKind(t *testing.T) {
 // per rule: the same flags, and those flags are an operator_action that wakes.
 // Every early re-run is spent by the time the exhausted item is raised, so
 // nothing retries the build until the next hourly cycle; a row that queued it
-// quietly would leave that commit waiting (gt-j6cwqr).
+// quietly would leave that commit waiting.
 func TestTierSweepImagesRetryExhaustedWakesLikeImagesFailed(t *testing.T) {
 	t.Parallel()
 
@@ -76,7 +76,7 @@ func TestTierSweepImagesRetryExhaustedWakesLikeImagesFailed(t *testing.T) {
 // re-run or fix before a person is woken, the same as its first failure. Each
 // row is read from the table directly because RuleOwner answers the same value
 // by family fallback, which would hide a deleted row from every test that
-// reads only the answer (gt-j6cwqr).
+// reads only the answer.
 func TestTierSweepImagesRetryExhaustedIsTheOverseers(t *testing.T) {
 	t.Parallel()
 
