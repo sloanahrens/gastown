@@ -11,7 +11,7 @@ import (
 	"github.com/steveyegge/gastown/internal/land"
 )
 
-// cappedHeading heads the capped table the command prints (gt-xwqe1r). The
+// cappedHeading heads the capped table the command prints. The
 // test names it whole so a changed cap fails to find the section.
 const cappedHeading = "the same table with every polecat time capped at 90 minutes (the test part)"
 

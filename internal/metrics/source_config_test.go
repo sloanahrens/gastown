@@ -323,8 +323,7 @@ func TestSourceConfigOmThresholds(t *testing.T) {
 
 // The parked count answers for the town the snapshot was given, not the
 // directory the snapshot process runs in: the probe starts `gt rig list` in
-// env.Town, so a town the test process does not run in still answers
-// (gt-kj6sx).
+// env.Town, so a town the test process does not run in still answers.
 func TestSourceConfigParkedRigsRunsInTheSnapshotsTown(t *testing.T) {
 	t.Parallel()
 	settings, rigs, _, _ := configTestPaths()
@@ -719,7 +718,7 @@ func TestSourceConfigDirectiveHashIgnoresTheChangelog(t *testing.T) {
 
 // A directive file the town has not moved to the central layer yet is read
 // from the central layer's legacy directory, the gastown repo's old mayor/rig
-// checkout, as the prompt reader falls back to it (gt-3lvcjz.11).
+// checkout, as the prompt reader falls back to it.
 func TestSourceConfigDirectiveHashReadsTheLegacyFallback(t *testing.T) {
 	t.Parallel()
 	settings, rigs, _, _ := configTestPaths()

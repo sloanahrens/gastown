@@ -41,7 +41,7 @@ const showTestPartial = `{
 // The envelope is marshalled rather than formatted: the old hand-written
 // template put a quoted id inside the message string, so it emitted invalid
 // JSON that only passed because bd's not-found exit status is read before
-// stdout is (gt-omecs).
+// stdout is.
 func showTestNoneFor(t *testing.T, ids []string) string {
 	t.Helper()
 	type failedID struct {
@@ -151,7 +151,7 @@ func TestShowBeadsLeavesAMissingBeadOut(t *testing.T) {
 // hold is none found, not a broken read. bd answers such a show with its
 // not-found envelope and exit 20, and the seam turns that into
 // beads.ErrNotFound; a reader that asks about one bead at a time must read it as
-// a bead that is gone, as every reader did before the seam (gt-55ypc).
+// a bead that is gone, as every reader did before the seam.
 func TestShowBeadsAWhollyMissingIdIsNone(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -177,7 +177,7 @@ func TestShowBeadsAWhollyMissingIdIsNone(t *testing.T) {
 // two ways — bd's not-found exit status, and bd's not-found envelope on stdout
 // at another exit status — and showBeads reads both as none found. Each shape
 // first drives the real store, so the error showBeads swallows is proved to be
-// ErrNotFound rather than assumed from the exit status (gt-omecs).
+// ErrNotFound rather than assumed from the exit status.
 func TestShowBeadsReadsEveryAbsenceShapeAsNone(t *testing.T) {
 	t.Parallel()
 	shapes := []struct {
@@ -228,7 +228,7 @@ func TestShowBeadsReadsEveryAbsenceShapeAsNone(t *testing.T) {
 // routed group's ids were all missing, not that the read broke, so showBeads
 // keeps the beads the other groups answered. The store is a real *beads.Beads
 // routing two prefixes to two rigs, so the partial answer and the not-found
-// error are the seam's own, not a fake's (gt-omecs).
+// error are the seam's own, not a fake's.
 func TestShowBeadsKeepsTheBeadsARoutedReadAnswered(t *testing.T) {
 	t.Parallel()
 	townRoot := filepath.Join(t.TempDir(), "town")
@@ -290,7 +290,7 @@ func TestShowBeadsKeepsTheBeadsARoutedReadAnswered(t *testing.T) {
 // TestShowBeadsAWhollyMissingChunkIsNone: a chunk the store holds none of does
 // not end the read. 130 ids are three chunks of 64, 64 and 2; the first and the
 // last are wholly missing and the middle one holds a bead, so the answer is that
-// one bead and no error (gt-55ypc).
+// one bead and no error.
 func TestShowBeadsAWhollyMissingChunkIsNone(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

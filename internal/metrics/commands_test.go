@@ -1072,7 +1072,7 @@ func refuseAdoptions(t *testing.T, fix trainTestFixture) {
 // TestStoryPointsWeeklyFailureRecordsTheSpentWeek: weeklyFailure writes the
 // failure beside the stamp once the week is spent, so a spent week is read back
 // with the step that spent it. A retryable failure writes nothing; a failure
-// file that cannot be written is joined to the error, line and week unchanged (gt-7hqtcf).
+// file that cannot be written is joined to the error, line and week unchanged.
 func TestStoryPointsWeeklyFailureRecordsTheSpentWeek(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -1150,7 +1150,7 @@ func TestStoryPointsWeeklyFailureRecordsTheSpentWeek(t *testing.T) {
 // removes the weekly.failed an earlier spent week left, and a run with none left
 // succeeds. A weekly.failed that cannot be written is joined to the failure that
 // spent the week, and one that cannot be removed is returned with the week
-// spent (gt-2qlgse).
+// spent.
 func TestStoryPointsWeeklyRunRecordsItsFailure(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

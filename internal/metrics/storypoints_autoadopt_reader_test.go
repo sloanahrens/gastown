@@ -11,8 +11,7 @@ import (
 // TestWeeklyAutoAdoptConfigIsReadOnlyWhenDue: the weekly run asks for story_points.auto_adopt
 // only once its week guard says the retrain is due. A week that is not due never calls the
 // reader, so a config that cannot be read leaves the hour green; a due week whose read fails
-// stops once, naming the config and the error, and neither retrains nor stamps the run
-// (gt-7ccgst).
+// stops once, naming the config and the error, and neither retrains nor stamps the run.
 func TestWeeklyAutoAdoptConfigIsReadOnlyWhenDue(t *testing.T) {
 	t.Parallel()
 	previous := adoptTestWeights{boxes: 0.05, intercept: 1}.JSON()
@@ -82,7 +81,7 @@ func TestWeeklyAutoAdoptConfigIsReadOnlyWhenDue(t *testing.T) {
 }
 
 // TestWeeklyAutoAdoptConfigOffPathIsUnchanged: a nil reader, or one answering off, on a due week
-// adopts by the rank rule as it did before the key existed (gt-7ccgst).
+// adopts by the rank rule as it did before the key existed.
 func TestWeeklyAutoAdoptConfigOffPathIsUnchanged(t *testing.T) {
 	t.Parallel()
 	previous := adoptTestWeights{boxes: 0.05, intercept: 1}.JSON()

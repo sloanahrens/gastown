@@ -186,7 +186,7 @@ func bdListsBeads(argv []string) bool {
 // TestRealEnvClaudeRoute: the claude beads workspace is the one the town's route
 // table names, read through bd like any other beads directory. The pod's home
 // holds no beads database, so the footer names the routed path, never the home
-// directory (gt-7et6ab).
+// directory.
 func TestRealEnvClaudeRoute(t *testing.T) {
 	t.Parallel()
 	t.Run("the routed workspace answers and nothing names claude", func(t *testing.T) {
@@ -747,8 +747,7 @@ func refusedGateway(func(string) string) error {
 
 // TestRealEnvGatewayRefuses pins the extract's gateway guard: an injected check
 // that refuses makes RealEnv refuse before any command runs, a check that passes
-// builds the bd runner, and the explicit opt-out builds it with no check
-// (gt-g8oimf).
+// builds the bd runner, and the explicit opt-out builds it with no check.
 func TestRealEnvGatewayRefuses(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -798,7 +797,7 @@ func TestRealEnvGatewayRefuses(t *testing.T) {
 // TestRealEnvRequiresAGatewayDecision pins that the gateway check is a required
 // decision: options that leave BdGateway unset refuse with the named error
 // before a command runs, rather than running as if the forwarder were healthy.
-// BdGatewayNone is the explicit opt-out (gt-g8oimf, gt-xzo9xr).
+// BdGatewayNone is the explicit opt-out.
 func TestRealEnvRequiresAGatewayDecision(t *testing.T) {
 	t.Parallel()
 	town, home := realFixture(t)
@@ -817,7 +816,7 @@ func TestRealEnvRequiresAGatewayDecision(t *testing.T) {
 // TestRunAnalysisRequiresAGatewayDecision pins that the analysis's in-process
 // extract makes the same required decision: options that leave BdGateway unset
 // refuse with the named error before any command runs, rather than defaulting
-// to no check (gt-xzo9xr).
+// to no check.
 func TestRunAnalysisRequiresAGatewayDecision(t *testing.T) {
 	t.Parallel()
 	town, dayDir := analysisTown(t)
@@ -835,7 +834,7 @@ func TestRunAnalysisRequiresAGatewayDecision(t *testing.T) {
 
 // TestInProcessExtractRefusesWithTheGatewayCheck pins that the analysis's
 // in-process extract hands its gateway check to RealEnv: a refusal stops the run
-// before any command, and the refusal names BD_GATEWAY_URL (gt-g8oimf).
+// before any command, and the refusal names BD_GATEWAY_URL.
 func TestInProcessExtractRefusesWithTheGatewayCheck(t *testing.T) {
 	t.Parallel()
 	town, home := realFixture(t)
@@ -852,7 +851,7 @@ func TestInProcessExtractRefusesWithTheGatewayCheck(t *testing.T) {
 
 // TestCommandsWireRefusesWithTheGatewayCheck pins that the extract command's
 // default wiring hands Commands.BdGateway to RealEnv: the refusal comes back from
-// Wire before the town is read (gt-g8oimf).
+// Wire before the town is read.
 func TestCommandsWireRefusesWithTheGatewayCheck(t *testing.T) {
 	t.Parallel()
 	c := Commands{Today: "smoke", Town: t.TempDir(), BdGateway: refusedGateway}.withDefaults()
@@ -881,7 +880,7 @@ func TestRealEnvStopsWhenTheHomeCannotBeFound(t *testing.T) {
 	t.Parallel()
 	// The claude workspace is read from the town's route table, not the home
 	// directory, so a home that cannot be found is the town defaults' refusal
-	// alone and is not named as a claude workspace (gt-7et6ab).
+	// alone and is not named as a claude workspace.
 	runner := &realRunner{answer: func(string, []string) ([]byte, error) { return nil, nil }}
 	_, err := RealEnv(context.Background(), RealEnvOptions{
 		Today: "smoke", Town: t.TempDir(), DocsDir: t.TempDir(), Getenv: noEnv, Run: runner.run,
@@ -1248,8 +1247,7 @@ func TestRealEnvRefusesAWorkspaceFinderThatFailed(t *testing.T) {
 
 // TestTownRootPrefersWorkspaceOverHome drives the wiring, not the helper: the
 // town the wiring builds is the workspace's, never the home directory's gt. The
-// pod's HOME is /root and its town is elsewhere, so Home/gt names no town there
-// (gt-kjm3g8).
+// pod's HOME is /root and its town is elsewhere, so Home/gt names no town there.
 func TestTownRootPrefersWorkspaceOverHome(t *testing.T) {
 	t.Parallel()
 	town, home := realFixture(t)

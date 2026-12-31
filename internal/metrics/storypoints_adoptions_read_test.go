@@ -76,7 +76,7 @@ func TestReadStoryPointsAdoptions(t *testing.T) {
 }
 
 // TestReadStoryPointsAdoptionsKeepsRefusedLines: the reader returns an adoption, a refused
-// line with its reason, and a check in order; this holds on the unchanged reader (gt-f32pgl).
+// line with its reason, and a check in order; this holds on the unchanged reader.
 func TestReadStoryPointsAdoptionsKeepsRefusedLines(t *testing.T) {
 	t.Parallel()
 	p := filepath.Join(t.TempDir(), "adoptions.jsonl")
@@ -93,7 +93,7 @@ func TestReadStoryPointsAdoptionsKeepsRefusedLines(t *testing.T) {
 // TestStoryPointsAutoRevertUnreadable: an adoptions log the weekly run cannot read, or whose
 // newest line does not parse, fails the run and names the file in the receipt. No revert runs,
 // the runtime weights and their version stay as they were, nothing is recorded as checked, and
-// no retrain runs after it (gt-xrhl7d).
+// no retrain runs after it.
 func TestStoryPointsAutoRevertUnreadable(t *testing.T) {
 	t.Parallel()
 	good := adoptTestWeights{boxes: 0.25, intercept: 3.5}.JSON()

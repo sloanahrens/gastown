@@ -15,7 +15,7 @@ import (
 // TestWeeklyRunChecksTheLastAdoption: the weekly run judges the last adoption before it
 // retrains, so an adoption that did worse is reverted on the next weekly run: whichever rule made
 // it (the key off is the rank rule, as before the key existed, the key on the stronger rule), and
-// whether it replaced earlier runtime weights or the checked-in ones (gt-q2rrvb).
+// whether it replaced earlier runtime weights or the checked-in ones.
 func TestWeeklyRunChecksTheLastAdoption(t *testing.T) {
 	t.Parallel()
 	good := adoptTestWeights{boxes: 0.25, intercept: 3.5}.JSON()
@@ -73,7 +73,7 @@ func TestWeeklyRunChecksTheLastAdoption(t *testing.T) {
 
 // TestWeeklyRunFailsWhenTheAdoptionCheckFails: a check that cannot decide fails the weekly run
 // through weeklyFailure: the error names the cause, the retrain does not run, and the week is
-// spent like any other failure of the run (gt-q2rrvb).
+// spent like any other failure of the run.
 func TestWeeklyRunFailsWhenTheAdoptionCheckFails(t *testing.T) {
 	t.Parallel()
 	fix := newTrainTestFixture(t, trainTestBeads(90, 1, true))

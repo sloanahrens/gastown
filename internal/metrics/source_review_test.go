@@ -664,7 +664,7 @@ func TestSourceReviewAMissingBeadAndADashIDAreUnknownAuthors(t *testing.T) {
 // failed read: the real seam over a fake bd answers bd's not-found envelope
 // (data null, exit 20) for that bead, which the store reads as none found and
 // the source as an author it cannot name. The four kind columns are therefore
-// filled rather than null, and the counts stand (gt-vu312, gt-55ypc).
+// filled rather than null, and the counts stand.
 func TestSourceReviewAMissingBeadThroughTheRealSeamIsAnUnknownAuthor(t *testing.T) {
 	t.Parallel()
 	now := fixedNow()
@@ -727,7 +727,7 @@ func TestSourceReviewAMissingBeadThroughTheRealSeamIsAnUnknownAuthor(t *testing.
 // opened in, and the `--` is gone because isBeadID refuses a dash id before the
 // store is asked. A read may now be as stale as the store last synced, which the
 // hourly counts tolerate; the overseer accepted that as this bead's one
-// behaviour change (gt-vu312).
+// behaviour change.
 func TestReviewBeadsRunsTheStoreSeamsArgv(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

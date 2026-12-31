@@ -40,7 +40,7 @@ func autoRevertSamples(t *testing.T, n int, firstRound bool, adopted, previous s
 
 // TestStoryPointsAutoRevertJudges: the rule of the week-after check reverts the adopted weights
 // when their first-round rmse of the log ratio is higher than the replaced weights' by more than
-// the margin, keeps them otherwise, and says so with both rmses (gt-q2rrvb).
+// the margin, keeps them otherwise, and says so with both rmses.
 func TestStoryPointsAutoRevertJudges(t *testing.T) {
 	t.Parallel()
 	adopted := adoptWeights(t, adoptTestWeights{boxes: 0.25, intercept: 2.9})
@@ -91,7 +91,7 @@ func TestStoryPointsAutoRevertJudges(t *testing.T) {
 
 // TestStoryPointsAutoRevertJudgesEdges: under ten first-round samples the rank rule decides, a
 // sample that landed at or before the adoption is not counted, no samples since the adoption
-// wait, and a blend that fails is returned (gt-q2rrvb).
+// wait, and a blend that fails is returned.
 func TestStoryPointsAutoRevertJudgesEdges(t *testing.T) {
 	t.Parallel()
 	good := adoptWeights(t, adoptTestWeights{boxes: 0.25, intercept: 3.5})

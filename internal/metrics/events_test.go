@@ -557,7 +557,7 @@ func TestRegimeEventsReaderCutsALongRecordReason(t *testing.T) {
 // The backfill files merge in name order, whatever order the directory lists
 // them in: two backfill files holding the same event at one instant keep the
 // earlier-named file's twin, and two different events at one instant keep the
-// earlier-named file's first (gt-ng1lc).
+// earlier-named file's first.
 func TestRegimeEventsReaderReadsBackfillFilesInNameOrder(t *testing.T) {
 	t.Parallel()
 	runtimeDir := filepath.Join("/town", ".runtime", "metrics")
@@ -587,7 +587,7 @@ func TestRegimeEventsReaderReadsBackfillFilesInNameOrder(t *testing.T) {
 }
 
 // A runtime line the reader cannot use is an error, and the settings events,
-// which do not depend on it, still come back beside it (gt-ng1lc).
+// which do not depend on it, still come back beside it.
 func TestRegimeEventsReaderKeepsSettingsEventsWhenTheRecordIsBad(t *testing.T) {
 	t.Parallel()
 	runtimeDir := filepath.Join("/town", ".runtime", "metrics")
@@ -618,7 +618,7 @@ func TestRegimeEventsReaderKeepsSettingsEventsWhenTheRecordIsBad(t *testing.T) {
 // The writer's file is what the reader reads: records appended with
 // RecordRegimeEvent to a real town layout, one in the main file and one in a
 // backfill file beside it, come back through the host's directory and file
-// reads, oldest first (gt-ng1lc).
+// reads, oldest first.
 func TestRegimeEventsWriterToReaderRoundTrip(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()

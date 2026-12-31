@@ -613,8 +613,7 @@ func (e *countingEmbedder) Embed(ctx context.Context, text string) ([]float32, e
 // TestStoryPointsWeeklyCacheKeepsWhatAFailedRunEmbedded: a weekly run whose
 // embedder stops answering partway keeps one cache line per embedding it got,
 // and the next hour asks the embedder only for the beads the cache does not
-// hold, so the retry finishes the retrain instead of re-embedding the lot
-// (gt-tibj01).
+// hold, so the retry finishes the retrain instead of re-embedding the lot.
 func TestStoryPointsWeeklyCacheKeepsWhatAFailedRunEmbedded(t *testing.T) {
 	t.Parallel()
 	fix := newTrainTestFixture(t, trainTestBeads(90, 1, true))

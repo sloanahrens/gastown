@@ -9,7 +9,7 @@ import (
 
 // TestStoryPointsWeeklyProgress: after the train returns, failed or not, the run
 // writes one line naming the cache's hits, misses and path; every miss is a call
-// to the fake, including the one that failed (gt-tibj01).
+// to the fake, including the one that failed.
 func TestStoryPointsWeeklyProgress(t *testing.T) {
 	t.Parallel()
 	for _, fail := range []int{0, 1} {

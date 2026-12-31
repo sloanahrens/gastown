@@ -81,7 +81,7 @@ var firstWorse = adoptTestWeights{boxes: -0.25, intercept: 1}.JSON()
 
 // TestStoryPointsAutoRevertDecides: the week-after check of an automatic adoption reverts it
 // when the weights it adopted do worse on the landings since and keeps it otherwise, recording
-// either; an adoption not yet six days old is not checked (gt-q2rrvb).
+// either; an adoption not yet six days old is not checked.
 func TestStoryPointsAutoRevertDecides(t *testing.T) {
 	t.Parallel()
 	const day = 24 * time.Hour
@@ -191,7 +191,7 @@ func TestStoryPointsAutoRevertDecides(t *testing.T) {
 }
 
 // TestStoryPointsAutoRevertFailures: each way the check cannot decide or act is an error that
-// names its cause, and a check that waits records nothing (gt-q2rrvb).
+// names its cause, and a check that waits records nothing.
 func TestStoryPointsAutoRevertFailures(t *testing.T) {
 	t.Parallel()
 	const day = 24 * time.Hour
@@ -234,7 +234,7 @@ func TestStoryPointsAutoRevertFailures(t *testing.T) {
 		{"no runtime weights file", autoRevertCheckCase{previous: good, now: due}, "weights.json"},
 		// A previous version file that is MISSING is a revert whose check was not recorded
 		// (TestWeeklyRunRecordsAnUnrecordedRevert); one that is there and does not load is
-		// the loud failure this row keeps (gt-skeyaw).
+		// the loud failure this row keeps.
 		{"an unreadable previous version", autoRevertCheckCase{adopted: worse, now: due,
 			log:     fmt.Sprintf(`{"event":"adopted","at":%q,"version":"v1","previous":"weights.v7.json"}`+"\n", autoRevertCheckAdoptedAt.Format(time.RFC3339)),
 			prepare: func(fix trainTestFixture) { writeAt(t, adoptVersionPath(fix.town, 7), "{not weights") }}, "weights.v7.json"},
@@ -311,7 +311,7 @@ func TestStoryPointsAutoRevertFailures(t *testing.T) {
 
 // TestStoryPointsAutoRevertIgnoresRefusedLines: refused lines sit in the log beside the
 // adoption, after it or before it, and the check must still judge the newest adopted line
-// and read a refused line as neither an adoption nor a check (gt-f32pgl). The rows hold on
+// and read a refused line as neither an adoption nor a check. The rows hold on
 // the unchanged check, which scans for the events it names.
 func TestStoryPointsAutoRevertIgnoresRefusedLines(t *testing.T) {
 	t.Parallel()

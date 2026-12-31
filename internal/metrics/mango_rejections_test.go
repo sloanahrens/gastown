@@ -256,7 +256,7 @@ func TestRejectionBlocksSkipAnAttemptThatOverflows(t *testing.T) {
 // TestRejectionPatternReadsOnlyItsBlocksFindings drives the lines around a
 // block's findings: the block's pattern comes from the findings it filed, so
 // neither its own gate tail nor a later note on the bead — even one quoting a
-// finding-shaped line — names the refusal's pattern (gt-b9j3o.10).
+// finding-shaped line — names the refusal's pattern.
 func TestRejectionPatternReadsOnlyItsBlocksFindings(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -725,7 +725,7 @@ func TestMangoRejectionsSectionEscapesSeatNames(t *testing.T) {
 
 // TestMangoRejectionsSectionSkipsAQueueLine: a follow-up queue line is the
 // feed's bookkeeping rather than a verdict, so the section does not report it
-// as a line it could not attribute (gt-3arxj).
+// as a line it could not attribute.
 func TestMangoRejectionsSectionSkipsAQueueLine(t *testing.T) {
 	t.Parallel()
 	town := rejectionTown(t,
