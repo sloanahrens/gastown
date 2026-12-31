@@ -266,5 +266,5 @@ CI runs on the town's Forgejo host from `.forgejo/workflows/`. No workflow build
 
 - `gate.yml` runs `make gate` on pushes to `land/**`.
 - `images.yml` builds the mango, daemon, polecat and bd images from the Dockerfiles under `deploy/` on pushes to `green/**`.
-- `post-land.yml` runs `GT_TEST_DOCKER=0 go run ./cmd/tier-sweep shell` on pushes to `main`.
+- `post-land.yml` runs `go build ./...` on pushes to `main`.
 - `post-land-integration.yml` runs `GT_TEST_DOCKER=1 go run ./internal/presubmit/cmd/landedintegration -base HEAD^1` on pushes to `main`.
