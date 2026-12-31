@@ -2,6 +2,7 @@ package tiersweep
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -268,7 +269,7 @@ func TestMakeWritable(t *testing.T) {
 		}
 	}
 	if ProcessHost.MakeWritable == nil {
-		t.Error("ProcessHost.MakeWritable = nil, want makeWritable over os.Chmod")
+		t.Error("ProcessHost.MakeWritable = nil, want makeWritable over chmodDirUnder")
 	}
 	errChmod := errors.New("operation not permitted")
 	if err := makeWritable(root, func(string, fs.FileMode) error { return errChmod }); !errors.Is(err, errChmod) {
@@ -293,6 +294,132 @@ func TestMakeWritable(t *testing.T) {
 	}
 	if info, err := os.Stat(target); err != nil || info.Mode().Perm() != 0o555 {
 		t.Errorf("%s after makeWritable = %v, %v, want its mode unchanged", target, info, err)
+	}
+}
+
+// TestMakeWritableKeepsSticky: gaining the write bit keeps the directory's
+// sticky mode, which a Perm() mask would drop.
+func TestMakeWritableKeepsSticky(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	dir := filepath.Join(root, "sticky")
+	for _, err := range []error{os.Mkdir(dir, 0o755), os.Chmod(dir, 0o555|fs.ModeSticky)} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	var got fs.FileMode
+	if err := makeWritable(root, func(_ string, mode fs.FileMode) error { got = mode; return nil }); err != nil {
+		t.Fatalf("makeWritable: %v", err)
+	}
+	if want := 0o755 | fs.ModeSticky; got != want {
+		t.Errorf("chmod mode = %v, want %v", got, want)
+	}
+}
+
+// TestChmodDirUnder: the mode goes on an opened directory handle inside root,
+// so a link that leaves the root, a file, a missing root and a relative path
+// under an absolute root are refused without changing any mode.
+func TestChmodDirUnder(t *testing.T) {
+	t.Parallel()
+	must := func(t *testing.T, err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	roDir := func(t *testing.T, dir string) {
+		t.Helper()
+		must(t, os.Mkdir(dir, 0o755))
+		must(t, os.Chmod(dir, 0o555))
+	}
+	tests := []struct {
+		name         string
+		setup        func(t *testing.T) (root, path, checked string)
+		wantErr      bool
+		wantMsg      string
+		wantNotExist bool
+		wantPerm     fs.FileMode
+	}{
+		{
+			name: "a read-only directory gains the mode",
+			setup: func(t *testing.T) (string, string, string) {
+				root := t.TempDir()
+				dir := filepath.Join(root, "ro")
+				roDir(t, dir)
+				return root, dir, dir
+			},
+			wantPerm: 0o755,
+		},
+		{
+			name: "a link out of the root is refused and its target keeps its mode",
+			setup: func(t *testing.T) (string, string, string) {
+				root, target := t.TempDir(), filepath.Join(t.TempDir(), "target")
+				roDir(t, target)
+				link := filepath.Join(root, "link")
+				must(t, os.Symlink(target, link))
+				return root, link, target
+			},
+			wantErr:  true,
+			wantMsg:  "escapes",
+			wantPerm: 0o555,
+		},
+		{
+			name: "a regular file is refused and keeps its mode",
+			setup: func(t *testing.T) (string, string, string) {
+				root := t.TempDir()
+				file := filepath.Join(root, "file")
+				must(t, os.WriteFile(file, []byte("x"), 0o644))
+				must(t, os.Chmod(file, 0o644))
+				return root, file, file
+			},
+			wantErr:  true,
+			wantMsg:  "is no longer a directory",
+			wantPerm: 0o644,
+		},
+		{
+			name: "a root that does not exist",
+			setup: func(t *testing.T) (string, string, string) {
+				root := filepath.Join(t.TempDir(), "missing")
+				return root, filepath.Join(root, "dir"), ""
+			},
+			wantErr:      true,
+			wantNotExist: true,
+		},
+		{
+			name: "a relative path under an absolute root",
+			setup: func(t *testing.T) (string, string, string) {
+				return t.TempDir(), filepath.Join("rel", "dir"), ""
+			},
+			wantErr: true,
+			wantMsg: "Rel: can't make",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			root, path, checked := tc.setup(t)
+			err := chmodDirUnder(root, path, 0o755)
+			if (err != nil) != tc.wantErr {
+				t.Errorf("chmodDirUnder = %v, want an error: %t", err, tc.wantErr)
+			}
+			if tc.wantMsg != "" && (err == nil || !strings.Contains(err.Error(), tc.wantMsg)) {
+				t.Errorf("chmodDirUnder = %v, want it to contain %q", err, tc.wantMsg)
+			}
+			if tc.wantNotExist && !errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("chmodDirUnder = %v, want a not-exist error", err)
+			}
+			if tc.wantPerm == 0 {
+				return
+			}
+			info, err := os.Stat(checked)
+			if err != nil {
+				t.Fatalf("stat %s: %v", checked, err)
+			}
+			if info.Mode().Perm() != tc.wantPerm {
+				t.Errorf("%s mode = %v, want %v", checked, info.Mode().Perm(), tc.wantPerm)
+			}
+		})
 	}
 }
 
@@ -432,12 +559,14 @@ func TestHostWithoutCleanupCallsIsLeftAlone(t *testing.T) {
 // the line of each directory the prune did remove.
 func TestPruneFailureIsNotAVerdict(t *testing.T) {
 	t.Parallel()
-	greenLine := shellLine("GREEN")
 	cases := []struct {
 		name  string
 		setup func(r *rig)
-		// wantErr is a fragment of the one failure line.
+		// wantErr is a fragment of the one failure line; <logDir> is replaced
+		// by the rig's own log directory.
 		wantErr string
+		// wantWhole asserts that line whole, prefix and suffix included.
+		wantWhole bool
 		// wantPruned is a directory the prune removed before the failure; it
 		// keeps its own line, so the stderr has one more line than wantErr's.
 		wantPruned string
@@ -458,7 +587,7 @@ func TestPruneFailureIsNotAVerdict(t *testing.T) {
 				r.infos = map[string]fs.FileInfo{"/tmp/tier-sweep.old": dirInfo("tier-sweep.old", 4096, pruneOld)}
 				r.removeErrs = map[string]error{"/tmp/tier-sweep.old": errors.New("busy")}
 			},
-			wantErr: "prune /tmp: busy",
+			wantErr: "prune /tmp: 1 of 1 could not be removed, first: busy",
 		},
 		{
 			name: "one old directory fails beside one that does not",
@@ -475,7 +604,7 @@ func TestPruneFailureIsNotAVerdict(t *testing.T) {
 				}
 				r.removeErrs = map[string]error{"/tmp/tier-sweep.aaa": errors.New("busy")}
 			},
-			wantErr:    "prune /tmp: busy",
+			wantErr:    "prune /tmp: 1 of 2 could not be removed, first: busy",
 			wantPruned: "tier-sweep: pruned /tmp/tier-sweep.bbb",
 		},
 		{
@@ -483,36 +612,49 @@ func TestPruneFailureIsNotAVerdict(t *testing.T) {
 			setup: func(r *rig) {
 				r.removeErrs = map[string]error{r.logDir: errors.New("busy")}
 			},
+			wantErr:   "remove <logDir>: busy",
+			wantWhole: true,
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			r := newRig(t)
+			oneTagged(r.repo)
 			r.ownLogDir = true
-			r.shellOut, r.shellCode = greenLine, 0
 			if tc.setup != nil {
 				tc.setup(r)
 			}
-			wantErr := tc.wantErr
-			if wantErr == "" {
-				wantErr = "remove " + r.logDir
-			}
-			code, stdout, stderr := r.run("shell")
+			wantErr := strings.ReplaceAll(tc.wantErr, "<logDir>", r.logDir)
+			greenLine := fmt.Sprintf("tier-sweep: race GREEN passed=2 failed=0 skipped=0 (logs %s) in 0s\n", r.logDir)
+			code, stdout, stderr := r.run("race")
 			if code != 0 || stdout != greenLine {
 				t.Errorf("code %d, stdout %q, want the GREEN line and exit 0 unchanged", code, stdout)
 			}
+			// The race tier announces each package with a progress line; the
+			// failure lines are the rest.
+			var lines []string
+			for _, l := range strings.Split(strings.TrimSuffix(stderr, "\n"), "\n") {
+				if !strings.HasPrefix(l, Name+": race ") || !strings.HasSuffix(l, " ...") {
+					lines = append(lines, l)
+				}
+			}
+			failure := strings.Join(lines, "\n") + "\n"
 			wantLines := 1
 			if tc.wantPruned != "" {
 				wantLines = 2
-				if !strings.Contains(stderr, tc.wantPruned) {
+				if !strings.Contains(failure, tc.wantPruned) {
 					t.Errorf("stderr = %q, want it to name the directory that was pruned %q", stderr, tc.wantPruned)
 				}
 			}
-			if got := strings.Count(stderr, "\n"); got != wantLines {
-				t.Fatalf("stderr = %q, want exactly %d line(s)", stderr, wantLines)
+			if len(lines) != wantLines {
+				t.Fatalf("stderr = %q, want exactly %d failure line(s)", stderr, wantLines)
 			}
-			if !strings.Contains(stderr, wantErr) || !strings.Contains(stderr, sweepGoesOn) {
+			if tc.wantWhole {
+				if want := fmt.Sprintf("%s: %s (%s)\n", Name, wantErr, sweepGoesOn); failure != want {
+					t.Errorf("failure lines = %q, want %q", failure, want)
+				}
+			} else if !strings.Contains(failure, wantErr) || !strings.Contains(failure, sweepGoesOn) {
 				t.Errorf("stderr = %q, want it to name %q and say the sweep goes on", stderr, wantErr)
 			}
 		})

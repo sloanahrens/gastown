@@ -2,6 +2,7 @@ package tiersweep
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -294,9 +295,12 @@ func TestUnknownTierPrunesNothing(t *testing.T) {
 		wantCode  int
 		wantPrune bool
 		wantOwn   bool
+		// removeErr fails RemoveAll of the run's own log directory.
+		removeErr error
 	}{
 		{name: "a known tier before the unknown one", args: []string{"race", "bogus"}, wantCode: UsageExit},
 		{name: "the unknown tier alone", args: []string{"bogus"}, wantCode: UsageExit, wantOwn: true},
+		{name: "the unknown tier alone with a failed removal", args: []string{"bogus"}, wantCode: UsageExit, wantOwn: true, removeErr: errors.New("busy")},
 		{name: "a known tier alone", args: []string{"race"}, wantPrune: true, wantOwn: true},
 	}
 	for _, tc := range tests {
@@ -308,6 +312,9 @@ func TestUnknownTierPrunesNothing(t *testing.T) {
 			sibling := "/var/tmp/tier-sweep.old"
 			r.listings = map[string][]fs.DirEntry{r.tmpDir: {fs.FileInfoToDirEntry(dirInfo("tier-sweep.old", 4096, pruneOld))}}
 			r.infos = map[string]fs.FileInfo{sibling: dirInfo("tier-sweep.old", 4096, pruneOld)}
+			if tc.removeErr != nil {
+				r.removeErrs = map[string]error{r.logDir: tc.removeErr}
+			}
 			code, _, stderr := r.run(tc.args...)
 			var wantPrunes, wantRemoves []string
 			if tc.wantPrune {
@@ -319,6 +326,12 @@ func TestUnknownTierPrunesNothing(t *testing.T) {
 			if code != tc.wantCode || !reflect.DeepEqual(r.prunes, wantPrunes) || !reflect.DeepEqual(r.removals, wantRemoves) {
 				t.Errorf("exit %d listed %q removed %q, want exit %d listed %q removed %q; stderr %q",
 					code, r.prunes, r.removals, tc.wantCode, wantPrunes, wantRemoves, stderr)
+			}
+			if tc.removeErr != nil {
+				wantLine := fmt.Sprintf("%s: remove %s: %v (%s)\n", Name, r.logDir, tc.removeErr, sweepGoesOn)
+				if !strings.Contains(stderr, wantLine) {
+					t.Errorf("stderr = %q, want it to hold %q", stderr, wantLine)
+				}
 			}
 		})
 	}

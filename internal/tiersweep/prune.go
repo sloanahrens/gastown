@@ -4,9 +4,11 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -137,8 +139,33 @@ func makeWritable(root string, chmod func(string, fs.FileMode) error) error {
 		if err != nil || info.Mode().Perm()&0o200 != 0 {
 			return err
 		}
-		return chmod(path, info.Mode().Perm()|0o200)
+		return chmod(path, info.Mode()&(fs.ModePerm|fs.ModeSetgid|fs.ModeSticky)|0o200)
 	})
+}
+
+// chmodDirUnder sets mode on path only while it is still a directory inside
+// root: the walk and the chmod are separate calls, so a path swapped for a link
+// out of the tree must not chmod its target. os.Root refuses a link that leaves
+// the root, and the mode goes on the opened handle, not the name.
+func chmodDirUnder(root, path string, mode fs.FileMode) error {
+	r, err := os.OpenRoot(root)
+	if err != nil {
+		return err
+	}
+	defer r.Close()
+	rel, err := filepath.Rel(root, path)
+	if err != nil {
+		return err
+	}
+	f, err := r.OpenFile(rel, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	if info, err := f.Stat(); err != nil || !info.IsDir() {
+		return errors.Join(errors.New(path+" is no longer a directory"), err)
+	}
+	return f.Chmod(mode)
 }
 
 // isLogDirName reports whether name is a default log directory's: the pattern
