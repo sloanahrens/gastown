@@ -130,7 +130,7 @@ func TestSpecDrainingSessions(t *testing.T) {
 // reaches the draining term: the sling-side occupancy holds no seat claim, even
 // when the roster read holds one. The roster counts the claim, and the in-flight
 // list counts the running sling once through specLiveWithInFlight, so a claim
-// the occupancy held would be the double count the review named (gt-97ppg).
+// the occupancy held would be the double count the review named.
 func TestSpecSlingSideOccupancyHoldsNoClaim(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)

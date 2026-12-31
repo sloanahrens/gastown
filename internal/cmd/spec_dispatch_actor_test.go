@@ -8,7 +8,7 @@ import (
 
 // The dispatch clock names the spec dispatcher by its actor string to tell its
 // slings from a handoff's; the two spellings must stay one string, or the clock
-// silently stops restarting a run that moved to another seat (gt-3ga5l).
+// silently stops restarting a run that moved to another seat.
 func TestSpecDispatchActorMatchesTheDispatchClock(t *testing.T) {
 	t.Parallel()
 	if specDispatchActor != events.SpecDispatchActor {

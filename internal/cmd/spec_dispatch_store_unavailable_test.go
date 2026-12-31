@@ -23,7 +23,7 @@ func (specStoreExit) ExitCode() int { return 25 }
 // store did not answer is a transient read failure, not a defect of the bead.
 // The dispatcher defers it to the next tick and adds neither the failed label
 // nor a note, so a stall does not hold a P0 bead out of the queue until a
-// person clears it (gt-m7h3xn). An ordinary sling failure still labels the bead.
+// person clears it. An ordinary sling failure still labels the bead.
 func TestSpecDispatchStoreUnavailableIsADeferral(t *testing.T) {
 	t.Parallel()
 	storeDown := fmt.Errorf("instantiating formula mol-polecat-work: %w",
@@ -71,7 +71,7 @@ func TestSpecDispatchStoreUnavailableIsADeferral(t *testing.T) {
 // TestSpecDispatchOrdinaryFailureStillLabels: the store deferral of gt-m7h3xn
 // must not widen to every sling failure. An ordinary sling error, a wrapped
 // context deadline, still labels the bead spec-dispatch-failed; a bond lock
-// timeout keeps its own deferral and is not labelled (gt-8d38p).
+// timeout keeps its own deferral and is not labelled.
 func TestSpecDispatchOrdinaryFailureStillLabels(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

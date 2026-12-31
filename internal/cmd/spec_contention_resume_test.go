@@ -16,7 +16,7 @@ import (
 // A bead whose contention schedule is spent is held under the contention label
 // with the time a retry is owed. Once that time passes the dispatcher retries
 // the bead by itself: both labels and the schedule go, and the bead is a
-// candidate of the same tick (gt-5udj56).
+// candidate of the same tick.
 
 // contentionResumeMetadata is the schedule a spent contention leaves: the three
 // keys this package writes, plus another writer's key the clear must leave.
@@ -192,7 +192,6 @@ func TestSpecContentionResumeHoldsABeadWhoseRecordCannotBeRead(t *testing.T) {
 // A record the probe cannot read is reported through the read itself, not only
 // by the probe: specCandidatesRetrying copies the probe's lines into its errors
 // while the bead stays held, so the tick log says why nothing was slung
-// (gt-lhgvm5).
 func TestSpecContentionResumeReportsAnUnreadableRecord(t *testing.T) {
 	t.Parallel()
 	townRoot := specTown(t)

@@ -18,7 +18,7 @@ func contentionErr() error {
 
 // A bond lost on every retry is a deferral that leaves its schedule on the
 // bead: attempt one, dated now, retried five seconds later. Nothing labels the
-// bead, so the queue keeps it (gt-kmkpao).
+// bead, so the queue keeps it.
 func TestSpecContentionRecordALostBondIsRecordedAndDeferred(t *testing.T) {
 	t.Parallel()
 	f := newFakeSpecTown(cleanSpec("gt-a", 1, "2026-09-29T10:00:00Z"))
@@ -49,7 +49,7 @@ func TestSpecContentionRecordALostBondIsRecordedAndDeferred(t *testing.T) {
 }
 
 // A sling that dispatches the bead ends the contended run, so the schedule
-// that would hold it out of the queue is cleared (gt-kmkpao).
+// that would hold it out of the queue is cleared.
 func TestSpecContentionRecordASuccessfulSlingClearsTheSchedule(t *testing.T) {
 	t.Parallel()
 	spec := cleanSpec("gt-a", 1, "2026-09-29T10:00:00Z")
@@ -67,7 +67,6 @@ func TestSpecContentionRecordASuccessfulSlingClearsTheSchedule(t *testing.T) {
 
 // A clear that fails leaves the stale schedule on the bead: the failure is
 // reported in the tick, and the sling that ended the contended run stands
-// (gt-kmkpao).
 func TestSpecContentionClearFailsReportsTheErrorAndKeepsTheSling(t *testing.T) {
 	t.Parallel()
 	spec := cleanSpec("gt-a", 1, "2026-09-29T10:00:00Z")
@@ -89,7 +88,7 @@ func TestSpecContentionClearFailsReportsTheErrorAndKeepsTheSling(t *testing.T) {
 
 // A schedule that cannot be written is reported in the tick, and the bead is
 // deferred and unlabeled: the loss is the host's, so a person has nothing to
-// clear (gt-kmkpao).
+// clear.
 func TestSpecContentionRecordAFailedWriteIsReportedAndNotLabeled(t *testing.T) {
 	t.Parallel()
 	f := newFakeSpecTown(cleanSpec("gt-a", 1, "2026-09-29T10:00:00Z"))
@@ -115,7 +114,7 @@ func TestSpecContentionRecordAFailedWriteIsReportedAndNotLabeled(t *testing.T) {
 
 // A background sling continues the schedule the tick read: the record rides
 // the job through the wire, so a loss in the job is the run's next attempt
-// rather than a fresh bead's first (gt-kmkpao).
+// rather than a fresh bead's first.
 func TestSpecContentionRecordBackgroundSlingCarriesTheSchedule(t *testing.T) {
 	t.Parallel()
 	first := specTestNow.Add(-20 * time.Second)
@@ -154,7 +153,7 @@ func TestSpecContentionRecordBackgroundSlingCarriesTheSchedule(t *testing.T) {
 
 // A tick with no schedule writer cannot record the loss, so it says so:
 // dropping it would leave the next tick nothing to add to, and labeling the
-// bead would hold it for a person over the host's load (gt-kmkpao).
+// bead would hold it for a person over the host's load.
 func TestSpecContentionRecordAnUnwiredWriterIsReported(t *testing.T) {
 	t.Parallel()
 	f := newFakeSpecTown(cleanSpec("gt-a", 1, "2026-09-29T10:00:00Z"))

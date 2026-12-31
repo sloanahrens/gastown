@@ -9,7 +9,7 @@ import (
 
 // slingStores.children is bd's parent-child view, so a leaf bead that has a
 // parent reports no children: the raw dependency scan would answer it with its
-// PARENT, and the container rule would then hold every subtask (gt-gektq).
+// PARENT, and the container rule would then hold every subtask.
 func TestSlingStoresChildrenReadsOnlyRealChildren(t *testing.T) {
 	t.Parallel()
 	db := beadsfake.New()
