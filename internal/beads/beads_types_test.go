@@ -15,7 +15,7 @@ import (
 )
 
 // writeNamedBeadsWorkspace creates a .beads directory that names its database,
-// which a workspace must do to be initialized at all (gt-170zk).
+// which a workspace must do to be initialized at all.
 func writeNamedBeadsWorkspace(t *testing.T, beadsDir string) {
 	t.Helper()
 	if err := os.MkdirAll(beadsDir, 0755); err != nil {
@@ -232,7 +232,7 @@ func TestFindTownRoot(t *testing.T) {
 }
 
 // TestFindTownRootRequiresPrimaryMarker pins the narrowing FindTownRoot adds
-// over workspace.Find (gt-y3pgh.2): workspace.Find falls back to a bare mayor/
+// over workspace.Find: workspace.Find falls back to a bare mayor/
 // directory, but a town root is defined by mayor/town.json, so such a tree has
 // no town root at all. Nested towns still resolve to the outermost one.
 func TestFindTownRootRequiresPrimaryMarker(t *testing.T) {
@@ -396,7 +396,7 @@ func TestEnsureCustomTypes(t *testing.T) {
 		beadsDir := filepath.Join(tmpDir, ".beads")
 		writeNamedBeadsWorkspace(t, beadsDir)
 
-		// Create sentinel file with old/legacy content (gt-zmy, gt-26f)
+		// Create sentinel file with old/legacy content
 		sentinelPath := filepath.Join(beadsDir, typesSentinel)
 		if err := os.WriteFile(sentinelPath, []byte("v1\n"), 0644); err != nil {
 			t.Fatal(err)
@@ -493,7 +493,7 @@ func swapBDConfigExec(fn func(cmd *exec.Cmd) ([]byte, error)) func() {
 }
 
 // TestEnsureCustomTypes_LockNarrowed pins the scheduling contract of the
-// type-config cache (gt-ik4a1.4.11): the lock covers one beads dir at a time
+// type-config cache: the lock covers one beads dir at a time
 // rather than the whole process, so dirs set up in parallel no longer queue
 // behind each other's bd config subprocesses — while two calls for the same
 // dir still run that bd config work exactly once.
@@ -724,7 +724,7 @@ esac
 }
 
 // TestEnsureCustomTypes_OneConfigReadBack pins town setup's per-dir bd config
-// budget (gt-ik4a1.4.13): configuring one beads dir costs five bd config
+// budget: configuring one beads dir costs five bd config
 // subprocesses — two sets for the custom types, one read-back that confirms
 // both keys, and the statuses merge's get and set. Two per-key `config get`
 // verifications used to make it six, and the container suite's scheduler
@@ -1058,8 +1058,7 @@ func TestEnsureDatabaseInitialized(t *testing.T) {
 
 		logOutput := readMockBDLog(t, logPath)
 		// --database names the database init creates: bd would otherwise name
-		// it itself, and its last resort is the built-in default "beads"
-		// (gt-170zk).
+		// it itself, and its last resort is the built-in default "beads".
 		for _, want := range []string{"init --prefix gt --database missing_db --server", "config set issue_prefix", "migrate --yes"} {
 			if !strings.Contains(logOutput, want) {
 				t.Fatalf("mock bd log %q missing %q", logOutput, want)
@@ -1074,7 +1073,7 @@ func TestEnsureDatabaseInitialized(t *testing.T) {
 
 		// A workspace that names no database is not one gt may initialize:
 		// bd init would fall back to its built-in default "beads" and CREATE
-		// it on the town's shared Dolt server (gt-170zk).
+		// it on the town's shared Dolt server.
 		err := ensureDatabaseInitialized(beadsDir)
 		if !errors.Is(err, ErrNoConfiguredDatabase) {
 			t.Fatalf("ensureDatabaseInitialized = %v, want ErrNoConfiguredDatabase", err)

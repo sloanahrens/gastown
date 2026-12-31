@@ -134,8 +134,8 @@ func RunCreatorOptionContract(t *testing.T, newClient func(t *testing.T) beads.C
 
 // RunActorContract checks that a client made to act as an actor (the fake's
 // WithActor, *beads.Beads' ActingAs) records that actor as the creator of
-// issues and the author of comments, whatever the process environment says
-// (gt-0wkug). newClient returns a client acting as actor.
+// issues and the author of comments, whatever the process environment says.
+// newClient returns a client acting as actor.
 func RunActorContract(t *testing.T, newClient func(t *testing.T, actor string) beads.Client) {
 	t.Helper()
 	t.Run("actor", func(t *testing.T) {
@@ -669,7 +669,7 @@ func contractListFilters(t *testing.T, s *scope) {
 	got, err := s.List(beads.ListOptions{Priority: -1})
 	s.want(t, "List{}", got, err, a.ID, b.ID)
 	// A ListOptions that never mentions Priority keeps every priority: the
-	// zero value is not a P0 filter (gt-zdd0h). a is P1 and b, cl are P3.
+	// zero value is not a P0 filter. a is P1 and b, cl are P3.
 	got, err = s.List(beads.ListOptions{Status: "all"})
 	s.want(t, "List{zero Priority}", got, err, a.ID, b.ID, cl.ID)
 	got, err = s.List(beads.ListOptions{Status: "all", Priority: -1})
@@ -1173,7 +1173,7 @@ func contractChildren(t *testing.T, s *scope) {
 
 // contractRelease pins that Release does not force. A claim another actor
 // still holds survives it, with an error, because bd refuses to reassign
-// their live in_progress claim without --force (gt-v8ujv); the store's own
+// their live in_progress claim without --force; the store's own
 // claim is released.
 func contractRelease(t *testing.T, s *scope) {
 	held := s.mustCreate(t, beads.CreateOptions{Title: "held", Priority: -1})

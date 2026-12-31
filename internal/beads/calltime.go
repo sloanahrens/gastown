@@ -6,7 +6,7 @@ import (
 )
 
 // The call-time totals add up what this package spends inside bd subprocesses
-// since the last reset, which the gateway's per-call log cannot (gt-9u3mvp).
+// since the last reset, which the gateway's per-call log cannot.
 var (
 	callTimeCalls   atomic.Int64
 	callTimeTotal   atomic.Int64 // nanoseconds

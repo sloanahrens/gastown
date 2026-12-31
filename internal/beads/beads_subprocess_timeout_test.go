@@ -15,8 +15,8 @@ import (
 
 // TestSubprocessTimeoutForBudget pins the per-command budgets. Init mints a
 // database and installs integrations, so it needs more than the steady-state
-// 60s (gt-824d); a non-init call against the test Dolt container gets 3m,
-// because the shared container stalls calls under gate load (gt-elvf4); an
+// 60s; a non-init call against the test Dolt container gets 3m,
+// because the shared container stalls calls under gate load; an
 // explicit operational.session.bd_subprocess_timeout wins over all of them.
 func TestSubprocessTimeoutForBudget(t *testing.T) {
 	t.Parallel()
@@ -95,8 +95,8 @@ func TestBeadsSubprocessTimeoutScope(t *testing.T) {
 	}
 }
 
-// TestBeadsSubprocessTimeoutFromTownSettings pins the move off GT_BD_TIMEOUT_SEC
-// (gt-y3pgh.2.6): a client in a town whose settings/config.json sets
+// TestBeadsSubprocessTimeoutFromTownSettings pins the move off GT_BD_TIMEOUT_SEC:
+// a client in a town whose settings/config.json sets
 // operational.session.bd_subprocess_timeout takes that budget for every
 // command, and a client in a town without the field keeps the compiled-in
 // 60s/5m budgets. The two fixture towns differ only in that key, so a change
@@ -175,8 +175,8 @@ func writeFixtureTown(t *testing.T, settings string) string {
 // original failure read as a redirect bug rather than an exhausted budget.
 //
 // bd is a runner that has written its warning and blocks until the deadline
-// kills it. A real stub process with a 1s budget was flaky under host load
-// (gt-cx3rt): a freshly written script could take longer than the budget to
+// kills it. A real stub process with a 1s budget was flaky under host load:
+// a freshly written script could take longer than the budget to
 // start, so the kill came before the warning and the error had no stderr.
 func TestInitDeadlineIsReportedAsTimeout(t *testing.T) {
 	t.Parallel()

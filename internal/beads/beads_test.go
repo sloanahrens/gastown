@@ -41,8 +41,7 @@ func TestListOptions(t *testing.T) {
 	}
 	// Priority's zero value must be "no filter", not P0: it used to be a
 	// plain int whose zero value bd read as --priority=0, so a ListOptions
-	// literal that never mentioned Priority listed the P0 beads alone
-	// (gt-zdd0h).
+	// literal that never mentioned Priority listed the P0 beads alone.
 	if got := (ListOptions{}).Priority; got != PriorityAny {
 		t.Errorf("zero Priority = %v, want %v", got, PriorityAny)
 	}
@@ -135,7 +134,7 @@ func TestListEphemeralCommaStatusIsORGroup(t *testing.T) {
 }
 
 // TestListEphemeralPinsLabelsAndCreatedAfter pins the wisp query's two added
-// clauses (gt-7iwy0.4.2): Labels is one label= condition per label, which the
+// clauses: Labels is one label= condition per label, which the
 // query language ANDs the way bd list ANDs repeated --label, and CreatedAfter
 // becomes created>=. Both live in listEphemeral, which bd list cannot serve.
 func TestListEphemeralPinsLabelsAndCreatedAfter(t *testing.T) {
@@ -181,7 +180,7 @@ func TestListIssueStatusesUsesSingleQuery(t *testing.T) {
 }
 
 // The hook lookup is the hot path here: stuck-agent-dog probes every agent, so
-// a per-status, per-table loop is multiplied by the fleet size (gt-t8tu). One
+// a per-status, per-table loop is multiplied by the fleet size. One
 // query must cover both statuses AND both tables — no ephemeral clause, since
 // an unset Filter.Ephemeral means "either table".
 func TestListAssignedIssueStatusesUsesSingleQueryAcrossBothTables(t *testing.T) {
@@ -225,7 +224,7 @@ func TestListAssignedIssueStatusesWithoutAssigneeSpawnsNothing(t *testing.T) {
 // sends, as the recorder sees it.
 const assigneeUnionQuery = `query --json assignee="gastown/polecats/toast" AND (status="hooked" OR status="in_progress") --all --limit=0`
 
-// The wisps search can fail while the issues table still answers (gt-osaep).
+// The wisps search can fail while the issues table still answers.
 // A failed union query must fail the lookup, naming the query step, and must
 // not return the durable rows as if they were the whole answer. The recorder
 // fails the test on any bd call past the union query, so a table retry is
@@ -310,7 +309,7 @@ func TestListDurableUsesBDListFilters(t *testing.T) {
 // TestListOmitsPriorityArgumentWhenUnset pins the bd argument a List issued
 // without a priority carries: none. The field used to be a plain int whose
 // zero value reached bd as --priority=0, so a ListOptions literal that never
-// mentioned Priority silently narrowed the list to the P0 beads (gt-zdd0h).
+// mentioned Priority silently narrowed the list to the P0 beads.
 func TestListOmitsPriorityArgumentWhenUnset(t *testing.T) {
 	ResetBdAllowStaleCacheForTest()
 	logPath := installMockBDRecorder(t)
@@ -362,7 +361,7 @@ func TestCreateOptions(t *testing.T) {
 	}
 }
 
-// TestCreateOptionsRig verifies the Rig field targets the correct rig database (gt-7y7).
+// TestCreateOptionsRig verifies the Rig field targets the correct rig database.
 // When a polecat works on a cross-rig bead (e.g., hq-xxx), gt done must explicitly
 // set Rig on CreateOptions so the MR bead lands in the polecat's rig database,
 // not the town-level database where the source bead lives.
@@ -570,7 +569,7 @@ func TestBuildBDEnvConnectionOverridesAndDoesNotRestoreDataDir(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			got := envMap(tc.env)
 			// Outside a town the inherited endpoint beats metadata.json;
-			// GT_DOLT_* is never read (gt-y3pgh.3).
+			// GT_DOLT_* is never read.
 			if got["BEADS_DOLT_SERVER_HOST"] != "127.0.0.2" {
 				t.Fatalf("BEADS_DOLT_SERVER_HOST = %q, want the inherited host", got["BEADS_DOLT_SERVER_HOST"])
 			}
@@ -735,7 +734,7 @@ func TestBuildPinnedBDEnvStripsCaseVariantTargetEnvWhenKeysAreCaseInsensitive(t 
 }
 
 // The town's endpoint beats both the inherited endpoint and metadata.json;
-// outside a town the inherited endpoint beats metadata.json (gt-y3pgh.3).
+// outside a town the inherited endpoint beats metadata.json.
 func TestBuildPinnedBDEnvEndpointPrecedence(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -864,7 +863,7 @@ func TestBuildRoutingBDEnvSetsCanonicalFallbackBeadsDir(t *testing.T) {
 	}
 }
 
-// GT_DOLT_* is never translated into bd's endpoint variables (gt-y3pgh.3).
+// GT_DOLT_* is never translated into bd's endpoint variables.
 func TestBuildPinnedBDEnvIgnoresGTDoltEndpoint(t *testing.T) {
 	t.Parallel()
 	beadsDir := filepath.Join(t.TempDir(), ".beads")
@@ -893,8 +892,7 @@ func TestBuildPinnedBDEnvIgnoresGTDoltEndpoint(t *testing.T) {
 }
 
 // ResolvedDoltEndpointEnv names the town's endpoint, and refuses a town.json
-// that exists but does not load rather than falling back to config.yaml
-// (gt-8txy8).
+// that exists but does not load rather than falling back to config.yaml.
 func TestResolvedDoltEndpointEnvTownConfig(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -1165,7 +1163,7 @@ func withCaseInsensitiveEnvKeys(t *testing.T) {
 }
 
 // TestCreateRoutesSameDatabaseViaBEADSDIR verifies that when opts.Rig resolves
-// to a .beads dir that exists, Create routes via BEADS_DIR (not --repo). (hq-1uf2)
+// to a .beads dir that exists, Create routes via BEADS_DIR (not --repo).
 //
 // --repo with an absolute path triggers a second database connection while
 // BEADS_DIR already holds one, causing a pthread_cond_wait deadlock when both
@@ -1734,7 +1732,7 @@ func TestCreateWithUnknownRigErrors(t *testing.T) {
 	}
 }
 
-// TestIsFlagLikeTitle verifies flag-like title detection (gt-e0kx5).
+// TestIsFlagLikeTitle verifies flag-like title detection.
 func TestIsFlagLikeTitle(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -1832,7 +1830,7 @@ func TestResolveBdAllowStaleProbeTimeout(t *testing.T) {
 // The property under test is an ordering property -- the unrelated list
 // completes while the slow list is still running -- and carries no wall-clock
 // component at all. The bound is therefore set far above any plausible
-// scheduling delay, because this test's flake history (gt-gmd, gt-0f83) is a
+// scheduling delay, because this test's flake history is a
 // series of tight bounds that failed on loaded hosts rather than on real
 // regressions: a helper is a full re-exec of this test binary, so under load
 // the host, not the code under test, decides how long it takes to start.
@@ -1843,7 +1841,7 @@ func TestBDListSlowListDoesNotBlockUnrelatedList(t *testing.T) {
 	// own TestMain (the hermetic harness) before this body ever sees the
 	// env. That harness scrubs every GT_*/BD_*/BEADS_* variable from the
 	// process env, so the helper-mode signal below must avoid those
-	// prefixes or it gets wiped before it can be read (gt-2nu).
+	// prefixes or it gets wiped before it can be read.
 	if os.Getenv("LISTCONC_HELPER") == "1" {
 		runBDListConcurrencyHelper(t)
 		return
@@ -2175,7 +2173,7 @@ func TestUpdateOptions(t *testing.T) {
 
 // TestUpdateAcceptanceGoesThroughArgv: the criteria block is multiline and
 // lands on bd's --acceptance as one argv element, unlike Description's
-// --body-file=- (gt-n623a). A block quoted into the update path is the only
+// --body-file=-. A block quoted into the update path is the only
 // way a polecat can tick a box, so a mangled or stdin-routed block fails here.
 func TestUpdateAcceptanceGoesThroughArgv(t *testing.T) {
 	if runtime.GOOS == "windows" {
@@ -2222,7 +2220,7 @@ exit 0
 
 // TestCreateAcceptanceGoesThroughArgv: the criteria block reaches bd create
 // as one --acceptance argv element with its newlines intact, so a follow-up
-// that needs criteria is one command instead of create-then-update (gt-iowd4).
+// that needs criteria is one command instead of create-then-update.
 func TestCreateAcceptanceGoesThroughArgv(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("test uses Unix shell script bd stub")
@@ -2376,7 +2374,7 @@ exit 0
 
 // TestUpdateForcePassesForceFlag covers the --force path dead-worker recovery
 // retries with when bd refuses to reassign a bead out of a dead polecat's
-// in_progress claim (gt-mabxx): without the flag on the wire the retry is
+// in_progress claim: without the flag on the wire the retry is
 // refused for the same reason as the plain update, and the RECOVERED_BEAD
 // mail that re-slings the bead never goes out.
 func TestUpdateForcePassesForceFlag(t *testing.T) {
@@ -3484,7 +3482,7 @@ func TestParseAgentBeadID(t *testing.T) {
 		{"bd-beads-witness", "beads", "witness", "", true},            // bd prefix rig-level singleton
 		{"bd-beads-polecat-pearl", "beads", "polecat", "pearl", true}, // bd prefix rig-level named
 		{"hq-mayor", "", "mayor", "", true},                           // hq prefix town-level
-		// Prefixes longer than three characters (gt-7h6z7): a rig registered
+		// Prefixes longer than three characters: a rig registered
 		// with a long prefix keeps its full rig name, hyphens and all.
 		{"mbca-my_big_cool_app-polecat-nux", "my_big_cool_app", "polecat", "nux", true},
 		{"mbca-my_big_cool_app-crew-dave", "my_big_cool_app", "crew", "dave", true},
@@ -4317,7 +4315,7 @@ func TestSetupRedirect(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(crewBeads, "metadata.json")); !os.IsNotExist(err) {
 			t.Errorf("metadata.json should have been removed, stat err=%v", err)
 		}
-		// bd reads config through the redirect, so tracked config stays (gt-y3pgh.8).
+		// bd reads config through the redirect, so tracked config stays.
 		if _, err := os.Stat(filepath.Join(crewBeads, "config.yaml")); err != nil {
 			t.Errorf("config.yaml should have been preserved: %v", err)
 		}
@@ -4943,7 +4941,7 @@ exit 0
 }
 
 // TestInitUsesUniqueDatabasePerCall verifies isolated Init() calls target
-// distinct databases so tests sharing one Dolt container (gt-uq28) don't
+// distinct databases so tests sharing one Dolt container don't
 // collide on fork bd's project-identity guard.
 func TestInitUsesUniqueDatabasePerCall(t *testing.T) {
 	if runtime.GOOS == "windows" {
@@ -5114,7 +5112,7 @@ func TestStripEnvPrefixes_CaseInsensitiveKeys(t *testing.T) {
 
 // bdFirstRunMetricsNoticeText is a verbatim capture of bd's one-time
 // anonymous-metrics consent banner (bd 1.2.2), reproduced from a real
-// `bd init --quiet` run with HOME stripped (gt-iksp).
+// `bd init --quiet` run with HOME stripped.
 const bdFirstRunMetricsNoticeText = "Thanks for using bd! Quick heads-up: bd shares anonymous usage metrics —\n" +
 	"   just which commands get run (plus the bd version and OS platform), never your\n" +
 	"   issues, paths, remotes, identity, or anything you type. Seeing how people use\n" +
@@ -5306,7 +5304,7 @@ func TestBdWireLevelBannerOnlyStderrIsSuccess(t *testing.T) {
 		stubDir := t.TempDir()
 		// Unix heredoc with a quoted delimiter emits stderr verbatim,
 		// reproducing bd's real "empty stdout, banner-only stderr, exit 0"
-		// shape from isolated mode (gt-iksp) without needing a real bd.
+		// shape from isolated mode without needing a real bd.
 		script := "#!/bin/sh\ncat >&2 <<'BD_STUB_EOF'\n" + stderr + "BD_STUB_EOF\nexit 0\n"
 		if err := os.WriteFile(filepath.Join(stubDir, "bd"), []byte(script), 0755); err != nil {
 			t.Fatalf("write bd stub: %v", err)
@@ -5349,7 +5347,7 @@ func TestBdWireLevelBannerOnlyStderrIsSuccess(t *testing.T) {
 			stubBD(t, tc.stderr)
 			b := NewIsolated(t.TempDir())
 			// Init -> run -> runWithStdin(nil, ...): the real path gt-iksp's
-			// bug report (gt-iksp) was filed against.
+			// bug report was filed against.
 			err := InitForTest(b, "")
 			if (err != nil) != tc.wantErr {
 				t.Fatalf("Init() error = %v, wantErr %v", err, tc.wantErr)
@@ -5434,8 +5432,7 @@ func TestBuildRunEnv(t *testing.T) {
 			mustContain: []string{"PATH="},
 			// BD_JSON_ENVELOPE must not be set process-wide: it is only
 			// correct for bd's paginated `ready` branch, and buildRunEnv
-			// backs every other bd subcommand (List, Show, Create, ...)
-			// (gt-m7pq).
+			// backs every other bd subcommand (List, Show, Create, ...).
 			mustNotContain: []string{"BD_JSON_ENVELOPE="},
 		},
 		{
@@ -5540,7 +5537,7 @@ func TestBuildRoutingEnv(t *testing.T) {
 // .beads — the workspace a bd run from the town root reads, whose routes.jsonl
 // sends each prefix to its rig's database. A wrapper with no town above its
 // workDir names its own resolved .beads instead, through BuildRoutingBDEnv's
-// fallback (gt-dl9ug0); isolated mode never names one.
+// fallback; isolated mode never names one.
 func TestBuildRoutingEnvNamesTheTownBeadsDir(t *testing.T) {
 	townRoot, rigWorktree := townWithRoutes(t)
 	wantBeadsDir := canonicalBeadsDir(townRoot)
@@ -5611,7 +5608,7 @@ func TestBuildRunEnv_OverridesStaleDoltPortFromBeadsDir(t *testing.T) {
 		t.Fatalf("write dolt-server.port: %v", err)
 	}
 	// GT_DOLT_PORT is never read; with no inherited bd endpoint the
-	// beads directory's own port is used (gt-y3pgh.3).
+	// beads directory's own port is used.
 	t.Setenv("GT_DOLT_HOST", "")
 	t.Setenv("GT_DOLT_PORT", "3307")
 	t.Setenv("BEADS_DOLT_PORT", "")
@@ -5642,7 +5639,7 @@ func TestBuildRoutingEnv_OverridesStaleDoltPortFromBeadsDir(t *testing.T) {
 		t.Fatalf("write dolt-server.port: %v", err)
 	}
 	// GT_DOLT_PORT is never read; with no inherited bd endpoint the
-	// beads directory's own port is used (gt-y3pgh.3).
+	// beads directory's own port is used.
 	t.Setenv("GT_DOLT_HOST", "")
 	t.Setenv("GT_DOLT_PORT", "3307")
 	t.Setenv("BEADS_DOLT_PORT", "")
@@ -5799,7 +5796,7 @@ func TestIsSubprocessCrash(t *testing.T) {
 // the env read: TestSubprocessTimeoutForBudget and
 // TestBeadsSubprocessTimeoutFromTownSettings in beads_subprocess_timeout_test.go
 // now pin the same defaults, overrides and fail-closed cases against
-// operational.session settings (gt-y3pgh.2.6).
+// operational.session settings.
 
 // TestRoleConfigRoundTripKeepsHealthFields: the health thresholds survive a
 // format and parse, and the env_var lines come out in sorted order.
@@ -5848,8 +5845,8 @@ func TestRoleConfigRoundTripKeepsHealthFields(t *testing.T) {
 const unreadDependencyListAnswer = `[{"id":"gt-a","title":"a","status":"open","dependencies_unread":true,"dependencies":[{"id":"gt-b","status":"closed","dependency_type":"blocks","issue_type":"task"}]}]`
 
 // TestShowSurfacesAnUnreadDependencyList: a show whose dependency list bd
-// could not read is refused as blocked, never admitted as unblocked
-// (gt-rxlpuq). The reader appends one blocking entry to Dependencies, so every
+// could not read is refused as blocked, never admitted as unblocked.
+// The reader appends one blocking entry to Dependencies, so every
 // caller of HasUnresolvedBlockers — sling.Admit and its callers — refuses the
 // bead without a signature change. An answer without the flag adds nothing.
 func TestShowSurfacesAnUnreadDependencyList(t *testing.T) {

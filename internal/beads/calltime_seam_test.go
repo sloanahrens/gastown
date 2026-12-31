@@ -26,7 +26,7 @@ func swapCallClock(t *testing.T, clock *fakeCallClock) {
 
 // TestCallTimeSeam: each runBdOnce records the time its bd subprocess spends
 // in the call, so the totals follow the subprocess and the --flat retry rather
-// than the clock reads (gt-aibxst, gt-csgn6r, gt-1nk6ij).
+// than the clock reads.
 //
 //testpolicy:allow parallel — it swaps the package-level callNow clock, so no test may run beside it
 func TestCallTimeSeam(t *testing.T) {
