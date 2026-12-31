@@ -264,7 +264,20 @@ func daemonConfigPath(e configDaemonEnv) (townRoot, path string, err error) {
 // its settings file is a stale copy the daemon never reads. Inside the pod the
 // file is the town's. A record that cannot be stat'ed refuses too.
 func refuseHostSettingsCopy(e configDaemonEnv, townRoot string) error {
-	getenv, stat := e.getenv, e.stat
+	stale, err := hostSettingsAreStale(e.getenv, e.stat, townRoot)
+	switch {
+	case err != nil:
+		return fmt.Errorf("gt config daemon: checking the render record %s, which says whether this town runs in the cluster: %w", renderFlagsPathIn(townRoot), err)
+	case stale:
+		return errors.New("gt config daemon: this town runs in the cluster and this host's settings file is not the town's copy; run the command with the town's gt, which runs in the daemon pod")
+	default:
+		return nil
+	}
+}
+
+// hostSettingsAreStale reports whether this host's settings file is a stale copy:
+// no pod marker is set and a render record exists; any other stat error is returned.
+func hostSettingsAreStale(getenv func(string) string, stat func(string) (os.FileInfo, error), townRoot string) (bool, error) {
 	if getenv == nil {
 		getenv = os.Getenv
 	}
@@ -272,17 +285,16 @@ func refuseHostSettingsCopy(e configDaemonEnv, townRoot string) error {
 		stat = os.Stat
 	}
 	if getenv(podEnv) != "" {
-		return nil
+		return false, nil
 	}
-	record := renderFlagsPathIn(townRoot)
-	_, err := stat(record)
+	_, err := stat(renderFlagsPathIn(townRoot))
 	switch {
 	case err == nil:
-		return errors.New("gt config daemon: this town runs in the cluster and this host's settings file is not the town's copy; run the command with the town's gt, which runs in the daemon pod")
+		return true, nil
 	case errors.Is(err, fs.ErrNotExist):
-		return nil
+		return false, nil
 	default:
-		return fmt.Errorf("gt config daemon: checking the render record %s, which says whether this town runs in the cluster: %w", record, err)
+		return false, err
 	}
 }
 

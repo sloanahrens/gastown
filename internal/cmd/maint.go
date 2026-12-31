@@ -390,7 +390,7 @@ func maintTargets(ctx context.Context, town string, cfg polecatimage.Config, kee
 			return nil, fmt.Errorf("creating the maintenance ledger directory: %w", err)
 		}
 	}
-	cloudTargets, err := maintCloudTargets(town, run, ledger)
+	cloudTargets, err := maintCloudTargets(town, os.Getenv, os.Stat, out, run, ledger)
 	if err != nil {
 		return nil, err
 	}
@@ -528,7 +528,9 @@ func maintColimaHost(home string) string {
 
 // maintCloudTargets builds the cloud VM's target from the town config, reading
 // the VM's daemon over the socket that config names and recording into the
-// run's ledger. A town whose config names no socket has no cloud VM for this
+// run's ledger. A host whose town runs in the cluster has a stale copy of the
+// settings file, so it writes a skip line and builds no cloud target without
+// reading it. A town whose config names no socket has no cloud VM for this
 // command to prune and gets no target, the way a town with no registry gets no
 // registry target. Settings that cannot be read refuse the cloud target alone,
 // as a damaged rig registry refuses the worktree target alone: the run cannot
@@ -537,7 +539,18 @@ func maintColimaHost(home string) string {
 // come from the same block; one left unset is the target's own refusal, since a
 // keep list this command invented could remove an image a runner still starts
 // in.
-func maintCloudTargets(town string, run diskmaint.Runner, ledger *diskmaint.Ledger) (map[string]diskmaint.Target, error) {
+func maintCloudTargets(town string, getenv func(string) string, stat func(string) (os.FileInfo, error), out io.Writer, run diskmaint.Runner, ledger *diskmaint.Ledger) (map[string]diskmaint.Target, error) {
+	stale, err := hostSettingsAreStale(getenv, stat, town)
+	if err != nil {
+		return map[string]diskmaint.Target{maintTargetCloud: maintCloudLedger{
+			inner:  maintRefusedTarget{name: maintTargetCloud, reason: err},
+			ledger: ledger,
+		}}, nil
+	}
+	if stale {
+		fmt.Fprintln(out, "cloud target skipped: this host's settings file is not the town's copy")
+		return nil, nil
+	}
 	vm, err := maintCloudSettings(town)
 	if err != nil {
 		return map[string]diskmaint.Target{
