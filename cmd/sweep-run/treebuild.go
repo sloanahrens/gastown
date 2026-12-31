@@ -11,12 +11,11 @@ import (
 const treeBinName = "tier-sweep"
 
 // treeBuildTimeout bounds the build of the swept tree's sweep command: a warm
-// build links in seconds, and the sweep has every package still ahead of it
-// (gt-tuhcg9).
+// build links in seconds, and the sweep has every package still ahead of it.
 const treeBuildTimeout = 10 * time.Minute
 
 // build builds work's cmd/tier-sweep into a temporary directory and returns the
-// binary and remove, which deletes that directory (gt-tuhcg9). A failed tempDir
+// binary and remove, which deletes that directory. A failed tempDir
 // or a build that does not exit 0 is ok false: the build's exit status is one
 // stderr line naming the step, and the directory is removed before returning.
 // remove is never nil, so the caller defers it on every path; after a failed

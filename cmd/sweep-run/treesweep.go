@@ -2,7 +2,7 @@ package main
 
 import "io"
 
-// sweep runs the whole sweep of the swept commit's tree (gt-nqrvia): it reads
+// sweep runs the whole sweep of the swept commit's tree: it reads
 // the work tree out of args, builds the tree's cmd/tier-sweep into a temporary
 // directory, runs it in the work tree with args, and removes the directory after
 // the run. The build and the run both start from Environ with overrides added.

@@ -2,7 +2,7 @@
 // sweep off the host: it clones the rig's bare repository at the commit, runs
 // the sweep the tree ships, its cmd/tier-sweep, built from the tree and run as a
 // child process (RED when the tree has none), and leaves result.json and the logs
-// in its output directory for the daemon to read (gt-dibnm).
+// in its output directory for the daemon to read.
 //
 //	sweep-run --rig R --sha S [--tiers a,b] [--jobs N] [--out DIR] [--repo DIR]
 //

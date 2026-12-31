@@ -650,7 +650,7 @@ func (f trimClaimFS) Open(name string) (fs.File, error) {
 
 // TestTrimSweepCacheRemovesAnActionFileWithItsOutput: the sweep's plan reads
 // the output id out of an -a file's header, so a trim that takes the index
-// takes the -d file it names in the same run (gt-udrvfw).
+// takes the -d file it names in the same run.
 func TestTrimSweepCacheRemovesAnActionFileWithItsOutput(t *testing.T) {
 	t.Parallel()
 	root := emptyClaimRoot(t)
