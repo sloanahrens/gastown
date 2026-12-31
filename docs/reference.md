@@ -1774,45 +1774,6 @@ after the start wrote its `log timezone: America/Chicago (UTC-06:00)` line.
 bd JSON is UTC. A reader dates each line in the region it was written in, so
 a stamp just inside the window counts in either zone.
 
-### Jev Batteries
-
-A Jev battery asks Jev one question per item and logs the answer. What every
-battery shares lives in `internal/jev/battery`: the daily cap, the JSONL log
-(`Append`, `ReadRecent`), the `{time, id}` cursor and the run lock.
-
-The daily cap is one town-wide cap across every Jev caller. `Cap.Spent` reads
-the usage ledger (`.runtime/jev/usage.jsonl`) and sums everything stamped since
-local midnight whatever the line's `caller`, so a second battery's calls today
-use up the first one's room. `Cap.Allows` is whether today's spend is still
-under `MaxUSDPerDay`. The ledger stores tokens, so `USDPerBillionTokens` is
-required to price them.
-
-Every battery's patrol block takes one optional key, `scrub`, on unless it is
-set to `false`. When it is on (the default, and when the key is absent) the
-battery's client scrubs the state before the request leaves the machine:
-secret-shaped text and the account name are replaced (`internal/jev/scrub`), the
-questions go out as written, and the request log line gains `scrubbed: true` and
-`replacements`, a count per rule that fired and none of the text it replaced.
-Setting `"scrub": false` sends the state as the battery built it; the operator
-does that one battery at a time.
-
-The optional key `scrub_check`, false unless set, measures that cost. With
-`scrub` on, `scrub_check` measures nothing: both calls send the scrubbed state.
-With `scrub` false, for a fixed 2 percent of states (by the state's SHA-256) a
-successful call is followed by a second call with the scrubbed state and the
-same questions, in the background. Every request appends one line to `scrubcheck.jsonl` beside the
-usage ledger, with an `outcome`: `unsampled` (not chosen), `checked` (both
-answer sets, the rule counts and `state_sha256`), `failed` (the state could not be
-encoded, or the cap check or second call errored, with `error_class`, never the
-error text) or `capped` (the daily
-cap refused the second call). Answers are scrubbed before they are logged, and
-no line holds state text. A command waits for its sampled checks before it exits,
-up to the Jev client's timeout, so a short-lived command does not lose their lines. A scrub that changes nothing logs `checked` with
-`unchanged: true` and sends no second call. The second call is billed under the
-caller name plus `-scrubcheck` and honors the daily cap. A capped day is said
-once in the warnings, with its count, when the next day's first capped check
-arrives.
-
 ## Beads Commands (bd)
 
 Read with `bd`:
