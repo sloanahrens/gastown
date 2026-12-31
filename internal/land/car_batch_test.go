@@ -314,12 +314,13 @@ func TestStackBatchStoredRequestChangesRejects(t *testing.T) {
 }
 
 // batchFailRepo makes the stack's path read or ResetHard fail, or PatchID fail
-// for a base other than okBase.
+// for a base other than okBase; when merged is set it records each merge ref.
 type batchFailRepo struct {
 	Repo
 	failDiff  bool
 	failReset bool
 	okBase    string
+	merged    *[]string
 }
 
 func (r batchFailRepo) DiffNameOnly(base, head string) ([]string, error) {
@@ -333,6 +334,18 @@ func (r batchFailRepo) ResetHard(ref string) error {
 		return errors.New("git reset: failed")
 	}
 	return r.Repo.ResetHard(ref)
+}
+func (r batchFailRepo) MergeNoFF(branch, message string) error {
+	if r.merged != nil {
+		*r.merged = append(*r.merged, branch)
+	}
+	return r.Repo.MergeNoFF(branch, message)
+}
+func (r batchFailRepo) MergeSquash(branch, message string) error {
+	if r.merged != nil {
+		*r.merged = append(*r.merged, branch)
+	}
+	return r.Repo.MergeSquash(branch, message)
 }
 func (r batchFailRepo) PatchID(base, head string) (string, error) {
 	if r.okBase != "" && base != r.okBase {
@@ -386,14 +399,18 @@ func TestStackBatchWorkErrors(t *testing.T) {
 // leaves every later work left, and with no member stacked the stack goes on.
 func TestStackBatchResetFailureEndsTheStack(t *testing.T) {
 	t.Parallel()
-	failReset := func(bw *batchWorld) {
+	failReset := func(bw *batchWorld) *[]string {
 		base := bw.l.openRepo
-		bw.l.openRepo = func(dir string) Repo { return batchFailRepo{Repo: base(dir), failReset: true} }
+		merged := &[]string{}
+		bw.l.openRepo = func(dir string) Repo {
+			return batchFailRepo{Repo: base(dir), failReset: true, merged: merged}
+		}
+		return merged
 	}
 	t.Run("after a stacked member", func(t *testing.T) {
 		t.Parallel()
 		bw := newBatchWorld(t)
-		failReset(bw)
+		merged := failReset(bw)
 		g1 := bw.addWork(t, "gt-one", "polecat/one/gt-one+x1", bw.f.base, map[string]string{"g1.txt": "one\n"}, true)
 		unrev := bw.addWork(t, "gt-two", "polecat/two/gt-two+x1", bw.f.base, map[string]string{"g2.txt": "two\n"}, false)
 		g2 := bw.addWork(t, "gt-three", "polecat/three/gt-three+x1", bw.f.base, map[string]string{"g3.txt": "three\n"}, true)
@@ -409,6 +426,12 @@ func TestStackBatchResetFailureEndsTheStack(t *testing.T) {
 			if !o.Left || o.Err != nil {
 				t.Errorf("outcome %s: Left=%v Err=%v; want Left with no error", o.Work.BeadID, o.Left, o.Err)
 			}
+		}
+		if !slices.Contains(*merged, unrev.Head) {
+			t.Errorf("merged = %v; want the unreviewed work's head %s merged", *merged, unrev.Head)
+		}
+		if slices.Contains(*merged, g2.Head) {
+			t.Errorf("merged = %v; want no merge of %s after the failed reset", *merged, g2.Head)
 		}
 	})
 	t.Run("with no member stacked", func(t *testing.T) {

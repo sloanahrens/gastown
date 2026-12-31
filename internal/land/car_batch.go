@@ -40,12 +40,15 @@ func (l *Lander) stackBatch(ctx context.Context, works []Work) (members []batchM
 		broken                bool
 	)
 	// out records a work that did not join and resets the worktree to the last
-	// member's commit.
+	// member's commit. A failed reset is logged; with a member stacked it also
+	// ends the stack, because nothing more may be merged on a worktree that may
+	// hold a left work's commit; with none stacked the worktree is dropped, so
+	// the stack goes on.
 	out := func(w Work, left bool, res Result, err error) {
 		if wt != nil {
-			if resetErr := wt.ResetHard(restore); resetErr != nil && len(members) > 0 {
-				broken = true
-				l.logf("%s: batch: the worktree could not be reset (%v); the stack ends here", w.BeadID, resetErr)
+			if resetErr := wt.ResetHard(restore); resetErr != nil {
+				l.logf("%s: batch: the worktree could not be reset (%v)", w.BeadID, resetErr)
+				broken = len(members) > 0
 			}
 		}
 		outcomes = append(outcomes, BatchOutcome{Work: w, Result: res, Err: err, Left: left})
