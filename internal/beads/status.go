@@ -66,7 +66,7 @@ func (s AgentState) IsActive() bool {
 // gt sling writes agent_state=spawning before the session and worktree are up,
 // and the first heartbeat moves it on to working. Only this state earns the
 // startup grace that keeps a just-slung polecat from being reported stalled
-// (gt-yteq) — a bead that already says working with a dead session is a crash
+// — a bead that already says working with a dead session is a crash
 // mid-work, which is exactly what stalled means.
 func (s AgentState) IsSpawning() bool {
 	return s == AgentStateSpawning
@@ -110,7 +110,7 @@ func (s IssueStatus) IsTerminal() bool {
 }
 
 // IsActionable reports whether this status still asks something of the bead's
-// owner, so a deferred or pinned bead is parked rather than pending (gt-tk2xd).
+// owner, so a deferred or pinned bead is parked rather than pending.
 func (s IssueStatus) IsActionable() bool {
 	if s.IsTerminal() {
 		return false

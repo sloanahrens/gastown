@@ -71,7 +71,7 @@ func TestSlingContextSearchDirs_TownRigsAndMayorRigsOnly(t *testing.T) {
 
 // The scan searches the registered rigs, not every folder with a .beads: a
 // stale leftover and a route target both hold a store, and the bd gateway's
-// workspace holds neither, so reading one fails the dispatch (gt-qczeve).
+// workspace holds neither, so reading one fails the dispatch.
 func TestSlingContextSearchDirsReadsRegisteredRigsOnly(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()

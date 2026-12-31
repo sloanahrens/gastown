@@ -22,7 +22,7 @@ const SampleKindUsageRecord = "usage_record"
 
 // UsageRecordRow is one usage record row: the bead's record as of the write, the
 // transcript sessions it counts, and when the row was built. A bead that ran more
-// than once files its whole merged record on each write (gt-27kuyd), so the
+// than once files its whole merged record on each write, so the
 // newest row of a bead and kind holds every run of it, and the rows are read
 // newest first. Record's own JSON is the row's payload, so a reader of the scan's
 // record files reads a row too.

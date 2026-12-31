@@ -29,7 +29,7 @@ func useTestContainerInitSlots(t *testing.T, n int) *initSlots {
 
 // watchBlocked makes s report every acquire that finds no free token and
 // starts to wait, so a test can wait for "queued on the slot" as an event
-// instead of sleeping and inferring it from silence (gt-h1vod).
+// instead of sleeping and inferring it from silence.
 func watchBlocked(s *initSlots) <-chan struct{} {
 	ch := make(chan struct{}, 8)
 	s.blocked = ch
@@ -430,7 +430,7 @@ func TestInitWaitsForATestContainerInitSlot(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- InitForTest(b, "gt") }()
 
-	// Init is queued on the slot, not merely slow to start (gt-h1vod).
+	// Init is queued on the slot, not merely slow to start.
 	<-blocked
 	if n := readBdCallCount(stub); n != 0 {
 		t.Fatalf("Init ran bd %d times while the only slot was held", n)
@@ -511,7 +511,7 @@ func TestInitRetriesInsideOneSlot(t *testing.T) {
 
 	// A retry loop that re-acquired the slot it already holds would block
 	// here forever; the test binary's own timeout reports that, with every
-	// goroutine's stack, rather than a guessed wall-clock limit (gt-h1vod).
+	// goroutine's stack, rather than a guessed wall-clock limit.
 	if err := InitForTest(NewIsolatedWithPort(t.TempDir(), 45678), "gt"); err != nil {
 		t.Fatalf("Init with two retried failures: %v", err)
 	}
@@ -558,7 +558,7 @@ exit 0
 	// An inherited value must be replaced, not passed through.
 	second := run(append(os.Environ(), allowRemoteMigrateEnv+"=0"))
 	// One init holds the only slot and the other is queued on it: an event,
-	// not a guess from a sleep (gt-h1vod). Whichever won the race, the one
+	// not a guess from a sleep. Whichever won the race, the one
 	// that is queued cannot have reached bd, and the holder is parked on the
 	// gate, so at most one bd has run.
 	<-blocked
@@ -623,7 +623,7 @@ func TestRunTestContainerInitRejectsNonInit(t *testing.T) {
 }
 
 // A test init that outlives its budget gets SIGQUIT, not SIGKILL, so bd's
-// goroutine dump lands in the failure (gt-16rk2), and Wait is bounded past it.
+// goroutine dump lands in the failure, and Wait is bounded past it.
 func TestQuitOnTimeoutAsksForADumpAndBoundsWait(t *testing.T) {
 	t.Parallel()
 	cmd := exec.Command("bd", "init")

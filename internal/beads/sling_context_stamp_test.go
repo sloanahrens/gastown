@@ -238,7 +238,7 @@ func writeMarker(t *testing.T, townRoot, content string) {
 
 // TestTouchSlingContextStampDropsTheEmptyScanMarkerOnFailure: a creation whose
 // stamp cannot be written must not leave an empty-scan marker standing, because
-// that marker would hide the new context until it aged out (gt-66e5d). The
+// that marker would hide the new context until it aged out. The
 // write failure is still reported to the caller.
 func TestTouchSlingContextStampDropsTheEmptyScanMarkerOnFailure(t *testing.T) {
 	t.Parallel()

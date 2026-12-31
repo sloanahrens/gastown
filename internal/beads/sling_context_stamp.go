@@ -15,7 +15,7 @@ import (
 // Sling contexts are how a deferred sling waits in the scheduler. The dispatch
 // heartbeat scans every beads database in the town once a minute to find them,
 // so a town with nothing scheduled pays eleven to fourteen bd calls a minute to
-// find nothing (gt-66e5d). Two files under the town's runtime directory let
+// find nothing. Two files under the town's runtime directory let
 // that scan answer "nothing" without opening a store while that is true:
 //
 //   - the stamp records when a sling context was last created. A context is
