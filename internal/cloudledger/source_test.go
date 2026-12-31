@@ -597,8 +597,8 @@ func TestCloudLedgerRefusesAWriterRole(t *testing.T) {
 
 // TestNewSourceSelectsPostgresForADSNFile holds the selection the cloud settings
 // make: a cloud block that names a DSN file reads the ledger through Postgres,
-// and one that names the report and release directories reads the files
-// (gt-nlf1i6). The settings go through ResolveCloud, the resolution the daemon
+// and one that names the report and release directories reads the files.
+// The settings go through ResolveCloud, the resolution the daemon
 // makes, so the test covers the selection production uses.
 func TestNewSourceSelectsPostgresForADSNFile(t *testing.T) {
 	t.Parallel()

@@ -102,7 +102,7 @@ var helpFields = map[string]bool{"Use": true, "Short": true, "Long": true, "Exam
 // read line by line with scanHintLine. Errors (fmt.Errorf), other values
 // built with Sprintf, and dry-run output (an if whose condition names a
 // dry-run flag, or a func named dryRun*) describe what gt does, not what an
-// agent should run, and are skipped (gt-7iwy0.9).
+// agent should run, and are skipped.
 func ScanGoHints(file string, src []byte) ([]Ref, error) {
 	fset := token.NewFileSet()
 	f, err := parser.ParseFile(fset, file, src, parser.SkipObjectResolution)

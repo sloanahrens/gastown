@@ -336,7 +336,7 @@ var (
 // (c7210be8) onto main (dd809ca6)" -> "gt-fn9e6.39"), and a push run's title is
 // the commit subject, which ends with the id in parentheses. The parenthesized
 // spans are read first so that a dashed word in the subject does not win
-// ("feat: forgejo-cutover ... (gt-fn9e6.40)"). A title carrying no id at all
+// ("feat: forgejo-cutover ..."). A title carrying no id at all
 // falls back to its first forgejoTitleKept characters, so a row always says
 // what ran.
 func forgejoRunBead(title string) string {

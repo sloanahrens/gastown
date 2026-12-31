@@ -14,7 +14,7 @@ import (
 // through the polecat. checkpoint_dog and gt done's gt-pvx safety net both run
 // `git add -A` over a live worktree, and gt done collapses HEAD's TREE into the
 // submitted commit, so a scratch file snapshotted between two dog cycles is
-// submitted even after the polecat deletes it (gt-ozo4).
+// submitted even after the polecat deletes it.
 //
 // The rule is an explicit ignore list rather than a heuristic, and it governs
 // paths being ADDED to the repository: a modification to a file git already

@@ -10,10 +10,10 @@ import (
 // TestAgentProseBdAllowlist is the agent prose contract (deep review D1
 // rule 6, gt-7iwy0.6): formulas, role and message templates, plugins, the
 // repo's agent commands and skills, AGENTS.md, gt prime's output and the
-// hints gt's commands print (gt-7iwy0.9) may name only the bd commands in
+// hints gt's commands print may name only the bd commands in
 // AgentBdAllowed. Every mutation goes through a gt
-// verb. Sites still waiting on a verb are counted in agent-bd-baseline.txt
-// (gt-7iwy0.8), which may only shrink.
+// verb. Sites still waiting on a verb are counted in agent-bd-baseline.txt,
+// which may only shrink.
 //
 // Fix a failure by routing the instruction through a gt verb, never by
 // raising a baseline count.

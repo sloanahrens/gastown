@@ -6,7 +6,7 @@
 // acts on it, the seat roster that counts the seat, and the health line that
 // reports it. liveness makes the samples but cannot hold the rule: it imports
 // agentlog and tmux, which import internal/config, and config imports
-// internal/townhealth, one of the readers (gt-4rxdi).
+// internal/townhealth, one of the readers.
 package deadseats
 
 // DefaultSamples is how many consecutive dead samples confirm a seat's death:

@@ -366,7 +366,7 @@ func TestClusterApprovalProposalRefusesDaemonHold(t *testing.T) {
 
 // TestNewProposalFiles: the proposal lists each plan file's phase, name and
 // change after daemon_hold, omits files when there are none, and refuses a
-// file whose phase, change or name is not one it may carry (gt-ae1jx1).
+// file whose phase, change or name is not one it may carry.
 func TestNewProposalFiles(t *testing.T) {
 	t.Parallel()
 	const files = `"files":[{"phase":"policy","name":"namespace-gt.yaml","change":"none"},{"phase":"workloads","name":"daemon-deployment.yaml","change":"spec"}]`
