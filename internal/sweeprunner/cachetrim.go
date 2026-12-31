@@ -13,7 +13,7 @@ import (
 )
 
 // CacheTrimFileName is the cache trim record's name beside ResultFileName in the
-// run's output directory (gt-fp66p0).
+// run's output directory.
 const CacheTrimFileName = "cache-trim.json"
 
 // cacheTrimMaxBytes bounds what ReadCacheTrim loads: the record is two numbers,
@@ -53,7 +53,7 @@ func ReadCacheTrim(dir string) (CacheTrimRecord, bool, error) {
 	case !info.Mode().IsRegular():
 		return CacheTrimRecord{}, false, fmt.Errorf("sweeprunner: read cache trim %s: not a regular file; refusing to read it", path)
 	}
-	// The open takes the same guards readResultFile does (gt-u00wo).
+	// The open takes the same guards readResultFile does.
 	open := func(p string) (io.ReadCloser, error) {
 		return os.OpenFile(p, os.O_RDONLY|oNoFollow|oNonBlock, 0) //nolint:gosec // G304: the caller's run directory plus CacheTrimFileName
 	}

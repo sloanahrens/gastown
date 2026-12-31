@@ -39,7 +39,7 @@ const (
 	// LogsDirName is the directory under OutputDir the run writes each unit's
 	// own log into. The Docker backend leaves it on the host under the run
 	// directory; the Kubernetes backend copies it out of the output claim
-	// before its teardown removes the claim (gt-4lj2q).
+	// before its teardown removes the claim.
 	LogsDirName = "logs"
 	// RunnerCommand is the program the runner container runs: the sweep-run the
 	// polecat image carries (deploy/polecat/Dockerfile copies it to this path). Both
@@ -65,7 +65,7 @@ const (
 	// Package beads otherwise caps the pool at its default of 4. The value is the
 	// scheduler town slot count (internal/cmd's schedulerTownSlots) and matches
 	// the value the Makefile's test-integration targets pass, so the integration
-	// tier's pool matches the towns queued on it (gt-ik4a1.4.12).
+	// tier's pool matches the towns queued on it.
 	testDoltInitConcurrencyEnv = "GT_TEST_DOLT_INIT_CONCURRENCY"
 	testDoltInitConcurrency    = "8"
 )
@@ -184,7 +184,7 @@ func runnerArgv(spec Spec) []string {
 		// The runner shares the sidecar's network namespace. The engine is then
 		// on its loopback, and so is every test container the engine publishes:
 		// internal/testutil dials the published Dolt port at 127.0.0.1, which two
-		// containers on a bridge network cannot answer (gt-9lmam). The sidecar
+		// containers on a bridge network cannot answer. The sidecar
 		// step above must run first: a network namespace can be joined only
 		// once its container exists.
 		argv = append(argv,
@@ -222,7 +222,7 @@ func teardownStep(spec Spec, args ...string) Step {
 // The names below carry the run id as well as the rig and the sha: teardown
 // removes objects by name and runs even after a failed start, so a name keyed to
 // the rig and sha alone would let one run's teardown force-remove another run's
-// container, network or volume (gt-74ix9).
+// container, network or volume.
 
 // runnerName is the container the sweep runs in.
 func runnerName(spec Spec) string {
@@ -241,8 +241,7 @@ func networkName(spec Spec) string {
 }
 
 // volumeName is the sidecar's engine state. docker volume create reuses a
-// volume of an existing name without a word, so the name must belong to one run
-// (gt-74ix9).
+// volume of an existing name without a word, so the name must belong to one run.
 func volumeName(spec Spec) string {
 	return "gt-sweep-dind-data-" + spec.Rig + "-" + spec.SHA[:8] + "-" + spec.RunID
 }

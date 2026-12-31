@@ -16,7 +16,7 @@ const (
 	// with the Kubernetes backend; the sidecar container's, which the Docker
 	// backend's runner joins). The sidecar binds this address too; a bind on
 	// 0.0.0.0 would answer at the pod IP or the run network, where another
-	// workload could drive the privileged engine (gt-7zy61).
+	// workload could drive the privileged engine.
 	dindAddress = "127.0.0.1"
 
 	// dindPort is the engine's plain-TCP port: the sidecar runs with --tls=false
@@ -25,7 +25,7 @@ const (
 )
 
 // Backend renders a Spec into the steps that run it on one engine: the Docker
-// Backend renders CLI argv, and the Kubernetes one renders a Job (gt-7zy61).
+// Backend renders CLI argv, and the Kubernetes one renders a Job.
 type Backend interface {
 	// Name is the backend's name in the daemon's config and its logs.
 	Name() string
@@ -87,7 +87,7 @@ const guardFirstLineRunes = 200
 // GuardUnreadable is a guard whose read did not run or exited non-zero: the
 // check did not answer, so the run is neither refused for an object it could
 // not see nor started. The cycle defers and says why; it is not a verdict on
-// the tree (gt-gg9hv.56).
+// the tree.
 type GuardUnreadable struct {
 	// Argv0Verb names the read by its program, verb and resource, the argv's
 	// words before its first flag: "kubectl get pods,priorityclasses".
@@ -231,23 +231,23 @@ type Step struct {
 	// run that wrote no logs leaves /out/logs absent, and the copy of it then
 	// fails. Empty for a step that tolerates no absence. The caller tolerates
 	// only a failure whose output names this source; any other failure is
-	// still the run's (gt-4lj2q).
+	// still the run's.
 	MissingSourcePath string
 	// SkipWhen names text whose presence in a failed step's output, compared
 	// case-insensitively, the step declares is not a failure: the mirror clone
 	// reports an existing directory on a later launch. Empty tolerates none;
-	// any other failure of the step still stops the run (gt-4dx0su).
+	// any other failure of the step still stops the run.
 	SkipWhen string
 }
 
 // missingSourceMarker is what a failed copy prints when its source is not
-// there: kubectl cp reports tar's "No such file or directory" (gt-4lj2q).
+// there: kubectl cp reports tar's "No such file or directory".
 const missingSourceMarker = "no such file"
 
 // MissingSource reports whether a failed step is the absent source it
 // tolerates: the step names a MissingSourcePath and a line of its output says
 // that path is not there. A step that failed another way, or one that names no
-// source, reports false (gt-4lj2q).
+// source, reports false.
 func (s Step) MissingSource(output []byte) bool {
 	if s.MissingSourcePath == "" {
 		return false

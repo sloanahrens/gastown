@@ -25,7 +25,7 @@ func readFiles(files map[string][]byte) func(string) ([]byte, error) {
 
 // TestRunnerArgvInCluster: the kubectl argv drops --context only in a pod where
 // no kubeconfig names the context. The environment and the files are injected, so
-// no case reads the process's own (gt-2by0ke).
+// no case reads the process's own.
 func TestRunnerArgvInCluster(t *testing.T) {
 	t.Parallel()
 	pod := []string{"KUBERNETES_SERVICE_HOST=10.0.0.1", "HOME=/fx/home"}
