@@ -11,8 +11,8 @@ import (
 	"github.com/steveyegge/gastown/internal/beads"
 )
 
-// The third auxiliary handlers: config, events and stats for a tracker rig
-// (gt-p85pw.99). Each answers the command its golden row records and refuses
+// The third auxiliary handlers: config, events and stats for a tracker rig.
+// Each answers the command its golden row records and refuses
 // every other shape by name, so a caller never reads a wider or differently
 // shaped answer than bd printed.
 //

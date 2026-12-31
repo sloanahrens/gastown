@@ -8,13 +8,13 @@ import (
 	"github.com/steveyegge/gastown/internal/beads"
 )
 
-// The third auxiliary handler: dep for a tracker rig (gt-p85pw.120). A tracker
+// The third auxiliary handler: dep for a tracker rig. A tracker
 // keeps every link it writes in the town's one database, and a link to another
 // rig is stored as external:<rig>:<id>, which has no target row here. The
 // tracker lists such a link id-only, but bd's own dep list leaves it out and
 // the shim answers as bd does, so dep list shows the rig's own edges only (see
 // bdView). dep add refuses a target outside the rig until its bd answer is
-// pinned (gt-p85pw.120), and every other dep subcommand is refused by name.
+// pinned, and every other dep subcommand is refused by name.
 //
 // dep is one verb with several subcommands, so the handler reads which one the
 // argv names before it does anything: add and list are answered, and the rest
@@ -101,7 +101,7 @@ func depAddCommand(env Env, d Decision) int {
 	issue, target := fl.operands[0], fl.operands[1]
 	// A target outside this rig, plain or already wrapped as external:<rig>:<id>,
 	// is refused before the store is opened: the shim has no pinned bd answer
-	// for writing a cross-rig link (gt-p85pw.120), so it does not write one.
+	// for writing a cross-rig link, so it does not write one.
 	if strings.HasPrefix(target, "external:") || beads.ExtractPrefix(target) != d.Route.Prefix {
 		return shimError(env, fmt.Errorf("dep add of a cross-rig target %s is not implemented for tracker rig %s", target, d.Route.Prefix))
 	}

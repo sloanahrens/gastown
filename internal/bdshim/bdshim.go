@@ -308,7 +308,7 @@ func storeRig(root, store string) string {
 // town overlay, and cook opens a store only with --persist, which the store
 // guard above refuses. mol, wisp and
 // gate are not here: their handlers wait on recorded goldens, so those verbs
-// stay refused until then (gt-p85pw.101).
+// stay refused until then.
 var passThroughVerbs = map[string]bool{
 	"cook":    true,
 	"formula": true,

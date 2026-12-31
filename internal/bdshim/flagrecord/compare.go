@@ -111,7 +111,7 @@ func Compare(recorded, installed []byte) (*Drift, error) {
 
 // rowDrift reports the first token one row has and the other does not,
 // preferring a token only the installed bd has: a value flag the shim does not
-// know is the failure this comparison exists for (gt-w8j7v). inRecorded says
+// know is the failure this comparison exists for. inRecorded says
 // which side has it.
 func rowDrift(recorded, installed []string) (flag string, inRecorded, differs bool) {
 	have := tokenSet(recorded)

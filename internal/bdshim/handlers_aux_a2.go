@@ -7,7 +7,7 @@ import (
 	"github.com/steveyegge/gastown/internal/beads"
 )
 
-// The second auxiliary handler: kv for a tracker rig (gt-p85pw.119). The
+// The second auxiliary handler: kv for a tracker rig. The
 // tracker keeps a rig's key-value pairs in its one database, reached through
 // the store's Admin seam, so the shim answers all three kv verbs from it. The
 // goldens record an empty list, an unset key and one write, so a store holding

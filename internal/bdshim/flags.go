@@ -16,7 +16,7 @@ import (
 // 1.2.2, short and long, recorded in testdata/bd-flags.txt. Refresh both with
 // `go run ./cmd/bdshim-record -flags` after a bd upgrade. A value flag missing
 // from a row turns its value into an id, and an id no route names stops the
-// command from reaching the store its working directory names (gt-w8j7v).
+// command from reaching the store its working directory names.
 var valueFlags = map[string]map[string]bool{
 	"blocked":               {"--exclude-label": true, "--label": true, "--label-any": true, "--parent": true, "-l": true},
 	"close":                 {"--if-assignee": true, "--if-status": true, "--reason": true, "--reason-file": true, "--session": true, "-r": true},
@@ -111,7 +111,7 @@ var persistentValueFlags = map[string]bool{
 // no row here whatever issues its flags point at: create, create-form, q and
 // gate create set --parent, --waits-for or --blocks on the bead they write, so
 // routing by that value would send the create to the tracker that holds the
-// related bead (gt-b00kz). A command a flag picks the store for (migrate
+// related bead. A command a flag picks the store for (migrate
 // issues) has no row either, since a bead id in its
 // flags does not name the store it works on.
 var beadValueFlags = map[string]map[string]bool{
@@ -179,8 +179,8 @@ type operandSlot struct {
 // `go run ./cmd/bdshim-record -flags`) and which of them name a bead. An operand
 // in a slot that names no bead is data: a title, a query, a path or a key. A
 // word such as refactor-sling in one is not a bead reference, so it routes by
-// the working directory rather than reaching bd.real as an id no route names
-// (gt-xzi9c). A variadic placeholder (`[id...]`) takes the operands up to the
+// the working directory rather than reaching bd.real as an id no route names.
+// A variadic placeholder (`[id...]`) takes the operands up to the
 // placeholders that follow it, which fill the last operands (see slotOf). bd
 // reads `mol bond` names, proto or molecule, as ids, so those slots name a bead
 // too.
