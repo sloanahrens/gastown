@@ -1579,16 +1579,6 @@ func buildRoleAnnouncement(ctx RoleContext) string {
 	}
 }
 
-// getGitRoot returns the root of the current git repository.
-func getGitRoot() (string, error) {
-	cmd := exec.Command("git", "rev-parse", "--show-toplevel")
-	out, err := cmd.Output()
-	if err != nil {
-		return "", err
-	}
-	return strings.TrimSpace(string(out)), nil
-}
-
 // getAgentIdentity returns the agent identity string for hook lookup.
 func getAgentIdentity(ctx RoleContext) string {
 	switch ctx.Role {
