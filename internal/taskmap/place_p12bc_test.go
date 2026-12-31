@@ -9,7 +9,7 @@ import (
 // internal/cmd/slot.go prints when nothing is left to reap: "No gate debris
 // older than <window>, and no container whose owning test process is gone."
 // A Check that names words the output never prints sends the reader looking
-// for a line that is not there (gt-3ku6x2).
+// for a line that is not there.
 func TestSlotReapCheckQuotesPrintedOutput(t *testing.T) {
 	t.Parallel()
 

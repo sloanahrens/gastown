@@ -146,7 +146,7 @@ func TestGroups(t *testing.T) {
 
 // TestHandRunMetricsCommandsSitWithMetrics pins the metrics pipeline steps to
 // host, beside the gt metrics entry: internal is gt's own plumbing, and a person
-// starts these steps by hand (gt-c9tmkq).
+// starts these steps by hand.
 func TestHandRunMetricsCommandsSitWithMetrics(t *testing.T) {
 	t.Parallel()
 
@@ -173,7 +173,7 @@ func TestHandRunMetricsCommandsSitWithMetrics(t *testing.T) {
 
 // TestInternalHoldsNoMetricsCommands guards the same rule from the other side:
 // no metrics command belongs in internal, so one added there later fails this
-// test (gt-c9tmkq).
+// test.
 func TestInternalHoldsNoMetricsCommands(t *testing.T) {
 	t.Parallel()
 
@@ -185,7 +185,7 @@ func TestInternalHoldsNoMetricsCommands(t *testing.T) {
 }
 
 // TestSeatCycleUseNamesTheSituation pins the task map's rule for the cycle
-// command (gt-qme1t2): a Use names the situation that calls for the command,
+// command: a Use names the situation that calls for the command,
 // so the tmux keybinding that usually invokes it is no part of the entry.
 func TestSeatCycleUseNamesTheSituation(t *testing.T) {
 	t.Parallel()
@@ -201,8 +201,8 @@ func TestSeatCycleUseNamesTheSituation(t *testing.T) {
 	}
 }
 
-// TestMailDeleteUseNamesTheSituation applies the same rule to mail delete
-// (gt-jii0vu): "acknowledge" is the help's word for what the command does,
+// TestMailDeleteUseNamesTheSituation applies the same rule to mail delete:
+// "acknowledge" is the help's word for what the command does,
 // so the Use names the situation instead.
 func TestMailDeleteUseNamesTheSituation(t *testing.T) {
 	t.Parallel()
@@ -216,8 +216,8 @@ func TestMailDeleteUseNamesTheSituation(t *testing.T) {
 	}
 }
 
-// TestLandUseNamesTheSituation pins the task map's rule for the land parent
-// (gt-ihezzz): a Use names the situation that sends a reader to the landing
+// TestLandUseNamesTheSituation pins the task map's rule for the land parent:
+// a Use names the situation that sends a reader to the landing
 // queue, not the menu of subcommands beneath it.
 func TestLandUseNamesTheSituation(t *testing.T) {
 	t.Parallel()
@@ -231,8 +231,8 @@ func TestLandUseNamesTheSituation(t *testing.T) {
 	}
 }
 
-// TestOmStatsUseNamesTheSituation applies the same rule to land om-stats
-// (gt-ihezzz): the judgement it serves leads, and the breakdown by day, rig
+// TestOmStatsUseNamesTheSituation applies the same rule to land om-stats:
+// the judgement it serves leads, and the breakdown by day, rig
 // and agent follows it.
 func TestOmStatsUseNamesTheSituation(t *testing.T) {
 	t.Parallel()
@@ -247,7 +247,7 @@ func TestOmStatsUseNamesTheSituation(t *testing.T) {
 }
 
 // TestPluginRecordRunUseNamesTheSituation applies the rule to plugin
-// record-run (gt-h918sf): the Use names the situation and states the receipt
+// record-run: the Use names the situation and states the receipt
 // plainly, rather than by the printing it stands in for.
 func TestPluginRecordRunUseNamesTheSituation(t *testing.T) {
 	t.Parallel()
@@ -265,7 +265,7 @@ func TestPluginRecordRunUseNamesTheSituation(t *testing.T) {
 }
 
 // TestFormulaSyncUseNamesTheSituation pins the opening place_p6c.go gives
-// formula sync (gt-z6tm6a): the Use names the situation that sends a reader to
+// formula sync: the Use names the situation that sends a reader to
 // the command, so it opens "Use this when" or "Use this to", not
 // "Use this after".
 func TestFormulaSyncUseNamesTheSituation(t *testing.T) {
@@ -281,7 +281,7 @@ func TestFormulaSyncUseNamesTheSituation(t *testing.T) {
 }
 
 // TestChannelAdminStaysInternal pins the grouping judgement place_p9a.go
-// records (gt-jii0vu): channel create and delete administer a channel, which
+// records: channel create and delete administer a channel, which
 // no task group describes, so a move needs that judgement revisited.
 func TestChannelAdminStaysInternal(t *testing.T) {
 	t.Parallel()
@@ -299,7 +299,7 @@ func TestChannelAdminStaysInternal(t *testing.T) {
 }
 
 // TestConfigDaemonSetCheckPointsAtBackupName pins the rule for the config
-// daemon entries (gt-xjidcc): the backup naming is stated once, in the
+// daemon entries: the backup naming is stated once, in the
 // config daemon entry, and the set Check points at it rather than restating it.
 func TestConfigDaemonSetCheckPointsAtBackupName(t *testing.T) {
 	t.Parallel()
@@ -340,7 +340,7 @@ func TestTownDeployerRequestCheckNamesTheSign(t *testing.T) {
 }
 
 // TestSessionInjectUseOpensWhenPhrase pins the opening place_p5e.go gives
-// session inject (gt-z96kdl): the Use names the situation and opens with the
+// session inject: the Use names the situation and opens with the
 // required phrase, "Use this when".
 func TestSessionInjectUseOpensWhenPhrase(t *testing.T) {
 	t.Parallel()
@@ -355,7 +355,7 @@ func TestSessionInjectUseOpensWhenPhrase(t *testing.T) {
 }
 
 // TestSessionInjectUseAddsNoRuleTheHelpLacks pins that the session inject Use
-// (gt-z96kdl) states only what the command's help states: inject is for file
+// states only what the command's help states: inject is for file
 // or raw send-keys input and gt nudge sends messages. It adds no length rule.
 func TestSessionInjectUseAddsNoRuleTheHelpLacks(t *testing.T) {
 	t.Parallel()
@@ -372,7 +372,7 @@ func TestSessionInjectUseAddsNoRuleTheHelpLacks(t *testing.T) {
 }
 
 // TestTownStateSeedUseNamesTheSituation pins the line place_p7f.go gives town
-// state seed (gt-yqf0hm): the Use names the situation that calls for the seed,
+// state seed: the Use names the situation that calls for the seed,
 // so the helper Pod that carries it out is no part of the entry.
 func TestTownStateSeedUseNamesTheSituation(t *testing.T) {
 	t.Parallel()
@@ -392,7 +392,7 @@ func TestTownStateSeedUseNamesTheSituation(t *testing.T) {
 }
 
 // TestPolecatStopCheckUseNamesTheSituation pins the line place_p10bd.go gives
-// tap polecat-stop-check (gt-05hlvr): the Use names the situation that fires
+// tap polecat-stop-check: the Use names the situation that fires
 // the check, so the Stop hook and the gt done call it carries out are no part
 // of the entry.
 func TestPolecatStopCheckUseNamesTheSituation(t *testing.T) {
@@ -413,7 +413,7 @@ func TestPolecatStopCheckUseNamesTheSituation(t *testing.T) {
 }
 
 // TestChecksReadThroughGtBead pins that no registered Check starts with
-// "bd show": bead reads go through gt bead show (gt-g3msoo).
+// "bd show": bead reads go through gt bead show.
 func TestChecksReadThroughGtBead(t *testing.T) {
 	t.Parallel()
 

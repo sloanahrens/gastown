@@ -6,7 +6,7 @@ import (
 )
 
 // TestJobsCheckDoesNotPromiseExitZeroOnAFreshTown pins the jobs Check
-// (gt-rwj9td) to what jobsStatus in internal/cmd/jobs.go enforces: exit 0 only
+// to what jobsStatus in internal/cmd/jobs.go enforces: exit 0 only
 // when no row is unknown and no run failed. On a fresh town the node disk row
 // has no reading, so it reads unknown and the command exits 1; the Check must
 // not send the reader to a bare exit 0.

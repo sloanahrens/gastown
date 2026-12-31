@@ -6,7 +6,7 @@ import (
 )
 
 // TestMolDagCheckNamesPrintedMarks pins the mol dag Check to the marks
-// internal/cmd/molecule_dag.go prints on each step line (gt-htrpjh): a step
+// internal/cmd/molecule_dag.go prints on each step line: a step
 // carries one glyph, and the words done, in_progress, ready and blocked appear
 // only once, in the legend.
 func TestMolDagCheckNamesPrintedMarks(t *testing.T) {

@@ -6,7 +6,7 @@ import (
 )
 
 // TestMetricsRunUseDoesNotRestateTheWeeklyJob pins the rule for the metrics run
-// entry (gt-rknkdx): the command's own help states that the hour retrains and
+// entry: the command's own help states that the hour retrains and
 // adopts the story-point weights weekly, so the task map's Use names the
 // situation alone rather than carrying a second copy of that sentence.
 func TestMetricsRunUseDoesNotRestateTheWeeklyJob(t *testing.T) {

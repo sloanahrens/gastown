@@ -6,7 +6,7 @@ import (
 )
 
 // TestTownForwardBdGatewaySitsWithHostTools pins the grouping judgement
-// place_town_forward_bd_gateway.go records (gt-bbuomg): the operator loads the
+// place_town_forward_bd_gateway.go records: the operator loads the
 // printed job on the Mac, as with town forward and town forward plist, so the
 // entry belongs in host.
 func TestTownForwardBdGatewaySitsWithHostTools(t *testing.T) {
@@ -22,7 +22,7 @@ func TestTownForwardBdGatewaySitsWithHostTools(t *testing.T) {
 }
 
 // TestTownForwardBdGatewayUseNamesTheSituation pins the Use line
-// place_town_forward_bd_gateway.go gives the command (gt-bbuomg): it names the
+// place_town_forward_bd_gateway.go gives the command: it names the
 // situation that sends a reader to it, opening "Use this when". The context and
 // namespace flags belong to the command's help, so the Use does not restate
 // them.
@@ -44,7 +44,7 @@ func TestTownForwardBdGatewayUseNamesTheSituation(t *testing.T) {
 }
 
 // TestTownForwardBdGatewayCheckNamesThePrintedAddress pins the Check to the
-// address internal/cmd/town_forward_plist.go prints (gt-bbuomg): the subcommand
+// address internal/cmd/town_forward_plist.go prints: the subcommand
 // fixes --service to bd-gateway, --port to 7440 and --bind to 127.0.0.1, and
 // writes "bd gateway URL: http://127.0.0.1:7440/" to stderr. A Check that named
 // another address would send the reader looking for a line the run never prints.
