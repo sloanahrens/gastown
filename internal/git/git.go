@@ -61,7 +61,7 @@ func (e *GitError) Unwrap() error {
 // refusal with echo, while git writes only its own summary ("error: failed to
 // push some refs to ...") to stderr. GitError renders stderr alone, so a
 // refused push reached every log as that one line and the hook's explanation
-// was lost (gt-pihe2).
+// was lost.
 type pushError struct {
 	gitErr *GitError
 }
@@ -317,7 +317,7 @@ const pushTimeout = 60 * time.Second
 // ls-remote). Without this, a slow or unreachable remote hangs callers
 // indefinitely — including patrol-loop code paths (witness zombie/completion
 // detection call this once per polecat with an active MR) where a single
-// stuck call blocks the entire scan (gt-ftt).
+// stuck call blocks the entire scan.
 const remoteQueryTimeout = 30 * time.Second
 
 // notesFetchTimeout bounds the fetch of the remote notes ref taken on the
@@ -341,7 +341,7 @@ var timedCommandWaitDelay = util.ProcessGroupKillGrace + 3*time.Second
 // (git-remote-http, a credential helper) inherits git's output descriptors
 // and can outlive git. With pipes, Run() then waits for that helper to close
 // them, and WaitDelay turns a git that exited 0 into "exec: WaitDelay expired
-// before I/O complete" — a push that landed reported as failed (gt-22hdp.50).
+// before I/O complete" — a push that landed reported as failed.
 func boundRemoteCommand(cmd *exec.Cmd) {
 	util.SetProcessGroup(cmd)
 	cmd.WaitDelay = timedCommandWaitDelay
@@ -585,7 +585,7 @@ func gitTopLevel(run runFunc, workDir string) (string, bool) {
 // -C: the in-sandbox runner refuses an empty directory and any -C argument
 // before it sends anything (sandboxGitRefusal in internal/session), so the -C
 // form gitTopLevel uses can never answer there and the remote guard that asks
-// through it can never read a top level (gt-3xsm9w).
+// through it can never read a top level.
 func gitTopLevelIn(run runFunc, dir string) (string, bool) {
 	out, _, err := run(gitCall{dir: dir, args: []string{"rev-parse", "--show-toplevel"}})
 	if err != nil {
@@ -683,7 +683,7 @@ func hooksOffArgs(args []string) []string {
 // on. push is absent on purpose: its pre-push hook is the fence that refuses a
 // polecat's push to the default branch, and the landing relies on it. The
 // landing worker's own handle comes from WithoutAllHooks, which decorates a
-// push ahead of this set instead (gt-gh0vkk).
+// push ahead of this set instead.
 var hookedSubcommands = map[string]bool{
 	"add":             true,
 	"branch":          true,
@@ -981,8 +981,7 @@ func (g *Git) wrapError(err error, stdout, stderr string, args []string) error {
 	stderr = strings.TrimSpace(stderr)
 
 	// Determine command name (first arg, or first non-flag arg). A "-c"
-	// option's value is not the command, so it is skipped with its value
-	// (gt-17xtc5).
+	// option's value is not the command, so it is skipped with its value.
 	command := ""
 	for i := 0; i < len(args); i++ {
 		if args[i] == "-c" {
@@ -1293,7 +1292,7 @@ func (g *Git) CheckoutDetach(ref string) error {
 }
 
 // CheckoutDetachForce detaches HEAD at ref, discarding index and working-tree
-// changes that would block the switch (gt-0kk2).
+// changes that would block the switch.
 func (g *Git) CheckoutDetachForce(ref string) error {
 	_, err := g.run("checkout", "--detach", "--force", ref)
 	return err
@@ -1341,7 +1340,7 @@ func (g *Git) FetchPruneWithTimeout(remote string, timeout time.Duration) error 
 //
 // A partial clone is gc'd with repack.writeBitmaps=false: a reachability
 // bitmap covers the full closure of the objects it indexes, blobs included,
-// and a blob:none clone does not hold most blobs (gt-4rdv2g). Every other
+// and a blob:none clone does not hold most blobs. Every other
 // repository keeps the plain command.
 func (g *Git) GC() error {
 	promisor, err := g.hasPromisorRemote()
@@ -1390,7 +1389,7 @@ func (g *Git) FetchRefspecWithTimeout(remote, refspec string, timeout time.Durat
 // timeout, and writes no remote-tracking ref. --refmap= with an empty value
 // makes git ignore the configured refspecs, so the fetch leaves FETCH_HEAD and
 // the objects only. A fetch that writes a tracking ref can lose a lock race
-// with another git process fetching the same repository (gt-mjdmpk).
+// with another git process fetching the same repository.
 func (g *Git) FetchRefWithoutTracking(remote, ref string, timeout time.Duration) error {
 	_, err := g.runWithTimeout(timeout, "fetch", "--no-tags", "--refmap=", remote, ref)
 	return err
@@ -1428,7 +1427,7 @@ func (g *Git) FetchBranch(remote, branch string) error {
 // It is for a caller that judges work against a branch which is not the
 // remote's HEAD — a rig whose landings target its configured default branch
 // while origin/HEAD points elsewhere has to fetch that branch, or it reads
-// today's landing from a ref that never moved (gt-kpj41).
+// today's landing from a ref that never moved.
 func (g *Git) FetchBranchWithTimeout(remote, branch string, timeout time.Duration) error {
 	_, err := g.runWithTimeout(timeout, "fetch", "--no-tags", remote,
 		"+refs/heads/"+branch+":refs/remotes/"+remote+"/"+branch)
@@ -1444,7 +1443,7 @@ func (g *Git) FetchBranchWithTimeout(remote, branch string, timeout time.Duratio
 // It exists for the clone that did not see the branch move: a Forgejo landing
 // merges on the remote, so the landed seat's origin/<default> still names the
 // pre-landing commit and a reader with no live check reads landed work as
-// local-only (gt-fn9e6.55). The bound covers an unreachable remote; callers
+// local-only. The bound covers an unreachable remote; callers
 // judge whatever ref they already had.
 func (g *Git) RefreshRemoteDefaultBranch(remote string) error {
 	branch := g.RemoteDefaultBranch()
@@ -1554,7 +1553,7 @@ func (g *Git) CleanBaseRef(remote, defaultBranch, target string) string {
 //
 // known lists further remote names to recognize beside those two — a rig's
 // configured landing remote, so forgejo/main reads as a remote-tracking ref
-// rather than a local branch (gt-fn9e6.9). A caller that knows no such remote
+// rather than a local branch. A caller that knows no such remote
 // passes none and gets the old answer.
 func RemoteForRef(ref string, known ...string) string {
 	remote, _, ok := strings.Cut(strings.TrimSpace(ref), "/")
@@ -1574,7 +1573,7 @@ func RemoteForRef(ref string, known ...string) string {
 
 // SameRemoteURL reports whether two remote URLs name the same repository,
 // folding the spellings git treats as one: a trailing slash, a .git suffix, and
-// the https and ssh forms of the same host and path (gt-fn9e6.9).
+// the https and ssh forms of the same host and path.
 func SameRemoteURL(a, b string) bool {
 	return sameGitRemoteURL(a, b)
 }
@@ -1647,10 +1646,10 @@ func (g *Git) PushWithTimeout(remote, branch string, force bool, timeout time.Du
 
 // EnvRefineryMerge is the one allow signal the pre-push hook accepts for a
 // deliberate, gate-checked push to the default branch made from a polecat
-// context (gt-ibt8). Every other push to the default branch from a polecat
+// context. Every other push to the default branch from a polecat
 // context is refused by that hook, so a Refinery merge MUST pass it to
 // PushWithEnv; a plain Push will be refused. EnvRefineryMerge alone is not
-// enough (gt-9tf9): the
+// enough: the
 // hook also requires a Refinery identity signal (GT_REFINERY=1 or
 // GT_ROLE=*/refinery) in the same environment, and refuses a polecat-shaped
 // GT_ROLE outright regardless of that signal - so a caller running outside an
@@ -1659,7 +1658,7 @@ func (g *Git) PushWithTimeout(remote, branch string, force bool, timeout time.Du
 const (
 	// EnvRefineryMerge marks the Refinery's own merge onto the default branch
 	// (internal/refinery/batch.go, internal/refinery/engineer.go). Requires a
-	// Refinery identity signal alongside it (gt-9tf9); see the doc comment above.
+	// Refinery identity signal alongside it; see the doc comment above.
 	EnvRefineryMerge = "GT_REFINERY_MERGE=1"
 )
 
@@ -1747,7 +1746,7 @@ func (g *Git) PatchID(base, head string) (string, error) {
 // whose question is "is this the same diff?" rather than "is this the same
 // change?": stripped whitespace reads a reindent or a fixed trailing space as
 // no edit at all. git rejects --verbatim alongside --stable, so this id is
-// order-sensitive where PatchID's is not (gt-2colr).
+// order-sensitive where PatchID's is not.
 func (g *Git) PatchIDVerbatim(base, head string) (string, error) {
 	return g.patchID(base, head, "--verbatim")
 }
@@ -1756,7 +1755,7 @@ func (g *Git) PatchIDVerbatim(base, head string) (string, error) {
 // (git diff -U0 base..head | git patch-id --stable). Patch-ids hash context
 // lines, so PatchID differs for the same edit when the surrounding lines
 // differ; this id is the changed lines alone, for a caller matching one change
-// across two bases (gt-r5uwc).
+// across two bases.
 func (g *Git) PatchIDZeroContext(base, head string) (string, error) {
 	return g.patchID(base, head, "--stable", "-U0")
 }
@@ -1793,7 +1792,7 @@ func (g *Git) PatchIDExcluding(base, head string, exclude []string) (string, err
 // patchID is the shared plumbing; mode is git patch-id's hashing algorithm and
 // diffArgs are extra git diff flags. The diff comes from runOutput, not run:
 // run's trim eats the trailing whitespace of the diff's last line, which is a
-// real change to the line when the mode preserves whitespace (gt-2colr).
+// real change to the line when the mode preserves whitespace.
 func (g *Git) patchID(base, head, mode string, diffArgs ...string) (string, error) {
 	diff, err := g.runOutput(append(append([]string{"diff"}, diffArgs...), base+".."+head)...)
 	if err != nil {
@@ -1866,7 +1865,7 @@ type PatchIDCommit struct {
 // Together they answer "which commit on this branch carries the content of
 // that patch?", a question per-commit branch comparison (PatchIDs) cannot:
 // a rebase or cherry-pick rewrites every sha, so the commit that landed a
-// given reviewed range is identifiable only by patch-id (gt-9t0p).
+// given reviewed range is identifiable only by patch-id.
 //
 // An empty range yields an empty slice, as in PatchIDs. Commits whose diff
 // is empty (an empty commit) produce no patch-id line and are omitted.
@@ -2028,8 +2027,8 @@ var ErrNotesPushConflict = errors.New("notes push rejected and remote notes conf
 // several writers (batch rekey/backfill, per-rig refineries, concurrent
 // `gt mq review` runs) that is routine rather than exceptional, and it used to
 // surface as a bare push failure: the note is written locally, never published,
-// and the caller records record_failed for a race it could have resolved
-// (gt-2rcx). So a non-fast-forward rejection is retried once after merging the
+// and the caller records record_failed for a race it could have resolved.
+// So a non-fast-forward rejection is retried once after merging the
 // remote ref in. The merge is clean whenever the two sides touch different
 // commits; if they re-key the same commit the merge is aborted, the local ref
 // restored, and ErrNotesPushConflict returned — fail-closed, because silently
@@ -2144,8 +2143,7 @@ func (g *Git) Commit(message string) error {
 
 // CommitPaths commits only the named paths, as `git commit -m message --
 // <paths>`: anything else staged in the shared index is left for someone else
-// to commit. A repo-wide Commit here would sweep up unrelated staged work
-// (gt-2czgm).
+// to commit. A repo-wide Commit here would sweep up unrelated staged work.
 func (g *Git) CommitPaths(message string, paths ...string) error {
 	args := append([]string{"commit", "-m", message, "--"}, paths...)
 	_, err := g.run(args...)
@@ -2214,7 +2212,7 @@ var ErrNotAtRef = errors.New("path does not exist at ref")
 
 // ErrRefNotFound is wrapped in the error ShowFileAtRev and ShowFileBytesAtRev
 // return when the ref does not resolve (rev-parse exits 1), so a caller can tell
-// a missing ref from a repository git cannot read (gt-69zakz).
+// a missing ref from a repository git cannot read.
 var ErrRefNotFound = errors.New("ref does not resolve")
 
 // ShowFileAtRev returns path's contents at ref, or ErrNotAtRef when path is
@@ -2273,7 +2271,7 @@ func (g *Git) RmCached(paths ...string) error {
 
 // DiffNameOnly returns every path the range base...head changed: a moved file
 // is named by both its old and its new path, so a caller that matches the list
-// against a rule sees the path that left it (gt-j8m6g).
+// against a rule sees the path that left it.
 // Equivalent to: git diff --name-only --no-renames <base>...<head>
 func (g *Git) DiffNameOnly(base, head string) ([]string, error) {
 	return g.diffNames(base, head)
@@ -2502,7 +2500,7 @@ func parsePorcelainStatusEntry(line string) (porcelainStatusEntry, bool) {
 // contains a character quotepath decides is unsafe to print raw. Left
 // quoted, the string is not the real filename: passing it back to git as a
 // pathspec (as classifyIndexSkew does) looks for a literal file whose name
-// contains quote and backslash characters, which matches nothing (gt-ui2x).
+// contains quote and backslash characters, which matches nothing.
 // Go's octal/backslash escape set is the same as git's, so strconv.Unquote
 // round-trips it; a string that fails to unquote is returned unchanged
 // rather than dropped, since the paths list must stay 1:1 with git's output.
@@ -2990,7 +2988,7 @@ func (g *Git) CheckConflicts(source, target string) ([]string, error) {
 // CheckConflictsAtHead performs the test merge of source into the commit HEAD
 // already names, so a caller that staged HEAD on the target baseline itself is
 // not made to check the branch out again — the checkout it would repeat is one
-// git refuses while any other worktree holds the branch (gt-032w).
+// git refuses while any other worktree holds the branch.
 //
 // The caller must ensure the working directory is clean before calling this.
 // After return, HEAD and the working directory are restored as they were.
@@ -3128,14 +3126,13 @@ func (g *Git) RefExists(ref string) (bool, error) {
 
 // UpdateRef points ref (a full ref name) at commit, creating it when it does
 // not exist and moving it whatever it held before (git update-ref), which is
-// how a landing leaves refs/landed/<bead> at the head it landed (gt-as9v8).
+// how a landing leaves refs/landed/<bead> at the head it landed.
 func (g *Git) UpdateRef(ref, commit string) error {
 	_, err := g.run("update-ref", ref, commit)
 	return err
 }
 
-// DeleteRef removes ref, a full ref name, and an absent ref is not an error
-// (gt-d5ojod).
+// DeleteRef removes ref, a full ref name, and an absent ref is not an error.
 func (g *Git) DeleteRef(ref string) error {
 	_, err := g.run("update-ref", "-d", ref)
 	return err
@@ -3456,7 +3453,7 @@ func (g *Git) CleanForce() error {
 // untracked ones. A caller that reuses a tree it does not own - a throwaway
 // sweep worktree, say - needs this: a build artifact .gitignore hides is
 // exactly the leftover that can decide a verdict the tree's own commits did
-// not earn (gt-oyrav).
+// not earn.
 func (g *Git) CleanForceIgnored() error {
 	_, err := g.run("clean", "-fdx")
 	return err
@@ -3488,7 +3485,7 @@ func (g *Git) Parents(commit string) ([]string, error) {
 // It is the membership test the editorial-coverage check's walk makes: that
 // walk follows first parents only, so a commit inside a merged branch is an
 // ancestor of the target without being a commit the check ever reads. A note
-// stamped on such a commit is proof of nothing (gt-ljn8).
+// stamped on such a commit is proof of nothing.
 func (g *Git) FirstParentContains(commit, descendant string) (bool, error) {
 	out, err := g.run("rev-list", "--first-parent", descendant)
 	if err != nil {
@@ -3621,8 +3618,7 @@ func (g *Git) FindCommitMatching(ref, pattern string) (string, error) {
 //
 // Reading only the subject keeps a message that merely quotes another's from
 // reading as the commit it quotes: a revert of a landing carries the landing's
-// subject inside Revert "land: ...", and only the landing begins with it
-// (gt-h7trd).
+// subject inside Revert "land: ...", and only the landing begins with it.
 func (g *Git) FindCommitMatchingSubject(ref, prefix string) (string, error) {
 	// --grep matches the whole message, so it only narrows the walk; the
 	// subject check below decides.
@@ -3669,7 +3665,7 @@ func (g *Git) WorktreeAdd(path, branch string) error {
 func (g *Git) WorktreeAddFromRef(path, branch, startPoint string) error {
 	if _, err := g.runWithEnv(
 		// branch.autoSetupMerge=true makes git record the start point's remote as
-		// the new branch's upstream whatever the host's config says (gt-gol613).
+		// the new branch's upstream whatever the host's config says.
 		[]string{"-c", "branch.autoSetupMerge=true", "worktree", "add", "-b", branch, path, startPoint},
 		[]string{"GIT_LFS_SKIP_SMUDGE=1"},
 	); err != nil {
@@ -3681,7 +3677,7 @@ func (g *Git) WorktreeAddFromRef(path, branch, startPoint string) error {
 // runnerWithHandleTimeout returns the handle's runner with the handle's
 // WithTimeout default filled in for every call that sets none of its own, so a
 // helper that takes a bare runFunc — initSubmodules — is bounded like the
-// handle's own calls are (gt-665osh). A zero default leaves the runner as it
+// handle's own calls are. A zero default leaves the runner as it
 // was.
 func (g *Git) runnerWithHandleTimeout() runFunc {
 	run := g.runner()
@@ -4064,7 +4060,7 @@ func (g *Git) StashPop(ref string) error {
 // It prefers the exact remote branch when one exists, because polecat branches may
 // track origin/main while pushing work to origin/<current-branch>.
 // Returns 0 if there is no upstream or exact remote branch configured. An
-// upstream that names another polecat's branch counts as none (gt-y6w8y).
+// upstream that names another polecat's branch counts as none.
 //
 // The exact-branch evidence is read from the remote itself (ls-remote). Use
 // UnpushedCommitsLocal when measuring many worktrees in one run — see
@@ -4075,8 +4071,8 @@ func (g *Git) UnpushedCommits() (int, error) {
 
 // UnpushedCommitsLocal is UnpushedCommits without the network round trip: the
 // exact-branch evidence comes from this clone's remote-tracking refs. It is
-// the counterpart a caller needs when it measures one worktree per seat
-// (gt-8q0s). It can answer above UnpushedCommits' count or below it, depending
+// the counterpart a caller needs when it measures one worktree per seat.
+// It can answer above UnpushedCommits' count or below it, depending
 // on which way this clone's view of the branch has drifted — see
 // BranchPreservationStatusLocal for both cases.
 func (g *Git) UnpushedCommitsLocal() (int, error) {
@@ -4091,7 +4087,7 @@ func (g *Git) UnpushedCommitsLocal() (int, error) {
 // fetched into this clone (no exact-branch, upstream, or default-branch ref
 // to compare against) is exactly the case with no evidence either way, and
 // reading "no evidence" as "nothing to preserve" is the silent-discard bug
-// this exists to close (gt-utt4). This reports at least 1 whenever the
+// this exists to close. This reports at least 1 whenever the
 // comparison itself could not be made, so the caller treats the branch as
 // having unpreserved work rather than as clean.
 func (g *Git) UnpushedCommitsLocalFailClosed() (int, error) {
@@ -4167,7 +4163,7 @@ func (g *Git) BranchTargetStatus(localBranch, remote string, targets []string) (
 // judged.
 //
 // They differ in both directions, whichever way this clone's refs have drifted
-// from the remote (gt-dt0k). A ref this clone never had — never fetched, or
+// from the remote. A ref this clone never had — never fetched, or
 // already pruned — resolves to no evidence, drops the comparison to the
 // integration branch, and reports work that did land as unpreserved: stricter
 // than the live probe, which is the direction that flags a seat for recovery
@@ -4230,7 +4226,7 @@ func (g *Git) RefPreservedByRef(head, ref string) (BranchPreservationStatus, err
 // per call); the local one reads the remote-tracking ref this clone already
 // has. Which one a caller passes is a cost decision, made once, at the top:
 // a caller that measures every seat in the town cannot afford a round trip
-// per seat (gt-8q0s), while a caller that gates a single spawn wants the
+// per seat, while a caller that gates a single spawn wants the
 // remote's actual current tip.
 type remoteBranchTipFunc func(remote, branch string) (string, error)
 
@@ -4249,7 +4245,7 @@ type detachedHeadCustodyFunc func(remote, head string) (string, bool)
 // verdict falls back to, and the one this clone is least likely to hold
 // current: a landing that merges on the remote leaves nothing here fetching
 // the new tip, so the seat is judged against a main that predates its own
-// landing (gt-fn9e6.36).
+// landing.
 type refreshDefaultBranchFunc func(remote string) error
 
 func (g *Git) branchPreservationStatus(localBranch, remote string, targets []string, includeExactBranch bool) (BranchPreservationStatus, error) {
@@ -4291,7 +4287,7 @@ func (g *Git) branchPreservationStatusWith(localBranch, remote string, targets [
 	// landed on main" instead of "does this survive anywhere". A finished
 	// polecat is left detached at its branch tip, so that fallback reported
 	// has_unpushed, as a seat's only blocker, for work already sitting on an
-	// origin branch tip with nothing at risk (gt-1bpgm). Custody of a pushed
+	// origin branch tip with nothing at risk. Custody of a pushed
 	// branch is the evidence the exact-branch arm already accepts for a named
 	// branch, so this matches the standard rather than lowering it.
 	//
@@ -4348,7 +4344,7 @@ func (g *Git) branchPreservationStatusWith(localBranch, remote string, targets [
 		// behind main, be deleted, or hold a different line of commits. A
 		// sandbox re-pointed at a same-bead branch inherits exactly that
 		// upstream, and judging against it reported nothing-at-risk work as
-		// has_unpushed (gt-y6w8y). Skip it; the default-branch fallback below
+		// has_unpushed. Skip it; the default-branch fallback below
 		// then answers instead.
 		if !isForeignPolecatUpstream(localBranch, remote, upstream) &&
 			(includeExactBranch || !isPolecatSelfUpstream(localBranch, remote, upstream)) {
@@ -4388,7 +4384,7 @@ func (g *Git) branchPreservationStatusWith(localBranch, remote string, targets [
 	// The first judged candidate is the verdict when none preserves HEAD. Test a
 	// flag, not result.ComparisonBase: the exact-branch arm above names its base
 	// before judging, and a set name skipped this assignment, so work ahead of
-	// its pushed branch reported no unpreserved commits (gt-70m1).
+	// its pushed branch reported no unpreserved commits.
 	var lastErr error
 	judged := false
 	for _, ref := range candidates {
@@ -4669,13 +4665,13 @@ type UncommittedWorkStatus struct {
 	// beside lists the coverage/ and .cache/ directories (as
 	// runtimeArtifactRoot spells them) that hold tracked source files. A
 	// non-source file under one is a fixture beside that source, not
-	// generated output, so it is not a runtime artifact (gt-zjhyo), unless
+	// generated output, so it is not a runtime artifact, unless
 	// the source is among the changed files and HEAD does not track the file
 	// (sourceBeside.spares).
 	beside sourceBeside
 
 	// overlayCLAUDE records that the root CLAUDE.md is the rig-written polecat
-	// overlay, by the rule templates.PolecatLifecycleMarker states (gt-iv92k).
+	// overlay, by the rule templates.PolecatLifecycleMarker states.
 	// A file that rule cannot confirm is not an overlay and blocks like any
 	// other change.
 	overlayCLAUDE bool
@@ -4698,7 +4694,7 @@ type UncommittedWorkStatus struct {
 // The classification runs several git subprocesses (classifyIndexSkew), so it
 // is computed lazily on first call and memoized — a caller that never asks
 // (gt done and the other CheckUncommittedWork consumers) never pays for it,
-// and a reuse-gate caller that asks more than once only pays once (gt-8q0s).
+// and a reuse-gate caller that asks more than once only pays once.
 func (s *UncommittedWorkStatus) IndexSkewFiles(g IndexSkewClassifier) []string {
 	if !s.indexSkewComputed {
 		s.indexSkewFiles = g.ClassifyIndexSkew(s.StagedOnly)
@@ -4934,11 +4930,11 @@ type sourceBeside struct {
 // spares reports whether path, an artifact candidate under root, is work
 // rather than output. HEAD decides first: a file it tracks under root is
 // committed content, and a root whose listing failed cannot be told from
-// output, so both are spared (gt-42qp3). Everything under a root that holds
+// output, so both are spared. Everything under a root that holds
 // tracked source is spared too, since a fixture there is indistinguishable
 // from output — unless source under that root is among the changed paths,
 // which already narrows the pathspec away from it, leaving only what
-// looksGenerated names to reset (gt-v90u4).
+// looksGenerated names to reset.
 func (b sourceBeside) spares(root, path string, changedSources []string) bool {
 	if slices.Contains(b.head[root], normalizeArtifactPath(path)) {
 		return true
@@ -5087,7 +5083,7 @@ func (s *UncommittedWorkStatus) NonRuntimeNonSkewPaths(g IndexSkewClassifier) []
 // function only evaluates whether uncommitted *file* changes are runtime artifacts.
 // Unpushed commits represent committed (but not yet pushed) work, and stashes
 // survive worktree deletion — both are handled separately and shouldn't block
-// completion on runtime-only dirt (gas-7vg).
+// completion on runtime-only dirt.
 func (s *UncommittedWorkStatus) CleanExcludingRuntime() bool {
 	if len(s.UnmergedFiles) > 0 {
 		return false
@@ -5113,7 +5109,7 @@ func (s *UncommittedWorkStatus) CleanExcludingRuntime() bool {
 // this checkout is at or behind (IndexSkewFiles). Used by polecat seat-reuse
 // dirt checks, where a shared-.repo.git checkout's index can describe a commit
 // that moved out from under it — content already known elsewhere, not real
-// unsaved work (gt-ui2x). gt done and every other uncommitted-work consumer
+// unsaved work. gt done and every other uncommitted-work consumer
 // keep using CleanExcludingRuntime unchanged, so this relaxation is scoped to
 // reuse eligibility only.
 func (s *UncommittedWorkStatus) CleanExcludingRuntimeAndIndexSkew(g IndexSkewClassifier) bool {
@@ -5175,7 +5171,7 @@ func (s *UncommittedWorkStatus) String() string {
 // under a dormant checkout, so the index describes where the ref went. A
 // checkout HEAD is *ahead* of is a different shape entirely — content
 // matching that ref is then a deliberate edit back to it, most often a staged
-// revert of work this checkout carries (gt-ycvx), and the ref is dropped so
+// revert of work this checkout carries, and the ref is dropped so
 // those paths keep blocking.
 func (g *Git) indexSkewComparisonRefs() []string {
 	branch := g.RemoteDefaultBranch()
@@ -5206,7 +5202,7 @@ func (g *Git) indexSkewComparisonRefs() []string {
 // check failed open: a pathspec that matched nothing at all — because the
 // filename carries glob/magic characters, or because Status() had left it
 // still C-quoted — produced empty diff output too, so a real staged edit
-// with such a name was silently classified as skew (gt-ui2x). Every
+// with such a name was silently classified as skew. Every
 // pathspec here is prefixed with the `:(literal)` magic so glob characters
 // in a real filename are never reinterpreted.
 //
@@ -5406,7 +5402,7 @@ func (g *Git) checkUncommittedWork(unpushedCommits func() (int, error)) (*Uncomm
 // a regular file in the worktree (not a symlink) that carries
 // templates.PolecatLifecycleMarker and, when its change is staged, a staged
 // copy that carries it too, so a staged project edit cannot hide behind an
-// overlay worktree copy (gt-u7zod). The worktree is read only when one of the
+// overlay worktree copy. The worktree is read only when one of the
 // changed paths could be that file.
 func (g *Git) hasOverlayCLAUDE(modified, untracked []string) bool {
 	if g.workDir == "" {
@@ -5470,9 +5466,9 @@ func sourceBesideOf(paths []string, list, head func(root string) ([]string, erro
 		// HEAD answers for every root, not only a source-holding one: a file
 		// committed under coverage/ is content whose edit is work, and the
 		// index cannot say so — the checkpoint dog's git add -A lists generated
-		// output there too (gt-42qp3). A listing that fails leaves the root's
+		// output there too. A listing that fails leaves the root's
 		// content unknown, which keeps its output: an unanswerable question
-		// costs a reset, a wrong "no" costs work (gt-ji90i).
+		// costs a reset, a wrong "no" costs work.
 		files, headErr := head(root)
 		if holdsSource || headErr != nil {
 			beside.roots = append(beside.roots, root)
@@ -5646,7 +5642,7 @@ func hasTrackedGitmodules(run runFunc, repoPath string) bool {
 // InitSparseCheckout initializes cone-mode sparse checkout of paths in the
 // repository at repoPath through g's runner, so a handle carrying a run
 // observer (WithRunObserver) counts each process it starts; an empty paths
-// initializes cone mode only (gt-74tzuk).
+// initializes cone mode only.
 func (g *Git) InitSparseCheckout(repoPath string, paths []string) error {
 	return initSparseCheckout(g.runner(), repoPath, paths)
 }
@@ -5701,7 +5697,7 @@ func (g *Git) SubmoduleChanges(base, head string) ([]SubmoduleChange, error) {
 		path := strings.TrimSpace(parts[1])
 		// Skip .claude/ paths — Claude Code creates worktrees under
 		// .claude/worktrees/ with .git files (worktree pointers) that git
-		// reports as gitlinks. These are not real submodules. (gt-dg7)
+		// reports as gitlinks. These are not real submodules.
 		if strings.HasPrefix(path, ".claude/") {
 			continue
 		}
