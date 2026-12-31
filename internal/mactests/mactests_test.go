@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -233,3 +234,106 @@ func TestWriteRecordRefusesErrorWithResults(t *testing.T) {
 type unreadableDir struct{ fstest.MapFS }
 
 func (unreadableDir) ReadDir(string) ([]fs.DirEntry, error) { return nil, fs.ErrPermission }
+
+// TestEnvBuildsFromNothing pins that Env starts from an empty list: the
+// parent's GT_X, BD_ACTOR, BEADS_DIR, KUBECONFIG and HOME do not reach the
+// result, and only the listed names are set.
+//
+//testpolicy:allow parallel — t.Setenv sets the fake parent shared by the process
+func TestEnvBuildsFromNothing(t *testing.T) {
+	scratch := t.TempDir()
+	for _, kv := range [][2]string{
+		{"GT_X", "parent"}, {"BD_ACTOR", "parent"}, {"BEADS_DIR", "/parent/.beads"},
+		{"KUBECONFIG", "/parent/kubeconfig"}, {"HOME", "/parent/home"},
+	} {
+		//testpolicy:allow no-env — the fake parent environment is the input under test
+		t.Setenv(kv[0], kv[1])
+	}
+	goBin := filepath.Join(scratch, "goroot", "go")
+	goVals := []string{filepath.Join(scratch, "gocache"), filepath.Join(scratch, "gomodcache"), filepath.Join(scratch, "goenv")}
+	result, err := Env(scratch, goBin, goVals[0], goVals[1], goVals[2])
+	if err != nil {
+		t.Fatalf("Env: %v", err)
+	}
+	got := map[string]string{}
+	for _, e := range result {
+		name, val, ok := strings.Cut(e, "=")
+		if _, dup := got[name]; !ok || dup {
+			t.Fatalf("bad or duplicate environment entry %q", e)
+		}
+		got[name] = val
+	}
+	names := make([]string, 0, len(got))
+	for name := range got {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	wantNames := []string{"GOCACHE", "GOENV", "GOMODCACHE", "GT_TEST_DOCKER", "GT_TOWN_ROOT", "HOME", "KUBECONFIG", "PATH", "TMPDIR", "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME"}
+	if !slices.Equal(names, wantNames) {
+		t.Errorf("environment names = %v, want exactly %v", names, wantNames)
+	}
+	if got["KUBECONFIG"] != "/dev/null" || got["GT_TEST_DOCKER"] != "0" || got["GOCACHE"] != goVals[0] || got["GOMODCACHE"] != goVals[1] || got["GOENV"] != goVals[2] {
+		t.Errorf("fixed values = KUBECONFIG %q GT_TEST_DOCKER %q GOCACHE %q GOMODCACHE %q GOENV %q", got["KUBECONFIG"], got["GT_TEST_DOCKER"], got["GOCACHE"], got["GOMODCACHE"], got["GOENV"])
+	}
+	under := func(p string) bool {
+		rel, err := filepath.Rel(scratch, p)
+		return err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(os.PathSeparator))
+	}
+	for _, name := range []string{"HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "GT_TOWN_ROOT", "TMPDIR"} {
+		p := got[name]
+		fi, err := os.Stat(p)
+		if !under(p) || err != nil || !fi.IsDir() {
+			t.Errorf("%s = %q is not a directory under scratch %q: stat %v", name, p, scratch, err)
+		}
+	}
+	parts := strings.Split(got["PATH"], string(os.PathListSeparator))
+	wantTail := []string{"/usr/bin", "/bin", "/usr/sbin", "/sbin"}
+	if len(parts) != len(wantTail)+1 || !under(parts[0]) || !slices.Equal(parts[1:], wantTail) {
+		t.Fatalf("PATH = %q; want a scratch bin then %v", got["PATH"], wantTail)
+	}
+	entries, err := os.ReadDir(parts[0])
+	if err != nil {
+		t.Fatalf("reading scratch bin: %v", err)
+	}
+	if len(entries) != 1 || entries[0].Name() != "go" {
+		t.Fatalf("scratch bin = %v; want only the go link, no gt or bd", entries)
+	}
+	if target, err := os.Readlink(filepath.Join(parts[0], "go")); err != nil || target != goBin {
+		t.Errorf("go link target = %q, %v; want %q", target, err, goBin)
+	}
+}
+
+func TestEnvRefusesPathsItCannotCreate(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, blocker, want string
+	}{
+		{"empty scratch", "", "scratch directory is empty"},
+		{"directory blocked by a file", "home", "home"},
+		{"link already exists", "bin/go", "bin/go"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			scratch := t.TempDir()
+			scratchArg, want := scratch, filepath.Join(scratch, tc.want)
+			if tc.blocker == "" {
+				scratchArg, want = "", tc.want
+			} else {
+				p := filepath.Join(scratch, tc.blocker)
+				if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(p, nil, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			result, err := Env(scratchArg, "/go", filepath.Join(scratch, "gocache"), filepath.Join(scratch, "gomodcache"), filepath.Join(scratch, "goenv"))
+			if err == nil || !strings.Contains(err.Error(), want) {
+				t.Fatalf("Env() = _, %v; want error naming %q", err, want)
+			}
+			if result != nil {
+				t.Errorf("Env() = %d entries on error, want nil", len(result))
+			}
+		})
+	}
+}

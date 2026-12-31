@@ -12,7 +12,9 @@ import (
 	"go/token"
 	"io"
 	"io/fs"
+	"os"
 	"path"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -225,4 +227,33 @@ func requires(e constraint.Expr, tag string, want bool) bool {
 		}
 	}
 	return true
+}
+
+// Env creates the scratch directories and a scratch bin holding only a link to
+// goBin, and returns the environment for a go command run against them. It
+// builds from an empty list, so no variable set on the parent shell reaches
+// the go command; a path it cannot create is named in the error.
+func Env(scratch, goBin, goCache, goModCache, goEnv string) ([]string, error) {
+	if scratch == "" {
+		return nil, fmt.Errorf("mactests: scratch directory is empty")
+	}
+	home, cfg := filepath.Join(scratch, "home"), filepath.Join(scratch, "xdg-config")
+	cache, data := filepath.Join(scratch, "xdg-cache"), filepath.Join(scratch, "xdg-data")
+	town, tmp, bin := filepath.Join(scratch, "town"), filepath.Join(scratch, "tmp"), filepath.Join(scratch, "bin")
+	for _, dir := range []string{home, cfg, cache, data, town, tmp, bin} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return nil, fmt.Errorf("mactests: creating directory %s: %w", dir, err)
+		}
+	}
+	link := filepath.Join(bin, "go")
+	if err := os.Symlink(goBin, link); err != nil {
+		return nil, fmt.Errorf("mactests: linking go at %s: %w", link, err)
+	}
+	return []string{
+		"HOME=" + home, "XDG_CONFIG_HOME=" + cfg, "XDG_CACHE_HOME=" + cache,
+		"XDG_DATA_HOME=" + data, "GT_TOWN_ROOT=" + town, "TMPDIR=" + tmp,
+		"KUBECONFIG=/dev/null", "GT_TEST_DOCKER=0",
+		"GOCACHE=" + goCache, "GOMODCACHE=" + goModCache, "GOENV=" + goEnv,
+		"PATH=" + bin + string(os.PathListSeparator) + "/usr/bin:/bin:/usr/sbin:/sbin",
+	}, nil
 }
