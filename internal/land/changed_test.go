@@ -24,7 +24,7 @@ func TestChangedPackages(t *testing.T) {
 	t.Parallel()
 	// The tree after the change: these directories hold Go files. A testdata
 	// directory holds one too once a fixture is written in Go, and the go tool
-	// still does not build it (gt-f1ynu).
+	// still does not build it.
 	live := map[string]bool{
 		"internal/land":    true,
 		"internal/cmd":     true,
@@ -95,7 +95,7 @@ func TestChangedPackages(t *testing.T) {
 		{
 			// The go tool skips a testdata directory, so the fixture package
 			// is internal/testpolicy — not the fixture directory itself, which
-			// `go test` cannot build (gt-f1ynu).
+			// `go test` cannot build.
 			"a go fixture under testdata maps to the owning package",
 			"M\x00internal/testpolicy/testdata/docker/qualified/x_test.go\x00",
 			[]string{"internal/testpolicy"},
@@ -108,7 +108,7 @@ func TestChangedPackages(t *testing.T) {
 		{
 			// A fixture with no enclosing package has no owner to name, and
 			// the fixture directory itself must never be handed to `go test`,
-			// which cannot build it (gt-f1ynu).
+			// which cannot build it.
 			"a testdata fixture with no enclosing package is skipped",
 			"M\x00plugins/foo/testdata/x.go\x00",
 			nil,
@@ -205,8 +205,7 @@ var guardTriggers = []struct {
 	{"internal/formula", "M\x00internal/cmd/prime_output.go\x00"},
 	{"internal/cmd", "M\x00Makefile\x00"},
 	// The cluster-render and runner-drift tests render deploy/k8s from the
-	// values internal/imagevalues writes, so a manifest change is their input
-	// (gt-dvfv93).
+	// values internal/imagevalues writes, so a manifest change is their input.
 	{"internal/cmd", "M\x00deploy/k8s/forgejo-runner/runner.go\x00"},
 	{"internal/daemonimage", "M\x00deploy/daemon/Dockerfile\x00"},
 	{"deploy/k8s/daemon", "M\x00deploy/daemon/Dockerfile\x00"},
@@ -220,22 +219,21 @@ var guardTriggers = []struct {
 	{"internal/sweeprunner", "M\x00internal/daemon/tier_sweep.go\x00"},
 	{"internal/config", "M\x00cmd/gt/main.go\x00"},
 	// A file added anywhere under internal/ is input to both of the config
-	// package's tree scans, so it must select the entry (gt-re8efj).
+	// package's tree scans, so it must select the entry.
 	{"internal/config", "A\x00internal/newpkg/new.go\x00"},
 	{"internal/townconfig", "M\x00cmd/gt/main.go\x00"},
 	{"internal/guardlint", "M\x00internal/daemon/patrol.go\x00"},
 	{"internal/manifestdata", "M\x00deploy/k8s/daemon/daemon.go\x00"},
 	// TestRetiredRunnerNameIsGoneFromCode walks every file under internal,
 	// cmd, deploy and docs, so a doc and a non-Go deploy file are both its
-	// input (gt-ntm1r4).
+	// input.
 	{"internal/daemon", "M\x00docs/reference.md\x00"},
 	{"internal/daemon", "M\x00deploy/k8s/daemon/daemon.yaml\x00"},
 	{"internal/doctor", "M\x00internal/daemon/patrol.go\x00"},
-	// Any non-test Go file is the os.Getwd ratchet's input (gt-s6icgn).
+	// Any non-test Go file is the os.Getwd ratchet's input.
 	{"internal/callercwd", "M\x00internal/cmd/seat_ship_cmd.go\x00"},
 	// TestHoldSitesAreTheOnlyReaders walks every non-test Go file under
-	// internal/ outside internal/ring, so a change to any of them is its input
-	// (gt-amxhex).
+	// internal/ outside internal/ring, so a change to any of them is its input.
 	{"internal/ring", "M\x00internal/daemon/patrol.go\x00"},
 	{"internal/hosttools", "M\x00internal/daemon/patrol.go\x00"},
 	{"internal/rig", "M\x00internal/daemon/patrol.go\x00"},
@@ -244,17 +242,17 @@ var guardTriggers = []struct {
 	{"internal/deps", "M\x00internal/daemon/patrol.go\x00"},
 	{"internal/git", "M\x00internal/daemon/patrol.go\x00"},
 	// TestNoTerminalBackgroundProbe walks every non-test Go file under
-	// internal/, so a change to any of them is its input (gt-kfde9l).
+	// internal/, so a change to any of them is its input.
 	{"internal/ui", "M\x00internal/daemon/patrol.go\x00"},
 	{"internal/testdb", "M\x00internal/daemon/patrol.go\x00"},
 	{"internal/testutil", "M\x00internal/daemon/patrol.go\x00"},
 	{"internal/land", "M\x00.om.json\x00"},
 	// A new scanning test can be in any package, test files included, and the
-	// exemption list is the completeness guard's other input (gt-xr4eke).
+	// exemption list is the completeness guard's other input.
 	{"internal/land", "A\x00internal/foo/x_test.go\x00"},
 	{"internal/land", "M\x00" + scanningExemptionsPath + "\x00"},
 	// The always entries run on any non-empty diff; a docs-only path is the
-	// change no predicate names (gt-t4rchq).
+	// change no predicate names.
 	{"internal/mayorrig", unguarded},
 	{"internal/podengine", unguarded},
 	{"internal/gtwrap", "M\x00docs/design/gt-in-container-cutover.md\x00"},
@@ -271,7 +269,7 @@ var guardTriggers = []struct {
 // guardRequiredTests names, per guard package, the test functions that must
 // appear in the package's selection whichever path triggered it: a name added
 // to an entry without its selection carrying it is the miss presubmit exists to
-// close (gt-re8efj). Packages absent here only need some test to run.
+// close. Packages absent here only need some test to run.
 var guardRequiredTests = map[string][]string{
 	// Both scan the whole internal/ tree: one every non-test Go file for a
 	// hand-built registry URL, the other every file that names a data file.
@@ -280,25 +278,25 @@ var guardRequiredTests = map[string][]string{
 		"TestOwnerPlaceholderFilesHaveOnlyKnownReaders",
 	},
 	// A row selecting internal/land for a new scanning test must carry the
-	// completeness guard itself, not just the package (gt-xr4eke).
+	// completeness guard itself, not just the package.
 	"internal/land": {"TestEveryTreeScanningTestIsRegistered"},
 }
 
 // unguarded is a changed path no guard predicate reads: a plan doc under
 // docs/plans, which the retired-name guard skips by name and no other entry's
 // predicate names, so a branch holding only this one triggers no path guard.
-// The always entries still run (gt-t4rchq).
+// The always entries still run.
 const unguarded = "M\x00docs/plans/old-plan.md\x00"
 
 // alwaysPackages are the guards every non-empty diff must run: no path
-// predicate can stand for any of them (gt-t4rchq). The tests each one runs
+// predicate can stand for any of them. The tests each one runs
 // come from treeWideGuards, so a rename there needs no edit here.
 var alwaysPackages = []string{"internal/mayorrig", "internal/podengine", "internal/testpolicy"}
 
 // alwaysSelection is the selection a non-empty diff that trips no path
 // predicate returns: alwaysPackages, each with the tests treeWideGuards gives
 // it, sorted by package and test. It fails when the table's always entries and
-// alwaysPackages disagree, so neither can drop one unnoticed (gt-uo398m).
+// alwaysPackages disagree, so neither can drop one unnoticed.
 func alwaysSelection(t *testing.T) []GuardSelect {
 	t.Helper()
 	marked := map[string]bool{}
@@ -353,13 +351,13 @@ func TestGuardSelects(t *testing.T) {
 	hasGo := func(string) bool { return true }
 
 	// A docs-only diff trips no predicate, but the always entries run on any
-	// non-empty diff (gt-t4rchq).
+	// non-empty diff.
 	want := alwaysSelection(t)
 	if got, err := GuardSelects(unguarded, hasGo); err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("GuardSelects(%q) = %v, %v, want the always guards %v", unguarded, got, err, want)
 	}
 	// A deletion is a change record too: a test file that goes still runs
-	// testpolicy, through its always entry (gt-uo398m). Other guards can fire
+	// testpolicy, through its always entry. Other guards can fire
 	// on the path as well, so only the always package is asserted.
 	deleted, err := GuardSelects("D\x00internal/land/old_test.go\x00", hasGo)
 	if err != nil {
@@ -406,7 +404,7 @@ func TestGuardSelects(t *testing.T) {
 // TestGuardSelectsTheSweepOnlyPgtestGuard: an added or changed test file under
 // internal, cmd or deploy is input to TestEverySweepOnlyIntegrationDirIsListed,
 // which walks every test file there, so presubmit selects it; a non-test file,
-// a deleted test file and a docs-only diff are not its input (gt-d78lda).
+// a deleted test file and a docs-only diff are not its input.
 func TestGuardSelectsTheSweepOnlyPgtestGuard(t *testing.T) {
 	t.Parallel()
 	const guard = "TestEverySweepOnlyIntegrationDirIsListed"
@@ -434,7 +432,7 @@ func TestGuardSelectsTheSweepOnlyPgtestGuard(t *testing.T) {
 // TestGuardSelectsTheImageRegistryGuard: a non-test Go file under
 // internal/vmstart is input to TestImageRegistryBaseNotPrependedInSource, which
 // walks the whole internal/ tree, so presubmit runs it; a docs-only diff is no
-// input of the guard, so presubmit leaves it out (gt-9grbnj).
+// input of the guard, so presubmit leaves it out.
 func TestGuardSelectsTheImageRegistryGuard(t *testing.T) {
 	t.Parallel()
 	hasGo := func(string) bool { return true }
@@ -469,7 +467,7 @@ func TestGuardSelectsTheImageRegistryGuard(t *testing.T) {
 // TestGuardSelectsATierSweepChangeRunsTheSweeprunnerShapeGuard: the daemon's
 // tier_sweep.go is the file TestTierResultCarriesTheDaemonShape parses, so a
 // change to it, or its deletion, selects the sweeprunner test; another daemon
-// file does not (gt-vfdp6c).
+// file does not.
 func TestGuardSelectsATierSweepChangeRunsTheSweeprunnerShapeGuard(t *testing.T) {
 	t.Parallel()
 	hasGo := func(string) bool { return true }
@@ -501,7 +499,7 @@ func TestGuardSelectsATierSweepChangeRunsTheSweeprunnerShapeGuard(t *testing.T) 
 }
 
 // TestGuardSelectsPolecatImageStandardDirOnDockerfile: a changed or deleted
-// deploy/polecat/Dockerfile selects TestPolecatImageStandardDir (gt-1pcein).
+// deploy/polecat/Dockerfile selects TestPolecatImageStandardDir.
 func TestGuardSelectsPolecatImageStandardDirOnDockerfile(t *testing.T) {
 	t.Parallel()
 	hasGo := func(string) bool { return true }
@@ -536,7 +534,7 @@ func selection(sel []GuardSelect, pkg string) []string {
 // TestGuardSelectsRunsThePodengineTestOnlyOnTheFileItReads: the podengine
 // always entry runs only its own test, so the package's judged entry is
 // selected only when daemon_config.go changed; another config file and a diff
-// no predicate names leave it out (gt-mzwho4).
+// no predicate names leave it out.
 func TestGuardSelectsRunsThePodengineTestOnlyOnTheFileItReads(t *testing.T) {
 	t.Parallel()
 	const judged = "TestTierSweepGateIsTheRegistrySetting"
@@ -562,7 +560,7 @@ func TestGuardSelectsRunsThePodengineTestOnlyOnTheFileItReads(t *testing.T) {
 // TestGuardSelectsKeepsEveryEntryOfAPackageWithNoAlwaysEntry: a package with no
 // always entry runs all its entries' tests once any entry trips, so an entry
 // that tripped brings in one whose predicate misses the changed path (err
-// wide). Only a package holding an always entry selects per entry (gt-mzwho4).
+// wide). Only a package holding an always entry selects per entry.
 func TestGuardSelectsKeepsEveryEntryOfAPackageWithNoAlwaysEntry(t *testing.T) {
 	t.Parallel()
 	// A Makefile change trips internal/cmd's command-tokens entry and not its
@@ -586,7 +584,7 @@ func TestGuardSelectsKeepsEveryEntryOfAPackageWithNoAlwaysEntry(t *testing.T) {
 // TestGuardSelectsAClusterRenderChangeRunsTheBdGatewayRenderTests: the three
 // internal/cmd cluster-render and runner-drift tests render deploy/k8s from the
 // values internal/imagevalues writes, and two landings failed the Forgejo gate
-// on them after presubmit left internal/cmd out as heavy (gt-dvfv93). A diff
+// on them after presubmit left internal/cmd out as heavy. A diff
 // under either path must select them; one outside both must not.
 func TestGuardSelectsAClusterRenderChangeRunsTheBdGatewayRenderTests(t *testing.T) {
 	t.Parallel()
@@ -636,7 +634,7 @@ func TestGuardSelectsAClusterRenderChangeRunsTheBdGatewayRenderTests(t *testing.
 		if !reflect.DeepEqual(g.tests, required) {
 			t.Errorf("internal/cmd cluster-render entry tests = %v, want %v in that order", g.tests, required)
 		}
-		// A deletion selects it too: TestGuardSelectsDeletedDeployFile (gt-kymmes).
+		// A deletion selects it too: TestGuardSelectsDeletedDeployFile.
 		return
 	}
 	t.Error("no internal/cmd entry judges deploy/k8s/forgejo-runner/runner.go")
@@ -645,7 +643,7 @@ func TestGuardSelectsAClusterRenderChangeRunsTheBdGatewayRenderTests(t *testing.
 // TestGuardSelectsDeletedDeployFile: the cluster-render and runner-drift tests
 // import the Go packages under deploy/k8s and internal/imagevalues, so deleting
 // a Go file there breaks their build. A deletion must select the same three
-// tests a modification does (gt-kymmes).
+// tests a modification does.
 func TestGuardSelectsDeletedDeployFile(t *testing.T) {
 	t.Parallel()
 	hasGo := func(string) bool { return true }
@@ -675,7 +673,7 @@ func TestGuardSelectsDeletedDeployFile(t *testing.T) {
 // TestShellScriptAllowlistChangeRunsTheAllowlistControl: the clean-tree guard
 // passes an allowlist edit only if the branch broke nothing, so the control
 // that mutates the allowlist and expects the guard red is what a broken line
-// trips. A branch that edits shell-scripts.txt has to run it (gt-kpn39).
+// trips. A branch that edits shell-scripts.txt has to run it.
 func TestShellScriptAllowlistChangeRunsTheAllowlistControl(t *testing.T) {
 	t.Parallel()
 	hasGo := func(string) bool { return true }
@@ -721,7 +719,7 @@ func TestEveryGuardIsSampled(t *testing.T) {
 
 // TestEveryPathGuardHasAPredicate: a non-always entry needs a judges predicate
 // to be selected, or presubmit never runs it. The always entries carry none by
-// design (gt-uo398m).
+// design.
 func TestEveryPathGuardHasAPredicate(t *testing.T) {
 	t.Parallel()
 	for _, g := range treeWideGuards {
@@ -734,9 +732,9 @@ func TestEveryPathGuardHasAPredicate(t *testing.T) {
 // TestGuardTable fails when an entry names a test function its package does
 // not hold. A rename would otherwise turn the guard into a silent no-op: a
 // presubmit run whose -run pattern matches no test passes with "no tests to
-// run". The always entries had this check alone (gt-t4rchq); a misspelled
+// run". The always entries had this check alone; a misspelled
 // internal/config name in a path-selected entry showed it must cover every
-// entry (gt-g4662m).
+// entry.
 func TestGuardTable(t *testing.T) {
 	t.Parallel()
 	held := map[string]map[string]bool{}
@@ -793,7 +791,7 @@ func TestGuardSelectsRemovals(t *testing.T) {
 		},
 		// A deleted test file runs testpolicy through its always entry, now
 		// that the entry carries no removal predicate. TestGuardSelects asserts
-		// it on a deletion record (gt-uo398m).
+		// it on a deletion record.
 		{
 			// The session policy tests read the file, so its removal fails them.
 			"deleting the polecat policy selects session",
@@ -802,7 +800,7 @@ func TestGuardSelectsRemovals(t *testing.T) {
 		},
 		{
 			// The always entries still run; no path predicate selects a plan
-			// doc, which the retired-name guard skips by name (gt-ntm1r4).
+			// doc, which the retired-name guard skips by name.
 			"deleting a plan doc selects no path guard",
 			"D\x00docs/plans/old.md\x00",
 			"",
@@ -855,11 +853,10 @@ func TestGuardSelectsRemovals(t *testing.T) {
 // changes, when its allowlist changes, and when a Go file is removed, since a
 // deleted file can leave an allowlist entry that no longer calls os.Getwd. A
 // change under internal/cmd that adds os.Getwd passed presubmit and failed the
-// landing's ratchet (gt-s6icgn).
+// landing's ratchet.
 // TestGuardSelectsDoctor: TestRoleOverridesHaveNoReader walks every non-test Go
 // file in the repo root and stats go.mod, so the row's judge is true for each
-// of them and selects the test; a changed test file or a docs file selects none
-// (gt-kd1ich).
+// of them and selects the test; a changed test file or a docs file selects none.
 func TestGuardSelectsDoctor(t *testing.T) {
 	t.Parallel()
 	hasGo := func(string) bool { return true }
@@ -984,7 +981,7 @@ func TestGuardSelectsGetwd(t *testing.T) {
 // under internal, cmd, deploy and docs (docs/plans aside) and skips _test.go,
 // so the row is selected by a change or a deletion of exactly those files,
 // since a deleted file can leave the walk no directory to open. A test file, a
-// docs/plans file or a repo-root file selects nothing (gt-ntm1r4).
+// docs/plans file or a repo-root file selects nothing.
 func TestGuardSelectsDaemon(t *testing.T) {
 	t.Parallel()
 	hasGo := func(string) bool { return true }
@@ -1135,7 +1132,7 @@ func TestGuardSelectsManifestdata(t *testing.T) {
 // tap_guard files directly under internal/cmd, and the guardlint package with
 // its baseline, and false for an unrelated file or a test file. The package
 // fan-out that selects this test for any Go file is by design and is not
-// asserted here (gt-wxvfzd).
+// asserted here.
 func TestGuardSelectsCallercwdReaders(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -1167,7 +1164,7 @@ func TestGuardSelectsCallercwdReaders(t *testing.T) {
 // TestGuardSelectsRing: TestHoldSitesAreTheOnlyReaders walks every non-test Go
 // file under internal/ except internal/ring, so a change to any of them selects
 // it, and a deleted hold site fails its one-call-per-site check. A change to a
-// test file, or to internal/ring itself, is not input to it (gt-amxhex).
+// test file, or to internal/ring itself, is not input to it.
 func TestGuardSelectsRing(t *testing.T) {
 	t.Parallel()
 	hasGo := func(string) bool { return true }
@@ -1231,7 +1228,7 @@ func TestGuardSelectsRing(t *testing.T) {
 // non-test Go file in the module and read the host-tools allowlist, so a change
 // or deletion of a non-test Go file, and a change to the allowlist, select both.
 // A deleted go.mod selects both too, since repoRoot stats it. A test file and a
-// doc select neither (gt-b2n8r3, gt-6z1ytg).
+// doc select neither.
 func TestGuardSelectsHosttools(t *testing.T) {
 	t.Parallel()
 	hasGo := func(string) bool { return true }
@@ -1316,9 +1313,9 @@ func TestPackageDirHasGo(t *testing.T) {
 		"missing":  false,
 		"pkg/a.go": false, // a file, not a directory
 		// Its only Go file a build constraint excludes: no package builds, so
-		// `go test` of it fails rather than passing (gt-zjwe5w).
+		// `go test` of it fails rather than passing.
 		"excluded": false,
-		// A test file builds, so `go test` of the directory runs (gt-zjwe5w).
+		// A test file builds, so `go test` of the directory runs.
 		"withtest": true,
 	} {
 		if got := PackageDirHasGo(root, dir); got != want {
@@ -1412,7 +1409,7 @@ func commandTokensSelected(sel []GuardSelect) bool {
 
 // TestGuardCommandTokens: with a reader, the tokens guard runs for a non-cmd Go
 // change exactly when the file's gt and bd invocations changed, and any read or
-// scan failure fires it. With no reader it fires as it always has (gt-47cf12).
+// scan failure fires it. With no reader it fires as it always has.
 func TestGuardCommandTokens(t *testing.T) {
 	t.Parallel()
 	const (
@@ -1469,7 +1466,7 @@ func TestGuardCommandTokens(t *testing.T) {
 // TestGuardCommandTokensNoReader pins GuardSelects's selection, with no
 // content reader, for each status of a non-cmd Go file: only a path that exists
 // after the change selects the tokens guard, so a deletion and a rename out do
-// not (gt-tcsswq).
+// not.
 func TestGuardCommandTokensNoReader(t *testing.T) {
 	t.Parallel()
 	const (
@@ -1504,7 +1501,7 @@ func TestGuardCommandTokensNoReader(t *testing.T) {
 
 // TestGuardSelectsNilReaderMatchesContentless: with no reader GuardSelects and
 // GuardSelectsWithContent return the same selection for every status, and a
-// content judge never runs (gt-47cf12).
+// content judge never runs.
 func TestGuardSelectsNilReaderMatchesContentless(t *testing.T) {
 	t.Parallel()
 	diffs := []string{
@@ -1535,7 +1532,7 @@ func TestGuardSelectsNilReaderMatchesContentless(t *testing.T) {
 }
 
 // TestTreeWideGuardTripsWithoutReader: a content judge never runs without a
-// reader, so a guard that has one answers by path alone (gt-47cf12).
+// reader, so a guard that has one answers by path alone.
 func TestTreeWideGuardTripsWithoutReader(t *testing.T) {
 	t.Parallel()
 	g := treeWideGuard{
@@ -1555,7 +1552,7 @@ func TestTreeWideGuardTripsWithoutReader(t *testing.T) {
 }
 
 // sourceReadCalls are the calls whose string arguments name a file the test reads
-// or the path it reads it from (gt-bdxcct).
+// or the path it reads it from.
 var sourceReadCalls = map[string]bool{
 	"ParseFile": true, "ParseDir": true, "ReadFile": true, "ReadDir": true, "Open": true,
 	"Stat": true, "Walk": true, "WalkDir": true, "Join": true,
@@ -1579,7 +1576,7 @@ func sourceReadLiterals(f *ast.File) []string {
 	}
 	// held maps an identifier to the literal it holds, per scope: a function's own
 	// consts and vars first, then the package-level ones, so two functions that
-	// each declare p do not read each other's (gt-561mum).
+	// each declare p do not read each other's.
 	declared := func(held map[string]string, n ast.Node) map[string]string {
 		scope := maps.Clone(held)
 		ast.Inspect(n, func(n ast.Node) bool {
@@ -1640,14 +1637,14 @@ func sourceReadLiterals(f *ast.File) []string {
 // uncoveredSourceReads scans every _test.go under internal/ and deploy/ in fsys for
 // a read of an existing Go file of ANOTHER package (internal/x/y.go, ../x/y.go from
 // the test's directory, or a Join that builds one). A pair is keyed by the test's
-// own directory, so a test under deploy/<pkg> needs an entry for deploy/<pkg>
-// (gt-k4pezr). It returns "test file: path" for each one no guard in guards
+// own directory, so a test under deploy/<pkg> needs an entry for deploy/<pkg>.
+// It returns "test file: path" for each one no guard in guards
 // selects for that test's package, and separately for each such read in a file
 // tagged //go:build integration: presubmit's unit tests do not run those and
 // changed.go leaves them out on purpose (lint covers them), so they are exempt,
-// and listed so the exemption cannot silently grow (gt-bdxcct).
+// and listed so the exemption cannot silently grow.
 // Only an entry with a judges predicate covers a read: an always entry runs the
-// tests it names, never the reading test, so it covers nothing (gt-mzwho4).
+// tests it names, never the reading test, so it covers nothing.
 // An error other than a missing target stops the scan.
 func uncoveredSourceReads(fsys fs.FS, guards []treeWideGuard) (uncovered, exempt []string, err error) {
 	scan := func(file string, d fs.DirEntry, err error) error {
