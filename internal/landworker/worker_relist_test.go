@@ -26,7 +26,7 @@ func landedOrder(calls []land.Work) string {
 // TestLandReadyRelistP0MadeReadyMidPassLandsSecond: the pass lists the ready
 // board, and a P0 made ready while the first P2 lands is listed again and lands
 // second, before the P2 the pass listed with it. A list read once would land
-// both P2s first (gt-wgvu6p).
+// both P2s first.
 func TestLandReadyRelistP0MadeReadyMidPassLandsSecond(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -54,7 +54,7 @@ func TestLandReadyRelistP0MadeReadyMidPassLandsSecond(t *testing.T) {
 // TestLandReadyRelistStillReadyBeadAttemptedOnce: a bead that still carries the
 // ready label after its attempt is looked at once in the pass, so the loop
 // ends. Without the handled set the pass would land it again and again until
-// the context guard expires (gt-wgvu6p).
+// the context guard expires.
 func TestLandReadyRelistStillReadyBeadAttemptedOnce(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -78,7 +78,7 @@ func TestLandReadyRelistStillReadyBeadAttemptedOnce(t *testing.T) {
 
 // TestLandReadyRelistStillReadyBeadStopsBeforeTheGuard: a pass whose bead
 // stays ready after its landing ends after that one attempt, under the handled
-// set, so neither of the harness's loop guards is reached (gt-ek7hmt).
+// set, so neither of the harness's loop guards is reached.
 func TestLandReadyRelistStillReadyBeadStopsBeforeTheGuard(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -111,7 +111,7 @@ func (r *recordingTB) Errorf(format string, args ...any) {
 // TestGuardedBeadsReportsALoopThatDoesNotEnd: past readyListLimit lists of the
 // ready board the guard reports the loop once and returns an error on every
 // later list, which is what the pass's relist branch turns into a failure and
-// a return (gt-ek7hmt).
+// a return.
 func TestGuardedBeadsReportsALoopThatDoesNotEnd(t *testing.T) {
 	t.Parallel()
 	ready := beads.ListOptions{Label: land.LabelReadyToLand, Priority: -1}
@@ -151,7 +151,7 @@ func TestGuardedBeadsReportsALoopThatDoesNotEnd(t *testing.T) {
 // TestHarnessDrainGuardReportsALoopThatDoesNotEnd: the backstop guard covers
 // the loops that skip a bead without listing again: past passIterationLimit
 // reads it reports the loop once and answers draining, which ends the pass at
-// its next iteration (gt-ek7hmt).
+// its next iteration.
 func TestHarnessDrainGuardReportsALoopThatDoesNotEnd(t *testing.T) {
 	t.Parallel()
 	want := fmt.Sprintf("the pass read its drain flag %d times: its loop does not end", passIterationLimit)
@@ -195,7 +195,7 @@ func (b *failAfterFirstListBeads) List(opts beads.ListOptions) ([]*beads.Issue, 
 
 // TestLandReadyRelistListFailureEndsPass: a re-list that fails after a landing
 // ends the pass with one failure and no further landing, and lastListAt stays
-// the first list's rather than being cleared or moved (gt-wgvu6p). Clearing it
+// the first list's rather than being cleared or moved. Clearing it
 // would let the next pass read an idle skip off a list that was never read.
 func TestLandReadyRelistListFailureEndsPass(t *testing.T) {
 	t.Parallel()
@@ -228,7 +228,7 @@ func TestLandReadyRelistListFailureEndsPass(t *testing.T) {
 
 // TestLandReadyRelistDrainStopsAfterLanding: a worker that starts draining
 // while a landing runs finishes that landing and takes no second bead, though
-// the re-list after it still holds one (gt-wgvu6p).
+// the re-list after it still holds one.
 func TestLandReadyRelistDrainStopsAfterLanding(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)

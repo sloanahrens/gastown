@@ -24,7 +24,7 @@ func readySubmission(id, branch, head string) *beads.Issue {
 
 // TestReviewPoolWorkerReviewWorksBuilds pins that reviewWorks builds one work
 // for each issue given, each with the branch and head of its own submission,
-// so the pool reviews the head the landing will take (gt-uuvtbv).
+// so the pool reviews the head the landing will take.
 func TestReviewPoolWorkerReviewWorksBuilds(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -55,8 +55,7 @@ func TestReviewPoolWorkerReviewWorksBuilds(t *testing.T) {
 
 // TestReviewPoolWorkerReviewWorksOrder pins that reviewWorks offers the works
 // in the order the landing takes them, whatever order the issues arrive in: a
-// P0 first, then the earliest submission, priority and then ID breaking a tie
-// (gt-vh5psa).
+// P0 first, then the earliest submission, priority and then ID breaking a tie.
 func TestReviewPoolWorkerReviewWorksOrder(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -90,7 +89,7 @@ func workOrder(works []land.Work) string {
 // TestReviewPoolWorkerReviewWorksLeavesOutNotReady pins that reviewWorks
 // offers no work for an issue the pool must not review ahead: one whose status
 // is not actionable, one that lacks the ready label, and the bead named by the
-// landing parameter, which is being landed now (gt-iyvkxm).
+// landing parameter, which is being landed now.
 func TestReviewPoolWorkerReviewWorksLeavesOutNotReady(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -129,7 +128,7 @@ func TestReviewPoolWorkerReviewWorksLeavesOutNotReady(t *testing.T) {
 // no work for an issue the worker's own state holds back from landing: one
 // parked on an infrastructure failure, one held by its last outcome, and one
 // whose landing record is waiting to be repaired. A review now is spent on a
-// bead the pass will not reach for a while (gt-u8s6m7).
+// bead the pass will not reach for a while.
 func TestReviewPoolWorkerReviewWorksLeavesOutParked(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -172,7 +171,7 @@ func TestReviewPoolWorkerReviewWorksLeavesOutParked(t *testing.T) {
 // reviewWorks offers no work for a bead whose deferred bookkeeping is still
 // queued: the bead reads as ready until its job writes the record, so a review
 // now is spent on a landing the pass will not make. Once the job returns the
-// bead is offered again (gt-ppcl1g).
+// bead is offered again.
 func TestReviewPoolWorkerReviewWorksSkipsAQueuedBookkeepingBead(t *testing.T) {
 	t.Parallel()
 	ctx := waitCtx(t)
@@ -203,7 +202,7 @@ func TestReviewPoolWorkerReviewWorksSkipsAQueuedBookkeepingBead(t *testing.T) {
 // TestReviewPoolWorkerReviewWorksReturnsUnreadableSubmission pins that an
 // issue whose comments cannot be read fails the offer with that read error
 // instead of vanishing from the list: what such a bead asks for is unknown,
-// never absent (gt-uuvtbv).
+// never absent.
 func TestReviewPoolWorkerReviewWorksReturnsUnreadableSubmission(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -229,7 +228,7 @@ func TestReviewPoolWorkerReviewWorksReturnsUnreadableSubmission(t *testing.T) {
 // submission comment) is left out of the offer with one log line naming it,
 // while the other issues are still offered in landing order; a comments read
 // that fails is still returned as an error with no works, since what such a
-// bead asks for is unknown rather than absent (gt-p3qyg3).
+// bead asks for is unknown rather than absent.
 func TestReviewPoolWorkerReviewWorksSkipsUnresolvable(t *testing.T) {
 	t.Parallel()
 
@@ -293,7 +292,7 @@ func TestReviewPoolWorkerReviewWorksSkipsUnresolvable(t *testing.T) {
 // TestLandingWorkerParksABeadWhoseCommentsCannotBeRead pins that process parks
 // a ready bead whose submission cannot be read as an infrastructure failure
 // instead of reporting it skipped: an unknown submission is never read as one
-// that names nothing (gt-uuvtbv).
+// that names nothing.
 func TestLandingWorkerParksABeadWhoseCommentsCannotBeRead(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -310,8 +309,8 @@ func TestLandingWorkerParksABeadWhoseCommentsCannotBeRead(t *testing.T) {
 	}
 }
 
-// TestReviewPoolWorkerProcessWithStoredOnly pins processWith's stored-only pass
-// (gt-t3fgce): with storedOnly true the landing carries StoredOnly, so Land
+// TestReviewPoolWorkerProcessWithStoredOnly pins processWith's stored-only pass:
+// with storedOnly true the landing carries StoredOnly, so Land
 // consumes the bead's stored review, and the recorded-landing repair is left to
 // the ready pass even though the landings file holds a record the remote
 // contains; processWith writes no outcome memo, so a bead its landing left held
@@ -408,7 +407,7 @@ func TestReviewPoolWorkerProcessWithStoredOnly(t *testing.T) {
 
 // TestReviewPoolWorkerNoStoredIsNotInfra pins that a stored-only pass which
 // finds no stored verdict to consume ends like the answer it is, not like an
-// infrastructure failure (gt-ixvxt5): the bead is not parked, the pass counts,
+// infrastructure failure: the bead is not parked, the pass counts,
 // writes and backs off nothing, and the CI-silence run the ready pass owns
 // survives. Absence of a verdict also arrives wrapped, and an unrelated error
 // still parks the bead, so the new case consumes only its own sentinel.
@@ -498,8 +497,7 @@ func TestReviewPoolWorkerNoStoredIsNotInfra(t *testing.T) {
 
 // TestReviewPoolWorkerPoolDefaultsNil pins that the harness Worker leaves Pool
 // nil and that a pass over two ready beads still lands both with today's
-// report: the field is storage for later beads, and a nil pool changes nothing
-// (gt-8vfrwi).
+// report: the field is storage for later beads, and a nil pool changes nothing.
 func TestReviewPoolWorkerPoolDefaultsNil(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -517,7 +515,7 @@ func TestReviewPoolWorkerPoolDefaultsNil(t *testing.T) {
 // TestReviewPoolWorkerStoredDefaultsNil pins that the harness Worker leaves
 // Stored nil and that a pass over two ready beads still lands both with
 // today's report: the field is storage for later beads, and a nil hint source
-// changes nothing (gt-5q8ayw).
+// changes nothing.
 func TestReviewPoolWorkerStoredDefaultsNil(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -537,7 +535,7 @@ func TestReviewPoolWorkerStoredDefaultsNil(t *testing.T) {
 // the review open until the test releases it, so a review can be seen still
 // running while the pass runs. instant ends each review as it enters instead: a
 // pass waits for the review of the bead it lands, so a test whose pass must land
-// reviewed beads needs reviews that end rather than hold it (gt-m9gfv9). Each
+// reviewed beads needs reviews that end rather than hold it. Each
 // wait is bounded by the test's own context, so a review never outlives the
 // test that made it.
 type poolReviewer struct {
@@ -620,10 +618,9 @@ func (c commentsFailFor) Comments(id string) ([]beads.Comment, error) {
 // the ready beads it just listed, once, in the landing order the pass will take
 // them, under the context the pass runs on: the reviews run on that context, not
 // on a landing's, so a verdict outlives the landing it was made for. The pass
-// waits for each bead's own review before landing it (gt-m9gfv9), which is why
+// waits for each bead's own review before landing it, which is why
 // the pass here runs on its own goroutine while the test holds the reviews. A
-// works error offers nothing and never stops the pass landing the beads it can
-// (gt-mdv8eq).
+// works error offers nothing and never stops the pass landing the beads it can.
 func TestReviewPoolWorkerOffersAfterList(t *testing.T) {
 	t.Parallel()
 
@@ -646,7 +643,7 @@ func TestReviewPoolWorkerOffersAfterList(t *testing.T) {
 		h.w.Pool = pool
 
 		// The pass waits for gt-hot's review before landing it, so it runs on its
-		// own goroutine while this test holds both reviews open (gt-m9gfv9).
+		// own goroutine while this test holds both reviews open.
 		done := make(chan Report, 1)
 		go func() { done <- h.w.Pass(context.Background()) }()
 		for n := 0; n < 2; n++ {
@@ -689,7 +686,7 @@ func TestReviewPoolWorkerOffersAfterList(t *testing.T) {
 
 		// The real Land takes the ready label off. Without that, gt-good would
 		// be listed and offered again after it lands, and that review would
-		// race the count below (gt-hlsdiw).
+		// race the count below.
 		h.lander.fn = func(_ int, work land.Work) (land.Result, error) {
 			if err := h.bd.Update(work.BeadID, beads.UpdateOptions{RemoveLabels: []string{land.LabelReadyToLand}}); err != nil {
 				t.Errorf("removing %s from %s: %v", land.LabelReadyToLand, work.BeadID, err)
@@ -726,8 +723,8 @@ func TestReviewPoolWorkerOffersAfterList(t *testing.T) {
 // TestReviewPoolWorkerOffersAfterRelist pins that the pass offers the ready
 // board to the pool again after each re-list, leaving out the bead about to be
 // landed: a bead made ready while a landing ran is reviewed, while the bead the
-// fresh list is about to land is not (gt-20kjw5). The reviews end as they enter,
-// since the pass waits for the review of the bead it lands (gt-m9gfv9).
+// fresh list is about to land is not. The reviews end as they enter,
+// since the pass waits for the review of the bead it lands.
 func TestReviewPoolWorkerOffersAfterRelist(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -774,7 +771,7 @@ func TestReviewPoolWorkerOffersAfterRelist(t *testing.T) {
 // neither finished nor called Land, and once the review ends the pass lands the
 // bead. A bead the pass cannot resolve — one whose comments cannot be read, or
 // one naming no submission — is not waited for, and process reports it as it
-// did before the pool existed (gt-m9gfv9).
+// did before the pool existed.
 func TestReviewPoolWorkerAwaitsBeforeLanding(t *testing.T) {
 	t.Parallel()
 
@@ -858,7 +855,7 @@ func TestReviewPoolWorkerAwaitsBeforeLanding(t *testing.T) {
 // cancelled while it waits for a review ends the wait and returns without
 // landing the bead: the daemon stopped, so nothing new is started. It runs in a
 // synctest bubble, whose barrier shows the pass blocked in the wait before the
-// cancel (gt-m9gfv9).
+// cancel.
 func TestReviewPoolWorkerAwaitEndsOnCancel(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -897,7 +894,7 @@ func TestReviewPoolWorkerAwaitEndsOnCancel(t *testing.T) {
 // passes exactly as it did before the pool existed: a pass over three ready
 // beads does not panic, lands them in the landing order (a P0 first, then the
 // earliest submission) with the landing requests written out here, and reports
-// three landed (gt-mxy9yb).
+// three landed.
 func TestReviewPoolWorkerNilPoolIsToday(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -1000,7 +997,7 @@ func landingCalls(calls []land.Work) string {
 
 // TestReviewPoolWorkerSweepsRejectionsFirst pins that the pass consumes a ready
 // bead's stored rejection before it lands the beads queued ahead of it: the
-// third bead's stored-only landing comes first (gt-9nco9r).
+// third bead's stored-only landing comes first.
 func TestReviewPoolWorkerSweepsRejectionsFirst(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -1029,7 +1026,7 @@ func TestReviewPoolWorkerSweepsRejectionsFirst(t *testing.T) {
 // TestReviewPoolWorkerNilStoredIsToday pins that a worker with no hint source
 // lands exactly as it did before the sweep existed: a pass over three ready
 // beads makes the same ordinary Land calls as one whose hints reject
-// nothing (gt-9nco9r).
+// nothing.
 func TestReviewPoolWorkerNilStoredIsToday(t *testing.T) {
 	t.Parallel()
 	run := func(hints bool) string {
@@ -1057,7 +1054,7 @@ func TestReviewPoolWorkerNilStoredIsToday(t *testing.T) {
 // bead alone when the landing loop would: not actionable, carrying the retry
 // label the loop clears, parked, a repair pending, its bookkeeping still queued,
 // or held by its outcome memo. Each is hinted rejecting, so only the skip keeps
-// it from a stored-only landing (gt-9nco9r).
+// it from a stored-only landing.
 func TestReviewPoolWorkerSweepSkipsWhatTheLoopSkips(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -1131,7 +1128,7 @@ func TestReviewPoolWorkerSweepSkipsWhatTheLoopSkips(t *testing.T) {
 // TestReviewPoolWorkerSweepSkipsALabellessBead pins that the sweep leaves a
 // bead alone once its ready label is gone. The list filters on the label, so
 // the sweep is called directly with a bead a read before the label came off
-// would hold (gt-9nco9r).
+// would hold.
 func TestReviewPoolWorkerSweepSkipsALabellessBead(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -1151,7 +1148,7 @@ func TestReviewPoolWorkerSweepSkipsALabellessBead(t *testing.T) {
 }
 
 // TestReviewPoolWorkerSweepSkipsHandled pins that a bead this pass has already
-// looked at is not swept in a later round when the store then hints it rejecting (gt-9nco9r).
+// looked at is not swept in a later round when the store then hints it rejecting.
 func TestReviewPoolWorkerSweepSkipsHandled(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -1175,7 +1172,7 @@ func TestReviewPoolWorkerSweepSkipsHandled(t *testing.T) {
 // TestReviewPoolWorkerSweepRejectionIsNotTriedTwice pins that a bead the sweep
 // rejected is not attempted again in the same pass while it stays ready: the
 // fake lander removes no label, so only the handled record keeps the loop from
-// landing the same rejected submission again (gt-9nco9r).
+// landing the same rejected submission again.
 func TestReviewPoolWorkerSweepRejectionIsNotTriedTwice(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -1199,8 +1196,7 @@ func TestReviewPoolWorkerSweepRejectionIsNotTriedTwice(t *testing.T) {
 // stored-only pass answers ErrNoStoredVerdict — the record no longer applies —
 // is not marked handled: it takes its ordinary turn later in the same pass,
 // with no backoff and no failure counted for it, and, though it stays ready and
-// rejecting through three rounds, it is not swept a second time
-// (gt-eyrufr, gt-ixvxt5, gt-9nco9r).
+// rejecting through three rounds, it is not swept a second time.
 func TestReviewPoolWorkerSweepThenLandsAtItsTurn(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -1243,7 +1239,7 @@ func TestReviewPoolWorkerSweepThenLandsAtItsTurn(t *testing.T) {
 // TestReviewPoolWorkerSweepsNewHeadOnce pins that the sweep follows the head the
 // hint names: a bead unhandled after a stored-only attempt for head A is swept
 // once more when the pool has replaced its record with one for head B, and not
-// again for head B (gt-k5s380).
+// again for head B.
 func TestReviewPoolWorkerSweepsNewHeadOnce(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -1273,7 +1269,7 @@ func TestReviewPoolWorkerSweepsNewHeadOnce(t *testing.T) {
 }
 
 // TestReviewPoolWorkerSweepStopsOnDrain pins that a drain stops the sweep
-// between two rejected beads and the pass with it: no landing after the drain (gt-9nco9r).
+// between two rejected beads and the pass with it: no landing after the drain.
 func TestReviewPoolWorkerSweepStopsOnDrain(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -1298,7 +1294,7 @@ func TestReviewPoolWorkerSweepStopsOnDrain(t *testing.T) {
 // the outcome memo the loop leaves around an ordinary landing. A stored-only
 // attempt that fails at read-back waits without parking the bead, so the memo is
 // the only hold a later pass reads; with it, the bead stays ready and the second
-// pass does not land it again (gt-9nco9r).
+// pass does not land it again.
 func TestReviewPoolWorkerSweepRecordsOutcomeMemo(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -1319,7 +1315,7 @@ func TestReviewPoolWorkerSweepRecordsOutcomeMemo(t *testing.T) {
 // TestReviewPoolWorkerHintErrorWaits pins that a hint that cannot be read is
 // never read as "not rejecting": the error is logged in one line naming the
 // bead, the bead gets no stored-only landing and keeps its ordinary turn, and
-// the sweep goes on to the next hinted bead (gt-end632).
+// the sweep goes on to the next hinted bead.
 func TestReviewPoolWorkerHintErrorWaits(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
