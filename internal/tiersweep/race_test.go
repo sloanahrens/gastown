@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -581,4 +582,128 @@ func TestRaceEntryPooled(t *testing.T) {
 	if slices.Contains(second, afterSerial) {
 		t.Errorf("the entry after a pooled one started its serial package beside the pool: %q", second)
 	}
+}
+
+// trialRepo is a fake repository whose race-trial.txt read the case controls.
+type trialRepo struct {
+	*fakeRepo
+	trial string
+	err   error
+}
+
+func (r trialRepo) ReadFile(name string) ([]byte, error) {
+	switch {
+	case name != "internal/tiersweep/race-trial.txt":
+		return r.fakeRepo.ReadFile(name)
+	case r.err != nil:
+		return nil, r.err
+	case r.trial == "":
+		return nil, fs.ErrNotExist
+	}
+	return []byte(r.trial), nil
+}
+
+// TestRaceTrial covers the integration-tagged race trial: on runs one
+// report-only entry last and writes its line; off, missing or unreadable runs
+// today's table, a failing trial changes no verdict.
+func TestRaceTrial(t *testing.T) {
+	t.Parallel()
+	const on = "# trial\nintegration-tagged\n"
+	today := []string{". ./internal/cmd", ". ./r"}
+	cases := []struct {
+		name    string
+		trial   string
+		err     error
+		docker  string
+		codes   map[string]int
+		skip    string
+		want    []string
+		line    string
+		errText string
+		summary string
+		extra   bool
+	}{
+		{"on", on, nil, "", nil, "", append(slices.Clone(today), ". ./r"), "tier-sweep: race: integration-tagged trial: 0s, peak memory 0 bytes, passed=1 failed=0\n", "", "passed=2 failed=0 skipped=0", true},
+		{"trial failure is report only", on, nil, "", map[string]int{". ./r": 1}, "race:./r~all-packages", []string{". ./internal/cmd", ". ./r"}, "tier-sweep: race: integration-tagged trial: 0s, peak memory 0 bytes, passed=0 failed=1 failed: ./r~tagged\n", "", "passed=1 failed=0 skipped=1", true},
+		{"docker package excluded", on, nil, "r\n", nil, "", today, "tier-sweep: race: integration-tagged trial: 0s, peak memory 0 bytes, passed=0 failed=0\n", "", "passed=2 failed=0 skipped=0", false},
+		{"missing", "", nil, "", nil, "", today, "", "", "passed=2 failed=0 skipped=0", false},
+		{"comments only", "# off\n", nil, "", nil, "", today, "", "", "passed=2 failed=0 skipped=0", false},
+		{"malformed", "bogus\n", nil, "", nil, "", today, "", `unknown line "bogus"`, "passed=2 failed=0 skipped=0", false},
+		{"read fails", "", errors.New("boom"), "", nil, "", today, "", "boom", "passed=2 failed=0 skipped=0", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			var stderr bytes.Buffer
+			fake := &fakeTier{codes: c.codes}
+			s := raceSweep(t, fake)
+			repo := s.Src.(*fakeRepo)
+			oneTagged(repo)
+			if c.docker != "" {
+				repo.files[dockerList] = c.docker
+			}
+			s.Opts.SkipList = c.skip
+			s.Src, s.Stderr = trialRepo{repo, c.trial, c.err}, &stderr
+			line, red := s.Race()
+			want := fmt.Sprintf("tier-sweep: race GREEN %s (logs %s) in 0s", c.summary, s.Opts.LogDir)
+			if line != want || red {
+				t.Errorf("Race() = %q, %v; want %q, false", line, red, want)
+			}
+			if got := fake.testRuns(); !slices.Equal(got, c.want) {
+				t.Errorf("ran %q, want %q", got, c.want)
+			}
+			out := stderr.String()
+			if c.line == "" {
+				if strings.Contains(out, "integration-tagged trial:") {
+					t.Errorf("stderr = %q, want no trial line", out)
+				}
+			} else {
+				if !strings.Contains(out, c.line) {
+					t.Errorf("stderr = %q, want %q", out, c.line)
+				}
+				if c.extra {
+					want := []string{"gt", "slot", "run", "--", "env", "GT_TEST_DOCKER=1", "go", "test", "-count=1", "-timeout", "7m", "-json", "-race", "-tags", "integration", "./r"}
+					last := fake.calls[len(fake.calls)-1]
+					if !reflect.DeepEqual(last.argv, want) || !reflect.DeepEqual(last.env, fake.calls[0].env) {
+						t.Errorf("last command = %q with env equal to the first race command = %v, want %q", last.argv, reflect.DeepEqual(last.env, fake.calls[0].env), want)
+					}
+				}
+			}
+			if c.errText != "" && (strings.Count(out, "race-trial.txt") != 1 || !strings.Contains(out, c.errText)) {
+				t.Errorf("stderr = %q, want one line naming race-trial.txt and %q", out, c.errText)
+			}
+			if c.codes != nil {
+				off := &fakeTier{codes: c.codes}
+				o := raceSweep(t, off)
+				oneTagged(o.Src.(*fakeRepo))
+				o.Opts.SkipList, o.Opts.LogDir = c.skip, s.Opts.LogDir
+				o.Src = trialRepo{o.Src.(*fakeRepo), "# off\n", nil}
+				if l, r := o.Race(); l != line || r != red {
+					t.Errorf("failing trial = %q, %v; trial off = %q, %v; want the same", line, red, l, r)
+				}
+			}
+		})
+	}
+	t.Run("peak memory is the largest package reading", func(t *testing.T) {
+		t.Parallel()
+		var stderr bytes.Buffer
+		fake := &fakeTier{}
+		s := raceSweep(t, fake)
+		repo := s.Src.(*fakeRepo)
+		repo.lists[". *_test.go"] = []string{"p/p_test.go", "q/q_test.go"}
+		repo.files["p/p_test.go"], repo.files["q/q_test.go"] = taggedTest, taggedTest
+		s.Src, s.Stderr = trialRepo{repo, on, nil}, &stderr
+		reads := []int64{10, 20, 30, 400, 500}
+		s.Peak = func() func() (int64, error) {
+			v := reads[0]
+			reads = reads[1:]
+			return func() (int64, error) { return v, nil }
+		}
+		if _, red := s.Race(); red {
+			t.Fatalf("Race() RED with a passing trial")
+		}
+		if !strings.Contains(stderr.String(), "peak memory 500 bytes") {
+			t.Errorf("stderr = %q, want peak memory 500 bytes", stderr.String())
+		}
+	})
 }
