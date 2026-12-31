@@ -131,14 +131,13 @@ func tapGuardContainerSuite(stdin io.Reader, stderr io.Writer, proc guardProcess
 func isPolecatOrRefineryContext(proc guardProcess) bool {
 	// GT_REFINERY is the marker a refinery spawn sets, and it decides first: a
 	// refinery's GT_ROLE ("gastown/refinery") parses as an unknown role because
-	// the refinery role was deleted (gt-v4ssj.6), so the role-first reading
-	// below answers false for the session this gate exists to cover
-	// (gt-j2n8y1).
+	// the refinery role was deleted, so the role-first reading
+	// below answers false for the session this gate exists to cover.
 	if proc.getenv("GT_REFINERY") != "" {
 		return true
 	}
 	// GT_ROLE decides next (see isPolecatContext): a stale GT_POLECAT does not
-	// make a refinery or crew session a polecat (gt-pb77k).
+	// make a refinery or crew session a polecat.
 	if role := strings.TrimSpace(proc.getenv("GT_ROLE")); role != "" {
 		return isPolecatContext(proc)
 	}
@@ -183,7 +182,7 @@ const maxTestGuardNestDepth = 3
 // nestedTooDeepRefusal is the verdict at maxTestGuardNestDepth for a command
 // that still holds a shell it would have to read: a script the guard cannot
 // reach is refused, not read as one that runs nothing. A level with no nested
-// shell has nothing left to inspect and is allowed (gt-rws47).
+// shell has nothing left to inspect and is allowed.
 func nestedTooDeepRefusal(holdsNestedShell bool) (string, []string) {
 	if !holdsNestedShell {
 		return "", nil
@@ -194,8 +193,7 @@ func nestedTooDeepRefusal(holdsNestedShell bool) (string, []string) {
 // shellCPayloads returns the command strings the shell invokers in segment run
 // with -c. A segment judge reads a quoted payload as one opaque word, so
 // "bash -c 'make gate'" showed it a bash call and nothing else; the callers
-// judge each payload as the command line it is, in the segment's directory
-// (gt-y1zks).
+// judge each payload as the command line it is, in the segment's directory.
 func shellCPayloads(segment []string) []string {
 	lower := toLowerTokens(segment)
 	var payloads []string
@@ -214,8 +212,7 @@ func shellCPayloads(segment []string) []string {
 // joins its arguments with spaces and runs the result as one command line, so
 // `eval "go test ./..."` is a go test the segment judge saw as a quoted word
 // after eval. Only an eval at command position counts: a segment that merely
-// spells the word ("grep eval", "echo eval make test") runs nothing
-// (gt-t1pct).
+// spells the word ("grep eval", "echo eval make test") runs nothing.
 func evalPayloads(segment []string) []string {
 	word, rest := segmentCommandWordPastRedirections(trimShellKeywords(segment))
 	if strings.ToLower(word) != "eval" || len(rest) == 0 {
@@ -226,7 +223,7 @@ func evalPayloads(segment []string) []string {
 
 // shellCommandWord returns a segment's command word with the redirections
 // ahead of it stepped over, so "2>/dev/null sh <<< 'make gate'" is read as the
-// sh it runs (gt-8rxxy). The stepped-over tokens stay in args: a here-string
+// sh it runs. The stepped-over tokens stay in args: a here-string
 // ahead of a shell is the script it reads, so the payload readers must see it.
 func shellCommandWord(segment []string) (string, []string) {
 	word, args, lead := segmentCommandWordPastRedirectionsKeepingLead(trimShellKeywords(segment))
@@ -276,8 +273,8 @@ func shellReadsStdin(args []string) (reads, dashS bool) {
 // that replaces stdin ("< run.sh", "<&3", "0<in") feeds the shell a file the
 // guards cannot read, so the producer upstream is not its script. A heredoc
 // ("<<EOF") replaces stdin the same way and is judged where its body is
-// scanned, not here (gt-sveq8); a heredoc or here-string on another descriptor
-// ("3<<EOF", "3<<<text") leaves stdin alone (gt-hizij). A word no shape here
+// scanned, not here; a heredoc or here-string on another descriptor
+// ("3<<EOF", "3<<<text") leaves stdin alone. A word no shape here
 // matches is an operand.
 func shellRedirection(word string) (redirected bool, skip int, replacesStdin bool) {
 	fd, rest, ok := redirectionFD(word)
@@ -340,7 +337,7 @@ type substitutionSpan struct {
 // it: a backtick span's body drops the backslash of each \\, \` and \$ pair, the
 // only three the shell unescapes there. An escaped nested backtick and a
 // "\$(...)" are literal to the outer scan, yet live substitutions to the body's
-// own parse, so the nested command the caller must judge is judged (gt-tder1).
+// own parse, so the nested command the caller must judge is judged.
 // A "$(...)" or process-substitution body is returned as written.
 // Kept: the sandbox-secrets guard (backquoteBodyCut) calls it; gt-crn9gu.
 func substitutionBody(text string, span substitutionSpan) string {
@@ -368,7 +365,7 @@ func substitutionBody(text string, span substitutionSpan) string {
 // just stepped over, or -1. That ")" is a part of the word in front of it, so
 // a "#" right after it is literal: "echo $(date)#tail" prints "date#tail". Any
 // other ")" is an operator that ends a word, as the one in "(true)#c", and a
-// "#" after it opens a comment (gt-5wtmz).
+// "#" after it opens a comment.
 // Kept: the dangerous and bd-close-invariant guards call it; gt-crn9gu.
 func startsWordAt(text string, i, escapedAt, subClose int) bool {
 	if i == 0 {
@@ -389,7 +386,7 @@ func startsWordAt(text string, i, escapedAt, subClose int) bool {
 // opensSubstitution reports whether the "(" at i opens a substitution — a
 // "$(...)", "$((...))" or "<(...)" / ">(...)" group — rather than a subshell.
 // The shell reads a substitution as a part of the word around it, so the ")"
-// that closes one ends no word (gt-5wtmz).
+// that closes one ends no word.
 // Kept: the dangerous and bd-close-invariant guards call it; gt-crn9gu.
 func opensSubstitution(text string, i int) bool {
 	if i == 0 {
@@ -411,12 +408,11 @@ func opensSubstitution(text string, i int) bool {
 //
 // A "#" that starts a word opens a comment to the end of its line, so a ")"
 // inside it closes nothing and the body runs on; a comment that reaches the end
-// of the text leaves nothing to close the "(", and -1 is right there too
-// (gt-5wtmz).
+// of the text leaves nothing to close the "(", and -1 is right there too.
 //
 // A heredoc body in the substitution is stepped over whole, as heredocSpans
-// places it, so the quote marks and parentheses in it count for nothing
-// (gt-lx8i8). bodies is the heredoc spans found in text (heredocBodiesFrom,
+// places it, so the quote marks and parentheses in it count for nothing.
+// bodies is the heredoc spans found in text (heredocBodiesFrom,
 // found once per caller so the substitutions closingDoubleQuote steps into
 // share the scan rather than each rescanning the text); the slice is read, not
 // consumed, by the caller.
@@ -427,7 +423,7 @@ func closingParen(text string, from int, bodies []heredocSpan) int {
 	subClose := -1
 	// One entry per "(" the body has open, saying whether it opens a
 	// substitution: the ")" that closes one is a word part, so the "#" after
-	// it is literal (gt-5wtmz).
+	// it is literal.
 	var subOpens []bool
 	for i := from; i < len(text); i++ {
 		// Skip a body only where this walk arrives at its first byte in plain
@@ -491,7 +487,7 @@ func closingParen(text string, from int, bodies []heredocSpan) int {
 // heredocBodiesFrom returns the heredoc bodies that start at or after from, in
 // order, as heredocSpans places the whole text. An unterminated body is left
 // out: it runs to the end of the text, which would hide the ")" that closes the
-// substitution (gt-lx8i8).
+// substitution.
 // Kept: the dangerous and bd-close-invariant guards call it; gt-crn9gu.
 func heredocBodiesFrom(text string, from int) []heredocSpan {
 	if !strings.Contains(text[from:], "<<") {
@@ -511,7 +507,7 @@ func heredocBodiesFrom(text string, from int) []heredocSpan {
 // string is a substitution with quoting of its own, so closingParen skips it
 // whole; a backtick pair is skipped as one. bodies carries the heredoc bodies
 // closingParen already found, so the substitution is read without rescanning
-// the text (gt-lx8i8).
+// the text.
 // Kept: the dangerous and bd-close-invariant guards call it; gt-crn9gu.
 func closingDoubleQuote(text string, from int, bodies []heredocSpan) int {
 	for i := from; i < len(text); i++ {
@@ -527,7 +523,7 @@ func closingDoubleQuote(text string, from int, bodies []heredocSpan) int {
 				// rejects. For a quoted dollar-paren — the "$(" shape — the
 				// quote after the "(" still ends this double-quoted stretch:
 				// read that way, the ")" of the substitution around it stays in
-				// view and the command inside it is judged (gt-qg832).
+				// view and the command inside it is judged.
 				if i+2 < len(text) && quotedDollarParen(rune(text[i]), rune(text[i+1]), rune(text[i+2])) {
 					return i + 2
 				}
@@ -555,10 +551,10 @@ func toLowerTokens(tokens []string) []string {
 
 // commandSegment cuts a segment at the ")" that closes the subshell it sits
 // in. A ")" left in the argument list reads as a package argument, which hid
-// "(cd internal/cmd && go test)" from the rule for a bare go test (gt-y1zks).
+// "(cd internal/cmd && go test)" from the rule for a bare go test.
 // The "(" tokens that open that subshell lead the segment and are kept; a
 // group opened after the command word has its own ")", which is not the cut,
-// so the words after it stay in the segment (gt-rws47).
+// so the words after it stay in the segment.
 func commandSegment(segment []string) []string {
 	lead := 0
 	for lead < len(segment) && segment[lead] == "(" {
@@ -588,23 +584,22 @@ func commandSegment(segment []string) []string {
 // none is blocked. envOptIn is the hook environment's own GT_TEST_DOCKER.
 //
 // Segment directories come from segmentWalkRoot, so a polecat in a non-Go rig
-// cannot reach the whole suite by changing into a Go tree first (gt-5mc21). A
+// cannot reach the whole suite by changing into a Go tree first. A
 // directory the walk cannot place is refused rather than read as a non-Go one,
-// the reading an unplaceable make -C already gets (gt-ofj05).
+// the reading an unplaceable make -C already gets.
 //
 // Heredoc bodies are stripped before tokenizing (stripHeredocBodies), so a
 // body that merely spells "make test" — a bead description, a doc, a formula
 // — is data, not a live invocation. A body fed to a shell invoker is the
 // exception and is judged as the nested script it is, in the directory the
 // shell had reached when it read the body (heredocBodyCwd), the same
-// distinction matchesPRWorkflowCommand and evaluateDangerousCommand draw
-// (gt-ohe8n, gt-1cvqj, gt-v02wh).
+// distinction matchesPRWorkflowCommand and evaluateDangerousCommand draw.
 //
 // A command substitution ($(...) or backticks) is a command line of its own,
 // judged like a -c payload even when it sits under a slot-run wrapper, and so
 // is a substitution in an unquoted heredoc body: "out=$(go test ./...)" and
 // "cat > f <<EOF" holding "$(make gate)" run the suite though no segment word
-// is a go or make binary (gt-t1pct, gt-6fkng).
+// is a go or make binary.
 func evaluateContainerSuiteCommand(proc guardProcess, command, envOptIn string) (reason string, matched []string) {
 	cwd, _ := proc.getwd()
 	return evaluateContainerSuiteCommandDepth(proc, command, cwd, true, envOptIn, 0)
@@ -667,7 +662,7 @@ func evaluateContainerSuiteScript(proc guardProcess, script shellparse.Script, c
 	// inherits: the line's own opt-in when it carries one, the hook
 	// environment's otherwise. A -c payload, a command substitution and a
 	// shell-fed heredoc body are all that same handoff, so a GT_TEST_DOCKER=1
-	// before the reader word reaches the body the shell reads (gt-zyccn).
+	// before the reader word reaches the body the shell reads.
 	nestedOptIn := envOptIn
 	if dockerOn {
 		nestedOptIn = "1"
@@ -689,7 +684,7 @@ func evaluateContainerSuiteScript(proc guardProcess, script shellparse.Script, c
 		}
 		dir, known := segmentWalkRoot(proc, tokens, from, cwd, vars)
 		// A segment after a directory change that may not run is judged in a
-		// directory the walk cannot name, whatever the walk says (gt-zz1t7g).
+		// directory the walk cannot name, whatever the walk says.
 		known = known && starts[i] <= unplacedFrom
 		dirs[i] = containerSuiteDir{dir: dir, known: known && cwdKnown}
 	}
@@ -713,7 +708,7 @@ func evaluateContainerSuiteScript(proc guardProcess, script shellparse.Script, c
 		// through as text cannot be read for a test run, so it is refused
 		// wherever the guard binds. The container opt-in does not exempt it: a
 		// literal `make test` is refused without the opt-in too, and a
-		// non-literal word is the same unseen command (gt-j2n8y1).
+		// non-literal word is the same unseen command.
 		if isPolecatOrRefineryContext(proc) {
 			if r := containerSuiteNonLiteralRefusal(seg); r != "" {
 				return r, nil
@@ -723,8 +718,7 @@ func evaluateContainerSuiteScript(proc guardProcess, script shellparse.Script, c
 		// A trap action, a sourced process substitution and an env -S string
 		// are nested shells this bead adds. They are read on the same gate as
 		// the non-literal refusal, so crew and the other agent contexts keep
-		// the reading they had: the hook never runs the rule for them
-		// (gt-j2n8y1).
+		// the reading they had: the hook never runs the rule for them.
 		if isPolecatOrRefineryContext(proc) {
 			payloads = append(payloads, containerSuiteGuardNestedShellPayloads(seg)...)
 		}
@@ -749,8 +743,8 @@ func evaluateContainerSuiteScript(proc guardProcess, script shellparse.Script, c
 	// on the line (`gt slot run -- echo $(go test ./...)`), so it is judged
 	// whatever its segment is, in the directory its segment runs in, with the
 	// container opt-in the line carries. A substitution whose directory the
-	// walk could not place is judged as unplaced, the handoff the payloads get
-	// (gt-jj3or). A substitution written in a construct header (a for list, a
+	// walk could not place is judged as unplaced, the handoff the payloads get.
+	// A substitution written in a construct header (a for list, a
 	// case pattern) runs in the line's own directory.
 	var subs []containerSuiteNested
 	for i, seg := range script.Segments {
@@ -772,9 +766,9 @@ func evaluateContainerSuiteScript(proc guardProcess, script shellparse.Script, c
 	// A here-document body is data unless a shell reads it as a script: the
 	// segment's own command, or a shell anywhere on the reader line the body
 	// is fed to ("cat <<EOF | bash"). Only stdin's body feeds a shell its
-	// script (gt-ohe8n, gt-hizij). The body runs in the directory the reader
+	// script. The body runs in the directory the reader
 	// segment runs in, so "cd <Go tree> && bash <<EOF" is judged there and a
-	// cd after the body is read is not (gt-1cvqj, gt-v02wh).
+	// cd after the body is read is not.
 	var bodies []containerSuiteNested
 	for i, seg := range script.Segments {
 		if !containerSuiteHeredocReadAsScript(script, i) {
@@ -915,7 +909,7 @@ func containerSuiteWalkLine(script shellparse.Script) (tokens []string, starts [
 }
 
 // containerSuiteCarry rewrites the walk line for the directory changes the walk
-// (segmentWalkRoot) does not read the way the shell makes them (gt-zz1t7g). It
+// (segmentWalkRoot) does not read the way the shell makes them. It
 // returns the rewritten line, walkFrom (a segment's start token mapped to the
 // token its directory is walked up to) and unplacedFrom, the index of the first
 // directory change a chain element may skip: the segments after it are unknown,
@@ -1029,7 +1023,7 @@ func containerSuiteChainEnd(tokens []string, start int) int {
 // The reason names the word as written. The caller applies the polecat or
 // refinery gate alone: the container opt-in does not exempt a non-literal
 // word, because the word names a command the guard cannot read whatever the
-// opt-in (gt-j2n8y1).
+// opt-in.
 //
 // The command word is the first word after the shell keywords trimShellKeywords
 // steps over, and the -c payload is the word shellCPayloadIndex picks, the same
@@ -1114,7 +1108,7 @@ func containerSuitePayloadRefusal(p containerSuiteGuardPayload, reason string) s
 // runs through another shell, in the container rule's reading: a -c payload, an
 // eval string and a script the shell reads on stdin or from a script operand
 // naming stdin. The dangerous and test-scope guards keep containerSuitePayloads
-// and its readers (gt-j2n8y1).
+// and its readers.
 func containerSuiteGuardPayloads(script shellparse.Script, index int) []containerSuiteGuardPayload {
 	words := containerSuiteWords(script.Segments[index])
 	payloads := containerSuiteGuardCPayloads(words)
@@ -1151,7 +1145,7 @@ func containerSuiteGuardEvalPayloads(segment []string) []containerSuiteGuardPayl
 // containerSuiteCPayloadIndex is shellCPayloadIndex's reading for the container
 // rule, which knows the option terminator: bash takes the command string its -c
 // flag carries from the first operand after "--", so "bash -c -- 'make test'"
-// runs make test, not the word "--" (gt-j2n8y1). Every other shape matches
+// runs make test, not the word "--". Every other shape matches
 // shellCPayloadIndex, which the other guards keep reading.
 func containerSuiteCPayloadIndex(args []string) int {
 	wantC := false
@@ -1192,7 +1186,7 @@ func containerSuiteCPayloadIndex(args []string) int {
 // runs through a construct the guard reads only for a polecat or refinery: a
 // trap action, the file a source (or .) reads from a process substitution, and
 // an env(1) -S/--split-string string. The caller applies the context gate, so
-// crew and the other agent contexts keep the reading they had (gt-j2n8y1).
+// crew and the other agent contexts keep the reading they had.
 func containerSuiteGuardNestedShellPayloads(seg shellparse.Segment) []containerSuiteGuardPayload {
 	words := containerSuiteWords(seg)
 	skip := len(words) - len(trimShellKeywords(words))
@@ -1347,7 +1341,7 @@ func containerSuiteEnvSplitText(text string) string {
 // reads stdin, the container rule's reading of containerSuiteStdinPayloads. It
 // differs where the shell's own reading differs: a script operand naming stdin
 // ("bash /dev/stdin") is stdin, and the last stdin redirection is the one the
-// shell uses (gt-j2n8y1).
+// shell uses.
 func containerSuiteGuardStdinPayloads(script shellparse.Script, index int) []containerSuiteGuardPayload {
 	seg := script.Segments[index]
 	word, args := containerSuiteStdinArgs(seg)
@@ -1461,8 +1455,8 @@ func containerSuiteGuardStdinSources(seg shellparse.Segment) (hereStrings []stri
 // containerSuiteGuardReadsStdin is shellReadsStdin's reading for the container
 // rule: a script operand naming stdin ("bash /dev/stdin", "bash /dev/fd/0")
 // makes the shell read the here-string, here-document or pipe this guard
-// reads, where shellReadsStdin reads any operand as a script file
-// (gt-j2n8y1). The other guards keep shellReadsStdin.
+// reads, where shellReadsStdin reads any operand as a script file.
+// The other guards keep shellReadsStdin.
 func containerSuiteGuardReadsStdin(args []string) (reads, dashS bool) {
 	for i := 0; i < len(args); i++ {
 		a := args[i]
@@ -1497,7 +1491,7 @@ func containerSuiteGuardReadsStdin(args []string) (reads, dashS bool) {
 // command line prints, the container rule's reading of
 // containerSuiteProducerPayloads. printf expands every escape it writes, so
 // "printf 'make\ttest' | bash" is read as the make test it runs; an escape the
-// guard cannot expand is refused rather than guessed (gt-j2n8y1).
+// guard cannot expand is refused rather than guessed.
 func containerSuiteGuardProducerPayloads(seg shellparse.Segment) []containerSuiteGuardPayload {
 	words := containerSuiteWords(seg)
 	producer, printed := segmentCommandWordPastRedirections(trimShellKeywords(words))
@@ -1677,14 +1671,13 @@ func containerSuitePayloads(script shellparse.Script, index int) []string {
 // stdin, a process substitution the shell runs as its script, or an upstream
 // echo/printf/yes in the same pipeline. A redirection that replaces stdin
 // ("< file", "<&3", a here-document) feeds the shell something this guard
-// cannot read, so neither the pipe nor a here-string is its script (gt-sveq8,
-// gt-hizij).
+// cannot read, so neither the pipe nor a here-string is its script.
 //
 // A process substitution is the script whether the shell opens it as a script
 // file or reads it on stdin; the body's output is the script, so each producer
-// in it is read the way a pipe's producer is (gt-hizij). The exception is
+// in it is read the way a pipe's producer is. The exception is
 // "sh -s <(cmd)": -s reads the script from stdin, leaving the substitution as a
-// positional parameter and the pipe as the script (gt-n2gt8).
+// positional parameter and the pipe as the script.
 func containerSuiteStdinPayloads(script shellparse.Script, index int) []string {
 	seg := script.Segments[index]
 	word, args := containerSuiteStdinArgs(seg)
@@ -1854,7 +1847,7 @@ func containerSuiteHereStringRunWords(seg shellparse.Segment) []bool {
 // A bare "<<<" takes the words after it as its text: the shell word-splits the
 // run up to the next redirection, and the first word is read on its own as
 // well, so a body of several words adds a reading rather than replacing the
-// one a single word drew (gt-norvx).
+// one a single word drew.
 func containerSuiteHereStringPayloads(seg shellparse.Segment) []string {
 	var payloads []string
 	for _, r := range seg.Redirs {
@@ -1919,7 +1912,7 @@ func containerSuiteProducerPayloads(seg shellparse.Segment) []string {
 // here-documents on the segment at index as a script. A here-document is data
 // unless a shell invoker runs on its reader line — the segment itself or one
 // joined to it by a non-";" operator, so "bash <<EOF" and "cat <<EOF | bash"
-// both count while a bash on a later line does not (gt-ohe8n).
+// both count while a bash on a later line does not.
 func containerSuiteHeredocReadAsScript(script shellparse.Script, index int) bool {
 	lo, hi := index, index
 	for lo > 0 && containerSuiteLineOperator(script.Segments[lo-1].After) {
@@ -1953,10 +1946,10 @@ func containerSuiteLineOperator(op string) bool {
 // lowercased copy so "Go Test" and "go test" are treated the same. cwd is the
 // directory the segment runs in, and cwdKnown whether the walk could place it;
 // an unplaced one is refused where the segment's target would be read from it
-// (cwdTargetsUnplacedDir), the reading an unplaceable make -C already gets
-// (gt-ofj05). The go case is located by findGoSubcommand rather than by go's
+// (cwdTargetsUnplacedDir), the reading an unplaceable make -C already gets.
+// The go case is located by findGoSubcommand rather than by go's
 // adjacency to "test", so Go's global -C dir flag between the two ("go -C
-// /tmp test ./internal/cmd") does not hide the invocation (gt-saorq); any
+// /tmp test ./internal/cmd") does not hide the invocation; any
 // other flag between them still ends the walk, so it reads as no invocation.
 // That walk also accepts the toolchain's own binary names (go, go1.22.0,
 // gotip, isGoBinaryName), and the -C one is where the invocation runs: a bare
@@ -2044,7 +2037,7 @@ func containsSubsequence(tokens, want []string) bool {
 // lowercased, so the lowercase entries match either case. -W and -I are listed
 // in their own case because the lowercase -w (print directory) and -i (ignore
 // errors) take no value: a lowercased lookup swallowed the -C behind a bare -w
-// or -i (gt-i6jw6). -O (output-sync) takes no separate value either, so
+// or -i. -O (output-sync) takes no separate value either, so
 // makeRunDir keeps it out of the lowercased lookup. -j and -l take an OPTIONAL
 // value, so the next token is a value only when it looks like one (all
 // digits). No branch ever swallows the target "test" itself.
@@ -2086,7 +2079,7 @@ func findInvocation(tokens []string, tool, target string) int {
 			// The goals end at the first shell separator: what follows "&&"
 			// or ";" is another command, so the "test" in "make build && git
 			// add test" is not a goal, while a second make after the
-			// separator is found by this loop's next pass (gt-xdcrl).
+			// separator is found by this loop's next pass.
 			for _, tok := range tokens[i+1:] {
 				if shellCommandSeparators[tok] {
 					break
@@ -2106,7 +2099,7 @@ func findInvocation(tokens []string, tool, target string) int {
 
 // isInvocationWord reports whether tok names tool. make is also reached by
 // path ("/usr/bin/make") and as gmake, GNU make's name on macOS, so its goals
-// are read as they are after a bare make (gt-y1zks). Other tools keep the
+// are read as they are after a bare make. Other tools keep the
 // exact word: go reaches the guards through findGoSubcommand, which has its
 // own binary-name rule.
 func isInvocationWord(tok, tool string) bool {
@@ -2149,7 +2142,7 @@ var goTestValueFlags = map[string]bool{
 // isGoTestValueFlag reports whether flag (a token's text before any "=") is a
 // goTestValueFlags entry. The go command takes every flag with one dash or two
 // ("-run X" and "--run X" alike), so the table is read through the one-dash
-// spelling (gt-xdcrl).
+// spelling.
 func isGoTestValueFlag(flag string) bool {
 	if strings.HasPrefix(flag, "--") {
 		flag = flag[1:]
@@ -2164,7 +2157,7 @@ func isGoTestValueFlag(flag string) bool {
 // bare or "." target names a package under that directory — judging it
 // against the shell's own cwd refuses 'cd /tmp && go -C <container pkg> test
 // .' and allows 'go -C /tmp test .' from inside the container package, the
-// opposite of what Go runs in each case (gt-tzdpe).
+// opposite of what Go runs in each case.
 //
 // tokens is the segment in original case — the directory argument is read
 // from it, because a lowercased path names a different file on a
@@ -2289,7 +2282,7 @@ const wholeRepoPackageArg = "..."
 // cwdPackageArg is what an argument naming the invocation's own directory
 // normalizes to. "." and "./" both mean the caller's cwd, and so does a bare
 // "go test" with no package argument; the guards resolve it against the
-// actual cwd (cwdPackagePath) rather than reading it as a wildcard (gt-1lko).
+// actual cwd (cwdPackagePath) rather than reading it as a wildcard.
 const cwdPackageArg = "."
 
 // normalizeGoPackageArg reduces a go test package argument to the form the
@@ -2299,7 +2292,7 @@ const cwdPackageArg = "."
 // "github.com/steveyegge/gastown/internal/beads" all normalize to
 // "internal/beads". Cleaning is what makes the spelling irrelevant: go reads
 // "//", "/./" and "/x/../" the way path.Clean does, and a guard comparing the
-// raw text matched none of them (gt-d1e8c). The two spellings that name no
+// raw text matched none of them. The two spellings that name no
 // directory — the whole-repo wildcard and the cwd itself — normalize to
 // wholeRepoPackageArg and cwdPackageArg, which the callers must recognize
 // before matching.
@@ -2322,7 +2315,7 @@ func normalizeGoPackageArg(arg string) string {
 // character the hook sees unexpanded ("./internal/b*", "./internal/{beads,x}").
 // Such an argument names a set of packages, not one, and
 // packageWildcardMayReachContainerSuite decides whether the set can include a
-// container package (gt-d1e8c). The whole-repo spellings and the trailing
+// container package. The whole-repo spellings and the trailing
 // "/..." form of a directory are not wildcards in this sense:
 // normalizeGoPackageArg reads them.
 //
@@ -2345,7 +2338,7 @@ func packageArgWildcard(arg string) bool {
 // backtick substitution, or a leading "~" (the home directory, or another
 // user's). The hook cannot tell what such an argument becomes, so it is read as
 // a set it cannot see into rather than as the literal text, which names no
-// package on the list (gt-e40zb). A -C directory is read by the same test
+// package on the list. A -C directory is read by the same test
 // (resolveMakeDir, gt-8a1pa).
 func shellExpandedPackageArg(arg string) bool {
 	return strings.ContainsAny(arg, "$`") || strings.HasPrefix(arg, "~")
@@ -2373,7 +2366,7 @@ func packageWildcardMayReachContainerSuite(arg, cwd string) bool {
 
 // packageWildcardMayReach is packageWildcardMayReachContainerSuite's rule for
 // any list of packages: the polecat test-scope guard asks it of the heavy
-// packages (gt-ff2l8).
+// packages.
 func packageWildcardMayReach(arg, cwd string, packages []string) bool {
 	if strings.Contains(arg, "{") || shellExpandedPackageArg(arg) {
 		return true
@@ -2428,7 +2421,7 @@ func packagePatternReaches(pattern, pkg string) bool {
 // this module to the module-relative spelling the rest of the guard matches on
 // ("/work/rig/internal/beads/..." becomes "internal/beads/..."): go test takes
 // a directory path as a package argument, and an absolute one names the same
-// package as the relative spelling (gt-d1e8c). The module root is found from
+// package as the relative spelling. The module root is found from
 // the argument itself (cwdPackagePath), not from the run directory, so a path
 // into another worktree of the module is judged by the tree it names. An
 // absolute path outside this module names nothing on the list and is left as
@@ -2503,7 +2496,7 @@ func normalizedPackageArgs(pkgArgs []string) []string {
 // spelling moves with the directory: go resolves it against the one it runs
 // in, while an import path is already module-absolute, which is why 'go -C
 // internal list beads' finds no package where 'go -C internal list ./beads'
-// finds this one (gt-g6yi7).
+// finds this one.
 func isCwdRelativeGoPackageArg(arg string) bool {
 	return arg == "." || arg == ".." ||
 		strings.HasPrefix(arg, "./") || strings.HasPrefix(arg, "../")
@@ -2518,18 +2511,18 @@ func isCwdRelativeGoPackageArg(arg string) bool {
 // path go resolves that spelling to: 'go -C internal test ./beads/...' and
 // 'cd internal && go test ./beads/...' both run internal/beads, while the
 // module-root reading of the same argument names a package "beads" that go
-// never starts, which let those runs through unwrapped (gt-g6yi7).
+// never starts, which let those runs through unwrapped.
 //
 // Both readings stand, because the guard cannot tell which of them a spelling
 // was written for: a run directory it cannot place joins nothing at all, and
-// an explicit argument has always carried its module-root reading (gt-saorq).
+// an explicit argument has always carried its module-root reading.
 // A match under either one refuses.
 //
 // "./..." is the run directory's own subtree, so under "internal/style" it is
 // "internal/style" alone: a light package's './...' is not a whole-repo run.
 // A path that leaves the module and comes back in ("../rig/internal/cmd" from
 // the module root) joins to nothing the lexical readings can see, so the
-// directory it lands on is also read off the file system (gt-xdcrl).
+// directory it lands on is also read off the file system.
 func packageArgsUnderRunDir(pkgArgs []string, cwd string) []string {
 	runPkg, placed := cwdPackagePath(cwd)
 	if !placed || len(pkgArgs) == 0 {
@@ -2560,7 +2553,7 @@ func packageArgsUnderRunDir(pkgArgs []string, cwd string) []string {
 // and an explicit "." both name the directory the command runs in
 // (normalizedPackageArgs), and the guard can no more say which package that is
 // than it can for an unplaceable make -C; every explicit package argument
-// carries its own path, so an unplaced cwd says nothing about it (gt-ofj05).
+// carries its own path, so an unplaced cwd says nothing about it.
 func cwdTargetsUnplacedDir(pkgArgs []string, cwdKnown bool) bool {
 	if cwdKnown {
 		return false
@@ -2581,7 +2574,7 @@ func cwdTargetsUnplacedDir(pkgArgs []string, cwdKnown bool) bool {
 // normalizeGoPackageArg reads it as the module-root package "beads", which is
 // on no list. cwdTargetsUnplacedDir refuses the arguments that name the
 // directory itself; this is the same question for the arguments that name
-// something under it (gt-ff2l8).
+// something under it.
 //
 // The unplaced directory is read as any ancestor of a listed package (the
 // "cd internal" it stands in for), so "./beads" is refused because
@@ -2643,8 +2636,8 @@ func cwdContainerPackages(cwd string) []string {
 // test package-argument list reaches, or true for the whole-repo wildcard.
 // Arguments naming the cwd are resolved here, through cwdContainerPackages,
 // by the same rule as any other argument — one function judges every
-// spelling, so no caller can resolve the argument form and miss the cwd form
-// (gt-1lko). cwd is the directory the invocation runs in, so an argument
+// spelling, so no caller can resolve the argument form and miss the cwd form.
+// cwd is the directory the invocation runs in, so an argument
 // spelled as a path under it is judged there too (packageArgsUnderRunDir,
 // gt-g6yi7), and an absolute directory is judged by the module-relative path
 // it names (moduleRelativePackageArgs, gt-d1e8c).
@@ -2696,7 +2689,7 @@ func isGastownModule(goModPath string) bool {
 // refinery runs from /Users/user/gt/gastown/refinery/rig and a polecat
 // worktree may be named "rig", so matching the name "gastown" makes the
 // lookup miss in the very layouts the guards run in and lets "go test ."
-// through (gt-1lko). A nearer go.mod that is a different module — a module
+// through. A nearer go.mod that is a different module — a module
 // nested under plugins/, say — ends the walk: nothing under it is a
 // gastown package path, so no listed package can be there to block.
 func moduleRootFromCwd(dir string) string {
@@ -2736,8 +2729,7 @@ func goModuleRoot(dir string) (root string, found bool, err error) {
 
 // makeTreeDir is the directory to judge a segment's make invocation from: the
 // segment's directory, or "" — makeRunDir's spelling for a directory the guard
-// cannot place, which keeps the refusal — when the walk could not place it
-// (gt-ofj05).
+// cannot place, which keeps the refusal — when the walk could not place it.
 func makeTreeDir(cwd string, cwdKnown bool) string {
 	if !cwdKnown {
 		return ""
@@ -2751,13 +2743,13 @@ func makeTreeDir(cwd string, cwdKnown bool) string {
 // hook process's directory; the pair is what locates the tree, because
 // judging the hook's own cwd alone let "make -C <go tree> test" run from
 // anywhere (gt-dieu9 review). The container-suite, polecat-scope and idle
-// rules all read the premise through this one function (gt-mjfir).
+// rules all read the premise through this one function.
 //
 // "make test" is "go test ./..." under another name only in a Go tree, and
 // the containers the guard protects are started by Go test binaries. A
 // directory outside every Go module — the fractals rig, whose test target is
 // `npm test` into vitest — runs neither, so refusing its "make test" only
-// prints advice that cannot apply (gt-dieu9). The same holds for "make
+// prints advice that cannot apply. The same holds for "make
 // build", which is "go build ./..." only in a Go tree. Every Go module keeps
 // the refusal, not just this one: the VM the slot guards is shared, and
 // another rig's suite reaches it without naming a containerSuitePackages
@@ -2861,7 +2853,7 @@ func makeRunDir(args []string, cwd string) (dir string, known bool) {
 // its value, which makeRunDir steps over. A value-taking letter that ends the
 // token ("-so") has no attached value, so its value is the next token and
 // makeRunDir steps over that one. A token with neither is read by its first
-// letter (gt-zkqtn).
+// letter.
 //
 // The letters are read as makeRunDir reads a lone option, case-insensitively
 // for -C and -f: "-sc dir" and "-sF file" are judged as -C and -f although make
@@ -2887,13 +2879,13 @@ func splitMakeShortCluster(tok string) (flag, value string, hasValue bool) {
 //
 // The directory returned is the one the argument really names, symlinks
 // resolved, so "-C <link to a Go tree>" is walked as that tree rather than
-// under the link's lexical parents (gt-ofj05).
+// under the link's lexical parents.
 //
 // An argument the shell expands (shellExpandedPackageArg: "$PWD/internal",
 // "$(pwd)", a backtick, a leading "~") names a directory the hook cannot see:
 // joined onto base as written it would be a path that does not exist, which
 // resolveDirSymlinks hands back as placed. It is unplaced instead, the way
-// `cd $DIR` is cdUnknown (gt-8a1pa).
+// `cd $DIR` is cdUnknown.
 func resolveMakeDir(base, arg string) (dir string, ok bool) {
 	if arg == "" || shellExpandedPackageArg(arg) {
 		return base, false
@@ -2940,8 +2932,7 @@ func cwdPackagePath(dir string) (pkg string, ok bool) {
 // the wrapped form the guard wants instead (gt-e2rs: "message names the wrapped
 // form"). It names the two lighter paths as well — the non-container packages
 // directly, or letting `gt done`'s gate run the containers — because a refusal
-// that names only the hardest path is what sends polecats improvising around it
-// (gt-7dxw).
+// that names only the hardest path is what sends polecats improvising around it.
 func printContainerSuiteBlock(w io.Writer, reason, originalCommand string, matched []string, gtRole string) {
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, "╔══════════════════════════════════════════════════════════════════╗")
@@ -2966,7 +2957,7 @@ func printContainerSuiteBlock(w io.Writer, reason, originalCommand string, match
 // containerSuiteWrap renders the remediation command for a blocked suite: the
 // same command run through the container-gate slot. The line is printed for an
 // operator to copy and paste, so it has to be exactly what a shell will
-// execute — the printed form and the command are the same promise (gt-otvb).
+// execute — the printed form and the command are the same promise.
 // Three shapes used to break that:
 //
 //   - A leading VAR=value token is an assignment, not a program. 'gt slot run'
@@ -3008,7 +2999,7 @@ func containerSuiteWrapWith(command, gtRole string, read containerSuiteReader) s
 		return fmt.Sprintf("gt slot run --role %s -- sh -c %s", role, config.ShellQuote(command))
 	}
 	// slot.SplitEnvPrefix is the same rule the runner applies to its own
-	// argv (gt-18nx), so the guard's advice and the runner's reading of it
+	// argv, so the guard's advice and the runner's reading of it
 	// cannot drift: whatever it peels is exactly what 'env' has to carry.
 	if shape.env {
 		return fmt.Sprintf("gt slot run --role %s -- env %s", role, command)
@@ -3023,8 +3014,8 @@ func containerSuiteWrapWith(command, gtRole string, read containerSuiteReader) s
 // miss a second command that the wrap has to keep under the slot. shellTokenize
 // stays only until gt-crn9gu retires it.
 //
-// The move to this reader changed no command's refuse/allow verdict
-// (gt-37c9aw). The verdict is evaluateContainerSuiteScript's, read from the
+// The move to this reader changed no command's refuse/allow verdict.
+// The verdict is evaluateContainerSuiteScript's, read from the
 // parsed script; this reader builds only the wrap line printed after a
 // refusal, so it can make that line too weak and cannot make a refusal
 // disappear. TestContainerSuiteParsedVerdictNeverLoosens pins both halves.
