@@ -5,7 +5,7 @@ import (
 )
 
 // logTimeZone names the zone the daemon's log stamps and its maintenance
-// windows are read in (gt-gg9hv.34). The compose file sets TZ on the
+// windows are read in. The compose file sets TZ on the
 // container; the start-up line says which zone was actually loaded, and a name
 // that does not load is a CRITICAL line rather than a silent fall back to UTC.
 func (d *Daemon) logTimeZone() {

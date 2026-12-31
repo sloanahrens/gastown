@@ -6,7 +6,7 @@ import (
 )
 
 // seatUnreachableAfter is how long a hooked seat's session may stay unreadable
-// before it is named (gt-l37xdn).
+// before it is named.
 const seatUnreachableAfter = 5 * time.Minute
 
 // seatRead is one hooked seat's session-check result for one patrol tick: the
@@ -32,16 +32,16 @@ const (
 	seatSkipped
 	// seatUnhooked: the seat holds no hooked bead. Nothing rests on its
 	// session, so the tracker is told nothing about it and any outage kept for
-	// the seat ends (gt-b0y45y).
+	// the seat ends.
 	seatUnhooked
 )
 
 // seatUnreachable names a seat whose session has answered nothing since Since,
 // the bead it holds and the last error its check returned. Released marks an
-// outage the daemon has already released the seat for (gt-wgim24). Branch is the
+// outage the daemon has already released the seat for. Branch is the
 // branch the release read for the seat's work when it last asked its worktree, so
 // a release retried after the sandbox release dropped the record can still name
-// the branch origin is asked about (gt-35ihg5).
+// the branch origin is asked about.
 type seatUnreachable struct {
 	Rig      string
 	Polecat  string
@@ -56,7 +56,7 @@ type seatUnreachable struct {
 // released records that the daemon released the seat while this outage was
 // running: the seat is still unreadable (it answered nothing) but its bead has
 // already gone back to the pool, so the release must not run again until the
-// outage ends (gt-wgim24).
+// outage ends.
 type seatOutage struct {
 	bead     string
 	since    time.Time
@@ -64,7 +64,7 @@ type seatOutage struct {
 	released bool
 	// branch is the branch the release read for the seat's work, kept with the
 	// outage so every tick of a retried release names the same one after the
-	// sandbox release has dropped the record that named it (gt-35ihg5).
+	// sandbox release has dropped the record that named it.
 	branch string
 }
 
@@ -80,7 +80,7 @@ type seatKey struct{ rig, polecat string }
 // name; it keeps too the record that this outage was already released, so a
 // released seat is not released again on every tick, and the branch the release
 // read, so a retried release still names it once the seat's worktree and record
-// no longer answer (gt-35ihg5). One good read drops the seat, and with it that
+// no longer answer. One good read drops the seat, and with it that
 // record, so a later failure waits out the five minutes again and is released
 // afresh. The caller passes every hooked seat on every tick: a seat missing from
 // reads is dropped, which is how a released seat stops alarming.

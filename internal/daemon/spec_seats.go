@@ -11,12 +11,12 @@ import (
 	"github.com/steveyegge/gastown/internal/config"
 )
 
-// The spec dispatcher's seat settings, read on every tick (gt-jdnab).
+// The spec dispatcher's seat settings, read on every tick.
 //
 // A seat is one agent with its own cap, an entry of polecat_pool.seats.
 // A tick shells out to `gt spec dispatch`, which builds its seat list from
 // these files every run, so an edit to the mix lands at the next tick with no
-// restart — a kickstart costs the tick or the landing in flight (gt-jdnab).
+// restart — a kickstart costs the tick or the landing in flight.
 //
 // What the daemon keeps is the picture it last read, for the two things a
 // process that dies at the end of every tick cannot do: saying when the mix
@@ -61,7 +61,7 @@ func (t *specSeatTracker) read(townRoot string) (string, error) {
 
 // parked says why the ticker is not running a tick — "" after a read that
 // worked. townhealth reports it, so a ticker stopped on a seat file is read as
-// parked with a reason rather than as a dispatcher gone silent (gt-jdnab).
+// parked with a reason rather than as a dispatcher gone silent.
 func (t *specSeatTracker) parked() string {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -118,12 +118,12 @@ func specSeatStamps(files []string) string {
 
 // readSpecSeatPicture reads the two blocks the seats come from and renders the
 // seat map they set. An unreadable block is an error: the ticker parks on it
-// rather than tick with a picture that lost a seat to a typo (gt-jdnab). The
+// rather than tick with a picture that lost a seat to a typo. The
 // patrol document is read although the seats no longer live in it, because a
 // file that does not parse, or still holds a retired key, must park the ticker
 // too. Nothing here writes: LoadOrCreateTownSettings parses a town settings
 // file and hands back defaults in memory for an absent one, so a tick that
-// finds no settings leaves the town as it was (gt-jdnab).
+// finds no settings leaves the town as it was.
 func readSpecSeatPicture(townRoot string) (string, error) {
 	ts, err := config.LoadOrCreateTownSettings(config.TownSettingsPath(townRoot))
 	if err != nil {

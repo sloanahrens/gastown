@@ -10,7 +10,7 @@ import (
 
 // sweepRunKeepName names a finished RED run's directory once it is kept aside:
 // the run's id, then "-red", then the finish time in Unix seconds, so a rerun
-// of the same commit cannot take its logs (gt-5lr9k8).
+// of the same commit cannot take its logs.
 func sweepRunKeepName(runID string, finished time.Time) string {
 	return runID + "-red" + strconv.FormatInt(finished.Unix(), 10)
 }

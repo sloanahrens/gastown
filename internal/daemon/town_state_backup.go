@@ -307,7 +307,7 @@ func (d *Daemon) townStateRigNames() ([]string, error) {
 
 // triggerTownStateBackup runs a town_state_backup cycle when the patrol is due,
 // on its own goroutine. Due-ness comes from the persisted last run, as for
-// jsonl_git_backup (gt-ima2, gt-gxpwc).
+// jsonl_git_backup.
 func (d *Daemon) triggerTownStateBackup() {
 	if !d.isPatrolActive("town_state_backup") {
 		return
@@ -482,7 +482,7 @@ func (d *Daemon) writeTownStateSnapshot(gitRepo string, snap townStateSnapshot) 
 	// the town no longer holds stays in the backup, since a backup must not
 	// drop its only copy because the source went missing. A file the town
 	// holds and refuses does not: an earlier tick's copy would keep publishing
-	// the credential the refusal exists to keep out (gt-qcmfhm).
+	// the credential the refusal exists to keep out.
 	for name, data := range snap.Files {
 		dst := filepath.Join(gitRepo, townStateBackupDir, filepath.FromSlash(name))
 		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {

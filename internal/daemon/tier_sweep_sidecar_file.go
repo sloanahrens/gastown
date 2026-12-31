@@ -39,7 +39,7 @@ type dindCgroupBaseline struct {
 // and nothing is appended.
 //
 // There is no lock: one writer per run directory. The caller is
-// tierSweepRunnerSidecar (gt-ios201). Its wait loop in tier_sweep.go will make
+// tierSweepRunnerSidecar. Its wait loop in tier_sweep.go will make
 // these reads one at a time, in one goroutine per run (gt-yshsyl adds that call),
 // so two writers never race on the first line.
 func appendDindCgroup(dir string, at time.Time, r dindCgroup) error {

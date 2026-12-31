@@ -42,7 +42,7 @@ func readSeatEndRecord(client beads.Client, rig, polecat, bead string) (seatship
 // only by rig, polecat and bead, and a pool seat takes a later task under those
 // same three, so a predecessor's comment on the bead would otherwise pass for
 // this seat's and skip the pull that holds this seat's transcripts. An unknown
-// start is the zero time, which denies the record, and the pull runs (gt-g73e2q).
+// start is the zero time, which denies the record, and the pull runs.
 func recordOfSeat(p seatship.Payload, start time.Time) bool {
 	return !start.IsZero() && p.Usage != nil && p.Usage.End.After(start)
 }
@@ -111,7 +111,7 @@ func storeSeatEndRecordWith(ctx context.Context, store usageRecordStore, townRoo
 
 // seatEndNoRecord is one seat's marker that its end found no record of its work.
 // The path is the seat's identity, so only the bead is in the file: a reader
-// can match that bead's SEAT-END comment to the seat that lost it (gt-gnxclz).
+// can match that bead's SEAT-END comment to the seat that lost it.
 type seatEndNoRecord struct {
 	Bead    string `json:"bead"`
 	Rig     string `json:"-"`
@@ -136,7 +136,7 @@ func seatEndNoRecordPath(townRoot, rig, name string) (string, error) {
 
 // recordSeatEndNoRecord marks that the seat's end found neither its SEAT-END
 // comment nor a transcript copy. A marker that names no bead could never be
-// cleared by one, so it is refused (gt-gnxclz).
+// cleared by one, so it is refused.
 func recordSeatEndNoRecord(townRoot, rig, name, bead string) error {
 	if bead == "" {
 		return fmt.Errorf("seat end no record for %s/%s: it names no bead to clear it by", rig, name)
@@ -153,7 +153,7 @@ func recordSeatEndNoRecord(townRoot, rig, name, bead string) error {
 // its rig, polecat and file. Only *.json files are markers, so an atomic
 // write's temp file is skipped; a marker the read cannot use is an error naming
 // its file, and no marker is returned with it, so a caller never acts on a
-// half-read store (gt-wssxhd).
+// half-read store.
 func readSeatEndNoRecords(townRoot string) ([]seatEndNoRecord, error) {
 	dir := seatEndNoRecordsDir(townRoot)
 	rigs, err := os.ReadDir(dir)
@@ -229,7 +229,7 @@ func readSeatEndNoRecord(path string) (seatEndNoRecord, error) {
 // fails is logged, and the item stands unless the other check clears it: an
 // unreadable check is unknown, not a record that appeared or a bead that closed.
 // A status read that answers no issue, with no error, is not logged; the item
-// stands (gt-oa16rk, gt-gpy7o4).
+// stands.
 func (s *attentionSources) collectSeatEndNoRecords(_ context.Context) ([]attention.Item, error) {
 	markers, err := readSeatEndNoRecords(s.d.config.TownRoot)
 	if err != nil {

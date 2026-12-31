@@ -72,8 +72,7 @@ type SeatNameGuard struct {
 	// stuck names the sandboxes sandboxstuck reports as outside Ready for
 	// sandboxstuck.After, including phases the failure set does not cover, such
 	// as Provisioning. It raises items only: it keeps no name out of the draw,
-	// since the phase is the gateway's report and the pod may still run
-	// (gt-u9qatj).
+	// since the phase is the gateway's report and the pod may still run.
 	stuck sandboxstuck.Tracker
 }
 
@@ -109,7 +108,7 @@ func (g *SeatNameGuard) Observe(entries []sandbox.Entry, now time.Time) {
 
 // HoldUnrecorded keeps out the name of a sandbox the gateway lists as stopped
 // that no seat record names, such as one a gateway restart left stopped with no
-// seat behind it (gt-nk5sja). A seat stopped on purpose has a record, so
+// seat behind it. A seat stopped on purpose has a record, so
 // recorded tells the two apart. A name Observe already holds is left as it is.
 // A record that exists but cannot be read holds its name too, since it is no
 // proof of a healthy seat; the read's error comes back wrapped with the name,
@@ -247,7 +246,7 @@ func gatewaySeatSandboxes(ctx context.Context) ([]sandbox.Entry, error) {
 // that stays stuck keeps the time it was first read so; a profile or listing
 // read that fails returns the error and no items, so the previous tick's items
 // are kept rather than cleared by an unanswered read. Each stuck sandbox's item
-// then carries the gateway's Ready reason (gt-m7s2wf); a failed-phase sandbox is
+// then carries the gateway's Ready reason; a failed-phase sandbox is
 // not asked, and a status read that fails leaves the item saying the reason was
 // not read rather than failing the collector. The reads are asked one at a time
 // and stop once the tick's context is done, so no read is started past the

@@ -7,7 +7,7 @@ import (
 )
 
 // tierSweepRecordFlakes moves each flaked tier's open sweep bead off the red
-// label, so the GREEN close that follows never closes it (gt-72kqkn). A
+// label, so the GREEN close that follows never closes it. A
 // claimed bead gets the comment only; a refused write is logged, and the loop goes on.
 func (d *Daemon) tierSweepRecordFlakes(rig, sha string, flaked []string) {
 	bd := d.tierSweepBeads(rig)

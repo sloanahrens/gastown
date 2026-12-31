@@ -97,7 +97,7 @@ func updateDue(now time.Time, s config.UpdateSettings, f UpdateFacts) (due bool,
 	// same commit would meet the same refusal, so it is not due until main
 	// moves to another commit: the refusal clears itself when a newer green
 	// pair is published. An unknown main sha cannot show the target is the
-	// refused pair, so it holds nothing here (gt-naf038).
+	// refused pair, so it holds nothing here.
 	if f.RefusedCommit != "" && f.MainSHA == f.RefusedCommit {
 		return false, fmt.Sprintf("pair %s was refused by %s",
 			greenRefShortSHA(f.RefusedCommit), reasonOr(f.RefusedReason, "the pre-swap check"))

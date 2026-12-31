@@ -16,17 +16,17 @@ import (
 
 // storyPointsAdoptionWindow is how far back the adoption items reach: an
 // adoption or a revert the weekly run made in the last seven days is raised, and
-// an older one is not (gt-g2dgme).
+// an older one is not.
 const storyPointsAdoptionWindow = 7 * 24 * time.Hour
 
 // storyPointsUnreadableKey is the item raised when the adoptions log cannot be
 // read or does not parse. A town whose log is unreadable would otherwise look
-// exactly like a town that never adopted anything (gt-g2dgme).
+// exactly like a town that never adopted anything.
 const storyPointsUnreadableKey = "story-points:unreadable"
 
 // storyPointsRefusedKey is the item raised when the weekly run refused the
 // proposal two weeks in a row: the weights have not moved and nobody has been
-// told why (gt-ti2sdg).
+// told why.
 const storyPointsRefusedKey = "story-points:refused"
 
 // storyPointsAdoptionLine is one line of the adoptions log the weekly run writes
@@ -100,7 +100,7 @@ func (s *attentionSources) collectStoryPointsAdoptions(context.Context) ([]atten
 // recorded in the window ending at now. A revert names the version of the
 // adoption it judged, found by its adopted_at time; a revert whose adoption is
 // not in the log names that time instead. The last two weekly outcomes both
-// refused raise the refused item (gt-ti2sdg).
+// refused raise the refused item.
 func storyPointsAdoptionItems(lines []storyPointsAdoptionLine, now time.Time) []attention.Item {
 	since := now.Add(-storyPointsAdoptionWindow)
 	versions := map[string]string{}
