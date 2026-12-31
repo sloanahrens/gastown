@@ -459,7 +459,7 @@ func (w *deployWatch) workflowRuns(ctx context.Context, api deployRunAPI, repo d
 			return out, true
 		}
 	}
-	w.logOnce(repo.Rig, "%s %s %s: %d full pages reach only %s back, so a deploy that failed before them is not watched",
+	w.logOnce(repo.Rig+" "+wf.File, "%s %s %s: %d full pages reach only %s back, so a deploy that failed before them is not watched",
 		repo.Rig, repo.repo(), wf.File, deployWatchRunPages, deployWatchWindow)
 	return out, true
 }

@@ -950,6 +950,7 @@ func TestDeployWatch_AWindowWiderThanThePageBudgetIsSaid(t *testing.T) {
 	}
 	api := &fakeDeployForgejo{runs: runs}
 	w, _ := newTestDeployWatch(t, api)
+	seedDeployState(t, w)
 	var logged []string
 	w.Logf = func(format string, args ...any) { logged = append(logged, fmt.Sprintf(format, args...)) }
 
@@ -980,6 +981,7 @@ func TestDeployWatch_AFailureBehindThePageBudgetGoesUnalarmed(t *testing.T) {
 		deployTestNow.Add(-time.Duration(pages)*time.Minute), "release smoke"))
 	api := &fakeDeployForgejo{runs: runs}
 	w, rec := newTestDeployWatch(t, api)
+	seedDeployState(t, w)
 	var logged []string
 	w.Logf = func(format string, args ...any) { logged = append(logged, fmt.Sprintf(format, args...)) }
 
@@ -987,6 +989,9 @@ func TestDeployWatch_AFailureBehindThePageBudgetGoesUnalarmed(t *testing.T) {
 
 	if raised := rec.raisedAlerts(); len(raised) != 0 {
 		t.Errorf("raised = %+v, want nothing: the failed run sits past the pages a poll reads", raised)
+	}
+	if cleared := rec.clearedAlerts(); len(cleared) != 0 {
+		t.Errorf("cleared = %+v, want nothing: main is green and the failure behind the pages says nothing about it", cleared)
 	}
 	if failures := w.failures(); len(failures) != 0 {
 		t.Errorf("failures = %+v, want an empty picture", failures)
@@ -996,6 +1001,38 @@ func TestDeployWatch_AFailureBehindThePageBudgetGoesUnalarmed(t *testing.T) {
 	}
 	if len(logged) != 1 || !strings.Contains(logged[0], "full pages") || !strings.Contains(logged[0], deployWorkflowHealth) {
 		t.Errorf("log = %v, want one line saying the reads stop short of the window, naming the workflow", logged)
+	}
+}
+
+// TestDeployWatch_TwoWorkflowsThatStopShortAreTwoLogLines: the spent-cap line
+// is remembered per workflow, so two workflows of one rig that both stop short
+// each say so once, rather than overwrite each other and repeat every poll.
+func TestDeployWatch_TwoWorkflowsThatStopShortAreTwoLogLines(t *testing.T) {
+	t.Parallel()
+	var runs []forgejo.ActionRun
+	for i := range deployWatchRunLimit * deployWatchRunPages {
+		runs = append(runs,
+			deployTestRun(int64(5000+i), deployWorkflowStaging, "feature/overtime",
+				deployRunSucceeded, deployTestNow.Add(-time.Duration(i)*time.Minute), "branch build"),
+			deployTestRun(int64(6000+i), deployWorkflowHealth, deployRefMain,
+				deployRunSucceeded, deployTestNow.Add(-time.Duration(i)*time.Minute), "staging check"))
+	}
+	api := &fakeDeployForgejo{runs: runs}
+	w, _ := newTestDeployWatch(t, api)
+	seedDeployState(t, w)
+	var logged []string
+	w.Logf = func(format string, args ...any) { logged = append(logged, fmt.Sprintf(format, args...)) }
+
+	w.poll(context.Background())
+	w.poll(context.Background())
+
+	if len(logged) != 2 {
+		t.Fatalf("log = %v, want two lines over two polls, one per workflow", logged)
+	}
+	for _, wf := range []string{deployWorkflowStaging, deployWorkflowHealth} {
+		if !slices.ContainsFunc(logged, func(line string) bool { return strings.Contains(line, wf) }) {
+			t.Errorf("log = %v, want a line naming %s", logged, wf)
+		}
 	}
 }
 
