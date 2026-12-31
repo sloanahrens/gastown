@@ -5,7 +5,7 @@ import "testing"
 // The owner table is one row per rule: a reader that draws the human and the
 // overseer the same list filters it by this, so a rule with no row is a row
 // nobody owns, and a rule the table holds but the flags table does not is a row
-// that can never be reached (gt-71714).
+// that can never be reached.
 func TestEveryRuleHasAnOwner(t *testing.T) {
 	t.Parallel()
 
@@ -34,7 +34,7 @@ func TestEveryRuleHasAnOwner(t *testing.T) {
 		RuleHostMemLow:       true,
 		RuleHostForgejoDown:  true,
 		RuleHostProbe:        true,
-		// Only the operator can give the escalation email its credential (gt-iw8i0d).
+		// Only the operator can give the escalation email its credential.
 		RuleNotifyEmailUnconfigured: true,
 	}
 	for _, rule := range Rules() {
@@ -51,7 +51,7 @@ func TestEveryRuleHasAnOwner(t *testing.T) {
 // The owner's value is what the dashboard serves and the page's chip and badge
 // read, so the constant is pinned to the word itself: a rename of the constant
 // that left the value behind would pass every test that reads the tag by name
-// and serve a reader a person where they expect the operator (gt-rujis).
+// and serve a reader a person where they expect the operator.
 func TestTheOperatorsOwnerIsTheWordOperator(t *testing.T) {
 	t.Parallel()
 
@@ -62,7 +62,7 @@ func TestTheOperatorsOwnerIsTheWordOperator(t *testing.T) {
 
 // A second rejection is routine rework, so it is the overseer's item, and it
 // still wakes the overseer: moving the owner must not drop the wake or demote
-// the rule to a record (gt-few2w).
+// the rule to a record.
 func TestRejectedTwiceIsTheOverseersAndStillWakes(t *testing.T) {
 	t.Parallel()
 
@@ -81,7 +81,7 @@ func TestRejectedTwiceIsTheOverseersAndStillWakes(t *testing.T) {
 // rows the table cannot decide stay the overseer's own: an escalation.open row
 // carries nothing about who raised the escalation, and EscalationOwner reads
 // that off the escalation itself, so the family's own row must not claim the
-// human and the families below must not overrule it (gt-71714, gt-bi6w0).
+// human and the families below must not overrule it.
 func TestRuleOwnerReadsAnUnknownRuleByItsFamily(t *testing.T) {
 	t.Parallel()
 
@@ -114,7 +114,7 @@ func contains(haystack []string, needle string) bool {
 
 // TestImagePinDurabilityDeadLayerIsTheOverseers pins the dead-layer row to the
 // overseer: the pin file is the town's own to move, and the row is explicit so
-// the value a reader filters by is never the family default's (gt-kyomsc).
+// the value a reader filters by is never the family default's.
 func TestImagePinDurabilityDeadLayerIsTheOverseers(t *testing.T) {
 	t.Parallel()
 

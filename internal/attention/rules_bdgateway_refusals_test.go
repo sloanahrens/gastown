@@ -5,7 +5,7 @@ import "testing"
 // TestBdGatewayRefusalsRuleMapped pins the refusals rule's place in the kind,
 // rule and flags tables: Kinds() lists the kind, its items resolve to
 // bd_gateway.refusals, and the rule carries the cap-hit rule's flags, so a
-// refused call wakes the operator the way a cap-hit does (gt-q0eh0r).
+// refused call wakes the operator the way a cap-hit does.
 func TestBdGatewayRefusalsRuleMapped(t *testing.T) {
 	t.Parallel()
 
@@ -39,8 +39,7 @@ func TestBdGatewayRefusalsRuleMapped(t *testing.T) {
 
 // TestBdGatewayRefusalsRuleOwner pins the refusals rule's owner: the overseer
 // finds the refused caller before a person is woken. RuleOwner falls back to
-// the overseer for a rule with no row, so the owner table row itself is read
-// (gt-q0eh0r).
+// the overseer for a rule with no row, so the owner table row itself is read.
 func TestBdGatewayRefusalsRuleOwner(t *testing.T) {
 	t.Parallel()
 

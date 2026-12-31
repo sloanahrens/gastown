@@ -5,7 +5,7 @@ import "testing"
 // TestOverrunBlindRules is the blind overrun guard's place in the tables, one
 // row per kind: the kind is listed for readers, its item resolves to
 // overrun.blind, the rule is a record that wakes no one, and the overseer reads
-// what the guard could not (gt-uor98u). A kind missing from Kinds() is skipped
+// what the guard could not. A kind missing from Kinds() is skipped
 // by the rules and owner checks, and a rule with no flags row has no class.
 func TestOverrunBlindRules(t *testing.T) {
 	t.Parallel()

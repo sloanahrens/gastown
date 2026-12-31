@@ -7,7 +7,7 @@ import (
 
 // TestOutboxUnfiledItems pins the threshold, the sort, the unchanged cause and
 // the Rig field: one high item per seat at two or more failed polls, none at
-// one (gt-xpcgzb).
+// one.
 func TestOutboxUnfiledItems(t *testing.T) {
 	t.Parallel()
 

@@ -4,7 +4,7 @@ import "testing"
 
 // TestRedHoldRuleKindMapsToTheWakingRule is the red hold kind's place in the
 // tables: Kinds() lists it, its items resolve to hold.red, and the rule wakes
-// the overseer, because a hold nobody lifts stops dispatch (gt-7j8krh).
+// the overseer, because a hold nobody lifts stops dispatch.
 func TestRedHoldRuleKindMapsToTheWakingRule(t *testing.T) {
 	t.Parallel()
 
@@ -28,7 +28,7 @@ func TestRedHoldRuleKindMapsToTheWakingRule(t *testing.T) {
 }
 
 // TestRedHoldRuleOwnerIsTheOverseer reads the owner row from the table itself,
-// so deleting it turns this red instead of falling back (gt-7j8krh).
+// so deleting it turns this red instead of falling back.
 func TestRedHoldRuleOwnerIsTheOverseer(t *testing.T) {
 	t.Parallel()
 

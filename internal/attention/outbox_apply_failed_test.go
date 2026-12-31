@@ -6,7 +6,7 @@ import (
 )
 
 // TestOutboxApplyFailedItems pins one high item per failed seat carrying the
-// apply error and the bead, sorted by seat, and none for an empty list (gt-hiu6h7).
+// apply error and the bead, sorted by seat, and none for an empty list.
 func TestOutboxApplyFailedItems(t *testing.T) {
 	t.Parallel()
 	const cause = "shim: unknown flag --add-label"
