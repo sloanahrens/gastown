@@ -24,7 +24,8 @@
             "args": [
               "dockerd",
               "--host=tcp://127.0.0.1:2375",
-              "--tls=false"
+              "--tls=false",
+              "--insecure-registry=forgejo:3000"
             ],
             "restartPolicy": "Always",
             "env": [

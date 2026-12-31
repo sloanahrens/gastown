@@ -281,8 +281,8 @@ func TestK8sRenderPriorityAndSafety(t *testing.T) {
 	if dind.Image != templates.SweepDindImage {
 		t.Errorf("dind image = %q, want templates.SweepDindImage %q", dind.Image, templates.SweepDindImage)
 	}
-	if got, want := dind.Args, []string{"dockerd", "--host=tcp://127.0.0.1:" + dindPort, "--tls=false"}; !slices.Equal(got, want) {
-		t.Errorf("dind args = %v, want %v: an engine bound to any other address answers at the pod IP, where every pod on the cluster can drive it", got, want)
+	if got, want := dind.Args, []string{"dockerd", "--host=tcp://127.0.0.1:" + dindPort, "--tls=false", "--insecure-registry=forgejo:3000"}; !slices.Equal(got, want) {
+		t.Errorf("dind args = %v, want %v: the engine must bind only the pod's loopback and treat the plain-HTTP town registry as insecure", got, want)
 	}
 	if dind.Resources == nil {
 		t.Fatalf("the %q container renders no resources, so the sidecar competes for the node's CPU and memory without a bound", dindContainerName)
