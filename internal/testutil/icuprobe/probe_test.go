@@ -27,7 +27,7 @@ func (f *fakeProbe) seams() probeEnv {
 			}
 			return "", errors.New("not on PATH: " + file)
 		},
-		goEnv: func(args ...string) ([]byte, error) {
+		goEnv: func(_ string, args ...string) ([]byte, error) {
 			if f.goEnvErr != nil {
 				return nil, f.goEnvErr
 			}
@@ -125,6 +125,29 @@ func TestVerify_SkipsWithNoticeWithoutGo(t *testing.T) {
 	}
 	if !strings.Contains(f.stderr.String(), "skipping the icu4c include-path probe") {
 		t.Errorf("stderr = %q, want the skip notice so a missing go tool is not a silent pass", f.stderr.String())
+	}
+}
+
+// TestVerify_SkipsWithNoticeWithoutCompiler drives the no-compiler skip: it
+// returns nil and announces the skip on stderr, so a missing compiler is not a
+// silent pass.
+func TestVerify_SkipsWithNoticeWithoutCompiler(t *testing.T) {
+	t.Parallel()
+	f := &fakeProbe{
+		found: map[string]bool{"go": true},
+		goEnvOut: map[string]string{
+			"-json CGO_CPPFLAGS CGO_CXXFLAGS": `{"CGO_CPPFLAGS":"-I/somewhere","CGO_CXXFLAGS":""}`,
+			"CXX":                             "missing-cxx",
+		},
+	}
+	if err := verify(f.seams()); err != nil {
+		t.Fatalf("verify without a C++ compiler = %v, want nil", err)
+	}
+	notice := f.stderr.String()
+	for _, want := range []string{"no C++ compiler at", "skipping the icu4c include-path probe"} {
+		if !strings.Contains(notice, want) {
+			t.Errorf("stderr = %q, want it to mention %q so a missing compiler is not a silent pass", notice, want)
+		}
 	}
 }
 
