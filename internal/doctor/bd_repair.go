@@ -3,7 +3,7 @@ package doctor
 import "github.com/steveyegge/gastown/internal/beads"
 
 // bdRepairer is the bd write surface doctor fixers repair beads through
-// (gt-fcxe9.12, ADR 0001): typed bd verbs in machine mode, never a SQL write
+// (ADR 0001): typed bd verbs in machine mode, never a SQL write
 // against a bd table, so bd keeps is_blocked and the events journal right.
 // A *beads.Beads provides it.
 type bdRepairer interface {

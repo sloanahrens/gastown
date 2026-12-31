@@ -7,7 +7,7 @@ import (
 )
 
 // ConfigLayoutCheck reports which config layout the town is on
-// (gt-y3pgh.7, internal/config/layout.go). The five-file layout still
+// (internal/config/layout.go). The five-file layout still
 // loads, so it is a warning, never an error. There is no gt doctor fix
 // config-layout: the move is
 // gt config migrate, run by the operator.

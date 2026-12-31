@@ -120,8 +120,7 @@ func ValidateForceAuthorization(issue *beads.Issue, actor string) error {
 	if issue == nil {
 		return fmt.Errorf("authorization bead not found")
 	}
-	// Refused outright, before the self-authorization check below (gt-kz9k0;
-	// see IsUnidentifiedActor).
+	// Refused outright, before the self-authorization check below (see IsUnidentifiedActor).
 	if IsUnidentifiedActor(actor) {
 		return ErrUnidentifiedActor
 	}

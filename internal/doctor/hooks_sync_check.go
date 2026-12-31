@@ -133,8 +133,8 @@ func (c *HooksSyncCheck) Run(ctx *CheckContext) *CheckResult {
 	// not sufficient: it proves the bytes are right, not that the hooks
 	// they encode actually work end-to-end. sync-report.json is the
 	// deployment record 'gt hooks sync' writes only after its canary
-	// live-fire pair ran against a real settings file (claude-41j.1
-	// D7/D8) — a role count or a role's mail is not that record. Its
+	// live-fire pair ran against a real settings file
+	// (D7/D8) — a role count or a role's mail is not that record. Its
 	// absence means "in sync" here proves nothing about whether that was
 	// ever verified, so report Skipped rather than OK.
 	report, reportErr := hooks.ReadSyncReport(ctx.TownRoot)

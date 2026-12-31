@@ -532,7 +532,7 @@ func (c *RigConfigSyncCheck) Fix(ctx *CheckContext) error {
 
 	// If we renamed databases, restart the Dolt server to pick up the changes.
 	// Guard: skip restart if the server has been running less than 60s — restarting
-	// during startup churn is a known crash trigger (gt-9bxzs: Dolt NomsBlockStore
+	// during startup churn is a known crash trigger (Dolt NomsBlockStore
 	// panic when SIGTERM arrives mid-write). The server will pick up renamed databases
 	// on its next natural restart or on the next gt doctor fix rig-config-sync run once stable.
 	if renamedDBs {

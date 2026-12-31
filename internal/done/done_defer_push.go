@@ -38,7 +38,7 @@ func pushSandboxBranchBeforeDeferral(r *doneRun) {
 // nothing: a skipped state, a failed push, or a bead already
 // landed, where the push does not run. The error it returns is the failure
 // that stopped the push and leaves cleanup_status unpushed, so a caller that
-// must refuse (the size refusal, gt-96m2m0) can say the sandbox holds the
+// must refuse (the size refusal) can say the sandbox holds the
 // only copy.
 func pushSandboxBranchBeforeDeferralTo(warn io.Writer, r *doneRun) (string, error) {
 	if r.sessionBackend != backendOpenShell || (r.cleanupStatus != "unpushed" && r.cleanupStatus != "has_unpushed") {
