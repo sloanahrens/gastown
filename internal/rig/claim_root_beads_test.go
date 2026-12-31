@@ -151,7 +151,7 @@ func TestClaimRootBeadsRefusesUnreadablePath(t *testing.T) {
 
 // TestClaimRootBeadsNamesRegistryDatabase: the writer is the production one and
 // no database is passed, so a rig registered with dolt_database gets that name
-// in metadata.json, not the rig name (gt-y3pgh.11).
+// in metadata.json, not the rig name.
 func TestClaimRootBeadsNamesRegistryDatabase(t *testing.T) {
 	t.Parallel()
 	townRoot, rigPath := claimRig(t, map[string]string{"config.yaml": "prefix: gt\n"})

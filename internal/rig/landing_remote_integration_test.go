@@ -10,7 +10,7 @@ import (
 
 // TestIntegrationResolveLandingRemote runs the resolver against real git: the
 // remote in the rig's bare repository whose URL is the rig's configured Forgejo
-// URL is the one the landing path uses (gt-fn9e6.9). The cutover that repoints
+// URL is the one the landing path uses. The cutover that repoints
 // origin's URL instead keeps the same answer, origin.
 func TestIntegrationResolveLandingRemote(t *testing.T) {
 	t.Parallel()
@@ -43,8 +43,7 @@ func TestIntegrationResolveLandingRemote(t *testing.T) {
 		t.Errorf("ResolveLandingRemote() = %q, %v; want origin for a repointed origin", got, err)
 	}
 
-	// A URL no remote carries fails closed rather than landing through origin
-	// (gt-fn9e6.18).
+	// A URL no remote carries fails closed rather than landing through origin.
 	writeRemoteURL("https://forgejo.example/other/repo")
 	if got, err := ResolveLandingRemote(townRoot, "gastown"); err == nil {
 		t.Errorf("ResolveLandingRemote() = %q, nil; want an error when no remote carries the URL", got)
@@ -54,7 +53,7 @@ func TestIntegrationResolveLandingRemote(t *testing.T) {
 // TestIntegrationResolveLandingRemoteIgnoresAUrlNamedSection runs the resolver
 // against real git on a repository a filtered fetch by URL has written a
 // URL-named config section into: git lists that section as a remote, and the
-// rig's URL must still resolve to origin (gt-dzn1w8).
+// rig's URL must still resolve to origin.
 func TestIntegrationResolveLandingRemoteIgnoresAUrlNamedSection(t *testing.T) {
 	t.Parallel()
 	const devopsURL = "http://forgejo.example:3000/acme/devops.git"

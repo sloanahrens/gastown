@@ -24,7 +24,7 @@ import (
 //
 // The mtime is held strictly newer on every rewrite (touchDockStamp says why).
 // Only these commands write the file, so a stamp that cannot be read is an error
-// the daemon must not read as "no dock happened" (gt-z0dcj).
+// the daemon must not read as "no dock happened".
 //
 // Before changing how the daemon drops a memoized read, read
 // rigOperationalCache.get in internal/daemon/rig_status.go.

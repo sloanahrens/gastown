@@ -21,7 +21,7 @@ func (m *Manager) metadataWriterFor() metadataWriter {
 }
 
 // claimRootBeads writes <rig>/.beads/metadata.json, naming the rig, when a tracked
-// source repo left <rig>/.beads without one (gt-tcxp3f). Otherwise RigBeadsPath
+// source repo left <rig>/.beads without one. Otherwise RigBeadsPath
 // answers mayor/rig/.beads and InitRig writes into the mayor clone.
 func claimRootBeads(write metadataWriter, townRoot, rigPath, rigName string) error {
 	beadsDir := constants.RigBeadsWritePath(rigPath)
@@ -41,7 +41,7 @@ func claimRootBeads(write metadataWriter, townRoot, rigPath, rigName string) err
 		return fmt.Errorf("checking %s: %w", metadataPath, err)
 	}
 	// No database is passed: the writer names the registry's dolt_database when
-	// the rig has one, else rigName (gt-y3pgh.11).
+	// the rig has one, else rigName.
 	if err := write(townRoot, beadsDir, rigName); err != nil {
 		return fmt.Errorf("writing %s: %w", metadataPath, err)
 	}

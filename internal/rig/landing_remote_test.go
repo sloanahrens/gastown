@@ -10,7 +10,7 @@ import (
 
 // TestResolveLandingRemote_UnconfiguredIsOrigin: every rig today has no
 // merge_queue.forgejo block, so the landing path must resolve to origin and
-// keep today's behaviour (gt-fn9e6.9).
+// keep today's behaviour.
 func TestResolveLandingRemote_UnconfiguredIsOrigin(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -50,8 +50,7 @@ func writeForgejoRigConfig(t *testing.T, townRoot, rigName, url string) {
 // TestResolveLandingRemote_ConfiguredWithoutTheRemoteFailsClosed: a rig whose
 // settings name a Forgejo URL no remote carries fails closed rather than
 // falling back to origin, which before the cutover is GitHub — the push would
-// go to the wrong host and the gate would wait on a verdict that never comes
-// (gt-fn9e6.18).
+// go to the wrong host and the gate would wait on a verdict that never comes.
 func TestResolveLandingRemote_ConfiguredWithoutTheRemoteFailsClosed(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -69,7 +68,7 @@ func TestResolveLandingRemote_ConfiguredWithoutTheRemoteFailsClosed(t *testing.T
 
 // landingRemotesFake answers the two git reads ResolveLandingRemoteIn makes,
 // so the resolution is unit-testable without starting git: the daemon calls it
-// through its own git seam (gt-fn9e6.9).
+// through its own git seam.
 type landingRemotesFake struct {
 	remotes []string
 	urls    map[string]string
@@ -90,7 +89,7 @@ func (f *landingRemotesFake) RemoteURL(name string) (string, error) {
 
 // TestResolveLandingRemoteIn_ReadsTheRigRemotes: the resolution reads the
 // rig's remotes through the git surface it is handed, so the daemon's git-free
-// unit tier gets the same answer the production wrapper gives (gt-fn9e6.9).
+// unit tier gets the same answer the production wrapper gives.
 func TestResolveLandingRemoteIn_ReadsTheRigRemotes(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -228,8 +227,7 @@ func TestResolveLandingRemoteIn_ConfiguredRemoteResolution(t *testing.T) {
 // TestResolveLandingRemoteIn_SkipsAUrlNamedSection: a filtered fetch by URL
 // writes a config section named for that URL, and git lists the URL as a remote
 // whose get-url answers with the name itself. That is no remote, so the rig's
-// URL resolves to origin rather than to the URL-named section listed first
-// (gt-dzn1w8).
+// URL resolves to origin rather than to the URL-named section listed first.
 func TestResolveLandingRemoteIn_SkipsAUrlNamedSection(t *testing.T) {
 	t.Parallel()
 	const devopsURL = "http://forgejo:3000/acme/devops.git"
