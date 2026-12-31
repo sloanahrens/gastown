@@ -22,7 +22,7 @@ func ringSup(h *harness) *Supervisor {
 }
 
 // A Waned Ring refuses Restart and KillStray with ErrEstop, names the wane, and
-// lets nothing run (gt-6mlik.5).
+// lets nothing run.
 func TestRingWanedRefusesRestartAndKillStray(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -82,7 +82,7 @@ func TestRingAbsentChangesNeitherVerb(t *testing.T) {
 }
 
 // A ring section that exists but cannot be verified refuses both verbs with the
-// reason (gt-ifijm): here the signature does not verify.
+// reason: here the signature does not verify.
 func TestRingUnverifiableRefusesRestart(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)

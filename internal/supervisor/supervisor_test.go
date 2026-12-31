@@ -244,7 +244,7 @@ func TestKillOwnPark_RefusesAFreeze(t *testing.T) {
 
 // The e-stop outranks the caller's own park: an automatic stop does not run
 // over the town's brakes, which is the whole point of routing it through the
-// supervisor (gt-4k3fj.4).
+// supervisor.
 func TestKillOwnPark_RefusesUnderAnEstop(t *testing.T) {
 	t.Parallel()
 	for _, which := range []string{"town", "rig"} {
@@ -303,7 +303,7 @@ func TestEstopRefusesKillAndRestart(t *testing.T) {
 
 // KillAll is the operator's override: it kills through a town e-stop, a rig
 // e-stop and a parked seat, logs verb kill-all with the actor and leaves the
-// park in place (gt-4k3fj.4).
+// park in place.
 func TestKillAllBypassesEstopAndHold(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -584,7 +584,7 @@ func TestSeatForSession(t *testing.T) {
 		t.Fatalf("SeatForSession(hq-overseer) = %+v, %v", seat, err)
 	}
 	// The mayor is retired with its role: a leftover hq-mayor name is not a
-	// seat, so it is refused rather than silently kept alive (gt-rwp7z).
+	// seat, so it is refused rather than silently kept alive.
 	if _, err := SeatForSession(nil, "hq-mayor"); err == nil {
 		t.Fatal("SeatForSession(hq-mayor) = nil error, want the retired session refused")
 	}
@@ -711,7 +711,7 @@ func TestDecidesWithoutTheStore(t *testing.T) {
 }
 
 // Stop and Cleanup are the operator's stop verbs and gt's own rollback
-// kill (gt-4k3fj.4.1): neither an e-stop nor a park refuses them, and each
+// kill: neither an e-stop nor a park refuses them, and each
 // is logged under its verb with the actor and reason.
 func TestStopAndCleanupBypassEstopAndHold(t *testing.T) {
 	t.Parallel()

@@ -342,7 +342,7 @@ func (s *Supervisor) KillOwnPark(seat Seat, reason, actor string) error {
 	return s.kill(seat, "kill", false, actor, reason, actor)
 }
 
-// KillAll is Kill for the operator's explicit `gt kill-all` (gt-4k3fj.4):
+// KillAll is Kill for the operator's explicit `gt kill-all`:
 // the one verb an e-stop and a seat's hold do not refuse, since they exist
 // to keep automatic paths away and kill-all is the operator overriding them.
 // It is logged as verb kill-all with the actor and records desired=stop,
@@ -354,8 +354,8 @@ func (s *Supervisor) KillAll(seat Seat, reason, actor string) error {
 const verbKillAll = "kill-all"
 
 // Stop is the kill behind an explicit operator stop verb: gt down, gt crew
-// stop, gt crew remove --force, gt crew rename, gt rig remove --force
-// (gt-4k3fj.4.1). Like KillAll it is not refused by an e-stop or a seat's
+// stop, gt crew remove --force, gt crew rename, gt rig remove --force.
+// Like KillAll it is not refused by an e-stop or a seat's
 // hold, which hold back automatic paths and the restarts that follow a kill;
 // an operator ending a session is what an e-stop asks for, never what it
 // forbids. It is logged as verb stop with the actor (the command and who ran
