@@ -16,7 +16,7 @@ import (
 // overseer closed raises one on the next rejection of that lane, and none
 // while the seam reads it open; a first rejection raises without asking the
 // seam. A check that errors, or no seam at all, raises again and says so at
-// every check, since a silenced alarm is the defect (gt-fjzstx, gt-il3out).
+// every check, since a silenced alarm is the defect.
 func TestPassReEscalatesAfterClose(t *testing.T) {
 	t.Parallel()
 	closed := func(string, string) (bool, error) { return false, nil }

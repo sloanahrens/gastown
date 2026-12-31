@@ -10,7 +10,7 @@ import (
 
 // resubmitBeads re-seeds one bead with a newer READY TO LAND block the first
 // time the pass re-lists after an attempt: the seat reworked a rejected bead
-// and resubmitted it while the pass still ran (gt-jx9f8g).
+// and resubmitted it while the pass still ran.
 type resubmitBeads struct {
 	*beadsfake.Fake
 	lists  int
@@ -30,8 +30,7 @@ func (b *resubmitBeads) List(opts beads.ListOptions) ([]*beads.Issue, error) {
 // with a newer READY block, so it is a new submission and lands again. Both
 // beads are P2, so the older submission leads: gt-z (10:01) lands between the
 // two submissions of gt-x (10:00 and 10:05). Keyed by id alone, the handled set
-// would pass the resubmitted bead over and the pass would land only gt-x,gt-z
-// (gt-jx9f8g).
+// would pass the resubmitted bead over and the pass would land only gt-x,gt-z.
 func TestPassPicksAResubmittedBeadAgain(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -51,7 +50,7 @@ func TestPassPicksAResubmittedBeadAgain(t *testing.T) {
 
 // TestPassDoesNotRetryTheSameSubmission: a bead that stays ready with the same
 // READY block after its attempt is the same submission, so the pass does not
-// try it a second time (gt-jx9f8g, gt-wgvu6p).
+// try it a second time.
 func TestPassDoesNotRetryTheSameSubmission(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)

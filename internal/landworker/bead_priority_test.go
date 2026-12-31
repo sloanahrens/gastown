@@ -11,7 +11,7 @@ import (
 )
 
 // TestPassRecordsTheBeadsPriority: the landing request carries the priority
-// the bead holds when it lands, so the landings record names it (gt-tnml1k).
+// the bead holds when it lands, so the landings record names it.
 func TestPassRecordsTheBeadsPriority(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -49,7 +49,7 @@ func (s failingReads) ShowMultiple([]string) (map[string]*beads.Issue, error) {
 // the pass, so the test does not depend on where in the pass a bead read
 // happens, and the landing still happens with the priority left nil. A
 // priority read that fails logs one line; one that answers with no issue leaves
-// the priority nil without a line, since nothing failed (gt-tnml1k, gt-y7g62j).
+// the priority nil without a line, since nothing failed.
 // The failing store also fails the batched read the startup repair makes over
 // the landing records, which the seeded record gives the pass.
 func TestPassLandsWithNoBeadPriorityWhenTheReadFails(t *testing.T) {

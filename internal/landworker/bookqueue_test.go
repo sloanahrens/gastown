@@ -389,8 +389,7 @@ type overdueCall struct {
 }
 
 // TestBookQueueOverdue: a job still running past bookJobBound is reported once
-// with its bead, and a job that ends within the bound is not reported at all
-// (gt-2hqjbi).
+// with its bead, and a job that ends within the bound is not reported at all.
 func TestBookQueueOverdue(t *testing.T) {
 	t.Parallel()
 	epoch := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
@@ -479,7 +478,7 @@ func TestBookQueueOverdue(t *testing.T) {
 	})
 
 	// Overdue and Logf both learn of the same moment; Overdue's bead and bound
-	// are what the daemon needs to raise the job's bead (gt-d8rj48).
+	// are what the daemon needs to raise the job's bead.
 	t.Run("a job past the bound calls Overdue once with its bead and the bound", func(t *testing.T) {
 		t.Parallel()
 		ctx := waitCtx(t)

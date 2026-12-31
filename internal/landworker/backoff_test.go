@@ -16,7 +16,7 @@ import (
 
 // pushRefusedErr is the failure that motivated the rule: the candidate's push
 // is refused by a hook, the worker backs off and retries, and nothing else
-// says the landing is failing (gt-fn9e6.37).
+// says the landing is failing.
 func pushRefusedErr() error {
 	return &land.InfraError{Stage: "push", Err: errors.New("the pre-push hook refused land/gt-abc")}
 }
@@ -84,7 +84,7 @@ func (r *escalateRecorder) general() []string {
 
 // TestPassRepeatedFailuresEscalateEachAttemptAndClearOnLanding: a landing failing at
 // any stage raises one escalation per failed attempt naming the stage and the
-// error, and the bead's landing clears it (gt-fn9e6.44).
+// error, and the bead's landing clears it.
 func TestPassRepeatedFailuresEscalateEachAttemptAndClearOnLanding(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -125,7 +125,7 @@ func TestPassRepeatedFailuresEscalateEachAttemptAndClearOnLanding(t *testing.T) 
 
 // TestPassRejectionEndsTheFailureRun: a rejection ends the run of failures as
 // a landing does, so the escalation closes and a resubmitted bead's failures
-// count from one again (gt-fn9e6.44).
+// count from one again.
 func TestPassRejectionEndsTheFailureRun(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -157,7 +157,7 @@ func TestPassRejectionEndsTheFailureRun(t *testing.T) {
 
 // TestPassCISilenceDoesNotAlsoEscalateGenerally: a bead that escalated for its
 // candidate gate's silence has raised its escalation for this run of failures,
-// so the general rule stays quiet at the same count (gt-fn9e6.44).
+// so the general rule stays quiet at the same count.
 func TestPassCISilenceDoesNotAlsoEscalateGenerally(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -188,8 +188,7 @@ func TestPassCISilenceDoesNotAlsoEscalateGenerally(t *testing.T) {
 
 // TestWriteBackoffNamesTheFailingLanding: the snapshot the dashboard and the
 // health field read carries the bead, the stage, the run of failures, the
-// next try and the error's first line, and drops the bead once it lands
-// (gt-fn9e6.44).
+// next try and the error's first line, and drops the bead once it lands.
 func TestWriteBackoffNamesTheFailingLanding(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -306,7 +305,7 @@ func TestPassInfraFailureFailsLoudAtOnceAndParks(t *testing.T) {
 			t.Fatalf("comments %q; want one notice saying the bead is parked", comments)
 		}
 		// The notice and the escalation name the operator's unpark: a daemon
-		// restart is not the only way out of the park (gt-2q0jwr).
+		// restart is not the only way out of the park.
 		for _, tc := range []struct{ what, text string }{
 			{"escalation", rec.specs()[0]},
 			{"notice", comments[0]},
@@ -338,7 +337,7 @@ func TestPassInfraFailureFailsLoudAtOnceAndParks(t *testing.T) {
 // TestPassInfraParkHoldsWhateverTheBeadsUpdatedAt: anyone's write to a parked
 // bead — a comment, a label, a status change — moves its updated_at, which the
 // outcome memo keys on, so the memo alone lifts the park at the next pass. The
-// park holds anyway, and the ready bead beside it keeps landing (gt-5phoiv).
+// park holds anyway, and the ready bead beside it keeps landing.
 func TestPassInfraParkHoldsWhateverTheBeadsUpdatedAt(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -373,7 +372,7 @@ func TestPassInfraParkHoldsWhateverTheBeadsUpdatedAt(t *testing.T) {
 
 // TestPassInfraParkExpiryStartsANewRun: a failure after the clock passes the
 // park is a new run — counted from one and escalated again — not a silent
-// retry inside the old run (gt-5phoiv).
+// retry inside the old run.
 func TestPassInfraParkExpiryStartsANewRun(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -397,7 +396,7 @@ func TestPassInfraParkExpiryStartsANewRun(t *testing.T) {
 // TestPassLandingRetryLabelEndsTheRunAndClearsThePark: the operator's
 // gt:landing-retry label drops the parked run, leaving no park and landing the
 // bead on the same pass. The one failed attempt wrote one PARKED line naming
-// that label (gt-5phoiv, gt-2q0jwr).
+// that label.
 func TestPassLandingRetryLabelEndsTheRunAndClearsThePark(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -448,7 +447,7 @@ func waitEscalation(t *testing.T, ch <-chan string, what string) string {
 	}
 }
 
-// TestPassStaleParkDoesNotHoldALaterBackoff: a run-out park holds nothing (gt-5nhzhw).
+// TestPassStaleParkDoesNotHoldALaterBackoff: a run-out park holds nothing.
 func TestPassStaleParkDoesNotHoldALaterBackoff(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)

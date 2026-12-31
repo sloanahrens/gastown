@@ -37,7 +37,7 @@ func (h *harness) readyToLand(t *testing.T, id string) bool {
 
 // TestPassRefusesASubmissionByTheHumanIdentity: a crew submission recorded
 // under the human's own identity is not landed, and the bead says why in one
-// comment that names the actor and asks for an agent (gt-2ge3z).
+// comment that names the actor and asks for an agent.
 func TestPassRefusesASubmissionByTheHumanIdentity(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -61,7 +61,7 @@ func TestPassRefusesASubmissionByTheHumanIdentity(t *testing.T) {
 // TestPassRefusesAHumanSubmissionBesideAWorkerLine: the actor is the
 // submission comment's author even when the block carries a worker line, so a
 // human-signed crew submission cannot land on the strength of a worker line
-// from another session (gt-2ge3z).
+// from another session.
 func TestPassRefusesAHumanSubmissionBesideAWorkerLine(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -102,7 +102,7 @@ func TestPassRefusesASubmissionWithNoRecordedActor(t *testing.T) {
 
 // TestPassAcceptsAnAgentWhoseNameContainsTheHumanName: only the whole
 // identity is the human's; an agent whose name contains it is an agent, and
-// its submission lands (gt-2ge3z).
+// its submission lands.
 func TestPassAcceptsAnAgentWhoseNameContainsTheHumanName(t *testing.T) {
 	t.Parallel()
 	// agentActor is a bare identity that shares a word with the human's name
