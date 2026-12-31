@@ -29,10 +29,10 @@ type rollMaintenanceRecord struct {
 // caller returns and launches the roll on a later check once the cycle ended.
 // started stays set from the check that started the cycle until a step finds it
 // ended, so a duty still due after a failed cycle starts no second one. Every
-// outcome that ends the step is logged, recorded for the attention item
-// (gt-b3dag7), kept in memory until this daemon exits so a failed record write
+// outcome that ends the step is logged, recorded for the attention item,
+// kept in memory until this daemon exits so a failed record write
 // still raises the item, and lets the roll launch. ctx is the daemon's, which
-// New sets before Run starts (gt-k6n3iv).
+// New sets before Run starts.
 func (d *Daemon) maintenanceBeforeRoll(ctx context.Context) (update.MaintenanceOutcome, bool) {
 	d.rollMaintMu.Lock()
 	started := !d.rollMaintStarted.IsZero()
@@ -89,7 +89,7 @@ type rollMaintenance struct {
 
 // Live reports whether the reconciler may start a cycle: active and not shadow. Off,
 // shadow or absent is not live, so the step reads the maintenance done, reads no duty
-// and starts nothing (gt-qla74j).
+// and starts nothing.
 func (r *rollMaintenance) Live() bool {
 	return r.d.isPatrolActive("reconciler") && !r.d.reconcilerShadow()
 }

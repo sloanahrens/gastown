@@ -15,12 +15,12 @@ import (
 	"github.com/steveyegge/gastown/internal/attention"
 )
 
-// seatOOMWindow is how far back the seat-oom rule reads: one day (gt-a6pwoe).
+// seatOOMWindow is how far back the seat-oom rule reads: one day.
 const seatOOMWindow = 24 * time.Hour
 
 // seatOOMRow is the bead-peaks fields the rule reads; ended is ended_at parsed.
 // A null oom_kills is an unknown count, so it stays nil and the row decides
-// nothing (gt-a6pwoe).
+// nothing.
 type seatOOMRow struct {
 	Rig           string `json:"rig"`
 	Polecat       string `json:"polecat"`
@@ -42,8 +42,7 @@ type seatOOMCollector struct {
 // an OOM kill; the newest row decides, so a later clean end clears the item. A
 // row with an unknown count is ignored and decides nothing. A missing file is
 // no items, a read error is returned so the previous items stay, and a line
-// that does not parse is skipped because the sampler appends while this reads
-// (gt-a6pwoe).
+// that does not parse is skipped because the sampler appends while this reads.
 func (c seatOOMCollector) collect() ([]attention.Item, error) {
 	path := filepath.Join(c.townRoot, ".runtime", "metrics", "resources", "bead-peaks.jsonl")
 	data, err := c.readFile(path)

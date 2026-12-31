@@ -53,12 +53,10 @@ var errNoDaemonStarter = fmt.Errorf("%w: the daemon has no start path for this r
 func (d *Daemon) restartSeat(seat supervisor.Seat) error {
 	switch seat.Role {
 	case session.RolePolecat:
-		// Only the patrol_scan tick restarts polecats from the daemon
-		// (gt-4k3fj.6).
+		// Only the patrol_scan tick restarts polecats from the daemon.
 		return d.restartPolecatSession(seat)
 	default:
-		// The deacon, witness and dog roles were deleted
-		// (gt-4k3fj.6.1, gt-ckunw).
+		// The deacon, witness and dog roles were deleted.
 		return fmt.Errorf("%w: %s", errNoDaemonStarter, seat.SessionName())
 	}
 }

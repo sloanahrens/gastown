@@ -87,7 +87,7 @@ func (d *Daemon) startWorkspaceReconcile() bool {
 	return true
 }
 
-// guardWorkspaceIteration runs one push or probe under the iteration guard (gt-twnt2c).
+// guardWorkspaceIteration runs one push or probe under the iteration guard.
 // A panic is returned as a failed one; the loop, its select, drift.take and the timer stops stay unguarded, so a panic there ends the daemon.
 func (d *Daemon) guardWorkspaceIteration(what string, run func() error) error {
 	var err error
@@ -165,7 +165,7 @@ type workspaceDriftCheck struct {
 	pendingAbsent bool
 	signal        chan struct{}
 	// push records the loop's own last push's outcome, which the
-	// bd_gateway.workspace_push collector reads (gt-jpu1s0). It keeps its own
+	// bd_gateway.workspace_push collector reads. It keeps its own
 	// lock, so recording a push never waits on the drift check's.
 	push workspacePushCollector
 }
@@ -274,7 +274,7 @@ func runWorkspaceReconcile(ctx context.Context, clk clockwork.Clock, interval fu
 	pushNow := func(absent bool) {
 		hash, err := push(bdgateway.AsOwnPush(ctx), townRoot)
 		// The loop's own push's outcome is what the bd_gateway.workspace_push
-		// collector raises and clears (gt-jpu1s0). A push that shutdown canceled
+		// collector raises and clears. A push that shutdown canceled
 		// records nothing, so the collector keeps the last outcome and a restart
 		// raises no item.
 		if err == nil || ctx.Err() == nil {

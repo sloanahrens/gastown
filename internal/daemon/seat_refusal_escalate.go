@@ -14,10 +14,10 @@ import (
 )
 
 // escalateSeatRefusal raises the escalation for the host's refusal of a seat's
-// submission. origin's own refusals carry no Refusal text, so they raise nothing
-// (gt-ezxl3r). An unchecked-boxes refusal also comments on the bead (gt-yb4nf2),
+// submission. origin's own refusals carry no Refusal text, so they raise nothing.
+// An unchecked-boxes refusal also comments on the bead,
 // and when the bead still holds unticked boxes it is handed back to the seat, not
-// escalated: the seat is resumed once (gt-ynp95h).
+// escalated: the seat is resumed once.
 func (h *patrolScanHost) escalateSeatRefusal(beadID, actor string, issue *beads.Issue, r outbox.Result, tip outbox.OriginTip) error {
 	if tip.Refusal == "" {
 		return nil
@@ -112,7 +112,7 @@ func uncheckedBoxes(issue *beads.Issue) []string {
 
 // uncheckedReadAndBuild is the sentence the unchecked-boxes comment carries: the
 // bead changed under the seat, so it reads its task again and ticks each box
-// whose work its branch already holds (gt-yb4nf2).
+// whose work its branch already holds.
 const uncheckedReadAndBuild = "The bead changed after your check. Read TASK.md again, build what each box below names if your branch lacks it, then tick it; never tick a box for work that is not there."
 
 // commentUncheckedBoxes comments, as the patrol, each box still unticked on the

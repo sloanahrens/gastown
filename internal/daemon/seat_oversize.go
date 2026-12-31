@@ -7,7 +7,7 @@ type seatOversizeGit interface {
 	AddedLinesBetween(base, head string) (int, error)
 }
 
-// seatAddedLines counts the lines a sandbox seat's head adds over its landing target (gt-d8k8ol).
+// seatAddedLines counts the lines a sandbox seat's head adds over its landing target.
 func seatAddedLines(g daemonGit, target, head string) (int, error) {
 	c, ok := g.(seatOversizeGit)
 	if !ok {

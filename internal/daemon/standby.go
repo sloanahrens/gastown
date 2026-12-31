@@ -11,9 +11,9 @@ import (
 // standbyReason is the one standby check the daemon's background work reads: why
 // the town stands by, or "" when it runs. The town ESTOP and a Waned Ring stand
 // every caller by, and then the boot gate holds them while infrastructure is
-// not answering (gt-niooz0). The operator's dispatch hold file parks dispatch
+// not answering. The operator's dispatch hold file parks dispatch
 // only and is not read here, so the tier sweep and the maintenance gc keep
-// running under it (gt-5cl4i). The Ring's key resolves through the daemon's
+// running under it. The Ring's key resolves through the daemon's
 // environment seam.
 func (d *Daemon) standbyReason(now time.Time) string {
 	reason, _ := d.standbyState(now)

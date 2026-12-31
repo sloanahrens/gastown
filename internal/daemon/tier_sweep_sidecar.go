@@ -19,10 +19,9 @@ const tierSweepRunnerSidecarBudget = 30 * time.Second
 // cgroup counters it prints, and stores them in the run's output directory. A
 // plan with no Sidecar step stores nothing. A failed step that is early or done
 // (tierSweepSidecarEarly) returns nil and stores nothing, so the next poll reads
-// it (gt-vg7y6r). That includes an exec the runtime tore down with its pod's
-// end (gt-ynojt0). Any other failed step quotes the last stderr lines, and an
-// output parseDindCgroup refuses is returned; either way nothing is stored
-// (gt-ios201).
+// it. That includes an exec the runtime tore down with its pod's
+// end. Any other failed step quotes the last stderr lines, and an
+// output parseDindCgroup refuses is returned; either way nothing is stored.
 func (d *Daemon) tierSweepRunnerSidecar(ctx context.Context, spec sweeprunner.Spec) error {
 	cfg := tierSweepRunnerConfig(d.patrol())
 	if cfg == nil {
@@ -45,7 +44,7 @@ func (d *Daemon) tierSweepRunnerSidecar(ctx context.Context, spec sweeprunner.Sp
 	stdout, stderr, err := d.runCmd(exec.CommandContext(stepCtx, step.Argv[0], step.Argv[1:]...)) //nolint:gosec // G204: the argv a Backend rendered from a validated Spec, run directly and never through a shell
 	if err != nil {
 		// A read that is early or done is not a failure: nothing is stored and
-		// the next poll reads it (gt-vg7y6r).
+		// the next poll reads it.
 		if tierSweepSidecarEarly(stderr) {
 			return nil
 		}
@@ -68,12 +67,12 @@ func (d *Daemon) tierSweepRunnerSidecar(ctx context.Context, spec sweeprunner.Sp
 // the read is early or done rather than failed: the pod has no host yet, the
 // dind container is not started yet, the pod already succeeded, or its runner
 // container has stopped. The first, third and fourth are the progress read's
-// predicates (gt-oqdxd5, gt-95haa0, gt-tujo6s), reused unchanged. The dind
+// predicates, reused unchanged. The dind
 // container's missing-container line is checked here, one line holding both it
 // and the upgrade phrase, compared without regard to case. The runner
 // container's own missing-container message, a refused connection and the
 // upgrade phrase alone are failures. An exec the runtime tore down with its
-// container is early too, when the stderr is only its report (gt-ynojt0).
+// container is early too, when the stderr is only its report.
 func tierSweepSidecarEarly(stderr []byte) bool {
 	if tierSweepProgressUnscheduled(stderr) || tierSweepProgressPodSucceeded(stderr) || tierSweepProgressContainerStopped(stderr) {
 		return true
@@ -96,7 +95,7 @@ func tierSweepSidecarEarly(stderr []byte) bool {
 // tierSweepTornDownExec reports whether stderr is only the runtime's report that
 // an exec ended with its container: exit code 128 is not a status the shell or
 // cat returned, and the dind read ends in true, so a read that ran to the end
-// never reports it (gt-ynojt0). Each non-blank line must be that report, compared
+// never reports it. Each non-blank line must be that report, compared
 // without regard to case; a blank stderr is not one.
 func tierSweepTornDownExec(stderr []byte) bool {
 	const report = "command terminated with exit code 128"

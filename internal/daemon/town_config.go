@@ -10,7 +10,7 @@ import (
 // section, or the legacy mayor/daemon.json on an unmigrated town),
 // settings/daemon.env and .dolt-data/config.yaml), one line per broken file.
 //
-// The town fails closed on a failure (gt-fcxe9.10, gt-y3pgh.1): the daemon
+// The town fails closed on a failure: the daemon
 // refuses to start (New), the town-running commands and every agent session
 // start refuse (the startup gate in internal/cmd and internal/bdgate), and gt
 // doctor reports it. Nothing falls back to compiled defaults and nothing

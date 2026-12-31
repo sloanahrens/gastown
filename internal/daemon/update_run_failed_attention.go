@@ -12,7 +12,7 @@ import (
 // collectUpdateRunFailed raises the failed-run item of the update's last run
 // when it ended failed or aborted without rolling back. No state raises
 // nothing; a state that cannot be read fails the collection, so the previous
-// tick's item is kept (gt-o4spre).
+// tick's item is kept.
 func (s *attentionSources) collectUpdateRunFailed(_ context.Context) ([]attention.Item, error) {
 	st, err := (&update.Store{Dir: update.Dir(s.d.config.TownRoot)}).Read()
 	if errors.Is(err, update.ErrNoState) {
@@ -36,7 +36,7 @@ func updateRunFailedOwned(it attention.Item) bool {
 
 // updateRunFailedItem is the failed-run item of a run that ended failed or
 // aborted without rolling back. A rolled-back run reports nothing here: its
-// rolled-back item already names what it restored (gt-yzu00m).
+// rolled-back item already names what it restored.
 func updateRunFailedItem(st update.State) (attention.Item, bool) {
 	if st.Rollback != nil || (st.Outcome != update.OutcomeFailed && st.Outcome != update.OutcomeAborted) {
 		return attention.Item{}, false

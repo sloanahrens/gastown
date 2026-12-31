@@ -11,14 +11,14 @@ import (
 
 // seatReadSet is one polecat-health pass's session reads. The rigs walk on the
 // rig pool's goroutines, so adds are locked; the pass hands the set to the
-// tracker once every rig has walked (gt-q6hafz).
+// tracker once every rig has walked.
 //
 // Every seat the pass listed is in it at most once: either a read (the session
 // check ran) or a skip (the seat was left before the check, so no read
 // answered). The two are kept apart because they mean different things to the
 // tracker, which reads a seat it is not told about as released. A seat with no
 // hooked bead is in it neither way: its check reports no read and no skip, so
-// the tracker releases it (gt-b0y45y).
+// the tracker releases it.
 type seatReadSet struct {
 	mu         sync.Mutex
 	reads      []seatRead
@@ -36,7 +36,7 @@ func (s *seatReadSet) add(read seatRead) {
 // skip records a listed seat whose session check did not run, so the pass has
 // no read for it. It is not a release: the watch carries the seat's last read,
 // so a running outage neither clears nor starts on a pass that did not check
-// the seat (gt-q6hafz).
+// the seat.
 func (s *seatReadSet) skip(rigName, polecatName string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -90,7 +90,7 @@ type seatUnreachableWatch struct {
 // record said held, the work was submitted, or the record could not be read.
 // The tracker drops a seat it is not given, which is how a released seat stops
 // alarming, so handing it nothing would clear a running outage with no read
-// that cleared it (gt-q6hafz). The seat's last read is handed over in its
+// that cleared it. The seat's last read is handed over in its
 // place, so the tracker keeps the first-failure time and names the bead and
 // error the check last returned. A skipped seat with no outage behind it gets
 // nothing, so a seat that is paused from the start never raises.
@@ -132,7 +132,7 @@ func (w *seatUnreachableWatch) observed() []attention.Item {
 }
 
 // collectSeatUnreachable raises the items the polecat-health pass's tracker
-// decided on this heartbeat (gt-q6hafz).
+// decided on this heartbeat.
 func (s *attentionSources) collectSeatUnreachable(_ context.Context) ([]attention.Item, error) {
 	if s.seatUnreachable == nil {
 		return nil, nil
@@ -164,9 +164,9 @@ func seatUnreachableItem(alert seatUnreachable, now time.Time) attention.Item {
 // the intent record's work bead when a writer set one, otherwise the work bead
 // assigned to the seat with status hooked or in_progress. A read that fails is
 // logged and reports known false: the seat is still named for its unreadable
-// session, without a bead the daemon could not read guessed at (gt-q6hafz).
+// session, without a bead the daemon could not read guessed at.
 // known is what tells a seat that holds nothing from a bead read that could
-// not answer, which must not end the seat's outage (gt-b0y45y).
+// not answer, which must not end the seat's outage.
 func (d *Daemon) seatHookedBead(rigName, polecatName, recorded string, tm *seatTimer) (bead string, known bool) {
 	if recorded != "" {
 		return recorded, true

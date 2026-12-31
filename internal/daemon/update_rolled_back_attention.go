@@ -18,7 +18,7 @@ import (
 //
 // No run having written state raises nothing. A state file that cannot be read
 // fails the collection, so the previous tick's item of this kind is kept rather
-// than a read failure passing as no rollback (gt-9odoqa).
+// than a read failure passing as no rollback.
 func (s *attentionSources) collectUpdateRolledBack(_ context.Context) ([]attention.Item, error) {
 	store := &update.Store{Dir: update.Dir(s.d.config.TownRoot)}
 	st, err := store.Read()

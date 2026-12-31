@@ -52,7 +52,7 @@ func (d *Daemon) tierSweepLogSlowestPackages(spec sweeprunner.Spec) {
 	root := filepath.Dir(filepath.Dir(spec.OutDir))
 	data, err := sweeprunner.ReadRunTimings(root, spec.Rig, spec.RunID)
 	if err != nil {
-		// A run with no timings file, or no run or logs directory, has nothing to report, as an absent stats file is silent in the cache stats (gt-hvs5gd).
+		// A run with no timings file, or no run or logs directory, has nothing to report, as an absent stats file is silent in the cache stats.
 		if errors.Is(err, fs.ErrNotExist) {
 			return
 		}

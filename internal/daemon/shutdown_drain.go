@@ -42,9 +42,9 @@ func (d *Daemon) maintenanceHolderName() string {
 // The landing step, the slings, the listed commands and a held maintenance
 // flag already in flight are waited for, together, up to ShutdownDrainBound: a
 // sling's kill would come from
-// the cancel the caller makes after this returns, so waiting here lets it finish
-// (gt-d4jrdc), and a listed command run through the Mac wrapper is not cut with
-// the container (gt-wdgf9p). It returns the second shutdown signal when one
+// the cancel the caller makes after this returns, so waiting here lets it finish,
+// and a listed command run through the Mac wrapper is not cut with
+// the container. It returns the second shutdown signal when one
 // arrives during the wait, or nil when all ended or the bound elapsed. The
 // caller cancels the daemon context only after this returns, so the cancel never
 // cuts a landing step or a sling short.

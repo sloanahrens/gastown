@@ -1,6 +1,6 @@
 package daemon
 
-// The spec_split step (gt-tal4li): the split route's last piece, which turns a
+// The spec_split step: the split route's last piece, which turns a
 // bead the dispatcher labeled split into its two chained pieces. The route
 // ships off; the patrols.spec_split block says why and how to turn it on
 // (internal/config/daemon_config.go).
@@ -12,7 +12,7 @@ package daemon
 // (the SetSchedulerDeps seam, gt-638go.9). A bead with an assignee, the rework
 // label, a hold or the split-manual label is never taken; a refused apply gets
 // one comment naming the reason and that label; a bead whose mark did not land
-// stays out of this daemon's later ticks, which retry only the mark (gt-hrbq3v).
+// stays out of this daemon's later ticks, which retry only the mark.
 //
 // The tick runs on its own goroutine, one at a time: an apply estimates and
 // lints both pieces, so it can take minutes and must not hold the heartbeat. A

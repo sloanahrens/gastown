@@ -10,7 +10,7 @@ import (
 const seatTargetFetchTimeout, seatBranchFetchTimeout = git.RemoteQueryTimeout, git.RemoteQueryTimeout
 
 // fetchSeatSubmission fetches a file-mode seat's submitted target, then its
-// branch, from origin into the bare repository (gt-729r0q). s is a submission
+// branch, from origin into the bare repository. s is a submission
 // outbox.SubmissionProblem accepts; a failed fetch is returned wrapped with its ref.
 func fetchSeatSubmission(g daemonGit, s *outbox.Submission) error {
 	target := "refs/heads/" + s.Target

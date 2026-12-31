@@ -25,7 +25,7 @@ const (
 
 // StartTierSweepBudget starts the daily budget check on its own goroutine, one
 // run at a time; a start while one runs logs a line and returns. The step runs
-// under the daemon's context and a panic in it is recovered (gt-nvjkjl). The
+// under the daemon's context and a panic in it is recovered. The
 // step is resolved at start through the budget seam when a test installed one.
 func (d *Daemon) StartTierSweepBudget(rig, sha string) {
 	if !d.tierSweepBudgetRunning.CompareAndSwap(false, true) {
