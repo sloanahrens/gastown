@@ -151,7 +151,7 @@ func TestRaceAndContainerRunsNameSkips(t *testing.T) {
 	}{
 		{"race", "./internal/cmd", "tier-sweep: race: 1 test(s) skipped in all: ./internal/cmd~integration-walk TestSkipped",
 			raceSweep, func(s *Sweep) (string, bool) { return s.raceTier(raceRuns) }},
-		{"container", "./internal/beads", "tier-sweep: integration: 1 test(s) skipped in all: ./internal/beads TestSkipped",
+		{"container", "./internal/beads", `tier-sweep: integration: skipped "no reason given": 1 test(s): ./internal/beads TestSkipped`,
 			newContainer, func(s *Sweep) (string, bool) { return s.Integration() }},
 	}
 	for _, tc := range cases {

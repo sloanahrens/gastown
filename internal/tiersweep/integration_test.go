@@ -676,26 +676,65 @@ func envHas(env []string, kv string) bool {
 	return false
 }
 
-// TestSweepNamesSkippedTests: the closing line names every skipped top-level
-// test, sorted, forty at most; a skip changes no verdict.
-func TestSweepNamesSkippedTests(t *testing.T) {
-	t.Parallel()
-	var many, named []string
-	for i := range 45 {
-		many = append(many, fmt.Sprintf("TestT%02d", i))
-		if i < 40 {
-			named = append(named, "./internal/beads "+many[i])
+// skipSpec is one skip a fake go test reports: the test and the reason it
+// prints, empty for a skip that prints none.
+type skipSpec struct {
+	test, reason string
+}
+
+// groupLines returns the closing skip lines a run wrote to stderr: those that
+// start with the tier name, not the per-package skip lines.
+func groupLines(stderr *bytes.Buffer) []string {
+	var lines []string
+	for _, line := range strings.Split(stderr.String(), "\n") {
+		if strings.HasPrefix(line, Name+": "+TierIntegration+": ") {
+			lines = append(lines, line)
 		}
 	}
+	return lines
+}
+
+// TestSweepNamesSkippedTests: the integration tier ends with its skipped tests
+// grouped by reason, most frequent first and ties by reason, ten tests named
+// per reason and twenty reasons listed; a skip changes no verdict and leaves
+// the summary line byte for byte what a run without one writes.
+func TestSweepNamesSkippedTests(t *testing.T) {
+	t.Parallel()
+	var many []skipSpec
+	var named []string
+	for i := range 45 {
+		many = append(many, skipSpec{test: fmt.Sprintf("TestT%02d", i)})
+		if i < 10 {
+			named = append(named, "./internal/beads "+fmt.Sprintf("TestT%02d", i))
+		}
+	}
+	wantMany := `tier-sweep: integration: skipped "no reason given": 45 test(s): ` + strings.Join(named, ", ") + ", and 35 more"
+	var few []skipSpec
+	var fewWant []string
+	for i := range 20 {
+		reason, test := fmt.Sprintf("reason %02d", i), fmt.Sprintf("TestR%02d", i)
+		few = append(few, skipSpec{test, reason})
+		if i < 19 {
+			fewWant = append(fewWant, fmt.Sprintf(`tier-sweep: integration: skipped "%s": 1 test(s): ./internal/beads %s`, reason, test))
+		}
+	}
+	few = append(few, skipSpec{"TestA", "reason 20"}, skipSpec{"TestB", "reason 20"})
+	wantFew := append([]string{
+		`tier-sweep: integration: skipped "reason 20": 2 test(s): ./internal/beads TestA, ./internal/beads TestB`,
+	}, fewWant...)
+	wantFew = append(wantFew, "tier-sweep: integration: 1 more skip reason(s) not listed")
 	cases := []struct {
-		name, want string
-		skips      map[string][]string
+		name  string
+		skips map[string][]skipSpec
+		want  []string
 	}{
-		{"two packages", "tier-sweep: integration: 2 test(s) skipped in all: ./internal/beads TestB, ./internal/testutil TestA",
-			map[string][]string{"./internal/beads": {"TestB"}, "./internal/testutil": {"TestA"}}},
-		{"no skip", "tier-sweep: integration: 0 test(s) skipped in all", nil},
-		{"45 skips", "tier-sweep: integration: 45 test(s) skipped in all: " + strings.Join(named, ", ") + ", and 5 more",
-			map[string][]string{"./internal/beads": many}},
+		{"two packages", map[string][]skipSpec{
+			"./internal/beads":    {{"TestB", ""}},
+			"./internal/testutil": {{"TestA", ""}},
+		}, []string{`tier-sweep: integration: skipped "no reason given": 2 test(s): ./internal/beads TestB, ./internal/testutil TestA`}},
+		{"no skip", nil, []string{"tier-sweep: integration: 0 test(s) skipped in all"}},
+		{"45 skips", map[string][]skipSpec{"./internal/beads": many}, []string{wantMany}},
+		{"over 20 reasons", map[string][]skipSpec{"./internal/beads": few}, wantFew},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -711,15 +750,22 @@ func TestSweepNamesSkippedTests(t *testing.T) {
 					return fake.exec(dir, env, argv, out)
 				}
 				var events []testEvent
-				for _, n := range tc.skips[pkg] {
-					events = append(events, testEvent{Action: "skip", Package: pkg, Test: n, Elapsed: 1})
+				for _, sk := range tc.skips[pkg] {
+					if sk.reason != "" {
+						events = append(events, testEvent{Action: "output", Package: pkg, Test: sk.test, Output: "    x_test.go:12: " + sk.reason + "\n"})
+					}
+					events = append(events, testEvent{Action: "skip", Package: pkg, Test: sk.test, Elapsed: 1})
 				}
 				fmt.Fprint(out, jsonRun(t, events...))
 				return 0
 			}
 			line, red := s.Integration()
-			if !slices.Contains(strings.Split(stderr.String(), "\n"), tc.want) || red {
-				t.Errorf("Integration() = %q, red %v; stderr lacks %q", line, red, tc.want)
+			if got := groupLines(stderr); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("closing skip lines = %q, want %q", got, tc.want)
+			}
+			wantLine := fmt.Sprintf("tier-sweep: integration GREEN passed=2 failed=0 skipped=0 (logs %s) in 0s", s.Opts.LogDir)
+			if line != wantLine || red {
+				t.Errorf("Integration() = %q, red %v; want %q", line, red, wantLine)
 			}
 		})
 	}
