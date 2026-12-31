@@ -153,7 +153,7 @@ func TestOverrunSandboxGoneErrorBranchNotABranchNameIsRefusedFirst(t *testing.T)
 
 // The four answers an origin read can give part ways in originBranchRead, and
 // originBranchSHA keeps reading the unanswerable ones as an absent branch for the
-// callers that only ask what origin holds (gt-lahjz4, gt-p0jiud).
+// callers that only ask what origin holds.
 func TestOverrunSandboxGoneOriginBranchReadSplitsTheAnswers(t *testing.T) {
 	t.Parallel()
 	ref := "refs/heads/" + stopSeat.Branch
@@ -222,7 +222,7 @@ func overrunGoneSandboxStop(d *Daemon, wantPush error, deleted *int) func(overru
 // A gone sandbox whose origin read fails is the case the stop must not answer on
 // its own: the seat's commits may be nowhere. The stop logs the WARNING with the
 // error, raises the escalation the attention queue shows the overseer, and holds
-// the bead, keeping the sandbox's record so the next tick retries (gt-lahjz4).
+// the bead, keeping the sandbox's record so the next tick retries.
 func TestOverrunSandboxGoneOriginReadFailureKeepsTheBead(t *testing.T) {
 	t.Parallel()
 	d, buf := newOverrunDaemon(t, false)
@@ -270,7 +270,7 @@ func TestOverrunSandboxGoneOriginReadFailureKeepsTheBead(t *testing.T) {
 
 // A failed origin read in the sandbox-gone path is counted in the stop's
 // persisted state, one per tick, and short of the cap the stop holds the bead
-// instead of handing it back on an answer it never got (gt-u4i5jg).
+// instead of handing it back on an answer it never got.
 func TestOverrunOriginReadRetryCountsFailedReadsAndHoldsBelowTheCap(t *testing.T) {
 	t.Parallel()
 	d, _ := newOverrunDaemon(t, false)
@@ -311,7 +311,7 @@ func TestOverrunOriginReadRetryCountsFailedReadsAndHoldsBelowTheCap(t *testing.T
 
 // A read that fails and one that answers later in the same stop part ways in
 // the persisted count: the failure is cleared when origin answers, so the stop
-// can hand the bead back on the answer it now has (gt-u4i5jg).
+// can hand the bead back on the answer it now has.
 func TestOverrunOriginReadRetryClearsCountWhenALaterReadSucceeds(t *testing.T) {
 	t.Parallel()
 	d, _ := newOverrunDaemon(t, false)
@@ -357,7 +357,7 @@ func TestOverrunOriginReadRetryClearsCountWhenALaterReadSucceeds(t *testing.T) {
 // A read that keeps failing reaches the cap: a sustained origin outage must not
 // hold a bead forever, so the stop raises the item at high severity, keeps the
 // sandbox's record and hands the bead back once with a note naming the branch,
-// leaving the seat paused for an operator (gt-3ignmh).
+// leaving the seat paused for an operator.
 func TestOverrunOriginReadRetryAtTheCapHandsBackWithANoteAndRaisesTheItem(t *testing.T) {
 	t.Parallel()
 	d, buf := newOverrunDaemon(t, false)
@@ -441,7 +441,7 @@ func TestOverrunOriginReadRetryAtTheCapHandsBackWithANoteAndRaisesTheItem(t *tes
 		t.Errorf("the log does not say the stop gave up on the origin read:\n%s", buf.String())
 	}
 	// At the cap no later tick is owed a retry, so the tick that reaches it
-	// must not promise one (gt-7xp2jh).
+	// must not promise one.
 	if strings.Contains(buf.String(), "retrying next tick") {
 		t.Errorf("the log promises a retry on the tick that gives up at the cap:\n%s", buf.String())
 	}
@@ -519,7 +519,7 @@ func (x *unraisableItem) state(t *testing.T) overrunState {
 // A raise that cannot reach the town keeps the bead until its own cap: the
 // item is raised before the hand-back so a bead is never released without it,
 // and short of overrunOriginRaiseMaxAttempts the stop counts the failed raise
-// and holds (gt-cfu238).
+// and holds.
 func TestOverrunOriginReadRetryRaiseFailureHoldsBelowItsCap(t *testing.T) {
 	t.Parallel()
 	x := newUnraisableItem(t)
@@ -546,7 +546,7 @@ func TestOverrunOriginReadRetryRaiseFailureHoldsBelowItsCap(t *testing.T) {
 // A count left by a failed read does not outlive the sandbox step that would
 // retry it. A stop that gave up on its save never runs the step again, so the
 // count an earlier tick saved is cleared from the state the stop finishes with
-// rather than kept as a read nothing is trying (gt-7xp2jh).
+// rather than kept as a read nothing is trying.
 func TestOverrunOriginReadRetryClearsTheCountWhenTheSandboxStepIsSkipped(t *testing.T) {
 	t.Parallel()
 	d, _ := newOverrunDaemon(t, false)
@@ -585,7 +585,7 @@ func TestOverrunOriginReadRetryClearsTheCountWhenTheSandboxStepIsSkipped(t *test
 // A count is a read the stop is still retrying, so a step that answers without
 // reading origin clears it: a sandbox record that stops parsing on the tick
 // after a failed read leaves nothing pending, and the count must not stay in
-// the state the stop finishes with (gt-7xp2jh).
+// the state the stop finishes with.
 func TestOverrunOriginReadRetryClearsTheCountWhenTheRecordStopsAnswering(t *testing.T) {
 	t.Parallel()
 	d, _ := newOverrunDaemon(t, false)
@@ -632,8 +632,7 @@ func TestOverrunOriginReadRetryClearsTheCountWhenTheRecordStopsAnswering(t *test
 
 // An escalation store that stays down must not hold the bead for good: past
 // overrunOriginRaiseMaxAttempts the stop hands the bead back without its item,
-// and the note says so, so the operator knows no escalation holds the alarm
-// (gt-cfu238).
+// and the note says so, so the operator knows no escalation holds the alarm.
 func TestOverrunOriginReadRetryCapHandsBackWhenTheItemStaysUnraised(t *testing.T) {
 	t.Parallel()
 	x := newUnraisableItem(t)
@@ -694,7 +693,7 @@ func TestOverrunOriginReadRetryCapHandsBackWhenTheItemStaysUnraised(t *testing.T
 
 // A read that answers resolves the raise failures an earlier tick counted: the
 // hand-back proceeds on the answer it now has, and neither count is left behind
-// for a later tick to read as one that gave up (gt-cfu238).
+// for a later tick to read as one that gave up.
 func TestOverrunOriginReadRetryRaiseFailuresClearedWhenTheReadAnswers(t *testing.T) {
 	t.Parallel()
 	x := newUnraisableItem(t)
@@ -727,7 +726,7 @@ func TestOverrunOriginReadRetryRaiseFailuresClearedWhenTheReadAnswers(t *testing
 
 // A gone sandbox whose branch origin holds is nothing to alarm about: the stop
 // removes the sandbox's record and hands the bead back exactly as it did before
-// the origin read existed (gt-lahjz4).
+// the origin read existed.
 func TestOverrunSandboxGoneOriginHeldProceedsAsBefore(t *testing.T) {
 	t.Parallel()
 	d, buf := newOverrunDaemon(t, false)
@@ -764,7 +763,7 @@ func TestOverrunSandboxGoneOriginHeldProceedsAsBefore(t *testing.T) {
 // The stop logs the WARNING naming the seat, the branch and origin's answer,
 // raises the escalation the attention queue shows the overseer, then removes the
 // record and hands the bead back once. It never says the push was done, because
-// the guard cannot see that it was (gt-mp9zrg).
+// the guard cannot see that it was.
 func TestOverrunSandboxGoneOriginBranchAbsentWarnsRaisesAndHandsBackOnce(t *testing.T) {
 	t.Parallel()
 	d, buf := newOverrunDaemon(t, false)
@@ -821,7 +820,7 @@ func TestOverrunSandboxGoneOriginBranchAbsentWarnsRaisesAndHandsBackOnce(t *test
 // origin answering that it has no such branch. The stop cannot tell whether the
 // work got out, so it holds the bead with the record kept, as for a read that
 // fails, rather than handing it back on an answer inferred from the hash's
-// absence (gt-p0jiud).
+// absence.
 func TestOverrunSandboxGoneOriginBranchListedWithNoHashKeepsTheBead(t *testing.T) {
 	t.Parallel()
 	d, buf := newOverrunDaemon(t, false)
@@ -862,8 +861,7 @@ func TestOverrunSandboxGoneOriginBranchListedWithNoHashKeepsTheBead(t *testing.T
 
 // An absent branch is answered by the stop whether or not its item can be
 // raised: a failed raise is logged and the stop still removes the record and
-// hands the bead back once, because that hand-back does not depend on the item
-// (gt-p0jiud).
+// hands the bead back once, because that hand-back does not depend on the item.
 func TestOverrunSandboxGoneOriginBranchAbsentHandsBackWhenTheItemCannotBeRaised(t *testing.T) {
 	t.Parallel()
 	d, buf := newOverrunDaemon(t, false)
@@ -918,7 +916,7 @@ func TestOverrunSandboxGoneOriginBranchAbsentHandsBackWhenTheItemCannotBeRaised(
 
 // A sandbox whose record names no branch is an unknown answer too: the stop
 // cannot ask origin what it holds for the seat, so it keeps the record and holds
-// the bead rather than reading silence as an absent branch (gt-lahjz4).
+// the bead rather than reading silence as an absent branch.
 func TestOverrunSandboxGoneOriginReadWithNoBranchKeepsTheBead(t *testing.T) {
 	t.Parallel()
 	d, buf := newOverrunDaemon(t, false)
@@ -960,7 +958,7 @@ func TestOverrunSandboxGoneOriginReadWithNoBranchKeepsTheBead(t *testing.T) {
 // A seat whose worktree does not resolve leaves the stop with nowhere to ask
 // origin from, which is the same unknown answer as a read that fails: the stop
 // warns, raises the item and keeps the record instead of reading silence as an
-// absent branch (gt-lahjz4).
+// absent branch.
 func TestOverrunSandboxGoneOriginUnresolvedWorktreeKeepsTheBead(t *testing.T) {
 	t.Parallel()
 	d, buf := newOverrunDaemon(t, false)
@@ -999,7 +997,7 @@ func TestOverrunSandboxGoneOriginUnresolvedWorktreeKeepsTheBead(t *testing.T) {
 
 // The origin read's error is a git error, which carries the command's captured
 // output. The stop's WARNING, its escalation and the error it returns each get
-// one bounded line of it, never the whole capture (gt-lahjz4).
+// one bounded line of it, never the whole capture.
 func TestOverrunSandboxGoneOriginReadErrorIsBounded(t *testing.T) {
 	t.Parallel()
 	d, buf := newOverrunDaemon(t, false)

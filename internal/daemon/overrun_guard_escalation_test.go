@@ -562,8 +562,7 @@ func TestRunOverrunGuard_OpenEscalationAtThirtyMinutesDoesNotStop(t *testing.T) 
 
 // An answer that cannot be read is not used: the guard keeps the clock where
 // the stop left it and stops the seat rather than trust a time it could not
-// read, and the alarm names the failure once for the tick, not once per seat
-// (gt-bdlg6o).
+// read, and the alarm names the failure once for the tick, not once per seat.
 func TestRunOverrunGuard_UnreadableEscalationAnswerKeepsTheStopClock(t *testing.T) {
 	t.Parallel()
 	d, buf := newOverrunDaemon(t, false)
@@ -588,10 +587,10 @@ func TestRunOverrunGuard_UnreadableEscalationAnswerKeepsTheStopClock(t *testing.
 
 // The answer-restart path in a sandbox seat's shape: the run's end is only on
 // the bead's ESCALATED RUN END note, because a sandbox seat's done event dies
-// with its town (gt-1m9gr). The seat is read from that note, the dispatch clock
+// with its town. The seat is read from that note, the dispatch clock
 // still holds the sling, the escalation was raised before the end and closed
 // after it, and the guard dates the clock from the close: no stop through 29
-// minutes after the answer, the stop at 30 (gt-bdlg6o).
+// minutes after the answer, the stop at 30.
 func TestRunOverrunGuard_SandboxSeatClockStartsAtTheAnswer(t *testing.T) {
 	t.Parallel()
 	d, _ := newOverrunDaemon(t, false)

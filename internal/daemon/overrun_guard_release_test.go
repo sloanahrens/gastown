@@ -32,7 +32,7 @@ func pushTick(d *Daemon, f *overrunFake) {
 }
 
 // Failures short of the cap that end in a good push hand the bead back with no
-// note and release the seat as before (gt-bcgyj).
+// note and release the seat as before.
 func TestStop_PushThatRecoversBeforeTheCapDoesNotGiveUp(t *testing.T) {
 	t.Parallel()
 	d, _ := newOverrunDaemon(t, false)
@@ -376,7 +376,7 @@ func TestOverrunCleanupStatus_ReadsTheWorktree(t *testing.T) {
 }
 
 // The status the release records lands only on the seat's intent record: the
-// guard asks the worktree for it and writes no agent bead (gt-ahdwas).
+// guard asks the worktree for it and writes no agent bead.
 func TestAgentBeadRetireOverrunCleanupIntentOnly(t *testing.T) {
 	t.Parallel()
 	d, _ := newOverrunDaemon(t, false)
@@ -404,7 +404,7 @@ func TestAgentBeadRetireOverrunCleanupIntentOnly(t *testing.T) {
 }
 
 // The cleanup status the release records lands on the seat's intent record,
-// where the agent bead's readers move (gt-bnugwz), without lifting the park the
+// where the agent bead's readers move, without lifting the park the
 // stop wrote to hold the seat.
 func TestAgentBeadRetireCleanupStatusReachesTheIntentRecord(t *testing.T) {
 	t.Parallel()
@@ -438,7 +438,7 @@ func TestAgentBeadRetireCleanupStatusReachesTheIntentRecord(t *testing.T) {
 }
 
 // An intent record that cannot be written is returned for the release step to
-// log: the intent record is the only carrier of the cleanup status (gt-ahdwas).
+// log: the intent record is the only carrier of the cleanup status.
 func TestAgentBeadRetireFailedIntentWriteIsReturned(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -471,8 +471,7 @@ func TestAgentBeadRetireFailedIntentWriteIsReturned(t *testing.T) {
 
 // A seat with no intent record is left with none: the stop parks the seat
 // before recording, so a missing record is one something else removed — a nuke
-// — and a record built from the zero value would put that seat back as running
-// (gt-zgl13s).
+// — and a record built from the zero value would put that seat back as running.
 func TestAgentBeadRetireCleanupStatusCreatesNoRecordForASeatWithNone(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -494,8 +493,7 @@ func TestAgentBeadRetireCleanupStatusCreatesNoRecordForASeatWithNone(t *testing.
 
 // A seat the guard stopped and released is not reported dead: the release
 // retires its record to stop in the write that lifts the pause, so a seat with
-// no session is never left reading as a running seat whose session died
-// (gt-6ixtp).
+// no session is never left reading as a running seat whose session died.
 func TestStop_ReleasedSeatReadsIdleNotDead(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 15, 1, 0, 0, 0, time.UTC)
@@ -697,7 +695,7 @@ func (g *pushStubGit) Push(remote, refspec string, force bool) error {
 
 // A seat submission rechecked through the stub reaches the revert detector,
 // which reads history: over a zero stub it reports nothing reverted and no
-// error instead of panicking on the nil daemonGit (gt-kgj101, gt-t1ymbo).
+// error instead of panicking on the nil daemonGit.
 func TestPushStubGitReportsNothingReverted(t *testing.T) {
 	t.Parallel()
 	report, err := git.DetectRevertedMergesFrom(&pushStubGit{}, "main", "abc123", "tree")
@@ -802,7 +800,7 @@ func overrunPushRejected() error {
 }
 
 // A branch whose tip adds no patch origin lacks — origin holds another history
-// for the same branch name (gt-ao7zh) — has nothing left for the refused push
+// for the same branch name — has nothing left for the refused push
 // to send, so the push counts as done and the stop can release the seat.
 func TestOverrunPushNonFastForwardNothingUnique(t *testing.T) {
 	t.Parallel()
@@ -860,7 +858,7 @@ func TestOverrunPushNonFastForwardNothingUnique(t *testing.T) {
 // A stale remote-tracking ref is not origin's content: with the clone's
 // origin/<branch> and origin's default branch both naming the tip, but origin
 // itself holding history that lacks one of the tip's patches, the push stays
-// refused and the seat paused (gt-ao7zh).
+// refused and the seat paused.
 func TestOverrunPushNonFastForwardStaleTrackingRefStaysPaused(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -907,7 +905,7 @@ func TestOverrunPushNonFastForwardStaleTrackingRefStaysPaused(t *testing.T) {
 
 // A tip that carries a commit origin lacks is work the seat must not lose: the
 // refused push is still given up, with origin's sha in the error, so the seat
-// stays paused (gt-ao7zh).
+// stays paused.
 func TestOverrunPushNonFastForwardUniqueWork(t *testing.T) {
 	t.Parallel()
 	d, _ := newOverrunDaemon(t, false)
@@ -931,7 +929,7 @@ func TestOverrunPushNonFastForwardUniqueWork(t *testing.T) {
 }
 
 // A history git cannot compare is no proof the tip adds nothing: cherry failing
-// leaves the push refused and the seat paused, as before (gt-ao7zh).
+// leaves the push refused and the seat paused, as before.
 func TestOverrunPushNonFastForwardUnreadableHistoryStaysPaused(t *testing.T) {
 	t.Parallel()
 	d, _ := newOverrunDaemon(t, false)
@@ -956,8 +954,7 @@ func TestOverrunPushNonFastForwardUnreadableHistoryStaysPaused(t *testing.T) {
 
 // With the production push step in the stop, a refused push whose tip adds
 // nothing origin lacks runs past the push to the seat release: the pause ends
-// and the hand-back note does not claim the branch lives only in the worktree
-// (gt-ao7zh).
+// and the hand-back note does not claim the branch lives only in the worktree.
 func TestStop_ReleasedWhenRefusedPushAddsNothing(t *testing.T) {
 	t.Parallel()
 	d, _ := newOverrunDaemon(t, false)
@@ -994,7 +991,7 @@ func TestStop_ReleasedWhenRefusedPushAddsNothing(t *testing.T) {
 // A refused push whose tip carries a commit origin lacks still gives up and
 // leaves the seat paused, with the note naming the branch as worktree-only: the
 // release above is for a push with nothing left to send, not for every
-// non-fast-forward refusal (gt-ao7zh).
+// non-fast-forward refusal.
 func TestStop_PausedWhenRefusedPushCarriesUniqueWork(t *testing.T) {
 	t.Parallel()
 	d, _ := newOverrunDaemon(t, false)

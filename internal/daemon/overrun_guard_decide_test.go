@@ -187,8 +187,7 @@ func TestOverrunStateRoundTrip(t *testing.T) {
 
 // Gate time is subtracted from the wall time the rule measures: a seat inside
 // its own gate runs past both thresholds without a nudge or a stop, and one
-// whose non-gate time passes the stop threshold is stopped even inside its gate
-// (gt-vfwuc).
+// whose non-gate time passes the stop threshold is stopped even inside its gate.
 func TestDecideOverrun_GateSpent(t *testing.T) {
 	t.Parallel()
 	slung := time.Date(2026, 10, 13, 12, 0, 0, 0, time.UTC)
@@ -224,7 +223,7 @@ func TestDecideOverrun_GateSpent(t *testing.T) {
 
 // withGate charges the guard's own ticks: a stretch is banked across intervals
 // whose both ends were seen inside the gate, and never past the last tick that
-// saw one (gt-vfwuc).
+// saw one.
 func TestOverrunStateWithGate(t *testing.T) {
 	t.Parallel()
 	slung := time.Date(2026, 10, 13, 12, 0, 0, 0, time.UTC)
@@ -258,8 +257,7 @@ func TestOverrunStateWithGate(t *testing.T) {
 
 // A tick the guard skipped is a gap: the seat may have left its gate and
 // re-entered inside it unwatched, so the gap past the last tick that saw the
-// gate open counts as the seat's own time, and the clock keeps counting
-// (gt-vfwuc).
+// gate open counts as the seat's own time, and the clock keeps counting.
 func TestOverrunStateWithGate_GapIsNotCharged(t *testing.T) {
 	t.Parallel()
 	slung := time.Date(2026, 10, 13, 12, 0, 0, 0, time.UTC)

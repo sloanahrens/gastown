@@ -45,7 +45,7 @@ type overrunInput struct {
 // EscalationSpent, so a seat waiting on its own gate or on an escalation it
 // raised runs past both thresholds without a mark or a stop, and one whose
 // remaining time passes the stop threshold is stopped even while it is in a
-// gate (gt-vfwuc). Spent time past the wall time leaves a negative elapsed,
+// gate. Spent time past the wall time leaves a negative elapsed,
 // which is under both thresholds: acting on nothing.
 func decideOverrun(in overrunInput) overrunAction {
 	if in.SlungAt.IsZero() || in.SlungAt.After(in.Now) {
@@ -102,7 +102,7 @@ const overrunSessionGrace = 5 * time.Minute
 // than the session that is running it. The event log dates a bead's run from its
 // earliest sling, so a sling whose session never started leaves a date that a
 // later sling of the same bead inherits; the polecat that finally starts would
-// be stopped for time it never ran (gt-i6recg). A session created more than
+// be stopped for time it never ran. A session created more than
 // overrunSessionGrace after the sling cannot be that sling's, so the run is
 // measured from the session. A zero sessionStart (unknown) leaves the sling as
 // it is. A restart of the seat after the sling already accounts for a later
@@ -124,14 +124,14 @@ func slungFloor(slung, sessionStart, restarted time.Time) time.Time {
 // each restart would restart the count. Past this many, the clock stays where
 // the last allowed restart left it, so the seat is judged on that clock. The
 // supervisor freezes a seat that restarts three times in an hour; this cap
-// bounds the slower loops that budget never sees (gt-y9lkx).
+// bounds the slower loops that budget never sees.
 const overrunMaxRestartClocks = 3
 
 // withRestart folds the seat's latest restart into the record and returns the
 // time the clock measures from: the later of the sling and the restart adopted
 // for it. A session restarted hours after its seat died starts its time over,
 // because the dead stretch was not time a session was alive on the bead; a seat
-// that never died measures from its sling as before (gt-y9lkx).
+// that never died measures from its sling as before.
 //
 // An adopted restart is kept across ticks and written to the state file: the
 // intent record's stamps last only the supervisor's budget window. A restart
@@ -212,7 +212,7 @@ func (s overrunState) withGate(slung, now time.Time, inGate bool, maxCharge, max
 // names no sling, so the tick does not call it: slungAt then dates the run from
 // the agent bead's update time, which moves whenever that bead is written, and
 // resetting on it would empty the run of failed reads on every tick. It runs
-// before the tick's gate read (gt-uojbm7).
+// before the tick's gate read.
 func (s overrunState) withGateSling(dispatch time.Time) overrunState {
 	if !s.GateAnswerSlingAt.Equal(dispatch) {
 		s.GateAnswerSlingAt, s.GateIn, s.GateReadFailures = dispatch, false, 0
@@ -277,7 +277,7 @@ func chargeWait(spent time.Duration, seenAt, now time.Time, inWait bool, maxChar
 		// A stamp at or after now is a clock that stepped back. Drop the
 		// stretch rather than charge a negative interval, which would give back
 		// time this sling was already credited with; the next tick starts it
-		// again, and what is not charged counts toward the stop (gt-vfwuc).
+		// again, and what is not charged counts toward the stop.
 		seenAt = time.Time{}
 	default:
 		// The wait is over: what it ran past the last tick that saw it open is
@@ -323,7 +323,7 @@ type overrunState struct {
 	// gate (see withGate). The guard measures the sling's elapsed time as
 	// (now - slung) - GateSpent, so the time a seat waits inside its own gate
 	// does not count toward the 12 and 20 minute rule, and a gate that never
-	// returns does (gt-vfwuc).
+	// returns does.
 	GateSlingAt time.Time     `json:"gate_sling_at,omitzero"`
 	GateSpent   time.Duration `json:"gate_spent,omitempty"`
 	GateSeenAt  time.Time     `json:"gate_seen_at,omitzero"`
@@ -354,7 +354,7 @@ type overrunState struct {
 	// restart of that sling's seat the guard has adopted as the start of the
 	// clock (withRestart). They are saved here because the intent record keeps
 	// restart stamps only for the supervisor's budget window, shorter than a
-	// run the guard polices (gt-y9lkx). RestartResets counts the restarts
+	// run the guard polices. RestartResets counts the restarts
 	// adopted for that sling, against overrunMaxRestartClocks.
 	RestartSlingAt time.Time `json:"restart_sling_at,omitzero"`
 	RestartedAt    time.Time `json:"restarted_at,omitzero"`
@@ -560,7 +560,7 @@ func writeOverrunState(townRoot string, s overrunState) error {
 // and the one the dispatch clock reads: a dispatch strictly before it belongs to
 // the ended run, one dated at or after it is the new run's and is policed. The
 // stop writes StoppedAt after the hand-back, so a re-sling landing in between is
-// the new run's too (gt-lfszo). A stop that recorded no end — one abandoned
+// the new run's too. A stop that recorded no end — one abandoned
 // when the seat was taken back — leaves StoppedAt as the only record that its
 // sling was stopped.
 func (s overrunState) stoppedInsideRun(slung time.Time) bool {

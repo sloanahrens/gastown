@@ -331,7 +331,7 @@ func TestOverrunResetWorktree_NeedsOriginToHoldTheBranchTip(t *testing.T) {
 // history, so the push step counts that as done and the reset confirms it the
 // same way, detaching the worktree and dropping the branch. The worktree never
 // fetched that commit, so the reset fetches it before comparing. The exact-tip
-// comparison left such a seat behind (gt-czoguq, gt-7rv1ee on 2026-11-19).
+// comparison left such a seat behind.
 func TestOverrunResetOriginDescendant(t *testing.T) {
 	t.Parallel()
 	w := newResetWorld(t)
@@ -394,7 +394,7 @@ func TestOverrunResetOriginPatchEquivalentKeepsTheBranch(t *testing.T) {
 
 // The lines that refuse or treat a push as done name the tip the check judged
 // and origin's tip, so a log reader sees whether both checks looked at the same
-// commit (gt-iqe0v7).
+// commit.
 func TestOverrunResetOriginLinesNameBothTips(t *testing.T) {
 	t.Parallel()
 	t.Run("reset, origin holds another commit", func(t *testing.T) {
@@ -448,7 +448,7 @@ func TestOverrunResetOriginLinesNameBothTips(t *testing.T) {
 // An ancestry test that cannot answer is not a confirmation the branch can be
 // dropped on: the patch test that confirms origin may still be answered, and git
 // cherry speaks to patch identity, which a forced delete drops. The worktree is
-// detached and the branch kept, its tip still resolving (gt-8wk2l7).
+// detached and the branch kept, its tip still resolving.
 func TestOverrunResetWorktree_AnAncestryErrorKeepsTheBranch(t *testing.T) {
 	t.Parallel()
 	w := newResetWorld(t)

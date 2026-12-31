@@ -33,8 +33,7 @@ func seatGitForLogTest(t *testing.T, d *Daemon, sandbox bool, stub *pushStubGit)
 
 // TestOverrunGuardLog_NonFastForwardNamesTheWorktreeExamined is the reworded
 // line from the 2026-11-14 incidents: the tip it reads may be the host stub's
-// rather than the seat's work, so the line says which worktree it examined
-// (gt-1mrhlg).
+// rather than the seat's work, so the line says which worktree it examined.
 func TestOverrunGuardLog_NonFastForwardNamesTheWorktreeExamined(t *testing.T) {
 	t.Parallel()
 	const tip = "abc123"
@@ -70,7 +69,7 @@ func TestOverrunGuardLog_NonFastForwardNamesTheWorktreeExamined(t *testing.T) {
 
 // TestOverrunGuardLog_OriginDoesNotHoldNamesTheWorktreeExamined: the second
 // incident line names the worktree whose tip it read, so a sandbox seat's stub
-// is not reported as if it were the seat's work (gt-1mrhlg).
+// is not reported as if it were the seat's work.
 func TestOverrunGuardLog_OriginDoesNotHoldNamesTheWorktreeExamined(t *testing.T) {
 	t.Parallel()
 	const tip = "abc123"
@@ -103,8 +102,7 @@ func TestOverrunGuardLog_OriginDoesNotHoldNamesTheWorktreeExamined(t *testing.T)
 }
 
 // TestOverrunGuardLogUnlabeledHandleIsNotTheHostWorktree: a handle that carries
-// no label is named as unlabeled, never as the host worktree it may not be
-// (gt-0bt513).
+// no label is named as unlabeled, never as the host worktree it may not be.
 func TestOverrunGuardLogUnlabeledHandleIsNotTheHostWorktree(t *testing.T) {
 	t.Parallel()
 	const want = "unlabeled worktree"
@@ -115,7 +113,7 @@ func TestOverrunGuardLogUnlabeledHandleIsNotTheHostWorktree(t *testing.T) {
 
 // TestOverrunGuardLogLabeledHandleRefusesAGitDirItCannotRead: a labeled handle
 // over a handle that cannot read its git directory refuses with an error, never
-// an empty directory a caller would act on (gt-0bt513).
+// an empty directory a caller would act on.
 func TestOverrunGuardLogLabeledHandleRefusesAGitDirItCannotRead(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -138,8 +136,8 @@ func TestOverrunGuardLogLabeledHandleRefusesAGitDirItCannotRead(t *testing.T) {
 // TestOverrunGuardLogSeatGitLabelNamesTheWorktreeItPicked pins where the label
 // comes from: the same seam that picks the handle. A sandbox seat's handle is
 // the in-sandbox one and is labeled the sandbox clone; a host seat's handle is
-// the host worktree (gt-1mrhlg). The name carries OverrunGuardLog so the stated
-// gate (-run OverrunGuardLog) selects it (gt-0bt513).
+// the host worktree. The name carries OverrunGuardLog so the stated
+// gate (-run OverrunGuardLog) selects it.
 func TestOverrunGuardLogSeatGitLabelNamesTheWorktreeItPicked(t *testing.T) {
 	t.Parallel()
 	t.Run("host seat", func(t *testing.T) {
@@ -174,7 +172,7 @@ func TestOverrunGuardLogSeatGitLabelNamesTheWorktreeItPicked(t *testing.T) {
 // TestOverrunGuardLog_LinesNamingATipOrWorktreeNameTheWorktree is the grep-style
 // guard: every log line in overrun_guard_stop.go that mentions a tip or a
 // worktree prints the label of the worktree it examined, or is one of the lines
-// that name a worktree as absent or kept, which examined none (gt-1mrhlg).
+// that name a worktree as absent or kept, which examined none.
 func TestOverrunGuardLog_LinesNamingATipOrWorktreeNameTheWorktree(t *testing.T) {
 	t.Parallel()
 	src := filepath.Join(modroot.Root(t), "internal", "daemon", "overrun_guard_stop.go")
@@ -200,7 +198,7 @@ func TestOverrunGuardLog_LinesNamingATipOrWorktreeNameTheWorktree(t *testing.T) 
 // TestOverrunGuardLogScannerFlagsAnUnlabeledLine pins the scanner on a planted
 // file: a line naming a tip or a worktree without the label is a violation, and
 // a labeled one, a line naming neither, and an exempt one are not. The name
-// carries OverrunGuardLog so the stated gate selects it (gt-0bt513).
+// carries OverrunGuardLog so the stated gate selects it.
 func TestOverrunGuardLogScannerFlagsAnUnlabeledLine(t *testing.T) {
 	t.Parallel()
 	const src = `package daemon
@@ -303,7 +301,7 @@ func isCallTo(arg ast.Expr, name string) bool {
 	return ok && ident.Name == name
 }
 
-// TestOverrunSaveNamesWhatItRead: every successful save logs the worktree label, branch and sha it read (gt-6m7rs3).
+// TestOverrunSaveNamesWhatItRead: every successful save logs the worktree label, branch and sha it read.
 func TestOverrunSaveNamesWhatItRead(t *testing.T) {
 	t.Parallel()
 	rows := []struct {
@@ -341,7 +339,7 @@ func TestOverrunSaveNamesWhatItRead(t *testing.T) {
 }
 
 // TestOverrunResetNamesWhatItDropped: the dropped line names the local branch of the worktree, its tip and
-// origin's commit, and the host stub of a sandbox seat; a failed lookup still resets (gt-6m7rs3).
+// origin's commit, and the host stub of a sandbox seat; a failed lookup still resets.
 func TestOverrunResetNamesWhatItDropped(t *testing.T) {
 	t.Parallel()
 	const hostStub = "host stub of a sandbox seat, not the seat's work"

@@ -12,7 +12,7 @@ import (
 // list the overrun guard's size count issues through a sandbox seat's handle,
 // so the bead that follows can hold each one to session.SandboxGitRefusal: a
 // verb AddedLinesSince adds later must be allowed, or it silently turns the
-// size tripwire off for every sandbox seat (gt-6q3coq).
+// size tripwire off for every sandbox seat.
 func TestOverrunSizeCountSandboxRunsOnlyAllowedCalls(t *testing.T) {
 	t.Parallel()
 	const clone = "/sandbox/gt/gastown/polecats/capable/gastown"
@@ -45,7 +45,7 @@ func TestOverrunSizeCountSandboxRunsOnlyAllowedCalls(t *testing.T) {
 }
 
 // sandboxRefusedCalls returns the whole argument list of every recorded call
-// the sandbox runner refuses, or that ran outside rec's clone (gt-3ez4cf).
+// the sandbox runner refuses, or that ran outside rec's clone.
 func sandboxRefusedCalls(rec session.SandboxRecord, calls []overrunSandboxGitCall) []string {
 	var refused []string
 	for _, c := range calls {
@@ -57,7 +57,7 @@ func sandboxRefusedCalls(rec session.SandboxRecord, calls []overrunSandboxGitCal
 }
 
 // TestOverrunSizeCountSandboxRunsOnlyAllowedCallsRefusesAVerb drives the
-// helper's failing branch on a refused verb and an allowed call (gt-3ez4cf).
+// helper's failing branch on a refused verb and an allowed call.
 func TestOverrunSizeCountSandboxRunsOnlyAllowedCallsRefusesAVerb(t *testing.T) {
 	t.Parallel()
 	const clone = "/sandbox/gt/gastown/polecats/capable/gastown"
@@ -71,7 +71,7 @@ func TestOverrunSizeCountSandboxRunsOnlyAllowedCallsRefusesAVerb(t *testing.T) {
 	}
 }
 
-// A call outside the clone is flagged like a refusal (gt-3ez4cf).
+// A call outside the clone is flagged like a refusal.
 func TestOverrunSizeCountSandboxRunsOnlyAllowedCallsFlagsACallOutsideTheClone(t *testing.T) {
 	t.Parallel()
 	rec := overrunStopSandboxRecord("/sandbox/gt/gastown/polecats/capable/gastown")
