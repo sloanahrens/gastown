@@ -36,7 +36,7 @@ func TestRaceCommandLine(t *testing.T) {
 	s.raceTier(raceRuns)
 	want := []string{
 		"gt", "slot", "run", "--", "env", "GT_TEST_DOCKER=1",
-		"go", "test", "-count=1", "-timeout", "7m",
+		"go", "test", "-count=1", "-timeout", "7m", "-json",
 		"-race", "-tags", "integration",
 		"-run", "^TestCommandTreeWalkIsReadOnlyUnderParallelTests$",
 		"./internal/cmd",
@@ -107,7 +107,7 @@ func TestRaceTierRunsEveryEntryAndSumsTheirCounts(t *testing.T) {
 		{pkgs: []string{"./two"}, args: []string{"-race", "-run", "Two"}},
 	}
 	head := []string{"gt", "slot", "run", "--", "env", "GT_TEST_DOCKER=1",
-		"go", "test", "-count=1", "-timeout", "7m"}
+		"go", "test", "-count=1", "-timeout", "7m", "-json"}
 	want := [][]string{
 		append(append(append([]string{}, head...), runs[0].args...), "./one"),
 		append(append(append([]string{}, head...), runs[1].args...), "./two"),
@@ -157,7 +157,7 @@ func TestRaceTierRunsEveryPackageOfOneEntry(t *testing.T) {
 	if got, want := fake.testRuns(), []string{". ./one", ". ./two"}; !slices.Equal(got, want) {
 		t.Errorf("raceTier(%v) ran %q, want %q", []raceRun{entry}, got, want)
 	}
-	head := []string{"gt", "slot", "run", "--", "env", "GT_TEST_DOCKER=1", "go", "test", "-count=1", "-timeout", "7m"}
+	head := []string{"gt", "slot", "run", "--", "env", "GT_TEST_DOCKER=1", "go", "test", "-count=1", "-timeout", "7m", "-json"}
 	for _, pkg := range entry.pkgs {
 		want := append(append(append([]string{}, head...), entry.args...), pkg)
 		if got := goTestCall(t, fake, ".", pkg); !reflect.DeepEqual(got, want) {
@@ -304,7 +304,7 @@ func TestRaceTierRunsEveryListedPackageUnderRace(t *testing.T) {
 			t.Fatalf("Race() ran %q, want %q", got, want)
 		}
 		for _, pkg := range []string{"./a", "./b"} {
-			want := []string{"gt", "slot", "run", "--", "env", "GT_TEST_DOCKER=1", "go", "test", "-count=1", "-timeout", "7m", "-race", pkg}
+			want := []string{"gt", "slot", "run", "--", "env", "GT_TEST_DOCKER=1", "go", "test", "-count=1", "-timeout", "7m", "-json", "-race", pkg}
 			if got := goTestCall(t, fake, ".", pkg); !reflect.DeepEqual(got, want) {
 				t.Errorf("Race() ran %s as %q, want %q", pkg, got, want)
 			}

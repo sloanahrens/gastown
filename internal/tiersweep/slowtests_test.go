@@ -90,10 +90,8 @@ func readKind(t *testing.T, path, kind string) []TestTiming {
 	return got
 }
 
-// TestIntegrationRunsWithJSON: the integration run of a host-side package, the
-// root's and a nested module's, reads go test's -json stream, and the container
-// list and the race run do not, since their logs and their times are not the
-// host sweep's timings.
+// TestIntegrationRunsWithJSON: every integration run and the race run read go
+// test's -json stream, so their skipped tests reach their tier's skipped line.
 func TestIntegrationRunsWithJSON(t *testing.T) {
 	t.Parallel()
 	repo := baseRepo()
@@ -115,8 +113,8 @@ func TestIntegrationRunsWithJSON(t *testing.T) {
 		t.Errorf("nested module argv %v has -json %d times, want once", module, got)
 	}
 	docker := goTestCall(t, fake, ".", "./internal/beads")
-	if got := jsonFlags(docker); got != 0 {
-		t.Errorf("container argv %v has -json %d times, want none", docker, got)
+	if got := jsonFlags(docker); got != 1 {
+		t.Errorf("container argv %v has -json %d times, want once", docker, got)
 	}
 
 	race := &fakeTier{}
@@ -125,8 +123,57 @@ func TestIntegrationRunsWithJSON(t *testing.T) {
 	if len(race.calls) != 1 {
 		t.Fatalf("race ran %d commands, want 1: %v", len(race.calls), race.calls)
 	}
-	if got := jsonFlags(race.calls[0].argv); got != 0 {
-		t.Errorf("race argv %v has -json %d times, want none", race.calls[0].argv, got)
+	if got := jsonFlags(race.calls[0].argv); got != 1 {
+		t.Errorf("race argv %v has -json %d times, want once", race.calls[0].argv, got)
+	}
+}
+
+// TestRaceAndContainerRunsNameSkips: a skip in a race run and a container run is
+// named in its tier's skipped line, and neither adds a slow-test timing line.
+func TestRaceAndContainerRunsNameSkips(t *testing.T) {
+	t.Parallel()
+	stream := func(pkg string) string {
+		return jsonRun(t,
+			testEvent{Action: "skip", Package: pkg, Test: "TestSkipped", Elapsed: 1},
+			testEvent{Action: "pass", Package: pkg, Test: "TestSlow", Elapsed: SlowTest.Seconds() + 1},
+		)
+	}
+	newContainer := func(t *testing.T, f *fakeTier) *Sweep {
+		repo := baseRepo()
+		repo.files[dockerList] = "internal/beads\n"
+		s, _ := newIntegration(t, repo, f, "", "")
+		return s
+	}
+	cases := []struct {
+		name, pkg, line string
+		newSweep        func(*testing.T, *fakeTier) *Sweep
+		run             func(*Sweep) (string, bool)
+	}{
+		{"race", "./internal/cmd", "tier-sweep: race: 1 test(s) skipped in all: ./internal/cmd~integration-walk TestSkipped",
+			raceSweep, func(s *Sweep) (string, bool) { return s.raceTier(raceRuns) }},
+		{"container", "./internal/beads", "tier-sweep: integration: 1 test(s) skipped in all: ./internal/beads TestSkipped",
+			newContainer, func(s *Sweep) (string, bool) { return s.Integration() }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			fake := &fakeTier{}
+			s := tc.newSweep(t, fake)
+			stderr := &bytes.Buffer{}
+			s.Stderr = stderr
+			s.Timings = OpenTimings(filepath.Join(s.Opts.LogDir, TimingsName), ProcessHost, io.Discard)
+			s.Exec = printingTier(fake, map[string]string{". " + tc.pkg: stream(tc.pkg)})
+			if line, red := tc.run(s); red {
+				t.Fatalf("%s = %q, RED; want GREEN", tc.name, line)
+			}
+			s.Timings.Close()
+			if got := stderr.String(); !strings.Contains(got, tc.line+"\n") {
+				t.Errorf("%s stderr = %q, want %q", tc.name, got, tc.line)
+			}
+			if got := readKind(t, filepath.Join(s.Opts.LogDir, TimingsName), kindTest); len(got) != 0 {
+				t.Errorf("%s test timings = %+v, want none", tc.name, got)
+			}
+		})
 	}
 }
 
