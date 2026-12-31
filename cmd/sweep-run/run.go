@@ -48,7 +48,7 @@ const envJobs = "TIER_SWEEP_JOBS"
 
 // The bounds on what the runner keeps of the sweep's output. The sweep is the
 // untrusted side of the boundary: a runaway or hostile line must not decide how
-// much the result holds or what a reader is shown (gt-dibnm).
+// much the result holds or what a reader is shown.
 const (
 	// maxSummaryBytes bounds one summary line in the result.
 	maxSummaryBytes = 4 << 10
@@ -181,10 +181,10 @@ func Run(args []string, stdout, stderr io.Writer, d Deps) int {
 		return FailureExit
 	}
 	// An earlier attempt of the same run can have left its result here, which a
-	// run that dies before writing its own would be read as (gt-45j3n8). Remove
+	// run that dies before writing its own would be read as. Remove
 	// it before any work starts; a result the run cannot remove must not be left
 	// beside one it writes, so that failure ends the run here, before the clone
-	// and with no result of its own (gt-ev02jt).
+	// and with no result of its own.
 	resultPath := filepath.Join(opts.Out, sweeprunner.ResultFileName)
 	if err := d.RemoveAll(resultPath); err != nil {
 		fmt.Fprintf(stderr, "%s: remove the earlier result %s: %v\n", name, resultPath, err)
@@ -206,7 +206,7 @@ func Run(args []string, stdout, stderr io.Writer, d Deps) int {
 	if err := d.Clone(opts.Repo, opts.SHA, work); err != nil {
 		// No tier ran, so every requested tier is RED with the reason: a run
 		// that could not start must never leave a tier it did not test looking
-		// GREEN (gt-dibnm).
+		// GREEN.
 		res.Tiers = redTiers(opts.Tiers, opts.logDir(), sanitize(err.Error(), maxSummaryBytes))
 	} else {
 		tiers, ok := sweepTiers(opts, work, d, stdout, stderr)
@@ -221,10 +221,10 @@ func Run(args []string, stdout, stderr io.Writer, d Deps) int {
 		return FailureExit
 	}
 	// The trim runs after the result is on disk, so a trim that fails cannot
-	// keep the daemon from reading the verdicts it just measured (gt-hlo07.2).
+	// keep the daemon from reading the verdicts it just measured.
 	recordTrim(d.Trim, opts.logDir(), stderr)
 	// The stats move runs after the trim, for the same reason: a stats file the
-	// move refuses changes neither the verdicts nor the exit status (gt-fqwlm3).
+	// move refuses changes neither the verdicts nor the exit status.
 	moveStats(d.Trim, opts.logDir(), stderr)
 	return 0
 }
@@ -252,14 +252,13 @@ func sweepTiers(opts options, work string, d Deps, stdout, stderr io.Writer) (ti
 	if err := chooseSweep(d.TreeHas, work); err != nil {
 		// No tier ran, so every requested tier is RED with the reason: a tree
 		// with no sweep command, or one the run cannot read, must never leave a
-		// tier it did not test looking GREEN (gt-dibnm).
+		// tier it did not test looking GREEN.
 		return redTiers(opts.Tiers, opts.logDir(), sanitize(err.Error(), maxSummaryBytes)), true
 	}
 	// The sweep's summary lines are echoed as it prints them, so the container's
 	// log reads like a host sweep's, and captured for the result. The capture is
 	// bounded and the echo is not: the sweep's whole output reaches the container
-	// log, and only the copy the result is built from is capped, at its end
-	// (gt-dibnm).
+	// log, and only the copy the result is built from is capped, at its end.
 	captured, sweepErrs := newTail(maxCaptureBytes), newTail(maxStderrCapture)
 	// Read the trial line from the stderr stream: the tail can drop it.
 	var trialLine string
@@ -270,7 +269,7 @@ func sweepTiers(opts options, work string, d Deps, stdout, stderr io.Writer) (ti
 	}}
 	// The progress record is written before the sweep starts, with the first tier
 	// running, and again whenever a summary line on the sweep's stdout changes it,
-	// so the dashboard can name the tier running now (gt-58mdg5). One goroutine
+	// so the dashboard can name the tier running now. One goroutine
 	// writes the sweep's stdout (runTiers prints each summary line in turn), so
 	// the record needs no lock.
 	progress := NewProgress(opts.Rig, opts.SHA, opts.Tiers)
@@ -307,7 +306,7 @@ func sweepTiers(opts options, work string, d Deps, stdout, stderr io.Writer) (ti
 	errLines.Flush()
 	// No exit status is no verdict: a sweep that was killed or never started did
 	// not produce one, so the run reports that it could not produce a result
-	// rather than recording a tier it does not know about (gt-dibnm).
+	// rather than recording a tier it does not know about.
 	if code < 0 {
 		fmt.Fprintf(stderr, "%s: the sweep did not exit (%d): it was killed or never started\n", name, code)
 		return nil, false
@@ -317,7 +316,7 @@ func sweepTiers(opts options, work string, d Deps, stdout, stderr io.Writer) (ti
 
 // recordProgress writes the progress record into dir. A write that fails is
 // printed to stderr and changes nothing else: the run's verdicts never depend on
-// the progress file (gt-58mdg5). writeProgress's error already names the runner,
+// the progress file. writeProgress's error already names the runner,
 // so it is printed as it is rather than with the runner's name in front again.
 func recordProgress(dir string, p *Progress, stderr io.Writer) {
 	if err := writeProgress(dir, *p); err != nil {
@@ -404,12 +403,12 @@ func parseArgs(args, env []string) (options, error) {
 
 // validate refuses what a run cannot start with. Every rule is
 // sweeprunner.Spec.Validate's, so the spec the daemon renders is exactly what
-// this runner starts and each rule lives in one place (gt-dibnm). The fields
+// this runner starts and each rule lives in one place. The fields
 // the container never receives — the image, the CPU and memory limits, the
 // context and the run id — are filled with the values the result records, so
 // Validate rules only what the entrypoint was given. It sets no Snapshot: the
 // entrypoint runs inside the sweep's container and never renders the Kubernetes
-// plan that copies the mirror, so Validate accepts a spec with none (gt-4dx0su).
+// plan that copies the mirror, so Validate accepts a spec with none.
 func (o options) validate() error {
 	if o.Rig == "" {
 		return fmt.Errorf("--rig is required (or %s)", sweeprunner.EnvRig)
@@ -469,7 +468,7 @@ type sweepReport struct {
 
 // reportOf reads the captures back once the sweep has exited. What the sweep
 // printed beyond the caps is gone, and a run that lost part of its evidence says
-// so in the result rather than reading as if it saw everything (gt-dibnm).
+// so in the result rather than reading as if it saw everything.
 func reportOf(stdout, stderrTail *tail, trial string) sweepReport {
 	rep := sweepReport{stdout: stdout.text(), stderr: stderrTail.text(), trial: trial}
 	if dropped := stdout.dropped + stderrTail.dropped; dropped > 0 {
@@ -482,14 +481,14 @@ func reportOf(stdout, stderrTail *tail, trial string) sweepReport {
 // requested tier, in the requested order.
 //
 // The sweep's exit status is the verdict, and a summary line only supplies the
-// counts and the names (gt-dibnm). A non-zero status with a GREEN line is RED,
+// counts and the names. A non-zero status with a GREEN line is RED,
 // with the contradiction recorded; a tier with no line — the sweep never
 // reached it, or refused its arguments — is RED with the status and the tail of
 // the sweep's own complaint, because a tier that did not run is not a tier that
 // passed.
 func tiersFrom(tiers []string, rep sweepReport, code int, logDir string) []sweeprunner.Tier {
 	// The log group is part of the line's cap. The notes live in Tier.Note: the
-	// daemon splits the line's failed: group on spaces (gt-xf0c6g).
+	// daemon splits the line's failed: group on spaces.
 	group := " (logs " + logDir + ")"
 	room := maxSummaryBytes - len(group)
 	if room < 1 {
@@ -579,7 +578,7 @@ func generated(tier, logDir, reason string, budget int) string {
 // one where the daemon's parser reads it: before the " in <duration>" suffix,
 // or at the end when the line names no duration. The sweep names a path there,
 // and the daemon later opens or deletes what the line names, so the path comes
-// from the runner and never from the sweep's text (gt-dibnm).
+// from the runner and never from the sweep's text.
 func withLogDir(line, logDir string) string {
 	group := " (logs " + logDir + ")"
 	if i := strings.Index(line, " (logs "); i >= 0 {
@@ -618,7 +617,7 @@ func lineIsRed(line, tier string) bool {
 
 // redOnFailure turns a tier's GREEN line RED when the sweep exited non-zero and
 // returns the contradiction for the tier's note, or an empty note otherwise. The
-// counts and failed names stay as printed: it is not a failed unit (gt-xf0c6g).
+// counts and failed names stay as printed: it is not a failed unit.
 func redOnFailure(line, tier string, code int) (string, string) {
 	prefix := tiersweep.Name + ": " + tier + " "
 	rest, ok := strings.CutPrefix(line, prefix)
@@ -673,7 +672,7 @@ func runnerRecord() sweeprunner.Runner {
 // directory under the cache claim, so later sweeps of the same rig and tiers
 // hit the Go build cache, and falls back to a temporary directory, with one
 // stderr line, whenever that path cannot be used safely: a run never fails
-// because the saving was lost (gt-1cmla6).
+// because the saving was lost.
 func workDirectory(d Deps, opts options, stderr io.Writer) (string, error) {
 	path, reason := stableWorkDir(d.Environ, opts.Rig, opts.Tiers)
 	if reason == "" {
@@ -703,7 +702,7 @@ func workDirectory(d Deps, opts options, stderr io.Writer) (string, error) {
 
 // claimPath derives path under the cache claim from GOCACHE and states why it
 // cannot be used, or "" when it can. The leaf holds the rig and tiers, and the
-// checks refuse a path that would escape the claim (gt-1cmla6).
+// checks refuse a path that would escape the claim.
 func claimPath(env []string, rig string, tiers []string, leaf string) (string, string) {
 	cache := envValue(env, "GOCACHE")
 	if cache == "" {
@@ -724,7 +723,7 @@ func claimPath(env []string, rig string, tiers []string, leaf string) (string, s
 }
 
 // stableWorkDir is the work directory under the cache claim, named for the rig
-// and tiers; the daemon's busy alert keeps one sweep per rig running (gt-1cmla6).
+// and tiers; the daemon's busy alert keeps one sweep per rig running.
 func stableWorkDir(env []string, rig string, tiers []string) (string, string) {
 	return claimPath(env, rig, tiers, filepath.Join("work", rig+"-"+strings.Join(tiers, "+")))
 }
@@ -754,7 +753,7 @@ func elementRefusal(field, value string) string {
 // anything is removed or created, because an existing symlink or non-directory
 // there could redirect the removal outside the claim. The window between this
 // check and the removal that follows is a known limit: a path swapped in it is
-// not caught (gt-1cmla6).
+// not caught.
 func claimDirRefusal(lstat func(string) (fs.FileInfo, error), path string) string {
 	for _, p := range []string{filepath.Dir(path), path} {
 		info, err := lstat(p)
@@ -776,7 +775,7 @@ func claimDirRefusal(lstat func(string) (fs.FileInfo, error), path string) strin
 
 // removeWork deletes the clone the run worked in. The result and the logs are
 // in the output directory, so the work tree is scratch; a removal that fails is
-// one stderr line and changes no verdict, as a sweep's log cleanup is (gt-xk9my).
+// one stderr line and changes no verdict, as a sweep's log cleanup is.
 func removeWork(removeAll func(string) error, work string, stderr io.Writer) {
 	if removeAll == nil {
 		return
@@ -803,7 +802,7 @@ var fullSHAPattern = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
 // transport (--no-local), which copies only the objects of refs/heads/* and tags,
 // then the sha fetched from origin by name and checked out detached, so the commit
 // comes from origin whichever ref holds it: the clone takes no refs/remotes/* as
-// refs (gt-2jhtv).
+// refs.
 //
 // The clone's origin/main is the bare repository's refs/heads/main, which need not be
 // the swept commit (the repository keeps landed main elsewhere), so the last step names
@@ -968,7 +967,7 @@ var ansiRE = regexp.MustCompile("\x1b\\[[0-9;?]*[ -/]*[@-~]|\x1b[@-Z\\\\^_]")
 // removed, invalid UTF-8 replaced, control characters read as spaces, runs of
 // whitespace collapsed, and the whole cut to max bytes without splitting a
 // character. The sweep is the untrusted side of the boundary, so nothing it
-// prints reaches a result unchanged (gt-dibnm).
+// prints reaches a result unchanged.
 func sanitize(text string, max int) string {
 	text = ansiRE.ReplaceAllString(text, "")
 	text = strings.ToValidUTF8(text, "�")

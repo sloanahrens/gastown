@@ -1,5 +1,5 @@
 // Command install-lock is the installer's install lock: it takes an
-// exclusive flock, then becomes the install (gt-1jgci).
+// exclusive flock, then becomes the install.
 //
 //	install-lock --lock FILE --wait SECONDS [--marker FILE] -- COMMAND [ARG...]
 //

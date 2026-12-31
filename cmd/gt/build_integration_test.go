@@ -14,10 +14,10 @@ import (
 // no counterpart for the other platforms, which a host build never sees.
 //
 // A platform belongs in this list only while such counterparts exist. Windows is
-// absent because its port was deleted (gt-638go.6) and it has none.
+// absent because its port was deleted and it has none.
 //
 // The subtests build one platform at a time: concurrent compiles exhaust the memory
-// limit of the pod the integration tier runs in (gt-198ffg).
+// limit of the pod the integration tier runs in.
 //
 // It runs the go tool, so it lives in the integration tier.
 func TestIntegrationCrossPlatformBuild(t *testing.T) {

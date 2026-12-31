@@ -16,7 +16,7 @@ func TestMain(m *testing.M) {
 }
 
 // TestJudgeSkipsWhatItCannotJudge: a run that times out or exits non-zero is skipped with its reason,
-// and its stdout is not judged, since it is error text (gt-keakj).
+// and its stdout is not judged, since it is error text.
 func TestJudgeSkipsWhatItCannotJudge(t *testing.T) {
 	t.Parallel()
 	notice := []byte("note: rebuilding\n{}\n")
@@ -29,7 +29,7 @@ func TestJudgeSkipsWhatItCannotJudge(t *testing.T) {
 }
 
 // TestJudgeFailsAStdoutProblemOnACleanRun: a run that exits zero is judged: a notice on --json stdout
-// fails it, JSON-only and empty pass (gt-keakj).
+// fails it, JSON-only and empty pass.
 func TestJudgeFailsAStdoutProblemOnACleanRun(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -55,7 +55,7 @@ func TestJudgeFailsAStdoutProblemOnACleanRun(t *testing.T) {
 }
 
 // TestJudgedRunPrintsByName: a judged run is printed with its command and mode, so it sits beside
-// the skipped runs (gt-674he8).
+// the skipped runs.
 func TestJudgedRunPrintsByName(t *testing.T) {
 	t.Parallel()
 	if got, want := judgedLine("gt status --json"), "machinecheck: ok gt status --json"; got != want {
@@ -64,7 +64,7 @@ func TestJudgedRunPrintsByName(t *testing.T) {
 }
 
 // TestVerdictFailsBelowTheFloor: fewer judged runs than the floor fail naming judged and floor, the
-// floor passes, and a failed run still fails (gt-674he8).
+// floor passes, and a failed run still fails.
 func TestVerdictFailsBelowTheFloor(t *testing.T) {
 	t.Parallel()
 	below := verdict(judgedFloor-1, 0)

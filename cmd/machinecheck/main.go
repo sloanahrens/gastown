@@ -1,6 +1,6 @@
 // Command machinecheck runs every gt command that takes --json or --quiet through a built gt
 // binary, in an empty temp town and an empty working directory, and checks each one's stdout with
-// the machine-stdout check. The Makefile's presubmit calls it after it builds gt (gt-keakj).
+// the machine-stdout check. The Makefile's presubmit calls it after it builds gt.
 //
 // A run that exits non-zero, or that runs past -timeout, is skipped and printed with its reason:
 // its stdout is error text rather than the command's machine output, and it is not judged. A run
@@ -25,7 +25,7 @@ import (
 
 // judgedFloor is what the gate runner judged on 2026-11-27, when it ran this check. It is raised,
 // never lowered, as more commands run: a run that judges fewer has stopped exercising commands,
-// and must fail rather than pass (gt-674he8).
+// and must fail rather than pass.
 const judgedFloor = 5
 
 // outcome is one run's verdict.

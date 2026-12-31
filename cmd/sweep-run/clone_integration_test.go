@@ -15,7 +15,7 @@ import (
 // TestIntegrationGitCloneChecksOutTheSHA is the only test that runs real git:
 // the unit tier starts no subprocess, so it drives cloneWith through a fake
 // runner, and this test pins the real command against a local repository with
-// no network (gt-dibnm). It stays tiny on purpose.
+// no network. It stays tiny on purpose.
 func TestIntegrationGitCloneChecksOutTheSHA(t *testing.T) {
 	t.Parallel()
 	repo := t.TempDir()
@@ -60,7 +60,7 @@ func TestIntegrationGitCloneChecksOutTheSHA(t *testing.T) {
 // which copies only refs/heads/* and tags, so the commit is in no ref the clone
 // takes: a checkout of the sha alone fails there, and cloneWith must fetch the sha
 // by name to check it out. The baseline clones with cloneArgs, the clone production
-// runs, so a clone shape that hides the failure turns the baseline red (gt-2jhtv).
+// runs, so a clone shape that hides the failure turns the baseline red.
 func TestIntegrationGitCloneChecksOutACommitOnlyARemoteTrackingRefHolds(t *testing.T) {
 	t.Parallel()
 	repo := t.TempDir()
@@ -131,7 +131,7 @@ func TestIntegrationGitCloneNamesTheSweptCommitAsOriginMain(t *testing.T) {
 // the real git, a repository whose path holds a space and a single quote: the
 // upload-pack command carrying the safe.directory exception goes through a
 // shell, so a path the quoting got wrong would fail here and not in the unit
-// tier's fake runner (gt-4t115). It does not reproduce a mount owned by another
+// tier's fake runner. It does not reproduce a mount owned by another
 // user, which needs a second uid.
 func TestIntegrationGitCloneReadsARepositoryWhoseQuotedPathNeedsTheShell(t *testing.T) {
 	t.Parallel()

@@ -1,5 +1,5 @@
 // Command polecatcaches applies the seed Job for the shared polecat cache
-// claim (gt-s9r1s). The Job itself is built by internal/polecat/cachevol from
+// claim. The Job itself is built by internal/polecat/cachevol from
 // deploy/polecat/seed-pins, so the command's only cluster dependency is
 // kubectl and it runs wherever kubectl reaches the sandbox cluster.
 package main
@@ -219,7 +219,7 @@ func resolvePins(only []string, pinsPath, forgejoHost string, errw io.Writer, d 
 // owns the claim: its node labels and tolerations, the pool the sandbox pods
 // and so the claim's storage are on. A run that names no profile places the pod
 // nowhere itself, which is right for a plain cluster and nowhere else; the real
-// callers name the profile (gt-5paez).
+// callers name the profile.
 //
 // A profile that is missing, is not a kubernetes profile, or mounts another
 // claim is refused rather than read as no placement: each would seed a claim
