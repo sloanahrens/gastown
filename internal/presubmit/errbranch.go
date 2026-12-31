@@ -38,7 +38,7 @@ type Result struct {
 	Quoted int
 	// Unjudged are the added error returns in root-module files the profile does not name. They
 	// were not built with coverage, so nothing checked them, and they fail the check even when
-	// other returns in the diff are judged (gt-b9j3o.5, overseer ruling).
+	// other returns in the diff are judged (overseer ruling).
 	Unjudged []Finding
 	// Excluded are the unjudged returns in files the build constraints of the target platform
 	// exclude (GOOS, GOARCH, //go:build): no build can cover them there, so they are reported and

@@ -96,7 +96,7 @@ func checkBinary(dir, full, rel string) error {
 	}
 	// A symlink that resolves to nothing is not a binary yet: the lexical check
 	// above would pass it, and a target that appears later would be run from
-	// wherever the link points (dv-7k25.4's sibling finding, gt-tpg0p.1).
+	// wherever the link points (a sibling finding).
 	if fi, err := os.Lstat(full); err == nil && fi.Mode()&os.ModeSymlink != 0 {
 		if _, err := filepath.EvalSymlinks(full); err != nil {
 			return fmt.Errorf("binary %q is a dangling symlink: %w", rel, err)

@@ -30,7 +30,7 @@ var pythonInterpreterRE = regexp.MustCompile(`^python(3(\.\d+)*)?$`)
 // sandbox: every hook that runs gt keeps its arguments and runs the image's gt;
 // the host-only python path guard is dropped; every hook command
 // hooks.FileModeDropsCommand names is dropped, because every sandbox seat reads
-// its assignment from TASK.md and no bead (gt-1m0kb F6, gt-d8wdny); any other
+// its assignment from TASK.md and no bead (F6); any other
 // hook is an error, never a silent drop. Everything outside "hooks" is copied.
 //
 // A hooks structure it cannot inspect is an error for the same reason: a

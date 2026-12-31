@@ -643,7 +643,7 @@ func (m *Manager) AddRig(opts AddRigOptions) (*Rig, error) {
 			if err := m.bdIn(rigPath, sourceBdEnv).InitDatabase(initOpts); err != nil {
 				fmt.Printf("  Warning: Could not init bd database: %v (%s)\n", err, bdErrOutput(err))
 			}
-			// Drop orphan databases created by bd init (gh#3562, gt-sv1h).
+			// Drop orphan databases created by bd init (gh#3562).
 			// See dropRigOrphanDBs for naming details across bd versions.
 			protected, err := m.protectedRigDatabases()
 			if err != nil {
@@ -1202,7 +1202,7 @@ func RepoForgejoIgnoredWarned(path string) bool {
 
 // ResolveMergeQueueConfig resolves a rig's merge-queue gate commands using
 // the same three-tier precedence `gt sling` uses to populate formula gate
-// vars: rig root config.json merge_queue (floor, gt-me9t) -> repo-committed
+// vars: rig root config.json merge_queue (floor) -> repo-committed
 // .gastown/settings.json, as the rig repo's main has it (wins over the floor,
 // gt-yj6g1) -> rig-local settings/config.json (operator override, final say).
 //
@@ -1437,7 +1437,7 @@ type LandingRemotes interface {
 
 // ResolveLandingRemote resolves the git remote name a rig's landing path — gt
 // done's branch push — should use, read from the rig's Forgejo settings
-// (merge_queue.forgejo.remote_url, gt-fn9e6.3) instead of assuming origin
+// (merge_queue.forgejo.remote_url) instead of assuming origin
 // (gt-fn9e6.9). It opens the rig's bare repository itself; ResolveLandingRemoteIn
 // is the same resolution over a caller-supplied git seam.
 func ResolveLandingRemote(townRoot, rigName string) (string, error) {
@@ -1729,7 +1729,7 @@ func (m *Manager) InitBeads(rigPath, prefix, rigName string) error {
 			}
 		}
 
-		// Drop orphan databases created by bd init (gh#3562, gt-sv1h).
+		// Drop orphan databases created by bd init (gh#3562).
 		// bd init --prefix creates a database whose name depends on the bd version:
 		//   bd >= 0.62: "<prefix>"        (e.g. "ma" for prefix=ma)
 		//   bd <  0.62: "beads_<prefix>"  (e.g. "beads_ma")

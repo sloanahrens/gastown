@@ -20,7 +20,7 @@ import (
 // the kernel's high-water mark and cpu.stat the CPU total the peak row carries;
 // memory.max names the limit and memory.events the kill counters. The read is
 // taken before the gateway deletes the seat's pod, so a 30 s sample cannot
-// stand in for it (gt-7l5fbu, design B6).
+// stand in for it (design B6).
 var seatPeakFiles = []string{"cpu.stat", "memory.peak", "memory.max", "memory.events"}
 
 // PeakRow is one row of bead-peaks.jsonl: the peak of a seat that ended. The

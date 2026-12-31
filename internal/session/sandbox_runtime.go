@@ -129,7 +129,7 @@ func buildRuntimeArchiveLogging(spec SpawnSpec, gitEmail string, promptLog io.Wr
 		return nil, err
 	}
 	// Every sandbox seat reads its assignment from TASK.md and no bead, so every
-	// profile's settings drop the hooks that read one (gt-1m0kb F6, gt-d8wdny).
+	// profile's settings drop the hooks that read one (F6).
 	dir := filepath.Join(spec.TownRoot, spec.Rig, "polecats", ".claude")
 	rawSettings, err := os.ReadFile(filepath.Join(dir, "settings.json"))
 	if err != nil {

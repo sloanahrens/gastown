@@ -127,7 +127,7 @@ func seedTrust(projects map[string]any, dir string) bool {
 }
 
 // isClaudeRuntime reports whether the runtime is resolved enough to seed:
-// every runtime is the Claude CLI (a wrapper command included, gt-zbty), but
+// every runtime is the Claude CLI (a wrapper command included), but
 // an unresolved one (nil, or no command) stays a no-op, since nothing says
 // which .claude.json it would read.
 func isClaudeRuntime(rc *config.RuntimeConfig) bool {
