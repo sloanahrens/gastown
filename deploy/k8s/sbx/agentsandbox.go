@@ -28,7 +28,7 @@ const (
 
 const (
 	// controllerDeployment is the Deployment up.sh patches after applying the
-	// manifest; the pod runs on the core pool and Guaranteed (gt-cjm8fu).
+	// manifest; the pod runs on the core pool and Guaranteed.
 	controllerDeployment = "agent-sandbox-controller"
 	// controllerCPU and controllerMemory are the request and limit up.sh gives
 	// every container and init container of that Deployment.
@@ -245,7 +245,7 @@ func patchContainers(podSpec *yaml.Node, key string, required bool) error {
 // setGuaranteedResources replaces container's resources with requests equal to
 // limits of the controller's pair. up.sh's JSON patch "add" replaces the whole
 // field, and a container keeping an extra request would fall out of the
-// Guaranteed class (gt-cjm8fu).
+// Guaranteed class.
 func setGuaranteedResources(container *yaml.Node) {
 	resources := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
 	for _, field := range []string{"requests", "limits"} {
@@ -261,7 +261,7 @@ func setGuaranteedResources(container *yaml.Node) {
 
 // trimDocument returns doc without its leading blank lines, with its trailing
 // blank lines kept only where a block scalar at its end owns them as value bytes,
-// and it decodes to the same value as doc (gt-o0ffax). It ends in one newline
+// and it decodes to the same value as doc. It ends in one newline
 // unless that value owns more or none; blank space only returns nil, and a
 // document that does not decode is trimmed at both ends.
 func trimDocument(doc []byte) []byte {
@@ -294,7 +294,7 @@ func decodeValue(doc []byte) (any, error) {
 // splitDocuments splits one manifest file into its documents on separator lines
 // and drops the documents that hold only blank space or only comments: helm and
 // kubectl read a comment-only document as no object. A comment in or above a
-// real object stays with it byte for byte (gt-eaqof1).
+// real object stays with it byte for byte.
 func splitDocuments(raw []byte) [][]byte {
 	var docs [][]byte
 	var cur []byte

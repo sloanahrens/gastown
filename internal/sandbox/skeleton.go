@@ -63,7 +63,7 @@ var credentialKeySuffixes = []string{"token", "key", "secret", "password"}
 // Value shapes that are credentials whatever key carries them. This is defense
 // in depth under the key rules, not a replacement for them: a value that is not
 // shaped like a known credential and sits under an innocent-looking key is
-// caught only by the key rules (gt-2929c).
+// caught only by the key rules.
 var (
 	userInfoURL   = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*://[^/@\s]+@`)
 	userInfoPart  = regexp.MustCompile(`^([A-Za-z][A-Za-z0-9+.-]*://)[^/@\s]+@`)
@@ -313,7 +313,7 @@ func scrubTextLine(line string) string {
 
 // sanitizeFile returns the bytes to ship for a file read from the host town.
 // Every archive member that is not generated goes through here, so no file is
-// copied verbatim (gt-2929c): JSON and JSONL documents are decoded and scrubbed,
+// copied verbatim: JSON and JSONL documents are decoded and scrubbed,
 // and every other file is scrubbed as text.
 func sanitizeFile(rel string, data []byte) ([]byte, error) {
 	switch path.Ext(rel) {
@@ -386,7 +386,7 @@ type skeletonEntry struct {
 
 // townReader reads the host town through an os.Root, so a path that is or
 // becomes a symlink pointing out of the town fails the read instead of shipping
-// a host file to the sandbox (gt-2929c).
+// a host file to the sandbox.
 type townReader struct {
 	root *os.Root
 }
@@ -443,8 +443,7 @@ func rigRedirectTarget(rig string) string {
 // uses. A rig whose host workspace holds no metadata is skipped: it costs that
 // rig's alias in the seat, not the seat. A rig whose workspace is not its own
 // .beads also gets the rig's redirect pointer, as the seat's own rig does. A
-// read that fails otherwise is returned, as the rest of this render does
-// (gt-dmtmv).
+// read that fails otherwise is returned, as the rest of this render does.
 func addRoutedRigBeads(town townReader, s SkeletonSpec, routes []beads.Route, add func(string, []byte), addDir func(string)) error {
 	carried := map[string]bool{}
 	for _, route := range routes {
@@ -486,7 +485,7 @@ func addRoutedRigBeads(town townReader, s SkeletonSpec, routes []beads.Route, ad
 		}
 		// A rig with no config.yaml is still carried: bd opens the database
 		// without one, and the seat's own rig stays the only rig whose config
-		// the render requires (gt-z7ut1).
+		// the render requires.
 		_, rawConfig, found, err := rigBeadsConfigFound(town, config.RigBeadsDirs(rig))
 		if err != nil {
 			return err
@@ -633,8 +632,8 @@ func skeletonEntries(s SkeletonSpec) ([]skeletonEntry, error) {
 
 	// The rig's beads config is read from the holder first, then the other
 	// candidate: a rig whose mayor/rig/.beads holds only metadata.json and a
-	// redirect (devops, fractals, beaver, agentlab) keeps it in <rig>/.beads
-	// (gt-z7ut1). It lands at the sandbox's workspace, the legacy spelling the
+	// redirect (devops, fractals, beaver, agentlab) keeps it in <rig>/.beads.
+	// It lands at the sandbox's workspace, the legacy spelling the
 	// seat's bd and its worktree redirect look at; a rig with no config stops
 	// the render, since bd would run with no prefix.
 	configRel, rawConfig, err := rigBeadsConfig(town, s.Rig, holder)
@@ -675,7 +674,7 @@ func skeletonEntries(s SkeletonSpec) ([]skeletonEntry, error) {
 	// the other rigs the routes table names get theirs here; without them bd
 	// falls back to the seat's workspace, refuses the other database's
 	// identity, and the Found bead lands in hq, which the spec dispatcher
-	// never reads (gt-dmtmv).
+	// never reads.
 	if err := addRoutedRigBeads(town, s, beads.ParseRoutes(routesData, nil), add, addDir); err != nil {
 		return nil, err
 	}
@@ -722,7 +721,7 @@ func skeletonEntries(s SkeletonSpec) ([]skeletonEntry, error) {
 
 	// The town's formulas ride along so the seat can cook the formula its bead
 	// is hooked to: bd searches $GT_ROOT/.beads/formulas, and a skeleton without
-	// them leaves the seat unable to render its checklist (gt-dz19p9).
+	// them leaves the seat unable to render its checklist.
 	formulas, err := skeletonFormulas(town)
 	if err != nil {
 		return nil, err
@@ -745,7 +744,7 @@ func skeletonEntries(s SkeletonSpec) ([]skeletonEntry, error) {
 // addTree adds every regular file under rel, which may be absent. A symlinked
 // or non-directory rel is an error, and a symlink under it is skipped: without
 // following it the renderer cannot tell a file from a directory, and following
-// it would ship a target the town layout never named (gt-2929c).
+// it would ship a target the town layout never named.
 func (r townReader) addTree(entries *[]skeletonEntry, rel string) error {
 	info, err := r.root.Lstat(filepath.FromSlash(rel))
 	if errors.Is(err, fs.ErrNotExist) {
