@@ -78,7 +78,7 @@ var (
 	ErrWorkspaceExists = errors.New("membership: workspace already exists")
 )
 
-// Model is the store's methods as plan row O1 lists them (gt-hqmhf).
+// Model is the store's methods as plan row O1 lists them.
 type Model interface {
 	// AddOrg stores o. An error means it was not stored.
 	AddOrg(ctx context.Context, o Org) error
@@ -98,7 +98,7 @@ type Model interface {
 // Store is where organizations, their members and their workspaces live: Model,
 // plus the three membership changes the owner rule is checked on, since it is a
 // change that could take an owner away and a stored workspace that has one to
-// lose (gt-hqmhf). The admin plane's implementation is its Postgres tables (a
+// lose. The admin plane's implementation is its Postgres tables (a
 // later bead); Memory is the in-memory fake.
 type Store interface {
 	Model

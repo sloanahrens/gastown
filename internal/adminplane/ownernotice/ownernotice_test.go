@@ -95,7 +95,7 @@ func TestComposeEachCause(t *testing.T) {
 
 // TestComposeStatesNoUnspecifiedBehaviour holds each notice to the work item's
 // scope: what happened, that work and history are kept, and the one action, and
-// no platform behaviour the work item did not specify (gt-dcbph).
+// no platform behaviour the work item did not specify.
 func TestComposeStatesNoUnspecifiedBehaviour(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

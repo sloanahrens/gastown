@@ -10,7 +10,7 @@ import (
 
 // tenancyExempt names the tables the migrations create that carry no
 // workspace_id column, and why. Round 1 of the tenancy decision is "workspace
-// id in every record" (gt-411ng), so a table not listed here must have the
+// id in every record", so a table not listed here must have the
 // column. An entry that names no table fails, so the list cannot rot.
 var tenancyExempt = map[string]string{
 	"workspaces": "keyed by id: a workspace id is the row's own identity, so a workspace_id column would name itself",
