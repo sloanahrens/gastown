@@ -174,9 +174,6 @@ func generateMachineID() string {
 	return uuid.New().String()[:8]
 }
 
-// GetMachineID returns the machine ID, creating one if needed.
-func GetMachineID() string { return osEnviron().getMachineID() }
-
 func (e environ) getMachineID() string {
 	s, err := e.load()
 	if err != nil || s.MachineID == "" {
@@ -184,9 +181,6 @@ func (e environ) getMachineID() string {
 	}
 	return s.MachineID
 }
-
-// RecordDoctorRun records when doctor was last run.
-func RecordDoctorRun() error { return osEnviron().recordDoctorRun() }
 
 func (e environ) recordDoctorRun() error {
 	s, err := e.load()

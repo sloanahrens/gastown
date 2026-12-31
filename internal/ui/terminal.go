@@ -66,15 +66,6 @@ func (e uiEnv) applyTheme(configTheme string) (ThemeMode, bool) {
 	return mode, dark
 }
 
-// GetThemeMode returns the current CLI color scheme mode.
-// Priority order:
-//  1. GT_THEME environment variable ("dark", "light", "auto")
-//  2. Configured value from settings (passed to InitTheme)
-//  3. Default: "auto"
-func GetThemeMode() ThemeMode {
-	return themeMode
-}
-
 // HasDarkBackground returns true if we're displaying on a dark background.
 // This is used by lipgloss AdaptiveColor to select appropriate colors.
 func HasDarkBackground() bool {
