@@ -29,7 +29,7 @@ func readOK(context.Context) (string, error) { return cgroupText, nil }
 // TestRunAppendsTheGatewayRows: a good read appends the gateway row then the
 // gateway-peak row to the day file under dir; a failing read, a text the parser
 // refuses and a dir that cannot hold the rows directory each return an error
-// naming the step, and the first two append nothing (gt-17eds5).
+// naming the step, and the first two append nothing.
 func TestRunAppendsTheGatewayRows(t *testing.T) {
 	t.Parallel()
 	readErr := errors.New("kubectl exec: exit status 1")
@@ -81,7 +81,7 @@ func TestRunAppendsTheGatewayRows(t *testing.T) {
 // TestBoundedRead: a read inside the bound returns its text and error unchanged;
 // one that outlasts the bound reports "timed out after" that bound and saw its
 // context end; one that ignores its context still returns at the bound; a
-// canceled parent reports the parent's error, not a timeout (gt-e36e5q).
+// canceled parent reports the parent's error, not a timeout.
 // testWaitBound ends every wait in TestBoundedRead, so a regressed boundedRead
 // fails the row instead of hanging until the go test timeout.
 const testWaitBound = 5 * time.Second
@@ -159,7 +159,7 @@ func TestBoundedRead(t *testing.T) {
 }
 
 // TestExecRunRefusesEmptyArgv: execRun refuses an argv with no program instead
-// of indexing past its end; it starts no process (gt-e36e5q).
+// of indexing past its end; it starts no process.
 func TestExecRunRefusesEmptyArgv(t *testing.T) {
 	t.Parallel()
 	if out, err := execRun(t.Context(), nil); err == nil {
