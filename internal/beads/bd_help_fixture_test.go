@@ -9,7 +9,7 @@ import (
 )
 
 // bdHelpFixturePath is a scratch capture of fork build 0f9f640fe0f1, not the
-// pod image, the text HelpOffersVerb is tested against (gt-dtibiv, gt-c2tetm).
+// pod image, the text HelpOffersVerb is tested against.
 const bdHelpFixturePath = "testdata/bd-help-0f9f640.txt"
 
 // bdHelpBuild is the build hash the fixture's header names.
@@ -58,7 +58,7 @@ func groupVerbRows(lines []string, heading string) []string {
 
 // TestBdHelpFixtureFacts pins the two facts the next bead's fix relies on:
 // the sample verb sits under the "Sync & Data:" group of real bd help, and its
-// usage line is the one the fixture holds (gt-c2tetm).
+// usage line is the one the fixture holds.
 func TestBdHelpFixtureFacts(t *testing.T) {
 	t.Run("sample under Sync & Data", func(t *testing.T) {
 		lines, err := readBdHelpFixture(bdHelpFixturePath)

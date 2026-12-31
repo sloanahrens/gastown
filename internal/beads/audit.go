@@ -88,7 +88,7 @@ func DetachMoleculeWithAudit(c Client, pinnedBeadID string, opts DetachOptions) 
 	}
 
 	// Clear attachment fields. The revision guard keeps a lost race from
-	// overwriting an edit made since the read (gt-ywx0mw); retry from fresh text.
+	// overwriting an edit made since the read; retry from fresh text.
 	const maxWrites = 3
 	var updateErr error
 	for attempt := 0; attempt < maxWrites; attempt++ {

@@ -25,7 +25,7 @@ var ErrUnavailable = errors.New("bd could not answer")
 // bd did not answer: bd's store_unavailable exit, or a read its deadline ended
 // while the store was still silent. bd is not the problem, and asking again
 // once the store is up may succeed, so a caller waiting out a cold boot keys
-// on this rather than on bd's text (gt-2gctr).
+// on this rather than on bd's text.
 var ErrStoreUnavailable = errors.New("the database behind bd did not answer")
 
 // bdSaidNotFound reports whether a failed bd call is bd saying the id does

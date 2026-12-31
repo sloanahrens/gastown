@@ -36,7 +36,7 @@ func TestBDSaidNotFound(t *testing.T) {
 		{"machine exit 20", 20, "", true},
 		{"envelope kind", 1, `{"schema_version":1,"contract_version":1,"data":null,"pagination":null,"error":{"kind":"not_found","message":"issue gt-x not found"}}`, true},
 		// The not-found sentence under another kind is not absence: bd
-		// types an unknown id as not_found (be-2bc).
+		// types an unknown id as not_found.
 		{"envelope internal kind with resolver sentence", 1, `{"schema_version":1,"contract_version":1,"data":null,"pagination":null,"error":{"kind":"internal","message":"resolving issue ID gt-nosuch: no issue found matching \"gt-nosuch\""}}`, false},
 		{"envelope other kind", 25, `{"schema_version":1,"contract_version":1,"data":null,"pagination":null,"error":{"kind":"store_unavailable","message":"database not found: gastown"}}`, false},
 		{"legacy json error", 1, `{"error": "no issues found matching the provided IDs", "schema_version": 1}`, false},
@@ -140,7 +140,7 @@ func TestIsStoreUnavailableReadsTheStoreExit(t *testing.T) {
 
 // bd prints a permissions warning on every run. Error keeps bd's whole output,
 // and Summary names the reason, so a failure whose only other text is that
-// warning still says why it failed (gt-xnv94x).
+// warning still says why it failed.
 const bdPermissionsWarning = "Warning: .beads has permissions 0755 (recommended: 0700)\n"
 
 func TestCLIErrorKeepsBDsOutput(t *testing.T) {

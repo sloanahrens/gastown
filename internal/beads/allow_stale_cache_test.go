@@ -77,11 +77,11 @@ func TestAllowStaleAnswer(t *testing.T) {
 		// A bd that exits nonzero for any other reason (a lock held, a
 		// database it cannot reach, a crash) said nothing about the flag:
 		// caching that as "unsupported" drops --allow-stale from every later
-		// call for the life of the process (gt-22hdp.27).
+		// call for the life of the process.
 		{"nonzero exit, other error", live, exitError{1}, "Error: failed to open database: lock held", false, false},
 		{"nonzero exit, no output", live, exitError{2}, "", false, false},
 		// The bd gateway refuses --allow-stale with HTTP 403 because it is an
-		// import flag, not a root flag (gt-d3v0iu). That is a definitive
+		// import flag, not a root flag. That is a definitive
 		// "unsupported": the probe must not run again on every bd call.
 		{"gateway refused --allow-stale", live, exitError{1}, gatewayRefusedAllowStale, false, true},
 		// A refusal of another flag says nothing about --allow-stale.
