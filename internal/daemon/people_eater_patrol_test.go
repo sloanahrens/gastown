@@ -1257,8 +1257,14 @@ func TestPeopleEaterFunnelJob(t *testing.T) {
 			if tt.run.calls != 1 {
 				t.Fatalf("runner calls = %d, want 1", tt.run.calls)
 			}
-			if (tt.fetchErr != nil && !errors.Is(err, tt.fetchErr)) || (tt.fetchErr == nil && err != nil) {
-				t.Fatalf("tick error = %v, want the fetch error alone when it fails and nil otherwise", err)
+			// The funnel step never sets the tick's error. A refused clear still
+			// fails the tick through the spend alerts' own clear, as it did before.
+			wantTick := tt.fetchErr
+			if wantTick == nil {
+				wantTick = tt.failClear
+			}
+			if (wantTick != nil && !errors.Is(err, wantTick)) || (wantTick == nil && err != nil) {
+				t.Fatalf("tick error = %v, want %v (the fetch error, else the spend alerts' refused clear, else nil)", err, wantTick)
 			}
 			if tt.wantErr != "" {
 				if !strings.Contains(logged, "people_eater: ") || !strings.Contains(logged, tt.wantErr) || strings.Contains(logged, sentinel) {
@@ -1308,8 +1314,14 @@ func TestPeopleEaterFunnelJob(t *testing.T) {
 			rec.Fail(tt.fail, notifyErr)
 			run := &peopleEaterExecFake{stdout: []byte(tt.stdout)}
 			err, logged := peopleEaterFunnelTick(t, rec, run.run, nil)
-			if run.calls != 1 || err != nil || !strings.Contains(logged, "people_eater: ") || !strings.Contains(logged, tt.wantErr) || !strings.Contains(logged, notifyErr.Error()) || strings.Contains(logged, sentinel) {
-				t.Fatalf("runner calls = %d, tick error = %v, log = %q; want 1, nil, a people_eater: line holding %q and %q and no kubectl output", run.calls, err, logged, tt.wantErr, notifyErr.Error())
+			// A refused clear also fails the tick through the spend alerts' own
+			// clear; a refused escalation touches only the funnel step, which logs.
+			tickOK := err == nil
+			if tt.fail == notifyfake.KindClear {
+				tickOK = errors.Is(err, notifyErr)
+			}
+			if run.calls != 1 || !tickOK || !strings.Contains(logged, "people_eater: ") || !strings.Contains(logged, tt.wantErr) || !strings.Contains(logged, notifyErr.Error()) || strings.Contains(logged, sentinel) {
+				t.Fatalf("runner calls = %d, tick error = %v, log = %q; want 1, a people_eater: line holding %q and %q and no kubectl output", run.calls, err, logged, tt.wantErr, notifyErr.Error())
 			}
 		})
 	}
