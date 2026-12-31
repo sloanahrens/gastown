@@ -264,7 +264,9 @@ type Worker struct {
 	WatchTarget string
 	MainState   MainStateStore
 	// LandTimeout bounds one landing (gate included); 0 means
-	// DefaultLandTimeout.
+	// DefaultLandTimeout. A batch landing gets len(works) times that timeout
+	// as its deadline: a ceiling for the whole batch, not a wait, so a batch
+	// is not timed out where its members landed singly would pass.
 	LandTimeout time.Duration
 	// SweepInterval is how often the worker sweeps origin for polecat
 	// branches a landing, a restart or an abandoned bead left behind
@@ -278,7 +280,9 @@ type Worker struct {
 	// so that job finds an idle moment.
 	Draining func() bool
 	// Active is told which bead is being landed (and "" when it ends), so
-	// the daemon can say what a pending restart is waiting for.
+	// the daemon can say what a pending restart is waiting for. A single
+	// landing names its own bead; a batch landing names the first work of
+	// the chunk and holds it until the last non-Left member has settled.
 	Active func(beadID string)
 	// Escalate, when set, raises a rejection left for a human (gt:needs-overseer)
 	// to the operator, so it is not waiting unseen on a label: an om review
@@ -338,6 +342,10 @@ type Worker struct {
 	// batch holds the works the current pass collected for one batch landing,
 	// oldest first, with the listed row each was resolved from.
 	batch []batchItem
+	// activeBead is the bead last reported through Active, so a landing
+	// nested in the bead's own processing reports it once. The pass runs on
+	// one goroutine.
+	activeBead string
 	// revertChecked is whether this run's check for a revert completion a
 	// restart dropped has answered: either the call was made or none is owed.
 	// A check that could not read leaves it false, and the next pass asks
@@ -1197,10 +1205,8 @@ func (w *Worker) processWith(ctx context.Context, issue *beads.Issue, rep *Repor
 	if st := w.bead(issue.ID); !st.parked && st.until.After(w.now()) {
 		st.until = time.Time{}
 	}
-	if w.Active != nil {
-		w.Active(issue.ID)
-		defer w.Active("")
-	}
+	endActive := w.markActive(issue.ID)
+	defer endActive()
 	// Read from the bead this pass loaded: a landed bead carrying the label
 	// arms the install request, and a rejected or skipped one never reaches
 	// the outcome that reads it.

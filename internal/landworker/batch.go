@@ -90,7 +90,7 @@ func (w *Worker) flushBatch(ctx context.Context, rep *Report) {
 			break
 		}
 		if len(chunk) == 1 {
-			w.landOne(ctx, chunk[0], rep)
+			w.landOneActive(ctx, chunk[0], rep)
 			handled[chunk[0].BeadID] = true
 		} else {
 			for _, id := range w.landBatch(ctx, chunk, rep) {
@@ -105,6 +105,36 @@ func (w *Worker) flushBatch(ctx context.Context, rep *Report) {
 	}
 }
 
+// markActive reports beadID through Active when set and returns the function
+// that clears it. An id already reported is not reported again, so a landing
+// started while the bead's own processing holds it folds into that window.
+func (w *Worker) markActive(beadID string) func() {
+	if w.Active == nil {
+		return func() {}
+	}
+	if w.activeBead != beadID {
+		w.activeBead = beadID
+		w.Active(beadID)
+	}
+	ended := false
+	return func() {
+		if ended || w.activeBead != beadID {
+			return
+		}
+		ended = true
+		w.activeBead = ""
+		w.Active("")
+	}
+}
+
+// landOneActive lands work through landOne between Active(work.BeadID) and
+// Active("") when Active is set.
+func (w *Worker) landOneActive(ctx context.Context, work land.Work, rep *Report) {
+	end := w.markActive(work.BeadID)
+	defer end()
+	w.landOne(ctx, work, rep)
+}
+
 // landBatch calls LandBatch once, settles each non-Left outcome as a landing
 // would, then lands each Left work through landOne in order until the pass is
 // draining or canceled, dropping the Left works it does not start. LandBatch's
@@ -116,7 +146,11 @@ func (w *Worker) landBatch(ctx context.Context, works []land.Work, rep *Report) 
 	if timeout <= 0 {
 		timeout = DefaultLandTimeout
 	}
-	lctx, cancel := context.WithTimeout(ctx, timeout)
+	// Each member gets the time one landing gets alone: a deadline ceiling
+	// for the batch, not a wait, so it is not timed out where its singles pass.
+	lctx, cancel := context.WithTimeout(ctx, timeout*time.Duration(len(works)))
+	end := w.markActive(works[0].BeadID)
+	defer end()
 	outcomes, batchErr := w.Lander.(batcher).LandBatch(lctx, works)
 	cancel()
 	var settled, left []land.BatchOutcome
@@ -175,11 +209,12 @@ func (w *Worker) landBatch(ctx context.Context, works []land.Work, rep *Report) 
 		res.Base = landedMembers[0].Result.Base
 		w.followTarget(ctx, topMember.Work, res)
 	}
+	end()
 	for _, o := range left {
 		if w.stopped(ctx) {
 			break
 		}
-		w.landOne(ctx, o.Work, rep)
+		w.landOneActive(ctx, o.Work, rep)
 		handled = append(handled, o.Work.BeadID)
 	}
 	return handled

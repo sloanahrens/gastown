@@ -27,11 +27,15 @@ func (l *batchLander) LandBatch(context.Context, []land.Work) ([]land.BatchOutco
 type recordLander struct {
 	*fakeLander
 	batches [][]land.Work
+	left    []time.Duration
 	fn      func(works []land.Work) ([]land.BatchOutcome, error)
 }
 
-func (l *recordLander) LandBatch(_ context.Context, works []land.Work) ([]land.BatchOutcome, error) {
+func (l *recordLander) LandBatch(ctx context.Context, works []land.Work) ([]land.BatchOutcome, error) {
 	l.batches = append(l.batches, slices.Clone(works))
+	if dl, ok := ctx.Deadline(); ok {
+		l.left = append(l.left, time.Until(dl))
+	}
 	if l.fn != nil {
 		return l.fn(works)
 	}
@@ -389,6 +393,78 @@ func TestBatchPass(t *testing.T) {
 		})
 		if rep.Failed != 2 || len(h.lander.calls) != 0 {
 			t.Fatalf("report=%v Land=%d; want both failed and none landed", rep, len(h.lander.calls))
+		}
+	})
+}
+
+func TestBatchDeadlineScalesWithMembers(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	bl := &recordLander{fakeLander: h.lander}
+	h.w.Lander, h.w.BatchMax, h.w.LandTimeout = bl, func() int { return 3 }, time.Hour
+	for i, id := range []string{"gt-a", "gt-b", "gt-c"} {
+		h.seedReadyAt(t, id, 2, fmt.Sprintf("2026-09-30T10:%02d:00Z", i))
+	}
+	h.w.Pass(context.Background())
+	if len(bl.left) != 1 || bl.left[0] <= 2*time.Hour {
+		t.Fatalf("deadline left = %v, want one call over 2h for three one-hour landings", bl.left)
+	}
+}
+
+func TestBatchActiveHeldThroughSettle(t *testing.T) {
+	t.Parallel()
+	h, bl, _ := newBatchDrainHarness(t, "gt-a", "gt-b", "gt-c")
+	active := ""
+	h.w.Active = func(id string) { active = id }
+	var duringBatch, duringLastSettle string
+	bl.fn = func(ws []land.Work) ([]land.BatchOutcome, error) {
+		duringBatch = active
+		out := make([]land.BatchOutcome, len(ws))
+		for i, w := range ws {
+			out[i] = land.BatchOutcome{Work: w, Result: land.Result{LandedCommit: "cccccccccc", PatchID: "pppppppppp"}}
+		}
+		return out, nil
+	}
+	after := h.w.AfterLanded
+	h.w.AfterLanded = func(w land.Work) {
+		if w.BeadID == "gt-c" {
+			duringLastSettle = active
+		}
+		after(w)
+	}
+	h.w.Pass(context.Background())
+	if duringBatch != "gt-a" {
+		t.Errorf("Active during LandBatch = %q, want gt-a", duringBatch)
+	}
+	if duringLastSettle != "gt-a" {
+		t.Errorf("Active settling the last member = %q, want gt-a", duringLastSettle)
+	}
+	if active != "" {
+		t.Errorf("Active after the pass = %q, want empty", active)
+	}
+	t.Run("a Left member lands with its own bead active", func(t *testing.T) {
+		t.Parallel()
+		h, bl, _ := newBatchDrainHarness(t, "gt-a", "gt-b")
+		bl.fn = func(ws []land.Work) ([]land.BatchOutcome, error) {
+			out := make([]land.BatchOutcome, len(ws))
+			for i, w := range ws {
+				out[i] = land.BatchOutcome{Work: w, Left: true}
+			}
+			return out, nil
+		}
+		active := ""
+		h.w.Active = func(id string) { active = id }
+		var seen []string
+		h.lander.fn = func(int, land.Work) (land.Result, error) {
+			seen = append(seen, active)
+			return land.Result{LandedCommit: "cccccccccc"}, nil
+		}
+		h.w.Pass(context.Background())
+		if got := strings.Join(seen, ","); got != "gt-a,gt-b" {
+			t.Errorf("Active during Left landings = %q, want gt-a,gt-b", got)
+		}
+		if active != "" {
+			t.Errorf("Active after the pass = %q, want empty", active)
 		}
 	})
 }
