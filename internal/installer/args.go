@@ -25,7 +25,7 @@ type Config struct {
 	ImageFirst bool
 	// Worker says the arguments are a detached image build's worker, not an
 	// install: the worker runs a build this program started for
-	// --no-image-first and names no result line (gt-tpg0p.12).
+	// --no-image-first and names no result line.
 	Worker bool
 	// WorkerArgs is the worker's own arguments, after ImageWorkerFlag.
 	WorkerArgs []string
@@ -38,7 +38,7 @@ func Parse(args []string) (Config, error) {
 	// A detached image build's worker is not an install: its first argument
 	// alone routes it, before any install flag is read, because its own flags
 	// belong to the worker's parser. A worker token anywhere else is no more
-	// an install flag than any other unknown argument (gt-tpg0p.12).
+	// an install flag than any other unknown argument.
 	if len(args) > 0 && args[0] == ImageWorkerFlag {
 		return Config{Worker: true, WorkerArgs: append([]string(nil), args[1:]...)}, nil
 	}

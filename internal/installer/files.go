@@ -10,8 +10,7 @@ import (
 // the copy and rename that move the installed binary aside, and the copy and
 // rename that put it back. Every field is a seam with the real operation behind
 // a nil one, so a test sets only the calls it watches and the install's own
-// move can be exercised on a temporary directory, never the real install one
-// (gt-tpg0p.10).
+// move can be exercised on a temporary directory, never the real install one.
 type Files struct {
 	// Copy writes src's bytes and mode to dst.
 	Copy func(dst, src string) error
@@ -33,7 +32,7 @@ type Files struct {
 	TempFile func(dir, pattern string) (string, error)
 	// ClearImmutable and SetImmutable bracket a rename over the installed
 	// binary, which an install can leave OS-immutable; both are best effort
-	// because a platform without the flag has nothing to do (gt-vya0s).
+	// because a platform without the flag has nothing to do.
 	ClearImmutable func(path string)
 	SetImmutable   func(path string)
 }
@@ -145,7 +144,7 @@ func (f Files) sameContent(a, b string) bool {
 // nothing can execute renamed over the installed binary (the script's
 // chmod --reference). Unlike cp -p it copies no platform flag, so
 // a copy of an immutable binary is writable before the flag is re-applied to
-// the installed path (gt-vya0s).
+// the installed path.
 func copyFile(dst, src string) error {
 	info, err := os.Stat(src)
 	if err != nil {

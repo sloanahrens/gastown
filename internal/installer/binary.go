@@ -56,7 +56,7 @@ func staleCommit(out []byte) string {
 }
 
 // versionPattern matches the commit in 'gt version'. From a cwd outside a repo
-// the line carries no "@", so the ref before the commit is optional (gt-b5mpe).
+// the line carries no "@", so the ref before the commit is optional.
 var versionPattern = regexp.MustCompile(`\([^:()]+: ([^@()]*@)?([0-9a-f]{7,40})\)`)
 
 // versionCommit is the commit in 'gt version', or "" when the line names none.

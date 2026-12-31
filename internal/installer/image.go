@@ -23,7 +23,7 @@ const (
 	// it, on the first argument alone and before any install flag is read, to
 	// the worker's own parser. The installer starts the worker for
 	// --no-image-first so the build can outlive the install without a shell to
-	// detach from (gt-tpg0p.12).
+	// detach from.
 	ImageWorkerFlag = "--image-build-worker"
 
 	// imageProgramRel is the polecat-image program under the rig checkout: the
@@ -42,20 +42,18 @@ const (
 
 	// imageBuildFailed is the escalation a detached build reports under. It has
 	// its own fingerprint because an install that already swapped the binary
-	// stands when that build fails, so rebuild-gt has no failure to report
-	// (gt-vhn89).
+	// stands when that build fails, so rebuild-gt has no failure to report.
 	imageBuildFailed = "install-gt:image-build-failed"
 
 	// imageFailClosedEnv makes the plugin fail its run on a deferral or on a
-	// publish that did not complete (gt-efupr). Only the build before the swap
+	// publish that did not complete. Only the build before the swap
 	// is told: an image the registry does not hold must not let the install
 	// through, while a detached rebuild has nothing left to fail.
 	imageFailClosedEnv = "POLECAT_IMAGE_FAIL_CLOSED"
 
 	// imageSlingBound is how long a build before the swap waits for an in-flight
 	// gt sling to finish before the install fails. The dispatcher slings most
-	// minutes, so a build that fails on the first deferral fails most installs
-	// (gt-rfwr4).
+	// minutes, so a build that fails on the first deferral fails most installs.
 	imageSlingBound = 3 * time.Minute
 
 	// imageSlingPoll is how often that wait reads whether a sling still runs.
@@ -75,7 +73,7 @@ type ImageBuild struct {
 	// Env is what the build is told about this install, as NAME=VALUE pairs
 	// added to the environment it inherits. A setting the town's config.json
 	// gives nothing for is absent here, so the plugin's inherited environment
-	// still answers for it (gt-ijudv, gt-g3l7s).
+	// still answers for it.
 	Env []string
 	// Alarm is how long the build may run before it is stopped.
 	Alarm time.Duration
@@ -100,13 +98,12 @@ type ImageRunner func(ImageBuild) (int, error)
 // ImageStep is the script's "The sandbox image, before the swap" section: the
 // sandbox image is built and published for the target commit before
 // install-local swaps the binary, so a sling is never refused for an image
-// carrying another commit (gt-pmxo9, gt-xzo8a). A build that does not finish
+// carrying another commit. A build that does not finish
 // ends the run failed/build-failed with the old binary still in place.
 //
 // The caller runs it before Install, which is the swap (see runWith). The build
 // takes only the plugin's own lock and never the install-wide one, so an install
-// that takes that lock afterwards does not hold it for the length of a build
-// (gt-tpg0p.13).
+// that takes that lock afterwards does not hold it for the length of a build.
 func (r *Run) ImageStep() Exit {
 	return r.imageStep(false)
 }
@@ -115,7 +112,7 @@ func (r *Run) ImageStep() Exit {
 // the binary is swapped and the daemon told to restart, the image is rebuilt
 // detached and best effort. It never changes the install's outcome, and a
 // failure is the build's own escalation (imageBuildFailed), since the install
-// itself stands (gt-vhn89).
+// itself stands.
 func (r *Run) ImageAfter() {
 	r.imageStep(true)
 }
@@ -129,14 +126,14 @@ func (r *Run) imageStep(detached bool) Exit {
 	}
 	registry := r.imageDaemonEnv("POLECAT_IMAGE_REGISTRY")
 	// A registry the daemon already exported is inherited, so the build
-	// publishes even though the config named none (gt-ijudv): only a build with
+	// publishes even though the config named none: only a build with
 	// no registry at all is local-only.
 	if registry.Value == "" && r.getenv("POLECAT_IMAGE_REGISTRY") == "" {
 		// A config that could not be read is not a town that configured no
 		// registry: the build would go local-only and the image the town needs
 		// would never be published. The step before the swap is fail-closed,
 		// so it stops the install rather than pass an image the registry does
-		// not hold (gt-tpg0p.12).
+		// not hold.
 		if registry.Unreadable && !detached {
 			r.C.Log("polecat image: the town's image registry could not be read (" + registry.Why +
 				"), so the image cannot be published")
@@ -169,7 +166,7 @@ func (r *Run) imageStep(detached bool) Exit {
 		return r.imageNotBuilt(detached, "no build output at "+bin)
 	}
 	// A build before the swap is the one that fails the install, so it waits out
-	// a sling in flight rather than failing on the first deferral (gt-rfwr4).
+	// a sling in flight rather than failing on the first deferral.
 	// The detached build cannot fail the install and defers on its own.
 	alarm := time.Duration(r.imageAlarm()) * time.Second
 	var waited time.Duration
@@ -180,7 +177,7 @@ func (r *Run) imageStep(detached bool) Exit {
 		}
 		// The wait comes out of the alarm, so the build before the swap runs
 		// within it as a whole. Nothing left is a failure: a build with an alarm
-		// of zero would have no bound at all (gt-jie3d).
+		// of zero would have no bound at all.
 		if waited >= alarm {
 			r.C.Log("polecat image: the sling wait used the whole alarm of " + alarm.String() + "; the build is not run")
 			return r.imageFail()
@@ -214,7 +211,7 @@ func (r *Run) imageStep(detached bool) Exit {
 		}
 		// Only the start is known here: the worker runs on its own, so this
 		// line names where a failure surfaces for a reader of the install's
-		// output (gt-tpg0p.12).
+		// output.
 		r.C.Log("polecat image: rebuild for " + r.C.Expected + " started in the background (log " +
 			logPath + "); a failure is reported as " + imageBuildFailed)
 		return ExitOK
@@ -242,7 +239,7 @@ func (r *Run) imageStep(detached bool) Exit {
 // why and reports false, and the caller fails the install with the image's own
 // error. The reading is the same one the plugin defers on
 // (polecatimage.SlingDeferReason), so the build does not start into a sling the
-// plugin would refuse (gt-rfwr4).
+// plugin would refuse.
 func (r *Run) waitForSling(alarm time.Duration) (time.Duration, bool) {
 	reason := r.slingDeferral()
 	if reason == "" {
@@ -288,7 +285,7 @@ func (r *Run) imageSleep(d time.Duration) {
 // says which one): the build before the swap fails the install closed, and the
 // detached one leaves the install standing but still escalates under the build's
 // own fingerprint. Nothing else reports a rebuild that never ran, so a silent
-// return would leave a stale image with no notice beyond the log (gt-tpg0p.12).
+// return would leave a stale image with no notice beyond the log.
 func (r *Run) imageNotBuilt(detached bool, why string) Exit {
 	if !detached {
 		return r.imageFail()
@@ -306,7 +303,7 @@ func (r *Run) imageFail() Exit {
 
 // imageUnpublished fails an install that would leave the town without an image
 // it can be served from, before the swap: fail_install's build-failed, with the
-// old binary in place and the daemon not told to restart (gt-tpg0p.12).
+// old binary in place and the daemon not told to restart.
 func (r *Run) imageUnpublished(what string) Exit {
 	prev := r.C.Prev
 	if prev == "" {
@@ -343,7 +340,7 @@ func (r *Run) tailImageLog(path string) {
 // imageProgram is the program the build runs: INSTALL_GT_IMAGE_RUN when the
 // caller names one, else the polecat-image program the rig checkout's `make
 // build` writes (gt-tpg0p.5-7). The plugin runner executes that binary
-// directly, so the installer does too (gt-tpg0p.1).
+// directly, so the installer does too.
 func (r *Run) imageProgram() string {
 	if p := r.getenv("INSTALL_GT_IMAGE_RUN"); p != "" {
 		return p
@@ -353,7 +350,7 @@ func (r *Run) imageProgram() string {
 
 // imageBinary is the build output whose commit the image is built at, never the
 // installed gt: before the swap the installed binary still reports the old
-// commit (gt-xzo8a). INSTALL_GT_IMAGE_BINARY overrides it.
+// commit. INSTALL_GT_IMAGE_BINARY overrides it.
 func (r *Run) imageBinary() string {
 	if b := r.getenv("INSTALL_GT_IMAGE_BINARY"); b != "" {
 		return b
@@ -375,7 +372,7 @@ func (r *Run) imageLog() string {
 
 // imageLock is the plugin's own lock, which this build takes; the install lock
 // is taken after it, never by it, so a queued install waits for that wait and
-// not the build (gt-tpg0p.13).
+// not the build.
 func (r *Run) imageLock() string {
 	if l := r.getenv("INSTALL_GT_IMAGE_LOCK"); l != "" {
 		return l
@@ -406,8 +403,8 @@ func (r *Run) imageAlarm() int {
 }
 
 // imageEnv is what the build is told about this install: the town root it reads
-// its settings from, the build output whose commit it builds, and its own lock
-// (gt-87hlc). The registry and crane are added only when the town's config.json
+// its settings from, the build output whose commit it builds, and its own lock.
+// The registry and crane are added only when the town's config.json
 // gives them, and the town root and lock only when this run has them, so a value
 // this run gives nothing for still comes from the environment the build
 // inherits rather than being blanked.
@@ -439,14 +436,13 @@ type daemonEnv struct {
 	// Unreadable says the town could not be read, so an empty Value means "not
 	// known" rather than "not configured". The two must not be confused: a
 	// town that configured no registry is deliberately local-only, while one
-	// whose settings cannot be read may need a registry this run cannot name
-	// (gt-tpg0p.12).
+	// whose settings cannot be read may need a registry this run cannot name.
 	Unreadable bool
 }
 
 // imageDaemonEnv is the script's image_daemon_env: the value the town's
 // settings/config.json gives daemon.env[key], the one source the daemon gives
-// its plugin runs (gt-jmd9n), or the reason it gives none. Nothing here is
+// its plugin runs, or the reason it gives none. Nothing here is
 // fatal on its own: a build with no registry runs local-only, as it always
 // has, and the caller decides what an unreadable config means.
 func (r *Run) imageDaemonEnv(key string) daemonEnv {

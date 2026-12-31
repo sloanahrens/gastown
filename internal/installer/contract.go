@@ -9,12 +9,12 @@ import (
 )
 
 // escalateDeadline is how long one escalation may take: a town that does not
-// answer must not hold the install open (gt-314j0). 60 s matches the daemon's
+// answer must not hold the install open. 60 s matches the daemon's
 // own escalation budget, which allows the child to acquire a slot under load.
 const escalateDeadline = 60 * time.Second
 
 // escalateGrace is how long a killed escalation's output pipes get to close: a
-// grandchild that inherited them can otherwise keep the wait alive (gt-314j0).
+// grandchild that inherited them can otherwise keep the wait alive.
 const escalateGrace = time.Second
 
 // Contract is the exit contract of one run: the result line it names, the
@@ -58,7 +58,7 @@ type Contract struct {
 
 // Exec runs one external command and returns its combined output; a caller
 // that does not need the output drops it. It is the seam that keeps a unit test
-// from running a process (gt-tpg0p.9).
+// from running a process.
 type Exec func(name string, args ...string) ([]byte, error)
 
 // Escalate reports a failure through GT under fingerprint, prefixed
@@ -78,7 +78,7 @@ func (c *Contract) Escalate(severity, fingerprint, message string) {
 // escalate runs gt with args and returns its output, or fails once the
 // deadline passes. The wait is abandoned at the deadline rather than trusting
 // the child to exit: the same deadline kills gt, and the grace closes the
-// output pipe a grandchild could otherwise hold (gt-314j0).
+// output pipe a grandchild could otherwise hold.
 func (c *Contract) escalate(args ...string) ([]byte, error) {
 	deadline := c.escalateTimeout()
 	done := make(chan struct{})

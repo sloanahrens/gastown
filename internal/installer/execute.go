@@ -16,12 +16,12 @@ import (
 //
 // stdin is what the command reads as its standard input, nil for every command
 // but the keychain unlock: its password is handed over on stdin so it never
-// appears in the argv ps shows to every user on the machine (gt-4ucnp).
+// appears in the argv ps shows to every user on the machine.
 //
 // It is a distinct seam from Contract.Exec, which runs a command with no
 // working directory and returns its combined output: the contract's escalation
 // and the gateway only ask whether that worked, while these commands run in the
-// checkout being built and their answer is a status (gt-tpg0p.11).
+// checkout being built and their answer is a status.
 type Execute func(dir, name string, stdin []byte, args ...string) (stdout, stderr []byte, code int)
 
 // run runs one command through the seam with nothing on its stdin, and for
@@ -63,7 +63,7 @@ func RealExecute(dir, name string, stdin []byte, args ...string) (stdout, stderr
 // did run has its own, 126 is "found but could not be executed" and 127 is "not
 // found". errors.Is rather than os.IsPermission, because exec can report a
 // permission denial inside its own error, which os.IsPermission does not look
-// inside and would read as not found (gt-tpg0p.11). A bare name is 127 either
+// inside and would read as not found. A bare name is 127 either
 // way: the PATH search skips a file it cannot execute and finds nothing, which
 // is bash's answer for the same case.
 func statusOf(err error) int {

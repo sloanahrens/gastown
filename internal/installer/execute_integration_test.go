@@ -12,7 +12,7 @@ import (
 // command that never ran is reported with, so the slot step's 126/127 reading
 // holds: a path that is there and not executable is 126, and a name nothing
 // can execute is 127. It is an integration test because RealExecute asks the
-// kernel to exec, which a unit test must not do (gt-tpg0p.11).
+// kernel to exec, which a unit test must not do.
 func TestIntegrationRealExecuteReportsTheStatusBashWould(t *testing.T) {
 	dir := t.TempDir()
 	notExecutable := filepath.Join(dir, "gt")
@@ -52,8 +52,7 @@ func TestIntegrationRealExecuteReportsTheStatusBashWould(t *testing.T) {
 // password goes through in an unattended install: the seam a unit test scripts
 // only carries the bytes to RealExecute's caller, so only a real process shows
 // that they reach the command's standard input. A nil stdin must leave it at
-// /dev/null, which the unlock's line never is but every other command's is
-// (gt-4ucnp).
+// /dev/null, which the unlock's line never is but every other command's is.
 func TestIntegrationRealExecuteFeedsStdinToTheCommand(t *testing.T) {
 	cases := []struct {
 		name  string

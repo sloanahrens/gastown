@@ -31,7 +31,7 @@ func TestStaleCommit(t *testing.T) {
 }
 
 // The version fallback has two forms: with the ref before the commit, and,
-// from a cwd outside a repo, with only "(dev: <commit>)" (gt-b5mpe).
+// from a cwd outside a repo, with only "(dev: <commit>)".
 func TestVersionCommit(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

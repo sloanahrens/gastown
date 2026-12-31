@@ -20,7 +20,7 @@ var makeArgv = []string{"make", "SKIP_UPDATE_CHECK=1", "build"}
 // Build runs make in the checkout, through the container-gate slot when a role
 // is named. A failed build ends the run failed/build-failed; a slot that was
 // never taken is a refusal the caller retries, unless the gt that asked for it
-// could not run at all (gt-tpg0p.11).
+// could not run at all.
 func TestBuild(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
