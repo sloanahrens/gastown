@@ -48,7 +48,7 @@ func TestBackupFileKeepsThePreviousCopy(t *testing.T) {
 }
 
 // Two writes inside one stamp's resolution leave two copies: the older file is
-// the one an operator restores, so a backup never replaces one (gt-jaagc).
+// the one an operator restores, so a backup never replaces one.
 func TestBackupFileNeverOverwritesAnEarlierCopy(t *testing.T) {
 	t.Parallel()
 
@@ -81,7 +81,7 @@ func TestBackupFileNeverOverwritesAnEarlierCopy(t *testing.T) {
 }
 
 // The suffix search is bounded: a directory that has collected BackupNameAttempts
-// copies is reported, not searched forever (gt-jaagc).
+// copies is reported, not searched forever.
 func TestBackupFileStopsAfterBackupNameAttempts(t *testing.T) {
 	t.Parallel()
 
@@ -116,7 +116,7 @@ var retentionNow = time.Date(2026, 10, 27, 12, 0, 0, 0, time.UTC)
 
 // A copy is pruned only when it is outside the newest backupRetentionCount and
 // older than backupRetentionAge: the copy just written and every file whose
-// name is not <path>.bak-* stay (gt-9tx8h).
+// name is not <path>.bak-* stay.
 func TestBackupFilePrunesOldCopies(t *testing.T) {
 	t.Parallel()
 
@@ -271,7 +271,7 @@ func TestBackupFilePrunesOnTheWallClock(t *testing.T) {
 }
 
 // A copy cut short is an error and is not left behind: an operator who restores
-// it would get a truncated config (gt-9tx8h).
+// it would get a truncated config.
 func TestBackupFileFailsOnAShortCopy(t *testing.T) {
 	t.Parallel()
 
@@ -305,7 +305,7 @@ func TestBackupFileFailsOnAShortCopy(t *testing.T) {
 }
 
 // A directory that cannot be pruned still gets its backup: the prune's error is
-// reported and the copy is kept (gt-9tx8h).
+// reported and the copy is kept.
 func TestBackupFileKeepsTheBackupWhenThePruneFails(t *testing.T) {
 	t.Parallel()
 
@@ -344,7 +344,7 @@ func TestBackupFileKeepsTheBackupWhenThePruneFails(t *testing.T) {
 }
 
 // A directory that happens to carry a backup's name is neither written through
-// nor removed: the copy takes the next free name (gt-9tx8h).
+// nor removed: the copy takes the next free name.
 func TestBackupFileLeavesADirectoryAtTheNameAlone(t *testing.T) {
 	t.Parallel()
 
@@ -371,8 +371,7 @@ func TestBackupFileLeavesADirectoryAtTheNameAlone(t *testing.T) {
 }
 
 // A directory the pruner cannot read, and a copy it cannot stat, are reported
-// rather than taken for an empty directory; the backup itself still stands
-// (gt-9tx8h).
+// rather than taken for an empty directory; the backup itself still stands.
 func TestBackupFileKeepsTheBackupWhenThePruneCannotSeeTheCopies(t *testing.T) {
 	t.Parallel()
 
@@ -428,7 +427,7 @@ func TestCheckCopySizeReportsACopyThatIsGone(t *testing.T) {
 }
 
 // A write that fails after the copy was created removes it, so no partial
-// backup is left for an operator to restore (gt-9tx8h).
+// backup is left for an operator to restore.
 func TestWriteAndSyncRemovesThePartialCopyOnFailure(t *testing.T) {
 	t.Parallel()
 

@@ -10,7 +10,7 @@ import (
 )
 
 // The anthropic-oauth provider profile hands a Claude subscription token to a
-// sandbox as a placeholder the proxy swaps (claude-q3f.13). It is the one
+// sandbox as a placeholder the proxy swaps. It is the one
 // profile whose credential must be the setup-token variable and nothing else:
 // ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN in the same environment would
 // outrank the token and bill API rates. Unit tier: it reads one shipped file.

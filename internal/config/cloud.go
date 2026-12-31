@@ -11,7 +11,7 @@ import (
 // Where the cloud patrol's report is read from. The patrol writes under its own
 // account, outside the town, so there is no config file field for it: the
 // operator names the directory for the machine, and the default is where the
-// patrol installed on this host writes (gt-tlvco).
+// patrol installed on this host writes.
 
 const (
 	// CloudReportsDefault is the directory the patrol writes its report to.

@@ -96,7 +96,7 @@ type AgentPresetInfo struct {
 	// NudgeSessionWithOpts skips the Escape
 	// keystroke and the 600ms readline timeout that follows it.
 	//
-	// Claude Code sets this too (gt-cyyg): a busy-indicator scrape
+	// Claude Code sets this too: a busy-indicator scrape
 	// (shouldSendEscape) is the only other gate on the Escape keystroke, and it
 	// couples to upstream TUI status text that can silently change or miss a
 	// narrow busy window (e.g. mid-tool-call during a long-running command). A
@@ -141,7 +141,7 @@ var builtinPresets = map[AgentPreset]*AgentPresetInfo{
 		ReadyDelayMs:           10000,
 		InstructionsFile:       "CLAUDE.md",
 		EmitsPermissionWarning: true,
-		EscapeCancelsRequest:   true, // Escape mid-tool-call reads as an interrupt, not vim-mode exit (gt-cyyg)
+		EscapeCancelsRequest:   true, // Escape mid-tool-call reads as an interrupt, not vim-mode exit
 	},
 	// AgentGroqCompound uses the Claude CLI as an SDK proxy but routes all
 	// requests to Groq's OpenAI-compatible endpoint by overriding the two
@@ -187,7 +187,7 @@ var builtinPresets = map[AgentPreset]*AgentPresetInfo{
 // builtinAgentRegistry holds the built-in presets. It is never mutated: every
 // registry that includes user files is a fresh copy built by
 // LoadAgentRegistryFor, so one rig's settings/agents.json cannot leak into
-// another rig's resolution (gt-rg4f1).
+// another rig's resolution.
 var builtinAgentRegistry = newBuiltinAgentRegistry()
 
 func newBuiltinAgentRegistry() *AgentRegistry {

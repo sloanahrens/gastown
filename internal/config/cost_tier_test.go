@@ -203,7 +203,7 @@ func TestCostTierAgents(t *testing.T) {
 		// The tier persists the ${GROQ_API_KEY} reference, not the key's value:
 		// ApplyCostTier writes this RuntimeConfig into settings/config.json, and
 		// a live key there would put the secret on disk. The reference resolves
-		// at spawn instead (gt-yih1).
+		// at spawn instead.
 		if got := groq.Env["ANTHROPIC_API_KEY"]; got != "${GROQ_API_KEY}" {
 			t.Errorf("groq-compound ANTHROPIC_API_KEY is not the %q reference", "${GROQ_API_KEY}")
 		}
