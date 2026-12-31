@@ -108,11 +108,13 @@ that it did what the plan said.
 
 ## Disk alerts and keep tightening
 
-The patrol reads three disks: `mac` (the machine's root filesystem, `df -P /`),
+The patrol reads three disks: `mac` (the machine's root filesystem),
 `colima` (the sandbox data disk, the worst node's used share from the kubelet
 node stats, so the read works inside the town's container where there is no
-colima binary), and `docker-desktop` (the root filesystem of the `gt-dolt`
-container, read through `docker exec`).
+colima binary), and `docker-desktop` (the Docker Desktop disk). A daemon in a
+container takes `mac` and `docker-desktop` from the host agent's probe file.
+A daemon outside a container reads them with `df -P /`, the second through
+`docker exec` into the `gt-dolt` container.
 
 When `patrols.tier_sweep.runner` names a kubernetes context, the patrol reads a
 fourth, `control`: the control cluster's node disk (`/var/lib/rancher`), read the
@@ -124,7 +126,10 @@ a control cluster.
   70%, so a disk at the line does not flap.
 - A disk whose read fails or whose output it cannot parse raises
   `diskmaint:<disk>:unreadable` and clears when a later read works: a disk that
-  cannot be measured is not a quiet disk.
+  cannot be measured is not a quiet disk. The two probe readings are the
+  exception: when the probe file is absent, too old, from another schema or
+  records a failed field, both are left out of the pass, the daemon logs
+  `disk_maintenance: host disks unknown:` and no alert is raised.
 - Alerts fire in `dry_run` mode too. They are raised before the plan, so a run
   that goes on to refuse still sounds the alarm.
 - `control` is alert-only. Its alerts raise and clear like the others, but an
@@ -292,7 +297,8 @@ Each run removes at most `ci_engine_prune_max_per_kind` of each kind, and the
 rest wait for the next run.
 
 - The settings sit under `patrols.disk_maintenance`: `ci_engine_prune_interval`
-  (default `1h`), `ci_engine_prune_age` (default `48h`), `ci_engine_cache_keep_bytes`
+  (default `1h`), `ci_engine_prune_age` (default `48h`), `ci_engine_unused_age`
+  (default `6h`, at least one hour), `ci_engine_cache_keep_bytes`
   (default `10GB`), `ci_engine_keep_repos` (default `["ci-base", "dolthub/dolt-sql-server", "testcontainers/ryuk"]`) and
   `ci_engine_prune_max_per_kind` (default `50`, the most candidates of each kind
   one run may remove). An empty setting is the default. A zero or negative
