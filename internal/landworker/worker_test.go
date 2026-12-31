@@ -1319,7 +1319,7 @@ func TestPassSkipsClosedAndUnlabeled(t *testing.T) {
 
 // TestPassLeavesAParkedReadyBead covers the operator's hold on a submission:
 // deferring a ready bead parks it, and the worker must not land work the
-// health count already reports as 0 pending (gt-y7n1u).
+// health count already reports as 0 pending.
 func TestPassLeavesAParkedReadyBead(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -1405,7 +1405,7 @@ func order(is []*beads.Issue) string {
 
 // Two beads submitted at the same time: the P1 lands before the P2, so a
 // throughput fix does not wait behind queued P2 work at the same submission
-// time (gt-t2jhf).
+// time.
 func TestSortByLandingOrderBreaksSameTimeByPriority(t *testing.T) {
 	t.Parallel()
 	is := []*beads.Issue{
@@ -1420,7 +1420,7 @@ func TestSortByLandingOrderBreaksSameTimeByPriority(t *testing.T) {
 
 // A comment on a submitted bead moves its last update, never its place in the
 // queue: ordering by last update pushed reviewed work behind work submitted
-// after it (gt-t2jhf).
+// after it.
 func TestSortByLandingOrderIgnoresComments(t *testing.T) {
 	t.Parallel()
 	is := []*beads.Issue{
@@ -1462,7 +1462,7 @@ func TestSortByLandingOrderBreaksTiesByID(t *testing.T) {
 
 // A P3 submitted an hour before a P1 lands first: the queue ahead of a
 // submission is all that may delay it, so a low priority cannot wait behind
-// later higher-priority work (gt-rrwwet).
+// later higher-priority work.
 func TestSortByLandingOrderTakesOldestFirst(t *testing.T) {
 	t.Parallel()
 	is := []*beads.Issue{
@@ -1475,7 +1475,7 @@ func TestSortByLandingOrderTakesOldestFirst(t *testing.T) {
 	}
 }
 
-// A P0 lands ahead of every non-P0 however late it was submitted (gt-rrwwet).
+// A P0 lands ahead of every non-P0 however late it was submitted.
 func TestSortByLandingOrderLandsP0First(t *testing.T) {
 	t.Parallel()
 	is := []*beads.Issue{
@@ -1489,7 +1489,7 @@ func TestSortByLandingOrderLandsP0First(t *testing.T) {
 }
 
 // A P0 submitted after an older P2 still sorts first: the P0 rule outranks
-// submission time (gt-vltd6l).
+// submission time.
 func TestSortByLandingOrderP0First(t *testing.T) {
 	t.Parallel()
 	is := []*beads.Issue{
@@ -1564,7 +1564,7 @@ func TestPassOMRejectionCommentCarriesTheVerdict(t *testing.T) {
 
 // TestPassFindingRefusalCommentsTheApproveItRefused: a landing om approved and
 // the finding rules refused names the approve, so the author is not told om
-// asked for changes it never asked for (gt-oi4je).
+// asked for changes it never asked for.
 func TestPassFindingRefusalCommentsTheApproveItRefused(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -1634,7 +1634,7 @@ func TestPassDrainFinishesCurrentLandingOnly(t *testing.T) {
 
 const panicBoom = "landing seam boom"
 
-// panickingPass runs one pass: gt-a's landing panics, gt-b's lands (gt-32xqe6).
+// panickingPass runs one pass: gt-a's landing panics, gt-b's lands.
 func panickingPass(t *testing.T, onPanic func(any)) (*harness, Report) {
 	t.Helper()
 	h := newHarness(t)
@@ -1651,7 +1651,7 @@ func panickingPass(t *testing.T, onPanic func(any)) (*harness, Report) {
 }
 
 // A panic in one bead's landing parks that bead through panicFailure, runs
-// OnPanic once with the value and lands the next bead (gt-32xqe6).
+// OnPanic once with the value and lands the next bead.
 func TestPatrolGuardLandOnePanic(t *testing.T) {
 	t.Parallel()
 	var panics []any
@@ -1671,7 +1671,7 @@ func TestPatrolGuardLandOnePanic(t *testing.T) {
 	}
 }
 
-// With OnPanic nil the guard still parks the bead and the next one still lands (gt-32xqe6).
+// With OnPanic nil the guard still parks the bead and the next one still lands.
 func TestPatrolGuardLandOnePanicWithoutOnPanic(t *testing.T) {
 	t.Parallel()
 	h, rep := panickingPass(t, nil)
@@ -1682,7 +1682,7 @@ func TestPatrolGuardLandOnePanicWithoutOnPanic(t *testing.T) {
 
 const pollBoom = "poll boom"
 
-// pollPanic is a post-land trigger whose first verdict poll panics (gt-7pfcie).
+// pollPanic is a post-land trigger whose first verdict poll panics.
 type pollPanic struct{ polls int }
 
 func (p *pollPanic) Trigger(context.Context, PostLand) {}
@@ -1693,7 +1693,7 @@ func (p *pollPanic) PollPending(context.Context) {
 }
 
 // A panic in the poll before a landing parks no bead: the bead lands, OnPanic runs
-// once and one line is logged (gt-7pfcie).
+// once and one line is logged.
 func TestPatrolGuardLandOnePollPanic(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -1712,7 +1712,7 @@ func TestPatrolGuardLandOnePollPanic(t *testing.T) {
 }
 
 // A panic in the poll at the end of a pass, with no ready bead, runs OnPanic once,
-// and the sweep and the backoff snapshot after it still run (gt-s2y46j).
+// and the sweep and the backoff snapshot after it still run.
 func TestPatrolGuardPassEndPollPanic(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -1749,7 +1749,7 @@ func TestPassWithoutDrainLandsEverything(t *testing.T) {
 }
 
 // Beads submitted at the same time: the pass lands the P1 before the P2, so the
-// drain that follows pays for the fix that matters first (gt-t2jhf).
+// drain that follows pays for the fix that matters first.
 func TestPassLandsSameTimeByPriority(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -1785,7 +1785,7 @@ func passLandingOrder(t *testing.T, h *harness, seeded int) string {
 }
 
 // A P0 submitted after an older P2 lands first at the pass, not only in the
-// sort: the pass lands the P0 ahead of the P2 it was queued behind (gt-vltd6l).
+// sort: the pass lands the P0 ahead of the P2 it was queued behind.
 func TestPassLandsP0AheadOfAnOlderP2(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -1798,7 +1798,7 @@ func TestPassLandsP0AheadOfAnOlderP2(t *testing.T) {
 
 // Equal submission times land by priority, then by id, at the pass: the P1
 // lands before the P2 at the same time, and two beads at the same priority and
-// time land in id order (gt-vltd6l).
+// time land in id order.
 func TestPassLandsEqualTimesByPriorityThenID(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -1857,7 +1857,7 @@ func TestClassifyCISilenceIsInfrastructure(t *testing.T) {
 
 // TestWorkerCarriesAStillRunningGateToTheNextAttempt: a gate left running hands
 // its SHA to the bead's next landing as Work.PendingGate, any other outcome
-// clears it, and the error is not counted as a CI silence (gt-bbh235).
+// clears it, and the error is not counted as a CI silence.
 func TestWorkerCarriesAStillRunningGateToTheNextAttempt(t *testing.T) {
 	t.Parallel()
 	running := func(sha string) error { return &land.StillRunningError{SHA: sha, RunID: 7} }
@@ -1899,7 +1899,7 @@ func TestWorkerCarriesAStillRunningGateToTheNextAttempt(t *testing.T) {
 
 // TestWorkerCancelsAHeldGateRunPastTheHoldBound: a parked bead's still-running
 // gate is kept until it is GateHold old, then its run is canceled once with its
-// id, and a later pass does not cancel it again (gt-0q3o7x).
+// id, and a later pass does not cancel it again.
 func TestWorkerCancelsAHeldGateRunPastTheHoldBound(t *testing.T) {
 	t.Parallel()
 	const hold = 20 * time.Minute
@@ -1928,7 +1928,7 @@ func TestWorkerCancelsAHeldGateRunPastTheHoldBound(t *testing.T) {
 
 // TestWorkerCancelHoldSurvivesARetryOfTheSameRun: a retry that lands the same
 // still-running run keeps the age the run was first held at, so the pass that
-// retries it is past the bound and cancels it (gt-0q3o7x).
+// retries it is past the bound and cancels it.
 func TestWorkerCancelHoldSurvivesARetryOfTheSameRun(t *testing.T) {
 	t.Parallel()
 	const hold = 20 * time.Minute
@@ -1950,7 +1950,7 @@ func TestWorkerCancelHoldSurvivesARetryOfTheSameRun(t *testing.T) {
 // TestWorkerCancelFailureKeepsThePark: a gate cancel that fails leaves the bead
 // parked as the landing left it, logs one line and posts one comment holding
 // the run id and the error. A later run on the bead that fails to cancel is
-// announced too, and neither run is tried again on a later pass (gt-0q3o7x).
+// announced too, and neither run is tried again on a later pass.
 func TestWorkerCancelFailureKeepsThePark(t *testing.T) {
 	t.Parallel()
 	const hold = 20 * time.Minute
@@ -2009,7 +2009,7 @@ func TestWorkerCancelFailureKeepsThePark(t *testing.T) {
 // TestWorkerDropsAStillRunningGateForAnotherHead: a gate left running hands its
 // SHA only to a landing of the head it tested. A bead submitted again with
 // another head lands that head with no pending gate, so the old head's red
-// cannot reject it before the new head is pushed or tested (gt-jvfbem).
+// cannot reject it before the new head is pushed or tested.
 func TestWorkerDropsAStillRunningGateForAnotherHead(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -2042,7 +2042,7 @@ func TestWorkerDropsAStillRunningGateForAnotherHead(t *testing.T) {
 
 // TestWorkerCancelsTheGateOfADroppedHead: a landing of another head cancels the
 // held gate run once with its run id and lands with no pending gate; a landing
-// of the same head cancels nothing and carries the gate (gt-xrsw1e).
+// of the same head cancels nothing and carries the gate.
 func TestWorkerCancelsTheGateOfADroppedHead(t *testing.T) {
 	t.Parallel()
 	const next = "3333333333333333333333333333333333333333"
@@ -2079,7 +2079,7 @@ func TestWorkerCancelsTheGateOfADroppedHead(t *testing.T) {
 
 // TestPassRepeatedCISilencesEscalateEachAttempt: DefaultCISilenceEscalateAfter
 // candidate-gate silences in a row raise one escalation naming the bead, and
-// further silences stay quiet (gt-fn9e6.5).
+// further silences stay quiet.
 func TestPassRepeatedCISilencesEscalateEachAttempt(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -2146,7 +2146,7 @@ func TestPassCISilenceRunIsBrokenByAnotherOutcome(t *testing.T) {
 
 // TestPassAsksForTheAgentOnlyWhenItLands: a record repair carries the agent
 // its record holds, and a bead whose branch is gone lands nothing, so
-// neither asks the seat record for its agent (gt-4atwn).
+// neither asks the seat record for its agent.
 func TestPassAsksForTheAgentOnlyWhenItLands(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -2179,7 +2179,7 @@ func TestPassAsksForTheAgentOnlyWhenItLands(t *testing.T) {
 
 // TestPassCrewLandingAsksNoSeatForAnAgent:a crew landing has no seat, so the
 // worker records no agent and never asks a seat record for one — the crew's
-// own bead is not a polecat seat (gt-mukgk.6).
+// own bead is not a polecat seat.
 func TestPassCrewLandingAsksNoSeatForAnAgent(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -2204,7 +2204,7 @@ func TestPassCrewLandingAsksNoSeatForAnAgent(t *testing.T) {
 }
 
 // failingUpdateStore is the fake whose Update never reaches the bead: reads
-// answer as usual, and the pass's label write fails (gt-46bh2y).
+// answer as usual, and the pass's label write fails.
 type failingUpdateStore struct {
 	*beadsfake.Fake
 	err error
@@ -2214,8 +2214,7 @@ func (s failingUpdateStore) Update(string, beads.UpdateOptions) error { return s
 
 // TestPassLandingRetryLabelUnparksOneBead: an operator's gt:landing-retry
 // label unparks one bead without a daemon restart. The pass removes the label
-// and lands that bead again, and the ready bead beside it is not retried
-// (gt-46bh2y).
+// and lands that bead again, and the ready bead beside it is not retried.
 func TestPassLandingRetryLabelUnparksOneBead(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -2268,7 +2267,7 @@ func TestPassLandingRetryLabelUnparksOneBead(t *testing.T) {
 
 // TestPassLandingRetryLabelFailureAnnouncesAgain: a failure after the label is
 // a new run, so it posts a new announcement and raises a new escalation on the
-// same failure count as the first (gt-46bh2y).
+// same failure count as the first.
 func TestPassLandingRetryLabelFailureAnnouncesAgain(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -2306,7 +2305,7 @@ func TestPassLandingRetryLabelFailureAnnouncesAgain(t *testing.T) {
 // TestPassLandingRetryLabelWriteFailureKeepsThePark: when the label cannot be
 // removed the pass attempts no landing and the park stands, so the label is
 // tried again on the next pass rather than the bead retrying against a state
-// the operator never cleared (gt-46bh2y).
+// the operator never cleared.
 func TestPassLandingRetryLabelWriteFailureKeepsThePark(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -2349,7 +2348,7 @@ func TestPassLandingRetryLabelWriteFailureKeepsThePark(t *testing.T) {
 
 // TestPassRetryLabelLandsANeverParkedBead: a bead the operator labelled before
 // any failure has no run to end, so the label comes off and the bead lands in
-// the same pass (gt-5nhzhw).
+// the same pass.
 func TestPassRetryLabelLandsANeverParkedBead(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -2371,7 +2370,7 @@ func TestPassRetryLabelLandsANeverParkedBead(t *testing.T) {
 
 // TestPassRetryLabelRemovalFailureEscalatesAndClears: a retry label that
 // cannot be removed is a failed pass, not a skip, and raises the retry-label
-// escalation; the next removal that succeeds clears it (gt-h0ecma).
+// escalation; the next removal that succeeds clears it.
 func TestPassRetryLabelRemovalFailureEscalatesAndClears(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
