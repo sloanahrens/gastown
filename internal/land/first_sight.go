@@ -11,7 +11,7 @@ type FirstSight interface {
 // FirstSightComposite runs several first-sight recorders on one submission.
 // The landing worker has a single hook, and more than one record is owed: the
 // first-sight record of the submission and the done event a sandbox seat could not
-// write (gt-1m9gr). Each recorder runs even when an earlier one fails, so one
+// write. Each recorder runs even when an earlier one fails, so one
 // unreadable log never costs the other its record; the first error is what the
 // worker logs, once per run of failures.
 type FirstSightComposite struct {

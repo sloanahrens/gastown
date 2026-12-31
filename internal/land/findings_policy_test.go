@@ -12,7 +12,7 @@ import (
 
 // A passing review is a score above the rig's bar and a set of findings that
 // lets the work land: om scores a lone major inside the approving band, so the
-// verdict alone would land one (gt-oi4je).
+// verdict alone would land one.
 
 // findingsOf renders n findings of one severity, so a case stays a table row.
 func findingsOf(severity string, n int) []Finding {
@@ -24,7 +24,7 @@ func findingsOf(severity string, n int) []Finding {
 }
 
 // TestFindingsRejection: the refusal an approving verdict earns from its
-// findings, and the verdicts it leaves alone (gt-oi4je).
+// findings, and the verdicts it leaves alone.
 func TestFindingsRejection(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -124,7 +124,7 @@ func approveLanding(t *testing.T, f *landFixture, v Verdict) {
 
 // TestLandRefusesAnApproveWithABlockingFinding: the score clears the rig's bar
 // and the major refuses the landing anyway, back to the author with the reason
-// and the finding on the bead (gt-oi4je).
+// and the finding on the bead.
 func TestLandRefusesAnApproveWithABlockingFinding(t *testing.T) {
 	t.Parallel()
 	f := barFixture(t, "0.75")
@@ -153,14 +153,14 @@ func TestLandRefusesAnApproveWithABlockingFinding(t *testing.T) {
 		t.Errorf("comments = %+v, want the one line recording om's approve", comments)
 	}
 	// The findings refuse the landing before the candidate is pushed, so the
-	// gate never runs on it (gt-g0w49).
+	// gate never runs on it.
 	if len(f.gate.dirs) != 0 {
 		t.Errorf("the gate ran on %d tree(s) whose approving verdict carried a blocking finding", len(f.gate.dirs))
 	}
 }
 
 // TestLandRefusesAnApproveWithATooManyMinors: six minors is where the review
-// is saying the diff is not ready, whatever it scored (gt-oi4je).
+// is saying the diff is not ready, whatever it scored.
 func TestLandRefusesAnApproveWithTooManyMinors(t *testing.T) {
 	t.Parallel()
 	f := barFixture(t, "0.75")
@@ -177,7 +177,7 @@ func TestLandRefusesAnApproveWithTooManyMinors(t *testing.T) {
 }
 
 // TestLandPassesAnApproveWithFiveMinorsAtTheBar: minors alone do not refuse a
-// landing, and the rig's bar is still the score rule (gt-oi4je).
+// landing, and the rig's bar is still the score rule.
 func TestLandPassesAnApproveWithFiveMinors(t *testing.T) {
 	t.Parallel()
 	f := barFixture(t, "0.75")
@@ -193,8 +193,7 @@ func TestLandPassesAnApproveWithFiveMinors(t *testing.T) {
 }
 
 // TestLandCapsTheFindingRefusal: a major that the author keeps shipping ends
-// the rework loop like any other refusal, rather than redispatching forever
-// (gt-oi4je).
+// the rework loop like any other refusal, rather than redispatching forever.
 func TestLandCapsTheFindingRefusal(t *testing.T) {
 	t.Parallel()
 	f := barFixture(t, "0.75")
@@ -233,7 +232,7 @@ func TestLandCapsTheFindingRefusal(t *testing.T) {
 }
 
 // TestBlockingSeverity: the severities that refuse a landing whatever its
-// score are the major and the critical, and nothing else (gt-oi4je).
+// score are the major and the critical, and nothing else.
 func TestBlockingSeverity(t *testing.T) {
 	t.Parallel()
 	for _, severity := range []string{"major", "critical"} {

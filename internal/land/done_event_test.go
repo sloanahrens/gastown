@@ -199,7 +199,7 @@ func TestDoneEventRecorderWritesOnceAndSkipsAHostSeatsOwnEvent(t *testing.T) {
 
 // TestDoneEventRecorderWritesOverANonSubmissionDone: an escalated or deferred
 // done event in the log is not a submission, so it does not suppress the host's
-// record of the seat's submission (gt-qqmae).
+// record of the seat's submission.
 func TestDoneEventRecorderWritesOverANonSubmissionDone(t *testing.T) {
 	t.Parallel()
 	for _, status := range []string{events.DoneStatusEscalated, events.DoneStatusDeferred} {
@@ -227,7 +227,7 @@ func TestDoneEventRecorderWritesOverANonSubmissionDone(t *testing.T) {
 
 // TestDoneEventRecorderRefusesAnUnreadableDoneStatus: a done event for the bead
 // whose status cannot be read may or may not be a submission, so the recorder
-// refuses rather than write a duplicate over it (gt-qqmae).
+// refuses rather than write a duplicate over it.
 func TestDoneEventRecorderRefusesAnUnreadableDoneStatus(t *testing.T) {
 	t.Parallel()
 	w := doneWork()

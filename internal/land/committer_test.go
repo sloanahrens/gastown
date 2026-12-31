@@ -10,7 +10,7 @@ import (
 
 // A landing commit's identity is explicit on every variable: the landing
 // committer, and the head's author in both the name and the email, so neither
-// the operator's git config nor an inherited environment reaches it (gt-vuv2n).
+// the operator's git config nor an inherited environment reaches it.
 func TestCommittingEnv(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -71,7 +71,7 @@ func TestCommittingEnv(t *testing.T) {
 }
 
 // An unreadable head author fails the landing before the worktree is cut: the
-// error names the head, and the target does not move (gt-vuv2n).
+// error names the head, and the target does not move.
 func TestLandFailsClosedWhenHeadAuthorUnreadable(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -93,7 +93,7 @@ func TestLandFailsClosedWhenHeadAuthorUnreadable(t *testing.T) {
 }
 
 // A handle that cannot read commit authors is refused, not read around: the
-// landing never falls back to git config for the author (gt-vuv2n).
+// landing never falls back to git config for the author.
 func TestHeadAuthorRefusesAHandleWithoutAuthors(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -118,7 +118,7 @@ func (r identityRepo) CommitIdentity(rev string) (string, string, error) {
 }
 
 // The head's author is the author of the head commit itself: a read that fails
-// is an error and names no one (gt-vuv2n).
+// is an error and names no one.
 func TestHeadAuthorReadsTheHeadCommit(t *testing.T) {
 	t.Parallel()
 	const head = "1111111111111111111111111111111111111111"
@@ -144,7 +144,7 @@ func TestHeadAuthorReadsTheHeadCommit(t *testing.T) {
 }
 
 // The revert commit names the landing as author and committer, every variable
-// set, so no seat author or configured identity reaches it (gt-vuv2n).
+// set, so no seat author or configured identity reaches it.
 func TestRevertEnv(t *testing.T) {
 	t.Parallel()
 	want := []string{
@@ -160,7 +160,7 @@ func TestRevertEnv(t *testing.T) {
 
 // The merge handle is opened with the landing environment even when a test
 // seam replaces the handle, so the unit tier asserts the merge commit's
-// identity (gt-vuv2n).
+// identity.
 func TestLandMergeHandleCarriesTheLandingIdentity(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -183,7 +183,7 @@ func TestLandMergeHandleCarriesTheLandingIdentity(t *testing.T) {
 // The merge handle carries the rig's BEADS_DIR after the identity entries when
 // the lander was told its beads store, and no BEADS_DIR entry at all when it
 // was not: a tracked pre-push that runs bd finds its store, and a lander never
-// told one leaves the environment exactly as before (gt-xg33gs).
+// told one leaves the environment exactly as before.
 func TestLandMergeHandleCarriesTheBeadsDir(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

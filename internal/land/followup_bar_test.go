@@ -25,8 +25,7 @@ func omWithHelp(t *testing.T, help, verdict string) runFunc {
 // TestFollowupBar: an om approval below the bar stands when the review was a
 // follow-up (its argv carried --followup, or in.FollowUp on the reuse path) and
 // every finding is minor or info. A major, critical or unknown severity, or a
-// review that carried no --followup, is rewritten as before, fresh or reused
-// (gt-rta88o).
+// review that carried no --followup, is rewritten as before, fresh or reused.
 func TestFollowupBar(t *testing.T) {
 	t.Parallel()
 	const belowBar = `{"score":0.5,"verdict":"approve","summary":"looks fine","findings":`
