@@ -156,7 +156,7 @@ func TestAcquireErrorsWhenTheLockFileCannotBeOpened(t *testing.T) {
 // The release drops the lock even while another descriptor still holds the
 // open file description, the way a child forked mid-hold does until it execs:
 // flock belongs to the description, so closing the lock file alone would leave
-// the lock held (gt-ubj9e). The test dups the descriptor in place of the fork,
+// the lock held. The test dups the descriptor in place of the fork,
 // so the case does not depend on the timing of a real one.
 func TestReleaseDropsTheLockWhileADuplicateDescriptorIsOpen(t *testing.T) {
 	t.Parallel()

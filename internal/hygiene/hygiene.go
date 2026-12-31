@@ -200,8 +200,7 @@ func replaceWholePath(line, path, placeholder string) string {
 }
 
 // accountOwnerDigest is the SHA-256 of the account word the operator links the
-// other repositories under, held as a digest so the word stays out of the tree
-// (gt-seaq9b).
+// other repositories under, held as a digest so the word stays out of the tree.
 const accountOwnerDigest = "e935640741692c6145bec1cafb0069a99f90baa514bf2e3be6b0ce0c0836550c"
 
 // excuseAccountOwnerSegment returns line without the account word where it is

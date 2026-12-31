@@ -512,7 +512,7 @@ func TestAlarmWithNoLockConfiguredRemovesNothing(t *testing.T) {
 }
 
 // The installer hands the supervisor the directory it made for this binary, and
-// the supervisor removes it however the build ends (gt-p5pjs). The directory is
+// the supervisor removes it however the build ends. The directory is
 // real and the check is on disk, so a removal that never happens fails here.
 func TestOwnedDirectoryIsRemovedHoweverTheBuildEnds(t *testing.T) {
 	t.Parallel()
@@ -625,7 +625,7 @@ func (fakeDir) Mode() fs.FileMode { return fs.ModeDir | 0o700 }
 // The owned directory is removed with removeAll, so what the path IS decides
 // whether it may go: a regular file, a symbolic link (whose target must stay),
 // a missing path and a real directory in another real directory are all
-// refused, with the real filesystem answering (gt-p5pjs).
+// refused, with the real filesystem answering.
 func TestOwnedPathThatIsNotARealInstallerDirectoryIsRefused(t *testing.T) {
 	t.Parallel()
 	cases := map[string]func(t *testing.T, temp string) (owned string, mustStay string){
@@ -688,7 +688,7 @@ func TestOwnedPathThatIsNotARealInstallerDirectoryIsRefused(t *testing.T) {
 	}
 }
 
-// A detached build's escalation is its only report to the town (gt-vhn89), so
+// A detached build's escalation is its only report to the town, so
 // the alarm's stop must carry the fingerprint a stalled image is found by.
 func TestStoppedBuildEscalatesAsExit124(t *testing.T) {
 	t.Parallel()

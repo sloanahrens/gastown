@@ -1,5 +1,5 @@
 // Package imagebuild supervises the sandbox image build that the installer
-// starts (gt-k6v12): it runs the build in a process group
+// starts: it runs the build in a process group
 // of its own under an alarm, stops the whole group when the alarm goes off, and
 // reports a build that did not finish.
 //

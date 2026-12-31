@@ -1,5 +1,5 @@
 // Package installlock is the install lock the installer takes: an exclusive
-// flock that lives exactly as long as the install (gt-1jgci).
+// flock that lives exactly as long as the install.
 //
 // Run takes the lock and then replaces the calling process with the install
 // command (syscall.Exec), with the lock fd inherited. The process holding the
@@ -19,12 +19,12 @@
 // exit with is stated in cmd/gt-installer's documentation.
 //
 // Acquire takes the same lock for a caller that keeps running: the Go installer
-// holds it from the binary swap to the end of the run (gt-tpg0p.13). Its lock
+// holds it from the binary swap to the end of the run. Its lock
 // file is close-on-exec, so no command the caller starts inherits it and no
 // descendant is meant to hold the lock. A process can still hold the open file
 // description by accident, a child forked in the instant before its exec, and
 // the release drops the lock for it as well, so the lock ends with the release
-// and never later (gt-ubj9e).
+// and never later.
 package installlock
 
 import (
@@ -205,7 +205,7 @@ func (r runner) run(cfg Config) int {
 // lock tries for the exclusive flock on f until wait runs out, sleeping between
 // tries on the runner's clock. It reports (false, nil) when the wait ran out
 // first. Run and Acquire both wait through it, on the seams their caller
-// supplied, so there is one wait loop (gt-5f05j).
+// supplied, so there is one wait loop.
 func (r runner) lock(f *os.File, wait time.Duration) (bool, error) {
 	deadline := r.now().Add(wait)
 	for {

@@ -54,7 +54,7 @@ func workflowEnv(t *testing.T) map[string]string {
 // TestImageValuesHoldsNoForkLocalNames holds the passed-in rule: the registry
 // host and owner are the command's to read from the town, so this package may
 // not repeat the fork's own values. A constant that named either would make
-// the shared package wrong for the next town (gt-gg9hv.63).
+// the shared package wrong for the next town.
 func TestImageValuesHoldsNoForkLocalNames(t *testing.T) {
 	t.Parallel()
 	env := workflowEnv(t)

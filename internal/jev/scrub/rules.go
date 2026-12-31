@@ -442,7 +442,7 @@ var compoundCredentialNames = map[string]bool{
 // passWords name a password, but each is also an ordinary word: "pass" counts
 // passing tests (pass=3 fail=1, "tests: pass: 12") and "pwd" is a directory in
 // a shell, so a name holding one is a credential only beside a second,
-// non-counter word (db_pass, mysql_pwd) or as a flag (--pass VALUE) (gt-3rq7v).
+// non-counter word (db_pass, mysql_pwd) or as a flag (--pass VALUE).
 var passWords = map[string]bool{"pass": true, "pwd": true}
 
 // credentialSuffixes end a run-together name whose vendor prefix would hide the

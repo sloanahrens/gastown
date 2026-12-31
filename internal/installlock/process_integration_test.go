@@ -336,7 +336,7 @@ func TestIntegrationSecondInstallProcessExitsLockBusyWhileTheFirstRuns(t *testin
 
 // A real child holding the lock file's open file description does not keep the
 // lock past the release: the case the dup in the unit tier stands in for, with
-// the descriptor handed to a running process (gt-ubj9e).
+// the descriptor handed to a running process.
 func TestIntegrationReleaseDropsTheLockWhileAChildHoldsTheDescription(t *testing.T) {
 	t.Parallel()
 	lock := filepath.Join(t.TempDir(), "install-gt.lock")
