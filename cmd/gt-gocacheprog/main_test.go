@@ -21,7 +21,7 @@ import (
 
 func TestMain(m *testing.M) { os.Exit(unittier.Main(m)) }
 
-// checkRefused pins one refused run: 1, empty stdout, one stderr line holding want (gt-6i1x13).
+// checkRefused pins one refused run: 1, empty stdout, one stderr line holding want.
 func checkRefused(t *testing.T, args []string, check func(string) error, want string) {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
@@ -34,7 +34,7 @@ func checkRefused(t *testing.T, args []string, check func(string) error, want st
 }
 
 // TestRunRefusesBadArgs: a missing, relative or unusable -dir and an unknown
-// flag each exit 1 with one cause line (gt-6i1x13).
+// flag each exit 1 with one cause line.
 func TestRunRefusesBadArgs(t *testing.T) {
 	t.Parallel()
 	file := filepath.Join(t.TempDir(), "file")
@@ -59,7 +59,7 @@ func TestRunRefusesBadArgs(t *testing.T) {
 
 // TestRunEmptyStdinIsHandshakeOnly: a usable -dir with no requests exits 0
 // with the handshake on stdout, nothing on stderr, and the session's journal
-// and stats line in the directory (gt-6i1x13, gt-dpjby4, gt-l4bzgs).
+// and stats line in the directory.
 func TestRunEmptyStdinIsHandshakeOnly(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -76,7 +76,7 @@ func TestRunEmptyStdinIsHandshakeOnly(t *testing.T) {
 }
 
 // TestRunFailingCheck: a writability check that refuses exits 1 with its cause
-// on stderr (gt-6i1x13).
+// on stderr.
 func TestRunFailingCheck(t *testing.T) {
 	t.Parallel()
 	cause := errors.New("disk is read-only")
@@ -99,7 +99,7 @@ func responses(t *testing.T, out string) []gocacheprog.Response {
 }
 
 // TestProgServeClose: a close request gets the handshake and its answer, and
-// the command exits 0 with nothing on stderr (gt-dpjby4).
+// the command exits 0 with nothing on stderr.
 func TestProgServeClose(t *testing.T) {
 	t.Parallel()
 	var stdout, stderr bytes.Buffer
@@ -114,7 +114,7 @@ func TestProgServeClose(t *testing.T) {
 }
 
 // TestProgServeMalformed: a request line that is not JSON exits 1 with its
-// cause on stderr and no answer written (gt-dpjby4).
+// cause on stderr and no answer written.
 func TestProgServeMalformed(t *testing.T) {
 	t.Parallel()
 	var stdout, stderr bytes.Buffer
@@ -128,7 +128,7 @@ func TestProgServeMalformed(t *testing.T) {
 }
 
 // TestProbeWritable: a failed create, close or remove refuses the directory by
-// name (gt-6i1x13).
+// name.
 func TestProbeWritable(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -207,7 +207,7 @@ func (g *gateReader) Read(p []byte) (int, error) {
 
 // TestProgSession: one session over a temp dir — a put, the get that hits it, a
 // get that misses and a close — asserts the handshake, each answer, the body at
-// the put's path, a zero exit and empty stderr (gt-gwqs4l).
+// the put's path, a zero exit and empty stderr.
 func TestProgSession(t *testing.T) {
 	t.Parallel()
 	log := &answerLog{ready: make(chan struct{})}
@@ -270,7 +270,7 @@ func TestProgSession(t *testing.T) {
 }
 
 // statsLine is one line of dir/stats.jsonl, decoded; its eviction figures
-// promote from evictFigures (gt-p9mvuy).
+// promote from evictFigures.
 type statsLine struct {
 	Gets      int    `json:"gets"`
 	Hits      int    `json:"hits"`
@@ -284,7 +284,7 @@ type statsLine struct {
 	evictFigures
 }
 
-// evictFigures holds a line's eight figures as pointers, so absent and zero differ (gt-p9mvuy).
+// evictFigures holds a line's eight figures as pointers, so absent and zero differ.
 type evictFigures struct {
 	Entries        *int64 `json:"entries"`
 	TotalBytes     *int64 `json:"total_bytes"`
@@ -297,7 +297,7 @@ type evictFigures struct {
 }
 
 // evictionFigures returns s's eight figures in goal order, and false when the
-// line holds none of them (gt-p9mvuy).
+// line holds none of them.
 func evictionFigures(s statsLine) ([8]int64, bool) {
 	ps := [8]*int64{s.Entries, s.TotalBytes, s.YoungBytes, s.CapBytes, s.OverInUseBytes, s.EvictedEntries, s.EvictedBytes, s.EvictMS}
 	var e [8]int64
@@ -350,7 +350,7 @@ func (r *stepReader) Read(p []byte) (int, error) {
 
 // TestStatsLineSessions: each session appends one line to <dir>/stats.jsonl —
 // one over a put, a hit and a miss, an empty one, and one whose Serve fails —
-// with exact counts, start and elapsed (gt-l4bzgs).
+// with exact counts, start and elapsed.
 func TestStatsLineSessions(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -390,7 +390,7 @@ func TestStatsLineSessions(t *testing.T) {
 
 // TestStatsLineUnwritable: with a directory standing at the stats file's path
 // the write fails for any user, one stderr line names it, and the session's
-// own exit status stands (gt-l4bzgs).
+// own exit status stands.
 func TestStatsLineUnwritable(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -433,7 +433,7 @@ func (f fakeStatsFile) Write(p []byte) (int, error) {
 func (f fakeStatsFile) Close() error { return f.closeErr }
 
 // TestStatsLineRefusals: a refused open, write or close comes back from
-// appendStats with its cause (gt-l4bzgs).
+// appendStats with its cause.
 func TestStatsLineRefusals(t *testing.T) {
 	t.Parallel()
 	boom := errors.New("boom")
@@ -464,7 +464,7 @@ func fixedClock(t time.Time) func() time.Time {
 // TestProgEvictStatsLine: a session whose close evicts writes the eight figures
 // from the summary, the cap and the eviction's own clock span. The clock steps
 // by a fixed amount per read, so the two reads around the eviction differ by
-// that step and evict_ms is not a constant (gt-p9mvuy).
+// that step and evict_ms is not a constant.
 func TestProgEvictStatsLine(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -537,7 +537,7 @@ func putThenClose(dir string, now func() time.Time, log *answerLog, out io.Write
 }
 
 // TestProgEvictAtClose: a put over a -max-bytes of 4 is evicted by the close
-// request, and the body is gone when the close answer is written (gt-n9cohm).
+// request, and the body is gone when the close answer is written.
 func TestProgEvictAtClose(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -558,8 +558,7 @@ func TestProgEvictAtClose(t *testing.T) {
 }
 
 // TestProgEvictWithinInterval: after an eviction writes the snapshot, a session
-// that closes within ten minutes of it is refused, so the body it put stays
-// (gt-n9cohm).
+// that closes within ten minutes of it is refused, so the body it put stays.
 func TestProgEvictWithinInterval(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -591,7 +590,7 @@ func TestProgEvictWithinInterval(t *testing.T) {
 
 // journalSwap replaces the journal file with a non-empty directory of its name
 // on its first Read. Eviction then writes the snapshot, and its removal of the
-// journal fails (gt-n9cohm).
+// journal fails.
 type journalSwap struct {
 	dir     string
 	inner   io.Reader
@@ -633,7 +632,7 @@ func swapJournal(dir string) error {
 
 // TestProgEvictErrorRanFalse: an eviction that fails before it writes the
 // snapshot adds 1 to the stats errors and one stderr line, leaves the snapshot
-// as it was, and keeps the responses and the exit status (gt-n9cohm).
+// as it was, and keeps the responses and the exit status.
 func TestProgEvictErrorRanFalse(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -670,7 +669,7 @@ func TestProgEvictErrorRanFalse(t *testing.T) {
 
 // TestProgEvictErrorRanTrue: an eviction whose journal removal fails after the
 // snapshot is written adds 1 to the stats errors and one stderr line, keeps the
-// responses and the exit status, and leaves the snapshot written (gt-n9cohm).
+// responses and the exit status, and leaves the snapshot written.
 func TestProgEvictErrorRanTrue(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -700,7 +699,7 @@ func TestProgEvictErrorRanTrue(t *testing.T) {
 
 // TestProgEvictRefusesBadInput: a missing, non-numeric, zero or negative
 // -max-bytes, or a journal that cannot be opened, exits 1 before the
-// handshake (gt-n9cohm).
+// handshake.
 func TestProgEvictRefusesBadInput(t *testing.T) {
 	t.Parallel()
 	for name, limit := range map[string]string{"missing": "", "not a number": "lots", "zero": "0", "negative": "-1"} {
