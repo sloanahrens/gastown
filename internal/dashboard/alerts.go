@@ -220,7 +220,7 @@ func NewAlerter(now func() time.Time) *Alerter {
 // newAlertInstance names one hub in the id of the alerts it raises. The page
 // keeps each EVENTS line once, keyed by the alert's id, and the numbering starts
 // over with every hub process: without the instance the page would take the first
-// alerts after a restart for ones it already shows and drop them (gt-wpgga).
+// alerts after a restart for ones it already shows and drop them.
 func newAlertInstance() string {
 	var b [6]byte
 	if _, err := rand.Read(b[:]); err != nil {
@@ -347,8 +347,7 @@ func (a *Alerter) healthAlert(next State, now time.Time) (Alert, bool) {
 }
 
 // holdsForPerson reports a state that means the polecat's bead waits on a
-// person: the old needs-human label and the two labels naming who must act
-// (gt-slmaz).
+// person: the old needs-human label and the two labels naming who must act.
 func holdsForPerson(state string) bool {
 	switch state {
 	case StateNeedsHuman, StateNeedsOverseer, StateNeedsOperator:
@@ -372,7 +371,7 @@ func (a *Alerter) polecatAlerts(prev, next State, now time.Time) []Alert {
 	// taken before the summary was read lists none, and baselining on it would
 	// announce every polecat that was already stalled as a change. A failed
 	// seats read is no change at all: the hub keeps the previous list, so the
-	// snapshot here still carries it (gt-q6h8e).
+	// snapshot here still carries it.
 	if len(next.Polecats) == 0 {
 		return nil
 	}
@@ -464,7 +463,7 @@ func (a *Alerter) rejectionAlerts(entries []Entry, now time.Time) []Alert {
 // once per jam: the flag clears when the queue drains below the threshold, so
 // the next jam alerts again. A ready-to-land read that failed keeps the previous
 // oldest bead through the hub, so a dropped read leaves the flag standing
-// rather than re-arming the alert (gt-q6h8e).
+// rather than re-arming the alert.
 func (a *Alerter) stuckQueueAlert(next State, now time.Time) (Alert, bool) {
 	var oldest *time.Time
 	if next.Summary != nil {
@@ -634,7 +633,7 @@ func (a *Alerter) ObserveAttention(evs []attention.Event, acks attention.Acks) (
 // Standing returns the attention items that stand now, sorted by key, for the
 // Attention panel: a wake line the queue has not cleared and nobody has acked
 // is a condition that still holds, whatever the recent-alerts list has since
-// pushed to the top (gt-bi6w0).
+// pushed to the top.
 func (a *Alerter) Standing() []Alert {
 	keys := make([]string, 0, len(a.standing))
 	for k := range a.standing {
@@ -664,11 +663,11 @@ func NewAttentionFollower(townRoot string) *AttentionFollower {
 }
 
 // Items returns the queue's items as the daemon's state.json holds them: the
-// class, owner and waiting-on each row of the panel carries (gt-tv5v2). A state
+// class, owner and waiting-on each row of the panel carries. A state
 // that is missing is no items and no error, the same as the queue itself reads
 // it; a state that is there and cannot be read returns the error, so the panel
 // names the read among the ones behind the list that failed rather than passing
-// a queue nobody could classify off as empty (gt-tv5v2).
+// a queue nobody could classify off as empty.
 func (f *AttentionFollower) Items() ([]attention.Item, error) {
 	state, err := attention.ReadState(f.townRoot)
 	if err != nil {

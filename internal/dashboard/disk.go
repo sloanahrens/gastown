@@ -3,7 +3,7 @@ package dashboard
 // The Disk panel's reading: each node disk's used share, taken from the last
 // sample of the ring the disk maintenance patrol appends to. This file only
 // reads the rings; the growth rates and the page block are built on the rows
-// it returns (gt-a4bhxc).
+// it returns.
 
 import (
 	"fmt"
@@ -47,7 +47,7 @@ type Disk struct {
 // windows' rates are numbers and is false on a NoSamples or Err row; DaysLeftOK
 // says DaysLeft is a projection, which a flat or falling disk cannot give. The
 // floats are always sent so the page never has to guess whether a zero is a
-// reading (gt-u3ccue).
+// reading.
 type DiskRow struct {
 	Name       string `json:"name"`
 	UsedBytes  int64  `json:"used_bytes,omitempty"`

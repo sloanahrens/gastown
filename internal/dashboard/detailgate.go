@@ -13,7 +13,7 @@ var errDetailQuiescing = errors.New("dashboard restarting; retry")
 // detailGate lets the hub's run own the bead-detail reads. A read starts a bd
 // child on an HTTP-server goroutine that the hub's run does not wait for, so a
 // restart that only waited for the polls could exec while that child was still
-// running and strand it as defunct (gt-fekq1). While the gate is open a read
+// running and strand it as defunct. While the gate is open a read
 // enters and leaves it; once the run's context ends the gate closes, refusing
 // new reads, and the run waits for the ones that entered.
 //

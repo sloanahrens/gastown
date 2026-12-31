@@ -10,10 +10,10 @@ import (
 // the town's other readers, internal/cmd/dashboard_rework.go; this file holds
 // the payload and the arithmetic, so the windows and the grouping are testable
 // without a disk. The grouping is the one ~/.claude/tools/om-rework-stats.py
-// prints, which is the figure the table has to match (gt-mctxx). The om time
+// prints, which is the figure the table has to match. The om time
 // per bar is a second pass over the same records, and only the reader can fill
 // it: the verdict line carries no duration, so the reader joins it to the
-// stages line the landing worker logged for that review (gt-uiiml).
+// stages line the landing worker logged for that review.
 
 const (
 	// reworkWindow is how far back each of the table's two windows reaches:
@@ -39,7 +39,7 @@ type ReworkReview struct {
 	Score   float64
 	Verdict string
 	// Rejected is the landing refusing the work on an approving verdict, for
-	// its findings (gt-vu18r); such a review is not an approval.
+	// its findings; such a review is not an approval.
 	Rejected bool
 	Findings int
 	Bar      float64

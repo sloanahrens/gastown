@@ -23,7 +23,7 @@ const (
 
 // polecatAlarm is the alarm the strip wears for a polecat's state. A quiet
 // polecat holds work and has gone silent past QuietAfter, and a bead waiting
-// on a person reads red under every person label (gt-slmaz); a polecat
+// on a person reads red under every person label; a polecat
 // queued, spawning, parked or idle is the town working as intended. The reader
 // learns a state the moment the town does, so a state with no row here earns
 // no alarm rather than passing as a calm one, and the working fact names it in
@@ -114,7 +114,7 @@ func stripWorkingAlarm(polecats []Polecat) string {
 // reading behind the list could not be made, nothing while one of them has not
 // come back, and red while the count is up. Rows the readers capped out were
 // never read for an owner, so a count of none beside them is a count nobody
-// made rather than a human with nothing to do: it reads amber (gt-bi6w0).
+// made rather than a human with nothing to do: it reads amber.
 func stripNeedsYouAlarm(at *Attention) string {
 	if at == nil {
 		return ""

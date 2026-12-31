@@ -18,7 +18,7 @@ import (
 // limits stand at, folded from the samples the status line appends to
 // <town>/.runtime/claude-plan/samples.jsonl. It is the Claude twin of the
 // DeepSeek spend numbers on the Cost panel, so the operator reads both limits
-// side by side (gt-9drev).
+// side by side.
 //
 // The series is written by ~/.claude/statusline-command.sh, one JSON line per
 // change: t, five_hour, five_hour_resets_at, seven_day, seven_day_resets_at,
@@ -28,7 +28,7 @@ import (
 // week.
 //
 // The reader is read-only: it folds the weekly closeouts the daemon records into
-// the month rollup and writes neither the series nor the history (gt-3a3ave).
+// the month rollup and writes neither the series nor the history.
 
 const (
 	// claudePlanStale is how long after its newest sample the series reads as
@@ -77,7 +77,7 @@ const (
 
 	// claudePlanMinPaceSpan is how far the current window's samples must span
 	// before the meter draws a pace, a projection or a limit date. Readings
-	// minutes after a reset would otherwise read as a whole week's pace (gt-45bddc).
+	// minutes after a reset would otherwise read as a whole week's pace.
 	claudePlanMinPaceSpan = 6 * time.Hour
 )
 
@@ -134,7 +134,7 @@ type ClaudePlan struct {
 	// Anthropic's list prices (claude_prices.json), so the page can lay the
 	// metered bill beside the flat price the plan charges. Both are null when
 	// the usage records could not be read, which the page says nothing about
-	// rather than drawing a month of no spend as $0.00 (gt-d8sem).
+	// rather than drawing a month of no spend as $0.00.
 	APIEquivalentWeekUSD  *float64 `json:"api_equivalent_week_usd,omitempty"`
 	APIEquivalentMonthUSD *float64 `json:"api_equivalent_month_usd,omitempty"`
 	// Unpriced names the Claude models in those windows the price table cannot
@@ -159,7 +159,7 @@ type ClaudePlan struct {
 	// and a missing figure is not read as a month of no spend.
 	StateError string `json:"state_error,omitempty"`
 
-	// ClaudePlanMonth is the billing month's rollup (gt-bcq4m).
+	// ClaudePlanMonth is the billing month's rollup.
 	ClaudePlanMonth
 
 	// Samples is the series this read returned, kept so the Cost charts' Claude
@@ -197,7 +197,7 @@ type ClaudePlanReader struct {
 	renewalDay int
 	// given is a series a caller read from another source, the town's cost
 	// rows. A non-nil slice is folded instead of the file at path; the closeout
-	// history beside path is still read (gt-hutsr6).
+	// history beside path is still read.
 	given []ClaudePlanSample
 }
 
@@ -252,7 +252,7 @@ func (r *ClaudePlanReader) WithUsageAbsent(absent func() bool) *ClaudePlanReader
 
 // WithSamples makes Read fold the given series instead of reading the file at
 // the reader's path, so a caller whose source answered draws the same payload
-// the file would (gt-hutsr6). The closeout history beside the path is still
+// the file would. The closeout history beside the path is still
 // read. A nil slice reads the file.
 func (r *ClaudePlanReader) WithSamples(samples []ClaudePlanSample) *ClaudePlanReader {
 	r.given = samples
@@ -262,7 +262,7 @@ func (r *ClaudePlanReader) WithSamples(samples []ClaudePlanSample) *ClaudePlanRe
 // Read returns the block's payload from the series as it stands at now: a file
 // that is missing or unreadable is an unavailable block, never an empty week.
 // A series given by WithSamples is folded in place of the file. The read writes
-// nothing; the daemon records the closed weeks (gt-3a3ave).
+// nothing; the daemon records the closed weeks.
 func (r *ClaudePlanReader) Read(now time.Time) *ClaudePlan {
 	given := r.given != nil
 	samples := r.given
@@ -287,7 +287,7 @@ func (r *ClaudePlanReader) Read(now time.Time) *ClaudePlan {
 	// The closeouts fold the whole series when the file answered, so a week whose
 	// readings aged out of the tail still closes; a failed whole read falls back
 	// to the tail and is reported. The whole read is not cached: every poll reads
-	// the file again until the render drops the ~/.claude mount (gt-pxvk3w), and
+	// the file again until the render drops the ~/.claude mount, and
 	// the series is small enough that a cache would add a staleness case for no
 	// gain.
 	weekSamples := samples
@@ -330,7 +330,7 @@ func costSamples(samples []ClaudePlanSample, err error) PlanSamples {
 // attachAPIEquivalent joins the API-equivalent figures to a payload the series
 // answered. Records that cannot be read leave both figures unset and are not an
 // error: a figure of zero there would be the page's own lie, since "nothing
-// ran" and "the records are gone" are different months (gt-xyzs8, gt-d8sem).
+// ran" and "the records are gone" are different months.
 //
 // A price table it cannot use is an error instead, so the two are not one
 // silence. A table that will not decode leaves the figures unset, and one that
@@ -388,7 +388,7 @@ func ComputeClaudePlan(samples []ClaudePlanSample, now time.Time, planUSDMonth f
 	// Several writers append to one series, and a writer that lags the others
 	// writes a lower percentage for the same window in the same second. A weekly
 	// percentage never falls inside one window, so the current reading is the
-	// window's max, whichever line came first (gt-x1rq13).
+	// window's max, whichever line came first.
 	window := claudePlanWindow(samples, newest.SevenDayResetsAt)
 	p.WeeklyPct = newest.SevenDay
 	for _, s := range window {
@@ -449,7 +449,7 @@ func ComputeClaudePlan(samples []ClaudePlanSample, now time.Time, planUSDMonth f
 // ended belongs to a week nobody is spending against now. The tie-break leaves
 // a window's highest reading of its newest second last, so a caller reading the
 // window's last sample sees the same reading whatever order the lines were
-// appended in (gt-x1rq13).
+// appended in.
 func claudePlanWindow(samples []ClaudePlanSample, resetsAt int64) []ClaudePlanSample {
 	window := make([]ClaudePlanSample, 0, len(samples))
 	for _, s := range samples {
@@ -528,7 +528,7 @@ func NewestClaudePlanSampleAt(path string) (int64, error) {
 
 // readClaudePlanSeries decodes the whole series from its first line, the way
 // readClaudePlanSamples decodes the tail. The weekly closeouts read it, so a
-// week whose readings have aged out of the tail is still closed (gt-qr5tha).
+// week whose readings have aged out of the tail is still closed.
 func readClaudePlanSeries(path string) ([]ClaudePlanSample, error) {
 	return decodeClaudePlanSeries(path, 0)
 }

@@ -28,7 +28,7 @@ const (
 	jobsStateOK        = "ok"
 	jobsStateNoCadence = "no_cadence"
 	jobsStateUnknown   = "unknown"
-	// jobsStateOff: a patrol switched off in its config ranks as ok (gt-jukudk).
+	// jobsStateOff: a patrol switched off in its config ranks as ok.
 	jobsStateOff = "off"
 )
 
@@ -57,7 +57,7 @@ type Jobs struct {
 	// ReadFailed and Stale say the rows are the last good ones rather than
 	// current: the hub sets both on the list it keeps across a failed read, and
 	// a good read clears them. They are never read as JSON, so the report
-	// cannot set them (gt-16wpss).
+	// cannot set them.
 	ReadFailed bool `json:"-"`
 	Stale      bool `json:"-"`
 }
@@ -243,7 +243,7 @@ func jobsHeadline(stats map[string]int64) *JobStat {
 
 // The ranks of the states a row can be in, worst last. A job that never ran or
 // whose run was refused or deferred ranks above ok and below a failure, while
-// one with no cadence ranks as ok unless its run says otherwise (gt-8c9wde).
+// one with no cadence ranks as ok unless its run says otherwise.
 const (
 	jobsRankOK = iota
 	jobsRankWarn
@@ -268,7 +268,7 @@ func jobsRankOf(r JobRow) int {
 		r.Outcome == jobsOutcomeRefused, r.Outcome == jobsOutcomeDeferred:
 		return jobsRankWarn
 	}
-	// A no-cadence job ranks as ok unless its run failed, was refused or deferred (gt-8c9wde).
+	// A no-cadence job ranks as ok unless its run failed, was refused or deferred.
 	return jobsRankOK
 }
 

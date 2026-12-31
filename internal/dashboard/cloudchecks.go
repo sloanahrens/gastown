@@ -35,7 +35,7 @@ const (
 
 	// cloudChecksOverdue is how long after its own timestamp the status reads
 	// as stale. The plugin runs every 10 minutes, so this leaves two missed
-	// runs of slack before the pane says it has stopped (gt-im2c8).
+	// runs of slack before the pane says it has stopped.
 	cloudChecksOverdue = 25 * time.Minute
 )
 

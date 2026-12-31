@@ -16,7 +16,7 @@ type SystemUpdates struct {
 	Rows []SystemUpdateRow `json:"rows"`
 	// More is how many joined commits the row cap left out. It counts only the
 	// commits the join knows (sweeps, pipeline runs, rolls), so the pane says
-	// 'older not shown', never 'undeployed' (gt-71xpmh). Omitted at zero.
+	// 'older not shown', never 'undeployed'. Omitted at zero.
 	More        int  `json:"more,omitempty"`
 	Unavailable bool `json:"unavailable,omitempty"`
 	// RollUnknown and SweepUnknown say the source behind one half of Now could
@@ -140,7 +140,7 @@ func (h *Hub) pollSystemUpdates() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	// The pair state joins the rows with the attention items, which are the
-	// hub's own read rather than the section reader's (gt-clorl0). queueKnown
+	// hub's own read rather than the section reader's. queueKnown
 	// says those items are a reading; until then a row is unknown, never absent.
 	classifySystemUpdatePairs(su.Rows, h.queueItems, h.queueKnown)
 	h.state.SystemUpdates = su

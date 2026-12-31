@@ -51,7 +51,7 @@ const (
 
 	// healthWorkflow is the scheduled check of a deployed app: an app repo's
 	// hourly run of its integration suite against staging and a read-only smoke
-	// check against prod (dv-4qtt). It is not a deploy, so the block folds its
+	// check against prod. It is not a deploy, so the block folds its
 	// runs into one row per app and environment rather than listing them.
 	healthWorkflow = "health.yml"
 
@@ -170,8 +170,7 @@ type DeployRun struct {
 
 // DeployHealthRow is one app's scheduled health check in one environment as the
 // block draws it. It is not a run: it is the app's newest healthRunWindow runs
-// folded together, which is what keeps an hourly check from being an hourly row
-// (gt-t9w60).
+// folded together, which is what keeps an hourly check from being an hourly row.
 type DeployHealthRow struct {
 	// Repo is the owner/name the page names the app's repo by everywhere else,
 	// and App the repo's own name, which the row's first cell carries it by.
@@ -442,7 +441,7 @@ func (r *DeployReader) Read() *Deploys {
 	// keep is the repos this refresh still names but could not list, and which
 	// keep the checks the refresh before them read: rebuilt from this refresh
 	// alone, the cache would drop them and the next refresh would ask for a
-	// window of jobs again (gt-wwlpkr). A repo no longer named keeps nothing.
+	// window of jobs again. A repo no longer named keeps nothing.
 	keep := make(map[string]bool, len(missing))
 	for _, name := range missing {
 		keep[name] = true
@@ -454,8 +453,8 @@ func (r *DeployReader) Read() *Deploys {
 	// The repos are read at once, so a slow one spends only its own time; they
 	// still share hctx. Each read writes only its own result and the map of the
 	// checks it saw, both held by its place in readable, and only reads
-	// prevChecks, so no repo can lose a check to another's (gt-5o4qwr). The fold
-	// below runs after every read has ended (gt-kpg0x4).
+	// prevChecks, so no repo can lose a check to another's. The fold
+	// below runs after every read has ended.
 	results := make([]healthRead, len(readable))
 	seens := make([]map[string]cachedCheck, len(readable))
 	forEachRepo(readable, func(i int, name string) {

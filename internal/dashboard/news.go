@@ -25,7 +25,7 @@ const (
 	// newsPoll is how often the hub asks the reader, a fraction of the
 	// snapshot's life rather than a length of its own: a poll landing on the
 	// snapshot's edge serves the held copy and leaves the refresh it should
-	// have carried to the poll after it, halving the pane's rate (gt-9ktrr).
+	// have carried to the poll after it, halving the pane's rate.
 	newsPoll = newsRefresh / 5
 	// newsTimeout bounds one whole refresh — the story list and every item read
 	// share it — so a slow Hacker News cannot hold the hub's other pollers.

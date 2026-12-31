@@ -12,7 +12,7 @@ import (
 // The Claude plan line's API-equivalent dollars: what the Claude tokens the town
 // actually burned would have cost at Anthropic's list prices, so the operator
 // can read the flat $200 plan beside the metered bill it stands in for and see
-// the saving (gt-d8sem). The rates live in claude_prices.json rather than in
+// the saving. The rates live in claude_prices.json rather than in
 // code because they are data about the world that ages: the file carries the
 // date it was written and where it was read from, and a test refuses a file
 // older than claudePricesMaxAge.

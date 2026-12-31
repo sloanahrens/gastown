@@ -36,23 +36,22 @@ type QueueBead struct {
 	CreatedAt time.Time `json:"created_at,omitzero"`
 
 	// SPEstimate is the bead's sp: estimate, read from its labels; absent when
-	// the bead has none or two that conflict (gt-cdhagm).
+	// the bead has none or two that conflict.
 	SPEstimate *int `json:"sp_estimate,omitempty"`
 
 	// PolecatSecs is the time the bead's polecat seats spent hooked on it, read
 	// from the spans log when the bead waits to land; absent when the log holds
-	// no closed span (gt-du2p9d).
+	// no closed span.
 	PolecatSecs *float64 `json:"polecat_secs,omitempty"`
 
 	// PolecatLowerBound is true when PolecatSecs may understate the time: an
 	// attempt was still open, or the spans log could not be read at all, in
-	// which case PolecatSecs is absent and the time is unknown rather than zero
-	// (gt-v1a0zo).
+	// which case PolecatSecs is absent and the time is unknown rather than zero.
 	PolecatLowerBound bool `json:"polecat_lower_bound,omitempty"`
 
 	// RejectCount is how many times the bead's landing has been refused by
 	// review, read from the rejection blocks in its notes, so a resubmission
-	// waiting to land reads as a retry (gt-vg3rjz). It is counted on the
+	// waiting to land reads as a retry. It is counted on the
 	// Landings list only; every other list leaves it zero.
 	RejectCount int `json:"reject_count,omitempty"`
 
@@ -74,12 +73,12 @@ type QueueBead struct {
 	// last dispatch tick passed it over, and ShapeNote is that tick's reason
 	// (the Skip fields below say for how long). One such reason is the split
 	// route's own line, "split: " and the estimate it was held on, which the
-	// page counts apart from ready work rather than reading the trigger again
-	// (gt-bgumb7). Empty for rows the lint was not run on.
+	// page counts apart from ready work rather than reading the trigger again.
+	// Empty for rows the lint was not run on.
 	Shape     string `json:"shape,omitempty"`
 	ShapeNote string `json:"shape_note,omitempty"`
 	// The dispatcher's last verdict on a ready bead, from the town's tick
-	// ledger (gt-ckncx). SkipClass is the class the tick filed it under
+	// ledger. SkipClass is the class the tick filed it under
 	// ("skipped", "refused", "deferred", "planning" or "failed"), SkipReason
 	// the line the tick reported it under, SkippedSince when the run of that
 	// verdict began and SkipTicks how many consecutive ticks have stood. A row
@@ -107,7 +106,7 @@ type Queue struct {
 	// BlockedDeferred is the number of beads in the blocked list whose status
 	// is deferred: a bead parked on a decision, not waiting on another bead. It
 	// is counted over the whole list before the rows are capped, so it can never
-	// exceed BlockedTotal (gt-bxt1y9).
+	// exceed BlockedTotal.
 	BlockedDeferred int `json:"blocked_deferred"`
 	// The exact number of beads per store in each list, which the capped rows
 	// above cannot give: the page's filter chips read these.

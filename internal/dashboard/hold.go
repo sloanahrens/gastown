@@ -16,7 +16,7 @@ import (
 // the file whose existence parks every automatic sling (dispatch.HoldFileName).
 // The queue pane says a hold skipped its rows far down the page, and the health
 // line says "dispatch=silent" ten minutes later; the chip says it in the header
-// the moment the reader looks (gt-zzkhh).
+// the moment the reader looks.
 
 const (
 	// holdNoteMax is the note the chip carries, in runes: the file's first line
@@ -35,8 +35,7 @@ var errHoldNotRegular = errors.New("the hold path is not a regular file")
 // Hold is the operator's dispatch hold as the header chip draws it: Present is
 // nil when the file could not be read, so a failed read answers with neither a
 // hold nor a clear town, and the page draws "hold?" rather than "dispatch on",
-// which would tell the operator a hold is off that nothing has ruled out
-// (gt-ifijm).
+// which would tell the operator a hold is off that nothing has ruled out.
 type Hold struct {
 	// Present is whether the hold file exists at the town root. It is nil, not
 	// false, when the read failed.

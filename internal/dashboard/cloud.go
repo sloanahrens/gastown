@@ -349,7 +349,7 @@ func readCloudFile(path string, max int64) ([]byte, error) {
 // readRegularCloudFile reads path when it is a regular file no larger than max,
 // reporting a larger one as oversize, through the source's shared guard: a
 // symlink named like one of the pane's files is refused rather than followed,
-// and a FIFO, socket or device is refused before the read (gt-u3eb1).
+// and a FIFO, socket or device is refused before the read.
 func readRegularCloudFile(path string, max int64, oversize error) ([]byte, error) {
 	return cloudledger.ReadRegularFile(path, max, oversize)
 }

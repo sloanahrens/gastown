@@ -21,7 +21,7 @@ const spendLedgerLayout = "2006-01-02T15:04:05"
 
 // spendLedgerLineMax bounds one ledger line the reader keeps. A longer line is
 // counted as malformed and its tail discarded, so one line cannot grow the read
-// without limit (gt-idfec).
+// without limit.
 const spendLedgerLineMax = 64 << 10
 
 // SpendHour is one hour of DeepSeek spend read from the balance ledger: how
