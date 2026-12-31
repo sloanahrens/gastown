@@ -10,7 +10,7 @@ import (
 )
 
 // Event types SyncSessionSettings' status is reported under: whether a
-// starting session loads the managed guards (gt-be0z, gt-4k3fj.8.3).
+// starting session loads the managed guards.
 const (
 	EventHooksPresent = "hooks:present"
 	EventHooksAbsent  = "hooks:absent"

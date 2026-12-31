@@ -9,7 +9,7 @@ import (
 )
 
 // A session start writes the managed settings into the role's settings dir
-// and reports hooks:present for the file the session loads (gt-4k3fj.8.3).
+// and reports hooks:present for the file the session loads.
 func TestSyncSessionSettings_Present(t *testing.T) {
 	t.Parallel()
 	home := hooks.HomeAt(t.TempDir())

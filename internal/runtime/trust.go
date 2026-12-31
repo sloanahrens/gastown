@@ -18,7 +18,7 @@ import (
 // Claude Code only suppresses the dialog for an exact-path
 // projects[dir].hasTrustDialogAccepted entry in its .claude.json —
 // --dangerously-skip-permissions does not cover it, and trust granted to an
-// ancestor directory does not cascade to fresh worktrees (gt-22r). Seeding the
+// ancestor directory does not cascade to fresh worktrees. Seeding the
 // entry before the session starts is the only reliable suppression; the tmux
 // dialog auto-acceptance in AcceptStartupDialogs remains as a backstop.
 //
@@ -104,7 +104,7 @@ func ensureWorkspaceTrust(workDir, configDir string, rc *config.RuntimeConfig, e
 // the tmux dialog auto-acceptance in AcceptStartupDialogs remains the in-pane
 // backstop. Every spawn path that creates an agent session directly (rather
 // than through session.StartSession) must call this before creating the tmux
-// session (gt-yy9).
+// session.
 func SeedWorkspaceTrust(workDir, configDir string, rc *config.RuntimeConfig) {
 	if err := EnsureWorkspaceTrust(workDir, configDir, rc); err != nil {
 		fmt.Fprintf(os.Stderr, "warning: seeding workspace trust for %s: %v\n", workDir, err)
@@ -138,7 +138,7 @@ func isClaudeRuntime(rc *config.RuntimeConfig) bool {
 // will read .claude.json from. The spawn path merges a preset's env into the
 // agent command after the caller's env, so a preset that sets
 // CLAUDE_CONFIG_DIR wins over the caller's config dir (accounts.json) and over
-// the gt process's own environment (gt-3vfs).
+// the gt process's own environment.
 //
 // A preset value that cannot be resolved is an error, not a fall-through: the
 // spawn refuses that reference anyway, and the fallback file is one the session
