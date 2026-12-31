@@ -239,6 +239,15 @@ func fakeKubectl(name, state, calls string, args []string) int {
 				fmt.Fprintln(os.Stdout, v)
 			}
 		}
+	case strings.Contains(joined, "get deployment metrics-server"):
+		fmt.Fprint(os.Stdout, metricsArgs(state))
+		if os.Getenv("STUB_METRICS_WARNING") != "" {
+			fmt.Fprintln(os.Stderr, "Warning: unused parameter")
+		}
+	case strings.Contains(joined, "patch deployment metrics-server"):
+		if strings.Contains(joined, `"value":"--kubelet-insecure-tls"`) {
+			writeStateFile(state+"/metrics-args", metricsArgs(state)+" --kubelet-insecure-tls")
+		}
 	case strings.Contains(joined, "apply -f -"):
 		for _, line := range strings.Split(readAll(os.Stdin), "\n") {
 			if v, ok := strings.CutPrefix(line, "helm="); ok {
@@ -247,6 +256,13 @@ func fakeKubectl(name, state, calls string, args []string) int {
 		}
 	}
 	return 0
+}
+
+// metricsArgs returns the args the metrics-server deployment carries: the
+// manifest's defaults until a patch appends the insecure kubelet flag.
+func metricsArgs(state string) string {
+	return readFileOr(state+"/metrics-args",
+		"--cert-dir=/tmp --secure-port=10250 --kubelet-preferred-address-types=InternalIP,ExternalIP,Hostname --kubelet-use-node-status-port --metric-resolution=15s")
 }
 
 // podNames answers the containers or init containers a pod template query names.
@@ -524,6 +540,8 @@ func TestIntegrationKindFakesRecordCalls(t *testing.T) {
 		{name: "go", cmd: "go version", want: []string{"go version [", "go-cwd=" + h.root}},
 		{name: "gt", cmd: "gt version", want: []string{"gt version ["}},
 		{name: "kubectl", cmd: "kubectl get nodes", want: []string{"kubectl get nodes ["}},
+		{name: "kubectl get deployment metrics-server", cmd: "kubectl -n kube-system get deployment metrics-server", want: []string{"kubectl -n kube-system get deployment metrics-server ["}},
+		{name: "kubectl patch deployment metrics-server", cmd: "kubectl -n kube-system patch deployment metrics-server -p x", want: []string{"kubectl -n kube-system patch deployment metrics-server -p x ["}},
 		{name: "helm", cmd: "helm list", want: []string{"helm list ["}},
 		{name: "openssl", cmd: "openssl version", want: []string{"openssl version ["}},
 		{name: "openshell", cmd: "openshell gateway list", want: []string{"openshell gateway list ["}},
