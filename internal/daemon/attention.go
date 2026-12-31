@@ -33,7 +33,7 @@ import (
 	"github.com/steveyegge/gastown/internal/update"
 )
 
-// The attention queue's thresholds (gt-vsct7.2). They are compiled in, not
+// The attention queue's thresholds. They are compiled in, not
 // config keys: the queue's job is to raise the conditions a human would have
 // written a threshold for, and a threshold an operator has to set is one more
 // thing that is wrong on the day it matters.
@@ -67,17 +67,17 @@ const (
 	attentionRefusalWindow = 48 * time.Hour
 	// attentionMainUnknownRuns is how many consecutive post-landing runs must
 	// judge a rig's main UNKNOWN before it is an item. One UNKNOWN is a rerun
-	// that could not run; three in a row is main going unjudged (gt-8ceklp).
+	// that could not run; three in a row is main going unjudged.
 	attentionMainUnknownRuns = 3
 )
 
-// The landing-pipeline thresholds (gt-vsct7.3), compiled in like the queue's
+// The landing-pipeline thresholds, compiled in like the queue's
 // others.
 const (
 	// attentionPolecatStall is how long a running seat's progress evidence may
 	// be unchanged before it is an item. It is deliberately shorter than
 	// liveness.DefaultStallAfter (30m), which gates restarts: this item asks a
-	// human to look, it does not kill anything (gt-vsct7.3).
+	// human to look, it does not kill anything.
 	attentionPolecatStall = 10 * time.Minute
 	// attentionDirectPushHold is how long a direct-push item holds after the
 	// tip was first observed. An unacked push is forgotten after a day rather
@@ -89,18 +89,17 @@ const (
 	attentionLandingRecords = 50
 	// attentionRiskPathWindow is how long a landing that touched a risk path
 	// stays an item. A human is asked to look; a week is long enough to act
-	// and short enough that the queue does not become a history file
-	// (gt-vsct7.4).
+	// and short enough that the queue does not become a history file.
 	attentionRiskPathWindow = 7 * 24 * time.Hour
 	// attentionSeatFinishedLinger is how long a seat whose record says done
 	// and whose last work bead reads closed may stand in the walk before it is
 	// an item. The landing hook ends a landed seat at once, so half an hour is
-	// past every normal end (gt-klpqb3).
+	// past every normal end.
 	attentionSeatFinishedLinger = 30 * time.Minute
 )
 
-// landingState is one rig's landing state as the collectors read it
-// (gt-vsct7.3): the bead a landing is on, when it started, and the stage it
+// landingState is one rig's landing state as the collectors read it:
+// the bead a landing is on, when it started, and the stage it
 // is running. The zero value is "no bead in flight".
 type landingState struct {
 	// bead is the bead the rig's landing pass is landing; "" between beads and
@@ -109,7 +108,7 @@ type landingState struct {
 	// since is when bead became the in-flight landing.
 	since time.Time
 	// stage is the landing stage the pass is running, by the land.Stage*
-	// names; "" before the gate reports its stage (gt-84gcp).
+	// names; "" before the gate reports its stage.
 	stage string
 	// stageSince is when stage started. The landing-stuck alarm judges a
 	// reported stage by its own clock, not the bead's, so a long but healthy
@@ -264,13 +263,13 @@ type attentionSources struct {
 	// related_bead field: the owner the item names comes from it.
 	escalationBead func(ctx context.Context, id string) (*beads.Issue, error)
 	// outboxUnfiled is the outbox poll's failure counts for the
-	// outbox-unfiled collector; nil raises nothing (gt-zulw5c).
+	// outbox-unfiled collector; nil raises nothing.
 	outboxUnfiled func() []attention.OutboxUnfiled
 	// outboxApplyFailed is the seats whose ended-seat outbox apply failed for
-	// the outbox-apply-failed collector; nil raises nothing (gt-eduqxx).
+	// the outbox-apply-failed collector; nil raises nothing.
 	outboxApplyFailed func() []attention.OutboxApplyFailed
 	// notifyContacts is the escalation settings' contact check for the
-	// notify-email-unconfigured collector; nil raises nothing (gt-iw8i0d).
+	// notify-email-unconfigured collector; nil raises nothing.
 	notifyContacts func() attention.NotifyContacts
 
 	// envShadowed is the daemon.env keys the container's environment shadowed
@@ -283,7 +282,7 @@ type attentionSources struct {
 
 	// imagePins is the image_pins patrol's last tick (image_pins_patrol.go):
 	// nil while the patrol is off, so its items clear rather than outliving
-	// the setting that asked for them (gt-01lcq2).
+	// the setting that asked for them.
 	imagePins func() ([]attention.Item, error)
 
 	// jobList lists the maintenance jobs for the job-overdue collector: nil
@@ -291,8 +290,7 @@ type attentionSources struct {
 	jobList func(now time.Time) ([]JobReading, error)
 	// patrolOff reports whether the daemon holds a patrol off, naming the same
 	// setting patrolOffReason reads. The job-overdue collector skips a job it
-	// reports off, so a switched-off maintenance job never reads as overdue
-	// (gt-9r7i8p).
+	// reports off, so a switched-off maintenance job never reads as overdue.
 	patrolOff func(name string) bool
 
 	// imagePinLayers is the image_pin_layers run's dead-layer record
@@ -305,7 +303,7 @@ type attentionSources struct {
 	refusalBead func(ctx context.Context, rig, id string) (*beads.Issue, error)
 	// gatewayStats reads the bd gateway's counters for the refusals collector;
 	// nil when no gateway is configured, so the collector raises nothing.
-	// refusalWindow is the window it grows from (gt-xu8fkg).
+	// refusalWindow is the window it grows from.
 	gatewayStats  func(ctx context.Context) (bdgateway.GatewayStats, error)
 	refusalWindow *RefusalWindow
 	// gatewayCap is the cap collector the bd_gateway.cap_hit read runs; nil
@@ -315,11 +313,11 @@ type attentionSources struct {
 	// that read a no-op, as a daemon with no gateway configured has it.
 	gatewayUnreachable *gatewayUnreachableCollector
 	// workspacePush is the bd_gateway.workspace_push collector; nil leaves that
-	// read a no-op, as a daemon with no gateway configured has it (gt-jpu1s0).
+	// read a no-op, as a daemon with no gateway configured has it.
 	workspacePush *workspacePushCollector
 	// staleWrapper is the stale-wrapper collector the stale-wrapper read runs;
 	// the pod's daemon builds it, and a host daemon leaves it nil because the
-	// wrapper revision file exists only under the pod's town root (gt-xz1bwr).
+	// wrapper revision file exists only under the pod's town root.
 	staleWrapper *staleWrapperCollector
 	// landingState reads the rig's in-flight landing, the landing-stuck
 	// collector's subject.
@@ -330,8 +328,8 @@ type attentionSources struct {
 	// tierSweep reads one rig's tier-sweep record (tier_sweep.go), and
 	// tierSweepRigs is the rig set the sweep covers — none when the patrol is
 	// off. tierSweepInFlight reads one rig's in-flight mark, which the
-	// job-overdue collector judges so a running cycle is not read as overdue
-	// (gt-yqd94y); nil there skips nothing.
+	// job-overdue collector judges so a running cycle is not read as overdue;
+	// nil there skips nothing.
 	tierSweep         func(rig string) (tierSweepState, error)
 	tierSweepRigs     func() []string
 	tierSweepInFlight func(rig string) (tierSweepInFlightMark, error)
@@ -347,7 +345,7 @@ type attentionSources struct {
 	// gateRunning reports whether the seat is inside its own gate now: a gate
 	// suite running under its pane, or a slot of the town's container-gate
 	// pool. A seat inside its gate is doing what its bead told it to do, so
-	// its quiet is not a stall (gt-nh2dgf). The default is the overrun guard's
+	// its quiet is not a stall. The default is the overrun guard's
 	// own read (overrun_guard_gate.go), adapted by attentionGateRunning. nil
 	// is no exemption; an error means the gate state could not be read, and
 	// the item is raised.
@@ -357,7 +355,7 @@ type attentionSources struct {
 	// same ceiling the overrun guard applies. A gate that has not returned
 	// past it is a stuck seat, so the exemption ends there and the quiet is an
 	// item again; a gate_allowance of "0" banks no gate time, so it exempts
-	// nothing (gt-mcvyw0).
+	// nothing.
 	gateExemptFor time.Duration
 	// remoteTip reads the rig's landing target from origin with git ls-remote.
 	// It never fetches: the rig repo is the landing worker's and
@@ -376,11 +374,11 @@ type attentionSources struct {
 	// riskLandings reads a rig's landing records in a window; riskIssue reads
 	// one work bead — the notes that carry its review lines and the priority its
 	// item's severity is judged on. Together they are the risk-path collector's
-	// two outside reads (gt-vsct7.4).
+	// two outside reads.
 	riskLandings func(rig string, since time.Time) ([]land.LandingRecord, error)
 	riskIssue    func(ctx context.Context, rig, id string) (*beads.Issue, error)
 	// riskIssues reads the work beads ids of one rig in one batched call,
-	// keyed by id; nil falls back to riskIssue per id (gt-5req0).
+	// keyed by id; nil falls back to riskIssue per id.
 	riskIssues func(ctx context.Context, rig string, ids []string) (map[string]*beads.Issue, error)
 	// auditStart is the rig index the resolved-FAIL pass begins at and
 	// auditNext the one the next pass begins at, carried by the attention
@@ -435,15 +433,15 @@ type attentionSources struct {
 
 	// clusterDriftEnabled is the cluster_drift patrol's setting
 	// (PatrolsConfig.ClusterDriftEnabled). A nil func is a sources value that
-	// carries no setting, and the patrol's default is off (gt-b6j1k5).
+	// carries no setting, and the patrol's default is off.
 	clusterDriftEnabled func() bool
 	// clusterDriftAnswer is the drift compare's answer through the 15 minute
 	// cache. A sources value that carries none raises the unreadable item
-	// rather than a clear (gt-b6j1k5, gt-menvlj).
+	// rather than a clear.
 	clusterDriftAnswer func(ctx context.Context) (clusterDriftResult, error)
 	// clusterDriftStarting reports whether the daemon is still inside its
 	// start delay, when the drift patrol calls no compare and holds its
-	// previous items. A nil func waits for nothing (gt-myyr6e).
+	// previous items. A nil func waits for nothing.
 	clusterDriftStarting func() bool
 
 	// questions is the overseer-question collectors' read of the town
@@ -456,18 +454,18 @@ type attentionSources struct {
 	// (attention_dispatch_idle.go).
 	dispatchIdle func() dispatchIdleStatus
 	dispatchHold func() string
-	// landingHold is why new landing passes are held, or "" when none is (gt-7zmvjo).
+	// landingHold is why new landing passes are held, or "" when none is.
 	landingHold func() string
-	// updateIdle reports a fresh nothing-due update decision at now (gt-bvr0cq).
+	// updateIdle reports a fresh nothing-due update decision at now.
 	updateIdle func(now time.Time) bool
 	// dispatchHeldAt is when the spec dispatcher's ticker last returned on the
-	// town hold, zero when never held (gt-87ot1n).
+	// town hold, zero when never held.
 	dispatchHeldAt func() time.Time
 	// schedulerStore is the stores the last scheduled-dispatch pass skipped;
-	// the record outlives this tick (gt-5jgv7r).
+	// the record outlives this tick.
 	schedulerStore *schedulerStoreCollector
 	// daemonStartedAt is when this daemon started, the zero time when unknown;
-	// the spec dispatcher cannot record a run before then (gt-mgdb77).
+	// the spec dispatcher cannot record a run before then.
 	daemonStartedAt func() time.Time
 	// birdReports is the last bird_reports check's items, or nil when the
 	// patrol is off (bird_reports.go).
@@ -496,14 +494,14 @@ type attentionSources struct {
 	// storyPointsDrift reads the story point estimator's drift measure over the
 	// newest extract at a tick's time (attention_story_points_drift.go).
 	storyPointsDrift func(now time.Time) (metrics.StoryPointsDriftRead, error)
-	// storyPointsAdoptions reads the weekly story-points adoptions log
-	// (gt-g2dgme); nil raises nothing.
+	// storyPointsAdoptions reads the weekly story-points adoptions log;
+	// nil raises nothing.
 	storyPointsAdoptions func() ([]storyPointsAdoptionLine, error)
 	// storyPointsWeeklyFailed reads the record of a weekly run that spent the
 	// week on a failure, nil when there is none (attention_story_points_drift.go);
 	// nil raises nothing.
 	storyPointsWeeklyFailed func() (*storyPointsWeeklyFailure, error)
-	// townStateOmitted reads the nightly town-state backup's omitted files; nil raises nothing (gt-hxe7ua).
+	// townStateOmitted reads the nightly town-state backup's omitted files; nil raises nothing.
 	townStateOmitted func() ([]attention.TownStateOmittedFile, error)
 	// metricsExtract reads the town's daily metrics extract at a tick's time:
 	// the newest day directory and its footer's gaps
@@ -513,13 +511,13 @@ type attentionSources struct {
 	// the seat-unreachable collector queues (seat_unreachable_patrol.go,
 	// gt-q6hafz).
 	seatUnreachable func() []attention.Item
-	// formulasStalePlan reads the town's formula sync plan; nil is formula.PlanFormulaSync over d.config.TownRoot (gt-u661sv).
+	// formulasStalePlan reads the town's formula sync plan; nil is formula.PlanFormulaSync over d.config.TownRoot.
 	formulasStalePlan func(townRoot string) (*formula.SyncPlan, error)
-	// omConfig reads a landing rig's repo .om.json; nil raises nothing (gt-qhk1ri).
+	// omConfig reads a landing rig's repo .om.json; nil raises nothing.
 	omConfig func(rig string) ([]byte, error)
 }
 
-// writeAttention is the heartbeat step after townhealth (gt-vsct7.2): it runs
+// writeAttention is the heartbeat step after townhealth: it runs
 // every collector, folds the items holding now into the queue and writes
 // state.json. It is a non-lifecycle step, so it runs under the town E-stop
 // too: the queue is a report about the town, and an E-stopped town still
@@ -552,7 +550,7 @@ func (d *Daemon) writeAttentionWith(budget time.Duration, sources func(now time.
 	if err != nil {
 		d.logger.Printf("attention: reading acks: %v", err)
 	}
-	// The tick runs under the daemon context, so a shutdown ends it (gt-zszj0).
+	// The tick runs under the daemon context, so a shutdown ends it.
 	// Run always sets d.ctx; the Background fallback is for a Daemon built
 	// without one (tests), whose tick only its own budget ends.
 	parent := d.ctx
@@ -581,8 +579,7 @@ func (d *Daemon) writeAttentionWith(budget time.Duration, sources func(now time.
 	// The one write of the attention pass runs before the collectors, so a FAIL
 	// whose findings closed leaves the queue on this tick. It runs under its
 	// own share of the tick's budget: its bd reads are unbounded by the number
-	// of landings, and the collectors behind it must still get a live context
-	// (gt-0h4i0).
+	// of landings, and the collectors behind it must still get a live context.
 	auditShare := budget / attentionAuditShareDivisor
 	auditCtx, auditCancel := context.WithTimeout(ctx, auditShare)
 	auditStarted := d.clk().Now()
@@ -607,7 +604,7 @@ func (d *Daemon) writeAttentionWith(budget time.Duration, sources func(now time.
 	state := d.attentionTick(ctx, src, prev, acks, now)
 	// A tick whose context is done by the time its collectors return reports
 	// how much of its budget the audit before them spent, so an overrun names
-	// that cost and not only the collectors' (gt-254it3). The line is logged
+	// that cost and not only the collectors'. The line is logged
 	// whether the audit wrote its lines or failed.
 	if line := attentionAuditLine(ctx.Err(), auditTook); line != "" {
 		d.logger.Printf("%s", line)
@@ -618,7 +615,7 @@ func (d *Daemon) writeAttentionWith(budget time.Duration, sources func(now time.
 	}
 	// The observed tips and the raised pushes are written after the tick that
 	// read them, so a daemon restart judges the next tip against the one the
-	// last tick saw and keeps an unacked push (gt-vsct7.3).
+	// last tick saw and keeps an unacked push.
 	if err := writeDirectPushTips(d.config.TownRoot, *src.tips, now); err != nil {
 		d.logger.Printf("attention: writing %s: %v", tipsFileName, err)
 	}
@@ -631,8 +628,8 @@ func (d *Daemon) writeAttentionWith(budget time.Duration, sources func(now time.
 //
 // The transitions land before the state they were derived from: a state that
 // advances without its events loses them, because the next tick reconciles
-// against the state it now holds, sees no change, and emits nothing
-// (gt-2y4b7). An append that fails therefore hands back prev, and the next
+// against the state it now holds, sees no change, and emits nothing.
+// An append that fails therefore hands back prev, and the next
 // tick re-derives the same transitions rather than losing them.
 func (d *Daemon) attentionTick(ctx context.Context, src *attentionSources, prev attention.State, acks attention.Acks, now time.Time) attention.State {
 	src.prev = prev
@@ -641,7 +638,7 @@ func (d *Daemon) attentionTick(ctx context.Context, src *attentionSources, prev 
 	d.attention.step.Store("after the collectors")
 	// A tick whose context is done by the time its collectors return names the
 	// runs that did start, so a slow tick says which collectors spent the
-	// budget and not only what was skipped (gt-y5g5rt). A tick inside its
+	// budget and not only what was skipped. A tick inside its
 	// budget logs nothing here: the line reports an overrun, not every tick's
 	// timing.
 	if ctx.Err() != nil {
@@ -668,7 +665,7 @@ func (d *Daemon) attentionTick(ctx context.Context, src *attentionSources, prev 
 	src.repeatedAt = repeatedAt
 	// The same transitions, once durable, also become the wake alerts the
 	// town's dashboard events file keeps, so the EVENTS feed holds them across
-	// restarts and while no page is open (gt-n3lyiq). Only a tick whose append
+	// restarts and while no page is open. Only a tick whose append
 	// landed reaches here: a failed append keeps no alert, as it keeps no event.
 	if d.alerter == nil {
 		d.alerter = dashboard.NewAlerter(d.clk().Now)
@@ -696,7 +693,7 @@ func (d *Daemon) attentionTick(ctx context.Context, src *attentionSources, prev 
 	// An ack dies with its item: the reconcile dropped the keys the new state
 	// no longer holds, and the survivors are written back here. PruneAcks is
 	// handed res.State and not res.Acks, because it re-reads acks.json under
-	// the flock and so keeps an ack made while the collectors ran (gt-cuzjj).
+	// the flock and so keeps an ack made while the collectors ran.
 	if err := attention.PruneAcks(d.config.TownRoot, res.State); err != nil {
 		d.logger.Printf("attention: pruning acks: %v", err)
 	}
@@ -748,7 +745,7 @@ func diskWarnPromotion(state attention.State, beats int, now time.Time) (attenti
 
 // attentionWord is the transition's word in the daemon log. A cleared line
 // labels its text as the last read, so repeated text does not read as a fresh
-// failure (gt-t4n5r, gt-vv4v9y).
+// failure.
 func attentionWord(s attention.EventState) string {
 	if s == attention.EventCleared {
 		return "cleared"
@@ -756,7 +753,7 @@ func attentionWord(s attention.EventState) string {
 	return "raised"
 }
 
-// stepCollectors sets the step to each collector's kind while it runs (gt-ri1avy).
+// stepCollectors sets the step to each collector's kind while it runs.
 func (d *Daemon) stepCollectors(collectors []attentionCollector) []attentionCollector {
 	for i := range collectors {
 		collect, kind := collectors[i].collect, string(collectors[i].kind)
@@ -775,8 +772,8 @@ func (d *Daemon) stepCollectors(collectors []attentionCollector) []attentionColl
 // alarm (townhealth's UNKNOWN rule). The failure is logged once,
 // in the collector's name. Once the tick's context is done no further collector
 // starts: each one not started keeps its previous items the same way, and one
-// line names the collector the stop came before (gt-hlo2ac). A passed deadline
-// logs the deadline line; a shutdown or other cancel logs the canceled line (gt-n5mohc).
+// line names the collector the stop came before. A passed deadline
+// logs the deadline line; a shutdown or other cancel logs the canceled line.
 func collectAttention(ctx context.Context, prev attention.State, collectors []attentionCollector, logf func(string, ...any)) []attention.Item {
 	var observed []attention.Item
 	for i, c := range collectors {
@@ -831,7 +828,7 @@ func prevOfKind(prev attention.State, kind attention.Kind) []attention.Item {
 
 // overrunStoppedItem and overrunParkedSeatItem split one kind between the two
 // overrun collectors by the key each raises, so a failed collector keeps only
-// its own items (gt-r6vjf).
+// its own items.
 func overrunStoppedItem(it attention.Item) bool {
 	return it.Kind == attention.KindOverrunStopped && strings.HasPrefix(it.Key, "overrun:")
 }
@@ -841,12 +838,12 @@ func overrunParkedSeatItem(it attention.Item) bool {
 }
 
 // collectors is the queue's collector set, in the order they run. Each later
-// bead (gt-vsct7.4, .5, .6) adds its checks by appending entries here.
+// bead adds its checks by appending entries here.
 func (s *attentionSources) collectors() []attentionCollector {
 	return append([]attentionCollector{
 		{kind: attention.KindRedMain, collect: s.collectRedMain},
 		// Reads the same rig main state the red-main owner writes, for the
-		// streak of UNKNOWN runs rather than a red verdict (gt-8ceklp).
+		// streak of UNKNOWN runs rather than a red verdict.
 		{kind: attention.KindMainUnknown, collect: s.collectMainUnknown},
 		{kind: attention.KindEscalation, collect: s.collectEscalations},
 		{kind: attention.KindOutboxUnfiled, collect: s.collectOutboxUnfiled},
@@ -864,7 +861,7 @@ func (s *attentionSources) collectors() []attentionCollector {
 		{kind: attention.KindPolecatStall, collect: s.collectPolecatStall},
 		// A seat whose turn ended and whose work landed but which is still in
 		// the walk: the stall rule above cannot see it, because a done seat
-		// holds no open work (gt-klpqb3).
+		// holds no open work.
 		{kind: attention.KindSeatFinishedLingering, collect: s.collectSeatFinishedLingering},
 		{kind: attention.KindDirectPush, collect: s.collectDirectPush},
 		{kind: attention.KindRiskPath, collect: s.collectRiskPaths},
@@ -873,63 +870,61 @@ func (s *attentionSources) collectors() []attentionCollector {
 		{kind: attention.KindTierSweepRed, collect: s.collectTierSweepRed},
 		// A separate collector rather than a second kind from the one above:
 		// a failed collector keeps the previous tick's items of its own kind,
-		// so one entry cannot preserve two kinds (gt-hkldq).
+		// so one entry cannot preserve two kinds.
 		{kind: attention.KindTierSweepStarved, collect: s.collectTierSweepStarved},
 		{kind: attention.KindTierSweepStuck, collect: s.collectTierSweepStuck},
 		{kind: attention.KindTierBudgetOver, collect: s.collectTierBudget},
 		{kind: attention.KindTierSweepGuardUnreadable, collect: s.collectTierSweepGuardUnreadable},
 		// The retries the sweep spent on a green commit whose images build kept
 		// failing, read from the same tier-sweep record the RED and starved
-		// items above use (gt-yhvp5m).
+		// items above use.
 		{kind: attention.KindTierSweepImagesRetryExhausted, collect: s.collectTierSweepImagesRetryExhausted},
 		{kind: attention.KindGreenRef, collect: s.collectGreenRef},
 		{kind: attention.KindOverrunStopped, collect: s.collectOverrunStopped, owns: overrunStoppedItem},
 		// A second entry of the same kind: a stop that handed its bead back
 		// and one that never released its seat are the guard's two outcomes,
-		// and the queue needs both. Each keeps only its own items on failure
-		// (gt-r6vjf).
+		// and the queue needs both. Each keeps only its own items on failure.
 		{kind: attention.KindOverrunStopped, collect: s.collectOverrunParkedSeats, owns: overrunParkedSeatItem},
-		// The guard blind for three ticks in a row (gt-0vl1d4).
+		// The guard blind for three ticks in a row.
 		{kind: attention.KindOverrunBlind, collect: s.collectOverrunBlind},
 		{kind: attention.KindHostDisk, collect: s.collectHostDisk},
 		{kind: attention.KindHostNodeDisk, collect: s.collectHostNodeDisk},
 		{kind: attention.KindHostMem, collect: s.collectHostMem},
 		// The Go cache duty, from the field the Mac's probe file carries; a
-		// host read without the field raises nothing (gt-vlzm42).
+		// host read without the field raises nothing.
 		{kind: attention.KindHostGoCacheTrim, collect: s.collectHostGoCacheTrim},
 		{kind: attention.KindHostForgejo, collect: s.collectHostForgejo},
 		// The daily dump duty, from the field the Mac's probe file carries. Only
 		// a test fake lacks that read; outside container mode it raises the
-		// probe item, never silence (gt-e8mwdq).
+		// probe item, never silence.
 		{kind: attention.KindHostForgejoBackup, collect: s.collectHostForgejoBackup},
 		// The Docker Desktop cleanup duty, from the probe file's field; a nil
 		// field raises nothing, and outside container mode the read is the
-		// not-published sentinel, so it raises the probe item (gt-m662a3).
+		// not-published sentinel, so it raises the probe item.
 		{kind: attention.KindHostDesktopPrune, collect: s.collectHostDesktopPrune},
 		// The bead-table publisher duty, from the probe file's field; a nil
 		// field raises nothing, and outside container mode the read is the
-		// not-published sentinel, so it raises the probe item (gt-c1bq96).
+		// not-published sentinel, so it raises the probe item.
 		{kind: attention.KindHostBeadTablePublish, collect: s.collectHostBeadTablePublish},
 		// The backup upload duty, from the probe file's field; a nil field
 		// raises nothing because the uploader is not installed, and only a
-		// test fake's host lacks the read (gt-vsn1yl).
+		// test fake's host lacks the read.
 		{kind: attention.KindHostBackupUpload, collect: s.collectHostBackupUpload},
 		// The deployer certificate expiry, from the probe file's field; a nil
-		// field is not healthy here, since gt-mac-watch publishes it (gt-gmplde).
+		// field is not healthy here, since gt-mac-watch publishes it.
 		{kind: attention.KindHostDeployerCert, collect: s.collectHostDeployerCerts},
 		// The drift compare's answer, off until the overseer turns the patrol
-		// on after the read grant is applied (gt-b6j1k5).
+		// on after the read grant is applied.
 		{kind: attention.KindClusterDrift, collect: s.collectClusterDrift},
 		{kind: attention.KindDispatchIdle, collect: s.collectDispatchIdle},
 		{kind: attention.KindDispatchEmpty, collect: s.collectDispatchEmpty},
-		// The stores the last scheduled-dispatch pass skipped (gt-5jgv7r).
+		// The stores the last scheduled-dispatch pass skipped.
 		{kind: attention.KindSchedulerStoreUnreadable, collect: s.collectSchedulerStore},
-		// Raises nothing when no gateway is configured: gatewayCap is nil then
-		// (gt-01bka3).
+		// Raises nothing when no gateway is configured: gatewayCap is nil then.
 		{kind: attention.KindBDGatewayCapHit, collect: s.collectBDGatewayCap},
 		{kind: attention.KindBDGatewayUnreachable, collect: s.collectGatewayUnreachable},
 		// Raises nothing when no gateway is configured, and nothing while the
-		// reconcile loop's last push stored (gt-jpu1s0).
+		// reconcile loop's last push stored.
 		{kind: attention.KindBDGatewayWorkspacePush, collect: s.collectWorkspacePush},
 		{kind: attention.KindDeployFailed, collect: s.collectDeployFailures},
 		{kind: attention.KindBirdReportStale, collect: s.collectBirdReports},
@@ -942,89 +937,86 @@ func (s *attentionSources) collectors() []attentionCollector {
 		{kind: attention.KindDeployPairReady, collect: s.collectPairReady},
 		// The pair check's own failure item is a second kind from the same
 		// read, and a separate collector: a failed collector keeps the previous
-		// tick's items of its own kind, so one entry cannot preserve both
-		// (gt-4nlpw8).
+		// tick's items of its own kind, so one entry cannot preserve both.
 		{kind: attention.KindDeployPairUnreadable, collect: s.collectPairUnreadable},
 		// A green commit past the stuck bound with no published pair is a kind
 		// from the same read, with a collector of its own so a failed collector
-		// beside it keeps only its own kind (gt-afwjb4).
+		// beside it keeps only its own kind.
 		{kind: attention.KindDeployPairStuck, collect: s.collectPairStuck},
 		// The failed image builds the same read finds are a third kind, and a
-		// collector of their own keeps them when only this one fails
-		// (gt-3vafwr).
+		// collector of their own keeps them when only this one fails.
 		{kind: attention.KindImagesFailed, collect: s.collectImagesFailed},
 		// The unknown build status is a fourth kind from the same read, with a
-		// collector of its own for the same reason (gt-3vafwr).
+		// collector of its own for the same reason.
 		{kind: attention.KindImagesUnknown, collect: s.collectImagesUnknown},
 		// The pair the update ledger records as refused is a fifth kind from
-		// the same read, with a collector of its own (gt-t8vf15).
+		// the same read, with a collector of its own.
 		{kind: attention.KindDeployPairRefused, collect: s.collectPairRefused},
 		// A published pair whose bd pin carries another schema level than the
 		// live database is a sixth kind from the same read, with a collector of
-		// its own (gt-5f0kue).
+		// its own.
 		{kind: attention.KindDeployPairSkew, collect: s.collectPairSkew},
 		{kind: attention.KindDeployPairGoListDegraded, collect: s.collectPairGoListDegraded},
-		// The devops input list's gaps, from the same pass, with their own collector (gt-6yzk6r).
+		// The devops input list's gaps, from the same pass, with their own collector.
 		{kind: attention.KindDeployPairInputListGap, collect: s.collectPairInputListGap},
-		// The upstream warning from the same pass, with a collector of its own (gt-auieir).
+		// The upstream warning from the same pass, with a collector of its own.
 		{kind: attention.KindDeployPairUpstreamWarn, collect: s.collectPairUpstreamWarn},
 		{kind: attention.KindConfigEnvShadowed, collect: s.collectConfigEnvShadowed},
-		// The patrol config that does not load is raised beside the env item
-		// (gt-6frjqf).
+		// The patrol config that does not load is raised beside the env item.
 		{kind: attention.KindConfigParseFailed, collect: s.collectConfigParseFailed},
-		// A kept sandbox seat past its window (gt-l38v7r). The owns predicate
+		// A kept sandbox seat past its window. The owns predicate
 		// keeps only its own items when the read fails.
 		{kind: attention.KindSandboxSeatKept, collect: s.collectKeptSandboxSeats, owns: keptSandboxSeatItem},
 		// The last run's rollback, read from its state file. The owns predicate
-		// keeps only this kind's items when the state cannot be read (gt-9odoqa).
+		// keeps only this kind's items when the state cannot be read.
 		{kind: attention.KindUpdateRolledBack, collect: s.collectUpdateRolledBack, owns: updateRolledBackOwned},
-		// The failed-run item, from the same state file (gt-o4spre).
+		// The failed-run item, from the same state file.
 		{kind: attention.KindUpdateRunFailed, collect: s.collectUpdateRunFailed, owns: updateRunFailedOwned},
-		// A held bead nobody has released (gt-j669b4.19). The owns predicate
+		// A held bead nobody has released. The owns predicate
 		// keeps only its own items when a list or show fails.
 		{kind: attention.KindHoldStale, collect: s.collectHoldStale, owns: holdStaleItem},
-		// The red hold the daemon publishes while automatic dispatch is parked
-		// (gt-e57cks): one high item until it lifts.
+		// The red hold the daemon publishes while automatic dispatch is parked:
+		// one high item until it lifts.
 		{kind: attention.KindRedHoldHeld, collect: s.collectRedHold},
 		// The red hold that has stood with a free seat and no landing past the
-		// raise bound (gt-0ew5aa): one hold:idle item, or a loud read failure.
+		// raise bound: one hold:idle item, or a loud read failure.
 		{kind: attention.KindIdleUnderHold, collect: s.collectIdleUnderHold},
 		// The weekly story-points step's adoptions and reverts in the last week,
-		// and the adoptions log that could not be read (gt-g2dgme).
+		// and the adoptions log that could not be read.
 		{kind: attention.KindStoryPoints, collect: s.collectStoryPointsAdoptions},
-		// A maintenance job past its cadence (gt-k63z2s). The owns predicate
+		// A maintenance job past its cadence. The owns predicate
 		// keeps only this kind's items when the job list cannot be read.
 		{kind: attention.KindJobOverdue, collect: s.collectJobOverdue, owns: jobOverdueItem},
 		// The daily metrics extract: a newest day past the stale bound, a footer
-		// with gaps, and a directory that cannot be read (gt-9zu4p4). The
+		// with gaps, and a directory that cannot be read. The
 		// collector raises the unreadable item itself and returns no error, so
 		// the keep-previous path never runs for this kind.
 		{kind: attention.KindMetricsExtract, collect: s.collectMetricsExtract},
-		// A sandbox pod the scheduler cannot place (gt-1gtq5g). The owns
+		// A sandbox pod the scheduler cannot place. The owns
 		// predicate keeps only its own items when the cluster read fails.
 		{kind: attention.KindSandboxPending, collect: s.collectPendingSandboxPods, owns: pendingSandboxItem},
-		// A running sandbox seat whose newest transcript is past the window
-		// (gt-oq4ele). The owns predicate keeps only its own items when a
+		// A running sandbox seat whose newest transcript is past the window.
+		// The owns predicate keeps only its own items when a
 		// registry, profile or record read fails.
 		{kind: attention.KindSandboxSilent, collect: s.collectSilentSandboxSeats, owns: silentSandboxSeatItem},
 		{kind: attention.KindSeatOOM, collect: s.collectSeatOOM, owns: seatOOMItemOwned},
 		// A seat's gateway sandbox left in a failure phase, which blocks the
-		// seat name every sling draws (gt-zapy97).
+		// seat name every sling draws.
 		{kind: attention.KindSeatSandboxStale, collect: s.collectStaleSeatSandboxes, owns: seatSandboxStaleItem},
 		// A seat whose session has not answered the polecat-health check for
-		// five minutes, found by the pass before this tick (gt-q6hafz).
+		// five minutes, found by the pass before this tick.
 		{kind: attention.KindSeatUnreachable, collect: s.collectSeatUnreachable},
 		// A seat whose end found no record of its work, until a SEAT-END
-		// comment naming it appears on its bead (gt-oa16rk). The owns predicate
+		// comment naming it appears on its bead. The owns predicate
 		// keeps only this kind's items when the marker store cannot be read.
 		{kind: attention.KindSeatEndNoRecord, collect: s.collectSeatEndNoRecords, owns: seatEndNoRecordItemOwned},
 		// The story point estimator's drift over the newest extract's landings,
-		// and the measure that could not be read (gt-my0o23).
+		// and the measure that could not be read.
 		{kind: attention.KindStoryPointsDrift, collect: s.collectStoryPointsDrift},
 		// The weekly run's spent week, raised while its record stands under the
-		// same kind as the drift items (gt-zfkiez).
+		// same kind as the drift items.
 		{kind: attention.KindStoryPointsDrift, collect: s.collectStoryPointsWeeklyFailed},
-		// The image pins patrol's last tick (gt-01lcq2): a pin at the stale
+		// The image pins patrol's last tick: a pin at the stale
 		// bound, a read that failed (the whole tick's included), and the
 		// refresh bead it filed still unlanded. Separate entries for the
 		// reason the tier-sweep kinds above are, so a failed collector keeps
@@ -1033,63 +1025,60 @@ func (s *attentionSources) collectors() []attentionCollector {
 		{kind: attention.KindImagePinsUnreadable, collect: s.collectImagePins(attention.KindImagePinsUnreadable)},
 		{kind: attention.KindImagePinsRefreshStuck, collect: s.collectImagePins(attention.KindImagePinsRefreshStuck)},
 		// A dead layer of a digest-pinned image, read from the
-		// image_pin_layers run's record (gt-2v6scj).
+		// image_pin_layers run's record.
 		{kind: attention.KindImagePinsDeadLayer, collect: s.collectImagePinLayersDeadLayer},
-		// The slow gate the last runs of a rig show (gt-l0t2tg). The owns
+		// The slow gate the last runs of a rig show. The owns
 		// predicate keeps only its own items when the run log cannot be read.
 		{kind: attention.KindGateSlow, collect: s.collectGateSlow, owns: gateSlowOwned},
 		// The landings queued past alarm_after, one item per runner, from the
-		// daemon's record (gt-k4xkmx). The owns predicate keeps only its own
+		// daemon's record. The owns predicate keeps only its own
 		// items when a read fails.
 		{kind: attention.KindLandingQueued, collect: s.collectLandingQueued, owns: landingQueuedOwned},
-		// A rig whose last gate runs could not read the runner throttle
-		// (gt-hnd1kj). The owns predicate keeps only its own items when the run
+		// A rig whose last gate runs could not read the runner throttle.
+		// The owns predicate keeps only its own items when the run
 		// log cannot be read.
 		{kind: attention.KindGateThrottleUnread, collect: s.collectGateThrottle, owns: gateThrottleOwned},
-		// The gate-run log's last failed append, until the next one succeeds
-		// (gt-nwea8n). It reads the daemon's own memory, so it cannot fail.
+		// The gate-run log's last failed append, until the next one succeeds.
+		// It reads the daemon's own memory, so it cannot fail.
 		{kind: attention.KindGateRunLog, collect: s.collectGateRunLog},
-		// The bd gateway's refused calls grown past five in the hour (gt-xu8fkg).
+		// The bd gateway's refused calls grown past five in the hour.
 		// A failed read raises the probe-failed item and keeps the previous one.
 		{kind: attention.KindBdGatewayRefusals, collect: s.collectGatewayRefusals},
-		// A town formula that differs from the binary's (gt-u661sv).
+		// A town formula that differs from the binary's.
 		{kind: attention.KindFormulasStale, collect: s.collectFormulasStale},
 		// The build revision the Mac wrapper records; the pod's daemon builds
-		// the collector, and a host daemon's nil raises nothing (gt-autq32,
-		// gt-xz1bwr).
+		// the collector, and a host daemon's nil raises nothing.
 		{kind: attention.KindStaleWrapper, collect: s.collectStaleWrapper},
 		// The maintenance outcome the pre-roll step recorded; a record older
-		// than updateMaintenanceItemMaxAge raises nothing (gt-b3dag7,
-		// gt-3y4ete).
+		// than updateMaintenanceItemMaxAge raises nothing.
 		{kind: attention.KindUpdateMaintenance, collect: s.collectUpdateMaintenance},
 		// An update roll the maintenance flag has held for the pre-roll bound,
-		// or a person's roll hold sat for the notice bound or unreadable (gt-b3v1zz, gt-l40n9t).
+		// or a person's roll hold sat for the notice bound or unreadable.
 		{kind: attention.KindUpdateRollHeld, collect: s.collectUpdateRollHeld},
-		// A person's sweep hold that is set, or unreadable, with no minimum age (gt-pp9070).
+		// A person's sweep hold that is set, or unreadable, with no minimum age.
 		{kind: attention.KindSweepHeld, collect: s.collectSweepHeld},
 		// A parked update Job launch, naming the commit and its failure while
-		// the park is held; it raises nothing once the park clears (gt-76vc7o).
+		// the park is held; it raises nothing once the park clears.
 		{kind: attention.KindUpdateJobParked, collect: s.collectUpdateJobParked},
 		// One item per parked reconciler duty, the alert its failed cycle
-		// raises until the overseer acknowledges it (gt-uk2n37).
+		// raises until the overseer acknowledges it.
 		{kind: attention.KindDutyFailed, collect: s.collectDutyFailed},
-		// A heartbeat step whose recovered panic is inside the last hour
-		// (gt-2gtjpn).
+		// A heartbeat step whose recovered panic is inside the last hour.
 		{kind: attention.KindHeartbeatStepPanic, collect: s.collectHeartbeatStepPanic},
-		// A landing rig whose repo .om.json rubric omits an om default (gt-qhk1ri).
+		// A landing rig whose repo .om.json rubric omits an om default.
 		{kind: attention.KindOMRubric, collect: s.collectOMRubric},
 		// A bead that wrote over 5 MB of events in the last 24 hours, read from
-		// the events-weight records (gt-0ark2i).
+		// the events-weight records.
 		{kind: attention.KindBeadEventsHeavy, collect: s.collectBeadEventsHeavy},
 		// An events-weight record that is unreadable, stale or absent while the
-		// export patrol runs (gt-ic48c4).
+		// export patrol runs.
 		{kind: attention.KindEventsWeightUnreadable, collect: s.collectEventsWeightUnreadable},
 	}, s.questionCollectors()...)
 }
 
 // collectOverrunBlind raises the blind overrun guard's one low item at three
 // ticks in a row that dropped a seat for an unreadable bead, naming the stored
-// seats and first error; with no daemon it raises nothing (gt-0vl1d4).
+// seats and first error; with no daemon it raises nothing.
 func (s *attentionSources) collectOverrunBlind(context.Context) ([]attention.Item, error) {
 	if s.d == nil {
 		return nil, nil
