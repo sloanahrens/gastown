@@ -261,7 +261,7 @@ type sessionSeat struct {
 }
 
 // supervise routes the seat's session manager's kills through the operator
-// supervisor (gt-4k3fj.4.1), naming verb as the actor's command.
+// supervisor, naming verb as the actor's command.
 func (s sessionSeat) supervise(verb string) {
 	s.Mgr.SetHooks(polecatSessionHooks(operatorSupervisor(filepath.Dir(s.r.Path)), townRegistry(), s.Rig, verb, operatorActor(verb)))
 }
@@ -273,8 +273,8 @@ func (s sessionSeat) supervise(verb string) {
 // answer wherever it is used. They used to disagree: `gt session status
 // gastown/<gone>` printed "State: ○ stopped" and exited 0 for a polecat whose
 // directory was gone, while `gt session start` refused that same address as
-// not found and `gt session restart` reported "Session restarted" for it
-// (gt-pud2g). A caller recovering a stalled polecat reads that success line
+// not found and `gt session restart` reported "Session restarted" for it.
+// A caller recovering a stalled polecat reads that success line
 // and moves on, leaving the polecat with no session and nobody watching it.
 //
 // The seats are the rig's polecats: its polecats/ directories.
@@ -308,7 +308,7 @@ func resolveSessionSeatWith(args []string, lookupRig func(rigName string) (strin
 // startSeatSession starts a seat's session on the backend its slung agent names,
 // in the town the seat belongs to, so an openshell seat starts inside its
 // sandbox or is refused, never on host tmux with the host worktree and
-// file-backed secrets (gt-zvuyn).
+// file-backed secrets.
 func startSeatSession(seat sessionSeat, starter polecatStarter, opts polecat.SessionStartOptions) error {
 	// The seat's own town, not the caller's, holds the settings that place its
 	// recorded agent (townSeatBackend).
@@ -342,7 +342,7 @@ func runSessionStart(cmd *cobra.Command, args []string) error {
 		style.Bold.Render("✓"),
 		style.Dim.Render(fmt.Sprintf("gt session at %s/%s", rigName, polecatName)))
 
-	// An explicit start is an explicit resume (gt-fojqs).
+	// An explicit start is an explicit resume.
 	townRoot, _ := workspace.FindFromCwd()
 	if clearParkedSession(townRoot, rigName, polecatName) {
 		fmt.Print(pauseClearedNotice)
@@ -368,7 +368,7 @@ func runSessionStop(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	// An operator stop: the supervisor's Stop, logged, not refused by an
-	// e-stop or a park (gt-4k3fj.4.1).
+	// e-stop or a park.
 	polecatMgr := newStopSessions(r)
 
 	townRoot, _ := workspace.FindFromCwd()
@@ -381,7 +381,7 @@ func runSessionStop(cmd *cobra.Command, args []string) error {
 
 	// Record the stop before killing the session: a patrol reading between
 	// the two would see a session-dead polecat with no record that the stop
-	// was deliberate, and restart it (gt-fojqs).
+	// was deliberate, and restart it.
 	var recorded stopRecord
 	if polecatMgr.HasPolecat(polecatName) {
 		recorded = recordDeliberateStop(townRoot, rigName, polecatName, polecatMgr.SessionName(polecatName), sessionPark, os.Stderr)
@@ -391,7 +391,7 @@ func runSessionStop(cmd *cobra.Command, args []string) error {
 		// A stop that wraps polecat.ErrSandboxNotRemoved ended the session and
 		// left only its sandbox behind, so the marker this run wrote stays:
 		// withdrawing it hands the seat back to the patrol, which restarts a
-		// polecat the operator stopped (gt-nbo3y). Any other error means
+		// polecat the operator stopped. Any other error means
 		// nothing was stopped, so a marker this run wrote is withdrawn rather
 		// than leave the polecat looking deliberately stopped.
 		if !errors.Is(err, polecat.ErrSandboxNotRemoved) && recorded.Written {
@@ -426,7 +426,7 @@ func runSessionStop(cmd *cobra.Command, args []string) error {
 // stopSeatManager is the part of a rig's polecat session manager that gt
 // session stop drives. Naming the three calls lets a test hand the stop a
 // manager whose Stop fails, so the stop's own handling of a failed stop runs
-// without tmux or a sandbox (gt-nbo3y).
+// without tmux or a sandbox.
 type stopSeatManager interface {
 	HasPolecat(polecat string) bool
 	SessionName(polecat string) string
@@ -449,7 +449,7 @@ const pauseClearedNotice = "  Cleared the pause marker — the daemon's supervis
 
 // polecatSessionParked reports whether an operator parked this polecat's
 // session — gt agent pause, or the deliberate stop gt session stop records —
-// so every gate in this package reads one coordinate (gt-fojqs).
+// so every gate in this package reads one coordinate.
 func polecatSessionParked(townRoot, rigName, polecatName string) bool {
 	if townRoot == "" {
 		return false
@@ -471,9 +471,9 @@ type stopRecord struct {
 }
 
 // recordDeliberateStop records an operator's stop so the patrol leaves the seat
-// alone (gt-fojqs). A sandbox seat parks only when park is set: its sandbox is
+// alone. A sandbox seat parks only when park is set: its sandbox is
 // deleted on every stop and the seat is there to be slung again, so a park
-// would only keep a reusable seat out of the pool (gt-itmpq). A host seat
+// would only keep a reusable seat out of the pool. A host seat
 // parks on every stop.
 //
 // A registry that cannot be read is not read as "host seat": the seat is
@@ -516,8 +516,8 @@ func stopParksSeat(sandboxed, readFailed, park bool) bool {
 
 // writeDeliberateStopMarker records an operator-initiated stop as a pause
 // marker, the choke point the witness zombie detector and the stuck-agent dog
-// already honor (gt-ahik). Without it the detector restarts the polecat the
-// operator just stopped and alerts on it as if it had crashed (gt-fojqs).
+// already honor. Without it the detector restarts the polecat the
+// operator just stopped and alerts on it as if it had crashed.
 //
 // Reports whether it wrote. It writes nothing when a marker is already there,
 // so a polecat parked by gt agent pause keeps its own reason.
@@ -544,7 +544,7 @@ func writeDeliberateStopMarker(townRoot, rigName, polecatName string) (bool, err
 
 // clearParkedSession drops the pause marker that parked a polecat's session —
 // written by gt session stop or gt agent pause — because an explicit start
-// runs the polecat again, and the detectors should watch it again (gt-fojqs).
+// runs the polecat again, and the detectors should watch it again.
 // Reports whether a marker was cleared. A marker that cannot be removed is
 // warned about rather than silently left: it keeps the detectors away.
 func clearParkedSession(townRoot, rigName, polecatName string) bool {
@@ -753,14 +753,14 @@ func runSessionRestart(cmd *cobra.Command, args []string) error {
 	// Cobra has validated the arguments by the time RunE runs, so a failure
 	// from here on is this restart's runtime, not a mistyped invocation: the
 	// error's own line carries the reason, and cobra's usage block would bury
-	// it under flag descriptions for a caller that keeps only the last line
-	// (gt-6hhp8). A bad argument still fails cobra's Args check before this
+	// it under flag descriptions for a caller that keeps only the last line.
+	// A bad argument still fails cobra's Args check before this
 	// point, so it still prints usage.
 	silenceUsage(cmd)
 
 	// Resolve the seat before anything else: restart must refuse exactly the
 	// addresses start refuses, and refuse them before it prints a "Starting
-	// session for …" line that reads as a restart in progress (gt-pud2g).
+	// session for …" line that reads as a restart in progress.
 	seat, err := resolveSessionSeat(args)
 	if err != nil {
 		return err
@@ -805,7 +805,7 @@ func runSessionRestart(cmd *cobra.Command, args []string) error {
 		// Start fresh session
 		fmt.Printf("Starting session for %s/%s...\n", rigName, polecatName)
 		// The seat comes back on the agent its sling recorded, not the role
-		// default (gt-rsrnr), on that agent's backend (gt-da3ea).
+		// default, on that agent's backend.
 		backendFor := townSeatBackend(seatTownRoot, tmux.NewTmux())
 		if err := restartPolecatOnSlungAgent(polecatMgr, backendFor, seatTownRoot, rigName, polecatName, polecat.SessionStartOptions{}); err != nil {
 			return fmt.Errorf("starting session: %w", err)
@@ -820,13 +820,13 @@ func runSessionRestart(cmd *cobra.Command, args []string) error {
 		style.Bold.Render("✓"),
 		style.Dim.Render(fmt.Sprintf("gt session at %s/%s", rigName, polecatName)))
 
-	// An explicit restart is an explicit resume (gt-fojqs).
+	// An explicit restart is an explicit resume.
 	townRoot, _ := workspace.FindFromCwd()
 	if clearParkedSession(townRoot, rigName, polecatName) {
 		fmt.Print(pauseClearedNotice)
 	}
 
-	// Log wake event, same as an explicit start (gt-tcrgb). A restart used to
+	// Log wake event, same as an explicit start. A restart used to
 	// leave no trace at all, so the session it created could not be
 	// attributed to it: a hooked-but-idle polecat that the witness restarted
 	// looked like a session appearing from nowhere, and the only visible
@@ -839,8 +839,8 @@ func runSessionRestart(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
-// superviseSessionRestart runs a gt session restart through the supervisor
-// (gt-4k3fj.4.1). Replacing a running session is a Respawn, which an e-stop,
+// superviseSessionRestart runs a gt session restart through the supervisor.
+// Replacing a running session is a Respawn, which an e-stop,
 // a park or a gt down in progress refuses; the stop inside it kills straight
 // through tmux, since the Respawn is the restart's one record. With no
 // session running it is a start: a dead session is replaced through Start's
@@ -876,7 +876,7 @@ func superviseSessionRestartWith(sup *supervisor.Supervisor, reg *session.Prefix
 // line. `gt session start` logs a bare `resumed (<issue>)`; a restart logging
 // the same shape would be indistinguishable from an operator's own start, so
 // the restart names itself and, when the caller identified itself, who asked
-// for it (gt-tcrgb).
+// for it.
 func sessionRestartWakeContext(requestedBy string) string {
 	if requestedBy = strings.TrimSpace(requestedBy); requestedBy != "" {
 		return "restart requested by " + requestedBy
@@ -888,7 +888,7 @@ func runSessionStatus(cmd *cobra.Command, args []string) error {
 	// Resolve the seat first. A status answer is read as a fact about a seat
 	// that exists: without this, `gt session status gastown/<gone>` reported
 	// "State: ○ stopped" with exit 0 for a polecat that was never there,
-	// indistinguishable from a real polecat between restarts (gt-pud2g).
+	// indistinguishable from a real polecat between restarts.
 	seat, err := resolveSessionSeat(args)
 	if err != nil {
 		return err

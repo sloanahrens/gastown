@@ -17,7 +17,7 @@ import (
 	"github.com/steveyegge/gastown/internal/style"
 )
 
-// Sling-time content dedupe (gt-mcq).
+// Sling-time content dedupe.
 //
 // Two polecat sessions were lost in one night to the same-defect double
 // dispatch. The mechanism: one defect seen from two vantage points — a
@@ -44,12 +44,12 @@ import (
 // looks: work in flight always does, but an unstarted peer only when it comes
 // first in dispatch order and the dispatcher would sling it — a cluster of
 // ready beads naming one test would otherwise refuse each other forever and
-// dispatch none of them (gt-nlkba), and a head the dispatcher holds for a
-// reason of its own would refuse the rest for as long as the hold lasted
-// (gt-00gee). A peer the dispatcher never reaches counts as held too, which is
+// dispatch none of them, and a head the dispatcher holds for a
+// reason of its own would refuse the rest for as long as the hold lasted.
+// A peer the dispatcher never reaches counts as held too, which is
 // the same standoff by another road: a bead blocked by an open dependency is
 // not on the ready board at all, so ranking it first refuses the rest until
-// that dependency closes (gt-mknmb). The rule lives in sling.Blocking /
+// that dependency closes. The rule lives in sling.Blocking /
 // sling.DecideDuplicates, so the CLI and the dispatcher cannot disagree about
 // it, and the peer's dispatchability is answered here (specPeerHeldFrom),
 // from the peer's own pool row and the pool's held seats, because deciding it
@@ -107,7 +107,7 @@ var (
 	// to extensions that are unambiguous file references on their own. A bare
 	// test-file name is read too, whatever its extension: specdispatch.IsTestFile
 	// names the endings, so a bead that spells "wanderHops.test.ts" without its
-	// path still names the file the target-claim rule compares (gt-n6jbw).
+	// path still names the file the target-claim rule compares.
 	bareFileExtRe = regexp.MustCompile(`\.(?:go|md|sh|ya?ml|toml|sql)$`)
 
 	// domainLikeRe matches a leading host component such as "github.com", so a
@@ -167,7 +167,7 @@ func extractContentRefs(parts ...string) contentRefs {
 }
 
 // planDocPrefix is the docs tree the overlap guard reads as context, not work:
-// every child of a plan cites it, so it must not hold siblings apart (gt-4wb27).
+// every child of a plan cites it, so it must not hold siblings apart.
 const planDocPrefix = "docs/plans/"
 
 // extractOverlapRefs is extractContentRefs for the content-overlap guard, minus
@@ -194,7 +194,7 @@ func extractOverlapRefs(parts ...string) contentRefs {
 // whole, so the plan tree is matched at a directory boundary anywhere in it.
 // The match is wider than those two spellings on purpose: a rig-relative ref
 // ("gastown/docs/plans/x.md") names the same tree. The cost is that any path
-// with a docs/plans/ directory in it is read as plan context too (gt-upi7n).
+// with a docs/plans/ directory in it is read as plan context too.
 func isPlanDocPath(path string) bool {
 	return strings.HasPrefix(path, planDocPrefix) || strings.Contains(path, "/"+planDocPrefix)
 }
@@ -367,7 +367,7 @@ func (p *duplicatePools) resolvePeerHolds(stores slingStores, townRoot, beadsDir
 // dropRelatedMatches removes the overlaps the candidate's dependency chain
 // already links to it. The chain is read from the edges this check has in hand
 // — the candidate's own blocking dependencies and each pool bead's — because a
-// refusal arrives from the dependents side too (gt-xydyc).
+// refusal arrives from the dependents side too.
 func dropRelatedMatches(candidate duplicateCandidate, pool []duplicateCandidate, matches []duplicateMatch) []duplicateMatch {
 	if len(matches) == 0 {
 		return matches
@@ -434,12 +434,11 @@ func (p *duplicatePools) noteSlingCandidateDispatched(townRoot string, candidate
 // The sling's hook write has landed, so the bead holds a seat, and the cached
 // row predates that write. Left open, it reads as unstarted work that may not
 // precede the peer judging it, and sling.Blocking then lets that peer past the
-// guard and onto a second seat for one defect (gt-dzjtz).
+// guard and onto a second seat for one defect.
 //
 // The caller records this at its commit point, not beside the hook write: the
 // note outlives a rollback, so a sling that is later unwound would otherwise
-// leave its bead reading as hooked work the tick had already given back
-// (gt-fvak3).
+// leave its bead reading as hooked work the tick had already given back.
 //
 // It is a no-op when the pool was never fetched: a fresh fetch would find the
 // bead in the database anyway, now that its hook has landed.
@@ -458,7 +457,7 @@ func (p *duplicatePools) noteDispatched(beadsDir string, candidate duplicateCand
 			// corrected row goes into a copy rather than in place. The whole row
 			// is replaced: the candidate is the bead as the sling's own show read
 			// it, while every other field of the snapshot's row is as stale as
-			// the status this corrects (gt-fvak3).
+			// the status this corrects.
 			updated := make([]duplicateCandidate, len(entry.candidates))
 			copy(updated, entry.candidates)
 			updated[i] = candidate
@@ -472,7 +471,7 @@ func (p *duplicatePools) noteDispatched(beadsDir string, candidate duplicateCand
 // duplicateBeadsDir resolves the directory to run bd in for a bead's rig.
 // The pool must come from the rig that owns the bead, not from the town
 // database: the town's bd search only reaches hq beads, which is how a rig
-// duplicate went unseen (gt-mcq).
+// duplicate went unseen.
 func duplicateBeadsDir(townRoot, beadID string) string {
 	if townRoot == "" || beadID == "" {
 		return ""
@@ -496,7 +495,7 @@ type duplicatePoolEntry struct {
 
 // duplicatePools caches one comparison pool per rig bead database, read by
 // fetch. Each read takes the sling's stores as it runs, so the sling that pays
-// for it is the one whose trace counts it (gt-h3bka5). The process shares
+// for it is the one whose trace counts it. The process shares
 // slingDuplicatePools; a test builds its own.
 type duplicatePools struct {
 	fetch func(stores slingStores, beadsDir string) ([]duplicateCandidate, error)
@@ -506,7 +505,7 @@ type duplicatePools struct {
 	// knobs — the priority ceiling, the shape gate, the child set, the seats'
 	// held beads — asked of the few peers the rank is weighing, and it reads
 	// the peer's pool row and the pool rather than asking bd about the bead
-	// again (gt-mknmb). A nil resolver is the conservative reading: no peer is
+	// again. A nil resolver is the conservative reading: no peer is
 	// known to be held, so each still holds the sling on its rank.
 	held func(stores slingStores, townRoot, beadsDir string, peer duplicateCandidate, pool []duplicateCandidate) string
 	// details reads the design and notes of the named pool beads, for the
@@ -571,7 +570,7 @@ func fetchDuplicatePoolFrom(store beads.Client, warn func(beadsDir string, err e
 
 // fetchDuplicatePoolWith is fetchDuplicatePoolFrom reading each bead's design
 // and notes through details, which shows only the beads whose list row changed
-// since it last did (gt-l0vlf). A nil details shows every bead of the pool.
+// since it last did. A nil details shows every bead of the pool.
 //
 // Both lists are read before either is enriched: a cached blocker's open status
 // is read from the pool's rows, and a blocker that closed sits in the closed
@@ -589,13 +588,13 @@ func fetchDuplicatePoolWith(store beads.Client, warn func(beadsDir string, err e
 	}
 	// A bead in a custom status is not compared as a peer, but a blocker in one
 	// is still open: listing it here keeps the cache from reading an edge to it
-	// as resolved because the pool does not list its target (gt-rhr2t). The
+	// as resolved because the pool does not list its target. The
 	// lookup is a refinement of the cached blocker read, so a failure is
 	// reported and the pool is built without it, as a failed enrichment is; it
 	// stays its own list because folding it into the active one would let a bd
 	// that rejects a custom status fail that list too. Only the custom statuses
-	// the store registered are asked for: bd rejects any other on every fetch
-	// (gt-f6gv4k). With none registered there is nothing to ask: an empty status
+	// the store registered are asked for: bd rejects any other on every fetch.
+	// With none registered there is nothing to ask: an empty status
 	// filter is not "none".
 	var customRows []*beads.Issue
 	custom, customErr := registeredCustomStatuses(store, beadsDir, details)
@@ -674,7 +673,7 @@ type customStatusEntry struct {
 // registeredCustomStatuses returns the custom statuses the store at beadsDir
 // registers that the pool knows, in the order constants.BeadsCustomStatusesList
 // lists them. A nil details reads the store on every call; otherwise the read
-// is held in details for duplicatePoolTTL (gt-f6gv4k).
+// is held in details for duplicatePoolTTL.
 func registeredCustomStatuses(store beads.Client, beadsDir string, details *duplicateDetailCache) ([]string, error) {
 	if details == nil {
 		return readRegisteredCustomStatuses(store)
@@ -691,7 +690,7 @@ func registeredCustomStatuses(store beads.Client, beadsDir string, details *dupl
 // down. read is a bd
 // subprocess, so it runs outside c.mu: a fetch that misses releases the lock,
 // reads, and takes it again to store, and two fetches of one directory that both
-// miss each read once, the later store winning (gt-18sp1c).
+// miss each read once, the later store winning.
 func (c *duplicateDetailCache) customStatuses(beadsDir string, read func() ([]string, error)) ([]string, error) {
 	c.mu.Lock()
 	if entry, ok := c.registered[beadsDir]; ok && time.Since(entry.fetchedAt) < duplicatePoolTTL {
@@ -749,10 +748,10 @@ func duplicateCandidatesOf(store beads.Client, beadsDir string, rows []*beads.Is
 		}
 	}
 	// A bead whose overlap signal lives only in design or notes — the real
-	// gt-g6b case (gt-mcq): the failing test names arrived as the polecat
+	// gt-g6b case: the failing test names arrived as the polecat
 	// worked, in design and notes, never in title or description — would
 	// otherwise be invisible on the pool side forever, since bd list cannot
-	// carry those fields (gt-hgvu). A failed enrichment degrades to
+	// carry those fields. A failed enrichment degrades to
 	// list-only refs rather than failing the whole pool fetch: the same
 	// bd-hiccup-is-not-a-duplicate contract fetchDuplicatePool already holds.
 	// The degrade is reported, though: a pool without design/notes text is
@@ -780,7 +779,7 @@ func duplicateCandidatesOf(store beads.Client, beadsDir string, rows []*beads.Is
 		// A row no show answered has no design or notes behind its refs, so
 		// its claim on a test file is unknown, not empty. The caller that
 		// dispatches on this pool holds rather than reading it as a bead that
-		// names nothing (gt-n6jbw).
+		// names nothing.
 		c.ClaimsUnread = !read
 		candidates = append(candidates, c)
 	}
@@ -878,14 +877,13 @@ func (p *duplicatePools) enrichOverlapping(stores slingStores, beadsDir string, 
 
 // readinessOf reduces one listed bead to the fields the readiness question
 // reads off an unstarted peer — whether the dispatcher could sling it — so the
-// overlap guard can ask that of a pool row instead of a bd read per peer
-// (gt-mknmb).
+// overlap guard can ask that of a pool row instead of a bd read per peer.
 //
 // The list row carries most of it. The fields it does not are the ones the
 // batched show is for: the design, and the blocking dependencies with the
 // statuses that say which of them are still open. bd list's dependency entries
-// carry no ids (depends_on_id, not id), so WaitsOn is read off the show too
-// (gt-77ivaj). A row the show did not answer leaves those unread, which reads as
+// carry no ids (depends_on_id, not id), so WaitsOn is read off the show too.
+// A row the show did not answer leaves those unread, which reads as
 // the dispatcher's to sling — the guard keeps refusing, and the pool warns that
 // its comparison is degraded.
 func readinessOf(row *beads.Issue, detail duplicateDetail) sling.Readiness {
@@ -906,7 +904,7 @@ func readinessOf(row *beads.Issue, detail duplicateDetail) sling.Readiness {
 // once its hook lands (noteSlingCandidateDispatched) and can be a peer to the
 // next bead of the same burst, so it has to answer the hold question as the
 // record does — the halved row a pool fetch degrades to is not the one to
-// answer it from (gt-mknmb).
+// answer it from.
 func readinessOfBeadInfo(info *beadInfo) sling.Readiness {
 	open := beads.UnresolvedBlockerIDs(info.Dependencies)
 	return sling.Readiness{
@@ -932,8 +930,8 @@ func warnDuplicateEnrichmentFailed(beadsDir string, err error) {
 // duplicateDetail is what one batched show recovers for a pool bead beyond its
 // bd list row: the design and notes text, which bd list's JSON never carries,
 // the blocking dependency edges, which the guard walks to tell a bead in the
-// candidate's chain from a duplicate (gt-xydyc), and the blockers that are
-// still open, which only a show's dependency statuses can name (gt-mknmb).
+// candidate's chain from a duplicate, and the blockers that are
+// still open, which only a show's dependency statuses can name.
 type duplicateDetail struct {
 	Design   string
 	Notes    string

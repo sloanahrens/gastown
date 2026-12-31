@@ -250,7 +250,7 @@ func (r *slingRun) runFormula(ctx context.Context, args []string) (err error) {
 
 	fmt.Fprintf(out, "%s Slinging formula %s to %s...\n", style.Bold.Render("🎯"), formulaName, targetAgent)
 
-	// Rollback guard (gt-7evi4): once resolveTarget has spawned or reused a
+	// Rollback guard: once resolveTarget has spawned or reused a
 	// polecat, every exit that does not reach the commit point rolls it back
 	// exactly once. rollbackBeadID names the wisp only once this sling is about
 	// to hook it; earlier failures touch no bead. A wisp this sling created and
@@ -427,7 +427,7 @@ func (r *slingRun) runFormula(ctx context.Context, args []string) (err error) {
 		targetPane = pane
 	}
 
-	// Commit point (gt-7evi4): the wisp is hooked and any polecat this sling
+	// Commit point: the wisp is hooked and any polecat this sling
 	// spawned is running it. Nothing after this is rolled back.
 	slingCommitted = true
 

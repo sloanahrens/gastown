@@ -238,9 +238,9 @@ func runSling(cmd *cobra.Command, args []string) (retErr error) {
 	}
 	// One census of the sandbox seats for this sling: the seat decision and the
 	// admission both read the seats through the router, and share one listing
-	// and one probe per seat (gt-l1odqt).
+	// and one probe per seat.
 	defer session.BeginSandboxCensus(nil)()
-	// Per-step timing on stderr so a slow dispatch can be attributed (gt-llg8).
+	// Per-step timing on stderr so a slow dispatch can be attributed.
 	slingSteps = sling.NewTimer(os.Stderr)
 	return newSlingRun(slingOptionsFromFlags()).run(ctx, cmd, args)
 }
@@ -254,13 +254,12 @@ func (r *slingRun) run(ctx context.Context, cmd *cobra.Command, args []string) (
 	// sling stops standing when the sling returns. StartSession drops the claim
 	// on the success path and the rollback drops it when no session will ever
 	// exist; this catches the returns that reach neither — an error between the
-	// spawn and the rollback guard, which the rollback paths alone would miss
-	// (gt-t8q5).
+	// spawn and the rollback guard, which the rollback paths alone would miss.
 	var seatSpawn *SpawnedPolecatInfo
 	defer func() { seatSpawn.releaseSeatClaim() }()
 
 	// Only a mistyped command keeps cobra's usage block: a refusal or a runtime
-	// failure prints its reason and remediation without it (gt-fudap, gt-thnbp).
+	// failure prints its reason and remediation without it.
 	defer func() { silenceUsageOnFailure(cmd, retErr) }()
 
 	// Polecats cannot sling - check early before writing anything.
@@ -323,7 +322,7 @@ func (r *slingRun) run(ctx context.Context, cmd *cobra.Command, args []string) (
 	townBeadsDir := filepath.Join(townRoot, ".beads")
 
 	// A gt install in flight replaces the binary a new sling's session would
-	// run, so no sling starts under it (gt-2rp64). Every route below is a new
+	// run, so no sling starts under it. Every route below is a new
 	// dispatch, and so does a dry run, whose preview would say it would sling.
 	if refusal := r.refuseWhileInstallPending(townRoot); refusal != nil {
 		return refusal
@@ -608,7 +607,7 @@ func (r *slingRun) run(ctx context.Context, cmd *cobra.Command, args []string) (
 	// A bare rig target is one dispatch, and the engine batch sling, the
 	// scheduler and the spec dispatcher dispatch on owns it — handing it the
 	// request here is what keeps a single sling from being a second
-	// implementation of the same twelve steps (gt-hk555).
+	// implementation of the same twelve steps.
 	//
 	// It has to happen before the bead lock below: the engine takes that lock
 	// itself, and it is not reentrant, so a sling that held it here would refuse
@@ -641,7 +640,7 @@ func (r *slingRun) run(ctx context.Context, cmd *cobra.Command, args []string) (
 		return fmt.Errorf("checking bead status: %w", err)
 	}
 
-	// Guard against slinging beads with flag-like titles (gt-e0kx5).
+	// Guard against slinging beads with flag-like titles.
 	// These are garbage beads created by flag-parsing bugs. Slinging them
 	// causes dispatch loops where polecats bounce the work.
 	if beads.IsFlagLikeTitle(info.Title) {
@@ -654,14 +653,14 @@ func (r *slingRun) run(ctx context.Context, cmd *cobra.Command, args []string) (
 		return fmt.Errorf("bead %s is %s (work already completed)", beadID, info.Status)
 	}
 
-	// Guard against slinging deferred beads (gt-1326mw): a bead whose status is
+	// Guard against slinging deferred beads: a bead whose status is
 	// deferred should not consume polecat slots.
 	// Use --force to override when intentionally re-activating deferred work.
 	if isDeferredBead(info) && !r.opts.force {
 		return fmt.Errorf("refusing to sling deferred bead %s: %q\nDeferred work should not consume polecat slots. Use --force to override", beadID, info.Title)
 	}
 
-	// Guard against slinging a bead the human operator owns (gt-21pl0): one
+	// Guard against slinging a bead the human operator owns: one
 	// labeled `operator`, or assigned to a person rather than to an agent
 	// address. Dispatching one spends a polecat seat on work no agent can
 	// finish, and silently reverses the operator's own assignment — a convoy
@@ -670,7 +669,7 @@ func (r *slingRun) run(ctx context.Context, cmd *cobra.Command, args []string) (
 	// automatic dispatcher read this as a deferral rather than a failure.
 	// The operator identities come from the town settings (operator.names); a
 	// settings file that cannot be read refuses the sling, since taking a bead
-	// the setting may reserve is what the guard exists to prevent (gt-ywuip).
+	// the setting may reserve is what the guard exists to prevent.
 	op, err := config.LoadOperatorConfig(townRoot)
 	if err != nil {
 		return fmt.Errorf("reading the operator identities from the town settings: %w", err)
@@ -680,7 +679,7 @@ func (r *slingRun) run(ctx context.Context, cmd *cobra.Command, args []string) (
 			dispatch.SlingRefusalMarker, beadID, reason)
 	}
 
-	// Guard against re-slinging work submitted for landing (gt-v4ssj.2). Its
+	// Guard against re-slinging work submitted for landing. Its
 	// session ended on purpose in gt done and its assignee is dead by design,
 	// which the auto-force below would read as abandoned work. The landing
 	// worker owns it until it lands or is handed back; --force does not
@@ -694,7 +693,7 @@ func (r *slingRun) run(ctx context.Context, cmd *cobra.Command, args []string) (
 	originalStatus := info.Status
 	originalAssignee := info.Assignee
 	force := r.opts.force // local copy to avoid mutating package-level flag
-	// A hand sling never takes a crew-held bead without --force in any status (gt-7eqkly).
+	// A hand sling never takes a crew-held bead without --force in any status.
 	if !force && isCrewAddress(info.Assignee) {
 		selfAgent := ""
 		if holderTarget == "" || holderTarget == "." {
@@ -707,7 +706,7 @@ func (r *slingRun) run(ctx context.Context, cmd *cobra.Command, args []string) (
 		}
 	}
 	if (info.Status == "pinned" || info.Status == "hooked" || info.Status == "in_progress") && !force {
-		// Auto-force when hooked/in_progress agent's session is confirmed dead (gt-pqf9x, GH#1380).
+		// Auto-force when hooked/in_progress agent's session is confirmed dead.
 		// This eliminates the #1 friction in re-slinging: stale hooks from
 		// dead polecats blocking a re-sling without --force.
 		// IMPORTANT: Stale-hook check must run BEFORE idempotency check so that
@@ -767,7 +766,7 @@ func (r *slingRun) run(ctx context.Context, cmd *cobra.Command, args []string) (
 		}
 	}
 
-	// Content duplicate check (gt-mcq): refuse a bead whose named tests and
+	// Content duplicate check: refuse a bead whose named tests and
 	// files already appear on open or recently-closed work in this rig. Placed
 	// after the already-hooked guard so an idempotent re-sling of the same bead
 	// is not reported as a duplicate of itself, and before resolveTarget so a
@@ -800,7 +799,7 @@ func (r *slingRun) run(ctx context.Context, cmd *cobra.Command, args []string) (
 		}
 	}
 
-	// Blocked-work admission (gt-e3hl2): a bead whose blocking edges are still
+	// Blocked-work admission: a bead whose blocking edges are still
 	// open is one bd's ready board never offered, so a dispatch of it spends a
 	// seat on work something else must finish first. The check sits beside the
 	// duplicate guard and ahead of resolveTarget — this path's first side
@@ -830,7 +829,7 @@ func (r *slingRun) run(ctx context.Context, cmd *cobra.Command, args []string) (
 		}
 	}
 
-	// The bead is sized before anything below spawns or hooks it (gt-t9kwfu).
+	// The bead is sized before anything below spawns or hooks it.
 	if err := r.slingEstimateFirst(ctx, townRoot, beadID, info.Labels); err != nil {
 		return err
 	}
@@ -856,21 +855,21 @@ func (r *slingRun) run(ctx context.Context, cmd *cobra.Command, args []string) (
 		newPolecatInfo.originalHold = &beadHold{Status: originalStatus, Assignee: originalAssignee}
 	}
 
-	// Rollback guard (gt-7evi4). resolveTarget may have spawned or reused a
+	// Rollback guard. resolveTarget may have spawned or reused a
 	// polecat; from here every exit that does not reach the commit point below
 	// rolls it back exactly once. Early returns set rollbackReason at most.
 	//
 	// rollbackBeadID stays "" until this sling first writes to the bead, so a
 	// failure before that never burns molecules or releases a hook this sling
 	// did not create. It does not cover the hook itself: a sling onto a seat
-	// that already existed has no spawn to give it back (gt-moxlb).
+	// that already existed has no spawn to give it back.
 	slingCommitted := false
 	rollbackBeadID := ""
 	rollbackReason := ""
 	// hookMayHaveLanded is set once the hook step does not promise the bead is
 	// untouched: it succeeded, or it failed after a write reached bd. From then
 	// on only the guarded hand-back may restore the bead; the unhook restore
-	// would re-take one another sling has unhooked (gt-moxlb).
+	// would re-take one another sling has unhooked.
 	hookMayHaveLanded := false
 	// unhooked is set once a force re-sling has set the bead open and
 	// unassigned, so the rollback below can give the holder's status and
@@ -878,7 +877,7 @@ func (r *slingRun) run(ctx context.Context, cmd *cobra.Command, args []string) (
 	// still runs it, free for the dispatcher to hand to a second polecat. The
 	// spawn rollback does not cover that case: it returns work only to a
 	// polecat that still holds it, and the unhook below is what stops the new
-	// polecat from holding it (gt-ct2ob). restoreHold is guarded, so a bead
+	// polecat from holding it. restoreHold is guarded, so a bead
 	// another actor has since hooked stays with that actor; it runs only while
 	// this sling's hook write may not have landed (see hookMayHaveLanded).
 	unhooked := false
@@ -886,7 +885,7 @@ func (r *slingRun) run(ctx context.Context, cmd *cobra.Command, args []string) (
 	// hand-back, or the unhook restore) left it alone because another actor
 	// holds it or it is submitted for landing. The raw-field and pinned
 	// restores write without a guard, so they must not run over a bead this
-	// sling no longer holds (gt-moxlb, gt-idly3).
+	// sling no longer holds.
 	restoreDeclined := false
 	restoreReassigned := func() {
 		// The hook this sling wrote is a claim of its own. A sling that spawned
@@ -895,7 +894,7 @@ func (r *slingRun) run(ctx context.Context, cmd *cobra.Command, args []string) (
 		// guarded on the bead still being held by the target in the status it
 		// read. Once the hook may have landed that is the only restore, so a
 		// bead it declines is left alone rather than re-taken by the unhook
-		// restore below (gt-moxlb).
+		// restore below.
 		handBackTried := newPolecatInfo == nil && rollbackBeadID != "" && hookMayHaveLanded
 		if handBackTried {
 			restoreDeclined = !r.handBack(townRoot, beadID, hookWorkDir, targetAgent, beadHold{Status: originalStatus, Assignee: originalAssignee})
@@ -909,7 +908,7 @@ func (r *slingRun) run(ctx context.Context, cmd *cobra.Command, args []string) (
 			fmt.Fprintf(r.out, "%s %s, rolling back spawned polecat %s...\n", style.Warning.Render("⚠"), reason, newPolecatInfo.PolecatName)
 			r.rollbackArtifacts(newPolecatInfo, r.townRoot, rollbackBeadID, hookWorkDir)
 		}
-		// The bead goes back to the holder this sling took it from (gt-u0zq0).
+		// The bead goes back to the holder this sling took it from.
 		restoreReassigned()
 		if rollbackBeadID == "" {
 			return // this sling has not written to the bead: nothing to restore
@@ -930,7 +929,7 @@ func (r *slingRun) run(ctx context.Context, cmd *cobra.Command, args []string) (
 		// A failure the classifier names — a bond or hook lock that never freed,
 		// a contended store, an image drift, a seat already running — is the
 		// town's load, not a death of the bead, and the dispatcher defers it
-		// instead of failing it (gt-8d38p, gt-wsf3ht). The count this spawn
+		// instead of failing it. The count this spawn
 		// recorded goes back with the deferral, so a town that queues slings
 		// past the bound does not spend the bead's respawn budget on its own
 		// queue.
@@ -971,7 +970,7 @@ func (r *slingRun) run(ctx context.Context, cmd *cobra.Command, args []string) (
 		r.opts.vars = append(r.opts.vars, fmt.Sprintf("resume_branch=%s", r.opts.resumeBranch))
 	}
 
-	// Cross-rig guard: prevent slinging beads to polecats in the wrong rig (gt-myecw).
+	// Cross-rig guard: prevent slinging beads to polecats in the wrong rig.
 	// Polecats work in their rig's worktree and cannot fix code owned by another rig.
 	// Skip for self-sling (user knows what they're doing) and --force overrides.
 	if strings.Contains(targetAgent, "/polecats/") && !force && !isSelfSling {
@@ -1101,7 +1100,7 @@ func (r *slingRun) run(ctx context.Context, cmd *cobra.Command, args []string) (
 			return fmt.Errorf("instantiating formula %s: %w", formulaName, err)
 		}
 
-		// A tracker rig pours no wisp (gt-v8ah0d), so there is nothing to report.
+		// A tracker rig pours no wisp, so there is nothing to report.
 		if result.WispRootID != "" {
 			fmt.Fprintf(r.out, "%s Formula wisp created: %s\n", style.Bold.Render("✓"), result.WispRootID)
 			fmt.Fprintf(r.out, "%s Formula bonded to %s\n", style.Bold.Render("✓"), beadID)
@@ -1171,7 +1170,7 @@ func (r *slingRun) run(ctx context.Context, cmd *cobra.Command, args []string) (
 	hookDir := r.hookDir(townRoot, beadID, hookWorkDir)
 	// The hook write below replaces the assignee. Record the outgoing value
 	// first: assignee keeps only the last writer, so afterwards the previous
-	// polecat's branch is unreachable from the bead (gt-zd7c).
+	// polecat's branch is unreachable from the bead.
 	r.recordReassignment(townRoot, beadID, originalAssignee, targetAgent, r.requester())
 	// Guard the hook write on the holder this sling read at its start, or on
 	// the empty holder a successful unhook left behind, so a claim written
@@ -1213,7 +1212,7 @@ func (r *slingRun) run(ctx context.Context, cmd *cobra.Command, args []string) (
 		pane, err := r.startSession(newPolecatInfo)
 		if err != nil {
 			// The guard rolls back the zombie artifacts (worktree, hooked bead).
-			// Without rollback, next sling attempt fails with "bead already hooked" (gt-jn40ft).
+			// Without rollback, next sling attempt fails with "bead already hooked".
 			rollbackReason = "Session failed"
 			return fmt.Errorf("starting polecat session: %w", err)
 		}
@@ -1221,7 +1220,7 @@ func (r *slingRun) run(ctx context.Context, cmd *cobra.Command, args []string) (
 		r.steps.Step("session")
 	}
 
-	// Commit point (gt-7evi4): the work is hooked and any polecat this sling
+	// Commit point: the work is hooked and any polecat this sling
 	// spawned is running it. Nothing after this is rolled back.
 	slingCommitted = true
 
@@ -1229,7 +1228,7 @@ func (r *slingRun) run(ctx context.Context, cmd *cobra.Command, args []string) (
 	// though their snapshot predates its hook. The note is written here, past
 	// the point where the sling can still be unwound: made beside the hook
 	// write, it would outlive a rollback and leave the bead reading as hooked
-	// work the tick had already given back (gt-fvak3).
+	// work the tick had already given back.
 	r.noteDispatched(townRoot, dupCandidate)
 
 	// Try to inject the "start now" prompt (graceful if no tmux)
@@ -1268,11 +1267,11 @@ func (r *slingRun) run(ctx context.Context, cmd *cobra.Command, args []string) (
 
 // runRigTarget dispatches `gt sling <bead> <rig>` on the engine in
 // internal/sling — the one path batch sling, the scheduler and the spec
-// dispatcher dispatch on (gt-hk555) — and boots the rig's agents the way
+// dispatcher dispatch on — and boots the rig's agents the way
 // the engine's callers must once the dispatch lands.
 func (r *slingRun) runRigTarget(ctx context.Context, rigName, beadID, formulaName, townRoot string) error {
 	// The bead is read once for the whole dispatch: the held check and the
-	// estimate below answer from the same copy (gt-8oi0dz).
+	// estimate below answer from the same copy.
 	info, err := r.beadInfo(beadID)
 	if err != nil {
 		return fmt.Errorf("checking bead status: %w", err)
@@ -1281,15 +1280,15 @@ func (r *slingRun) runRigTarget(ctx context.Context, rigName, beadID, formulaNam
 		return err
 	}
 	// The guard the engine documents as its caller's: it checks the bead's
-	// prefix against the target rig before the engine burns a seat on it
-	// (gt-myecw). --force has always carried a bead across rigs, so it skips.
+	// prefix against the target rig before the engine burns a seat on it.
+	// --force has always carried a bead across rigs, so it skips.
 	if !r.opts.force {
 		if err := r.crossRigGuard(beadID, rigName+"/polecats/_", townRoot); err != nil {
 			return err
 		}
 	}
 	// The bead is sized before the engine hooks it, so no hand sling starts work
-	// that has no estimate (gt-t9kwfu). A refusal here spends no seat.
+	// that has no estimate. A refusal here spends no seat.
 	if err := r.slingEstimateFirst(ctx, townRoot, beadID, info.Labels); err != nil {
 		return err
 	}
@@ -1303,7 +1302,7 @@ func (r *slingRun) runRigTarget(ctx context.Context, rigName, beadID, formulaNam
 		mode = "ralph"
 	}
 	// executeSling itself gives back the respawn of a bond that never got the
-	// town lock, for every caller of the engine (gt-8d38p). run's own deferred
+	// town lock, for every caller of the engine. run's own deferred
 	// rollback makes the matching give-back for inline targets, which never
 	// reach the engine.
 	if _, err := r.executeSling(r.rigTargetParams(rigName, beadID, formulaName, townRoot, mode)); err != nil {
@@ -1376,7 +1375,7 @@ func (r *slingRun) rigTargetParams(rigName, beadID, formulaName, townRoot, mode 
 // asked to dispatch it. The engine's refusal is written for a programmatic
 // caller that only needs to know the dispatch is off; a person at a prompt
 // asking for the same work twice needs either silence or the holder's name, so
-// the no-op and the reassignment detail are the cobra layer's (gt-hk555).
+// the no-op and the reassignment detail are the cobra layer's.
 //
 // A dead holder is not held: the dispatch below auto-forces past it, and the
 // engine asks the surviving-work guard before it does.
@@ -1410,7 +1409,7 @@ func (r *slingRun) rigTargetHeld(rigName, beadID, formulaName string, info *bead
 //
 // When the prefix maps to town root, the guard warns rather than errors: this
 // ambiguous case arises when a crew member's redirect chain is broken and their
-// rig's .beads dir shares the town-level database and prefix (gt-gbu). Blocking
+// rig's .beads dir shares the town-level database and prefix. Blocking
 // here would silently swallow all polecat work for the affected rig.
 //
 // Truly unknown prefixes (not in routes.jsonl at all) are still hard-rejected.
@@ -1443,8 +1442,8 @@ func checkCrossRigGuard(beadID, targetAgent, townRoot string) error {
 			}
 			// Known town-root prefix — warn but allow. A crew member may have a
 			// broken redirect chain causing rig beads to land in the town DB with
-			// the town prefix. Blocking here silently drops all their polecat work
-			// (gt-gbu). The polecat will surface any true mismatch on execution.
+			// the town prefix. Blocking here silently drops all their polecat work.
+			// The polecat will surface any true mismatch on execution.
 			fmt.Printf("  %s Bead %s has prefix %q (town root) but target is rig %q — "+
 				"proceeding (broken redirect chain? see gt-gbu)\n",
 				style.Warning.Render("⚠"), beadID, strings.TrimSuffix(beadPrefix, "-"), targetRig)
@@ -1512,7 +1511,7 @@ func (s slingStores) restoreRawWorkflowFields(beadID, townRoot, hookWorkDir stri
 		return false, nil
 	}
 	updateDir := beads.ResolveHookDir(townRoot, beadID, hookWorkDir)
-	// Write only while the holder read above still holds the bead (gt-l0jqwx).
+	// Write only while the holder read above still holds the bead.
 	assignee := info.Assignee
 	if err := s.pinnedAt(updateDir).Update(beadID, beads.UpdateOptions{Description: &newDesc, IfAssignee: &assignee}); err != nil {
 		return false, err
@@ -1543,11 +1542,11 @@ func restoreRollbackRawWorkflowFieldsFromCurrent(stores slingStores, beadID, tow
 // restoreBeadHold puts a bead back to the status and assignee a force
 // re-sling took it from — the undo of unhookFromPreviousOwner for a sling that
 // failed before the new holder took the work, which no spawn rollback gives
-// back once the force block has left the bead unhooked (gt-ct2ob). The write
+// back once the force block has left the bead unhooked. The write
 // is guarded on the bead still being open and unassigned, so one another actor
 // has since hooked is left with that actor. It reports false when the write did
 // not land (declined or failed), so the caller's unguarded restores do not run
-// over a bead this sling no longer holds (gt-idly3); with no hold to restore
+// over a bead this sling no longer holds; with no hold to restore
 // nothing was declined and it reports true.
 func restoreBeadHold(stores slingStores, townRoot, beadID string, hold beadHold) bool {
 	if townRoot == "" || beadID == "" || hold.Status == "" {
@@ -1624,8 +1623,7 @@ func restorePinnedBead(stores slingStores, townRoot, beadID, assignee string) {
 
 // restorePinnedOn puts the pin back, guarded on the bead being open and
 // unassigned, the state the rollback's release leaves it in. A bead another
-// actor has claimed or closed since is left alone rather than overwritten
-// (gt-idly3).
+// actor has claimed or closed since is left alone rather than overwritten.
 func restorePinnedOn(c beads.Client, beadID, assignee string) {
 	restored, err := beads.TransferIfUnassigned(c, beadID, string(beads.StatusPinned), assignee)
 	switch {
@@ -1674,11 +1672,10 @@ func (beadSlingHeld) Unwrap() error { return lock.ErrFlockHeld }
 // unlinkThenUnlock wraps a sling lock's unlock so the sentinel file goes with
 // the lock. The flock is the lock and the kernel drops it on exit, but nothing
 // removed the zero-byte file, so one accumulated per bead and per assignee ever
-// slung (gt-10u8). Unlinking while still holding the flock is safe only because
+// slung. Unlinking while still holding the flock is safe only because
 // every acquirer of these paths uses lock.FlockTryAcquireStable: a waiter whose
 // open landed before this unlink locks the nameless inode, sees it has no name,
-// and reopens rather than share the lock with a fresh file at the same path
-// (gt-xtfnq).
+// and reopens rather than share the lock with a fresh file at the same path.
 // The extra paths are sidecars written beside the lock, such as the holder
 // record; they go before the lock drops so a waiter that takes it next never
 // reads a record from the sling it replaced.
@@ -1732,12 +1729,12 @@ func tryAcquireSlingAssigneeLock(townRoot, targetAgent string) (func(), error) {
 // sentinel rather than the message text because a caller that answers the
 // timeout differently — the spec dispatcher defers the bead instead of holding
 // it out of the queue — has to match it through the "serializing hook write"
-// wrap (internal/sling) without reading English (gt-a4cdcd).
+// wrap (internal/sling) without reading English.
 var ErrAssigneeLockTimeout = errors.New("assignee sling lock timed out")
 
 // ErrBeadSlingHeld is the sentinel a per-bead sling lock held by another sling
 // matches. The spec dispatcher defers the bead: the lock frees when that sling
-// ends (gt-n8osqa).
+// ends.
 var ErrBeadSlingHeld = errors.New("bead sling lock is held by another sling")
 
 // assigneeLockTimeout is the give-up on a lock that never freed, with the

@@ -116,7 +116,7 @@ func realBatchSling(opts slingOptions) batchSling {
 
 // params is the engine request one bead of this batch makes, with the
 // classification the respawn budget reads: a hand batch clears the bead's
-// count, an automated one is held to it (gt-jogkx).
+// count, an automated one is held to it.
 func (b batchSling) params(beadID, rigName, townRoot, townBeadsDir, formulaName, slingMode string, formulaCooked bool) SlingParams {
 	deliberate := handDispatch(b.identity, b.daemon, b.stdoutIsTTY)
 	return SlingParams{
@@ -159,7 +159,7 @@ func runBatchSlingWith(opts slingOptions, beadIDs []string, rigName string, town
 func (b batchSling) run(beadIDs []string, rigName string, townBeadsDir string) error {
 	// Validate all beads exist before spawning any polecats. The cause is kept:
 	// a bd that failed for another reason (Dolt down, a timeout) must not read
-	// as a plain "not found" (gt-u4x82).
+	// as a plain "not found".
 	for _, beadID := range beadIDs {
 		if err := b.verifyBead(beadID); err != nil {
 			return fmt.Errorf("bead '%s' not found: %w", beadID, err)
@@ -172,7 +172,7 @@ func (b batchSling) run(beadIDs []string, rigName string, townBeadsDir string) e
 		}
 	}
 
-	// Cross-rig guard: check all beads match the target rig before spawning (gt-myecw)
+	// Cross-rig guard: check all beads match the target rig before spawning
 	if !b.opts.force {
 		if err := b.guardCrossRig(beadIDs, rigName, townRoot); err != nil {
 			return err
@@ -196,7 +196,7 @@ func (b batchSling) run(beadIDs []string, rigName string, townBeadsDir string) e
 				fmt.Fprintf(b.out, "  Would spawn polecat and hook raw: %s\n", beadID)
 			}
 			// The real dispatch refuses a blocked bead before it spawns, so a
-			// preview that promised a polecat would be wrong (gt-e3hl2).
+			// preview that promised a polecat would be wrong.
 			switch blockers, err := b.blockers(beadID); {
 			case err != nil:
 				fmt.Fprintf(b.out, "    %s could not check %s for blockers: %v\n", style.Warning.Render("⚠"), beadID, err)
@@ -320,8 +320,7 @@ func (b batchSling) run(beadIDs []string, rigName string, townBeadsDir string) e
 		}
 	}
 	// Any refused bead fails the batch. The spawned polecats stay, but the
-	// exit status must not tell a caller reading $? that every bead was slung
-	// (gt-u4x82).
+	// exit status must not tell a caller reading $? that every bead was slung.
 	if successCount < len(beadIDs) {
 		if successCount == 0 {
 			return fmt.Errorf("batch sling failed: 0/%d succeeded (failed: %s)",
@@ -351,7 +350,7 @@ func (b batchSling) blockers(beadID string) ([]string, error) {
 }
 
 // guardCrossRig refuses a batch whose beads belong to another rig than
-// rigName (gt-myecw), naming the mismatched bead and the ways out.
+// rigName, naming the mismatched bead and the ways out.
 func (b batchSling) guardCrossRig(beadIDs []string, rigName, townRoot string) error {
 	for _, beadID := range beadIDs {
 		prefix := beads.ExtractPrefix(beadID)
@@ -408,7 +407,7 @@ type rigPolecatSandbox struct {
 
 func (s rigPolecatSandbox) RemovePolecat(name string) error { return s.mgr.Remove(name, true) }
 
-// DeleteBranch keeps any branch whose tip has no remote copy (gt-yxys).
+// DeleteBranch keeps any branch whose tip has no remote copy.
 func (s rigPolecatSandbox) DeleteBranch(branch string) {
 	if err := s.deleteBranch(branch); err != nil {
 		style.PrintWarning("branch %s kept: %v", branch, err)
@@ -444,7 +443,7 @@ func openSpawnedPolecatSandbox(townRoot, rigName string) (spawnedPolecatSandbox,
 }
 
 // cleanupSpawnedPolecatWork undoes what a failed sling did to the polecat it
-// spawned or reused, and nothing else (gt-7evi4):
+// spawned or reused, and nothing else:
 //
 //   - The work bead is released only while it is still hooked to this polecat
 //     (releasePolecatWork's compare-and-release).
@@ -536,12 +535,12 @@ func getRepoGitForRig(rigPath string) (*git.Git, error) {
 // deletePolecatBranch deletes a local git branch for a polecat.
 // Remote branch is never deleted during nuke — the refinery owns remote
 // branch cleanup after a successful merge (formerly gt mq post-merge, now
-// removed). (gt-v5ku)
+// removed).
 //
 // The branch tip is checked for reachability from a remote ref BEFORE the
 // local branch is deleted: this path never pushes, so the old unconditional
 // "remote branch preserved" line claimed preservation that had never been
-// attempted (gt-yxys). When the tip has no remote copy the local branch is kept
+// attempted. When the tip has no remote copy the local branch is kept
 // and a warning names the commit, so a failed rollback cannot silently destroy
 // the only copy of the work.
 func deletePolecatBranch(branchName string, repoGit *git.Git, hasPendingMR bool) {
