@@ -1,0 +1,16 @@
+# Paths that decide what the landing gate runs: a landing that changes one is
+# held for overseer review before om judges it. Read from the landing's base
+# commit. One glob per line; dir/** = subtree.
+.golangci.yml
+internal/guardlint/baseline.txt
+internal/hygiene/allow.json
+internal/repoguard/shell-scripts.txt
+internal/callercwd/testdata/getwd-allow.txt
+internal/mayorrig/testdata/mayor-rig-allow.txt
+internal/testpolicy/unconverted.txt
+internal/testpolicy/docker.txt
+internal/land/testdata/unregistered-scanners.txt
+internal/cmdtree/agent-bd-baseline.txt
+internal/beads/testdata/census-baseline-20261030.txt
+internal/beads/beadsfake/raw-bd-baseline.txt
+internal/hosttools/testdata/host-tools-allow.txt

@@ -65,10 +65,14 @@ func (l *Lander) reviewCar(ctx context.Context, c *car) (reviewed, error) {
 		// again. The gate below still runs.
 		verdict = Verdict{Verdict: VerdictOverseerPrefix + shortSHA(w.Head)}
 	} else {
-		// A landing that edits the root .om.json changes the bar om judges
-		// the head against, so its head waits for the overseer before om runs;
-		// the overseer's review of this head releases that hold.
+		// A landing that changes the gate's own recipe, or edits the root
+		// .om.json, changes the bar om judges the head against, so its head
+		// waits for the overseer before om runs; the overseer's review of this
+		// head releases those holds, and om still reviews the head.
 		if !released {
+			if rej := l.gateRecipeRejection(g, base, merged, w.Head, w.BeadID); rej != nil {
+				return reviewed{}, l.reject(ctx, issue, w, rej, nil)
+			}
 			if rej := l.omConfigRejection(g, base, merged, w.Head, w.BeadID); rej != nil {
 				return reviewed{}, l.reject(ctx, issue, w, rej, nil)
 			}
