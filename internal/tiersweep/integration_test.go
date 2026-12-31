@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -672,4 +673,53 @@ func envHas(env []string, kv string) bool {
 		}
 	}
 	return false
+}
+
+// TestSweepNamesSkippedTests: the closing line names every skipped top-level
+// test, sorted, forty at most; a skip changes no verdict.
+func TestSweepNamesSkippedTests(t *testing.T) {
+	t.Parallel()
+	var many, named []string
+	for i := range 45 {
+		many = append(many, fmt.Sprintf("TestT%02d", i))
+		if i < 40 {
+			named = append(named, "./internal/beads "+many[i])
+		}
+	}
+	cases := []struct {
+		name, want string
+		skips      map[string][]string
+	}{
+		{"two packages", "tier-sweep: integration: 2 test(s) skipped in all: ./internal/beads TestB, ./internal/testutil TestA",
+			map[string][]string{"./internal/beads": {"TestB"}, "./internal/testutil": {"TestA"}}},
+		{"no skip", "tier-sweep: integration: 0 test(s) skipped in all", nil},
+		{"45 skips", "tier-sweep: integration: 45 test(s) skipped in all: " + strings.Join(named, ", ") + ", and 5 more",
+			map[string][]string{"./internal/beads": many}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			fake := &fakeTier{}
+			repo := baseRepo()
+			repo.lists[". *_test.go"] = []string{"internal/beads/x_test.go", "internal/testutil/x_test.go"}
+			repo.files["internal/beads/x_test.go"], repo.files["internal/testutil/x_test.go"] = taggedTest, taggedTest
+			s, stderr := newIntegration(t, repo, fake, "", "")
+			s.Exec = func(dir string, env []string, argv []string, out io.Writer) int {
+				pkg := argv[len(argv)-1]
+				if !slices.Contains(argv, "-json") {
+					return fake.exec(dir, env, argv, out)
+				}
+				var events []testEvent
+				for _, n := range tc.skips[pkg] {
+					events = append(events, testEvent{Action: "skip", Package: pkg, Test: n, Elapsed: 1})
+				}
+				fmt.Fprint(out, jsonRun(t, events...))
+				return 0
+			}
+			line, red := s.Integration()
+			if !slices.Contains(strings.Split(stderr.String(), "\n"), tc.want) || red {
+				t.Errorf("Integration() = %q, red %v; stderr lacks %q", line, red, tc.want)
+			}
+		})
+	}
 }

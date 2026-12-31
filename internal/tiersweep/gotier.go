@@ -142,6 +142,9 @@ type Runner struct {
 	// stderr keeps the progress lines and the reports whole while a run of more
 	// than one job writes them from the dispatcher and the collector at once.
 	stderrMu sync.Mutex
+	// skipped is each skipped top-level test as "<package> <test>", appended by
+	// noteSkipped under stderrMu and read by SkippedTests.
+	skipped []string
 }
 
 // Counts is one tier's tally: the packages that passed, failed and were
@@ -645,6 +648,7 @@ func (r *Runner) noteSkipped(tier, name string, tests []TestTime) {
 	for _, tt := range tests {
 		if tt.Action == "skip" && !strings.Contains(tt.Test, "/") {
 			skipped = append(skipped, tt.Test)
+			r.skipped = append(r.skipped, name+" "+tt.Test)
 		}
 	}
 	if len(skipped) == 0 {
@@ -656,6 +660,16 @@ func (r *Runner) noteSkipped(tier, name string, tests []TestTime) {
 		named += fmt.Sprintf(", and %d more", more)
 	}
 	fmt.Fprintf(r.Stderr, "%s: %s %s: %d test(s) skipped: %s\n", Name, tier, name, len(skipped), named)
+}
+
+// SkippedTests returns the skipped top-level tests noteSkipped found, each as
+// "<package> <test>", sorted. It takes stderrMu, the lock noteSkipped runs under.
+func (r *Runner) SkippedTests() []string {
+	r.stderrMu.Lock()
+	defer r.stderrMu.Unlock()
+	skipped := append([]string(nil), r.skipped...)
+	sort.Strings(skipped)
+	return skipped
 }
 
 // TestTimingOf is the timings line of one slow test of a package in tier, the
