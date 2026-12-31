@@ -14,7 +14,7 @@ import (
 // full on every session. Measured 2026-09-16 on the gastown witness: 38
 // entries, 48.5k chars (~12k tokens), 55% of the entire prime payload — and
 // the whole thing is re-read on every turn of every long-lived witness,
-// refinery, and deacon session (gt-hp7t).
+// refinery, and deacon session.
 //
 // The index keeps the cheap part, which memories exist and what each is about,
 // and defers the full text to `bd kv get <key>`. Entries show the full kv key
@@ -22,7 +22,7 @@ import (
 
 // Memories live in two kv namespaces: gt.<type>.<key>, which the retired
 // gt remember wrote, and memory.<key>, which `bd remember` writes. Both corpora
-// are live, so every reader has to accept both prefixes (gt-o51s).
+// are live, so every reader has to accept both prefixes.
 const (
 	memoryKeyPrefix       = "gt."
 	memoryLegacyKeyPrefix = "memory."
@@ -37,7 +37,7 @@ func isMemoryKey(key string) bool {
 // memoryTypeOrder defines the injection priority during gt prime.
 // Feedback first (behavioral corrections), then user context, then the rest.
 // The types themselves, and which keys name them, live in memrecall (ParseKey),
-// so the index and recall scoring cannot disagree (gt-fg4rh).
+// so the index and recall scoring cannot disagree.
 var memoryTypeOrder = []string{"feedback", "user", "project", "reference", "general"}
 
 const (
@@ -256,7 +256,7 @@ func truncateWords(runes []rune, max int) string { //nolint:unparam // max is pa
 
 // parseMemoryKey extracts the type and short key from a full kv key, through
 // the resolver recall scoring uses, so a key the index shows under a type is
-// typed for scoring too and its slug excludes the type segment (gt-fg4rh).
+// typed for scoring too and its slug excludes the type segment.
 func parseMemoryKey(kvKey string) (memType, shortKey string) {
 	return memrecall.ParseKey(kvKey)
 }

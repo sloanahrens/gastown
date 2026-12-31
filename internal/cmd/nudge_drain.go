@@ -20,7 +20,7 @@ import (
 // that run every patrol cycle regardless of gate duration — await-signal and
 // patrol report — are step boundaries the loop actually passes through, so
 // draining here surfaces nudges as ordinary tool output instead of waiting
-// for idle (gt-saz7a).
+// for idle.
 func drainSessionNudges(townRoot string) []nudge.QueuedNudge {
 	return drainNudgesFor(os.Stderr, townRoot, tmux.CurrentSessionName())
 }
@@ -44,7 +44,7 @@ func drainNudgesFor(errOut io.Writer, townRoot, sessionName string) []nudge.Queu
 //
 // It serves the per-cycle touch point a session polling its inbox actually
 // hits — gt mail inbox — which is not a step boundary drainSessionNudges
-// already covers (gt-dekkl). It was written for a refinery gating MRs back to
+// already covers. It was written for a refinery gating MRs back to
 // back, also through gt mq list and gt mq next; gt mq is removed, so only gt
 // mail inbox calls it now.
 //

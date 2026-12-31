@@ -90,7 +90,7 @@ func moleculeBurn(e moleculeLifecycleEnv, args []string) (retErr error) {
 	moleculeID := attachment.AttachedMolecule
 
 	// Recursively close all descendant step issues before detaching
-	// This prevents orphaned step issues from accumulating (gt-psj76.1)
+	// This prevents orphaned step issues from accumulating
 	childrenClosed, stepsForced, descErr := discardDescendants(b, moleculeID)
 	if descErr != nil {
 		style.PrintWarning("closing descendants of %s: %v", moleculeID, descErr)
@@ -254,13 +254,13 @@ func moleculeSquash(cmd *cobra.Command, e moleculeLifecycleEnv, args []string) (
 	}
 
 	// Recursively close all descendant step issues before squashing
-	// This prevents orphaned step issues from accumulating (gt-psj76.1)
+	// This prevents orphaned step issues from accumulating
 	childrenClosed, stepsForced, descErr := discardDescendants(b, moleculeID)
 	if descErr != nil {
 		style.PrintWarning("closing descendants of %s: %v", moleculeID, descErr)
 	}
 
-	// Skip digest creation if --no-digest flag is set (gt-t2bjt).
+	// Skip digest creation if --no-digest flag is set.
 	// Patrol molecules (deacon, witness, refinery) run frequently and their
 	// digests pollute the database with thousands of low-value beads.
 	if !e.noDigest {
@@ -278,7 +278,7 @@ squashed_at: %s
 		}
 
 		// A molecule bonded root-only poured no steps: an execution summary
-		// would report it as 0/0 steps, partial (gt-thyafn).
+		// would report it as 0/0 steps, partial.
 		if progress != nil && !progress.NoSteps {
 			digestDesc += fmt.Sprintf(`
 ## Execution Summary
@@ -404,7 +404,7 @@ func closeUntilNoProgress(b beads.Client, ids []string) error {
 			// transient failure (the re-read that checks a batch died), and
 			// closeStepsThenRoot reads errors.Is(err, beads.ErrCloseRefused)
 			// as "leave the root open"; mislabeling that error strands a
-			// molecule whose steps all closed (gt-22hdp.36).
+			// molecule whose steps all closed.
 			cause := err
 			if errors.Is(err, beads.ErrCloseRefused) {
 				cause = errors.Join(beads.ErrCloseRefused, err)
@@ -432,7 +432,7 @@ func discardDescendants(b beads.Client, parentID string) (closed, forced int, er
 // closeMoleculeOfClosedBead ends the workflow an already-closed work bead
 // carries, steps then root and unforced, so a bead closed before gt done ran
 // (the nothing-to-implement route) does not leave its molecule and step wisps
-// open for good (gt-mddzp). endedBy is recorded as the root's close reason.
+// open for good. endedBy is recorded as the root's close reason.
 // A root bd still refuses is reported, not forced: the bead is already closed
 // and no landing record is at stake.
 func closeMoleculeOfClosedBead(b beads.Client, beadID string, bead *beads.Issue, endedBy string) {
@@ -463,8 +463,8 @@ func closeMoleculeOfClosedBead(b beads.Client, beadID string, bead *beads.Issue,
 // closeStepsThenRoot closes a molecule whose work is claimed complete (gt
 // done, the patrol helpers): its descendants, unforced, and then the root
 // through closeRoot, but only when no descendant is left open. A step bd
-// refuses stays open and so does the root, so unfinished work stays visible
-// (gt-7lx3); the error names each open step and why it is open. A failure
+// refuses stays open and so does the root, so unfinished work stays visible;
+// the error names each open step and why it is open. A failure
 // that leaves no step known to be open (the steps could not be listed) is
 // logged and the root still closes, as gt done always has. It returns the
 // steps closed.
@@ -551,7 +551,7 @@ func closeDescendants(b beads.Client, parentID string) int {
 // forceCloseDescendants is like closeDescendants but uses force-close,
 // which succeeds even for beads in invalid states. Returns the count of
 // issues closed and any error encountered. Callers should check the error
-// to avoid closing a parent while children survive (gt-7lx3).
+// to avoid closing a parent while children survive.
 func forceCloseDescendants(b beads.Client, parentID string) (int, error) {
 	return closeDescendantsImpl(b, parentID, true)
 }
@@ -559,8 +559,8 @@ func forceCloseDescendants(b beads.Client, parentID string) (int, error) {
 // closeDescendantsImpl closes every descendant of parentID, deepest level
 // first, in the batch closeChildrenOf makes for each parent. The tree is read
 // one level at a time and held in memory, so a molecule of N nodes costs one
-// read per level, not one per node (gt-p9m39). ChildrenOf reads bd's `show
-// --children` view, which sees ephemeral wisp children (gt-43t7). A child that
+// read per level, not one per node. ChildrenOf reads bd's `show
+// --children` view, which sees ephemeral wisp children. A child that
 // several parents list is closed once.
 func closeDescendantsImpl(b beads.Client, parentID string, force bool) (int, error) {
 	levels, errs := readDescendantLevels(b, parentID)
@@ -683,8 +683,7 @@ func readLevelChildren(b beads.Client, level []string) (map[string][]*beads.Issu
 // closeChildrenOf closes the open children of one parent and reports how many
 // closed. A batch close can close some children and have bd refuse others
 // (a *beads.PartialCloseError): only the ones that closed are counted, and
-// the rest are reported so no caller takes a stranded step for a closed one
-// (gt-7lx3).
+// the rest are reported so no caller takes a stranded step for a closed one.
 func closeChildrenOf(b beads.Client, parent string, children []*beads.Issue, force bool) (int, error) {
 	var idsToClose []string
 	for _, child := range children {
@@ -702,8 +701,8 @@ func closeChildrenOf(b beads.Client, parent string, children []*beads.Issue, for
 		closeErr = b.ForceCloseWithReason("burned: force-close descendants", idsToClose...)
 	} else {
 		// A pinned child is a hand-off marker, not unfinished work, and
-		// bd refuses to close it: clear the mark before the sweep
-		// (gt-z5m6j). Forced closes skip bd's fences, the pin among them.
+		// bd refuses to close it: clear the mark before the sweep.
+		// Forced closes skip bd's fences, the pin among them.
 		released, releaseErr := beads.ReleasePinnedSteps(b, children)
 		if releaseErr != nil {
 			style.PrintWarning("%v", releaseErr)

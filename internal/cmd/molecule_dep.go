@@ -10,7 +10,7 @@ import (
 
 // isBlockingDepType reports whether a dependency type gates molecule step
 // progress. It is beads' definition, so gt mol and bd answer the same question
-// the same way (gt-03mac); parent-child falls out as non-blocking because it is
+// the same way; parent-child falls out as non-blocking because it is
 // the molecule→step hierarchy, not a gate.
 func isBlockingDepType(depType string) bool {
 	return beads.IsBlockingDependencyType(depType)
@@ -18,7 +18,7 @@ func isBlockingDepType(depType string) bool {
 
 // moleculeStepReady reports whether an open molecule step has no unresolved
 // blocker. Every readiness view (progress, current, DAG) asks it, so they agree
-// with bd's ready query (gt-03mac). Dependencies must come from bd show; bd list
+// with bd's ready query. Dependencies must come from bd show; bd list
 // leaves them empty.
 func moleculeStepReady(step *beads.Issue) bool {
 	return len(beads.UnresolvedBlockerIDs(step.Dependencies)) == 0

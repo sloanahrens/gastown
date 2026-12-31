@@ -22,7 +22,7 @@ import (
 // that profile in the live config — role_agents and default_agent in
 // settings/config.json, the backend in the reviewer's own config — and reads it
 // back, so the answer to "is it live" is in the output rather than in a second
-// command (gt-jaagc).
+// command.
 var modelCmd = &cobra.Command{
 	Use:     "model",
 	GroupID: GroupConfig,
@@ -168,7 +168,7 @@ func modelPathsFor(townRoot, omPath string) modelPaths {
 // modelEnv is what a model command reads the world through: a town's files and
 // the resolver that says whether a preset names an agent this town runs. A test
 // builds its own resolver, so its result does not depend on which agents the
-// machine running the test resolves (gt-jaagc).
+// machine running the test resolves.
 type modelEnv struct {
 	paths  modelPaths
 	agents func(preset, townRoot string) bool
@@ -181,8 +181,7 @@ func townModelEnv(townRoot, omPath string) modelEnv {
 
 // modelAgentKnown reports whether preset names an agent this town resolves. A
 // town with no settings file declares no agent of its own, and passing it to the
-// resolver would have the resolver create the file this read must not write
-// (gt-jaagc).
+// resolver would have the resolver create the file this read must not write.
 func modelAgentKnown(preset, townRoot string) bool {
 	if ts, err := config.LoadTownSettings(config.TownSettingsPath(townRoot)); err == nil && ts == nil {
 		townRoot = ""
@@ -192,8 +191,7 @@ func modelAgentKnown(preset, townRoot string) bool {
 
 // modelBuiltinProfiles are the profiles gt ships, named for the model they run,
 // so a switch to a cheaper model needs no hand edit of the table. A town's entry
-// of the same name wins, and the town supplies any family gt does not ship
-// (gt-jaagc).
+// of the same name wins, and the town supplies any family gt does not ship.
 //
 // opus names the claude preset, which is the CLI's own default model; the
 // cost-tier presets are the only model-specific ones gt ships (config.Agents).
@@ -209,7 +207,7 @@ func modelBuiltinProfiles() map[string]models.Profile {
 func (p modelPaths) label(path string) string { return config.SourcePathRel(p.townRoot, path) }
 
 // backupStamp names a backup to the nanosecond, so two switches inside one
-// second leave two copies and the older file survives (gt-jaagc).
+// second leave two copies and the older file survives.
 func backupStamp(now time.Time) string { return now.UTC().Format("20060102T150405.000000000Z") }
 
 // modelRow is one line of gt model show: what the table says a role should run,
@@ -277,7 +275,7 @@ func (v modelView) buildRows() []modelRow {
 	}
 	// A "default" key in roles reads as a role where the default is a key of
 	// its own; Validate refuses it, and the default row below prints the real
-	// one (gt-jaagc).
+	// one.
 	shown["default"] = true
 	rest := map[string]bool{}
 	for role := range v.table.Roles {
@@ -326,8 +324,7 @@ func (v modelView) roleRow(role, live string) modelRow {
 		row.preset = p.Preset
 		if only, tableOnly := models.TableOnlyOf(role); tableOnly {
 			// No write carries such a role to role_agents, so a key there is a
-			// leftover the role does not run: drift, not a value to match
-			// (gt-2ih67).
+			// leftover the role does not run: drift, not a value to match.
 			if live == "" {
 				row.live = only.Live
 			} else {
@@ -413,7 +410,7 @@ func (v modelView) drifted() []string {
 }
 
 // runModelShow prints the table and exits 4 when any row drifts, which is the
-// check a scheduler runs before it trusts the table (gt-jaagc).
+// check a scheduler runs before it trusts the table.
 func runModelShow(w io.Writer, env modelEnv) error {
 	p := env.paths
 	v, err := readModelView(p)
@@ -422,7 +419,7 @@ func runModelShow(w io.Writer, env modelEnv) error {
 	}
 	printModelView(w, p, v)
 	// A town with no table has no declared role to check the live values against,
-	// so the check cannot pass: it exits 4, as drift does (gt-jaagc).
+	// so the check cannot pass: it exits 4, as drift does.
 	if d := v.drifted(); len(d) > 0 || !v.table.Loaded() {
 		return NewSilentExit(4)
 	}
@@ -464,7 +461,7 @@ func printModelView(w io.Writer, p modelPaths, v modelView) {
 
 // runModelSetRole switches one role and applies it, then reads the live setting
 // back and says what it found. A failure after the first of the two writes puts
-// that file back, so the table and the live config never disagree (gt-jaagc).
+// that file back, so the table and the live config never disagree.
 func runModelSetRole(w io.Writer, env modelEnv, role, profileName string) error {
 	p := env.paths
 	if strings.TrimSpace(role) != role || role == "" {
@@ -488,7 +485,7 @@ func runModelSetRole(w io.Writer, env modelEnv, role, profileName string) error 
 	}
 
 	// The live write is planned and checked before either file changes, so a
-	// profile that cannot run the role writes nothing at all (gt-jaagc).
+	// profile that cannot run the role writes nothing at all.
 	var backend []string
 	var omBefore models.OMConfig
 	if role == models.OMReview {
@@ -573,7 +570,7 @@ func reviewerBackend(name string, p models.Profile, live []string) ([]string, er
 }
 
 // writtenModelFile is one file a command has written, and the copy it had before,
-// so a later failure of the same command can put it back (gt-jaagc).
+// so a later failure of the same command can put it back.
 type writtenModelFile struct {
 	path   string
 	backup string // "" when the file did not exist before the write
@@ -584,7 +581,7 @@ type writtenModelFile struct {
 // A command that writes the table and the live config has two files and no
 // transaction across them. Rather than leave them disagreeing when the second
 // write fails, it puts every file it has written back, so a failed switch changes
-// nothing and the table still says what the town runs (gt-jaagc).
+// nothing and the table still says what the town runs.
 type writtenModelFiles []writtenModelFile
 
 // fail is cause, with every file written so far put back as it was.
@@ -707,7 +704,7 @@ func runModelSetDefault(w io.Writer, env modelEnv, profileName string) error {
 // runModelApply writes the whole table to the live config: role_agents for every
 // role, default_agent for the default, the om backend for the reviewer. The
 // table is validated first and the write is one pass per file, then every value
-// is read back; a failure after the first write puts it back (gt-jaagc).
+// is read back; a failure after the first write puts it back.
 func runModelApply(w io.Writer, env modelEnv) error {
 	p := env.paths
 	table, err := models.Load(p.table, modelBuiltinProfiles())
@@ -745,7 +742,7 @@ func runModelApply(w io.Writer, env modelEnv) error {
 			continue
 		}
 		// A table-only row has no role_agents setting to write, and the retired
-		// polecat key would refuse the settings file it landed in (gt-2ih67).
+		// polecat key would refuse the settings file it landed in.
 		if _, tableOnly := models.TableOnlyOf(role); tableOnly {
 			skipped = append(skipped, role)
 			continue
@@ -793,7 +790,7 @@ func runModelApply(w io.Writer, env modelEnv) error {
 	}
 
 	// The printed table is the read-back: LIVE carries what each file says now,
-	// so a write that did not land shows as drift here (gt-jaagc).
+	// so a write that did not land shows as drift here.
 	v, err := readModelView(p)
 	if err != nil {
 		return writes.fail(err)
@@ -811,7 +808,7 @@ func runModelApply(w io.Writer, env modelEnv) error {
 
 // writeModelLive changes town settings under the file's lock, keeping a backup
 // first, so two writers never lose each other's update. It returns the backup,
-// which the caller restores if a later write of the same command fails (gt-jaagc).
+// which the caller restores if a later write of the same command fails.
 func writeModelLive(p modelPaths, stamp string, change func(*config.TownSettings)) (string, error) {
 	path := p.settings
 	backup := ""
@@ -854,7 +851,7 @@ func readBackRoleAgent(p modelPaths, role, want string) (string, error) {
 }
 
 // readBackDefaultAgent is default_agent as the settings file reads after the
-// write, refused when it is not want (gt-jaagc).
+// write, refused when it is not want.
 func readBackDefaultAgent(p modelPaths, want string) (string, error) {
 	ts, err := config.LoadTownSettings(p.settings)
 	if err != nil {
@@ -871,8 +868,7 @@ func readBackDefaultAgent(p modelPaths, want string) (string, error) {
 }
 
 // modelPresetKnown refuses a preset name no agent resolves, before it is written
-// to role_agents where every spawn would warn and fall back to the default
-// (gt-jaagc).
+// to role_agents where every spawn would warn and fall back to the default.
 func modelPresetKnown(env modelEnv, preset string) error {
 	if preset == "" {
 		return fmt.Errorf("the profile names no preset to write")
@@ -910,14 +906,14 @@ func omPathLabel(path string) string {
 }
 
 // omPathLabelIn is omPathLabel against home, so a caller that has one — and a test
-// that makes one up — does not read the process environment (gt-jaagc).
+// that makes one up — does not read the process environment.
 func omPathLabelIn(home, path string) string {
 	if path == "" {
 		return "(no home directory)"
 	}
 	if home != "" {
 		// A relative path is outside home only when it is ".." or starts with
-		// "../": "..config" is a directory name, and a name of its own (gt-jaagc).
+		// "../": "..config" is a directory name, and a name of its own.
 		if rel, relErr := filepath.Rel(home, path); relErr == nil && rel != ".." &&
 			!strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 			return "~/" + filepath.ToSlash(rel)

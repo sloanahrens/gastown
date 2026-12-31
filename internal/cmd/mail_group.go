@@ -356,7 +356,7 @@ func memberPatternError(pattern string) error {
 	// A bare name is a group, queue, or channel reference, never an agent
 	// address. Groups and channels share the group rule, so a name outside it
 	// can only be a queue; the group commands refuse it rather than store a
-	// member the resolver may skip (gt-s4sen).
+	// member the resolver may skip.
 	if err := beads.ValidateGroupName(pattern); err != nil {
 		return fmt.Errorf("a bare name must be a group, queue, or channel name: %w", err)
 	}
