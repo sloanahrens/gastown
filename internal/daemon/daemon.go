@@ -1502,6 +1502,8 @@ type Daemon struct {
 	peopleEaterRun patrolLastRunMemory
 	// peopleEaterHTTP is the client the patrol reads through: nil is the default.
 	peopleEaterHTTP *http.Client
+	// peopleEaterFunnelRun lists the cluster's Jobs for the funnel Job alert; nil is update.ExecRun.
+	peopleEaterFunnelRun update.RunFunc
 	// peopleEaterFlight admits one people_eater tick at a time.
 	peopleEaterFlight peopleEaterFlight
 	// peopleEaterJoinWait overrides peopleEaterJoinWait in tests.

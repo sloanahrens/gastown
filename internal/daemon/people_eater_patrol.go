@@ -118,6 +118,7 @@ func (d *Daemon) clearPeopleEaterAlerts(ctx context.Context, raised map[string]b
 // peopleEaterTickSeams are the tick's seams; the token reaches only fetch, ideas.weekly and the proposal fetch.
 type peopleEaterTickSeams struct {
 	readToken func(path string) (token string, configured bool, err error) // an absent file is unconfigured
+	funnelJob func(ctx context.Context) error                              // unset: no funnel Job check
 	fetch     func(ctx context.Context, token string) (peopleeater.Status, error)
 	evaluate  func(cur peopleeater.Status, failures int) []string // peopleeater.Evaluate
 	ideas     ideaSeams                                           // unset: no ideas are filed
@@ -225,6 +226,7 @@ func (d *Daemon) triggerPeopleEater() {
 		var url string
 		if url, err = peopleEaterURL(cfg); err == nil {
 			s := peopleEaterSeamsOf(d.peopleEaterHTTP, url)
+			s.funnelJob = d.checkPeopleEaterFunnelJob
 			if block := peopleEaterConfig(cfg); block != nil && block.FileIdeas {
 				s = withIdeaFiling(s, d.peopleEaterHTTP, url, newBeadsIdeaFiler(d.config.TownRoot, d.bdPathOrDefault()))
 				// The idea fetch is the tick's weekly read: a good report is recorded, and an error passes through unchanged.
@@ -290,10 +292,11 @@ type peopleEaterState struct {
 
 // runPeopleEaterTick runs one tick. A canceled context returns before reading the
 // token or logging; an absent token says unconfigured once per absence, a token read re-arms it, and a read error is returned.
+// After the token is read, the funnel Job seam runs before the service fetch and its error is joined in.
 // A failed fetch counts one failure, raises the alerts that count owes, and returns
-// the fetch error joined with any raise error. A good reading resets the failure
+// the fetch error joined with any raise and funnel Job errors. A good reading resets the failure
 // count, raises the alerts it owes, clears the keys it did not ask for, and returns
-// the raise and clear errors joined; a key whose filing failed is still wanted, so
+// the raise, clear and funnel Job errors joined; a key whose filing failed is still wanted, so
 // it stays open. When both idea seams are set, a good reading also files the week's
 // ideas, and that error is joined in without raising an alert. When all three
 // proposal seams are set, a good reading then runs the proposals step with the
@@ -309,6 +312,10 @@ func (d *Daemon) runPeopleEaterTick(ctx context.Context, st *peopleEaterState, s
 	if err != nil {
 		return fmt.Errorf("reading the token file: %w", err)
 	}
+	var funnelErr error
+	if s.funnelJob != nil {
+		funnelErr = s.funnelJob(ctx)
+	}
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	st.checked = false
@@ -317,14 +324,14 @@ func (d *Daemon) runPeopleEaterTick(ctx context.Context, st *peopleEaterState, s
 			d.logger.Printf("people_eater: unconfigured: no token at %s; not checking the spend", tokenFile)
 		}
 		st.unconfiguredSaid = true
-		return nil
+		return funnelErr
 	}
 	st.unconfiguredSaid = false
 	status, err := s.fetch(ctx, token)
 	if err != nil {
 		st.failures++
 		raiseErr := d.raisePeopleEaterAlerts(ctx, s.evaluate(peopleeater.Status{}, st.failures))
-		return errors.Join(err, raiseErr)
+		return errors.Join(err, raiseErr, funnelErr)
 	}
 	st.checked = true
 	st.failures = 0
@@ -359,7 +366,7 @@ func (d *Daemon) runPeopleEaterTick(ctx context.Context, st *peopleEaterState, s
 			proposalClearErr = fmt.Errorf("clearing the %s alert: %w", alertKeyPeopleEaterProposalsAuth, e)
 		}
 	}
-	return errors.Join(raiseErr, clearErr, ideaErr, proposalErr, proposalAlertErr, proposalClearErr)
+	return errors.Join(raiseErr, clearErr, ideaErr, proposalErr, proposalAlertErr, proposalClearErr, funnelErr)
 }
 
 // peopleEaterReadToken returns the trimmed token at path; an error names the path, never the token.
