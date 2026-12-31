@@ -7,11 +7,11 @@ import (
 	"testing"
 )
 
-// TestWorkQueueOpensOnAllStoresDispatchable reads the embedded page (gt-x9gk4):
+// TestWorkQueueOpensOnAllStoresDispatchable reads the embedded page:
 // the work queue is what the operator reloads all day, so it opens on every
 // store with the dispatchable chip on — the view he works from — rather than
 // on one rig with every shape. Both defaults live in named constants, and the
-// fallback that catches a chosen store with no rows survives (gt-fi93j).
+// fallback that catches a chosen store with no rows survives.
 func TestWorkQueueOpensOnAllStoresDispatchable(t *testing.T) {
 	t.Parallel()
 
@@ -34,7 +34,7 @@ func TestWorkQueueOpensOnAllStoresDispatchable(t *testing.T) {
 }
 
 // queueListFunc is the body of drawQueueList, the function that draws the
-// whole queue inside the Work panel's folded list (gt-vcr3z). A test naming a
+// whole queue inside the Work panel's folded list. A test naming a
 // function that is gone fails here rather than checking nothing.
 func queueListFunc(t *testing.T) string {
 	t.Helper()
@@ -42,7 +42,7 @@ func queueListFunc(t *testing.T) string {
 	return pageFunc(t, "drawQueueList")
 }
 
-// TestWorkQueueEmptyDispatchableView reads the embedded page (gt-x9gk4): the
+// TestWorkQueueEmptyDispatchableView reads the embedded page: the
 // pane's default view is empty whenever every ready bead is held or unshaped,
 // so the message names the counts the operator would act on rather than
 // reporting that no filter matched.
@@ -69,7 +69,7 @@ func TestWorkQueueEmptyDispatchableView(t *testing.T) {
 
 // TestEmptyDispatchableViewNamesClaimedBeadsApart draws the default view over a
 // ready list of one bead needing shaping, two an agent has claimed and three a
-// hold label keeps (gt-3spbos): the empty dispatchable view names the claimed
+// hold label keeps: the empty dispatchable view names the claimed
 // beads apart from the held ones, and drops the held count when no bead is held.
 func TestEmptyDispatchableViewNamesClaimedBeadsApart(t *testing.T) {
 	t.Parallel()
@@ -102,7 +102,7 @@ func TestEmptyDispatchableViewNamesClaimedBeadsApart(t *testing.T) {
 	}
 }
 
-// TestWorkQueueMarksBeadsHeldByAnAssignee reads the embedded page (gt-j70o5):
+// TestWorkQueueMarksBeadsHeldByAnAssignee reads the embedded page:
 // the dispatcher takes only unassigned beads, so a bead someone holds has to
 // be told apart from free work — a tag on the row, a chip that filters to it —
 // and the caption has to say which way the dispatcher reads an assignee.
@@ -113,7 +113,7 @@ func TestWorkQueueMarksBeadsHeldByAnAssignee(t *testing.T) {
 	for _, want := range []string{
 		`else if (b.shape === "held")`,
 		// The chip counts the held piece, so a bead a hold label keeps off the
-		// dispatcher is counted beside the one an assignee holds (gt-bgumb7).
+		// dispatcher is counted beside the one an assignee holds.
 		`chip("held", inRig.filter(b => readyPiece(b) === "held").length`,
 		"the spec dispatcher: shaped, unassigned",
 	} {
@@ -123,8 +123,8 @@ func TestWorkQueueMarksBeadsHeldByAnAssignee(t *testing.T) {
 	}
 }
 
-// TestStepWispRetireThePageNamesNoLeakedStepWisp reads the embedded page
-// (gt-bpnyfb): there are no steps to leak, so the page carries no leaked step
+// TestStepWispRetireThePageNamesNoLeakedStepWisp reads the embedded page:
+// there are no steps to leak, so the page carries no leaked step
 // wisp line, split or chip.
 func TestStepWispRetireThePageNamesNoLeakedStepWisp(t *testing.T) {
 	t.Parallel()
@@ -141,8 +141,8 @@ func TestStepWispRetireThePageNamesNoLeakedStepWisp(t *testing.T) {
 }
 
 // TestStepWispRetireTheBlockedTabListsARowTheServerMarkedWisp drives the
-// Blocked tab over a reading that still carries the retired server verdict
-// (gt-bpnyfb): the page no longer reads it, so the row is listed like any
+// Blocked tab over a reading that still carries the retired server verdict:
+// the page no longer reads it, so the row is listed like any
 // other blocked bead and a reintroduced filter would fail here.
 func TestStepWispRetireTheBlockedTabListsARowTheServerMarkedWisp(t *testing.T) {
 	t.Parallel()
@@ -185,7 +185,7 @@ func workSummary(t *testing.T, dom *pageDOM) map[string]string {
 }
 
 // TestWorkTownStoreChip reads the drawn Work panel over a queue holding one
-// gastown ready bead and two of the town store's (gt-50dkq): the spec
+// gastown ready bead and two of the town store's: the spec
 // dispatcher reads each rig's store and never the town's, so the town's beads
 // are counted under a chip of their own, each row says the bead is not
 // dispatched, and the ready-to-dispatch count and its row list leave them out.
@@ -204,8 +204,7 @@ func TestWorkTownStoreChip(t *testing.T) {
 		t.Errorf("the town store chip reads %+v, want count 2 and closed", got)
 	}
 	// The rig-stores count is the ready tab's own view of the list, so it reads
-	// the rig stores' beads alone: the server's total covers the town store too
-	// (gt-50dkq, gt-o14luy).
+	// the rig stores' beads alone: the server's total covers the town store too.
 	if got := chipNamed(t, chips, "rig stores"); got.Count != "1" || !got.On {
 		t.Errorf("the rig stores chip reads %+v, want count 1 (the rig's bead) and open on a fresh page", got)
 	}
@@ -262,15 +261,14 @@ func TestWorkReadyCountRigsOnly(t *testing.T) {
 		t.Errorf("the start now tile counts %q, want 1 (the rig's shaped bead)", got)
 	}
 	// The rows are the two rig beads and nothing else: the town store's bead is
-	// under its own chip, and the one the tick passed over is still here
-	// (gt-50dkq).
+	// under its own chip, and the one the tick passed over is still here.
 	if got := queueRowIDs(t, dom); !slices.Equal(got, []string{"gt-rig1", "gt-rig2"}) {
 		t.Errorf("the dispatchable view lists %q, want exactly the rig's two beads", got)
 	}
 }
 
 // TestWorkReadyOverflowCountsOnlyDispatchable reads the line the ready list
-// draws when the server sent fewer rows than it counted (gt-50dkq). The count
+// draws when the server sent fewer rows than it counted. The count
 // behind "+N more" is the same total the all-stores chip reads, so the town
 // store's beads are not in it: they are listed under their own chip, and
 // counting them here would say rows the view cannot show are missing from it.

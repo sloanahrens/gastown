@@ -57,7 +57,7 @@ func TestHubJobsReadFailureKeepsLast(t *testing.T) {
 // The hub keeps the last good job list across a failed read and marks it, so
 // the pane draws the old rows as stale rather than current; a good read clears
 // the marks. A first read that fails leaves an empty marked list, so a wired
-// reader that fails says so instead of leaving the pane blank (gt-16wpss).
+// reader that fails says so instead of leaving the pane blank.
 func TestHubJobsKeepsLastGood(t *testing.T) {
 	t.Parallel()
 

@@ -18,7 +18,7 @@ import (
 var holdNow = time.Date(2026, 10, 31, 12, 0, 0, 0, time.UTC)
 
 // writeHold puts a hold file in a temp town and sets its mtime, so the age the
-// reader reports is the case's and not the run's (gt-zzkhh).
+// reader reports is the case's and not the run's.
 func writeHold(t *testing.T, town, body string, at time.Time) string {
 	t.Helper()
 
@@ -34,8 +34,7 @@ func writeHold(t *testing.T, town, body string, at time.Time) string {
 
 // The chip's reading, case by case: a town with no hold file is not held, a
 // file gives its first line and its age, and a path that cannot be read is
-// neither present nor absent, so the page can say it cannot tell
-// (gt-zzkhh).
+// neither present nor absent, so the page can say it cannot tell.
 func TestHoldReaderReadsTheTownRootHoldFile(t *testing.T) {
 	t.Parallel()
 
@@ -149,8 +148,8 @@ func (holdBadReader) Read([]byte) (int, error) { return 0, errors.New("read fail
 func (holdBadReader) Close() error             { return nil }
 
 // A read that fails is an error state and never a clear town: a hold that could
-// not be read is one nothing has ruled out, and the chip says so with "hold?"
-// (gt-ifijm). The open and read failures are injected, since no permission bit
+// not be read is one nothing has ruled out, and the chip says so with "hold?".
+// The open and read failures are injected, since no permission bit
 // makes a file fail on demand here.
 func TestHoldReaderReadFailureIsNeverAClearTown(t *testing.T) {
 	t.Parallel()
@@ -198,7 +197,7 @@ func TestHoldReaderWithNoTownReportsNothing(t *testing.T) {
 
 // The reading reaches /api/state, and a nil read leaves the last one standing:
 // a chip drawn from a state the poller never filled would be a hold the page
-// invented (gt-zzkhh).
+// invented.
 func TestHoldReachesTheAPI(t *testing.T) {
 	t.Parallel()
 

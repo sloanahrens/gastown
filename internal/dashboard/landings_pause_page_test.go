@@ -7,7 +7,7 @@ import (
 )
 
 // The Landings pane names the overseer's landing hold above its rows, and a
-// pause alone is reason to show the section (gt-ckc93z).
+// pause alone is reason to show the section.
 func TestLandingsPaneNamesALandingPause(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -52,7 +52,7 @@ func TestLandingsPaneNamesALandingPause(t *testing.T) {
 
 // The Landings pane draws one warning line naming the inputs its figures could
 // not read, as a direct line of the body above the figures head, and its header
-// note carries the same words (gt-5yls2k). A trend with no unread input draws none.
+// note carries the same words. A trend with no unread input draws none.
 func TestLandingsUnreadWarning(t *testing.T) {
 	t.Parallel()
 	hours := []any{map[string]any{"hour": "2026-12-01T10:00:00Z", "landed": 1, "rejected": 0}}

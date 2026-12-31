@@ -17,7 +17,7 @@ import (
 // reads — a word, a colour, whether a marker is hidden. Reading the file as a
 // string checks that a function mentions the right names, not that it draws
 // anything, so two om reviews of gt-t9w60 and the bead behind this file
-// (gt-tq4ee) found page tests that would pass over a page drawing nothing.
+// found page tests that would pass over a page drawing nothing.
 //
 // pageDOM runs the page's own script in a pure-Go JavaScript engine under the
 // DOM stub below: a test calls a render function with the reading the server
@@ -535,7 +535,7 @@ func pageSections(t *testing.T) []foldSectionSpec {
 
 // The grid is parsed once and cached, so each caller has to get a copy of it: a
 // test that edits the spec it read would otherwise change what every later page
-// is built from (gt-ldwn5).
+// is built from.
 func TestPageSectionsHandsEachCallerItsOwnCopy(t *testing.T) {
 	t.Parallel()
 
@@ -859,8 +859,7 @@ func (p *pageDOM) descend(t *testing.T, id string, path ...int) drawn {
 // A scroll position the stub keeps is one a browser could hold: a write past the
 // end of the rows reads back at the end of the range, a write before the top
 // reads back at 0, and an element with nothing to scroll stays at 0. A test that
-// scrolls a rebuilt table would otherwise pass on a position no reader can reach
-// (gt-tjlu6).
+// scrolls a rebuilt table would otherwise pass on a position no reader can reach.
 func TestPageHarnessKeepsAScrollWithinTheRangeItsRowsAllow(t *testing.T) {
 	t.Parallel()
 

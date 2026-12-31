@@ -9,8 +9,8 @@ import (
 // everything else: the review log's first-pass share, the reviews om rejected,
 // the rework share and the loops out. The reviewer's own configuration — model,
 // depth, threshold, timeout — is drawn in the panel's body, which a reader who
-// wants it opens (gt-bz0pn). Where the threshold came from rides that body line
-// as a hover, not as text (gt-7swd8). Every test here carries OMHeader in its
+// wants it opens. Where the threshold came from rides that body line
+// as a hover, not as text. Every test here carries OMHeader in its
 // name, which is the pattern gt-7swd8's gate runs; gt-bz0pn's gate matches the
 // TestOM prefix, which the same names also satisfy.
 

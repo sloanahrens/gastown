@@ -56,7 +56,7 @@ func TestOverseerReachesTheAPI(t *testing.T) {
 	}
 }
 
-// The Overseer panel is gone (gt-ztrv1): no section, no fold, no draw code for
+// The Overseer panel is gone: no section, no fold, no draw code for
 // it, and nothing in the registry, the default-open list or the redraw loops
 // still names it. The state fields it read stay on the server's side.
 func TestNoOverseerPanel(t *testing.T) {
@@ -140,7 +140,7 @@ func stripFact(t *testing.T, dom *pageDOM, label string) struct{ Text, Class, Ti
 // The Overseer panel's two readings that go stale move to the header strip, one
 // place each, with the panel note's rule: the overseer's standing is the
 // reader's verdict (amber when not alive), and the dispatcher's tick is aged
-// live, amber past 150 s and alert red past 300 s (gt-ztrv1).
+// live, amber past 150 s and alert red past 300 s.
 func TestHeaderKeepsOverseerAndDispatchReadings(t *testing.T) {
 	t.Parallel()
 

@@ -63,7 +63,7 @@ func newCapturedHub(cfg Config) (*Hub, *logCapture) {
 // hub then writes one line naming the viewers it waited with and the last health
 // poll's timing, which says whether the poll was starved. A read that arrives in
 // time, and a hub with a page and a read already current, answer without the
-// line (gt-ewdxmq).
+// line.
 func TestAnswerStateLogsWhenTheBoundFires(t *testing.T) {
 	t.Parallel()
 

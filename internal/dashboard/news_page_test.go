@@ -33,8 +33,7 @@ func newsReading(stories []any, at time.Time, err string) map[string]any {
 // The pane belongs in the right column, above the Machine panel, and it is left
 // out until the server sends it something: the section starts hidden, so a
 // dashboard whose news is switched off (settings/config.json
-// dashboard.news.enabled) draws no empty box where the pane would be
-// (gt-9ktrr).
+// dashboard.news.enabled) draws no empty box where the pane would be.
 func TestNewsPaneSitsAboveMachineInTheRightColumn(t *testing.T) {
 	t.Parallel()
 
@@ -143,7 +142,7 @@ func TestNewsPaneDrawsTheLinesWithLinksThatLeaveThePage(t *testing.T) {
 
 // A refresh that failed keeps the five stories it last read, dimmed, under a
 // note that says how old they are and why: a reader who is shown a stale front
-// page must be able to tell it from a live one (gt-9ktrr).
+// page must be able to tell it from a live one.
 func TestNewsPaneDimsTheLastGoodStoriesUnderAStaleNote(t *testing.T) {
 	t.Parallel()
 
@@ -193,7 +192,7 @@ func TestNewsPaneSaysUnavailableBeforeAnySuccess(t *testing.T) {
 
 // A reading the server left an instant out of still has to read as English: the
 // page's own age() answers for a missing one, so a stale note says how the
-// refresh failed rather than spelling out what is not there (gt-9ktrr).
+// refresh failed rather than spelling out what is not there.
 func TestNewsPaneNotesAReadingWithNoSnapshotTime(t *testing.T) {
 	t.Parallel()
 
@@ -252,7 +251,7 @@ func TestNewsPaneIsLeftOutWithoutAReading(t *testing.T) {
 
 // A story's title is another site's text. It goes through the page's element
 // helper, which writes textContent, so a title carrying markup reads as that
-// markup and never as a tag the browser would run (gt-9ktrr).
+// markup and never as a tag the browser would run.
 func TestNewsPaneWritesATitleAsTextNeverAsMarkup(t *testing.T) {
 	t.Parallel()
 

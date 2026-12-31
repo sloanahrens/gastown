@@ -60,7 +60,7 @@ func landingsBandsFive() map[string]any {
 	)
 }
 
-// The block draws its title and one row per band with whole percents (gt-ymqctj).
+// The block draws its title and one row per band with whole percents.
 func TestLandingsBandsDrawsTheBands(t *testing.T) {
 	t.Parallel()
 
@@ -90,7 +90,7 @@ func TestLandingsBandsDrawsTheBands(t *testing.T) {
 	}
 }
 
-// A band too thin for its shares to read is dimmed and says why (gt-ymqctj).
+// A band too thin for its shares to read is dimmed and says why.
 func TestLandingsBandsThinBandDimmed(t *testing.T) {
 	t.Parallel()
 
@@ -107,7 +107,7 @@ func TestLandingsBandsThinBandDimmed(t *testing.T) {
 	}
 }
 
-// The figures carry no colour verdict, and only the thin row is dimmed (gt-ymqctj).
+// The figures carry no colour verdict, and only the thin row is dimmed.
 func TestLandingsBandsFiguresArePlain(t *testing.T) {
 	t.Parallel()
 
@@ -125,7 +125,7 @@ func TestLandingsBandsFiguresArePlain(t *testing.T) {
 	}
 }
 
-// No panel, an error, a missing panel, or no landings draws no block (gt-ymqctj).
+// No panel, an error, a missing panel, or no landings draws no block.
 func TestLandingsBandsDrawsNothing(t *testing.T) {
 	t.Parallel()
 
@@ -146,7 +146,7 @@ func TestLandingsBandsDrawsNothing(t *testing.T) {
 	}
 }
 
-// A stale analysis still draws its bands and names its age beside the title (gt-ymqctj).
+// A stale analysis still draws its bands and names its age beside the title.
 func TestLandingsBandsStaleNote(t *testing.T) {
 	t.Parallel()
 
@@ -159,7 +159,7 @@ func TestLandingsBandsStaleNote(t *testing.T) {
 	}
 }
 
-// A band name carrying markup renders as its text, not as markup (gt-ymqctj).
+// A band name carrying markup renders as its text, not as markup.
 func TestLandingsBandsBandNameIsText(t *testing.T) {
 	t.Parallel()
 
@@ -206,7 +206,7 @@ func landingsBandsPaneState(mango map[string]any) map[string]any {
 }
 
 // The Landings body draws the estimate-band block under the day block, and a
-// push that changes only the Mango panel redraws the pane (gt-cvz9fl).
+// push that changes only the Mango panel redraws the pane.
 func TestLandingsBandsInPanel(t *testing.T) {
 	t.Parallel()
 

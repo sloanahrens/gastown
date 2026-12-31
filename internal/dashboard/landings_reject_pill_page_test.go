@@ -12,7 +12,7 @@ import (
 // ×N" on a queued, running or rejected row, and "landed · after N rejections"
 // on a landed one, warned from the second refusal on. These read the drawn
 // page back, so the pill's text, its warn colour and the cell it sits in fail
-// here rather than in a browser (gt-x8oh0q).
+// here rather than in a browser.
 
 // drawnPill is one pill inside a drawn landings State cell.
 type drawnPill struct {

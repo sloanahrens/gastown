@@ -8,7 +8,7 @@ import (
 
 // The panes are placed by column in index.html rather than by data. Reading the
 // embedded page is what keeps a section that drifts back to the wrong column
-// from passing (gt-9bf2m, gt-fn9e6.48).
+// from passing.
 func TestPaneColumns(t *testing.T) {
 	t.Parallel()
 
@@ -64,7 +64,7 @@ func TestPaneColumns(t *testing.T) {
 }
 
 // The activity Feed is gone from the page: no feed or chips element and no fold
-// under the feed's key (gt-069f5). trendsec is the positive control: a lookup
+// under the feed's key. trendsec is the positive control: a lookup
 // that found nothing would pass the absence checks.
 func TestNoFeedPanel(t *testing.T) {
 	t.Parallel()
@@ -86,7 +86,7 @@ func TestNoFeedPanel(t *testing.T) {
 }
 
 // The Birds panel is gone from the page: no birds or birdsnote element and no
-// fold under the birds key (gt-3oto5z). The Beads pane is the positive control:
+// fold under the birds key. The Beads pane is the positive control:
 // a lookup that found nothing would pass the absence checks.
 func TestNoBirdsPanel(t *testing.T) {
 	t.Parallel()
@@ -109,7 +109,7 @@ func TestNoBirdsPanel(t *testing.T) {
 
 // The entry frame is still a sign the stream is alive: a stream that carries
 // only entry frames restarts the watchdog's clock and is never replaced. The
-// backlog frame is covered by TestANamedEventRestartsTheWatchdog (gt-069f5).
+// backlog frame is covered by TestANamedEventRestartsTheWatchdog.
 func TestEntryFramesRestartTheWatchdog(t *testing.T) {
 	t.Parallel()
 
@@ -127,7 +127,7 @@ func TestEntryFramesRestartTheWatchdog(t *testing.T) {
 
 // A reader's saved folds may still name sections the page has dropped (feed,
 // overseer, tiersweep, birds): they are ignored, and the sections that remain
-// keep their saved choice and their defaults (gt-069f5, gt-gfglv0, gt-3oto5z).
+// keep their saved choice and their defaults.
 func TestSavedFoldsNamingRemovedSectionsAreIgnored(t *testing.T) {
 	t.Parallel()
 

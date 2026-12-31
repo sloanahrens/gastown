@@ -9,8 +9,8 @@ import (
 )
 
 // The Mango panel is gone from the page: the Landings and om review views draw
-// what it used to, and the reader that feeds them is the only Mango left
-// (gt-fa3rdr). The om review body is the positive control: a lookup that found
+// what it used to, and the reader that feeds them is the only Mango left.
+// The om review body is the positive control: a lookup that found
 // nothing would pass the absence checks.
 func TestPageHoldsNoMangoPanel(t *testing.T) {
 	t.Parallel()
@@ -20,7 +20,7 @@ func TestPageHoldsNoMangoPanel(t *testing.T) {
 		t.Fatal("the stub's element lookup finds no #om, so the absence checks below prove nothing")
 	}
 	// The section's id is spelled from parts so this file's own source does not
-	// match the grep that verifies the retirement (gt-fa3rdr).
+	// match the grep that verifies the retirement.
 	for _, id := range []string{"mango" + "sec", "mango", "mangonote"} {
 		if got := pageExpr(t, dom, `document.getElementById(`+quoteJS(id)+`) === null`); got != "true" {
 			t.Errorf("the page still has #%s", id)

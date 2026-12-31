@@ -6,7 +6,7 @@ import (
 )
 
 // At 470 px the header's health line wraps instead of ending in an ellipsis, so
-// its tick age and landed count stay readable (gt-ec79s). The harness has no
+// its tick age and landed count stay readable. The harness has no
 // layout engine, so the test reads the declarations the stylesheet sets at a
 // narrow width; the rendered 470 px check is the overseer's, live.
 func TestHealthLineWrapsAtANarrowWidth(t *testing.T) {
@@ -31,8 +31,8 @@ func TestHealthLineWrapsAtANarrowWidth(t *testing.T) {
 }
 
 // At 470 px the Polecats table keeps its six columns in the same order, every
-// column but the bead holds the width its text needs, and only the bead shrinks
-// (gt-ec79s). The test reads the narrow template's declarations, as
+// column but the bead holds the width its text needs, and only the bead shrinks.
+// The test reads the narrow template's declarations, as
 // TestLandingsFitsANarrowViewport does.
 func TestPolecatsTableFitsANarrowViewport(t *testing.T) {
 	t.Parallel()

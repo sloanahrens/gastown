@@ -6,8 +6,8 @@ import (
 	"time"
 )
 
-// The Landings pane is rebuilt only when something it draws from changed
-// (gt-urccnx): a working seat's times move on every frame, but the pane draws
+// The Landings pane is rebuilt only when something it draws from changed:
+// a working seat's times move on every frame, but the pane draws
 // only the seats' names and rigs, so a frame that moves only those times leaves
 // the 24-hour table where it is.
 

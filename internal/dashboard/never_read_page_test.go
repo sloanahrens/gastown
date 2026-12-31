@@ -13,7 +13,7 @@ import (
 // A source the server has never read is stamped with a zero time, and a pane
 // that subtracts that from now draws an age in centuries ("read 739930d ago").
 // The page's read ages ask one decider, neverRead: an empty stamp, one that does
-// not parse, or one before the year 2000 is "never read" (gt-6qc3nw.14).
+// not parse, or one before the year 2000 is "never read".
 
 // neverStamp is the zero time the server sends for a read that has not happened.
 const neverStamp = "0001-01-01T00:00:00Z"

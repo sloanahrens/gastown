@@ -285,7 +285,7 @@ func TestNewsReaderLeavesOutAnItemWithNoTitle(t *testing.T) {
 
 // One item the pane cannot read costs that one line, not the refresh: failing
 // the read over it would throw away the four lines it did read, and the pane
-// would go stale for five minutes over one item (gt-9ktrr).
+// would go stale for five minutes over one item.
 func TestNewsReaderKeepsTheLinesItCouldRead(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 10, 16, 12, 0, 0, 0, time.UTC)
@@ -302,7 +302,7 @@ func TestNewsReaderKeepsTheLinesItCouldRead(t *testing.T) {
 // A refresh that read no story at all is the failure it is, so it keeps the
 // last good stories: five item reads Hacker News answered for with nothing are
 // not a front page with no stories on it, and publishing the empty list over
-// the last good five would blank the pane for five minutes (gt-9ktrr).
+// the last good five would blank the pane for five minutes.
 func TestNewsReaderKeepsTheLastGoodStoriesWhenItReadsNone(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 10, 16, 12, 0, 0, 0, time.UTC)
@@ -323,7 +323,7 @@ func TestNewsReaderKeepsTheLastGoodStoriesWhenItReadsNone(t *testing.T) {
 // An empty front page is a read the pane could not make rather than a front
 // page with nothing on it: Hacker News serves stories whenever it answers at
 // all, so the pane says it is unavailable instead of drawing a page it read as
-// empty (gt-9ktrr).
+// empty.
 func TestNewsReaderReadsAnEmptyStoryListAsAFailure(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 10, 16, 12, 0, 0, 0, time.UTC)
@@ -336,7 +336,7 @@ func TestNewsReaderReadsAnEmptyStoryListAsAFailure(t *testing.T) {
 
 // A story whose url is not one a browser can be sent to links to its discussion
 // instead: the pane's links open in a new tab, and a url that runs code would
-// run it in the dashboard's own origin (gt-9ktrr).
+// run it in the dashboard's own origin.
 func TestNewsReaderWillNotLinkToAUrlThatIsNotHttp(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 10, 16, 12, 0, 0, 0, time.UTC)
@@ -443,7 +443,7 @@ func TestNewsPanelIsLeftOutWithoutAReader(t *testing.T) {
 
 // A read that fails publishes the last good stories with their error and raises
 // nothing: Hacker News being slow is not a town condition the operator is
-// paged for (gt-9ktrr).
+// paged for.
 func TestNewsPollPublishesWithoutAlerting(t *testing.T) {
 	t.Parallel()
 	feed := &NewsFeed{Stories: []NewsStory{{Rank: 1, Title: "Postgres 18"}}, Error: "unreachable"}
@@ -463,8 +463,7 @@ func TestNewsPollPublishesWithoutAlerting(t *testing.T) {
 // snapshot for. The two at the same length is the defect this pins: a poll
 // landing a moment before the snapshot came due serves the held copy, and the
 // refresh that belonged to it waits for the poll after, so the pane refreshes
-// about every ten minutes while reading as though it refreshed every five
-// (gt-9ktrr).
+// about every ten minutes while reading as though it refreshed every five.
 func TestNewsPollFallsInsideTheSnapshotItReads(t *testing.T) {
 	t.Parallel()
 

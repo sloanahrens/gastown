@@ -15,7 +15,7 @@ var questionPageNow = time.Date(2026, 10, 8, 15, 0, 0, 0, time.UTC)
 
 // The panel that draws these rows — its note, its rows and its owner filter —
 // is exercised over the page's own script in attention_page_test.go, which runs
-// renderAttention rather than matching its source (gt-tq4ee).
+// renderAttention rather than matching its source.
 
 // The state the page reads carries the panel, and open questions change nothing
 // else it draws: /api/state serves them, and the health verdict and the

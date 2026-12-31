@@ -11,7 +11,7 @@ import (
 
 // A host that answered none of its probes carries nothing to paint, so the read
 // fails and the hub ages the tile. Reading it as a calm machine would be the
-// mistake the tile exists to prevent (gt-q6h8e, gt-auiji).
+// mistake the tile exists to prevent.
 func TestSampleMachineReportsAFailedHost(t *testing.T) {
 	t.Parallel()
 
@@ -25,7 +25,7 @@ func TestSampleMachineReportsAFailedHost(t *testing.T) {
 
 // A host that answered all of them carries every reading, the ones macOS
 // inflates included: the tile shows them beside the CPU idle share rather than
-// in place of it (gt-auiji).
+// in place of it.
 func TestSampleMachineCarriesEveryReadingTheHostReported(t *testing.T) {
 	t.Parallel()
 
@@ -60,7 +60,7 @@ func TestSampleMachineCarriesEveryReadingTheHostReported(t *testing.T) {
 // the page draws a verdict instead of comparing thresholds itself: the tile
 // is amber below hoststat.CPUIdleScarce idle and red below
 // hoststat.CPUIdleCritical, and every reading here is run against the rule,
-// the two failing ones included (gt-auiji).
+// the two failing ones included.
 func TestHostStateColoursTheHostByItsIdleShare(t *testing.T) {
 	t.Parallel()
 
@@ -88,8 +88,7 @@ func TestHostStateColoursTheHostByItsIdleShare(t *testing.T) {
 
 // The sample carries the verdict the page paints: a host read at half idle is
 // an uncoloured tile, and one read at 3% idle is a red tile — the reading a
-// load-led tile would have called calm while the machine was out of CPU
-// (gt-auiji).
+// load-led tile would have called calm while the machine was out of CPU.
 func TestSampleMachineCarriesTheHostTilesVerdict(t *testing.T) {
 	t.Parallel()
 
@@ -137,8 +136,7 @@ func TestSampleMachineHoldsAHostThatReportedOnlyTheLoad(t *testing.T) {
 }
 
 // The page draws the strip's numbers, never the host's process list: an
-// encoded machine reading carries the load and the idle share and no top key
-// (gt-6x7vs7).
+// encoded machine reading carries the load and the idle share and no top key.
 func TestMachineCarriesNoProcessList(t *testing.T) {
 	t.Parallel()
 
