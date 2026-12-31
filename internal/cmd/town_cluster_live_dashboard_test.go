@@ -23,6 +23,7 @@ func TestLiveDashboard(t *testing.T) {
 		want                liveDashboardFlags
 	}{
 		{name: "the default gateway URL answers empty and the cpu request is read", live: container(gateway(inClusterBdGatewayURL(namespace))), want: liveDashboardFlags{dashboard: true, dashboardCPURequest: "100m"}},
+		{name: "the memory request is read", live: container(`,"resources":{"requests":{"cpu":"100m","memory":"512Mi"}}`), want: liveDashboardFlags{dashboard: true, dashboardCPURequest: "100m", dashboardMemoryRequest: "512Mi"}},
 		{name: "another gateway URL is kept", live: container(gateway("http://host.docker.internal:7440")), want: liveDashboardFlags{dashboard: true, dashboardCPURequest: "100m", bdGatewayURL: "http://host.docker.internal:7440"}},
 		{name: "no gateway env answers no URL", live: container(""), want: liveDashboardFlags{dashboard: true}},
 		{name: "a nil object is no dashboard", live: `null`, want: liveDashboardFlags{}},

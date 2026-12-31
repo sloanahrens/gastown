@@ -68,6 +68,7 @@ func assembleLiveFlags(parts liveParts, getenv func(string) string, home func() 
 		noDaemonTrackerURL:                parts.tracker.noDaemonURL,
 		dashboard:                         parts.dashboard.dashboard,
 		dashboardCPURequest:               parts.dashboard.dashboardCPURequest,
+		dashboardMemoryRequest:            parts.dashboard.dashboardMemoryRequest,
 		bdGatewayURL:                      parts.dashboard.bdGatewayURL,
 		cpu:                               parts.sizes.cpu,
 		cpuRequest:                        parts.sizes.cpuRequest,

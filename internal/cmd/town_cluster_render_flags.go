@@ -123,10 +123,12 @@ type renderFlagsRecord struct {
 	// recorded 512MiB), so the deployer re-pin must come before the first non-empty record.
 	BdGatewayChildMemoryLimit string `json:"bd_gateway_child_memory_limit,omitempty"`
 	DashboardCPURequest       string `json:"dashboard_cpu_request"`
-	Tracker                   bool   `json:"tracker"`
-	TrackerDSNSecret          string `json:"tracker_dsn_secret"`
-	TrackerBackup             bool   `json:"tracker_backup"`
-	TrackerBackupImage        string `json:"tracker_backup_image"`
+	// omitempty: a record without the key still loads in a build that predates the flag.
+	DashboardMemoryRequest string `json:"dashboard_memory_request,omitempty"`
+	Tracker                bool   `json:"tracker"`
+	TrackerDSNSecret       string `json:"tracker_dsn_secret"`
+	TrackerBackup          bool   `json:"tracker_backup"`
+	TrackerBackupImage     string `json:"tracker_backup_image"`
 	// omitempty: a record without the key still loads in a build that predates the flag.
 	TrackerBackupHostPath    string `json:"tracker_backup_host_path,omitempty"`
 	NoDaemonTrackerURL       bool   `json:"no_daemon_tracker_url,omitempty"`
@@ -212,6 +214,7 @@ func (f clusterRenderFlags) record() renderFlagsRecord {
 		BdGatewayGoMemLimit:               f.bdGatewayGoMemLimit,
 		BdGatewayChildMemoryLimit:         f.bdGatewayChildMemoryLimit,
 		DashboardCPURequest:               f.dashboardCPURequest,
+		DashboardMemoryRequest:            f.dashboardMemoryRequest,
 		Tracker:                           f.tracker,
 		TrackerDSNSecret:                  f.trackerDSNSecret,
 		TrackerBackup:                     f.trackerBackup,
@@ -275,6 +278,7 @@ func (r renderFlagsRecord) flags() clusterRenderFlags {
 		bdGatewayGoMemLimit:               r.BdGatewayGoMemLimit,
 		bdGatewayChildMemoryLimit:         r.BdGatewayChildMemoryLimit,
 		dashboardCPURequest:               r.DashboardCPURequest,
+		dashboardMemoryRequest:            r.DashboardMemoryRequest,
 		tracker:                           r.Tracker,
 		trackerDSNSecret:                  r.TrackerDSNSecret,
 		trackerBackup:                     r.TrackerBackup,

@@ -691,6 +691,7 @@ var renderFlagRecordNames = map[string]string{
 	"bdGatewayGoMemLimit":               "BdGatewayGoMemLimit",
 	"bdGatewayChildMemoryLimit":         "BdGatewayChildMemoryLimit",
 	"dashboardCPURequest":               "DashboardCPURequest",
+	"dashboardMemoryRequest":            "DashboardMemoryRequest",
 	"tracker":                           "Tracker",
 	"trackerDSNSecret":                  "TrackerDSNSecret",
 	"trackerBackup":                     "TrackerBackup",
