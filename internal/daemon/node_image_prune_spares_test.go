@@ -268,7 +268,7 @@ func TestNodeImagePruneSparesRefuses(t *testing.T) {
 // TestNodeImagePruneSparesPodInitContainers pins the Pod's own initContainers
 // spec read: a Pod that has not pulled yet keeps an init container image pinned
 // by digest, and a tag-only one refuses the list rather than disappearing from
-// the spares because only the Pod's containers were read (gt-wc4oto).
+// the spares because only the Pod's containers were read.
 func TestNodeImagePruneSparesPodInitContainers(t *testing.T) {
 	t.Parallel()
 

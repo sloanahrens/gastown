@@ -11,7 +11,7 @@ import (
 
 // TestOMSkewInHand: a skew past the planner's thresholds that a landed om pin
 // or an open refresh bead covers gives no escalation, clears om-skew saying it
-// is in hand, and logs the pin or bead (gt-m8u2io).
+// is in hand, and logs the pin or bead.
 func TestOMSkewInHand(t *testing.T) {
 	t.Parallel()
 	commits := imagePinsFileBehind
@@ -58,7 +58,7 @@ func TestOMSkewInHand(t *testing.T) {
 }
 
 // TestOMSkewUnreadableInHandReadLeavesTheAlert: an unreadable pins file and a
-// failed refresh-bead list give no escalation and no clear (gt-m8u2io).
+// failed refresh-bead list give no escalation and no clear.
 func TestOMSkewUnreadableInHandReadLeavesTheAlert(t *testing.T) {
 	t.Parallel()
 	commits := imagePinsFileBehind

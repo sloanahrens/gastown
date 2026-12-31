@@ -162,7 +162,7 @@ func TestMaintenanceGCStateRoundTrip(t *testing.T) {
 
 // A state file written by the daemon while it carried the window deferral
 // record still loads: the old deferral keys are ignored, and the last_gc
-// entries beside them are intact (gt-ff2ox8).
+// entries beside them are intact.
 func TestMaintenanceGCStateLoadsAnOldDeferralRecord(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -279,7 +279,7 @@ func TestReadMaintenanceGC(t *testing.T) {
 // read only as one regular file. A symlink is refused rather than followed (the
 // write renames over the path, which replaces the link), a dangling link is
 // refused rather than read as absent, and a file past maintenanceGCStateMaxBytes
-// is refused before the read; a file at the bound is read (gt-3niiii).
+// is refused before the read; a file at the bound is read.
 func TestReadMaintenanceGCStateRefusesLinksAndAnOversizeFile(t *testing.T) {
 	t.Parallel()
 	valid := []byte(`{"last_gc":{}}`)
@@ -469,7 +469,7 @@ func TestMaintenanceGCStateCorruptIsAnErrorAndRepairable(t *testing.T) {
 // TestMaintenanceGCStateReplacementKeepsACopy: a state write over an unreadable
 // file still lands (no writer wedges), keeps one copy of the old bytes beside
 // the file, and stamps when and where, so the squash gate it lost is known to be
-// lost; a second corruption keeps the first copy (gt-yvh1vv).
+// lost; a second corruption keeps the first copy.
 func TestMaintenanceGCStateReplacementKeepsACopy(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -511,7 +511,7 @@ func TestMaintenanceGCStateReplacementKeepsACopy(t *testing.T) {
 // created 0600, whatever the daemon's umask allows and whatever the live file's
 // mode: the live file is written by atomicfile.WriteJSON at 0644, and the kept
 // bytes are of unknown provenance, so the copy is owner-only. The first copy
-// stands, keeping its mode and its bytes (gt-wr0yww).
+// stands, keeping its mode and its bytes.
 func TestKeptStateCopyIsOwnerOnly(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -665,7 +665,7 @@ func TestMaintenanceGCStateUpdateLeavesAFileItCannotRead(t *testing.T) {
 			t.Errorf("the kept copy = %q, %v, want the unparseable bytes", got, err)
 		}
 	})
-	// The reader refuses these as it does an unparseable file (gt-u43s2r), so the
+	// The reader refuses these as it does an unparseable file, so the
 	// write replaces them too: one definition of unparseable, or {} wedges forever.
 	for _, body := range []string{`{}`, `null`, `{"post_gc_bytes":{"hq":-5},"last_gc":{}}`, `{"last_gc":{},"squash":{"gt":{"last_run":"0001-01-01T00:00:00Z","outcome":"completed"}}}`} {
 		t.Run("a file the reader refuses as unparseable: "+body, func(t *testing.T) {
@@ -728,8 +728,7 @@ func (f stateCopyFault) create(name string) (io.WriteCloser, error) {
 }
 
 // TestKeepStateCopyFailures: every way the copy can fail is an error naming the
-// copy's path, leaves no partial copy, and carries none of the file's bytes
-// (gt-yvh1vv).
+// copy's path, leaves no partial copy, and carries none of the file's bytes.
 func TestKeepStateCopyFailures(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -770,7 +769,7 @@ func TestKeepStateCopyFailures(t *testing.T) {
 // is refused like an unparseable one, so the squash check does not read it as 'no
 // run recorded'; the file the daemon writes for 'none yet' (every always-written
 // key, empty maps, no squash key), an unknown extra key and an absent file are
-// not refused (gt-u43s2r).
+// not refused.
 func TestMaintenanceGCStateRefusesAFileThatIsNotTheDaemonsState(t *testing.T) {
 	t.Parallel()
 	fresh, err := json.Marshal(maintenanceGCState{
@@ -1164,7 +1163,7 @@ func TestMaintenanceGCCycleDefersWhenNotQuiet(t *testing.T) {
 
 // TestMaintenanceGCStillDefersWhileALandingPassIsInFlight: the cache trim's own
 // guard did not loosen the Dolt window's. A due gc still defers while a landing
-// pass is in flight, and the reason still names the pass (gt-gg9hv.48).
+// pass is in flight, and the reason still names the pass.
 func TestMaintenanceGCStillDefersWhileALandingPassIsInFlight(t *testing.T) {
 	t.Parallel()
 	d, _ := gcTestDaemon(t)
@@ -1360,8 +1359,7 @@ func TestMaintenanceGCCycleSizeErrorSkipsDatabase(t *testing.T) {
 
 // A pod's cycle has no data dir on this host, so it reads none: the week alone
 // decides, name order replaces largest-first, and the run records its time
-// with no sizes, leaving the old-gen baselines unknown rather than zero
-// (gt-lc16x3).
+// with no sizes, leaving the old-gen baselines unknown rather than zero.
 func TestMaintenanceGCCycleWithoutDataDirRunsWeekly(t *testing.T) {
 	t.Parallel()
 	d, logs := gcTestDaemon(t)
@@ -1424,7 +1422,7 @@ func TestMaintenanceGCCycleWithoutDataDirRunsWeekly(t *testing.T) {
 // gcModeConfig is a config whose window is open at the fake clock's reading.
 // The nightly town-state backup is off by an explicit empty string: these tests
 // are about the Dolt backup, gc and the alert under test, and a section with
-// the key left out now alerts (gt-l9qnva), which would add a second escalation
+// the key left out now alerts, which would add a second escalation
 // to every tick they observe.
 func gcModeConfig() *DaemonPatrolConfig {
 	window := gcTestNow.Truncate(time.Hour).Format("15:04")
@@ -1519,7 +1517,7 @@ func TestScheduledMaintenanceSkipsWhileCycleRunning(t *testing.T) {
 // TestMaintenanceCycleRecordsTheLastRun: a dispatched cycle that ends completed
 // records scheduled_maintenance in the patrol last-run record at the
 // maintenance clock's time, so gt jobs reads the row as run. A deferred cycle
-// and an interrupted cycle record nothing (gt-btb35l).
+// and an interrupted cycle record nothing.
 func TestMaintenanceCycleRecordsTheLastRun(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -1575,7 +1573,7 @@ func TestMaintenanceCycleRecordsTheLastRun(t *testing.T) {
 
 // --- the gc's guard ----------------------------------------------------------
 
-// The gc waits for the hard holds only (gt-mdejo): a landing pass, a scheduled
+// The gc waits for the hard holds only: a landing pass, a scheduled
 // slings cycle, a held install lock, a held container-gate slot. Soft work and
 // a working polecat do not defer it — every case here runs with a polecat
 // working, and the ones marked soft run beside the daemon's own ticks too.
@@ -1673,7 +1671,7 @@ func writeTestRigsJSON(t *testing.T, town string, rigNames ...string) {
 
 // The cycle runs in a town that is only soft-busy: two polecats working with a
 // plugin run and the compactor dog in flight no longer defer it, and the run's
-// own line says what it ran beside (gt-mdejo).
+// own line says what it ran beside.
 func TestMaintenanceGCRunsBesideSoftWorkAndWorkingPolecats(t *testing.T) {
 	t.Parallel()
 	d, logs := gcTestDaemon(t)
@@ -1705,7 +1703,7 @@ func TestMaintenanceGCRunsBesideSoftWorkAndWorkingPolecats(t *testing.T) {
 }
 
 // A polecat listing the daemon cannot read leaves the count unknown, and only
-// the count: the gc still runs (gt-mdejo).
+// the count: the gc still runs.
 func TestMaintenanceGCDemandCountIsNotAGate(t *testing.T) {
 	t.Parallel()
 	d, logs := gcTestDaemon(t)
@@ -1763,7 +1761,7 @@ func TestWorkingPolecatsFromHeartbeats(t *testing.T) {
 // The journal is the append-only buffer of writes already in the table files,
 // replaced wholesale by a gc, and a fixed-capacity mapping besides — so it
 // tracks how long it has been since the last truncation, not what a database
-// holds. Counting it read hq at 1,708.9 MiB against 235 MB on disk (gt-7yejc).
+// holds. Counting it read hq at 1,708.9 MiB against 235 MB on disk.
 func TestDirSizeIgnoresDoltJournalFiles(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -1806,7 +1804,7 @@ func TestDirSizeIgnoresDoltJournalFiles(t *testing.T) {
 }
 
 // maintenanceDSN, which the gc and backup calls share, authenticates with the
-// town's configured Dolt password (gt-napz3).
+// town's configured Dolt password.
 func TestMaintenanceDSNCarriesPassword(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -1872,7 +1870,7 @@ func writeWindowNightBackup(t *testing.T, root string, started time.Time, databa
 
 // A retried tick whose night is already on disk backs nothing up, so a database
 // created after that backup is in no backup at all; the gc skips it and runs
-// over the database the manifest holds (gt-gd75is).
+// over the database the manifest holds.
 func TestMaintenanceGCSkipsADatabaseTheNightsBackupLacks(t *testing.T) {
 	t.Parallel()
 	d, logs := gcTestDaemon(t)
@@ -1894,8 +1892,7 @@ func TestMaintenanceGCSkipsADatabaseTheNightsBackupLacks(t *testing.T) {
 // A database the previous night's backup holds is still unbacked tonight: the
 // night already on disk is the one that counts, and only its manifest may
 // decide what this gc runs over. The catch-up's age rule accepts yesterday's
-// backup, so applying it here would gc newdb with no backup of it tonight
-// (gt-gd75is).
+// backup, so applying it here would gc newdb with no backup of it tonight.
 func TestMaintenanceGCWindowIgnoresAPreviousNightsBackup(t *testing.T) {
 	t.Parallel()
 	d, logs := gcTestDaemon(t)
@@ -1916,7 +1913,7 @@ func TestMaintenanceGCWindowIgnoresAPreviousNightsBackup(t *testing.T) {
 }
 
 // A night whose backup holds the database still gc's it: filtering the window's
-// list leaves a normal night unchanged (gt-gd75is).
+// list leaves a normal night unchanged.
 func TestMaintenanceGCWindowRunsADatabaseTheBackupHolds(t *testing.T) {
 	t.Parallel()
 	d, logs := gcTestDaemon(t)
@@ -1935,7 +1932,7 @@ func TestMaintenanceGCWindowRunsADatabaseTheBackupHolds(t *testing.T) {
 }
 
 // A night that backs up nothing the tick lists leaves nothing to gc: that is a
-// completed night, not a failed one, so nothing escalates (gt-gd75is).
+// completed night, not a failed one, so nothing escalates.
 func TestMaintenanceGCWindowWithNothingBackedUpIsNotAFailure(t *testing.T) {
 	t.Parallel()
 	d, logs := gcTestDaemon(t)
@@ -1960,7 +1957,7 @@ func TestMaintenanceGCWindowWithNothingBackedUpIsNotAFailure(t *testing.T) {
 // A backup root the window cannot read fails the night before any gc: the
 // backup step itself reads the root, so there is no list of databases tonight's
 // backup holds to gc over, and a completed outcome would report a night the gc
-// never checked (gt-gd75is).
+// never checked.
 func TestMaintenanceGCWindowRunsNoGCWhenTheBackupRootCannotBeRead(t *testing.T) {
 	t.Parallel()
 	d, logs := gcTestDaemon(t)
@@ -1992,8 +1989,7 @@ func TestMaintenanceGCWindowRunsNoGCWhenTheBackupRootCannotBeRead(t *testing.T) 
 }
 
 // A normal night takes its own backup and then gc's every database in it: the
-// databases the backup copied are the ones the gc certifies it may run over
-// (gt-gd75is).
+// databases the backup copied are the ones the gc certifies it may run over.
 func TestMaintenanceGCWindowTakesItsOwnBackupThenRunsGC(t *testing.T) {
 	t.Parallel()
 	d, logs := gcTestDaemon(t)
@@ -2155,7 +2151,7 @@ func TestGCArchiveLevelFullCallPassesLevelZero(t *testing.T) {
 // The scheduled cycle's own call, through its production path (gcExec unset, so
 // maintenanceGCOne reaches doltGCFull), is exactly the explicit level-zero
 // statement: a bare CALL dolt_gc() is archive level 1, and that measured
-// 22.6 GiB against 7.1 GiB (gt-k3u2e, gt-lc16x3).
+// 22.6 GiB against 7.1 GiB.
 func TestMaintenanceGCCallsArchiveLevelZero(t *testing.T) {
 	t.Parallel()
 	d, _ := gcTestDaemon(t)

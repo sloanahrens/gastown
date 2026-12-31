@@ -93,7 +93,7 @@ func TestUnresolvedThemeLinesReportsAnUnreadableParkState(t *testing.T) {
 }
 
 // The startup warning writes each unresolved rig's line to the daemon's log, and
-// no line for a rig whose theme resolves (gt-pno1e6).
+// no line for a rig whose theme resolves.
 func TestWarnUnresolvedThemesLogsOneLinePerUnresolvedRig(t *testing.T) {
 	t.Parallel()
 	root := themeTown(t, []string{"alpha", "beta"}, map[string]string{"alpha": "gone", "beta": "here"}, []string{"here"})

@@ -489,8 +489,8 @@ func TestNodeImagePruneOnceNotStartedCutsTheText(t *testing.T) {
 	}
 }
 
-// nodeImagePruneRowJob is the job the row beads (gt-08qnmf, gt-i8zplo,
-// gt-eg0ji0) record a node prune run under.
+// nodeImagePruneRowJob is the job the row beads
+// record a node prune run under.
 const nodeImagePruneRowJob = "node_image_prune"
 
 // TestNodeImagePruneOnceAppendsOneRowPerRun: a dry run appends exactly the one
@@ -531,7 +531,7 @@ func TestNodeImagePruneOnceAppendsOneRowPerRun(t *testing.T) {
 	}
 }
 
-// TestNodeImagePruneOnceMode is the bead's box (gt-1752lv): every row carries the
+// TestNodeImagePruneOnceMode is the bead's box: every row carries the
 // mode it ran in, so a dry run that planned 0 images and an apply that removed 0
 // and failed 0 are different rows, and a failed row carries the mode alone.
 func TestNodeImagePruneOnceMode(t *testing.T) {

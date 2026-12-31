@@ -313,7 +313,7 @@ func TestSquashRetainRunsUnderBothGuards(t *testing.T) {
 // at least settings.Retain old runs the retention with that time before the
 // readings and Decide, logs its reason, and clears the time when the branches
 // dropped; a younger swap calls nothing, and an error keeps the time and leaves
-// the check undecided (gt-fuuwk0).
+// the check undecided.
 func TestSquashCheckRunsRetentionWhenDue(t *testing.T) {
 	t.Parallel()
 	const retain = 48 * time.Hour

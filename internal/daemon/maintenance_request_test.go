@@ -56,7 +56,7 @@ func recordCatchUpGC(t *testing.T, d *Daemon, db string, at time.Time) {
 }
 
 // dueCycleTick runs the production tick and then starts the maintenance cycle
-// the way the reconciler does (gt-auuivw). The tick's per-tick work (the
+// the way the reconciler does. The tick's per-tick work (the
 // stale-gc check, the squash check) runs exactly as production runs it.
 // Running the whole tick is intended here: a test that wants only the cycle
 // uses dueCycleStart.
@@ -67,7 +67,7 @@ func dueCycleTick(t *testing.T, d *Daemon) {
 }
 
 // dueCycleStart starts the maintenance cycle the way the reconciler does,
-// without the tick's per-tick work (gt-auuivw). The cycle is started by
+// without the tick's per-tick work. The cycle is started by
 // reconcilerStartCycle, which lists the databases and dispatches it. The
 // observation it starts for is one overdue archive duty: no backup night on
 // disk settles that duty, so a test that seeds tonight's backup still starts

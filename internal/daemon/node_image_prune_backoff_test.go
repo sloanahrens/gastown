@@ -44,7 +44,7 @@ func TestNodePruneBackoffDecides(t *testing.T) {
 
 // The map holds at most nodePruneBackoffEntries run ids: when a new id fails
 // into a full map, the id whose last failure is oldest is dropped and may be
-// tried again, while a newer id stays barred (gt-42832l).
+// tried again, while a newer id stays barred.
 func TestNodePruneBackoffDropsTheOldestWhenFull(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
