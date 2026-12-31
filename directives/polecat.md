@@ -1,5 +1,6 @@
 ## Changelog
 
+- 2026-12-31 gt-wgoqp9: the "Before gt done" line no longer points at a formula step no seat receives; the gastown rig directive carries the checks. Rendered size 11,324 to 11,233 and the ceiling lowered (seventeen rules).
 - 2026-12-30 gt-jicvnx: rule 14 says a comment gives the reason in words and names no bead id (Q71, hq-joe1x), rendered size 11,328 to 11,324 and the ceiling lowered (seventeen rules).
 - 2026-12-30 gt-s7e29s: rule 17 points at the Testing norms condition for run instructions instead of stating the run itself, rendered size 11,372 to 11,328 and the ceiling lowered (seventeen rules).
 - 2026-12-24 gt-cqzp4e: rule 14 names what a comment must keep (what nil or zero means, thread and lock rules, must-nots) and says update every sentence that cites what an edited doc or comment says; paid for by cutting the backtick reason from the bead text rule and shortening that citing sentence, rendered size 11,386 to 11,383 and the ceiling lowered (seventeen rules).
@@ -172,4 +173,4 @@ If you run code (see Testing norms): when your diff changes code that a file tag
 
 # Before gt done
 
-Run your formula's self-review step on your added lines (in the order om rejects most) and tick each acceptance box only after its test exists.
+Tick each acceptance box only after its test exists.

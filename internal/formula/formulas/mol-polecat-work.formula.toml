@@ -446,6 +446,8 @@ Let `D` below stand for `git diff -U0 origin/{{base_branch}}...HEAD`. A hit is a
 question, not a verdict. Fix what you find now; amend or add commits as needed.
 Apply **Push as you go** after each commit.
 
+This step is the source of the checks. A sandbox seat gets no formula step, so `.gastown/directives/polecat.md` carries a copy for gastown seats: change the two together. TestRigPolecatDirectiveCarriesTheSelfReview holds the copy's item titles and `D` commands to this step.
+
 1. Requirements (9, 12): extend the plan from "Before you write code" in
    `scratch/plan.md` with the file:line of your diff that meets each Goal
    clause, Constraint, Out-of-scope line and Acceptance box. A line with none
