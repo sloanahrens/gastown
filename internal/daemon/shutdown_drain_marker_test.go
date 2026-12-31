@@ -11,7 +11,7 @@ import (
 )
 
 // A command listed while the drain runs is refused with ErrDraining: the drain
-// writes the town's marker before it takes its holds (gt-m9exgy).
+// writes the town's marker before it takes its holds.
 func TestShutdownDrainMarkerRefusesRegisterDuringDrain(t *testing.T) {
 	t.Parallel()
 	town := drainTown(t)
@@ -29,8 +29,7 @@ func TestShutdownDrainMarkerRefusesRegisterDuringDrain(t *testing.T) {
 }
 
 // The marker stays after the drain returns: the drain does not clear it, so a
-// listed command is still refused until the next daemon's start clears it
-// (gt-m9exgy).
+// listed command is still refused until the next daemon's start clears it.
 func TestShutdownDrainMarkerStaysAfterTheDrain(t *testing.T) {
 	t.Parallel()
 	town := drainTown(t)
@@ -44,7 +43,7 @@ func TestShutdownDrainMarkerStaysAfterTheDrain(t *testing.T) {
 }
 
 // A marker that cannot be written is logged with its error, and the drain still
-// waits for the landing pass in flight before it returns (gt-m9exgy).
+// waits for the landing pass in flight before it returns.
 func TestShutdownDrainMarkerLogsAStartErrorAndStillWaitsForLanding(t *testing.T) {
 	t.Parallel()
 	town := drainTown(t)

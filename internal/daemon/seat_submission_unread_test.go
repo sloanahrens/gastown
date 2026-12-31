@@ -14,7 +14,7 @@ import (
 // TestSeatSubmissionUnreadCount: two passes whose origin read of the
 // submission fails record a count of two carrying the error text, and the
 // retry logs the seat and the error; a later pass that writes the block, or
-// gets origin's refusal, clears the count (gt-qmwe3r).
+// gets origin's refusal, clears the count.
 func TestSeatSubmissionUnreadCount(t *testing.T) {
 	t.Parallel()
 	const otherHead = "fedcba9876543210fedcba9876543210fedcba98"

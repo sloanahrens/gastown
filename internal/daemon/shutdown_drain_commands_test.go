@@ -11,7 +11,7 @@ import (
 
 // TestShutdownDrainCommandWait checks the SIGTERM drain waits for a listed
 // command: a command alone holds the drain until it ends, and a command still
-// held does not hold the drain past its bound (gt-wdgf9p).
+// held does not hold the drain past its bound.
 func TestShutdownDrainCommandWait(t *testing.T) {
 	t.Parallel()
 	t.Run("a listed command alone holds the drain until it ends, then the drain logs it", func(t *testing.T) {

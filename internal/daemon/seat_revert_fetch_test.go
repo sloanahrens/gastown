@@ -76,7 +76,7 @@ func TestFetchSeatSubmission(t *testing.T) {
 	}
 }
 
-// TestSeatSubmissionFetchWaitsForTheRigGitLock (gt-a6l4dc): a seat fetch waits for the rig's lock.
+// TestSeatSubmissionFetchWaitsForTheRigGitLock: a seat fetch waits for the rig's lock.
 func TestSeatSubmissionFetchWaitsForTheRigGitLock(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {

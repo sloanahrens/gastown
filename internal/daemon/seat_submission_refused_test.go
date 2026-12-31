@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestSeatSubmissionRefused (gt-t1ymbo): a first-pass submission whose branch
+// TestSeatSubmissionRefused: a first-pass submission whose branch
 // reverts merged work gets no READY TO LAND block and one escalation from the
 // seat's address carrying the refusal. A failed escalation keeps the seat with
 // the ready step unsettled, and the next pass raises it.

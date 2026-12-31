@@ -273,7 +273,7 @@ func seatUnreachableBeadStillHeldFor(t *testing.T, bd *beadsfake.Fake) (bool, er
 // TestSeatUnreachableBeadStillHeld reads the bead through the production re-read
 // the release's hand-back is gated on: only a bead still hooked to this seat is
 // handed back, while an open bead (already returned to the pool, or reopened), a
-// bead assigned to another seat, and a closed one are not (gt-wgim24).
+// bead assigned to another seat, and a closed one are not.
 func TestSeatUnreachableBeadStillHeld(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -305,7 +305,7 @@ func TestSeatUnreachableBeadStillHeld(t *testing.T) {
 
 // TestSeatUnreachableBeadStillHeldRefusesAnUnreadableBead: a bead the read
 // cannot answer is not the seat's, and the error reaches the release, which
-// stops before the hand-back (gt-wgim24).
+// stops before the hand-back.
 func TestSeatUnreachableBeadStillHeldRefusesAnUnreadableBead(t *testing.T) {
 	t.Parallel()
 	bd := beadsfake.New()
@@ -321,7 +321,7 @@ func TestSeatUnreachableBeadStillHeldRefusesAnUnreadableBead(t *testing.T) {
 // the path's only caller, over a seat whose session has answered nothing: one
 // second short of fifteen minutes the seat is left alone, and at fifteen its
 // bead is released through the overrun stop's own release steps with a note
-// naming the seat, the minutes and the error (gt-wgim24).
+// naming the seat, the minutes and the error.
 func TestSeatUnreachableReleaseAtFifteenMinutes(t *testing.T) {
 	t.Parallel()
 	gone := errors.New("sandbox pod gastown-capable is gone")
@@ -368,7 +368,7 @@ func TestSeatUnreachableReleaseAtFifteenMinutes(t *testing.T) {
 // TestSeatUnreachableReleaseLeavesASeatThatAnswers drives the real
 // polecat-health pass and the guard's tick together: a seat unreadable at its
 // first check and answering again at minute ten has no outage by the time the
-// guard asks twenty minutes later, so nothing is released (gt-wgim24).
+// guard asks twenty minutes later, so nothing is released.
 func TestSeatUnreachableReleaseLeavesASeatThatAnswers(t *testing.T) {
 	t.Parallel()
 	d, tm, clk := unreachableSeatTown(t, hookedWorkBD(t, "gt-p4aqut", time.Hour))
@@ -391,8 +391,7 @@ func TestSeatUnreachableReleaseLeavesASeatThatAnswers(t *testing.T) {
 
 // TestSeatUnreachableReleaseLeavesAHeldSeatAlone: the tracker carries an outage
 // through the passes that skip a held seat, so a seat an operator parks after
-// its outage began still reads as unreachable; its bead must not be released
-// (gt-wgim24).
+// its outage began still reads as unreachable; its bead must not be released.
 func TestSeatUnreachableReleaseLeavesAHeldSeatAlone(t *testing.T) {
 	t.Parallel()
 	d, _ := unreachableReleaseTown(t)
@@ -408,7 +407,7 @@ func TestSeatUnreachableReleaseLeavesAHeldSeatAlone(t *testing.T) {
 
 // TestSeatUnreachableReleaseResumesItsOwnPause: a release that stopped after its
 // pause left the seat parked by this path itself; refusing that park would hold
-// the bead for good, so the next tick finishes the release (gt-wgim24).
+// the bead for good, so the next tick finishes the release.
 func TestSeatUnreachableReleaseResumesItsOwnPause(t *testing.T) {
 	t.Parallel()
 	d, _ := unreachableReleaseTown(t)
@@ -432,7 +431,7 @@ func TestSeatUnreachableReleaseResumesItsOwnPause(t *testing.T) {
 
 // TestSeatUnreachableReleaseLeavesASubmittedSeatAlone: a seat whose work is with
 // the landing worker answers nothing, but its bead is not the daemon's to hand
-// back (gt-wgim24).
+// back.
 func TestSeatUnreachableReleaseLeavesASubmittedSeatAlone(t *testing.T) {
 	t.Parallel()
 	gone := errors.New("sandbox pod gastown-capable is gone")
@@ -465,7 +464,7 @@ func TestSeatUnreachableReleaseLeavesASubmittedSeatAlone(t *testing.T) {
 
 // TestSeatUnreachableReleaseLeavesASeatWithNoBeadAlone: the pass can name a
 // seat whose bead read failed, and there is nothing to hand back; the seat is
-// left alone rather than released on a guess (gt-wgim24).
+// left alone rather than released on a guess.
 func TestSeatUnreachableReleaseLeavesASeatWithNoBeadAlone(t *testing.T) {
 	t.Parallel()
 	d, _ := unreachableReleaseTown(t)
@@ -479,7 +478,7 @@ func TestSeatUnreachableReleaseLeavesASeatWithNoBeadAlone(t *testing.T) {
 
 // TestSeatUnreachableReleaseLeavesAnUnreadableRecordAlone: intent records fail
 // closed, so a record that cannot be read is a seat that may be held and its
-// bead is not released (gt-wgim24).
+// bead is not released.
 func TestSeatUnreachableReleaseLeavesAnUnreadableRecordAlone(t *testing.T) {
 	t.Parallel()
 	d, logs := unreachableReleaseTown(t)
@@ -496,7 +495,7 @@ func TestSeatUnreachableReleaseLeavesAnUnreadableRecordAlone(t *testing.T) {
 }
 
 // TestSeatUnreachableReleaseDryRunLogsOnly: a dry run says what it would
-// release and releases nothing (gt-wgim24).
+// release and releases nothing.
 func TestSeatUnreachableReleaseDryRunLogsOnly(t *testing.T) {
 	t.Parallel()
 	d, logs := unreachableReleaseTown(t)
@@ -511,7 +510,7 @@ func TestSeatUnreachableReleaseDryRunLogsOnly(t *testing.T) {
 
 // TestSeatUnreachableReleaseRetriesAFailedHandBack: a release that fails is left
 // to the next tick, where the tracker still holds the outage and the release
-// runs again from the pause (gt-wgim24).
+// runs again from the pause.
 func TestSeatUnreachableReleaseRetriesAFailedHandBack(t *testing.T) {
 	t.Parallel()
 	d, _ := unreachableReleaseTown(t)
@@ -549,7 +548,7 @@ func TestSeatUnreachableReleaseRetriesAFailedHandBack(t *testing.T) {
 // that step and then failed at a later one must still name the branch on the next
 // tick, through the production origin read: the seat's worktree answers no branch
 // any more and the record is gone, so a release that forgot it would have nothing
-// to ask origin about and stay stuck on every tick after (gt-35ihg5).
+// to ask origin about and stay stuck on every tick after.
 func TestSeatUnreachableReleaseRetriesOnTheBranchItRemembered(t *testing.T) {
 	t.Parallel()
 	d, logs := unreachableReleaseTown(t)
@@ -594,8 +593,7 @@ func TestSeatUnreachableReleaseRetriesOnTheBranchItRemembered(t *testing.T) {
 // TestSeatUnreachableReleaseStopsAtAFailedStep runs the release's steps in the
 // overrun stop's order: a failed pause, origin read, record clear, hand-back,
 // agent-bead reset or retire stops the release where it failed, so the next tick
-// repeats it, while a cleanup status that cannot be recorded holds nothing back
-// (gt-wgim24, gt-35ihg5).
+// repeats it, while a cleanup status that cannot be recorded holds nothing back.
 func TestSeatUnreachableReleaseStopsAtAFailedStep(t *testing.T) {
 	t.Parallel()
 	gone := errors.New("sandbox pod gastown-capable is gone")
@@ -669,7 +667,7 @@ func TestSeatUnreachableReleaseStopsAtAFailedStep(t *testing.T) {
 
 // TestSeatUnreachableReleaseNamesTheKeptBranchAndRun: the hand-back comment
 // carries the seat's worktree branch and the run's own length, not the age of
-// the outage, when the bead's dispatch is known (gt-wgim24).
+// the outage, when the bead's dispatch is known.
 func TestSeatUnreachableReleaseNamesTheKeptBranchAndRun(t *testing.T) {
 	t.Parallel()
 	d, _ := unreachableReleaseTown(t)
@@ -692,7 +690,7 @@ func TestSeatUnreachableReleaseNamesTheKeptBranchAndRun(t *testing.T) {
 // gateway's sandbox goes through the record deleter, its record with it, the
 // seat's end line is written for the ledger, and the branch is left untouched —
 // the release writes nothing to origin, so the only thing it asked was what
-// origin holds (gt-35ihg5).
+// origin holds.
 func TestSeatUnreachableReleaseReleasesTheSandboxOfAHeldBranch(t *testing.T) {
 	t.Parallel()
 	d, logs := unreachableReleaseTown(t)
@@ -723,7 +721,7 @@ func TestSeatUnreachableReleaseReleasesTheSandboxOfAHeldBranch(t *testing.T) {
 // holds no such branch, so the seat's commits may be nowhere. The release keeps
 // the sandbox and its record — they may be the only copy of the work — and hands
 // the bead back once, while it warns with the seat and the branch and raises the
-// item for a person who can look for the work (gt-mp9zrg, gt-35ihg5).
+// item for a person who can look for the work.
 func TestSeatUnreachableReleaseKeepsTheSandboxOfAGoneBranch(t *testing.T) {
 	t.Parallel()
 	d, logs := unreachableReleaseTown(t)
@@ -757,7 +755,7 @@ func TestSeatUnreachableReleaseKeepsTheSandboxOfAGoneBranch(t *testing.T) {
 // releases nothing and raises nothing, and one it does not hold warns, raises the
 // sandbox-gone item and keeps the bead coming back. A seat that names no branch
 // either is not answered with "held": the release stays owed and raises the
-// failure item (gt-35ihg5).
+// failure item.
 func TestSeatUnreachableReleaseAsksOriginWithoutASandboxRecord(t *testing.T) {
 	t.Parallel()
 	gone := errors.New("sandbox pod gastown-capable is gone")
@@ -861,8 +859,7 @@ func TestSeatUnreachableReleaseAsksOriginWithoutASandboxRecord(t *testing.T) {
 // origin read fails is not finished, and nothing may mark the outage released.
 // The seat stays owed, so the next tick runs the release again from the pause,
 // and the failure is raised with the seat, the bead and a bounded reason, so a
-// seat no tick can release reaches a person instead of sitting out the outage
-// (gt-35ihg5).
+// seat no tick can release reaches a person instead of sitting out the outage.
 func TestSeatUnreachableReleaseFailureStaysOwedAndRaisesTheItem(t *testing.T) {
 	t.Parallel()
 	d, logs := unreachableReleaseTown(t)
@@ -910,7 +907,7 @@ func TestSeatUnreachableReleaseFailureStaysOwedAndRaisesTheItem(t *testing.T) {
 // together name no branch, a seat with no worktree, and an origin that cannot be
 // read. Each fails the release before the sandbox is released, so the sandbox and
 // its record stay for the next tick, and each is raised rather than passing as a
-// release with nothing left to do (gt-35ihg5).
+// release with nothing left to do.
 func TestSeatUnreachableReleaseStopsWhenTheRecordCannotBeAsked(t *testing.T) {
 	t.Parallel()
 	gone := errors.New("sandbox pod gastown-capable is gone")
@@ -973,7 +970,7 @@ func TestSeatUnreachableReleaseStopsWhenTheRecordCannotBeAsked(t *testing.T) {
 // cannot be answered, or the gateway refuses the delete. The sandbox and its
 // record stay together, the bead is not handed back, and the failure is raised,
 // so the next tick retries a release that is owed rather than one recorded as
-// done (gt-35ihg5).
+// done.
 func TestSeatUnreachableReleaseStopsWhenTheSandboxCannotBeReleased(t *testing.T) {
 	t.Parallel()
 	gone := errors.New("sandbox pod gastown-capable is gone")
@@ -1031,7 +1028,7 @@ func TestSeatUnreachableReleaseStopsWhenTheSandboxCannotBeReleased(t *testing.T)
 // TestSeatUnreachableReleaseStopsWhenTheSandboxLookupFails: the sandbox release
 // looks the seat's sandbox up again, and a lookup that cannot read the seat's
 // record stops the release with the bead still the seat's, so the next tick
-// retries it rather than the record going on a guess (gt-35ihg5).
+// retries it rather than the record going on a guess.
 func TestSeatUnreachableReleaseStopsWhenTheSandboxLookupFails(t *testing.T) {
 	t.Parallel()
 	d, logs := unreachableReleaseTown(t)
@@ -1067,7 +1064,7 @@ func TestSeatUnreachableReleaseStopsWhenTheSandboxLookupFails(t *testing.T) {
 // TestSeatUnreachableReleaseRunsWhenTheSeatListFails: the unreachable seats come
 // from the tracker, not from the working-seat list, so a tick whose list read
 // fails must still release a seat due for it and log why the rest of the tick
-// stopped (gt-wgim24).
+// stopped.
 func TestSeatUnreachableReleaseRunsWhenTheSeatListFails(t *testing.T) {
 	t.Parallel()
 	d, logs := newOverrunDaemon(t, false)
@@ -1091,8 +1088,7 @@ func TestSeatUnreachableReleaseRunsWhenTheSeatListFails(t *testing.T) {
 
 // TestSeatUnreachableReleaseNoteIsOneBoundedLine: the note names the error its
 // last read returned, and that error can carry the output of the command that
-// failed, so the note gets one line of it and never the whole capture
-// (gt-wgim24).
+// failed, so the note gets one line of it and never the whole capture.
 func TestSeatUnreachableReleaseNoteIsOneBoundedLine(t *testing.T) {
 	t.Parallel()
 	gone := errors.New("openshell sandbox get: exit status 1\ngateway: dial tcp 10.0.0.5:443\n\tconnection refused")
@@ -1110,7 +1106,7 @@ func TestSeatUnreachableReleaseNoteIsOneBoundedLine(t *testing.T) {
 // TestSeatUnreachableReleaseHappensOncePerOutage: a release that ends marks the
 // seat's outage, so the next tick hands nothing back while the seat stays
 // unreadable and parked; a good read drops the outage and the mark with it, so a
-// later outage is released afresh (gt-wgim24).
+// later outage is released afresh.
 func TestSeatUnreachableReleaseHappensOncePerOutage(t *testing.T) {
 	t.Parallel()
 	gone := errors.New("sandbox pod gastown-capable is gone")
@@ -1167,8 +1163,7 @@ func TestSeatUnreachableReleaseHappensOncePerOutage(t *testing.T) {
 
 // TestSeatUnreachableReleaseMarkDoesNotOutliveItsOutage: the release's mark is
 // keyed by the outage's first-failure time, so an outage that ends and a new one
-// that starts while the release runs is not silenced by the finished one's mark
-// (gt-wgim24).
+// that starts while the release runs is not silenced by the finished one's mark.
 func TestSeatUnreachableReleaseMarkDoesNotOutliveItsOutage(t *testing.T) {
 	t.Parallel()
 	gone := errors.New("sandbox pod gastown-capable is gone")
@@ -1207,7 +1202,7 @@ func TestSeatUnreachableReleaseMarkDoesNotOutliveItsOutage(t *testing.T) {
 // release re-reads the bead, and a bead that has gone back to the pool, been
 // reopened or moved to another seat is not this seat's to hand back again: the
 // release ends as done with one log line and nothing done to the seat. A read
-// that fails stops the release for the next tick (gt-wgim24).
+// that fails stops the release for the next tick.
 func TestSeatUnreachableReleaseEndsAtABeadThatMoved(t *testing.T) {
 	t.Parallel()
 	steps := []struct {
@@ -1247,7 +1242,7 @@ func TestSeatUnreachableReleaseEndsAtABeadThatMoved(t *testing.T) {
 // TestSeatUnreachableReleaseRefusesHalfWiredSeams: a release that cannot pause
 // the seat, read whose bead it would hand back, or hand the bead back is no
 // release, so the missing seam refuses it and acts on nothing rather than
-// running the steps it has (gt-wgim24).
+// running the steps it has.
 func TestSeatUnreachableReleaseRefusesHalfWiredSeams(t *testing.T) {
 	t.Parallel()
 	steps := []struct {
@@ -1328,7 +1323,7 @@ func proofTown(t *testing.T, script *sandboxGitScript) *Daemon {
 // A clone that is ahead is named as one from the count rev-list answers; a
 // comparison that cannot count, or a fetch that fails, is unproven without
 // claiming the clone is ahead, and so is a record that names no clone. Only an
-// ancestor HEAD, or no sandbox at all, is proof (gt-35ihg5, gt-wyudma).
+// ancestor HEAD, or no sandbox at all, is proof.
 func TestSeatUnreachableSandboxOnOriginNeedsProofFromTheClone(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -1412,8 +1407,7 @@ func TestSeatUnreachableSandboxOnOriginNeedsProofFromTheClone(t *testing.T) {
 // TestSeatUnreachableReleaseKeepsASandboxAheadOfOrigin: origin holds a branch of
 // the seat's name, but the clone holds commits beyond its tip. The release keeps
 // the sandbox and its record, hands the bead back once and raises the
-// sandbox-ahead item; and a clone origin does cover is released as before
-// (gt-35ihg5).
+// sandbox-ahead item; and a clone origin does cover is released as before.
 func TestSeatUnreachableReleaseKeepsASandboxAheadOfOrigin(t *testing.T) {
 	t.Parallel()
 	t.Run("the clone is ahead", func(t *testing.T) {
@@ -1461,7 +1455,7 @@ func TestSeatUnreachableReleaseKeepsASandboxAheadOfOrigin(t *testing.T) {
 	})
 	// A merge-base that failed without the clone holding anything beyond origin's
 	// tip is a comparison that could not be made, not an ahead clone: the raise
-	// must say so, and the sandbox stays (gt-wyudma).
+	// must say so, and the sandbox stays.
 	for _, tc := range []struct {
 		name   string
 		script *sandboxGitScript
