@@ -1,6 +1,6 @@
 // Command openshell-providers imports the OpenShell profiles a polecat sandbox
 // needs and creates the deepseek and forgejo-polecat providers from key files
-// under ~/.config/gt (gt-tpg0p.53). make openshell-providers runs this command.
+// under ~/.config/gt. make openshell-providers runs this command.
 package main
 
 import (

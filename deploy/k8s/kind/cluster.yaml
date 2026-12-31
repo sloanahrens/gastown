@@ -7,7 +7,7 @@ apiVersion: kind.x-k8s.io/v1alpha4
 name: __CLUSTER__
 # A deployer kubeconfig written for this cluster keeps its endpoint when a
 # rebuild keeps these settings, so the API server is pinned to the VM's
-# loopback address at a fixed port (gt-1wwqqq).
+# loopback address at a fixed port.
 networking:
   apiServerAddress: "127.0.0.1"
   apiServerPort: __API_PORT__
@@ -16,7 +16,7 @@ containerdConfigPatches:
   [plugins."io.containerd.grpc.v1.cri".registry]
     config_path = "/etc/containerd/certs.d"
 # kind's kubelet garbage-collects no images by default (imageGCHighThresholdPercent
-# 100, imageMaximumGCAge 0s), which once filled the gt-sbx VM's disk (gt-ppgga).
+# 100, imageMaximumGCAge 0s), which once filled the gt-sbx VM's disk.
 # The patch applies to every node, so a rebuilt cluster prunes its own unused
 # images from its first start.
 kubeadmConfigPatches:

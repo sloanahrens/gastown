@@ -67,7 +67,7 @@ type Status struct {
 	ReadyReason, ReadyMessage string
 	// NotReadySince is when the Ready condition last turned False, which for
 	// a terminal phase is when the failure began. Zero when the gateway does
-	// not say (gt-j18af).
+	// not say.
 	NotReadySince time.Time
 	// Unschedulable is the pod's PodScheduled condition read False with reason
 	// Unschedulable: no node has room for it. UnschedulableMsg is the
@@ -123,13 +123,13 @@ func (c *CLI) run(ctx context.Context, timeout time.Duration, verb string, argv 
 }
 
 // notFoundError is a failed call whose stderr carries the gateway's not-found
-// status; it keeps the call's message and its Unwrap chain (gt-0lxz9v).
+// status; it keeps the call's message and its Unwrap chain.
 type notFoundError struct{ error }
 
 func (e *notFoundError) Unwrap() error { return e.error }
 
 // IsNotFound reports whether err is the not-found answer that Exists reads as
-// absent. A timeout and a nil error are not (gt-0lxz9v).
+// absent. A timeout and a nil error are not.
 func IsNotFound(err error) bool {
 	var nf *notFoundError
 	return errors.As(err, &nf)
@@ -221,7 +221,7 @@ func (c *CLI) Get(ctx context.Context, name string) (Status, error) {
 			// prints; the snake_case proto spelling is read too. RawMessage
 			// keeps a future shape from failing the whole decode: losing the
 			// phase answer would leave the seat unjudged for as long as the
-			// spelling differs (gt-j18af).
+			// spelling differs.
 			LastTransitionTime      json.RawMessage `json:"lastTransitionTime"`
 			LastTransitionTimeProto json.RawMessage `json:"last_transition_time"`
 		} `json:"conditions"`
@@ -289,7 +289,7 @@ type Entry struct {
 	// Since is when the gateway says the sandbox left Ready: the Ready
 	// condition's last transition time, or, for a sandbox that never reached
 	// Ready, when the gateway created it. Zero when the Ready condition is True
-	// or no time reads (gt-0y59lg, gt-a06bc9).
+	// or no time reads.
 	Since time.Time
 }
 
@@ -349,7 +349,7 @@ type listCondition struct {
 	Type   string `json:"type"`
 	Status string `json:"status"`
 	// Both spellings are read, as Get reads them: the gateway prints the time
-	// camelCase, and the snake_case proto spelling is read too (gt-j18af).
+	// camelCase, and the snake_case proto spelling is read too.
 	LastTransitionTime      json.RawMessage `json:"lastTransitionTime"`
 	LastTransitionTimeProto json.RawMessage `json:"last_transition_time"`
 }
@@ -384,7 +384,7 @@ func parseListPage(stdout []byte) ([]Entry, string, error) {
 		}
 		// created_at is the gateway's UTC wall clock without a zone, read only for
 		// a sandbox that never reached Ready: its phase can read Stopped while
-		// Ready still reads True, and created_at is then days old (gt-a06bc9). A
+		// Ready still reads True, and created_at is then days old. A
 		// value that is not a string reads as absent, so it never fails the page.
 		since := time.Time{}
 		ready := false
@@ -494,7 +494,7 @@ func (c *CLI) Download(ctx context.Context, name, remote, localDir string) error
 
 // logsLineLimit is the lines Logs asks for. openshell logs returns 200 lines
 // unless -n says otherwise, and the gateway keeps at most 2000 recent lines per
-// sandbox, so 2000 is all there is (gt-n50hel).
+// sandbox, so 2000 is all there is.
 const logsLineLimit = 2000
 
 // Logs returns the sandbox-source log lines from the last since.
