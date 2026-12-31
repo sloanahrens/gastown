@@ -680,7 +680,8 @@ func TestClusterCountsEachClassInBothWindows(t *testing.T) {
 }
 
 // TestClusterCountsMajorsAlongsideFindings: critical and major findings of a
-// class are majors, while minor and info findings are findings only.
+// class are majors, while minor and info findings are findings only, and a
+// row whose findings are all minor or info counts no majors.
 func TestClusterCountsMajorsAlongsideFindings(t *testing.T) {
 	t.Parallel()
 	sp, err := Windows(day(30, 12), time.Time{}, 7)
@@ -688,24 +689,33 @@ func TestClusterCountsMajorsAlongsideFindings(t *testing.T) {
 		t.Fatal(err)
 	}
 	const title = "the helper silently swallows the read error"
+	const docTitle = "the doc says the retry limit is three"
 	recs := []land.ReviewRecord{{BeadID: "gt-m", Attempt: 1, Verdict: land.VerdictRequestChanges, At: day(26, 10),
 		FindingText: []land.ReviewFindingText{
 			{Severity: "critical", Title: title},
 			{Severity: "major", Title: title},
 			{Severity: "minor", Title: title},
 			{Severity: "info", Title: title},
+			{Severity: "minor", Title: docTitle},
+			{Severity: "info", Title: docTitle},
 		}}}
 	rep := Cluster(recs, sp)
-	for _, c := range rep.Classes {
-		if c.ID != "silent-drop" {
-			continue
+	row := func(id string) ClassCounts {
+		t.Helper()
+		for _, c := range rep.Classes {
+			if c.ID == id {
+				return c.Current
+			}
 		}
-		if c.Current.Findings != 4 || c.Current.Majors != 2 {
-			t.Errorf("silent-drop current = %+v, want 4 findings and 2 majors", c.Current)
-		}
-		return
+		t.Fatalf("the report has no %s row", id)
+		return ClassCounts{}
 	}
-	t.Fatal("the report has no silent-drop row")
+	if got := row("silent-drop"); got.Findings != 4 || got.Majors != 2 {
+		t.Errorf("silent-drop current = %+v, want 4 findings and 2 majors", got)
+	}
+	if got := row("doc-contradicts-code"); got.Findings != 2 || got.Majors != 0 {
+		t.Errorf("doc-contradicts-code current = %+v, want 2 findings and no majors", got)
+	}
 }
 
 // TestClusterNamesTheWindowsAndTheirVerdicts: each window says its days, how
