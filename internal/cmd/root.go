@@ -343,6 +343,7 @@ func Execute() int {
 	installSessionGate()
 
 	strictCompletionCmd(rootCmd)
+	silenceSilentExits(rootCmd)
 	err := rootCmd.Execute()
 	if err != nil {
 		// Silent and coded exits carry their own status; other errors were
@@ -350,6 +351,26 @@ func Execute() int {
 		return exitCodeForError(err)
 	}
 	return 0
+}
+
+// silenceSilentExits wraps every RunE in the tree under root so that a command
+// ending in a SilentExitError sets SilenceErrors and SilenceUsage on itself.
+// Cobra otherwise prints the status as "Error: exit N". The error is returned
+// unchanged, so the exit code does not move.
+func silenceSilentExits(root *cobra.Command) {
+	if run := root.RunE; run != nil {
+		root.RunE = func(cmd *cobra.Command, args []string) error {
+			err := run(cmd, args)
+			if _, ok := IsSilentExit(err); ok {
+				cmd.SilenceErrors = true
+				cmd.SilenceUsage = true
+			}
+			return err
+		}
+	}
+	for _, sub := range root.Commands() {
+		silenceSilentExits(sub)
+	}
 }
 
 // Command group IDs - used by subcommands to organize help output

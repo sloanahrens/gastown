@@ -21,7 +21,7 @@ if it prints a branch, keep the bead hooked and resume the work with
 
 Exit codes:
   0  work survives; the branch is printed
-  3  no surviving work (nothing printed); the bead may be reset
+  3  no surviving work (nothing on stdout); the bead may be reset
   2  cannot tell (for example, origin unreachable); keep the bead hooked
 Treat any exit other than 0 or 3 as "cannot tell".`,
 	Args: cobra.ExactArgs(1),
@@ -55,13 +55,20 @@ func reportSurvivingWork(stdout, stderr io.Writer, survivingWork func(townRoot, 
 	branch, err := survivingWork(townRoot, beadID)
 	switch {
 	case err != nil && noRepoToProtect(err):
-		return NewSilentExit(survivingWorkNone) // no git repo: no branch to protect
+		return noSurvivingWork(stderr, beadID) // no git repo: no branch to protect
 	case err != nil:
 		fmt.Fprintf(stderr, "surviving-work: cannot tell for %s: %v\n", beadID, err)
 		return NewSilentExit(survivingWorkUnknown)
 	case branch == "":
-		return NewSilentExit(survivingWorkNone)
+		return noSurvivingWork(stderr, beadID)
 	}
 	fmt.Fprintln(stdout, branch)
 	return nil
+}
+
+// noSurvivingWork is the exit-3 answer. It says on stderr what 3 means, so a
+// reader of the exit code is not left with a bare status, and stdout stays empty.
+func noSurvivingWork(stderr io.Writer, beadID string) error {
+	fmt.Fprintf(stderr, "surviving-work: no surviving work for %s; the bead may be reset\n", beadID)
+	return NewSilentExit(survivingWorkNone)
 }

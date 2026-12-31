@@ -228,3 +228,46 @@ func TestCheckHelpFlag_EdgeCases(t *testing.T) {
 		}
 	})
 }
+
+// TestSilenceSilentExits pins the rule silenceSilentExits applies to a tree: a
+// SilentExitError ends the command with its code and prints nothing, while any
+// other error still prints. The tree is built here, not rootCmd, so no real
+// command runs.
+func TestSilenceSilentExits(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name    string
+		err     error  // what the leaf returns; Execute must return it unchanged
+		wantErr string // text the error writer must hold; "" means nothing
+	}{
+		{name: "a silent exit prints nothing", err: NewSilentExit(3)},
+		{name: "a plain error still prints", err: errors.New("boom"), wantErr: "Error: boom"},
+		{name: "success prints nothing"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			root := &cobra.Command{Use: "gt"}
+			root.AddCommand(&cobra.Command{
+				Use:  "leaf",
+				RunE: func(*cobra.Command, []string) error { return tc.err },
+			})
+			silenceSilentExits(root)
+			var stdout, stderr bytes.Buffer
+			root.SetOut(&stdout)
+			root.SetErr(&stderr)
+			root.SetArgs([]string{"leaf"})
+
+			if err := root.Execute(); err != tc.err {
+				t.Fatalf("Execute() = %v, want %v unchanged", err, tc.err)
+			}
+			switch {
+			case tc.wantErr == "" && stderr.Len() != 0:
+				t.Fatalf("stderr = %q, want nothing", stderr.String())
+			case tc.wantErr != "" && !strings.Contains(stderr.String(), tc.wantErr):
+				t.Fatalf("stderr = %q, want it to contain %q", stderr.String(), tc.wantErr)
+			}
+		})
+	}
+}
