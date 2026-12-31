@@ -848,6 +848,9 @@ type slingSeatSpawn struct {
 	// it asks for none or the pool has no such seat, and an error when that
 	// seat is closed now. Nil reads no label.
 	pinnedAgent func(townRoot, beadID string) (string, error)
+	// admitAgent refuses an agent with no openshell seat before anything is
+	// created. Nil admits every agent.
+	admitAgent  func(townRoot, agent string) error
 	releaseSeat func()
 	// prepare is handed the bead stores the respawn gate reads a bead's
 	// submission from, so a test can drive the gate without a database.
@@ -882,6 +885,7 @@ func realSlingSeatSpawnWith(stores slingStores, occupied func() ([]poolSession, 
 			}
 			return r.routeWith(requested, true, occupied)
 		},
+		admitAgent:  admitSpawnAgent,
 		releaseSeat: store.release,
 		stores:      stores,
 		prepare:     prepareSlingPolecat,
@@ -939,6 +943,13 @@ func (s slingSeatSpawn) spawn(townRoot, rigName string, opts SlingSpawnOptions) 
 	// pool saying it has no opinion, not one saying "the role default".
 	if poolAgent != "" {
 		opts.Agent = poolAgent
+	}
+	// Refuse an agent with no openshell seat before prepare creates anything.
+	if s.admitAgent != nil {
+		if err := s.admitAgent(townRoot, opts.Agent); err != nil {
+			s.releaseSeat()
+			return nil, err
+		}
 	}
 
 	// The seat claimed above belongs to the polecat this call is about to
