@@ -291,7 +291,7 @@ func TestRunFailureKeepsOlderDumpsAndLeavesNoPartial(t *testing.T) {
 // No credential reaches the streams a scheduler captures: on the success path,
 // on each failure path, and in the warnings a published dump can still
 // produce, neither the log lines nor the returned error carry the password or
-// the DSN, in any spelling (gt-p85pw.64).
+// the DSN, in any spelling.
 func TestRunLogsNoSecrets(t *testing.T) {
 	t.Parallel()
 	const password = "pa55 word!"
@@ -712,7 +712,7 @@ func TestLastLine(t *testing.T) {
 }
 
 // The password is out of argv and in PGPASSWORD, and every other DSN setting,
-// sslmode included, reaches pg_dump in the -d argument (gt-p85pw.48).
+// sslmode included, reaches pg_dump in the -d argument.
 func TestRunKeepsTheDSNSettingsButNotThePassword(t *testing.T) {
 	t.Parallel()
 	fake := &fakeDump{body: []byte("dump")}
@@ -733,8 +733,7 @@ func TestRunKeepsTheDSNSettingsButNotThePassword(t *testing.T) {
 	}
 }
 
-// A second run in the same directory finds the lock held and writes nothing
-// (gt-p85pw.48).
+// A second run in the same directory finds the lock held and writes nothing.
 func TestRunRefusesASecondRunInTheSameDir(t *testing.T) {
 	t.Parallel()
 	fake := &fakeDump{body: []byte("dump")}
@@ -754,7 +753,7 @@ func TestRunRefusesASecondRunInTheSameDir(t *testing.T) {
 }
 
 // A retention failure after the dump is published is a warning, not a failed
-// run (gt-p85pw.48).
+// run.
 func TestRunWarnsWhenRetentionFailsAfterPublish(t *testing.T) {
 	t.Parallel()
 	b, stdout := newBackup(t, &fakeDump{body: []byte("dump")}, 1)
@@ -775,8 +774,7 @@ func TestRunWarnsWhenRetentionFailsAfterPublish(t *testing.T) {
 	}
 }
 
-// Dumps dated after today are never pruned and do not count toward keep
-// (gt-p85pw.48).
+// Dumps dated after today are never pruned and do not count toward keep.
 func TestPruneIgnoresFutureDumps(t *testing.T) {
 	t.Parallel()
 	b, _ := newBackup(t, &fakeDump{}, 2)
@@ -801,7 +799,7 @@ func TestPruneIgnoresFutureDumps(t *testing.T) {
 
 // The real execution path: execRunner runs a child, passes its environment,
 // and reports its failure. The child is this test binary, re-entered through
-// TestMain, so no shell or pg_dump is needed (gt-p85pw.48).
+// TestMain, so no shell or pg_dump is needed.
 func TestExecRunnerRunsTheChild(t *testing.T) {
 	t.Parallel()
 	partial := filepath.Join(t.TempDir(), "d.dump.partial")
@@ -824,7 +822,7 @@ func TestExecRunnerRunsTheChild(t *testing.T) {
 // TestMain re-enters this binary as a fake pg_dump when GO_WANT_HELPER_PROCESS
 // is set: a child process that writes -f, or fails with a stderr line when
 // GO_HELPER_FAIL or GO_HELPER_ECHO_PASSWORD is set. Otherwise the tests run as
-// usual (gt-p85pw.48).
+// usual.
 func TestMain(m *testing.M) {
 	if os.Getenv("GO_WANT_HELPER_PROCESS") == "1" {
 		if os.Getenv("GO_HELPER_FAIL") == "1" {
@@ -850,7 +848,7 @@ func TestMain(m *testing.M) {
 // The whole run with the real exec runner: -pg-bin names a directory holding
 // this test binary as pg_dump, so the run starts a real child and reads the
 // dump it wrote. The test sets an environment variable, so it does not run in
-// parallel (gt-p85pw.48).
+// parallel.
 func TestRunEndToEndWithTheExecRunner(t *testing.T) {
 	t.Setenv("GO_WANT_HELPER_PROCESS", "1")
 	self, err := os.Executable()
@@ -882,7 +880,7 @@ func TestRunEndToEndWithTheExecRunner(t *testing.T) {
 // child's output enters this program: execRunner reads the child's stderr and
 // puts its last line into the error. Here a real child echoes the PGPASSWORD it
 // was handed, and neither the error nor either stream may carry the password
-// or the DSN (gt-nd1eu). The test sets an environment variable, so it does not
+// or the DSN. The test sets an environment variable, so it does not
 // run in parallel.
 func TestRunRedactsTheExecRunnersStderr(t *testing.T) {
 	t.Setenv("GO_WANT_HELPER_PROCESS", "1")

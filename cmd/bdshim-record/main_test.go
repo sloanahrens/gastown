@@ -51,7 +51,7 @@ const testScratchPort = "13307"
 const testDoltHost = "host.docker.internal"
 
 // The two spellings of one build's `bd version` line: the host's build stamps its branch before the
-// commit and a cross-compiled build of the same commit does not (gt-p85pw.117).
+// commit and a cross-compiled build of the same commit does not.
 const (
 	forkHostVersion      = "bd version 1.2.2 (688ff7d2: master@688ff7d249e9) schema<=66\n"
 	forkContainerVersion = "bd version 1.2.2 (688ff7d2: 688ff7d249e9) schema<=66\n"
@@ -59,19 +59,19 @@ const (
 
 // scratchServerEnv is the recording environment of the child bd a test drives unless the test is
 // about the Dolt endpoint: a throwaway server named the way testutil names one, by a port and no
-// host (gt-p85pw.115).
+// host.
 func scratchServerEnv() []string {
 	return []string{"PATH=/usr/bin", "BEADS_DOLT_SERVER_PORT=" + testScratchPort}
 }
 
 // testChildEnv is the environment a child inside the container gets for env, built by the production
-// filter, so the guard is driven by the environment a real container would be given (gt-p85pw.117).
+// filter, so the guard is driven by the environment a real container would be given.
 func testChildEnv(env []string) []string {
 	return endpointEnv(env)
 }
 
 // answerVersion returns run with the container's bd version answered, since the guard proves the
-// build before it asks anything else (gt-p85pw.117).
+// build before it asks anything else.
 func answerVersion(run Runner) Runner {
 	return func(dir string, args []string) ([]byte, int, error) {
 		if len(args) == 1 && args[0] == "version" {
@@ -106,7 +106,7 @@ func childWith(run Runner, env []string, where Resolver) childBD {
 
 // childWithRawEnv is childWith with env handed to the resolver as it stands, so a test drives a pin
 // the container filter would drop and proves the guard decides by the workspace resolved, never by
-// the pin (gt-p85pw.117).
+// the pin.
 func childWithRawEnv(run Runner, env []string, where Resolver) childBD {
 	return childBD{
 		Run:         answerVersion(run),
@@ -118,7 +118,7 @@ func childWithRawEnv(run Runner, env []string, where Resolver) childBD {
 
 // initMakesWorkspace returns run with the step a real bd init takes when it exits 0: the .beads
 // directory in the directory it runs in, which is the workspace the guard checks on disk before it
-// trusts bd's answer (gt-p85pw.115).
+// trusts bd's answer.
 func initMakesWorkspace(run Runner) Runner {
 	return func(dir string, args []string) ([]byte, int, error) {
 		out, exit, err := run(dir, args)
@@ -205,7 +205,7 @@ func TestGuardRunRefusesWhatItCannotCheck(t *testing.T) {
 
 // TestGuardRunPassesAScratchThatOwnsItsWorkspace: bd resolves the workspace under the mounted
 // directory, so a scratch whose answer lands there passes, and the workspace the guard made for the
-// check is dropped and removed again (gt-p85pw.115, gt-p85pw.117).
+// check is dropped and removed again.
 func TestGuardRunPassesAScratchThatOwnsItsWorkspace(t *testing.T) {
 	t.Parallel()
 	bd := &guardBD{}
@@ -231,7 +231,7 @@ func TestGuardRunPassesAScratchThatOwnsItsWorkspace(t *testing.T) {
 
 // TestGuardRunPassesAWorkingDirectoryBeneathAWorkspace: work lives under the town, so a recorder
 // started beneath a workspace passes as long as bd in the container resolves a workspace under the
-// mounted directory (gt-p85pw.116).
+// mounted directory.
 func TestGuardRunPassesAWorkingDirectoryBeneathAWorkspace(t *testing.T) {
 	t.Parallel()
 	town := tempDir(t)
@@ -260,7 +260,7 @@ func TestGuardRunPassesAWorkingDirectoryBeneathAWorkspace(t *testing.T) {
 // the workspace root itself is refused before any bd call, since that is where bd init would rewrite
 // the store the recorder did not make. A root is either a marker the directory holds -- the .beads
 // tree or the metadata.json bd keeps beside it -- or one it reaches through a symlink, which the
-// guard resolves before it looks (gt-p85pw.116).
+// guard resolves before it looks.
 func TestGuardRunRefusesAWorkingDirectoryThatIsAWorkspaceRoot(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -322,7 +322,7 @@ func TestGuardRunRefusesAWorkingDirectoryThatIsAWorkspaceRoot(t *testing.T) {
 
 // TestGuardRunResolvesARelativeScratchAgainstTheWorkingDirectory: a relative -scratch names the
 // directory under the working directory, and the pass still needs bd to resolve a workspace inside
-// it; the same working directory is refused when bd answers with the town's workspace (gt-p85pw.116).
+// it; the same working directory is refused when bd answers with the town's workspace.
 func TestGuardRunResolvesARelativeScratchAgainstTheWorkingDirectory(t *testing.T) {
 	t.Parallel()
 	town := tempDir(t)
@@ -367,9 +367,9 @@ func TestGuardRunResolvesARelativeScratchAgainstTheWorkingDirectory(t *testing.T
 
 // TestGuardRunRefusesTheTownDoltServer: the scratch's bd init creates a database, so an environment
 // that aims it at the town's Dolt server, or at no server the guard can vouch for, is refused before
-// any bd call, and the scratch directory is not even made (gt-p85pw.115). Only the BEADS_DOLT_ names
+// any bd call, and the scratch directory is not even made. Only the BEADS_DOLT_ names
 // reach the container, so a server named under the fork's GT_DOLT_ names is no server at all and is
-// refused as one (gt-p85pw.117).
+// refused as one.
 func TestGuardRunRefusesTheTownDoltServer(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -406,7 +406,7 @@ func TestGuardRunRefusesTheTownDoltServer(t *testing.T) {
 
 // TestGuardRunRefusesThePortTheTownItselfNames: a town may serve Dolt on a port other than the
 // production default, and the endpoint it names is refused as well, so the guard does not rest on
-// the default alone (gt-p85pw.115).
+// the default alone.
 func TestGuardRunRefusesThePortTheTownItselfNames(t *testing.T) {
 	t.Parallel()
 	town := tempDir(t)
@@ -425,7 +425,7 @@ func TestGuardRunRefusesThePortTheTownItselfNames(t *testing.T) {
 // TestGuardRunRefusesAScratchItsInitMadeNoWorkspaceIn: bd where's answer is bd's own report, so a bd
 // that answers with the mounted workspace but wrote nothing to the scratch is refused on the marker
 // it did not make. A marker above the scratch is the town's workspace, which the scratch does not
-// own, and a marker it cannot read is a refusal rather than an absent one (gt-p85pw.115).
+// own, and a marker it cannot read is a refusal rather than an absent one.
 func TestGuardRunRefusesAScratchItsInitMadeNoWorkspaceIn(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -471,7 +471,7 @@ func TestGuardRunRefusesAScratchItsInitMadeNoWorkspaceIn(t *testing.T) {
 
 // TestGuardRunRefusesAWorkspaceTheContainerResolvesOutsideWork: a container whose bd resolves a
 // workspace outside the mounted directory is refused before the scratch's init runs, and the
-// workspace bd walked up to is left untouched (gt-p85pw.117).
+// workspace bd walked up to is left untouched.
 func TestGuardRunRefusesAWorkspaceTheContainerResolvesOutsideWork(t *testing.T) {
 	t.Parallel()
 	town := tempDir(t)
@@ -493,7 +493,7 @@ func TestGuardRunRefusesAWorkspaceTheContainerResolvesOutsideWork(t *testing.T) 
 }
 
 // TestGuardRunRefusesAResolverThatDoesNotAnswer: an answer the recorder cannot use as proof of a
-// workspace inside workDir is a refusal, not a guess (gt-p85pw.117).
+// workspace inside workDir is a refusal, not a guess.
 func TestGuardRunRefusesAResolverThatDoesNotAnswer(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -523,7 +523,7 @@ func TestGuardRunRefusesAResolverThatDoesNotAnswer(t *testing.T) {
 }
 
 // TestGuardRunRefusesAScratchBehindASymlink: bd follows symlinks, so a scratch reached through one
-// is refused before bd runs, whatever the resolver would have answered (gt-p85pw.115).
+// is refused before bd runs, whatever the resolver would have answered.
 func TestGuardRunRefusesAScratchBehindASymlink(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -647,8 +647,7 @@ func initLeavesUnreadableMarker(name *string) Runner {
 }
 
 // TestGuardRunClearsTheMarkerAFailedCheckLeftBehind: a check that refuses the workspace its init left
-// in the scratch removes that marker before it returns, so the refused scratch holds no workspace
-// (gt-l9mqph).
+// in the scratch removes that marker before it returns, so the refused scratch holds no workspace.
 func TestGuardRunClearsTheMarkerAFailedCheckLeftBehind(t *testing.T) {
 	t.Parallel()
 	scratch := filepath.Join(tempDir(t), "scratch")
@@ -663,7 +662,7 @@ func TestGuardRunClearsTheMarkerAFailedCheckLeftBehind(t *testing.T) {
 }
 
 // TestGuardRunNamesTheDatabaseAFailedCheckLeftBehind: the refusal names the database the init made,
-// so a later clean can find it, since the guard drops nothing from a workspace it refused (gt-l9mqph).
+// so a later clean can find it, since the guard drops nothing from a workspace it refused.
 func TestGuardRunNamesTheDatabaseAFailedCheckLeftBehind(t *testing.T) {
 	t.Parallel()
 	scratch := filepath.Join(tempDir(t), "scratch")
@@ -756,7 +755,7 @@ func TestRunRefusesAFixtureMissingABead(t *testing.T) {
 
 // TestRunRefusesAScratchWhoseContainerResolvesAnotherWorkspace: a container whose bd resolves a
 // workspace outside the mounted directory is refused before anything is recorded, and that
-// workspace is left untouched (gt-p85pw.115, gt-p85pw.117).
+// workspace is left untouched.
 func TestRunRefusesAScratchWhoseContainerResolvesAnotherWorkspace(t *testing.T) {
 	t.Parallel()
 	town := tempDir(t)
@@ -788,8 +787,7 @@ func TestRunRefusesAScratchWhoseContainerResolvesAnotherWorkspace(t *testing.T) 
 
 // TestRunRecordsAScratchUnderAWorkspaceThatOwnsItsOwn: the production shape is a scratch under a
 // tree that holds a workspace, recorded from a directory that is in none. The scratch makes a
-// workspace of its own there, so the recording runs, and the store above it is left untouched
-// (gt-p85pw.115).
+// workspace of its own there, so the recording runs, and the store above it is left untouched.
 func TestRunRecordsAScratchUnderAWorkspaceThatOwnsItsOwn(t *testing.T) {
 	t.Parallel()
 	town := tempDir(t)
@@ -817,8 +815,8 @@ func TestRunRecordsAScratchUnderAWorkspaceThatOwnsItsOwn(t *testing.T) {
 }
 
 // TestRunRefusesASymlinkedScratch: bd follows the symlinks on its way to a directory, so a -scratch
-// whose lexical path never passes a workspace but whose symlink leads into one is refused too
-// (gt-p85pw.103, gt-p85pw.115). Nothing is recorded and the workspace is untouched.
+// whose lexical path never passes a workspace but whose symlink leads into one is refused too.
+// Nothing is recorded and the workspace is untouched.
 func TestRunRefusesASymlinkedScratch(t *testing.T) {
 	t.Parallel()
 	tree := tempDir(t)
@@ -859,7 +857,7 @@ func TestRunRefusesASymlinkedScratch(t *testing.T) {
 }
 
 // TestRunRefusesAWorkingDirectoryThatIsAWorkspaceRoot: a recorder started in a workspace root is
-// where the incident began, so the run stops before bd runs and writes nothing (gt-p85pw.116).
+// where the incident began, so the run stops before bd runs and writes nothing.
 func TestRunRefusesAWorkingDirectoryThatIsAWorkspaceRoot(t *testing.T) {
 	t.Parallel()
 	tree := tempDir(t)
@@ -894,7 +892,7 @@ func TestRunRefusesAWorkingDirectoryThatIsAWorkspaceRoot(t *testing.T) {
 // TestRunNamesARelativeScratchByTheWorkingDirectory: docker mounts each copy by its host path, so a
 // relative -scratch is made absolute against the working directory the run started in, and every bd
 // call runs in a copy under that directory, never under a path the process's own directory would
-// resolve (gt-p85pw.117).
+// resolve.
 func TestRunNamesARelativeScratchByTheWorkingDirectory(t *testing.T) {
 	t.Parallel()
 	town := tempDir(t)

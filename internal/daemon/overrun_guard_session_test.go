@@ -45,14 +45,14 @@ func TestRunOverrunGuard_StaleSlingIsNotAnOverrun(t *testing.T) {
 	t.Parallel()
 	t.Run("a run start older than the seat's session is not an overrun", func(t *testing.T) {
 		t.Parallel()
-		d, _ := newOverrunDaemon(t, false)
+		d, buf := newOverrunDaemon(t, false)
 		f := newOverrunFake(34*time.Minute, overrunSeat{
 			Rig: "gastown", Polecat: "furiosa", Bead: "gt-b3ar38",
 			SessionStart: overrunSlung.Add(33 * time.Minute),
 		})
 		d.runOverrunGuard(f.seams())
-		if len(f.stops) != 0 || len(f.nudges) != 0 {
-			t.Errorf("a polecat one minute into its session was nudged %v / stopped %v", f.nudges, f.stops)
+		if len(f.stops) != 0 || len(overrunMarks(buf.String())) != 0 {
+			t.Errorf("a polecat one minute into its session was nudged %v / stopped %v", overrunMarks(buf.String()), f.stops)
 		}
 	})
 	t.Run("an honest overrun still stops at stop_after", func(t *testing.T) {

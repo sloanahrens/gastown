@@ -2,21 +2,22 @@ package cmd
 
 import "testing"
 
-// TestJevHasNoScorecardCommandAndKeepsSpendAndRequests holds that the retired
-// scorecard subcommand is gone while spend and requests stay.
+// TestJevHasSpendAndNoRetiredSubcommands holds that the retired scorecard and
+// requests subcommands are gone while spend stays. Requests has no writer left,
+// so its reader went with it.
 //
 //testpolicy:allow parallel — it reads the shared cobra tree, whose first Commands() call sorts it in place.
-func TestJevHasNoScorecardCommandAndKeepsSpendAndRequests(t *testing.T) {
+func TestJevHasSpendAndNoRetiredSubcommands(t *testing.T) {
 	names := map[string]bool{}
 	for _, sub := range jevCmd.Commands() {
 		names[sub.Name()] = true
 	}
-	if names["scorecard"] {
-		t.Fatal("gt jev still registers the retired scorecard subcommand")
-	}
-	for _, keep := range []string{"spend", "requests"} {
-		if !names[keep] {
-			t.Errorf("gt jev no longer registers %q", keep)
+	for _, retired := range []string{"scorecard", "requests"} {
+		if names[retired] {
+			t.Errorf("gt jev still registers the retired %s subcommand", retired)
 		}
+	}
+	if !names["spend"] {
+		t.Error(`gt jev no longer registers "spend"`)
 	}
 }

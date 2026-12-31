@@ -78,8 +78,8 @@ const bdTreeGapsSnapshot = "b9f68260ed2a494972fe8aa922b6408a91905f0c"
 // bdTreeGaps names the verbs deploy/bd/verbs.json allows that the snapshot
 // above does not run, with the bd commit that offers them. The town's pin is
 // bd 0f9f640fe0f1a4162f3aebdef7994135b1167a85, which it runs only after the
-// schema-67 migration window (gt-jgsmoj) rolls the pin pair; the predecessor
-// b7e5e9ceefaf49a701f3e2c1487a72aa0feb077f predates the sample verb (be-1qqu).
+// schema-67 migration window rolls the pin pair; the predecessor
+// b7e5e9ceefaf49a701f3e2c1487a72aa0feb077f predates the sample verb.
 // An entry excuses only that exact verb; once a refreshed snapshot runs it,
 // staleGapFailures reports the row so it is deleted.
 var bdTreeGaps = map[string]string{
@@ -191,7 +191,7 @@ func TestVerbsAbsentFromTreeFindsAMissingVerb(t *testing.T) {
 // a listed gap is excused, so the list cannot widen the gate.
 func TestTreeGapFailures(t *testing.T) {
 	t.Parallel()
-	// The town still runs bd b7e5e9c until the schema-67 migration window (gt-jgsmoj) rolls the pin pair.
+	// The town still runs bd b7e5e9c until the schema-67 migration window rolls the pin pair.
 	exceptions := map[string]string{"sample add": "b7e5e9ceefaf49a701f3e2c1487a72aa0feb077f"}
 	gaps := []verbGap{
 		{name: "sample add", message: "sample add is missing"},
@@ -236,7 +236,7 @@ var primeAllowFlags = []string{
 // TestVerbsFilePrimeFlagsMatchCommandTree: the prime row's allowed and refused
 // flags together are the flags the bd tree records for prime at the snapshot
 // the row was read from, so a bd upgrade that adds, renames or drops one fails
-// at the gate instead of reaching the gateway unclassified (gt-pjzv1k).
+// at the gate instead of reaching the gateway unclassified.
 func TestVerbsFilePrimeFlagsMatchCommandTree(t *testing.T) {
 	t.Parallel()
 	p := loadDeployPolicy(t)
@@ -270,7 +270,7 @@ func TestVerbsFilePrimeFlagsMatchCommandTree(t *testing.T) {
 
 // TestVerbsFilePrime: the file the gateway image ships serves bd prime as a
 // read verb, so the Mac's bd shim and the beads plugin hooks that run
-// `bd prime` stop failing with "verb not allowlisted" (gt-pjzv1k). prime's
+// `bd prime` stop failing with "verb not allowlisted". prime's
 // reading flags stay allowed; --export and --stealth are the two that write or
 // change local state, so they are refused for every token class. memories
 // stays off the list, so allowing prime does not widen the read surface past
@@ -320,7 +320,7 @@ func TestVerbsFilePrime(t *testing.T) {
 }
 
 // TestVerbsFileHistory: the gateway serves bd history as a read verb for a
-// bead's commit snapshots and events rows, while --db stays refused (gt-l4tc8c).
+// bead's commit snapshots and events rows, while --db stays refused.
 func TestVerbsFileHistory(t *testing.T) {
 	t.Parallel()
 	p := loadDeployPolicy(t)

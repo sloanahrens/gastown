@@ -44,7 +44,7 @@ func TestStuckClockRestartsAndForgets(t *testing.T) {
 // gateway's time when the listing reports one, so a restarted tracker names a
 // sandbox it never saw before; a zero or future time starts it at now, a later
 // reading can move it back and never forward, and a phase change starts it at
-// the new phase's gateway time (gt-euv5r8).
+// the new phase's gateway time.
 func TestStuckClockStartsAtTheGatewaysTime(t *testing.T) {
 	t.Parallel()
 	const name = "a-1"

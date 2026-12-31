@@ -100,8 +100,7 @@ func writeCallAs(t *testing.T, tok, method, url, body string) (int, string) {
 // writeHTTP bounds every request, so a handler that hangs fails the test fast,
 // and owns its transport with keep-alives off: httptest's Server.Close closes
 // http.DefaultTransport's idle connections, so a sibling's cleanup could drop
-// the connection under an in-flight write, and a write is not retried
-// (gt-djzxe, gt-vcgnd).
+// the connection under an in-flight write, and a write is not retried.
 var writeHTTP = &http.Client{
 	Timeout:   5 * time.Second,
 	Transport: &http.Transport{DisableKeepAlives: true},
@@ -124,9 +123,9 @@ func okStub() writeStub {
 
 // A sibling test's cleanup calls httptest.Server.Close, which closes
 // http.DefaultTransport's idle connections -- including the one this test's next
-// write would be handed -- and a write that loses its connection is not retried
-// (gt-djzxe). So writeHTTP holds no connection between requests: after a
-// sibling's cleanup it still opens a fresh one for each write (gt-ivx7r).
+// write would be handed -- and a write that loses its connection is not retried.
+// So writeHTTP holds no connection between requests: after a
+// sibling's cleanup it still opens a fresh one for each write.
 func TestASiblingServersCleanupCannotBreakTheWriteClient(t *testing.T) {
 	t.Parallel()
 	var conns atomic.Int64
@@ -322,7 +321,7 @@ func TestCloseAndDeletePassTheirArgumentsAndAnswer204(t *testing.T) {
 	}
 	st.del = func(_ context.Context, ids []string) error { delIDs = ids; return nil }
 	ts := writeServer(t, st)
-	// the admin token: a force close needs one (gt-gk7ga)
+	// the admin token: a force close needs one
 	if code, body := writeCallAs(t, "admin-token", "POST", ts.URL+"/v1/issues:close", `{"ids":["gt-a","gt-b"],"reason":"done","force":true}`); code != 204 || body != "" {
 		t.Errorf("close = %d %q, want 204", code, body)
 	}
@@ -361,7 +360,7 @@ const forceCloseRefusal = "force close needs a proxy or admin token"
 // The force flag skips the close fences (pinned, assigned elsewhere, open
 // children, open blockers), so a seat token cannot set it: the request is
 // refused before the store, naming the scope, and the proxy and admin tokens'
-// reach the store (gt-gk7ga, gt-qr8pe).
+// reach the store.
 func TestForceCloseNeedsProxyOrAdmin(t *testing.T) {
 	t.Parallel()
 	var calls int
@@ -421,7 +420,7 @@ func TestPatchForceCloseNeedsProxyOrAdmin(t *testing.T) {
 // scope on both; a seat is refused the close before the store (the seat's
 // reassign is the store's refusal, in the contract cases). A proxy token still
 // gets a 403 on the admin routes, delete and the config write, and the store
-// never sees either (gt-qr8pe).
+// never sees either.
 func TestProxyTokenForceClosesAndReassignsButNotAdminRoutes(t *testing.T) {
 	t.Parallel()
 	var closeScope, reassignScope api.Scope

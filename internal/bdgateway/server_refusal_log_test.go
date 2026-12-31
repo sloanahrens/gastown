@@ -10,7 +10,7 @@ import (
 
 // TestServeRefusalPreAuthIsBounded: 50 unauthenticated requests in one window
 // write the window's 10 refusal lines and no more, yet GET /v1/stats counts all
-// 50; a 403 after authentication always writes its line (gt-ahqbh6).
+// 50; a 403 after authentication always writes its line.
 func TestServeRefusalPreAuthIsBounded(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

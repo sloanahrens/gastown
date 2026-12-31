@@ -1,3 +1,5 @@
+// Package battery holds the append-only JSONL log that the land and metrics
+// writers share, and the read of its most recent lines.
 package battery
 
 import (

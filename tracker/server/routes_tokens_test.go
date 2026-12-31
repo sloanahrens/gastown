@@ -375,7 +375,7 @@ func TestClientTokenMethodsAgreeWithTheRoutes(t *testing.T) {
 	st.revokeID = func(_ context.Context, id string) (bool, error) { return id == "tok-live", nil }
 	ts := adminServer(t, st)
 	// The server's own client, so ts.Close closes only connections this test
-	// opened, not http.DefaultTransport's shared with its siblings (gt-djzxe).
+	// opened, not http.DefaultTransport's shared with its siblings.
 	hc := ts.Client()
 	hc.Timeout = adminHTTP.Timeout
 	admin, err := client.New(client.Config{BaseURL: ts.URL, Token: "admin-token", SchemaLevel: 3, HTTP: hc})

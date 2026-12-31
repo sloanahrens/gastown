@@ -88,7 +88,7 @@ Flags:
 
 // TestRecordFlagsRunsEveryCallInTheScratch: bd mail --help needs a store to print, so every help
 // call the walk makes runs in the scratch workspace the recording holds. A call with no directory
-// fails the test, and the walk reaching mail's help is what the recording proves (gt-ufil6n).
+// fails the test, and the walk reaching mail's help is what the recording proves.
 func TestRecordFlagsRunsEveryCallInTheScratch(t *testing.T) {
 	t.Parallel()
 	scratch := tempDir(t)
@@ -145,7 +145,7 @@ func TestRecordFlagsRefusesAWalkWithNoScratch(t *testing.T) {
 
 // TestRunFlagsRemovesTheScratchWorkspaceOnEveryExit: the workspace the flags walk holds is dropped
 // and removed once the walk ends, whether the walk succeeded, failed, or its drop failed, and every
-// bd call of the walk runs in the scratch (gt-ufil6n).
+// bd call of the walk runs in the scratch.
 func TestRunFlagsRemovesTheScratchWorkspaceOnEveryExit(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -200,7 +200,7 @@ func TestRunFlagsRemovesTheScratchWorkspaceOnEveryExit(t *testing.T) {
 
 // TestRunFlagsRefusesAWorkingDirectoryThatIsAWorkspaceRoot: the flags walk goes through the same
 // guard as the goldens, so a recorder started in a workspace root stops before the scratch is made
-// or any bd runs (gt-p85pw.116, gt-ufil6n).
+// or any bd runs.
 func TestRunFlagsRefusesAWorkingDirectoryThatIsAWorkspaceRoot(t *testing.T) {
 	t.Parallel()
 	tree := tempDir(t)

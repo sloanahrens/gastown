@@ -8,6 +8,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -130,11 +131,10 @@ func TestOverrunGuardInterval(t *testing.T) {
 
 // overrunFake holds the fake seams and the calls they received.
 type overrunFake struct {
-	now    time.Time
-	seats  []overrunSeat
-	slung  map[string]time.Time // by bead
-	nudges []string             // seats the nudged hook was called for, "<rig>/<polecat>"
-	stops  []string             // seats whose session was stopped
+	now   time.Time
+	seats []overrunSeat
+	slung map[string]time.Time // by bead
+	stops []string             // seats whose session was stopped
 
 	// calls is the ordered log of the stop's side effects, "<step> <rig>/<polecat>";
 	// failOn makes the named step return its error each time it runs.
@@ -200,11 +200,6 @@ type overrunFake struct {
 	lapsedErr error
 }
 
-// mark records a nudge-threshold mark, as the guard's nudged hook call does.
-func (f *overrunFake) mark(seat overrunSeat, _ time.Time) {
-	f.nudges = append(f.nudges, seat.Rig+"/"+seat.Polecat)
-}
-
 // step logs one stop step and returns the error injected for it.
 func (f *overrunFake) step(name string, seat overrunSeat) error {
 	f.calls = append(f.calls, name+" "+seat.Rig+"/"+seat.Polecat)
@@ -250,7 +245,6 @@ func (f *overrunFake) baseSeams() overrunSeams {
 			t, ok := f.slung[seat.Bead]
 			return t, ok
 		},
-		nudged: f.mark,
 		submittedNow: func(overrunSeat) bool {
 			return f.submitted || (f.readyAfterStop && len(f.stops) > 0)
 		},
@@ -367,6 +361,47 @@ func newOverrunDaemon(t *testing.T, dryRun bool) (*Daemon, *bytes.Buffer) {
 	}, &buf
 }
 
+// overrunMarks returns the "<rig>/<polecat>" of each saved mark in log, in
+// order, nil when there is none. It reads the line the guard logs when a mark
+// is written; the dry-run and unsaved-state lines are not marks.
+func overrunMarks(log string) []string {
+	const prefix = "overrun_guard: marked "
+	var marks []string
+	for _, line := range strings.Split(log, "\n") {
+		if !strings.HasPrefix(line, prefix) {
+			continue
+		}
+		who, _, _ := strings.Cut(strings.TrimPrefix(line, prefix), " ")
+		marks = append(marks, who)
+	}
+	return marks
+}
+
+func TestOverrunMarksReadsOnlySavedMarks(t *testing.T) {
+	t.Parallel()
+	log := strings.Join([]string{
+		"overrun_guard: marked gastown/a on gt-a after 12m0s; no message sent",
+		"overrun_guard: dry run: would mark gastown/b on gt-b",
+		"overrun_guard: WARNING: gastown/c marked on gt-c but state not saved (x) — it may be marked again",
+	}, "\n")
+	if got, want := overrunMarks(log), []string{"gastown/a"}; !slices.Equal(got, want) {
+		t.Errorf("overrunMarks = %v, want %v", got, want)
+	}
+	if got := overrunMarks("overrun_guard: pass: 0 seats in 0s"); got != nil {
+		t.Errorf("overrunMarks with no mark = %v, want nil", got)
+	}
+}
+
+func TestOverrunSeamsHaveNoNudgeHook(t *testing.T) {
+	t.Parallel()
+	typ := reflect.TypeOf(overrunSeams{})
+	for i := 0; i < typ.NumField(); i++ {
+		if typ.Field(i).Name == "nudged" {
+			t.Fatal("overrunSeams has a nudged field, want none")
+		}
+	}
+}
+
 func TestRunOverrunGuard_DryRunLogsOnly(t *testing.T) {
 	t.Parallel()
 	d, buf := newOverrunDaemon(t, true)
@@ -374,8 +409,8 @@ func TestRunOverrunGuard_DryRunLogsOnly(t *testing.T) {
 
 	d.runOverrunGuard(f.seams())
 
-	if len(f.nudges) != 0 || len(f.stops) != 0 {
-		t.Errorf("dry run called nudge %v / stop %v, want neither", f.nudges, f.stops)
+	if len(overrunMarks(buf.String())) != 0 || len(f.stops) != 0 {
+		t.Errorf("dry run called nudge %v / stop %v, want neither", overrunMarks(buf.String()), f.stops)
 	}
 	if n := strings.Count(buf.String(), "would stop gastown/capable on gt-aaa11"); n != 1 {
 		t.Errorf("log has %d 'would stop' lines, want 1:\n%s", n, buf.String())
@@ -392,8 +427,8 @@ func TestRunOverrunGuard_DryRunNudgeWritesNothing(t *testing.T) {
 
 	d.runOverrunGuard(f.seams())
 
-	if len(f.nudges) != 0 {
-		t.Errorf("dry run marked %v", f.nudges)
+	if len(overrunMarks(buf.String())) != 0 {
+		t.Errorf("dry run marked %v", overrunMarks(buf.String()))
 	}
 	if !strings.Contains(buf.String(), "would mark gastown/capable on gt-aaa11") {
 		t.Errorf("log lacks the would-mark line:\n%s", buf.String())
@@ -405,7 +440,7 @@ func TestRunOverrunGuard_DryRunNudgeWritesNothing(t *testing.T) {
 
 func TestRunOverrunGuard_SkipsSubmittedAndParked(t *testing.T) {
 	t.Parallel()
-	d, _ := newOverrunDaemon(t, false)
+	d, buf := newOverrunDaemon(t, false)
 	f := newOverrunFake(30*time.Minute,
 		overrunSeat{Rig: "gastown", Polecat: "a", Bead: "gt-sub11", Submitted: true},
 		overrunSeat{Rig: "gastown", Polecat: "b", Bead: "gt-par11", Parked: true},
@@ -414,8 +449,8 @@ func TestRunOverrunGuard_SkipsSubmittedAndParked(t *testing.T) {
 
 	d.runOverrunGuard(f.seams())
 
-	if len(f.nudges) != 0 || len(f.stops) != 0 {
-		t.Errorf("skipped seats were acted on: nudges %v, stops %v", f.nudges, f.stops)
+	if len(overrunMarks(buf.String())) != 0 || len(f.stops) != 0 {
+		t.Errorf("skipped seats were acted on: nudges %v, stops %v", overrunMarks(buf.String()), f.stops)
 	}
 }
 
@@ -487,7 +522,7 @@ func TestResumeOverrunStops_RetiresPendingScheduledStop(t *testing.T) {
 	f := newOverrunFake(21 * time.Minute)
 	noSeamCalls := func(when string) {
 		t.Helper()
-		if n := len(f.calls) + len(f.stops) + len(f.pushed) + len(f.handedBack) + len(f.endRuns) + len(f.agentBeadsReset) + len(f.usageWrites) + len(f.nudges); n != 0 {
+		if n := len(f.calls) + len(f.stops) + len(f.pushed) + len(f.handedBack) + len(f.endRuns) + len(f.agentBeadsReset) + len(f.usageWrites) + len(overrunMarks(buf.String())); n != 0 {
 			t.Errorf("%s: %d seam calls, want none (calls %v, stops %v, handedBack %v)", when, n, f.calls, f.stops, f.handedBack)
 		}
 	}
@@ -521,15 +556,15 @@ func TestResumeOverrunStops_RetiresPendingScheduledStop(t *testing.T) {
 
 func TestRunOverrunGuard_NudgesOncePerBead(t *testing.T) {
 	t.Parallel()
-	d, _ := newOverrunDaemon(t, false)
+	d, buf := newOverrunDaemon(t, false)
 	f := newOverrunFake(13*time.Minute, overrunSeat{Rig: "gastown", Polecat: "capable", Bead: "gt-aaa11"})
 
 	d.runOverrunGuard(f.seams())
 	f.now = f.now.Add(time.Minute)
 	d.runOverrunGuard(f.seams())
 
-	if len(f.nudges) != 1 {
-		t.Fatalf("nudges = %v, want exactly one across two ticks", f.nudges)
+	if len(overrunMarks(buf.String())) != 1 {
+		t.Fatalf("nudges = %v, want exactly one across two ticks", overrunMarks(buf.String()))
 	}
 	if len(f.stops) != 0 {
 		t.Errorf("stopped at 14 minutes: %v", f.stops)
@@ -544,11 +579,11 @@ func TestRunOverrunGuard_NudgesOncePerBead(t *testing.T) {
 
 	// A restart is a new Daemon over the same town: the state file still
 	// suppresses the nudge.
-	d2, _ := newOverrunDaemon(t, false)
+	d2, buf2 := newOverrunDaemon(t, false)
 	d2.config.TownRoot = d.config.TownRoot
 	d2.runOverrunGuard(f.seams())
-	if len(f.nudges) != 1 {
-		t.Errorf("nudges after restart = %v, want still one", f.nudges)
+	if got := overrunMarks(buf2.String()); len(got) != 0 {
+		t.Errorf("marks after restart = %v, want none: the state file still suppresses the nudged mark", got)
 	}
 }
 
@@ -590,49 +625,11 @@ func TestOverrunGuardNoNudgeSendsNothing(t *testing.T) {
 	}
 }
 
-// The guard calls the nudged hook once with the seat and the tick's time, and
-// the saved stamp stops a second call on the next tick.
-func TestOverrunGuardNoNudgeHookOnceWithSeatAndTime(t *testing.T) {
-	t.Parallel()
-	d, _ := newOverrunDaemon(t, false)
-	seat := overrunSeat{Rig: "gastown", Polecat: "capable", Bead: "gt-aaa11"}
-	f := newOverrunFake(13*time.Minute, seat)
-	type call struct {
-		seat overrunSeat
-		at   time.Time
-	}
-	var calls []call
-	s := f.seams()
-	s.nudged = func(seat overrunSeat, at time.Time) { calls = append(calls, call{seat, at}) }
-
-	d.runOverrunGuard(s)
-
-	if len(calls) != 1 {
-		t.Fatalf("nudged calls = %v, want one", calls)
-	}
-	if calls[0].seat != seat || !calls[0].at.Equal(f.now) {
-		t.Errorf("nudged(%+v, %v), want (%+v, %v)", calls[0].seat, calls[0].at, seat, f.now)
-	}
-	st, err := readOverrunState(d.config.TownRoot, "gt-aaa11")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !st.NudgedAt.Equal(f.now) {
-		t.Errorf("NudgedAt = %v, want the hook's time %v", st.NudgedAt, f.now)
-	}
-
-	f.now = f.now.Add(time.Minute)
-	d.runOverrunGuard(s)
-	if len(calls) != 1 {
-		t.Errorf("nudged calls after the next tick = %v, want still one", calls)
-	}
-}
-
 // A state file written when the guard retried failed nudges still reads: the
 // retired keys are ignored, and the guard marks the seat from it (gt-fe0gj8).
 func TestOverrunGuardNoNudgeRetiredKeysRead(t *testing.T) {
 	t.Parallel()
-	d, _ := newOverrunDaemon(t, false)
+	d, buf := newOverrunDaemon(t, false)
 	f := newOverrunFake(13*time.Minute, overrunSeat{Rig: "gastown", Polecat: "capable", Bead: "gt-aaa11"})
 	path, err := overrunStatePath(d.config.TownRoot, "gt-aaa11")
 	if err != nil {
@@ -651,32 +648,32 @@ func TestOverrunGuardNoNudgeRetiredKeysRead(t *testing.T) {
 
 	d.runOverrunGuard(f.seams())
 
-	if len(f.nudges) != 1 {
-		t.Errorf("marks = %v, want the seat marked from a state with retired keys", f.nudges)
+	if len(overrunMarks(buf.String())) != 1 {
+		t.Errorf("marks = %v, want the seat marked from a state with retired keys", overrunMarks(buf.String()))
 	}
 }
 
 func TestRunOverrunGuard_NoActionBeforeNudgeThreshold(t *testing.T) {
 	t.Parallel()
-	d, _ := newOverrunDaemon(t, false)
+	d, buf := newOverrunDaemon(t, false)
 	f := newOverrunFake(11*time.Minute+59*time.Second, overrunSeat{Rig: "gastown", Polecat: "capable", Bead: "gt-aaa11"})
 
 	d.runOverrunGuard(f.seams())
 
-	if len(f.nudges) != 0 || len(f.stops) != 0 {
-		t.Errorf("acted before 12 minutes: nudges %v, stops %v", f.nudges, f.stops)
+	if len(overrunMarks(buf.String())) != 0 || len(f.stops) != 0 {
+		t.Errorf("acted before 12 minutes: nudges %v, stops %v", overrunMarks(buf.String()), f.stops)
 	}
 }
 
 func TestRunOverrunGuard_StopAtThreshold(t *testing.T) {
 	t.Parallel()
-	d, _ := newOverrunDaemon(t, false)
+	d, buf := newOverrunDaemon(t, false)
 	f := newOverrunFake(20*time.Minute, overrunSeat{Rig: "gastown", Polecat: "capable", Bead: "gt-aaa11"})
 
 	d.runOverrunGuard(f.seams())
 
-	if len(f.stops) != 1 || len(f.nudges) != 0 {
-		t.Errorf("stops %v, nudges %v; want one stop and no nudge", f.stops, f.nudges)
+	if len(f.stops) != 1 || len(overrunMarks(buf.String())) != 0 {
+		t.Errorf("stops %v, nudges %v; want one stop and no nudge", f.stops, overrunMarks(buf.String()))
 	}
 }
 
@@ -738,11 +735,11 @@ func TestRunOverrunGuard_StoppedRunWithoutARecordedEndKeepsItsSling(t *testing.T
 
 func TestRunOverrunGuard_ReslingStartsNewClock(t *testing.T) {
 	t.Parallel()
-	d, _ := newOverrunDaemon(t, false)
+	d, buf := newOverrunDaemon(t, false)
 	f := newOverrunFake(13*time.Minute, overrunSeat{Rig: "gastown", Polecat: "capable", Bead: "gt-aaa11"})
 	d.runOverrunGuard(f.seams())
-	if len(f.nudges) != 1 {
-		t.Fatalf("first nudge: %v", f.nudges)
+	if len(overrunMarks(buf.String())) != 1 {
+		t.Fatalf("first nudge: %v", overrunMarks(buf.String()))
 	}
 
 	// Rework: the bead is slung again at +30m; 13 minutes later it earns a
@@ -752,8 +749,8 @@ func TestRunOverrunGuard_ReslingStartsNewClock(t *testing.T) {
 	f.now = resling.Add(13 * time.Minute)
 	d.runOverrunGuard(f.seams())
 
-	if len(f.nudges) != 2 {
-		t.Errorf("nudges = %v, want a second one for the new sling", f.nudges)
+	if len(overrunMarks(buf.String())) != 2 {
+		t.Errorf("nudges = %v, want a second one for the new sling", overrunMarks(buf.String()))
 	}
 	if len(f.stops) != 0 {
 		t.Errorf("stopped on the old clock: %v", f.stops)
@@ -767,7 +764,7 @@ func TestRunOverrunGuard_ReslingStartsNewClock(t *testing.T) {
 // (gt-y9lkx).
 func TestRunOverrunGuard_RestartStartsAFreshClock(t *testing.T) {
 	t.Parallel()
-	d, _ := newOverrunDaemon(t, false)
+	d, buf := newOverrunDaemon(t, false)
 	// Slung at 12:00, dead until the supervised restart at 14:00.
 	restart := overrunSlung.Add(2 * time.Hour)
 	seat := overrunSeat{Rig: "gastown", Polecat: "goose", Bead: "gt-aaa11", RestartedAt: restart}
@@ -775,8 +772,8 @@ func TestRunOverrunGuard_RestartStartsAFreshClock(t *testing.T) {
 	f.now = restart.Add(6 * time.Second)
 
 	d.runOverrunGuard(f.seams())
-	if len(f.stops) != 0 || len(f.nudges) != 0 {
-		t.Fatalf("a restarted seat was acted on 6s in: stops %v, nudges %v", f.stops, f.nudges)
+	if len(f.stops) != 0 || len(overrunMarks(buf.String())) != 0 {
+		t.Fatalf("a restarted seat was acted on 6s in: stops %v, nudges %v", f.stops, overrunMarks(buf.String()))
 	}
 	st, err := readOverrunState(d.config.TownRoot, "gt-aaa11")
 	if err != nil {
@@ -791,8 +788,8 @@ func TestRunOverrunGuard_RestartStartsAFreshClock(t *testing.T) {
 	f.seats = []overrunSeat{seat}
 	f.now = restart.Add(12 * time.Minute)
 	d.runOverrunGuard(f.seams())
-	if len(f.nudges) != 1 || len(f.stops) != 0 {
-		t.Fatalf("12m after the restart: nudges %v, stops %v; want the nudge on the new clock", f.nudges, f.stops)
+	if len(overrunMarks(buf.String())) != 1 || len(f.stops) != 0 {
+		t.Fatalf("12m after the restart: nudges %v, stops %v; want the nudge on the new clock", overrunMarks(buf.String()), f.stops)
 	}
 
 	f.now = restart.Add(20 * time.Minute)
@@ -840,7 +837,7 @@ func TestRunOverrunGuard_RestartBeforeTheSlingDoesNotMoveTheClock(t *testing.T) 
 // restarted would be judged only minutes old (gt-y9lkx).
 func TestRunOverrunGuard_ReworkAfterARestartStartsOver(t *testing.T) {
 	t.Parallel()
-	d, _ := newOverrunDaemon(t, false)
+	d, buf := newOverrunDaemon(t, false)
 	restart := overrunSlung.Add(2 * time.Hour)
 	seat := overrunSeat{Rig: "gastown", Polecat: "goose", Bead: "gt-aaa11", RestartedAt: restart}
 	f := newOverrunFake(0, seat)
@@ -852,8 +849,8 @@ func TestRunOverrunGuard_ReworkAfterARestartStartsOver(t *testing.T) {
 	f.now = resling.Add(13 * time.Minute)
 	d.runOverrunGuard(f.seams())
 
-	if len(f.nudges) != 1 || len(f.stops) != 0 {
-		t.Errorf("nudges %v, stops %v; want one nudge 13m into the rework", f.nudges, f.stops)
+	if len(overrunMarks(buf.String())) != 1 || len(f.stops) != 0 {
+		t.Errorf("nudges %v, stops %v; want one nudge 13m into the rework", overrunMarks(buf.String()), f.stops)
 	}
 }
 
@@ -1051,7 +1048,7 @@ func TestRunOverrunGuard_JudgesTheBeadsDispatchClock(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			d, _ := newOverrunDaemon(t, false)
+			d, buf := newOverrunDaemon(t, false)
 			body := strings.Join(tt.events, "\n") + "\n"
 			if err := os.WriteFile(filepath.Join(d.config.TownRoot, events.EventsFile), []byte(body), 0o644); err != nil {
 				t.Fatal(err)
@@ -1063,8 +1060,8 @@ func TestRunOverrunGuard_JudgesTheBeadsDispatchClock(t *testing.T) {
 
 			d.runOverrunGuard(seams)
 
-			if !slices.Equal(f.nudges, tt.nudges) {
-				t.Errorf("nudges = %v, want %v", f.nudges, tt.nudges)
+			if !slices.Equal(overrunMarks(buf.String()), tt.nudges) {
+				t.Errorf("nudges = %v, want %v", overrunMarks(buf.String()), tt.nudges)
 			}
 			if !slices.Equal(f.stops, tt.stops) {
 				t.Errorf("stops = %v, want %v", f.stops, tt.stops)
@@ -1108,7 +1105,7 @@ func TestRunOverrunGuard_AHandSlingStartsANewRunClock(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			d, _ := newOverrunDaemon(t, false)
+			d, buf := newOverrunDaemon(t, false)
 			body := strings.Join([]string{
 				line("2026-10-13T09:00:00Z", events.TypeSling, events.SpecDispatchActor),
 				line("2026-10-13T12:00:00Z", events.TypeSling, "unknown"),
@@ -1123,8 +1120,8 @@ func TestRunOverrunGuard_AHandSlingStartsANewRunClock(t *testing.T) {
 
 			d.runOverrunGuard(seams)
 
-			if !slices.Equal(f.nudges, tt.nudges) {
-				t.Errorf("nudges = %v, want %v", f.nudges, tt.nudges)
+			if !slices.Equal(overrunMarks(buf.String()), tt.nudges) {
+				t.Errorf("nudges = %v, want %v", overrunMarks(buf.String()), tt.nudges)
 			}
 			if !slices.Equal(f.stops, tt.stops) {
 				t.Errorf("stops = %v, want %v", f.stops, tt.stops)
@@ -1179,7 +1176,7 @@ func TestRunOverrunGuard_AnotherSeatsSlingIsNotTheSeatsClock(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			d, _ := newOverrunDaemon(t, false)
+			d, buf := newOverrunDaemon(t, false)
 			body := strings.Join([]string{
 				line(tt.target),
 				spawn("2026-11-21T22:36:39Z"),
@@ -1207,8 +1204,8 @@ func TestRunOverrunGuard_AnotherSeatsSlingIsNotTheSeatsClock(t *testing.T) {
 			if !slices.Equal(f.stops, tt.stops) {
 				t.Errorf("stops = %v, want %v", f.stops, tt.stops)
 			}
-			if len(f.nudges) != 0 {
-				t.Errorf("nudges = %v, want none: the log dates no nudge for this seat", f.nudges)
+			if len(overrunMarks(buf.String())) != 0 {
+				t.Errorf("nudges = %v, want none: the log dates no nudge for this seat", overrunMarks(buf.String()))
 			}
 		})
 	}
@@ -1290,7 +1287,7 @@ func TestRunOverrunGuard_TheClockKeepsItsRulesOverARealLog(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			d, _ := newOverrunDaemon(t, false)
+			d, buf := newOverrunDaemon(t, false)
 			body := strings.Join(tt.log, "\n") + "\n"
 			if err := os.WriteFile(filepath.Join(d.config.TownRoot, events.EventsFile), []byte(body), 0o644); err != nil {
 				t.Fatal(err)
@@ -1307,8 +1304,8 @@ func TestRunOverrunGuard_TheClockKeepsItsRulesOverARealLog(t *testing.T) {
 
 			d.runOverrunGuard(seams)
 
-			if !slices.Equal(f.nudges, tt.nudges) {
-				t.Errorf("nudges = %v, want %v", f.nudges, tt.nudges)
+			if !slices.Equal(overrunMarks(buf.String()), tt.nudges) {
+				t.Errorf("nudges = %v, want %v", overrunMarks(buf.String()), tt.nudges)
 			}
 			if !slices.Equal(f.stops, tt.stops) {
 				t.Errorf("stops = %v, want %v", f.stops, tt.stops)
@@ -1319,27 +1316,27 @@ func TestRunOverrunGuard_TheClockKeepsItsRulesOverARealLog(t *testing.T) {
 
 func TestRunOverrunGuard_UndatedSeatIsLeftAlone(t *testing.T) {
 	t.Parallel()
-	d, _ := newOverrunDaemon(t, false)
+	d, buf := newOverrunDaemon(t, false)
 	f := newOverrunFake(45*time.Minute, overrunSeat{Rig: "gastown", Polecat: "capable", Bead: "gt-aaa11"})
 	delete(f.slung, "gt-aaa11")
 
 	d.runOverrunGuard(f.seams())
 
-	if len(f.nudges) != 0 || len(f.stops) != 0 {
-		t.Errorf("acted on an undated seat: nudges %v, stops %v", f.nudges, f.stops)
+	if len(overrunMarks(buf.String())) != 0 || len(f.stops) != 0 {
+		t.Errorf("acted on an undated seat: nudges %v, stops %v", overrunMarks(buf.String()), f.stops)
 	}
 }
 
 func TestRunOverrunGuard_DisabledDoesNothing(t *testing.T) {
 	t.Parallel()
-	d, _ := newOverrunDaemon(t, false)
+	d, buf := newOverrunDaemon(t, false)
 	d.patrolConfig = nil
 	f := newOverrunFake(45*time.Minute, overrunSeat{Rig: "gastown", Polecat: "capable", Bead: "gt-aaa11"})
 
 	d.runOverrunGuard(f.seams())
 
-	if len(f.nudges) != 0 || len(f.stops) != 0 {
-		t.Errorf("disabled guard acted: nudges %v, stops %v", f.nudges, f.stops)
+	if len(overrunMarks(buf.String())) != 0 || len(f.stops) != 0 {
+		t.Errorf("disabled guard acted: nudges %v, stops %v", overrunMarks(buf.String()), f.stops)
 	}
 }
 

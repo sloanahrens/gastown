@@ -133,8 +133,8 @@ func allowedPaths(t *testing.T) []string {
 // offers them. The snapshot records beads b9f68260ed2a494972fe8aa922b6408a91905f0c,
 // which predates the sample verb. The town's pin is bd
 // 0f9f640fe0f1a4162f3aebdef7994135b1167a85, which it runs only after the
-// schema-67 migration window (gt-jgsmoj) rolls the pin pair; the predecessor
-// b7e5e9ceefaf49a701f3e2c1487a72aa0feb077f predates the sample verb (be-1qqu).
+// schema-67 migration window rolls the pin pair; the predecessor
+// b7e5e9ceefaf49a701f3e2c1487a72aa0feb077f predates the sample verb.
 // An entry excuses only that exact path, and only while the tree lacks it: once
 // the snapshot is refreshed with `make bd-command-tree BEADS_SRC=<checkout>`
 // the row fails the gate until it is deleted.

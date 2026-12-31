@@ -151,7 +151,7 @@ func TestOverrunGuardEscalationLiveSeatIsNotWaiting(t *testing.T) {
 				Description: beads.FormatEscalationDescription(title, &beads.EscalationFields{
 					Severity: "high", EscalatedBy: "gastown/polecats/capable", RelatedBead: "gt-esc1"}),
 			})
-			d, _ := newOverrunDaemon(t, false)
+			d, buf := newOverrunDaemon(t, false)
 			d.config.TownRoot = townRoot
 			d.openWorkBeads = bd.open
 			f := newOverrunFake(0, seat)
@@ -165,8 +165,8 @@ func TestOverrunGuardEscalationLiveSeatIsNotWaiting(t *testing.T) {
 			// Twelve minutes of wall time: a live seat is nudged as it would be
 			// with no escalation; a stopped one is waiting on a person.
 			tickOverrunGuard(d, f, 12, time.Minute)
-			if nudged := len(f.nudges) == 1; nudged == tt.want {
-				t.Errorf("nudges after 12 minutes = %v, want a nudge only when the seat is not waiting", f.nudges)
+			if nudged := len(overrunMarks(buf.String())) == 1; nudged == tt.want {
+				t.Errorf("nudges after 12 minutes = %v, want a nudge only when the seat is not waiting", overrunMarks(buf.String()))
 			}
 		})
 	}
@@ -177,15 +177,15 @@ func TestOverrunGuardEscalationLiveSeatIsNotWaiting(t *testing.T) {
 // question is neither the nudge nor the stop.
 func TestRunOverrunGuard_EscalationTimeIsNotCounted(t *testing.T) {
 	t.Parallel()
-	d, _ := newOverrunDaemon(t, false)
+	d, buf := newOverrunDaemon(t, false)
 	f := newOverrunFake(0, overrunSeat{Rig: "gastown", Polecat: "capable", Bead: "gt-esc1"})
 	f.escalationWaiting = func(overrunSeat) (bool, error) { return true, nil }
 
 	tickOverrunGuard(d, f, 25, time.Minute)
 
-	if len(f.nudges) != 0 || len(f.stops) != 0 {
+	if len(overrunMarks(buf.String())) != 0 || len(f.stops) != 0 {
 		t.Errorf("a seat waiting on its escalation was nudged %v / stopped %v after 25 minutes, want neither",
-			f.nudges, f.stops)
+			overrunMarks(buf.String()), f.stops)
 	}
 }
 
@@ -194,7 +194,7 @@ func TestRunOverrunGuard_EscalationTimeIsNotCounted(t *testing.T) {
 // minutes, so the nudge falls due at minute 52 and the stop at minute 60.
 func TestRunOverrunGuard_UnansweredEscalationResumesTheClock(t *testing.T) {
 	t.Parallel()
-	d, _ := newOverrunDaemon(t, false)
+	d, buf := newOverrunDaemon(t, false)
 	f := newOverrunFake(0, overrunSeat{Rig: "gastown", Polecat: "capable", Bead: "gt-esc1"})
 	f.escalationWaiting = func(overrunSeat) (bool, error) { return true, nil }
 
@@ -202,7 +202,7 @@ func TestRunOverrunGuard_UnansweredEscalationResumesTheClock(t *testing.T) {
 	for i := 1; i <= 75 && stoppedAt.IsZero(); i++ {
 		f.now = overrunSlung.Add(time.Duration(i) * time.Minute)
 		d.runOverrunGuard(f.seams())
-		if len(f.nudges) > 0 && nudgedAt.IsZero() {
+		if len(overrunMarks(buf.String())) > 0 && nudgedAt.IsZero() {
 			nudgedAt = f.now
 		}
 		if len(f.stops) > 0 {
@@ -224,7 +224,7 @@ func TestRunOverrunGuard_UnansweredEscalationResumesTheClock(t *testing.T) {
 // the nudge falls due at minute 41 and the stop at minute 49.
 func TestRunOverrunGuard_ClosedEscalationReleasesTheClock(t *testing.T) {
 	t.Parallel()
-	d, _ := newOverrunDaemon(t, false)
+	d, buf := newOverrunDaemon(t, false)
 	f := newOverrunFake(0, overrunSeat{Rig: "gastown", Polecat: "capable", Bead: "gt-esc1"})
 	waiting := true
 	f.escalationWaiting = func(overrunSeat) (bool, error) { return waiting, nil }
@@ -234,7 +234,7 @@ func TestRunOverrunGuard_ClosedEscalationReleasesTheClock(t *testing.T) {
 		waiting = i <= 30
 		f.now = overrunSlung.Add(time.Duration(i) * time.Minute)
 		d.runOverrunGuard(f.seams())
-		if len(f.nudges) > 0 && nudgedAt.IsZero() {
+		if len(overrunMarks(buf.String())) > 0 && nudgedAt.IsZero() {
 			nudgedAt = f.now
 		}
 		if len(f.stops) > 0 {

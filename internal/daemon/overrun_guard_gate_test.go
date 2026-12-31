@@ -255,15 +255,15 @@ func tickOverrunGuard(d *Daemon, f *overrunFake, ticks int, stride time.Duration
 // time behind a held gate is neither the nudge nor the stop (gt-vfwuc).
 func TestRunOverrunGuard_GateTimeIsNotCounted(t *testing.T) {
 	t.Parallel()
-	d, _ := newOverrunDaemon(t, false)
+	d, buf := newOverrunDaemon(t, false)
 	f := newOverrunFake(0, overrunSeat{Rig: "gastown", Polecat: "capable", Bead: "gt-gate1"})
 	f.gateRunning = func(overrunSeat) (bool, error) { return true, nil }
 
 	tickOverrunGuard(d, f, 25, time.Minute)
 
-	if len(f.nudges) != 0 || len(f.stops) != 0 {
+	if len(overrunMarks(buf.String())) != 0 || len(f.stops) != 0 {
 		t.Errorf("a seat in its gate was nudged %v / stopped %v after 25 minutes of wall time, want neither",
-			f.nudges, f.stops)
+			overrunMarks(buf.String()), f.stops)
 	}
 }
 
@@ -272,7 +272,7 @@ func TestRunOverrunGuard_GateTimeIsNotCounted(t *testing.T) {
 // minutes, and the rest of the wait counts as its own time (gt-nbwd87).
 func TestOverrunGuardGateAllowanceCapsOneSlingsBankedGateTime(t *testing.T) {
 	t.Parallel()
-	d, _ := newOverrunDaemon(t, false)
+	d, buf := newOverrunDaemon(t, false)
 	d.patrolConfig.Patrols.OverrunGuard.GateAllowance = "5m"
 	seat := overrunSeat{Rig: "gastown", Polecat: "capable", Bead: "gt-gate1"}
 	f := newOverrunFake(0, seat)
@@ -282,7 +282,7 @@ func TestOverrunGuardGateAllowanceCapsOneSlingsBankedGateTime(t *testing.T) {
 	for i := 1; i <= 20; i++ {
 		f.now = overrunSlung.Add(time.Duration(i) * time.Minute)
 		d.runOverrunGuard(f.seams())
-		if nudgedAt.IsZero() && len(f.nudges) > 0 {
+		if nudgedAt.IsZero() && len(overrunMarks(buf.String())) > 0 {
 			nudgedAt = f.now
 		}
 	}
@@ -314,7 +314,7 @@ func TestOverrunGuardGateAllowanceCapsOneSlingsBankedGateTime(t *testing.T) {
 // and no more, however long the gate holds the seat (gt-nbwd87).
 func TestOverrunGuardGateAllowanceDefaultBanksTwiceStopAfter(t *testing.T) {
 	t.Parallel()
-	d, _ := newOverrunDaemon(t, false)
+	d, buf := newOverrunDaemon(t, false)
 	seat := overrunSeat{Rig: "gastown", Polecat: "capable", Bead: "gt-gate1"}
 	f := newOverrunFake(0, seat)
 	f.gateRunning = func(overrunSeat) (bool, error) { return true, nil }
@@ -329,9 +329,9 @@ func TestOverrunGuardGateAllowanceDefaultBanksTwiceStopAfter(t *testing.T) {
 	if want := overrunMaxGateTotal(stopAfter); st.GateSpent != want {
 		t.Errorf("banked gate time after 45 minutes inside the gate = %v, want the default ceiling %v", st.GateSpent, want)
 	}
-	if len(f.nudges) != 0 || len(f.stops) != 0 {
+	if len(overrunMarks(buf.String())) != 0 || len(f.stops) != 0 {
 		t.Errorf("a seat in its gate was nudged %v / stopped %v after 45 minutes of wall time, want neither: past the ceiling the clock has run only 5 minutes",
-			f.nudges, f.stops)
+			overrunMarks(buf.String()), f.stops)
 	}
 }
 
@@ -347,9 +347,9 @@ func TestRunOverrunGuard_HeldGateSlotIsNotAnOverrun(t *testing.T) {
 
 	tickOverrunGuard(d, f, 25, time.Minute)
 
-	if len(f.nudges) != 0 || len(f.stops) != 0 {
+	if len(overrunMarks(buf.String())) != 0 || len(f.stops) != 0 {
 		t.Errorf("a seat holding the gate slot was nudged %v / stopped %v after 25 minutes, want neither (log:\n%s)",
-			f.nudges, f.stops, buf.String())
+			overrunMarks(buf.String()), f.stops, buf.String())
 	}
 }
 
@@ -358,7 +358,7 @@ func TestRunOverrunGuard_HeldGateSlotIsNotAnOverrun(t *testing.T) {
 // time behind an 8 minute gate (gt-vfwuc).
 func TestRunOverrunGuard_NonGateTimeStillStops(t *testing.T) {
 	t.Parallel()
-	d, _ := newOverrunDaemon(t, false)
+	d, buf := newOverrunDaemon(t, false)
 	f := newOverrunFake(0, overrunSeat{Rig: "gastown", Polecat: "capable", Bead: "gt-gate1"})
 	inGate := true
 	f.gateRunning = func(overrunSeat) (bool, error) { return inGate, nil }
@@ -368,8 +368,8 @@ func TestRunOverrunGuard_NonGateTimeStillStops(t *testing.T) {
 	// that found the gate is never charged to it, which keeps the clock
 	// counting (the fail-safe direction).
 	tickOverrunGuard(d, f, 8, time.Minute)
-	if len(f.nudges) != 0 || len(f.stops) != 0 {
-		t.Fatalf("inside the gate: nudged %v / stopped %v, want neither", f.nudges, f.stops)
+	if len(overrunMarks(buf.String())) != 0 || len(f.stops) != 0 {
+		t.Fatalf("inside the gate: nudged %v / stopped %v, want neither", overrunMarks(buf.String()), f.stops)
 	}
 
 	// Out of it, the clock resumes: 12 minutes of non-gate time fall due at 19
@@ -387,8 +387,8 @@ func TestRunOverrunGuard_NonGateTimeStillStops(t *testing.T) {
 		t.Errorf("stopped after %v of wall time, want %v: 20 minutes of non-gate time behind an 8 minute gate",
 			stoppedAt.Sub(overrunSlung), want.Sub(overrunSlung))
 	}
-	if len(f.nudges) != 1 {
-		t.Errorf("nudges = %v, want one at 12 minutes of non-gate time", f.nudges)
+	if len(overrunMarks(buf.String())) != 1 {
+		t.Errorf("nudges = %v, want one at 12 minutes of non-gate time", overrunMarks(buf.String()))
 	}
 }
 
@@ -536,7 +536,7 @@ func TestRunOverrunGuard_HungGateIsStopped(t *testing.T) {
 	for i := 1; i <= 120 && stoppedAt.IsZero(); i++ {
 		f.now = overrunSlung.Add(time.Duration(i) * time.Minute)
 		d.runOverrunGuard(f.seams())
-		if nudgedAt.IsZero() && len(f.nudges) > 0 {
+		if nudgedAt.IsZero() && len(overrunMarks(buf.String())) > 0 {
 			nudgedAt = f.now
 		}
 		if len(f.stops) > 0 {

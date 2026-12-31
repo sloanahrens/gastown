@@ -37,7 +37,7 @@ func (s adminStub) ConfigSet(ctx context.Context, k, v string) error { return s.
 // adminHTTP owns its transport, with keep-alives off, because httptest's
 // Server.Close closes http.DefaultTransport's idle connections: on that shared
 // transport a parallel test's cleanup can close the connection a sibling's
-// request is using, and a PUT is not retried (gt-djzxe).
+// request is using, and a PUT is not retried.
 var adminHTTP = &http.Client{
 	Timeout:   5 * time.Second,
 	Transport: &http.Transport{DisableKeepAlives: true},
@@ -212,7 +212,7 @@ func TestClientAdminAgreesWithTheRoutes(t *testing.T) {
 	st.set = func(_ context.Context, k, v string) error { vals[k] = v; return nil }
 	ts := adminServer(t, st)
 	// The server's own client, so ts.Close closes only connections this test
-	// opened, not http.DefaultTransport's shared with its siblings (gt-djzxe).
+	// opened, not http.DefaultTransport's shared with its siblings.
 	// ts.Client() has no timeout of its own; restore the bound adminHTTP put
 	// on each request, so this client is cut off at 5 s and not the client's
 	// 10 s default.
@@ -278,7 +278,7 @@ func TestAnUnknownTokenIsStill401NotForbidden(t *testing.T) {
 // A sibling test's cleanup calls httptest.Server.Close, which calls
 // http.DefaultTransport's CloseIdleConnections -- closing every idle connection
 // the shared client pooled, including one this test's next PUT would be handed,
-// and a PUT that loses its connection is not retried (gt-djzxe). So adminHTTP
+// and a PUT that loses its connection is not retried. So adminHTTP
 // must hold no connection between requests: after a sibling's cleanup it still
 // opens a fresh one for each request rather than reusing a pooled connection.
 func TestASiblingServersCleanupCannotBreakTheAdminClient(t *testing.T) {

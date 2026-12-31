@@ -62,7 +62,7 @@ func TestExitResultKeepsAnExitAndRefusesARunThatNeverFinished(t *testing.T) {
 
 // TestWhereResultKeepsAWorkspaceAndRefusesARunThatNeverFinished: bd where's exit 0 answer is the
 // workspace, while a run that did not reach an exit, or exited non-zero, is an error, so no
-// workspace is read out of an answer bd did not give (gt-p85pw.115).
+// workspace is read out of an answer bd did not give.
 func TestWhereResultKeepsAWorkspaceAndRefusesARunThatNeverFinished(t *testing.T) {
 	t.Parallel()
 	answer := []byte(`{"data":{"path":"/work/.beads"}}`)
@@ -98,7 +98,7 @@ func TestWhereResultKeepsAWorkspaceAndRefusesARunThatNeverFinished(t *testing.T)
 // TestWhereResultReadsNoWorkspaceAsNoneAndRefusesOtherFailures: bd where exits 1 with
 // no_beads_directory when it resolves no workspace, which is the answer a fresh container gives before
 // bd init makes one, so it reads as no workspace. Any other non-zero exit is refused, and so is a
-// no-workspace answer that does not name the error (gt-p85pw.117).
+// no-workspace answer that does not name the error.
 func TestWhereResultReadsNoWorkspaceAsNoneAndRefusesOtherFailures(t *testing.T) {
 	t.Parallel()
 	noWorkspace := []byte(`{"data":{"error":"no_beads_directory","hint":"run bd init","message":"No active beads workspace found."},"schema_version":1}`)
@@ -132,8 +132,7 @@ func TestWhereResultReadsNoWorkspaceAsNoneAndRefusesOtherFailures(t *testing.T) 
 }
 
 // TestWorkspaceFromWhere: the workspace the guard compares is the one bd where names, and an answer
-// that does not parse is an error rather than a workspace that could compare inside by accident
-// (gt-p85pw.115).
+// that does not parse is an error rather than a workspace that could compare inside by accident.
 func TestWorkspaceFromWhere(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -612,7 +611,7 @@ func TestProvisionFixtureFillsTheCopyFromARelativeFixture(t *testing.T) {
 
 // TestImportFixtureReportsAFixtureTheCopyCannotCarry: the fixture reaches bd through a copy in the
 // mounted directory, so a fixture the recorder cannot read, or a copy it cannot write, fails the
-// import instead of running bd over a database nothing fills (gt-p85pw.117).
+// import instead of running bd over a database nothing fills.
 func TestImportFixtureReportsAFixtureTheCopyCannotCarry(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -653,8 +652,7 @@ func TestImportFixtureReportsAFixtureTheCopyCannotCarry(t *testing.T) {
 }
 
 // TestImportFixtureReportsAFixtureItCannotRemove: a copy whose fixture path the recorder cannot
-// remove is refused rather than left holding the operator's data for the rows that follow
-// (gt-p85pw.117).
+// remove is refused rather than left holding the operator's data for the rows that follow.
 func TestImportFixtureReportsAFixtureItCannotRemove(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

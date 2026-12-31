@@ -162,7 +162,7 @@ func TestBdgwExec(t *testing.T) {
 
 // TestBdgwExecStderrHeadThroughThePump: the real Executor runs the stand-in as
 // bd, its stderr pump keeps the first line, and bdgw exec's call log line
-// carries it with the exit status, as the HTTP handler's line does (gt-hbhi39).
+// carries it with the exit status, as the HTTP handler's line does.
 // The stand-in exits with its second argument and writes its third to stderr.
 const stderrToken = "stderr-head-7f3"
 

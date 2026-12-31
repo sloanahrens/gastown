@@ -18,7 +18,7 @@ import (
 
 // The two shipped provider profiles this file reads. The forgejo profile is the
 // reference: it is the shape the gateway imports today, so the tracker profile
-// is held to it (gt-0f305).
+// is held to it.
 const (
 	trackerProfilePath = "../../deploy/polecat/profiles/tracker-polecat.yaml"
 	forgejoProfilePath = "../../deploy/polecat/profiles/forgejo-polecat.yaml"
@@ -90,7 +90,7 @@ func readProfile(t *testing.T, file string) profileFile {
 
 // gatewayProfileCategories are the profile categories openshell 0.1.5 accepts.
 // Its import refused issue_tracking on 11-30, the category the tracker profile
-// named, and profile lint accepts other (gt-2r0k8p).
+// named, and profile lint accepts other.
 var gatewayProfileCategories = []string{"other", "inference", "source_control", "messaging"}
 
 // TestShippedProfilesNameACategoryTheGatewayAccepts is the table of the
@@ -130,7 +130,7 @@ func TestShippedProfilesNameACategoryTheGatewayAccepts(t *testing.T) {
 // structural check, not the profile lint. `openshell profile lint -f`, which the
 // import command runs before every import (internal/openshellprov/importprofiles.go:158),
 // is the authority on the file's grammar; the live run of it stays the
-// overseer's proof (gt-0f305).
+// overseer's proof.
 func TestTrackerPolecatProfileMatchesTheForgejoProfileShape(t *testing.T) {
 	t.Parallel()
 	ref := readProfile(t, forgejoProfilePath)
@@ -231,7 +231,7 @@ func TestTrackerPolecatProfileMatchesTheForgejoProfileShape(t *testing.T) {
 // TestTrackerPolecatProfileCarriesTheSeatToken holds the file to the contract
 // it exists for: one TRACKER_TOKEN sent as the authorization header to the
 // tracker through the control-plane alias, with no token in the file and no GT_
-// environment read (gt-0f305).
+// environment read.
 func TestTrackerPolecatProfileCarriesTheSeatToken(t *testing.T) {
 	t.Parallel()
 	p := readProfile(t, trackerProfilePath)
@@ -292,7 +292,7 @@ func profileAllows(p profileFile, method, route string) bool {
 // admin-gated or no seat has been shown to call them. The profile leaves them
 // out so a seat token minted with admin scope still cannot reach them from a
 // sandbox. POST /v1/issues:delete is the tenth: no seat may delete a bead, and
-// the server does not check ownership (gt-zbpf0).
+// the server does not check ownership.
 var refusedRoutes = []struct{ method, path string }{
 	{"POST", "/v1/tokens"},
 	{"POST", "/v1/tokens:revoke"},
@@ -308,7 +308,7 @@ var refusedRoutes = []struct{ method, path string }{
 
 // seatRoutes are the routes the research doc lists under reads and writes, with
 // a sample id in each {id}: what a seat does to its own issues. Delete and
-// transfer are not here: the profile refuses them (gt-zbpf0).
+// transfer are not here: the profile refuses them.
 var seatRoutes = []struct{ method, path string }{
 	{"GET", "/v1/issues/gt-0f305"},
 	{"POST", "/v1/issues:show-many"},
@@ -421,7 +421,7 @@ func refuseEveryMethod(t *testing.T, p profileFile, route, pattern string) {
 // TestTrackerPolecatProfileAllowsNoDeleteRoute proves no method reaches
 // POST /v1/issues:delete in any form a server resolves it to. A bead delete is
 // town-side, and the server does not check that the caller owns the bead, so a
-// seat must not reach it through any method (gt-zbpf0).
+// seat must not reach it through any method.
 func TestTrackerPolecatProfileAllowsNoDeleteRoute(t *testing.T) {
 	t.Parallel()
 	refuseEveryMethod(t, readProfile(t, trackerProfilePath), "/v1/issues:delete", "/v1/issues:delete")
@@ -456,8 +456,7 @@ func TestTrackerPolecatProfileAllowsSeatRoutes(t *testing.T) {
 // checkout holding the shipped profiles and checks the tracker profile reaches
 // `openshell profile lint -f` before its import. The import path lints every
 // profile it has not seen, and this test pins that for the tracker file. No
-// process starts here; the live lint and import stay the overseer's proof
-// (gt-0f305).
+// process starts here; the live lint and import stay the overseer's proof.
 func TestTrackerPolecatProfileIsLintedByTheImportCommand(t *testing.T) {
 	t.Parallel()
 	h := fakeHost(t, map[string]string{"XDG_CONFIG_HOME": keyDir(t)})
