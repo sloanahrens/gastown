@@ -1,6 +1,6 @@
 // Command gt-dolt-stats appends one resource row for the gt-dolt container to
 // the metrics files and feeds it to the pod's copy, for a launchd job that runs
-// it once a minute (gt-362cts, gt-r31xgm).
+// it once a minute.
 package main
 
 import (
@@ -42,7 +42,7 @@ func main() {
 	}))
 }
 
-// feedWithin bounds run to feedTimeout; a run after the context ended reports that error (gt-r31xgm).
+// feedWithin bounds run to feedTimeout; a run after the context ended reports that error.
 func feedWithin(parent context.Context, run func(context.Context) error) error {
 	ctx, cancel := context.WithTimeout(parent, feedTimeout)
 	defer cancel()
@@ -53,7 +53,7 @@ func feedWithin(parent context.Context, run func(context.Context) error) error {
 	return err
 }
 
-// podFeed feeds row to the pod's day file at file as one JSON line (gt-r31xgm).
+// podFeed feeds row to the pod's day file at file as one JSON line.
 func podFeed(feed func(argv []string, stdin []byte) error, kubeContext string, row resourcesampler.Row, file string) error {
 	line, err := json.Marshal(row)
 	if err != nil {

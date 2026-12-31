@@ -8,7 +8,7 @@ import (
 
 // podAppendArgv builds the kubectl exec argv that appends one line to path on
 // stdin inside the daemon pod: the same command gt-mac-watch publishes with
-// (docs/design/pod-host-probes.md) (gt-deyva8).
+// (docs/design/pod-host-probes.md).
 //
 // The path is single-quoted for sh, which makes $ and backticks literal, so it
 // is refused when it holds a single quote or a newline; a relative path would
