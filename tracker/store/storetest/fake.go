@@ -7,11 +7,11 @@
 // The methods also cover the key-value pairs a kv write sets and a kv read
 // returns. GetIssues fills Dependencies and Dependents, as the real store
 // does; ListIssues, ChildrenOf and Comments answer the reads the bd shim's
-// handlers make (gt-p85pw.94), CommentCounts returns each issue's comment
+// handlers make, CommentCounts returns each issue's comment
 // count in one read, UpdateIssue answers the status the shim's update, close
-// and reopen write (gt-p85pw.96), the text fields its delete and defer write
-// (gt-p85pw.97), the notes a patch replaces (gt-zlxmw6) and the label patches
-// its label handler writes (gt-p85pw.98), and DeleteIssues deletes a batch
+// and reopen write, the text fields its delete and defer write,
+// the notes a patch replaces and the label patches
+// its label handler writes, and DeleteIssues deletes a batch
 // with its links and writes the deleted event
 // EventsAfter reads. Every other method returns
 // store.ErrUnimplemented, so a unit test that reaches past them fails loudly
@@ -292,10 +292,10 @@ func (f *Fake) revisionLocked() *int64 {
 }
 
 // UpdateIssue applies the fields of patch the fake models while g holds: the
-// status the bd shim's update, close and reopen handlers write (gt-p85pw.96),
+// status the bd shim's update, close and reopen handlers write,
 // the title, description, acceptance criteria and notes its delete and defer
-// handlers write (gt-p85pw.97), a notes patch that replaces the field
-// (gt-zlxmw6), and the labels its label handler writes (gt-p85pw.98). An
+// handlers write, a notes patch that replaces the field,
+// and the labels its label handler writes. An
 // equal notes patch writes nothing, and a patch combining Notes with
 // AppendNotes is refused as invalid before any change. A status of closed
 // obeys the fences Postgres applies to a status write, the open children and

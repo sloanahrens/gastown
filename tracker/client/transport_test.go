@@ -9,8 +9,8 @@ import (
 )
 
 // Writes through http.DefaultTransport share idle connections that a server's
-// Close closes, and a write that loses one is not retried (gt-djzxe, gt-vcgnd,
-// gt-ez3ju): no keep-alives.
+// Close closes, and a write that loses one is not retried:
+// no keep-alives.
 func init() {
 	tr := http.DefaultTransport.(*http.Transport).Clone()
 	tr.DisableKeepAlives = true
