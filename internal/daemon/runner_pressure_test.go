@@ -42,6 +42,9 @@ func TestRunnerPressureErrors(t *testing.T) {
 	}{
 		"a missing full line":          {runnerExec("pod/"+runnerPod+"\n", strings.Replace(pressureOut, "/sys/fs/cgroup/cpu.pressure:full avg10=0.00 total=22\n", "", 1)), "carries no /sys/fs/cgroup/cpu.pressure:full"},
 		"a total that is not a number": {runnerExec("pod/"+runnerPod+"\n", strings.Replace(pressureOut, "total=33", "total=soon", 1)), "memory.pressure:some is not a count"},
+		"a line with no total field":   {runnerExec("pod/"+runnerPod+"\n", strings.Replace(pressureOut, "total=33", "", 1)), "memory.pressure:some is not a count"},
+		"a positively signed total":    {runnerExec("pod/"+runnerPod+"\n", strings.Replace(pressureOut, "total=33", "total=+33", 1)), "memory.pressure:some is not a count"},
+		"a negative total":             {runnerExec("pod/"+runnerPod+"\n", strings.Replace(pressureOut, "total=33", "total=-33", 1)), "memory.pressure:some is not a count"},
 		"a repeated line":              {runnerExec("pod/"+runnerPod+"\n", pressureOut+"/sys/fs/cgroup/cpu.pressure:some total=9\n"), "names /sys/fs/cgroup/cpu.pressure:some twice"},
 		"a failed lookup":              {lookupError(errors.New("kubectl is unreachable")), "kubectl is unreachable"},
 		"a failed read":                {readError(errors.New("exec refused")), "exec refused"},
@@ -50,6 +53,29 @@ func TestRunnerPressureErrors(t *testing.T) {
 		got, err := ReadRunnerPressure(context.Background(), c.exec)
 		if err == nil || !strings.Contains(err.Error(), c.want) || got != (RunnerPressure{}) {
 			t.Errorf("%s: got %+v, %v, want no totals and an error naming %q", name, got, err, c.want)
+		}
+	}
+}
+
+// A grep line of a kind ParsePressure does not know is ignored and counted, even when it repeats: a new kernel line must not lose the four totals.
+func TestRunnerPressureCountsUnknownLines(t *testing.T) {
+	t.Parallel()
+	const extra = "/sys/fs/cgroup/io.pressure:some avg10=0.00 total=55\n"
+	wantTotals := RunnerPressure{CPUSome: 11, CPUFull: 22, MemorySome: 33, MemoryFull: 44}
+	cases := []struct {
+		name     string
+		out      string
+		unknowns int
+	}{
+		{"one unknown line", pressureOut + extra, 1},
+		{"the same unknown line twice", pressureOut + extra + extra, 2},
+	}
+	for _, c := range cases {
+		got, err := ReadRunnerPressure(context.Background(), runnerExec("pod/"+runnerPod+"\n", c.out))
+		want := wantTotals
+		want.UnknownLines = c.unknowns
+		if err != nil || got != want {
+			t.Errorf("%s: ReadRunnerPressure = %+v, %v, want %+v", c.name, got, err, want)
 		}
 	}
 }

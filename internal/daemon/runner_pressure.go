@@ -7,18 +7,42 @@ import (
 	"strings"
 )
 
-// RunnerPressure holds the runner container's cumulative cgroup v2 cpu and memory stall totals, in microseconds.
+// RunnerPressure holds the runner container's cumulative cgroup v2 cpu and memory stall totals, in microseconds; UnknownLines counts the grep lines of any other kind that ParsePressure ignored.
 type RunnerPressure struct {
 	CPUSome, CPUFull, MemorySome, MemoryFull int64
+	UnknownLines                             int
 }
 
-// ParsePressure reads the four PSI stall totals from one grep of both pressure files, refusing a missing, repeated or non-count line.
+// runnerPressureFiles are the cgroup v2 PSI files the pressure read greps, CPU first so the parser keys built from them line up with RunnerPressure's fields.
+var runnerPressureFiles = []string{"/sys/fs/cgroup/cpu.pressure", "/sys/fs/cgroup/memory.pressure"}
+
+// runnerPressureKeys are the four grep output keys ParsePressure requires, built from runnerPressureFiles: some then full for each file.
+var runnerPressureKeys = func() []string {
+	keys := make([]string, 0, 2*len(runnerPressureFiles))
+	for _, file := range runnerPressureFiles {
+		keys = append(keys, file+":some", file+":full")
+	}
+	return keys
+}()
+
+// ParsePressure parses the four PSI stall totals from the text of one grep of both
+// pressure files; it reads no file. A missing or repeated known line, or a known
+// line whose total is not a count, is an error; a line of any other kind is
+// ignored, its total unparsed, and counted in UnknownLines.
 func ParsePressure(text string) (RunnerPressure, error) {
-	keys := []string{"/sys/fs/cgroup/cpu.pressure:some", "/sys/fs/cgroup/cpu.pressure:full", "/sys/fs/cgroup/memory.pressure:some", "/sys/fs/cgroup/memory.pressure:full"}
+	known := make(map[string]struct{}, len(runnerPressureKeys))
+	for _, k := range runnerPressureKeys {
+		known[k] = struct{}{}
+	}
 	got := map[string]int64{}
+	unknown := 0
 	for _, line := range strings.Split(text, "\n") {
 		parts := strings.Fields(line)
 		if len(parts) == 0 {
+			continue
+		}
+		if _, ok := known[parts[0]]; !ok {
+			unknown++
 			continue
 		}
 		if _, dup := got[parts[0]]; dup {
@@ -28,26 +52,34 @@ func ParsePressure(text string) (RunnerPressure, error) {
 		if v, ok := strings.CutPrefix(parts[len(parts)-1], "total="); ok {
 			total = v
 		}
-		n, err := strconv.ParseInt(total, 10, 64)
-		if err != nil || n < 0 {
+		n, err := strconv.ParseUint(total, 10, 63)
+		if err != nil {
 			return RunnerPressure{}, fmt.Errorf("pressure total for %s is not a count: %q", parts[0], total)
 		}
-		got[parts[0]] = n
+		got[parts[0]] = int64(n)
 	}
-	for _, k := range keys {
+	for _, k := range runnerPressureKeys {
 		if _, ok := got[k]; !ok {
 			return RunnerPressure{}, fmt.Errorf("pressure output carries no %s line", k)
 		}
 	}
-	return RunnerPressure{CPUSome: got[keys[0]], CPUFull: got[keys[1]], MemorySome: got[keys[2]], MemoryFull: got[keys[3]]}, nil
+	return RunnerPressure{CPUSome: got[runnerPressureKeys[0]], CPUFull: got[runnerPressureKeys[1]], MemorySome: got[runnerPressureKeys[2]], MemoryFull: got[runnerPressureKeys[3]], UnknownLines: unknown}, nil
 }
 
-// ReadRunnerPressure returns the runner pod's four pressure totals through exec, erroring on a missing seam, failed lookup or failed read.
+// runnerPressureArgs builds the grep argv for the named runner pod from runnerPressureFiles.
+func runnerPressureArgs(pod string) []string {
+	args := []string{"-n", "forgejo", "exec", pod, "-c", "dind", "--", "grep", "."}
+	return append(args, runnerPressureFiles...)
+}
+
+// ReadRunnerPressure returns the runner pod's four pressure stall totals through
+// exec: the pod lookup first, then one grep of both pressure files in that pod's
+// dind container. A failed lookup, read or parse is an error, never a zero.
 func ReadRunnerPressure(ctx context.Context, exec func(context.Context, ...string) (string, error)) (RunnerPressure, error) {
 	pod, err := runnerPodName(ctx, exec)
 	if err == nil {
 		var text string
-		if text, err = exec(ctx, "-n", "forgejo", "exec", pod, "-c", "dind", "--", "grep", ".", "/sys/fs/cgroup/cpu.pressure", "/sys/fs/cgroup/memory.pressure"); err == nil {
+		if text, err = exec(ctx, runnerPressureArgs(pod)...); err == nil {
 			return ParsePressure(text)
 		}
 	}
