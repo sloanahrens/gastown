@@ -9,7 +9,7 @@ import (
 // EventsJournalKey is the config.yaml key that turns bd's events journal on.
 // bd's default is off, and AddRig leaves the key unset: every mutation draws
 // its sequence number from one row that all writers of a store conflict on,
-// and gt tail no longer reads the journal (gt-9pgbfm, gt-7bnbsd, gt-87ue9d).
+// and gt tail no longer reads the journal.
 const EventsJournalKey = "events-journal"
 
 // EventsJournalOn reads an events-journal value as bd's config does: a boolean.

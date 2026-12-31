@@ -95,7 +95,7 @@ func BuildPinnedBDEnv(base []string, beadsDir string) []string {
 // BuildRoutingBDEnv returns env for a bd subprocess that intentionally relies on
 // bd prefix routing. It strips stale target/database selectors, then names
 // fallbackBeadsDir as BEADS_DIR — the workspace routing starts from, which the
-// bd gateway forwarder needs to place the call (gt-dl9ug0) — and re-adds that
+// bd gateway forwarder needs to place the call — and re-adds that
 // workspace's connection host/port so routing can choose the database. An empty
 // fallback names no workspace.
 func BuildRoutingBDEnv(base []string, fallbackBeadsDir string) []string {
@@ -228,7 +228,7 @@ func hasReadOnlySQLPrefix(query string) bool {
 // JSONL from high-frequency gt callers re-invalidates Beads' import freshness
 // checks and can create a self-feeding Dolt load loop. An inherited
 // BD_EVENTS_JOURNAL is dropped, so each store's config.yaml alone decides
-// whether its events journal is on (gt-7iwy0.7).
+// whether its events journal is on.
 func SuppressBDSideEffects(env []string) []string {
 	for _, key := range []string{
 		"BEADS_NO_AUTO_IMPORT",
@@ -253,8 +253,8 @@ func SuppressBDSideEffects(env []string) []string {
 		"BD_NO_PUSH=true",
 		"BD_EXPORT_GIT_ADD=false",
 		"BD_NO_GIT_OPS=true",
-		// Machine mode on every call: exact ids and the envelope
-		// (gt-fd2cu.5). Callers read the payload through LegacyPayload or
+		// Machine mode on every call: exact ids and the envelope.
+		// Callers read the payload through LegacyPayload or
 		// decodeMachineEnvelope, never the raw stdout.
 		machineEnvEntry,
 	)
@@ -283,7 +283,7 @@ func doltTargetEnvFromBeadsDir(beadsDir string) []string {
 		// metadata.json is written on the host, so its host names this
 		// machine's loopback; addResolvedDoltConnectionEnv replaces it with the
 		// town's endpoint when the town names one, which is where a daemon in
-		// the container gets dolt.container_host (gt-qpeei.17).
+		// the container gets dolt.container_host.
 		env = append(env, "BEADS_DOLT_SERVER_HOST="+meta.Host)
 	}
 	if meta.Port != "" {
@@ -320,7 +320,7 @@ func readDoltMetadata(beadsDir string) doltMetadata {
 	}
 	meta.Host = strings.TrimSpace(raw.DoltServerHost)
 	// The port file wins. The deprecated key is read only while no port file
-	// exists, for a rig EnsureMetadata has not reached yet (gt-49f3pn).
+	// exists, for a rig EnsureMetadata has not reached yet.
 	if meta.Port == "" && raw.DoltServerPort > 0 {
 		meta.Port = strconv.Itoa(raw.DoltServerPort)
 	}
@@ -369,14 +369,14 @@ func envKeyHasPrefix(keyName, prefix string) bool {
 // endpoint the strip removes every listed key and re-adds only the endpoint, so
 // a gateway variable listed here would be deleted from the child. Both reach the
 // child through the inherited environment, which gt-wrap reads in forwarder
-// mode (gt-9noolf).
+// mode.
 var bdEndpointEnvKeys = []string{"BEADS_DOLT_SERVER_HOST", "BEADS_DOLT_SERVER_PORT", "BEADS_DOLT_PORT"}
 
 // addResolvedDoltConnectionEnv sets bd's endpoint variables in env. When
-// beadsDir is in a town that names a Dolt endpoint, that endpoint wins
-// (gt-y3pgh.3), and it is agentconfig.ResolveDoltEndpoint's answer, so the bd a
+// beadsDir is in a town that names a Dolt endpoint, that endpoint wins,
+// and it is agentconfig.ResolveDoltEndpoint's answer, so the bd a
 // daemon in the container starts is given dolt.container_host where the Mac is
-// given dolt.host (gt-qpeei.17). Otherwise the endpoint variables in base, the
+// given dolt.host. Otherwise the endpoint variables in base, the
 // caller's inherited environment, pass through unread, so bd meets the server
 // its parent was given; with none, env keeps what the beads directory's
 // metadata.json says. gt never reads GT_DOLT_* or BEADS_DOLT_* values.
@@ -444,7 +444,7 @@ func ResolvedDoltEndpointEnv(townRoot string, inContainer bool) ([]string, bool,
 // townConfigError is the error of loading townRoot's mayor/town.json when the
 // file exists and does not load, and nil when it loads or is absent. The
 // resolver drops that error and falls back to config.yaml; a caller that must
-// not run against a fallback reads it here (gt-8txy8).
+// not run against a fallback reads it here.
 func townConfigError(townRoot string) error {
 	if townRoot == "" {
 		return nil

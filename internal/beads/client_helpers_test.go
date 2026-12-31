@@ -13,7 +13,7 @@ import (
 )
 
 // These tests run the agent-bead helpers over beadsfake, the way any Client
-// runs them now that they are free functions over beads.Client (gt-7iwy0.4.6).
+// runs them now that they are free functions over beads.Client.
 // The helpers are exported from package beads, so the tests live in the
 // external test package to import the fake without an import cycle.
 
@@ -84,8 +84,8 @@ func TestAgentBeadRetireClientStillListsAndShows(t *testing.T) {
 	t.Errorf("List did not return %s", id)
 }
 
-// retiredAgentBeadNames are the helpers this series retired: the create family
-// (gt-mqrvpu), the update family (gt-lnobre) and the read family (gt-g80pqi).
+// retiredAgentBeadNames are the helpers this series retired: the create family,
+// the update family and the read family.
 var retiredAgentBeadNames = []string{
 	"CreateAgentBead", "CreateOrReopenAgentBead",
 	"ResetAgentBeadForReuse", "DeleteLegacyAgentBead",

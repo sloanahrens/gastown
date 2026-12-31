@@ -130,7 +130,7 @@ func (r journalRecord) record() EventRecord {
 
 // EventJournalRow is one row of bd's journal table (bd_events_journal) as a
 // read of the table returns it: the columns EventsTail gets from bd, which a
-// persistent connection reads directly (gt-jw9sr). Issue is the issue's state
+// persistent connection reads directly. Issue is the issue's state
 // after the mutation as bd stored it, raw and unparsed; "" when the row
 // carries none (a delete).
 type EventJournalRow struct {
@@ -145,7 +145,7 @@ type EventJournalRow struct {
 // EventsPageFromJournalRows projects a read of the journal table onto
 // EventsPage: the same records, the same seq cursor and the same pruned-past
 // verdict as EventsTail's bd path, so a viewer may read either and show one
-// stream (gt-jw9sr). rows are the page the caller fetched — in seq order, and
+// stream. rows are the page the caller fetched — in seq order, and
 // one row longer than limit when the caller asked for a limit, which is what
 // lets a full page say that more follow. head is bd_events_seq's counter, the
 // highest sequence ever assigned.

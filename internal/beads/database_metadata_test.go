@@ -25,7 +25,7 @@ func writeMetadataFixture(t *testing.T, metadata, portFile string) string {
 
 // TestReadDoltMetadataWithoutThePortKey verifies the beads database metadata
 // takes its port from dolt-server.port when the deprecated metadata.json key is
-// absent, and that the host still comes from metadata.json (gt-49f3pn).
+// absent, and that the host still comes from metadata.json.
 func TestReadDoltMetadataWithoutThePortKey(t *testing.T) {
 	t.Parallel()
 
@@ -55,7 +55,7 @@ func TestReadDoltMetadataWithoutThePortKey(t *testing.T) {
 }
 
 // TestReadDoltMetadataPortFileBeforeKey verifies the port file is read first and
-// the deprecated key is only the fallback while no port file exists (gt-49f3pn).
+// the deprecated key is only the fallback while no port file exists.
 func TestReadDoltMetadataPortFileBeforeKey(t *testing.T) {
 	t.Parallel()
 

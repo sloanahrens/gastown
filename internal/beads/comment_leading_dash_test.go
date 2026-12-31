@@ -11,7 +11,7 @@ import (
 // was never written; only `gt bead comment <id> -- "- [ ] x"` reached bd.
 // AddComment now puts such text after "--", which ends flag parsing and
 // leaves everything after it positional, and a comment that needs no
-// separator keeps the argv every other caller sees (gt-m0fvn).
+// separator keeps the argv every other caller sees.
 func TestAddCommentPassesLeadingDashTextAsArgument(t *testing.T) {
 	t.Parallel()
 	r := newRecorder(nil)
