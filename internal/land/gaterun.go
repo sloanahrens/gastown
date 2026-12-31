@@ -143,9 +143,10 @@ type gateSeriesLine struct {
 
 // ParseGateRunLog reads a gate job log into a GateRun. Setup runs from the runner's task line
 // ("Runner <id> ... received task <n> ...") to the first lint line when that line comes before
-// the build line, and to the build line otherwise; build runs to the unit tier line. LintS is the
-// seconds of a "gate: check lint <seconds>s" line when present, else the span from the first lint
-// line to the build line. The verdict line gives the unit wall, passed and FailedCheck. The
+// the build line or there is no build line, and to the build line otherwise; build runs to the
+// unit tier line. LintS is the seconds of a "gate: check lint <seconds>s" line when present, else
+// the span from the first lint line to the build line. The verdict line gives the unit wall,
+// passed and FailedCheck. The
 // integration vet's summary line gives its wall in seconds as VetS, and each "gate: check <name>
 // <seconds>s" line adds one check's seconds to Checks. The tierwall report gives the tier, the
 // gateRunPackagesKept slowest packages with a count of the rest, the first gateRunSlowTestsMax
@@ -234,7 +235,7 @@ func ParseGateRunLog(log string) GateRun {
 		}
 	}
 	setupEnd := build
-	if !lint.IsZero() && !build.IsZero() && lint.Before(build) {
+	if !lint.IsZero() && (build.IsZero() || lint.Before(build)) {
 		setupEnd = lint
 	}
 	run.SetupS = stageSeconds(task, setupEnd)

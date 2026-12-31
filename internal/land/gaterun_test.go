@@ -54,6 +54,21 @@ func TestParseGateRunLogLintBesideTheTier(t *testing.T) {
 	}
 }
 
+// TestParseGateRunLogSetupWithNoBuildLine reads a log with a lint line and no build line, as a
+// lint failure on the old recipe leaves: setup still runs from the task line to the first lint
+// line, and lint has no span of its own.
+func TestParseGateRunLogSetupWithNoBuildLine(t *testing.T) {
+	t.Parallel()
+	log := "2026-11-19T10:00:00Z " + runnerTaskLine + "\r\n" +
+		"2026-11-19T10:00:16Z lint: golangci-lint run --timeout=5m\r\n" +
+		"2026-11-19T10:00:21Z gate: FAILED at lint\r\n"
+
+	want := GateRun{SetupS: 16, FailedCheck: "lint"}
+	if got := ParseGateRunLog(log); !reflect.DeepEqual(got, want) {
+		t.Errorf("ParseGateRunLog() = %+v, want %+v", got, want)
+	}
+}
+
 // TestParseGateRunLogFailed reads a failed gate's verdict: the wall comes from the line and passed
 // is false.
 func TestParseGateRunLogFailed(t *testing.T) {
