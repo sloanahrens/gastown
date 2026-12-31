@@ -17,7 +17,7 @@ func endedSeatRecord() session.SandboxRecord {
 	return session.SandboxRecord{Session: recordReapSession, Rig: "gastown", Polecat: "capable", Gateway: "gw"}
 }
 
-// A seat that names no bead is kept with no copy made (gt-soi3ie).
+// A seat that names no bead is kept with no copy made.
 func TestApplyEndedSeatOutboxBlankBeadRefusesBeforeCopy(t *testing.T) {
 	t.Parallel()
 	for _, beadID := range []string{"", "  "} {
@@ -31,7 +31,7 @@ func TestApplyEndedSeatOutboxBlankBeadRefusesBeforeCopy(t *testing.T) {
 	}
 }
 
-// A failed copy keeps the seat, naming the copy failure (gt-c6tofd).
+// A failed copy keeps the seat, naming the copy failure.
 func TestApplyEndedSeatOutboxCopyErrorKeepsSeat(t *testing.T) {
 	t.Parallel()
 	r := newRecordReap(t, recordReapOpts{gateway: "gw", copyErr: errors.New("gateway refused the copy")})
@@ -101,8 +101,7 @@ func (c notesRefusingClient) AppendNotes(string, string) error {
 }
 
 // An outbox whose copy is a done submission is applied to its bead: the READY TO
-// LAND block and the ready label are written there, and the seat is not kept
-// (gt-kas6b6).
+// LAND block and the ready label are written there, and the seat is not kept.
 func TestApplyEndedSeatOutboxWritesTheReadyBlock(t *testing.T) {
 	t.Parallel()
 	r := newRecordReap(t, recordReapOpts{gateway: "gw"})
@@ -125,7 +124,7 @@ func TestApplyEndedSeatOutboxWritesTheReadyBlock(t *testing.T) {
 
 // A second pass over the same copied outbox writes nothing again: the note, the
 // finding, the READY TO LAND block and the ready label each stay at one, and the
-// pass returns "" (gt-kas6b6).
+// pass returns "".
 func TestApplyEndedSeatOutboxSecondCallWritesNothingAgain(t *testing.T) {
 	t.Parallel()
 	r := newRecordReap(t, recordReapOpts{gateway: "gw"})
@@ -166,7 +165,7 @@ func TestApplyEndedSeatOutboxSecondCallWritesNothingAgain(t *testing.T) {
 }
 
 // An outbox the bead store refuses to apply is returned as the keep reason, so
-// the seat waits for a pass that writes it in full (gt-kas6b6).
+// the seat waits for a pass that writes it in full.
 func TestApplyEndedSeatOutboxRefusedApplyIsTheKeepReason(t *testing.T) {
 	t.Parallel()
 	r := newRecordReap(t, recordReapOpts{gateway: "gw"})

@@ -37,11 +37,11 @@ func seedSeatRecord(t *testing.T, town string, rec intent.Record, malformed bool
 }
 
 // TestAgentBeadRetireSeatWorkBead holds sandboxSeatWorkBead to the choice the
-// sandbox seat's end makes (gt-w9bzv1, gt-3wo8n6): the record's work bead when
+// sandbox seat's end makes: the record's work bead when
 // it names one, nothing when it names none — a recorded turn or a silent
 // record, since no agent bead answers for it — and an error, never the hook,
 // for a record that cannot be read. A turn that ended done names no hook at
-// all: its work bead is the work it submitted (gt-cfv8te).
+// all: its work bead is the work it submitted.
 func TestAgentBeadRetireSeatWorkBead(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -88,7 +88,7 @@ func TestAgentBeadRetireSeatWorkBead(t *testing.T) {
 }
 
 // TestAgentBeadRetireSeatHookStates holds seatRecordHook to the hook the seat's
-// own facts name (gt-6go2d3): "" for a finished turn, whose work bead is the
+// own facts name: "" for a finished turn, whose work bead is the
 // work it submitted; the work bead for a working seat that names one, else its
 // slung bead; and "" for a recorded turn or a silent record that names no work
 // bead. No agent bead is an input, so none can supply the answer.
@@ -126,7 +126,7 @@ func TestAgentBeadRetireSeatHookStates(t *testing.T) {
 
 // TestAgentBeadRetireSeatHookRecordOnly: a recorded stuck turn that names no
 // work bead and no slung bead answers an empty hook, whatever the agent bead
-// holds (gt-3wo8n6). seatAgentFields is the caller that used to fall back to
+// holds. seatAgentFields is the caller that used to fall back to
 // the agent bead's hook_bead, so it is read here with a bead that still names
 // one.
 func TestAgentBeadRetireSeatHookRecordOnly(t *testing.T) {
@@ -157,7 +157,7 @@ func TestAgentBeadRetireSeatHookRecordOnly(t *testing.T) {
 }
 
 // TestAgentBeadRetireSeatAgentFieldsSilentRecord drives a silent intent record
-// through seatAgentFields and its caller (gt-42okop): the record names no
+// through seatAgentFields and its caller: the record names no
 // facts, so the function answers nil and the end keeps the seat with "its seat
 // record is silent". An agent bead that names a hook and cleanup status no
 // longer answers either.

@@ -38,7 +38,7 @@ func movedOnRec() keptSandboxSeatRecord {
 // A keep is the branch guard's for work that landed only. Every other record
 // the pass may meet — an unlanded landing, a keep of another reason, and a
 // record written before the landing facts were kept — is not one, and is left
-// alone (gt-i72us8).
+// alone.
 func TestMovedOnKeep(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -78,7 +78,7 @@ func TestMovedOnKeep(t *testing.T) {
 // for an absent or other record, a seat taken over onto the landed bead, a
 // missing or branchless agent bead, and never for a record or agent bead that
 // cannot be read. An unreadable agent bead is an error, not a keep, so a seat
-// whose beacon cannot be read is never silently retained (gt-i72us8).
+// whose beacon cannot be read is never silently retained.
 func TestMovedOnSeat(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -191,7 +191,7 @@ func seedMovedOnRecord(t *testing.T, p *keptSeatPatrol, reason string, landed bo
 // leaves it for a later pass: a takeover onto the landed bead, a keep of
 // another kind, an unlanded landing, a record or agent bead that cannot be
 // read, a busy seat lock, a failed removal, and the same facts re-judged under
-// the lock (gt-i72us8).
+// the lock.
 func TestPatrolScanDropsMovedOnKeptSeat(t *testing.T) {
 	t.Parallel()
 	dropLine := "patrol_scan: kept record of " + endRig + "/" + endPolecat +
@@ -318,7 +318,7 @@ func TestPatrolScanDropsMovedOnKeptSeat(t *testing.T) {
 // The pass archives a cleanup_status keep whose bead is closed and whose seat
 // moved on or is gone, clearing the tally; a partial archive is finished. An
 // orphan's intent record goes first. An open bead, a failed lookup or archive,
-// and a takeover keep the record, logging a failure once (gt-gc08u3, gt-m4h07i).
+// and a takeover keep the record, logging a failure once.
 func TestPatrolScanClosedBeadKeptSeat(t *testing.T) {
 	t.Parallel()
 	const keptLine = "patrol_scan: kept record of " + endRig + "/" + endPolecat + " kept: "
@@ -475,7 +475,7 @@ func TestPatrolScanClosedBeadKeptSeat(t *testing.T) {
 }
 
 // A removal that fails after the seeded link names the removal and the archive,
-// not the link's "file exists", and leaves both files (gt-7ibeyl).
+// not the link's "file exists", and leaves both files.
 func TestArchiveClosedBeadKeep(t *testing.T) {
 	t.Parallel()
 	p := newKeptSeatPatrol(t, time.Date(2026, 11, 12, 16, 57, 28, 0, time.UTC))
@@ -503,7 +503,7 @@ func TestArchiveClosedBeadKeep(t *testing.T) {
 
 // The pass re-judges the seat under the lock: the first read judges the seat
 // moved on to another bead, and a takeover onto the landed bead inside the
-// sandboxSeatLock seam leaves the kept record KEPT (gt-t3cfp5).
+// sandboxSeatLock seam leaves the kept record KEPT.
 func TestPatrolScanMovedOnRejudgedUnderLock(t *testing.T) {
 	t.Parallel()
 	p, path := movedOnPatrol(t, movedOnOther, true)
@@ -571,8 +571,7 @@ func keptRecordPresent(t *testing.T, town, rig, name string) bool {
 
 // One tick of the moved-on pass reads at most its budget of kept records: with
 // a budget of 1 and two moved-on keeps it drops the first seat's record, leaves
-// the second's for the next tick, and logs the stop with the budget it spent
-// (gt-52noj3).
+// the second's for the next tick, and logs the stop with the budget it spent.
 func TestPatrolScanMovedOnIsBounded(t *testing.T) {
 	t.Parallel()
 	p := newKeptSeatPatrol(t, time.Date(2026, 11, 12, 16, 57, 28, 0, time.UTC))
@@ -629,7 +628,7 @@ func seedSeatOnBranch(t *testing.T, f *seatEndFake, rig, name string, takenOver 
 // moved-on keeps, tick one drops the first and the next tick drops the second;
 // and a record the pass reads and leaves (a seat taken over onto the landed
 // bead) is not read again on every tick, so the moved-on record behind it is
-// still reached (gt-qo9sb5).
+// still reached.
 func TestPatrolScanMovedOnRotates(t *testing.T) {
 	t.Parallel()
 	t.Run("two moved-on keeps", func(t *testing.T) {
@@ -735,7 +734,7 @@ func seedGatewayKeep(t *testing.T, p *keptSeatPatrol, landed bool) {
 
 // The pass drops a landed gateway-silent keep whose seat has moved on to
 // another bead, and clears the seat's silent-gateway tally with it, so the
-// tally cannot raise an item for a released seat (gt-29kb5p).
+// tally cannot raise an item for a released seat.
 func TestMovedOnGatewaySilentKeepIsDropped(t *testing.T) {
 	t.Parallel()
 	p := newKeptSeatPatrol(t, time.Date(2026, 11, 12, 16, 57, 28, 0, time.UTC))
@@ -758,7 +757,7 @@ func TestMovedOnGatewaySilentKeepIsDropped(t *testing.T) {
 
 // The same gateway-silent keep is kept when the seat still works the landed
 // bead, when the landing is not Landed, and when the intent record cannot be
-// read; a kept record's tally is left as it was (gt-29kb5p).
+// read; a kept record's tally is left as it was.
 func TestMovedOnGatewaySilentKeepStays(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -809,7 +808,7 @@ func TestMovedOnGatewaySilentKeepStays(t *testing.T) {
 
 // One patrol_scan tick drops the kept record of a seat that has moved on to
 // another bead: runPatrolScanOn calls the moved-on pass after the sandbox
-// record walk, so the record is gone once the tick returns (gt-i72us8).
+// record walk, so the record is gone once the tick returns.
 func TestPatrolScanTickDropsMovedOnKeptSeat(t *testing.T) {
 	t.Parallel()
 	p, path := movedOnPatrol(t, movedOnOther, true)

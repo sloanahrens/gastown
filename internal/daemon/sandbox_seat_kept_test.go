@@ -48,7 +48,7 @@ func keptSeatLanding() sandboxSeatLanding {
 }
 
 // The keep for unpushed work leaves a record with the seat's bead, the exact keep
-// reason, and a since of the pass that kept it (gt-464nw6).
+// reason, and a since of the pass that kept it.
 func TestKeptSeatRecordIsWrittenAtTheKeptBranch(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 12, 14, 0, 0, 0, time.UTC)
@@ -79,7 +79,7 @@ func TestKeptSeatRecordIsWrittenAtTheKeptBranch(t *testing.T) {
 
 // A keep that repeats its reason on a later pass keeps the since it began with,
 // so the record ages from the start of the keep. A changed reason starts a new
-// since (gt-464nw6). Writing now on every pass would turn the second check red.
+// since. Writing now on every pass would turn the second check red.
 func TestKeptSeatRecordKeepsItsSinceWhileTheReasonStands(t *testing.T) {
 	t.Parallel()
 	start := time.Date(2026, 11, 12, 14, 0, 0, 0, time.UTC)
@@ -117,7 +117,7 @@ func TestKeptSeatRecordKeepsItsSinceWhileTheReasonStands(t *testing.T) {
 }
 
 // A record the keep cannot read back restarts the age from now, and the log says
-// why. The keep itself still stands (gt-464nw6).
+// why. The keep itself still stands.
 func TestKeptSeatRecordRestartsTheAgeFromAnUnreadableRecord(t *testing.T) {
 	t.Parallel()
 	start := time.Date(2026, 11, 12, 14, 0, 0, 0, time.UTC)
@@ -148,7 +148,7 @@ func TestKeptSeatRecordRestartsTheAgeFromAnUnreadableRecord(t *testing.T) {
 
 // Each end that decides the seat is no longer kept leaves no kept record: a
 // removal, a seat that is no longer a sandbox seat, and an agent bead that is
-// gone (gt-464nw6). Each row keeps the seat first, so there is a record to clear.
+// gone. Each row keeps the seat first, so there is a record to clear.
 func TestKeptSeatRecordGoesWhenTheSeatIsRemoved(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -218,7 +218,7 @@ func TestKeptSeatRecordGoesWhenTheSeatIsRemoved(t *testing.T) {
 }
 
 // A keep whose record cannot be written is logged with the seat's name, and the
-// seat is still kept (gt-464nw6). A regular file where the store's directory
+// seat is still kept. A regular file where the store's directory
 // should be makes the write fail for a reason the test can see.
 func TestKeptSeatRecordLogsAFailedWrite(t *testing.T) {
 	t.Parallel()
@@ -283,7 +283,7 @@ func TestKeptSeatRecordLogsAFailedRemoval(t *testing.T) {
 
 // The reader returns every readable kept seat and reports a record it cannot
 // read by path. A temp file of an atomic write is not a record and is not
-// reported (gt-464nw6).
+// reported.
 func TestKeptSeatRecordReaderReportsAnUnreadableFile(t *testing.T) {
 	t.Parallel()
 	f, _ := keptSeatScenario(t, time.Date(2026, 11, 12, 14, 0, 0, 0, time.UTC))
@@ -333,8 +333,7 @@ func TestKeptSeatRecordReaderFailsOnAStoreThatCannotBeListed(t *testing.T) {
 }
 
 // A seat name a path cannot hold is refused before anything is written or
-// removed: both helpers return the name error, and the store is never created
-// (gt-464nw6).
+// removed: both helpers return the name error, and the store is never created.
 func TestKeptSeatRecordRefusesAnUnsafeSeatName(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -352,8 +351,8 @@ func TestKeptSeatRecordRefusesAnUnsafeSeatName(t *testing.T) {
 
 // TestSeatEndPartialRemovalKeptRecord pins the two kept-record answers a partial
 // removal and an undated record get: a removal that deleted part of a seat and
-// then failed leaves nothing to wait for, so the kept record goes with the seat
-// (gt-sefzt); a kept record with a zero since is dated from the pass that
+// then failed leaves nothing to wait for, so the kept record goes with the seat;
+// a kept record with a zero since is dated from the pass that
 // rewrites it, so the keep can still age into an attention item.
 func TestSeatEndPartialRemovalKeptRecord(t *testing.T) {
 	t.Parallel()
@@ -407,7 +406,7 @@ func TestSeatEndPartialRemovalKeptRecord(t *testing.T) {
 
 // TestForgetKeptSandboxSeat pins the exported removal the nuke calls: it
 // deletes the named seat's record, leaves another seat's record alone, and a
-// record that is not there is no error (gt-0qrsul).
+// record that is not there is no error.
 func TestForgetKeptSandboxSeat(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()

@@ -56,8 +56,7 @@ func keptSeatIntentSeat(name string) intent.Seat {
 }
 
 // keptSeatTurn writes gastown/name's turn record, turn_state state on bead, so
-// AgentRecord answers it from the record alone and reads no agent bead
-// (gt-a58nn4).
+// AgentRecord answers it from the record alone and reads no agent bead.
 func keptSeatTurn(t *testing.T, f *attentionFixture, name, state, bead string) {
 	t.Helper()
 	if _, err := intent.Update(f.d.config.TownRoot, keptSeatIntentSeat(name), func(r *intent.Record) error {
@@ -100,7 +99,7 @@ func (w keptSeatDirOnLog) Write(p []byte) (int, error) { return len(p), os.Mkdir
 // keptSeatHooked gives gastown/name the intent record the daemon reads, slung
 // on hook (empty for no hook), the agent bead beside it, and answers the hooked
 // bead's own read with status. The seat's hook answers from the record alone:
-// the agent bead's hook_bead is no longer read (gt-4xcr46). A seat whose keep
+// the agent bead's hook_bead is no longer read. A seat whose keep
 // reason is not the retired record never asks it.
 func keptSeatHooked(t *testing.T, f *attentionFixture, name, hook, status string) {
 	t.Helper()
@@ -281,7 +280,7 @@ func TestKeptSeatAttentionNamesAnUnrecordedBead(t *testing.T) {
 
 // An alarm-only gateway tally raises its kept-seat item unless the seat's
 // record reads nuked: a nuked seat is already gone, so the tally alone raises
-// nothing for it (gt-5bch6b). The working and unreadable rows are
+// nothing for it. The working and unreadable rows are
 // TestAlarmOnlyKeptSeatItem's; this pins the collector on the loop that swaps
 // the item builder in.
 func TestKeptSeatAttentionSkipsANukedAlarmOnlySeat(t *testing.T) {
@@ -304,8 +303,7 @@ func TestKeptSeatAttentionSkipsANukedAlarmOnlySeat(t *testing.T) {
 
 // A seat kept with the retired-record reason whose polecat now hooks a
 // different bead that is still live work — open, hooked or in progress — raises
-// no item: the seat was slung new work, not left waiting for the overseer
-// (gt-jw437c, gt-b87gmu).
+// no item: the seat was slung new work, not left waiting for the overseer.
 func TestKeptSeatAttentionSkipsAReSlungSeat(t *testing.T) {
 	t.Parallel()
 	for _, status := range []string{string(beads.StatusOpen), beads.StatusHooked, string(beads.StatusInProgress)} {
@@ -329,7 +327,7 @@ func TestKeptSeatAttentionSkipsAReSlungSeat(t *testing.T) {
 
 // A seat kept with the sandbox-not-confirmed-gone reason whose polecat now
 // hooks a different live bead was re-slung too: the sandbox that existed was
-// the new run's, so the seat is not one waiting for the overseer (gt-xqa3hs).
+// the new run's, so the seat is not one waiting for the overseer.
 func TestKeptSeatAttentionSkipsAReSlungSeatWithItsSandboxNotGone(t *testing.T) {
 	t.Parallel()
 	for _, status := range []string{string(beads.StatusOpen), beads.StatusHooked} {
@@ -354,10 +352,10 @@ func TestKeptSeatAttentionSkipsAReSlungSeatWithItsSandboxNotGone(t *testing.T) {
 // A seat still raises its item when any one of the three does not hold: the
 // hook names the record's own bead, there is no hook, the hooked bead is no
 // longer live work, the reason is one a re-sling does not withhold, or the hook
-// cannot be read — never a skip (gt-jw437c, gt-b87gmu). The
+// cannot be read — never a skip. The
 // sandbox-not-confirmed-gone reason's rows pin the same raises for a closed new
-// bead, a hook on the record's bead, a gateway alarm and an unreadable record
-// (gt-xqa3hs); a gateway alarm raises whatever the hook says.
+// bead, a hook on the record's bead, a gateway alarm and an unreadable record;
+// a gateway alarm raises whatever the hook says.
 func TestKeptSeatAttentionRaisesForASeatStillKept(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -523,7 +521,7 @@ func TestKeptSeatAttentionRaisesForASeatStillKept(t *testing.T) {
 }
 
 // A submission read twice raises its seat's item at once, naming the seat, bead
-// and read error, with no age window (gt-pencmq).
+// and read error, with no age window.
 func TestKeptSeatAttentionRaisesAnUnreadSubmission(t *testing.T) {
 	t.Parallel()
 	const unreadItem = "sandbox-seat-kept:gastown/capable | gt-old1 | gastown/capable kept with an unread submission on gt-old1: could not resolve host: origin"
@@ -600,8 +598,7 @@ func TestKeptSeatAttentionRaisesAnUnreadSubmission(t *testing.T) {
 // beadIsLiveWork keeps livework.Check's two error texts: a read that fails is
 // "cannot read the hooked bead <id>: <cause>" and a read that returns no bead
 // is "the hooked bead <id> reads as no bead". Neither may read as (false, nil),
-// which the seat takes for a bead no longer under way and skips as idle
-// (gt-pihggb, gt-jw437c).
+// which the seat takes for a bead no longer under way and skips as idle.
 func TestBeadIsLiveWorkReadFailureAndNoBeadAreErrors(t *testing.T) {
 	t.Parallel()
 	cause := errors.New("bd show: store unavailable")
@@ -642,7 +639,7 @@ func TestBeadIsLiveWorkReadFailureAndNoBeadAreErrors(t *testing.T) {
 // keptSeatNuked answers whether the seat is nuked: true for a record reading
 // nuked, an absent record, and a record removed the way the nuke removes it;
 // false for another state and for a silent record; and the read's error on a
-// record that cannot be read (gt-btnzan, gt-a58nn4, gt-cg3w3q).
+// record that cannot be read.
 func TestKeptSeatNuked(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -700,7 +697,7 @@ func TestKeptSeatNuked(t *testing.T) {
 // alarmOnlyKeptSeatItem builds the alarm-only kept-seat item unless the seat is
 // nuked: nuked raises nothing, a present record in any other state raises the
 // item, and an unreadable record raises the item all the same and logs the seat
-// and the error (gt-kgawkr, gt-cg3w3q).
+// and the error.
 func TestAlarmOnlyKeptSeatItem(t *testing.T) {
 	t.Parallel()
 	const alarm = "cannot count gateway tries for gastown/capable"
@@ -755,8 +752,7 @@ func TestAlarmOnlyKeptSeatItem(t *testing.T) {
 
 // The retired-record reason this collector skips on is the one the seat end
 // gives a record that does not say stop: the seat end returns this constant,
-// and the test pins that its keepReason still answers with it (gt-jw437c,
-// gt-b87gmu).
+// and the test pins that its keepReason still answers with it.
 func TestKeptSeatAttentionRetiredReasonMatchesTheSeatEnd(t *testing.T) {
 	t.Parallel()
 	const branch = "polecat/nux/gt-old1+x1"
@@ -787,7 +783,7 @@ func TestKeptSeatAttentionIsInTheCollectorSet(t *testing.T) {
 
 // A re-slung seat withholds its kept-seat item only for the two reasons that
 // say nothing is waiting on the seat's own run; every other reason names a fact
-// about that run, so the seat still raises (gt-xqa3hs).
+// about that run, so the seat still raises.
 func TestKeptSeatReSlingWithholds(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

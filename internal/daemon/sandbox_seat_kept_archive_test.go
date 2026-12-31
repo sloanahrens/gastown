@@ -37,7 +37,7 @@ func TestArchiveKeptSandboxSeatMovesRecord(t *testing.T) {
 	}
 }
 
-// The path helper names the file the archive writes (gt-7ibeyl).
+// The path helper names the file the archive writes.
 func TestArchiveKeptSandboxSeatPath(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
