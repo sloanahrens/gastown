@@ -683,7 +683,7 @@ func TestLogRoundsSettlesResolvedFindings(t *testing.T) {
 	l.logRounds(issue, Work{BeadID: "gt-x", Branch: "polecat/nux/gt-x+nonce", Head: "p2"}, nil,
 		Verdict{Verdict: VerdictApprove, PriorFindings: &PriorClassification{Resolved: []string{"F1"}}})
 	rounds := renderedOf(t, &RoundsLedger{OutDir: dir, Bead: "gt-x"}, 0)
-	if len(rounds) != 2 || len(rounds[0].Findings) != 1 || rounds[0].Findings[0].Outcome != OutcomeFixed {
+	if len(rounds) != 2 || len(rounds[0].Findings) != 1 || rounds[0].Findings[0].Outcome != string(OutcomeFixed) {
 		t.Fatalf("rounds = %+v, want round 1's F1 fixed beside round 2", rounds)
 	}
 	// An unreadable ledger makes settlePriors fail rather than settle nothing silently.
@@ -697,7 +697,8 @@ func TestLogRoundsSettlesResolvedFindings(t *testing.T) {
 
 // TestSettlePriorsWritesOnlyTheKeysItChanged: settlePriors writes a finding by
 // its exact (file, id) key, so a fileless key does not reach a same-id finding
-// in a file, and a key already at its settled outcome is left alone.
+// in a file, and a key the map leaves out is not written: round 1's b.txt F1
+// stays open.
 func TestSettlePriorsWritesOnlyTheKeysItChanged(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
