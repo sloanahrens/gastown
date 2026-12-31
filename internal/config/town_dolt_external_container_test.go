@@ -11,7 +11,7 @@ import (
 // into the field the resolver carries, parses to the container name gt runs
 // docker start/stop against, and is empty when unset. A value that is not a
 // Docker container name is refused rather than handed to docker, where a
-// leading '-' would read as a flag (gt-xeb1x).
+// leading '-' would read as a flag.
 func TestDoltExternalContainer(t *testing.T) {
 	t.Parallel()
 	body := `{"type":"town","version":2,"name":"t","dolt":{"port":3307,"external_container":"gt-dolt"}}`

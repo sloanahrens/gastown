@@ -45,7 +45,7 @@ func SystemPromptFilePath(role, townRoot, rigPath, agentName string) string {
 // SystemPromptTarget says where a rendered system prompt will run. The zero value is the host: the
 // file is the role template's text as it renders. A sandbox target is the sandbox's final bytes: the
 // host town root is rewritten to SandboxTownRoot and Note is appended, so the host renders the bytes
-// the sandbox reads and the upload copies them verbatim (gt-uvwi6).
+// the sandbox reads and the upload copies them verbatim.
 type SystemPromptTarget struct {
 	Sandbox         bool
 	SandboxTownRoot string
@@ -68,7 +68,7 @@ var SystemPromptRenderer SystemPromptRender
 // SystemPromptRenderer, so the FIRST spawn of a polecat name is bounded like
 // every later one; before this, gt prime wrote the file "for the next spawn"
 // and the first session got the full ~26k-char prime, which the Claude Code
-// hook budget truncates to a 2 KB preview (gt-t30p). When no renderer is
+// hook budget truncates to a 2 KB preview. When no renderer is
 // installed or rendering fails, the config is returned unchanged and gt prime
 // prints the static role text itself, so it degrades to the old behavior
 // rather than a dead session.
@@ -82,7 +82,7 @@ func withRoleSystemPromptFlag(reg *AgentRegistry, rc *RuntimeConfig, role, townR
 	}
 	// Render on every spawn, not only when the file is missing: a file left by
 	// an earlier spawn holds that day's directives, and the renderer rewrites it
-	// only when the content differs (gt-zqj9t).
+	// only when the content differs.
 	w := reg.host().warnWriter()
 	if render := reg.host().systemPromptRenderer(); render != nil {
 		if err := render(role, townRoot, rigPath, agentName, path, SystemPromptTarget{}); err != nil {
@@ -140,7 +140,7 @@ func ResolveRoleAgentConfigWithOverride(role, townRoot, rigPath, agentOverride, 
 		}
 	}
 	// A polecat or crew session takes its directives from the system-prompt file,
-	// so a directive source that cannot be read stops the spawn here (gt-qwcdz).
+	// so a directive source that cannot be read stops the spawn here.
 	// Degrading to a start without the file would run the agent with none of
 	// its operator policy, and nothing downstream would stop it.
 	if role == constants.RolePolecat || role == constants.RoleCrew {

@@ -212,7 +212,7 @@ func TestRunawayBeadLintBudgetNilIsOff(t *testing.T) {
 // A block built in code around a negative lint_budget_max_lines is refused by
 // the accessor too, not read as off: a ceiling below zero has no reading, and a
 // reader that took it for off would turn the gate the operator meant to set
-// silently off (gt-p2zuge).
+// silently off.
 func TestRunawayBeadLintBudgetNegativeInMemoryRefused(t *testing.T) {
 	t.Parallel()
 	sd := &SpecDispatchConfig{StoryPoints: &StoryPointsConfig{LintBudgetMaxLines: -5}}

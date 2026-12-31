@@ -19,10 +19,10 @@ import (
 // toleratedKeys names the keys the schema stopped declaring. Each path is
 // written as it appears in the town settings file, under its "daemon" section.
 var toleratedKeys = map[string]bool{
-	// The sweep's idle wait went with its own Docker engine (gt-qpeei.8).
+	// The sweep's idle wait went with its own Docker engine.
 	"daemon.patrols.tier_sweep.runner_idle_command": true,
 	"daemon.patrols.tier_sweep.runner_idle_wait":    true,
-	// The polecat's local om round is gone (gt-i9rw9d).
+	// The polecat's local om round is gone.
 	"daemon.local_round": true,
 }
 

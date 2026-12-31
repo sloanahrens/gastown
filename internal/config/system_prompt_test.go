@@ -15,11 +15,11 @@ func TestSystemPromptFilePath_PerRole(t *testing.T) {
 	town := "/town"
 	rig := "/town/myrig"
 	cases := map[string]string{
-		"witness":  "", // role retired (gt-4k3fj.6.1)
-		"refinery": "", // role removed (gt-v4ssj.6)
+		"witness":  "", // role retired
+		"refinery": "", // role removed
 		"mayor":    "", // role retired
-		"deacon":   "", // role retired (gt-4k3fj.6.1)
-		"dog":      "", // role retired (gt-ckunw)
+		"deacon":   "", // role retired
+		"dog":      "", // role retired
 	}
 	for role, want := range cases {
 		if got := SystemPromptFilePath(role, town, rig, ""); got != want {
@@ -418,7 +418,7 @@ func TestWithRoleSystemPromptFlag_RendersMissingFileFirst(t *testing.T) {
 	}
 
 	// The file now exists: a second spawn still renders, so a stale file is
-	// replaced rather than reused (gt-zqj9t).
+	// replaced rather than reused.
 	got = withRoleSystemPromptFlag(reg, &RuntimeConfig{Command: "claude"}, "polecat", town, rig, "nux")
 	if len(calls) != 2 {
 		t.Fatalf("renderer must run on every spawn; calls = %v", calls)
@@ -469,8 +469,8 @@ func TestWithRoleSystemPromptFlag_RendererNotCalledWithoutAFile(t *testing.T) {
 }
 
 // A spawn renders the role's file even when one exists, so a file from an
-// earlier day that holds other directives is replaced by the current render
-// (gt-zqj9t). The renderer is the call site under test: deleting it leaves the
+// earlier day that holds other directives is replaced by the current render.
+// The renderer is the call site under test: deleting it leaves the
 // old content in place and this test goes red.
 func TestWithRoleSystemPromptFlag_ReplacesAStaleFile(t *testing.T) {
 	t.Parallel()
@@ -502,7 +502,7 @@ func TestWithRoleSystemPromptFlag_ReplacesAStaleFile(t *testing.T) {
 }
 
 // A render that matches the file on disk does not rewrite it: the file keeps
-// its modification time (gt-zqj9t). The fake renderer writes only when the
+// its modification time. The fake renderer writes only when the
 // content differs, as the production renderer does.
 func TestWithRoleSystemPromptFlag_UnchangedRenderKeepsTheFile(t *testing.T) {
 	t.Parallel()
@@ -539,7 +539,7 @@ func TestWithRoleSystemPromptFlag_UnchangedRenderKeepsTheFile(t *testing.T) {
 }
 
 // A render that fails over an existing file warns, names the file and its age,
-// and the spawn still carries the file (gt-zqj9t).
+// and the spawn still carries the file.
 func TestWithRoleSystemPromptFlag_WarnsWhenARenderFailsOverAStaleFile(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
