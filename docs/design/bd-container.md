@@ -149,7 +149,7 @@ Head (JSON):
   order, and the exit status passes through unchanged, as gt-wrap does today.
 - Refusals are HTTP before any frame: 401 no or bad token, 403 verb or flag not
   allowed for the class, 400 malformed head, 413 stdin over the cap, 429 the
-  concurrency cap (default 16 running bd processes) is full, 504 timeout.
+  concurrency cap (default 8 running bd processes) is full, 504 timeout.
 - Timeouts: the head's `timeout_ms` is capped by the class maximum (reads 30 s,
   writes 60 s, `list` and `ready` on a large rig 120 s). On timeout or on the
   client closing the connection the gateway kills bd's whole process group and
@@ -158,8 +158,7 @@ Head (JSON):
   class `read`): 200 only when a read-class token authenticates, the token
   table, the verbs file and a workspace are loaded, and Dolt answers at
   `--dolt-host`:`--dolt-port` (one TCP dial, with its own bound). `bdgw ready`
-  answers the same questions for the container's exec probe. The compose health
-  check uses `readyz` from inside the container.
+  answers the same questions for the container's exec probe.
 - `PUT /v1/workspace` (class `daemon` only): see [The workspace](#the-workspace).
 
 ### Environment allowlist
@@ -168,7 +167,7 @@ Accepted from the caller: `BD_ACTOR`, `BEADS_ACTOR`, `BD_MACHINE`,
 `BD_JSON_ENVELOPE`, `BD_READONLY`, `BD_DOLT_AUTO_COMMIT`. Computed by the gateway
 and never accepted: `BEADS_DIR` (from `rig`), `GT_TOWN_ROOT` (the executor's
 workspace root, set when there is one), `BEADS_DOLT_SERVER_HOST` and
-`BEADS_DOLT_SERVER_PORT` (the compose service name and port), `TRACKER_URL`,
+`BEADS_DOLT_SERVER_PORT` (the gateway's `--dolt-host` and `--dolt-port`), `TRACKER_URL`,
 `TRACKER_TOKEN_FILE`, `HOME`, `PATH`. `BD_ALLOW_NEW_DATABASE` is refused with
 every class: `init` is not served. The class forces `BD_READONLY=true` for
 `read`, whatever the caller sent.
@@ -184,40 +183,24 @@ on `SIGHUP`, so rotation needs no restart.
 |---|---|---|
 | `read` | dashboard, monitors, anything that only looks | the read verbs |
 | `daemon` | daemon, landing worker, plugins, wrapped gt in the pod | read verbs and the write verbs gt makes; may call `PUT /v1/workspace` |
-| `operator` | the Mac wrapper (docker target needs no token; the token is for a future network Mac target) | everything `daemon` may, plus `config set` for `issue_prefix` |
+| `operator` | the Mac wrapper; its docker target, `bdgw exec`, needs no token | everything `daemon` may, plus the admin verbs (`config set`, `rename-prefix`) |
 
 Not served to any class: `init`, `migrate`, `dolt` and `backup` administration,
-`sql`, `mail`, `hooks`, `edit`, and any flag that makes bd open an arbitrary path
-or point at another database (`--db`, `--dolt-*`, `--sandbox`). These stay a
-`docker exec gt-bd bd.real ...` by the overseer.
+`mail`, `hooks`, `edit`, and the flags `deploy/bd/verbs.json` refuses: those that
+make bd open an arbitrary path or another database (`--db`, `--database`, `-C`,
+`--directory`, `--global`, `--sandbox`) and the two profile flags. `sql` is served
+to `daemon` and `operator` tokens only, and only for one read-only statement that
+has the shape of a statement the catalog builds (`beadsql.InCatalog`).
 
 ### The verb allowlist
 
-The program bead's "45 of 118" comes from the tracker design (line 21: 80,000
-recorded calls on 2026-10-25) and the design does not list the 45 verbs; the
-recorded-call table is not verified to survive. The list is therefore built, not
-quoted, from three sources that exist on main:
-
-1. the shim's 23 handlers (`internal/bdshim/osmain.go:14`): `show list children
-   ready blocked query search count create update close reopen delete defer
-   undefer unclaim comments label kv dep config events stats`, with `cook` and
-   `formula` passed through to bd.real;
-2. the daemon's call sites from the bd census lines in `daemon.log` (the top
-   callers are `landworker.landReady`,
-   `landworker.sweepBeadDone`, `daemon.showRigBead`, `rules.rigDones.Done`,
-   `land.openDescendants`, `schedulerrun.listAllSlingContextRecords`,
-   `rig.getBeadLabel`, `submission.rigBeads.Since`, the plugin Recorder's
-   create and close, `writeComment`), plus `sample add/list`, `config get`, and
-   the `--allow-stale version` probe gt makes once per binary path;
-3. the verbs the shim refuses or does not yet answer (`mol`, `wisp`, `gate`):
-   included only if the census shows a daemon caller, and then as `daemon`
-   class pass-through to bd.real.
-
-The result is `deploy/bd/verbs.json` (verb path, class, flags refused; `history`
-is a read verb for a bead's commit snapshots and events rows, gt-l4tc8c), checked
-by a test against `internal/cmdtree/bd-command-tree.json` (every allowed verb
-exists in the tree; every shim handler verb is allowed) so a bd upgrade that
-renames a verb fails the gate instead of the daemon.
+`deploy/bd/verbs.json` lists every verb the gateway serves, with its class
+(`read`, `write` or `admin`), and the flags it refuses. `history` is a read verb
+for a bead's commit snapshots and events rows. A verb the file does not list is
+refused. A test checks each listed verb against
+`internal/cmdtree/bd-command-tree.json`, apart from the gaps the test names, and a
+test in `internal/bdshim` checks that every verb the shim answers is listed, so a
+bd upgrade that renames a verb fails the gate instead of the daemon.
 
 ### The call log
 
@@ -259,28 +242,22 @@ marks it `"matched": true`; a regexp that does not compile is refused.
 
 bd reads four files per rig and one per town: `<rig>/.beads/redirect`,
 `metadata.json`, `config.yaml`, `dolt-server.port`, and `routes.jsonl` at the
-town's `.beads/` (seagull's facts, internal/sandbox/skeleton.go). `bd cook` also
+town's `.beads/` (`internal/sandbox/skeleton.go`). `bd cook` also
 reads the town's formulas, `.beads/formulas/<name>.formula.toml`. They are
 written by gt (`EnsureMetadata`, `EnsureMetadataForBeadsDir`, `WriteRoutes`, rig
 setup) and by `bd init` and `bd config set`. A route flip is an edit to
 `routes.jsonl`; the bd container must see it at once.
 
-Two ways to give the container those files:
+The gateway owns a small workspace tree, and gt pushes it:
+`/var/lib/bdgw/ws/<rig>/.beads/{metadata.json, config.yaml, redirect,
+dolt-server.port}`, `/var/lib/bdgw/ws/.beads/routes.jsonl`, and the town's
+formulas under `/var/lib/bdgw/ws/.beads/formulas/`. The image links `/ws` to
+`/var/lib/bdgw/ws`, so the `/ws/<rel>` paths gt writes into redirects resolve.
+The root is not a mount point and sits under `/var/lib/bdgw`, which the gateway
+user owns: the store renames its temp tree in the root's parent, and a rename
+cannot replace a mount point or write under `/`.
 
-- A. Mount the Mac's `~/gt` at the same path. Simple, and the paths mean the
-  same thing. It fails the moment the Mac stops being a town (gt-qq5kv4), puts a
-  read-write mount of the whole town in a network-facing container, and the Mac
-  copy and the pod's claim are already two copies that can drift.
-- B. The gateway owns a small workspace tree, `/var/lib/bdgw/ws/<rig>/.beads/
-  {metadata.json, config.yaml, redirect, dolt-server.port}` and
-  `/var/lib/bdgw/ws/.beads/routes.jsonl` and the town's formulas under
-  `/var/lib/bdgw/ws/.beads/formulas/`, and gt pushes it. The image links
-  `/ws` to `/var/lib/bdgw/ws`, so the `/ws/<rel>` paths gt writes into redirects
-  resolve. The root is not a mount point and sits under `/var/lib/bdgw`, which
-  the gateway user owns: the store renames its temp tree in the root's parent,
-  and a rename cannot replace a mount point or write under `/`. **Recommended.**
-
-Under B:
+How the tree is kept:
 
 - gt-side, `gt bd workspace push` reads the files from the town copy it runs in
   (the pod's claim) and sends them with `PUT /v1/workspace` as one JSON document
@@ -308,7 +285,7 @@ Under B:
   compares it with the hash of the files it believes current (the daemon knows;
   other callers skip the check) and the daemon's doctor reports a mismatch as
   drift, which is how staleness is noticed, not only prevented.
-- `readyz` reads `routes.jsonl` from the same tree, at `/ws/.beads/`; the deferred
+- `readyz` reads `routes.jsonl` from the same tree, at `/ws/.beads/`; the
   shim finds it by walking up from `BEADS_DIR`, which the gateway sets under `/ws`.
 - Dolt's own databases are not in the workspace; they stay in Dolt.
 
