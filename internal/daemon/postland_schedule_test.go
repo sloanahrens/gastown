@@ -55,6 +55,11 @@ func (a *scheduleTestAPI) JobLogs(context.Context, string, string, int64) (strin
 	return a.log, a.logErr
 }
 
+// CombinedStatus is the rig's status read, which the scheduled watcher never makes.
+func (a *scheduleTestAPI) CombinedStatus(context.Context, string, string, string) (*forgejo.CombinedStatus, error) {
+	return nil, errors.New("the scheduled run read makes no status call")
+}
+
 // scheduleRun is a run with the given id, status and trigger; "" is a push run.
 func scheduleRun(id int64, status, trigger string) forgejo.ActionRun {
 	return forgejo.ActionRun{ID: id, Status: status, Event: "push", TriggerEvent: trigger, CommitSHA: "c0ffee", HTMLURL: fmt.Sprintf("https://forgejo.test/gt/gastown/actions/runs/%d", id)}
@@ -220,8 +225,8 @@ func TestPostLandScheduleJudgesEachRunOnce(t *testing.T) {
 				if _, err := j.load(); err == nil {
 					t.Fatal("the state file reads, want its parse error")
 				}
-				if j.heldReadErr == "" {
-					t.Error("the unreadable state left no read error")
+				if snap, ok := j.snapshot(); !ok || !strings.HasPrefix(snap.ReadError, "reading the state:") {
+					t.Errorf("snapshot reads %q (polled %v), want a state read error", snap.ReadError, ok)
 				}
 				if got, err := os.ReadFile(j.path); err != nil || string(got) != tc.state {
 					t.Errorf("the unreadable state file is %q (err %v), want it left as %q", got, err, tc.state)
@@ -264,18 +269,200 @@ func TestPostLandScheduleReadsAtMostOncePerInterval(t *testing.T) {
 	}
 }
 
-// TestPostLandScheduleIsWiredIntoTheRigWorker: the built landing worker carries the scheduled poll.
+// TestPostLandScheduleIsWiredIntoTheRigWorker: the built landing worker's scheduled poll reads through
+// the watcher the runner set returns for the rig.
 func TestPostLandScheduleIsWiredIntoTheRigWorker(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
 	rigPath := promoteRigConfig(t, townRoot, "gastown", filepath.Join(t.TempDir(), "promote-gastown.key"))
 	writeRigsJSON(t, townRoot, []string{"gastown"})
 	postLandIntegrationSettingsTestWrite(t, rigPath, `{"type":"rig-settings","version":1,"merge_queue":{"post_land_integration_status_context":"ci / integration (push)"}}`)
-	w, err := newForgejoPromoteDaemon(t, townRoot, "").newRigLandingWorker("gastown")
+	d := newForgejoPromoteDaemon(t, townRoot, "")
+	w, err := d.newRigLandingWorker("gastown")
 	if err != nil {
 		t.Fatalf("newRigLandingWorker: %v", err)
 	}
 	if w.ScheduledPoll == nil {
 		t.Fatal("the built worker carries no scheduled poll, so no scheduled run is judged")
+	}
+	if d.postLandIntegrationRunners.schedule("gastown") == nil {
+		t.Fatal("the runner set holds no scheduled-run watcher for the rig")
+	}
+	// The poll reads the client the set holds when it runs, so a fake one shows
+	// that the poll reads through the watcher the set returns.
+	api := &scheduleTestAPI{}
+	d.postLandIntegrationRunners.setClient("gastown", api)
+	w.ScheduledPoll(context.Background())
+	if _, polled := d.postLandIntegrationRunners.schedule("gastown").snapshot(); !polled || api.lists != 1 {
+		t.Fatalf("the scheduled poll made %d list calls, and the set's watcher polled %v; want one call through the set's watcher", api.lists, polled)
+	}
+}
+
+// scheduleFixture is one rig's judge over the fakes, with the clock it reads.
+type scheduleFixture struct {
+	t   *testing.T
+	api *scheduleTestAPI
+	bd  *scheduleBeads
+	j   *postLandSchedule
+	now time.Time
+}
+
+// newScheduleFixture is a rig's judge over one failed scheduled run whose log is red, at 01:00.
+func newScheduleFixture(t *testing.T) *scheduleFixture {
+	t.Helper()
+	f := &scheduleFixture{
+		t:   t,
+		api: &scheduleTestAPI{runs: []forgejo.ActionRun{scheduleRun(10, forgejo.RunStatusFailure, "schedule")}, log: scheduleRedLog},
+		bd:  &scheduleBeads{Fake: beadsfake.New()},
+		now: time.Date(2026, 12, 31, 1, 0, 0, 0, time.UTC),
+	}
+	f.j = scheduleTestJudge(t, f.bd, &f.now)
+	return f
+}
+
+// schedulePoll is one poll of a snapshot row: before changes the fakes or the state file first,
+// and then the snapshot and the fakes must read as given.
+type schedulePoll struct {
+	before    func(f *scheduleFixture)
+	wantRead  string // the snapshot's ReadError prefix; "" for none
+	wantFile  bool   // the snapshot's FileError is set
+	wantOpen  int    // open red beads after the poll
+	wantLists int    // ListRuns calls so far
+}
+
+// stateOnDisk is the state file's content, "a directory" at a directory, or "missing".
+func stateOnDisk(t *testing.T, path string) string {
+	t.Helper()
+	info, err := os.Stat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return "missing"
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.IsDir() {
+		return "a directory"
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+// openRedBeads counts the open beads the red-run filing wrote.
+func openRedBeads(t *testing.T, bd *scheduleBeads) int {
+	t.Helper()
+	all, err := bd.List(beads.ListOptions{Status: "all", Label: landworker.LabelPostLandIntegrationRed, Priority: -1})
+	if err != nil {
+		t.Fatalf("listing the red beads: %v", err)
+	}
+	open := 0
+	for _, is := range all {
+		if is.Status == "open" {
+			open++
+		}
+	}
+	return open
+}
+
+// TestPostLandScheduleErrorsReadThroughSnapshot: each poll's errors are read through snapshot, the record
+// the attention items read, and a state file that cannot be read is left as it is.
+func TestPostLandScheduleErrorsReadThroughSnapshot(t *testing.T) {
+	t.Parallel()
+	createFails := func(n int) func(*scheduleFixture) {
+		return func(f *scheduleFixture) { f.bd.failCreate = n }
+	}
+	writeFails := func(f *scheduleFixture) {
+		f.j.write = func(string, any) error { return errors.New("state directory is read-only") }
+	}
+	writeWorks := func(f *scheduleFixture) { f.j.write = atomicfile.EnsureDirAndWriteJSON }
+	listFails := func(f *scheduleFixture) { f.api.listErr = errors.New("forgejo returned 500") }
+	listWorks := func(f *scheduleFixture) { f.api.listErr = nil }
+	// putGoodState puts an empty state file back in place of a corrupt file or a directory.
+	putGoodState := func(f *scheduleFixture) {
+		if err := os.Remove(f.j.path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			f.t.Fatal(err)
+		}
+		if err := os.WriteFile(f.j.path, []byte("{}"), 0o644); err != nil {
+			f.t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		name  string
+		state string // the state file before the first poll, "" for none
+		dir   bool   // a directory at the state path instead
+		polls []schedulePoll
+	}{
+		{name: "corrupt state file judges nothing and is left as it is", state: "{not json", polls: []schedulePoll{
+			{wantRead: "reading the state:"},
+			{before: putGoodState, wantOpen: 1, wantLists: 1},
+		}},
+		{name: "a directory at the state path judges nothing and is left as it is", dir: true, polls: []schedulePoll{
+			{wantRead: "reading the state:"},
+			{before: putGoodState, wantOpen: 1, wantLists: 1},
+		}},
+		{name: "a failing state write is held until a write lands", polls: []schedulePoll{
+			{before: writeFails, wantRead: "writing the state:", wantOpen: 1, wantLists: 1},
+			{before: writeWorks, wantOpen: 1, wantLists: 2},
+		}},
+		{name: "a ListRuns error after a failed filing keeps file_error", polls: []schedulePoll{
+			{before: createFails(-1), wantFile: true, wantLists: 1},
+			{before: listFails, wantRead: "forgejo returned 500", wantFile: true, wantLists: 2},
+		}},
+		{name: "a success-log read error after a failed filing clears file_error", polls: []schedulePoll{
+			{before: createFails(-1), wantFile: true, wantLists: 1},
+			{before: func(f *scheduleFixture) {
+				f.api.runs = []forgejo.ActionRun{scheduleRun(10, forgejo.RunStatusFailure, "schedule"), scheduleRun(11, forgejo.RunStatusSuccess, "schedule")}
+				f.api.logErr = errors.New("log gone")
+			}, wantRead: "reading the log of run 11", wantLists: 2},
+		}},
+		{name: "a clean pass clears both errors", polls: []schedulePoll{
+			{before: createFails(-1), wantFile: true, wantLists: 1},
+			{before: listFails, wantRead: "forgejo returned 500", wantFile: true, wantLists: 2},
+			{before: func(f *scheduleFixture) { listWorks(f); createFails(0)(f) }, wantOpen: 1, wantLists: 3},
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newScheduleFixture(t)
+			if tc.dir {
+				if err := os.Mkdir(f.j.path, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.state != "" {
+				if err := os.WriteFile(f.j.path, []byte(tc.state), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for i, p := range tc.polls {
+				if p.before != nil {
+					p.before(f)
+				}
+				onDisk := stateOnDisk(t, f.j.path)
+				f.j.poll(context.Background(), f.api)
+				f.now = f.now.Add(postLandScheduleInterval)
+				snap, polled := f.j.snapshot()
+				if !polled {
+					t.Fatalf("poll %d left no snapshot", i)
+				}
+				if p.wantRead == "" && snap.ReadError != "" || p.wantRead != "" && !strings.HasPrefix(snap.ReadError, p.wantRead) {
+					t.Errorf("poll %d: read error %q, want prefix %q", i, snap.ReadError, p.wantRead)
+				}
+				if (snap.FileError != "") != p.wantFile {
+					t.Errorf("poll %d: file error %q, want set=%v", i, snap.FileError, p.wantFile)
+				}
+				if open := openRedBeads(t, f.bd); open != p.wantOpen {
+					t.Errorf("poll %d: %d open red beads, want %d", i, open, p.wantOpen)
+				}
+				if f.api.lists != p.wantLists {
+					t.Errorf("poll %d: %d ListRuns calls, want %d", i, f.api.lists, p.wantLists)
+				}
+				if strings.HasPrefix(p.wantRead, "reading the state:") && stateOnDisk(t, f.j.path) != onDisk {
+					t.Errorf("poll %d: the unreadable state file changed from %q to %q", i, onDisk, stateOnDisk(t, f.j.path))
+				}
+			}
+		})
 	}
 }

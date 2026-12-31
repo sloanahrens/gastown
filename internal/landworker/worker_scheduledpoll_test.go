@@ -23,4 +23,7 @@ func TestPollPendingCallsScheduledPollOnce(t *testing.T) {
 	if !nilPoll.lastPollEnd.Equal(now) {
 		t.Fatalf("lastPollEnd %v after a nil ScheduledPoll, want the pass end %v", nilPoll.lastPollEnd, now)
 	}
+	if calls != 1 {
+		t.Fatalf("ScheduledPoll ran %d times after a nil-poll pass on another worker, want still 1", calls)
+	}
 }

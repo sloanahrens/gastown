@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/atomicfile"
@@ -44,20 +45,23 @@ type postLandSchedule struct {
 	write            func(path string, v any) error
 	logf             func(format string, args ...any)
 	lastRead         time.Time
-	// heldReadErr is the state file's read error. The file is not overwritten: its
-	// run id is unknown, and a fresh record would judge the newest run again.
-	heldReadErr string
 	// unsaved is the record a failed write left; it stands in for the file.
 	unsaved *postLandScheduleRecord
+	// mu guards held and polled, the only fields read outside the poll pass.
+	mu     sync.Mutex
+	held   postLandScheduleRecord
+	polled bool
 }
 
 // newPostLandSchedulePoll is a rig's ScheduledPoll; the Forgejo client is read on each call.
+// The watcher is registered on the runner set, so the attention items read its snapshot.
 func (d *Daemon) newPostLandSchedulePoll(rig, owner, repo string, beads landworker.RedMainBeads) func(context.Context) {
 	j := &postLandSchedule{
 		rig: rig, owner: owner, repo: repo, beads: beads,
 		path: postLandScheduleStatePath(d.config.TownRoot, rig),
 		now:  time.Now, write: atomicfile.EnsureDirAndWriteJSON, logf: d.logger.Printf,
 	}
+	d.postLandIntegrationRunners.setSchedule(rig, j)
 	return func(ctx context.Context) {
 		if api := d.postLandIntegrationRunners.client(rig); api != nil {
 			j.poll(ctx, api)
@@ -78,23 +82,25 @@ func (j *postLandSchedule) poll(ctx context.Context, api postLandIntegrationLogA
 	j.lastRead = now
 	rec, err := j.load()
 	if err != nil {
-		j.heldReadErr = err.Error()
+		// The file is left as it is: a rewrite would lose its run id and refile that run.
 		j.logf("reading the scheduled state: %v; judging no scheduled run", err)
+		j.hold(postLandScheduleRecord{ReadError: "reading the state: " + err.Error()})
 		return
 	}
-	j.heldReadErr = ""
 	run, ok, err := newestFinishedScheduleRun(ctx, api, j.owner, j.repo)
 	if err != nil {
 		j.logf("listing the %s runs: %v; keeping run %d", postLandIntegrationWorkflowID, err, rec.RunID)
+		// The list error replaces only the read error: a run still unfiled keeps its file error.
 		rec.ReadError = err.Error()
-		j.save(rec)
+		j.commit(rec)
 		return
 	}
 	next := rec
-	next.ReadError = ""
+	next.ReadError, next.FileError = "", ""
 	if ok && run.ID > rec.RunID {
 		judged, err := j.judge(ctx, api, run)
 		if err != nil {
+			// The run stays unjudged, with the one error it hit.
 			next = rec
 			next.ReadError, next.FileError = "", ""
 			var fe scheduleFileError
@@ -104,14 +110,16 @@ func (j *postLandSchedule) poll(ctx context.Context, api postLandIntegrationLogA
 				next.ReadError = err.Error()
 			}
 			j.logf("scheduled run %d not judged: %v; keeping run %d", run.ID, err, rec.RunID)
-			j.save(next)
+			j.commit(next)
 			return
 		}
 		next = judged
 	}
 	if next != rec || j.unsaved != nil {
-		j.save(next)
+		j.commit(next)
+		return
 	}
+	j.hold(next)
 }
 
 // scheduleFileError is a run left unjudged because filing its finding failed.
@@ -226,12 +234,32 @@ func (j *postLandSchedule) load() (postLandScheduleRecord, error) {
 	return rec, nil
 }
 
-// save writes rec; a failed write is logged and held in memory so this process does not re-judge.
-func (j *postLandSchedule) save(rec postLandScheduleRecord) {
+// commit writes rec and holds it. A failed write is logged and keeps rec in unsaved, so this
+// process does not re-judge the run; the held record carries the write error until a write lands.
+func (j *postLandSchedule) commit(rec postLandScheduleRecord) {
 	if err := j.write(j.path, rec); err != nil {
 		j.logf("writing the scheduled state: %v; holding run %d in memory", err, rec.RunID)
-		j.unsaved = &rec
+		unsaved := rec
+		j.unsaved = &unsaved
+		rec.ReadError = "writing the state: " + err.Error()
+		j.hold(rec)
 		return
 	}
 	j.unsaved = nil
+	j.hold(rec)
+}
+
+// hold records rec as the record the last poll holds.
+func (j *postLandSchedule) hold(rec postLandScheduleRecord) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.held, j.polled = rec, true
+}
+
+// snapshot returns the record the last poll holds, with the read and write errors that poll left;
+// false before the first poll.
+func (j *postLandSchedule) snapshot() (postLandScheduleRecord, bool) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.held, j.polled
 }
