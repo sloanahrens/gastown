@@ -88,7 +88,7 @@ func TestBeadEventsHeavyCollector(t *testing.T) {
 // TestEventsWeightUnreadableCollector drives the registered kind's collector:
 // an unreadable record, a stale counted_at, a missing record and an unreadable
 // record directory with the export patrol on each raise it, and with the patrol
-// off nothing does, one row each (gt-ic48c4).
+// off nothing does, one row each.
 func TestEventsWeightUnreadableCollector(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 24, 12, 30, 0, 0, time.UTC)
@@ -172,7 +172,7 @@ func TestEventsWeightUnreadableCollector(t *testing.T) {
 // TestEventsWeightFullPass drives the events-weight-unreadable collector for a
 // stale record beside its database's export state: a moving pass stays quiet
 // within the allowance and raises an item naming the stall or the wait, while
-// a completed, missing or unreadable state reads as before (gt-jrj8x1).
+// a completed, missing or unreadable state reads as before.
 func TestEventsWeightFullPass(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 24, 12, 30, 0, 0, time.UTC)

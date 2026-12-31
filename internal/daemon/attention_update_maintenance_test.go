@@ -36,7 +36,7 @@ func updateMaintenanceCollector(t *testing.T, root string) attentionCollector {
 }
 
 // TestCollectUpdateMaintenanceReadsTheRecord: each failed outcome younger than
-// updateMaintenanceItemMaxAge raises its item (gt-3y4ete).
+// updateMaintenanceItemMaxAge raises its item.
 func TestCollectUpdateMaintenanceReadsTheRecord(t *testing.T) {
 	t.Parallel()
 	for _, outcome := range []string{update.MaintenanceDeferred, update.MaintenanceFailed, update.MaintenanceTimedOut} {
@@ -57,7 +57,7 @@ func TestCollectUpdateMaintenanceReadsTheRecord(t *testing.T) {
 }
 
 // TestCollectUpdateMaintenanceRaisesNothing: no daemon, no record, a done or
-// empty outcome and a record older than the maximum age raise nothing (gt-3y4ete).
+// empty outcome and a record older than the maximum age raise nothing.
 func TestCollectUpdateMaintenanceRaisesNothing(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -89,7 +89,7 @@ func TestCollectUpdateMaintenanceRaisesNothing(t *testing.T) {
 }
 
 // TestCollectUpdateMaintenanceUnparseableRecordIsAnError: a record that does not
-// decode fails the collection, so the previous item stands (gt-3y4ete).
+// decode fails the collection, so the previous item stands.
 func TestCollectUpdateMaintenanceUnparseableRecordIsAnError(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -107,7 +107,7 @@ func TestCollectUpdateMaintenanceUnparseableRecordIsAnError(t *testing.T) {
 }
 
 // TestCollectUpdateMaintenanceReadFailureIsAnError: a record path that cannot
-// be read fails the collection, so the previous item stands (gt-3y4ete).
+// be read fails the collection, so the previous item stands.
 func TestCollectUpdateMaintenanceReadFailureIsAnError(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -124,7 +124,7 @@ func TestCollectUpdateMaintenanceReadFailureIsAnError(t *testing.T) {
 }
 
 // TestCollectUpdateMaintenanceSurvivesARestart: a record one daemon value
-// writes is read by a second over the same town root (gt-3y4ete).
+// writes is read by a second over the same town root.
 func TestCollectUpdateMaintenanceSurvivesARestart(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -138,7 +138,7 @@ func TestCollectUpdateMaintenanceSurvivesARestart(t *testing.T) {
 
 // TestCollectUpdateMaintenanceFutureStampIsAnError: a record stamped more than
 // updateMaintenanceFutureSlack ahead of the daemon's clock raises no item and
-// an error naming the file and the stamp (gt-6gsggy).
+// an error naming the file and the stamp.
 func TestCollectUpdateMaintenanceFutureStampIsAnError(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -155,7 +155,7 @@ func TestCollectUpdateMaintenanceFutureStampIsAnError(t *testing.T) {
 
 // TestCollectUpdateMaintenanceNearFutureStampCountsAsNow: a record stamped up
 // to updateMaintenanceFutureSlack ahead is judged as stamped now and raises its
-// outcome's item (gt-6gsggy).
+// outcome's item.
 func TestCollectUpdateMaintenanceNearFutureStampCountsAsNow(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()

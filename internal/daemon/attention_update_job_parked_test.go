@@ -31,7 +31,7 @@ func TestCollectUpdateJobParked(t *testing.T) {
 }
 
 // TestCollectUpdateJobParkedClearsWithThePark: the pass after the park clears
-// raises nothing, so the queue drops the item the held park raised (gt-76vc7o).
+// raises nothing, so the queue drops the item the held park raised.
 func TestCollectUpdateJobParkedClearsWithThePark(t *testing.T) {
 	t.Parallel()
 	const sha = "0123456789abcdef0123456789abcdef01234567"

@@ -24,8 +24,7 @@ func staleWrapperItems(st attention.State) []attention.Item {
 // through its registry entry. Two ticks with one behind wrapper hold one
 // stale-wrapper item, since the key never holds the count; with no collector
 // wired the tick raises none; a collector error on the second tick leaves the
-// first tick's item, so an unreadable read never clears a real alarm
-// (gt-autq32).
+// first tick's item, so an unreadable read never clears a real alarm.
 func TestStaleWrapperTick(t *testing.T) {
 	t.Parallel()
 	const rev = "0123456789abcdef0123456789abcdef01234567"

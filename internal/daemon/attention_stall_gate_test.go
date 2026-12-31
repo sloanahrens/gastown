@@ -107,7 +107,7 @@ func TestStallGateGatedSeatIsNotAskedForWork(t *testing.T) {
 // TestStallGateExemptionIsBounded: a gate explains a stretch of quiet, not an
 // unbounded one. Past the ceiling on the gate time one sling may bank — the
 // overrun guard's own ceiling — a gate that has not returned is a stuck seat,
-// and the item is raised even while the gate still answers true (gt-mcvyw0).
+// and the item is raised even while the gate still answers true.
 func TestStallGateExemptionIsBounded(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 16, 9, 10, 0, 0, time.UTC)
@@ -152,7 +152,7 @@ func TestStallGateExemptionIsBounded(t *testing.T) {
 
 // TestStallGateExemptForFollowsTheOverrunGuard: the ceiling is the guard's
 // own, configured or default, so the stall item and the guard cannot disagree
-// about how long a gate explains a seat's silence (gt-mcvyw0).
+// about how long a gate explains a seat's silence.
 func TestStallGateExemptForFollowsTheOverrunGuard(t *testing.T) {
 	t.Parallel()
 	guard := func(allowance string) *DaemonPatrolConfig {
@@ -184,8 +184,7 @@ func TestStallGateExemptForFollowsTheOverrunGuard(t *testing.T) {
 // TestStallGateDrivesTheRealGateReader: the default seam's reader — the
 // overrun guard's own constructor, its ps and pane reads replaced by their
 // test seams — answers through the collector. A seat with make gate live in
-// its pane raises nothing; the same seat with an idle pane raises the item
-// (gt-mcvyw0).
+// its pane raises nothing; the same seat with an idle pane raises the item.
 func TestStallGateDrivesTheRealGateReader(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 16, 9, 10, 0, 0, time.UTC)
@@ -234,7 +233,7 @@ func TestStallGateDrivesTheRealGateReader(t *testing.T) {
 
 // TestStallGateFailedReadIsLogged: a gate state that cannot be read raises the
 // item, and the log says so once with the seat and the error, so a broken read
-// is visible rather than looking like a quiet seat (gt-mcvyw0).
+// is visible rather than looking like a quiet seat.
 func TestStallGateFailedReadIsLogged(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 16, 9, 10, 0, 0, time.UTC)
@@ -296,7 +295,7 @@ func TestStallGateDefaultSeamAsksTheOverrunGuard(t *testing.T) {
 
 // TestStallGateWiredIntoTheProductionSources: every tick's sources carry the
 // guard's gate read and the guard's ceiling on it, so the exemption exists
-// outside tests and ends where the guard's does (gt-mcvyw0).
+// outside tests and ends where the guard's does.
 func TestStallGateWiredIntoTheProductionSources(t *testing.T) {
 	t.Parallel()
 	d := &Daemon{

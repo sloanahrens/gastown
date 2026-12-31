@@ -111,7 +111,7 @@ func TestAttentionTimingNamesTheSlowest(t *testing.T) {
 
 // TestAttentionTimingAuditLine renders the line that reports how long the
 // tick's resolved-FAIL risk audit took: a tick past its budget names the
-// duration, a tick inside it renders nothing (gt-g8yqiq).
+// duration, a tick inside it renders nothing.
 func TestAttentionTimingAuditLine(t *testing.T) {
 	t.Parallel()
 	done, cancel := context.WithCancel(context.Background())
@@ -143,7 +143,7 @@ func TestAttentionTimingAuditLine(t *testing.T) {
 // its fake clock by 4s, 9s and 2s, and the past-budget row cancels the tick
 // from the rejected-twice run, since a real deadline that expires would need a
 // sleep. A tick whose context is done afterwards names the three slowest runs;
-// a tick inside its budget logs no such line (gt-y5g5rt).
+// a tick inside its budget logs no such line.
 func TestAttentionTimingTickLogsTheSlowest(t *testing.T) {
 	t.Parallel()
 
@@ -209,8 +209,7 @@ func TestAttentionTimingTickLogsTheSlowest(t *testing.T) {
 // TestAttentionTimingReportsTheAudit drives one writeAttentionWith tick whose
 // resolved-FAIL audit advances the fake clock by 3s. A tick whose context is
 // done by the time its collectors return logs how long the audit took, whether
-// the audit wrote its lines or failed; a tick inside its budget logs none
-// (gt-254it3).
+// the audit wrote its lines or failed; a tick inside its budget logs none.
 func TestAttentionTimingReportsTheAudit(t *testing.T) {
 	t.Parallel()
 

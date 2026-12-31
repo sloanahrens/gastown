@@ -82,7 +82,7 @@ func TestBirdDirectiveCollectorCannotRun(t *testing.T) {
 	}
 }
 
-// TestBirdDirectiveCollectorKeepsBirdsWhileUnrunnable pins the previous bird items beside the check (gt-0r15s5).
+// TestBirdDirectiveCollectorKeepsBirdsWhileUnrunnable pins the previous bird items beside the check.
 func TestBirdDirectiveCollectorKeepsBirdsWhileUnrunnable(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC)

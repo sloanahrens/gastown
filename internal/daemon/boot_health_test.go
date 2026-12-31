@@ -274,7 +274,7 @@ type panicTimerClock struct{ clockwork.Clock }
 
 func (panicTimerClock) NewTimer(time.Duration) clockwork.Timer { panic("timer boom") }
 
-// TestPatrolGuardBootHealth: a helper panic is recovered, reported and logged, and the caller returns with the probe waiting (gt-8xgwgd).
+// TestPatrolGuardBootHealth: a helper panic is recovered, reported and logged, and the caller returns with the probe waiting.
 func TestPatrolGuardBootHealth(t *testing.T) {
 	t.Parallel()
 	var panics []any
@@ -291,7 +291,7 @@ func TestPatrolGuardBootHealth(t *testing.T) {
 	}
 }
 
-// TestPatrolGuardBootHealthProbePanic: a probe whose Check panics reads as not answering, is logged and reported once, and is asked again on the next poll (gt-qq1b4w).
+// TestPatrolGuardBootHealthProbePanic: a probe whose Check panics reads as not answering, is logged and reported once, and is asked again on the next poll.
 func TestPatrolGuardBootHealthProbePanic(t *testing.T) {
 	t.Parallel()
 	var calls atomic.Int32
@@ -313,7 +313,7 @@ func TestPatrolGuardBootHealthProbePanic(t *testing.T) {
 	}
 }
 
-// TestPatrolGuardBootHealthReportPanic: a hook that panics while reporting a probe's panic does not skip the result (gt-kvrt8u).
+// TestPatrolGuardBootHealthReportPanic: a hook that panics while reporting a probe's panic does not skip the result.
 func TestPatrolGuardBootHealthReportPanic(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {

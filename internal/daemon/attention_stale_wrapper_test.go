@@ -10,8 +10,7 @@ import (
 // TestStaleWrapperCollect pins how the collector turns the revision file and
 // the town's repository into one item: an absent or empty file is the
 // unrecorded item, a behind revision its item, a current one none, and a read
-// or judge failure is returned with no item so the tick keeps an earlier one
-// (gt-2gh3jz).
+// or judge failure is returned with no item so the tick keeps an earlier one.
 func TestStaleWrapperCollect(t *testing.T) {
 	t.Parallel()
 	const rev = "0123456789abcdef0123456789abcdef01234567"
