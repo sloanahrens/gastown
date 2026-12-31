@@ -265,7 +265,7 @@ func TestDeployerInboxParse(t *testing.T) {
 
 // TestDeployerInboxIsRequestName: a request file's name is a UTC stamp, eight hex digits and
 // .json: the one test for a name the inbox reader and ParseRequest share, so a .DS_Store, a
-// temporary file or a name with another stem is not a request (gt-fqsb68).
+// temporary file or a name with another stem is not a request.
 func TestDeployerInboxIsRequestName(t *testing.T) {
 	t.Parallel()
 	for name, want := range map[string]bool{

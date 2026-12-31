@@ -12,18 +12,16 @@ import (
 )
 
 // ErrNoApproval reports that the broker has written no approval record for a
-// proposal; the steps return it and Handle answers the request refused
-// (gt-sj8wdq).
+// proposal; the steps return it and Handle answers the request refused.
 var ErrNoApproval = errors.New("deployerinbox: the broker has written no approval record")
 
 // ErrApplyRefused reports that Apply refused to touch the cluster because the
 // files it re-derived or a live version it re-read had moved from the verified
-// value; Handle answers the request refused rather than failed (gt-sj8wdq).
+// value; Handle answers the request refused rather than failed.
 var ErrApplyRefused = errors.New("deployerinbox: the plan or a live version moved after the verify")
 
 // CredentialError reports that a step cannot use the deployer's credential.
-// Handle answers the request refused with its text, which the answer file shows
-// (gt-b1ou9r).
+// Handle answers the request refused with its text, which the answer file shows.
 type CredentialError struct {
 	Name    string // the deployer identity, such as gt-deployer-apply
 	Problem string // a fixed phrase, such as "expired 2027-01-06T13:46:00Z"
@@ -35,7 +33,7 @@ func (e *CredentialError) Error() string {
 }
 
 // RefusalError reports a deliberate refusal by a step. Handle answers the request
-// refused with Text (gt-wmmoty). Text is a fixed sentence the caller writes with
+// refused with Text. Text is a fixed sentence the caller writes with
 // no cluster output, path or token: the answer file is world-readable.
 type RefusalError struct {
 	Text string
@@ -47,34 +45,33 @@ func (e *RefusalError) Error() string {
 }
 
 // Warner is an optional Steps interface: Warning returns a phrase Handle
-// appends to a successful answer's detail, such as a credential near expiry
-// (gt-4lmpxs).
+// appends to a successful answer's detail, such as a credential near expiry.
 type Warner interface {
 	Warning() string
 }
 
 // NotUndoneReporter is an optional Steps interface: NotUndone returns the names
 // ("<Kind>/<name>") the rollback of the plan named name left in place, so
-// Handle answers with them rather than a silent rollback (gt-tdvkz4).
+// Handle answers with them rather than a silent rollback.
 type NotUndoneReporter interface {
 	NotUndone(ctx context.Context, name string) ([]string, error)
 }
 
 // DaemonHoldSetter is an optional Steps interface: SetDaemonHold takes the
 // request's daemon_hold statement, or empty, once per request before any other
-// step (gt-4u4upr).
+// step.
 type DaemonHoldSetter interface {
 	SetDaemonHold(statement string)
 }
 
 // Steps is the deployer's work as Handle sequences it, injected so the
-// sequence runs in a test without a cluster (gt-v3nzkf).
+// sequence runs in a test without a cluster.
 type Steps interface {
 	// Plan renders and hashes the plan named name, reading no approval record.
 	Plan(ctx context.Context, name string) (clusterapproval.Plan, error)
 	// ReadPlan reads the plan named name as it is on disk: it renders nothing,
 	// deletes nothing and reads no broker approval record, which ReadRecord
-	// reads (gt-7ucfl2).
+	// reads.
 	ReadPlan(ctx context.Context, name string) (clusterapproval.Plan, error)
 	// WriteProposal writes proposal as the proposal of the plan named name.
 	WriteProposal(ctx context.Context, name string, proposal []byte, id string) error
@@ -82,8 +79,7 @@ type Steps interface {
 	LiveVersions(ctx context.Context, p clusterapproval.Plan) (map[string]string, error)
 	// Apply applies exactly verified to the cluster whose live versions were
 	// verifiedLive; when the files or a verified key's live version have moved
-	// since Verify read them, it applies nothing and wraps ErrApplyRefused
-	// (gt-sj8wdq).
+	// since Verify read them, it applies nothing and wraps ErrApplyRefused.
 	Apply(ctx context.Context, name string, verified clusterapproval.Plan, verifiedLive map[string]string) error
 	// ReadRecord returns the broker's approval record for proposalID, and
 	// ErrNoApproval when it has written none.
@@ -92,15 +88,15 @@ type Steps interface {
 	// undoes exactly verified, the plan whose approval record Verify checked: an
 	// implementation that finds another plan under name (a different digest) acts
 	// on nothing. Handle calls it only for a rollback request whose approval
-	// record verified, with the same plan value it hands Apply (gt-iiccy3).
+	// record verified, with the same plan value it hands Apply.
 	Rollback(ctx context.Context, name string, verified clusterapproval.Plan) error
 }
 
-// Handle runs one inbox request through steps and returns the answer it earns
-// (gt-v3nzkf). The apply kind applies only the plan value Verify checked, and
-// the rollback kind undoes the plan only on that same verified record
-// (gt-iiccy3). Every other kind is refused here. Every answer leaves through
-// appendWarning, so a successful one carries a step's warning (gt-4lmpxs).
+// Handle runs one inbox request through steps and returns the answer it earns.
+// The apply kind applies only the plan value Verify checked, and
+// the rollback kind undoes the plan only on that same verified record.
+// Every other kind is refused here. Every answer leaves through
+// appendWarning, so a successful one carries a step's warning.
 func Handle(ctx context.Context, steps Steps, req Request, now time.Time) Answer {
 	answer := Answer{ID: req.ID, At: now}
 	setter, canHold := steps.(DaemonHoldSetter)
@@ -139,7 +135,7 @@ func Handle(ctx context.Context, steps Steps, req Request, now time.Time) Answer
 // overseer reads it in the answer file: after the existing detail and a "; ",
 // or as the whole detail when the answer has none; a refused or failed answer,
 // an empty warning and a non-Warner are unchanged. The answer never passes
-// MaxDetailBytes (gt-4lmpxs, gt-tdvkz4): when the detail and warning together
+// MaxDetailBytes: when the detail and warning together
 // would, the warning is cut on a UTF-8 rune boundary to the bytes that fit.
 func appendWarning(steps Steps, answer Answer) Answer {
 	warner, ok := steps.(Warner)
@@ -166,7 +162,7 @@ func appendWarning(steps Steps, answer Answer) Answer {
 }
 
 // handleApply verifies the approval, then hands Apply the plan and live versions
-// Verify checked, so what Apply applies is what Verify checked (gt-sj8wdq).
+// Verify checked, so what Apply applies is what Verify checked.
 func handleApply(ctx context.Context, steps Steps, req Request, answer Answer, now time.Time) Answer {
 	plan, live, answer, ok := verifyApproval(ctx, steps, req, answer, now)
 	if !ok {
@@ -185,8 +181,8 @@ func handleApply(ctx context.Context, steps Steps, req Request, answer Answer, n
 
 // handleRollback undoes the plan on disk once its approval record verifies. It
 // never renders the plan or compares live versions: an apply has moved the live
-// versions, and a render would delete the plan (gt-7ucfl2). Handle reaches it
-// for a rollback request alone, so a failed apply never leads to one (gt-iiccy3).
+// versions, and a render would delete the plan. Handle reaches it
+// for a rollback request alone, so a failed apply never leads to one.
 func handleRollback(ctx context.Context, steps Steps, req Request, answer Answer, now time.Time) Answer {
 	plan, err := steps.ReadPlan(ctx, req.Plan)
 	if err != nil {
@@ -230,7 +226,7 @@ func handleRollback(ctx context.Context, steps Steps, req Request, answer Answer
 // bytes, so the warning appendWarning appends after it still fits under
 // MaxDetailBytes. A list too long stops at the last name that fits and counts
 // the rest; when not even one name fits, the detail names the count alone, so
-// the loop never forms an index below zero (gt-tdvkz4).
+// the loop never forms an index below zero.
 func notUndoneDetail(names []string, budget int) string {
 	if len(names) == 0 {
 		return ""
@@ -266,7 +262,7 @@ func cutToFit(s string, n int) string {
 // verifies it against the plan and the live versions. It returns the plan and
 // the live versions Verify checked, and true; or, when a step or check refuses
 // or fails, the answer to send and false. Only handleApply calls it, so Apply
-// is never handed a plan Verify did not check (gt-sj8wdq).
+// is never handed a plan Verify did not check.
 func verifyApproval(ctx context.Context, steps Steps, req Request, answer Answer, now time.Time) (clusterapproval.Plan, map[string]string, Answer, bool) {
 	plan, err := steps.Plan(ctx, req.Plan)
 	if err != nil {
@@ -289,7 +285,7 @@ func verifyApproval(ctx context.Context, steps Steps, req Request, answer Answer
 // readRecordFor derives plan's proposal id and reads the broker's approval
 // record for it. When the id or the read refuses or fails, it returns the answer
 // to send and false. verifyApproval and handleRollback both read the record
-// this way (gt-7ucfl2).
+// this way.
 func readRecordFor(ctx context.Context, steps Steps, req Request, plan clusterapproval.Plan, answer Answer) (clusterapproval.Record, Answer, bool) {
 	_, id, err := clusterapproval.NewProposal(plan)
 	if err != nil {
@@ -325,7 +321,7 @@ const (
 	detailNotUndoneUnreported = "rolled back; objects not undone are not reported by this runner"
 )
 
-// answerFailed records that a step errored and nothing further ran (gt-8ghj5q).
+// answerFailed records that a step errored and nothing further ran.
 func answerFailed(answer Answer, detail string, cause error) Answer {
 	answer.Status = StatusFailed
 	answer.Detail = detail
@@ -342,7 +338,7 @@ func answerRefused(answer Answer, cause error) Answer {
 
 // stepAnswer answers a step that errored. A CredentialError or RefusalError, bare
 // or wrapped, is refused with its own text, never the wrapper's; any other error
-// fails with the fixed detail (gt-b1ou9r, gt-wmmoty).
+// fails with the fixed detail.
 func stepAnswer(answer Answer, detail string, err error) Answer {
 	var credential *CredentialError
 	if errors.As(err, &credential) {
