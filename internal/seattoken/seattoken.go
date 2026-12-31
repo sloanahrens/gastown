@@ -6,7 +6,7 @@
 // The directory is 0700 and the file 0600, beside the seat's intent record and
 // outside settings/, which a sandbox skeleton ships into a seat. Ensure returns
 // the path, never the value, so a caller names it in TRACKER_TOKEN_FILE and the
-// token enters neither argv nor an error (gt-p85pw.80).
+// token enters neither argv nor an error.
 package seattoken
 
 import (

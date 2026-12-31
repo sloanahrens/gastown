@@ -1,6 +1,6 @@
 package taskmap
 
-// The entries for gt town state backup (gt-ya0nue): the check on the nightly
+// The entries for gt town state backup: the check on the nightly
 // backups the daemon writes, the chain whose archives the restore proof reads.
 // Both take host, the group place_p7d.go records for the town-state family: the
 // backups live on the machine the daemon runs on, beside the volume it mounts.

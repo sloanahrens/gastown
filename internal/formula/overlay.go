@@ -50,8 +50,8 @@ func (o *FormulaOverlay) Validate() error {
 	return nil
 }
 
-// OverlayDirName is the one overlay directory, directly under the town root
-// (gt-fd2cu.3). A rig-level <rig>/formula-overlays directory is not read.
+// OverlayDirName is the one overlay directory, directly under the town root.
+// A rig-level <rig>/formula-overlays directory is not read.
 const OverlayDirName = "formula-overlays"
 
 // OverlayDir returns the town's one overlay directory.
