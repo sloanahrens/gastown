@@ -224,7 +224,7 @@ func seatPeakMetricsDir(townRoot string) string {
 // appendSeatPeak appends row to bead-peaks.jsonl under metricsDir's resources
 // subdirectory, as one whole JSON line, creating the directory and file when
 // they are missing with the modes the metrics reader expects. It is the writer
-// recordSeatPeak appends a seat's end row through (gt-wi50nw).
+// recordSeatPeak appends a seat's end row through.
 //
 // An empty metricsDir is an error rather than an empty first path element,
 // which would write the row into the caller's working directory. The row is

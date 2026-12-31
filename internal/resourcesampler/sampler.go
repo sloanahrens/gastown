@@ -1,5 +1,5 @@
 // Package resourcesampler samples the host's CPU and memory into the schema v1
-// rows the town's metrics read (gt-bojte).
+// rows the town's metrics read.
 package resourcesampler
 
 import (
@@ -40,9 +40,8 @@ const (
 // Row is one row of the schema's 30 s records, in the schema's field order:
 // encoding/json writes struct fields in order, so the samplers and the readers
 // agree on the shape as well as the names. Workspace is appended after the
-// fields the schema shipped with, the position the plan gives it (gt-3mrzx);
-// the sandbox sampling fields are appended after Workspace in the same way
-// (gt-caj962).
+// fields the schema shipped with, the position the plan gives it;
+// the sandbox sampling fields are appended after Workspace in the same way.
 type Row struct {
 	V             int      `json:"v"`
 	TS            string   `json:"ts"`
@@ -59,7 +58,7 @@ type Row struct {
 	MemLimitBytes *int64   `json:"mem_limit_bytes"`
 	Workspace     string   `json:"workspace"`
 	// The sampling fields are omitted when a row does not carry them, so a host
-	// row encodes byte for byte what it encoded before them (gt-caj962). Cluster
+	// row encodes byte for byte what it encoded before them. Cluster
 	// stays a pointer: an explicitly empty name encodes as "", which the
 	// resources reader refuses, rather than vanishing into the unclustered series.
 	Cluster            *string  `json:"cluster,omitempty"`
@@ -72,8 +71,7 @@ type Row struct {
 // SetWorkspace stamps the row with the workspace id the map gives the rig it
 // names, or the map's default when it names none. A rig that is present but
 // empty is unresolved rather than the default, which would attribute the row to
-// a workspace it did not name, and an empty id would read as no id at all
-// (gt-3mrzx).
+// a workspace it did not name, and an empty id would read as no id at all.
 func (r *Row) SetWorkspace(m *workspaceid.Map) {
 	if r.Rig == nil {
 		r.Workspace = m.Default()
@@ -156,7 +154,7 @@ func (s *Sampler) Tick(ctx context.Context) ([]Row, error) {
 	now := s.clock.Now().UTC()
 	// Read the workspace map before the process list so a bad map costs no
 	// baseline and writes nothing, rather than stamping rows with an id the
-	// operator did not ask for (gt-3mrzx).
+	// operator did not ask for.
 	workspaces, err := workspaceid.Load(s.townRoot)
 	if err != nil {
 		return nil, fmt.Errorf("resource sampler: %w", err)
@@ -311,7 +309,7 @@ func (s *Sampler) append(rows []Row, now time.Time) error {
 // with the modes the metrics reader expects. The file is named by now's UTC
 // date, so a caller in another zone files the row under the UTC day the reader
 // asks for. It is the writer a source outside this package uses to add its rows
-// to the same file the host tick writes (gt-6bmp5y).
+// to the same file the host tick writes.
 //
 // An empty metricsDir is an error rather than an empty first path element,
 // which would write the rows into the caller's working directory.

@@ -98,7 +98,7 @@ func floatText(value *float64) string {
 
 // TestSandboxSourceSeatRow is the bead's acceptance: a live seat's cgroup text
 // produces one row with the design row table's values, cpu_pct measured from
-// two samples, and the pressure fields (gt-kuncsk).
+// two samples, and the pressure fields.
 func TestSandboxSourceSeatRow(t *testing.T) {
 	t.Parallel()
 	workspaces := seatWorkspaces(t)
@@ -148,7 +148,7 @@ func TestSandboxSourceSeatRow(t *testing.T) {
 
 // TestSandboxSourceCPU drives cpu_pct and interval_s against the previous
 // sample: the first sample, a measured zero, a counter that reset, and gaps a
-// percentage cannot be measured over (gt-kuncsk).
+// percentage cannot be measured over.
 func TestSandboxSourceCPU(t *testing.T) {
 	t.Parallel()
 	workspaces := seatWorkspaces(t)
@@ -188,8 +188,8 @@ func TestSandboxSourceCPU(t *testing.T) {
 }
 
 // TestSandboxSourceUnlimitedSeat covers the readings a kernel may not publish:
-// no memory limit, no pressure, and a record naming no rig, polecat or bead
-// (gt-kuncsk). Each row is one way a nullable reading is absent.
+// no memory limit, no pressure, and a record naming no rig, polecat or bead.
+// Each row is one way a nullable reading is absent.
 func TestSandboxSourceUnlimitedSeat(t *testing.T) {
 	t.Parallel()
 	workspaces := seatWorkspaces(t)
@@ -229,7 +229,7 @@ func TestSandboxSourceUnlimitedSeat(t *testing.T) {
 
 // TestSandboxSourceLongMarkerName shows that a marker naming a long, unknown
 // section is refused with an error cut to what a log line carries, rather than
-// with the whole marker the seat printed (gt-kuncsk).
+// with the whole marker the seat printed.
 func TestSandboxSourceLongMarkerName(t *testing.T) {
 	t.Parallel()
 	workspaces := seatWorkspaces(t)
@@ -250,7 +250,7 @@ func TestSandboxSourceLongMarkerName(t *testing.T) {
 }
 
 // TestSandboxSourceUnreadableSeat covers every text a seat read must refuse:
-// each case writes no row rather than one of zeros (gt-kuncsk). Each row is one
+// each case writes no row rather than one of zeros. Each row is one
 // reason to fail.
 func TestSandboxSourceUnreadableSeat(t *testing.T) {
 	t.Parallel()
@@ -376,7 +376,7 @@ func seatTickNow() time.Time { return time.Date(2026, 11, 14, 10, 0, 0, 0, time.
 
 // TestSandboxSourceTick reads the town's live seats: one row per record, the
 // record's rig, polecat and bead on it, and one exec per seat with the argv the
-// parser's text comes from (gt-a24bcc).
+// parser's text comes from.
 func TestSandboxSourceTick(t *testing.T) {
 	t.Parallel()
 	townRoot := seatTown(t)
@@ -428,8 +428,7 @@ func TestSandboxSourceTick(t *testing.T) {
 // TestSandboxSourceReadArgv runs the command one seat read runs through a shell
 // and hands what it printed to the parser: every file the seat publishes reaches
 // its row, a file the kernel does not publish prints its marker and no text, and
-// the reading itself missing is a refused read rather than a row of zeros
-// (gt-a24bcc, gt-h44fwh).
+// the reading itself missing is a refused read rather than a row of zeros.
 func TestSandboxSourceReadArgv(t *testing.T) {
 	t.Parallel()
 	argv := seatReadArgv()
@@ -562,7 +561,7 @@ func (nullFile) Write(p []byte) (int, error) { return len(p), nil }
 func (nullFile) Close() error                { return nil }
 
 // TestSandboxSourceTickSeatFailures is the bead's acceptance: a seat whose read
-// fails writes no row while the other seats still do (gt-a24bcc).
+// fails writes no row while the other seats still do.
 func TestSandboxSourceTickSeatFailures(t *testing.T) {
 	t.Parallel()
 	for _, test := range []struct {
@@ -606,7 +605,7 @@ func TestSandboxSourceTickSeatFailures(t *testing.T) {
 }
 
 // TestSandboxSourceTickInvalidName is the bead's acceptance: a name that fails
-// validation is never passed to the exec seam (gt-a24bcc).
+// validation is never passed to the exec seam.
 func TestSandboxSourceTickInvalidName(t *testing.T) {
 	t.Parallel()
 	for _, test := range []struct {
@@ -664,8 +663,7 @@ func TestSandboxSourceTickInvalidName(t *testing.T) {
 }
 
 // TestSandboxSourceTickCorruptRecord shows a record that is not a record: the
-// seat it stands for writes no row, and the seats beside it still do
-// (gt-a24bcc).
+// seat it stands for writes no row, and the seats beside it still do.
 func TestSandboxSourceTickCorruptRecord(t *testing.T) {
 	t.Parallel()
 	townRoot := seatTown(t)
@@ -692,7 +690,7 @@ func TestSandboxSourceTickCorruptRecord(t *testing.T) {
 
 // TestSandboxSourceTickTimeout covers the per-seat bound: a seat whose read
 // outlasts it writes no row, the next seat still reads, and each seat's exec is
-// handed a deadline (gt-a24bcc).
+// handed a deadline.
 func TestSandboxSourceTickTimeout(t *testing.T) {
 	t.Parallel()
 	townRoot := seatTown(t)
@@ -728,7 +726,7 @@ func TestSandboxSourceTickTimeout(t *testing.T) {
 }
 
 // TestSandboxSourceTickRefusals covers what fails the whole tick: no rows, no
-// exec, and an error that names the cause (gt-a24bcc).
+// exec, and an error that names the cause.
 func TestSandboxSourceTickRefusals(t *testing.T) {
 	t.Parallel()
 	for _, test := range []struct {
@@ -793,7 +791,7 @@ func TestSandboxSourceTickRefusals(t *testing.T) {
 }
 
 // TestSandboxSourceTickNoSeats shows a town that never ran a sandbox: no rows,
-// no skip, and no error (gt-a24bcc).
+// no skip, and no error.
 func TestSandboxSourceTickNoSeats(t *testing.T) {
 	t.Parallel()
 	runner := &fakeSeatExec{}
@@ -836,8 +834,7 @@ func seatTickOneRow(t *testing.T, source *SeatSource) Row {
 
 // TestSandboxSourceTickCPUDelta is the bead's acceptance: a seat's first tick
 // reports null cpu_pct, and its second, a minute on, reports the percent of one
-// core its usage_usec grew by, measured against the first tick's reading
-// (gt-bru6l7).
+// core its usage_usec grew by, measured against the first tick's reading.
 func TestSandboxSourceTickCPUDelta(t *testing.T) {
 	t.Parallel()
 	townRoot := seatTown(t)
@@ -866,7 +863,7 @@ func TestSandboxSourceTickCPUDelta(t *testing.T) {
 // tick level: the tick reports its interval with null cpu_pct, and its reading
 // becomes the baseline the next tick measures from, so the seat's CPU is
 // measured again from the reset counter rather than hidden until it climbs past
-// the old one (gt-jw9m75).
+// the old one.
 func TestSandboxSourceTickCPUReset(t *testing.T) {
 	t.Parallel()
 	townRoot := seatTown(t)
@@ -894,7 +891,7 @@ func TestSandboxSourceTickCPUReset(t *testing.T) {
 // TestSandboxSourceTickCPUClockStalled shows a tick whose clock did not advance
 // since the seat's stored reading: it reports interval_s 0 and null cpu_pct
 // rather than a percentage divided by a zero interval, and its reading becomes
-// the baseline the next tick measures from (gt-jw9m75).
+// the baseline the next tick measures from.
 func TestSandboxSourceTickCPUClockStalled(t *testing.T) {
 	t.Parallel()
 	townRoot := seatTown(t)
@@ -921,7 +918,7 @@ func TestSandboxSourceTickCPUClockStalled(t *testing.T) {
 // TestSandboxSourceTickCPUKeepsBaseline shows a seat that fails to read keeps
 // the reading its next row is measured from: a failed exec and a read that does
 // not parse both skip the seat, and the next good row's percent covers the
-// whole gap since the last row that wrote (gt-bru6l7).
+// whole gap since the last row that wrote.
 func TestSandboxSourceTickCPUKeepsBaseline(t *testing.T) {
 	t.Parallel()
 	townRoot := seatTown(t)
@@ -962,7 +959,7 @@ func TestSandboxSourceTickCPUKeepsBaseline(t *testing.T) {
 
 // TestSandboxSourceTickCPUSeatGone shows a seat whose record is gone loses its
 // reading, so a seat that comes back under the same name starts from a first
-// sample instead of from the old cgroup's counter (gt-bru6l7).
+// sample instead of from the old cgroup's counter.
 func TestSandboxSourceTickCPUSeatGone(t *testing.T) {
 	t.Parallel()
 	townRoot := seatTown(t)

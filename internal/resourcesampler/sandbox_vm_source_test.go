@@ -70,7 +70,7 @@ func vmSampleTime() time.Time { return time.Date(2026, 11, 14, 11, 0, 0, 0, time
 
 // TestSandboxVMProcRow is the bead's acceptance: fake proc text produces one VM
 // row with the design row table's values, and cpu_pct is the busy share of two
-// /proc/stat readings, in percent of one core (gt-9y0kii).
+// /proc/stat readings, in percent of one core.
 func TestSandboxVMProcRow(t *testing.T) {
 	t.Parallel()
 	workspaces := seatWorkspaces(t)
@@ -122,8 +122,7 @@ func TestSandboxVMProcRow(t *testing.T) {
 
 // TestSandboxVMProcCPU is the bead's acceptance: the first tick has null
 // cpu_pct and a later one a positive value, and the readings a previous sample
-// cannot be subtracted from report null rather than an invented percentage
-// (gt-9y0kii).
+// cannot be subtracted from report null rather than an invented percentage.
 func TestSandboxVMProcCPU(t *testing.T) {
 	t.Parallel()
 	workspaces := seatWorkspaces(t)
@@ -170,7 +169,7 @@ func TestSandboxVMProcCPU(t *testing.T) {
 
 // TestSandboxVMProcUnpublished covers the readings a kernel may not publish: a
 // VM with no load average and no pressure files writes its row with those
-// fields null, not with zeros (gt-9y0kii).
+// fields null, not with zeros.
 func TestSandboxVMProcUnpublished(t *testing.T) {
 	t.Parallel()
 	workspaces := seatWorkspaces(t)
@@ -200,7 +199,7 @@ func TestSandboxVMProcUnpublished(t *testing.T) {
 
 // TestSandboxVMProcRefusals drives every refusal VMRow makes to its error: one
 // table case per refusal, each asserting an error and neither a row nor a
-// reading, never a row of zeros (gt-9y0kii).
+// reading, never a row of zeros.
 func TestSandboxVMProcRefusals(t *testing.T) {
 	t.Parallel()
 	workspaces := seatWorkspaces(t)
@@ -295,7 +294,7 @@ func vmProcWith(name, body string) map[string]string {
 
 // TestSandboxVMSourceTick is the bead's acceptance: one tick reads the five
 // proc files from the one live seat through the exec seam and writes the VM
-// row (gt-2qe2m6).
+// row.
 func TestSandboxVMSourceTick(t *testing.T) {
 	t.Parallel()
 	townRoot := seatTown(t)
@@ -341,8 +340,7 @@ func TestSandboxVMSourceTick(t *testing.T) {
 }
 
 // TestSandboxVMSourceTickCPU is the bead's acceptance: the first tick has null
-// cpu_pct and a later one measures it against the VM's previous reading
-// (gt-2qe2m6).
+// cpu_pct and a later one measures it against the VM's previous reading.
 func TestSandboxVMSourceTickCPU(t *testing.T) {
 	t.Parallel()
 	townRoot := seatTown(t)
@@ -392,7 +390,7 @@ func TestSandboxVMSourceTickCPU(t *testing.T) {
 
 // TestSandboxVMSourceTickKeepsBaselineAfterRefusal is VMRow's caller contract: a
 // refused read writes no row, and the next row is measured from the last reading
-// that wrote one, over the whole gap (gt-qoi45p).
+// that wrote one, over the whole gap.
 func TestSandboxVMSourceTickKeepsBaselineAfterRefusal(t *testing.T) {
 	t.Parallel()
 	townRoot := seatTown(t)
@@ -451,7 +449,7 @@ func TestSandboxVMSourceTickKeepsBaselineAfterRefusal(t *testing.T) {
 
 // TestSandboxVMSourceTickNoSeat is the bead's acceptance: a tick with no live
 // seat writes no VM row, and a record a read cannot go through is skipped
-// rather than addressed (gt-2qe2m6).
+// rather than addressed.
 func TestSandboxVMSourceTickNoSeat(t *testing.T) {
 	t.Parallel()
 	for _, test := range []struct {
@@ -532,7 +530,7 @@ func TestSandboxVMSourceTickNoSeat(t *testing.T) {
 }
 
 // TestSandboxVMSourceReadFailures is the bead's acceptance: a failed read of
-// any one of the five files writes no row, never one of zeros (gt-2qe2m6).
+// any one of the five files writes no row, never one of zeros.
 // Each row is one reason to fail.
 func TestSandboxVMSourceReadFailures(t *testing.T) {
 	t.Parallel()
@@ -581,7 +579,7 @@ func TestSandboxVMSourceReadFailures(t *testing.T) {
 
 // TestSandboxVMSourceFallsBackToAnotherSeat is the attempt-1 finding's
 // acceptance: one stale record cannot keep the VM row out of every tick, so a
-// seat whose read fails is skipped and the next live seat answers (gt-2qe2m6).
+// seat whose read fails is skipped and the next live seat answers.
 func TestSandboxVMSourceFallsBackToAnotherSeat(t *testing.T) {
 	t.Parallel()
 	for _, test := range []struct {
@@ -631,7 +629,7 @@ func TestSandboxVMSourceFallsBackToAnotherSeat(t *testing.T) {
 
 // TestSandboxVMSourceAllCorrupt is the attempt-1 finding's acceptance: a
 // registry whose every record is corrupt is told from a cluster with no seat by
-// its skips, and still writes no VM row (gt-2qe2m6).
+// its skips, and still writes no VM row.
 func TestSandboxVMSourceAllCorrupt(t *testing.T) {
 	t.Parallel()
 	townRoot := seatTown(t)
@@ -673,7 +671,7 @@ func TestSandboxVMSourceAllCorrupt(t *testing.T) {
 
 // TestSandboxVMSourceReadTimeout covers the per-seat bound: a seat whose read
 // outlasts it is skipped, the next live seat answers, and every exec is handed
-// a deadline (gt-2qe2m6).
+// a deadline.
 func TestSandboxVMSourceReadTimeout(t *testing.T) {
 	t.Parallel()
 	townRoot := seatTown(t)
@@ -709,7 +707,7 @@ func TestSandboxVMSourceReadTimeout(t *testing.T) {
 }
 
 // TestSandboxVMSourceDefaultTimeout pins the zero timeout's default at the
-// seam: the read is bounded, and the bound is DefaultSeatTimeout (gt-2qe2m6).
+// seam: the read is bounded, and the bound is DefaultSeatTimeout.
 func TestSandboxVMSourceDefaultTimeout(t *testing.T) {
 	t.Parallel()
 	townRoot := seatTown(t)
@@ -737,7 +735,7 @@ func TestSandboxVMSourceDefaultTimeout(t *testing.T) {
 }
 
 // TestSandboxVMSourceRefusals covers what fails the whole tick: no rows, no
-// exec, and an error that names the cause (gt-2qe2m6).
+// exec, and an error that names the cause.
 func TestSandboxVMSourceRefusals(t *testing.T) {
 	t.Parallel()
 	for _, test := range []struct {
@@ -805,7 +803,7 @@ func TestSandboxVMSourceRefusals(t *testing.T) {
 // hands what it printed to the parser: every file the VM publishes reaches its
 // row, a file the kernel does not publish prints its marker and no text, and a
 // file the reading itself comes from missing is a refused read rather than a
-// row of zeros (gt-2qe2m6).
+// row of zeros.
 func TestSandboxVMReadArgv(t *testing.T) {
 	t.Parallel()
 	argv := vmProcReadArgv()
