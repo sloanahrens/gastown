@@ -50,6 +50,12 @@ func TestReportSurvivingWorkExitContract(t *testing.T) {
 			if code == 2 && !strings.Contains(errOut.String(), "cannot tell") {
 				t.Fatalf("an unknown answer must say so on stderr: %q", errOut.String())
 			}
+			if code == 3 {
+				const wantErr = "surviving-work: no surviving work for gt-elvf4; the bead may be reset\n"
+				if errOut.String() != wantErr {
+					t.Fatalf("exit 3 must say what it means on stderr: got %q, want %q", errOut.String(), wantErr)
+				}
+			}
 		})
 	}
 }
