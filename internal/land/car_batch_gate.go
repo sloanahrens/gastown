@@ -4,28 +4,32 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
 )
 
 // gateBatch gates a stacked batch once, on its top member's merge commit, which
-// carries every lower member's change. Anything short of a pass discards the
-// candidate and leaves every bead untouched, so the batch leaves nothing behind.
+// carries every lower member's change. It runs the candidate gate directly and
+// never reports a red stack as a member's CI failure: the CI-failure hook writes
+// repair beads, and a red stack is no one member's fault. Anything short of a
+// pass discards the candidate and leaves every bead untouched, so the batch
+// leaves nothing behind.
 func (l *Lander) gateBatch(ctx context.Context, members []batchMember) (run CandidateResult, gate GateResult, pass bool) {
+	if len(members) == 0 {
+		l.logf("batch: gate: no members to gate")
+		return run, gate, false
+	}
 	c := members[len(members)-1].car
-	var err error
-	run, gate, err = l.candidateGate(ctx, c.wt, c.dir, c.w, c.merged)
 	fail := func(reason string) (CandidateResult, GateResult, bool) {
 		l.discardCandidate(ctx, c.w, &run)
 		l.logf("%s: batch: gate failed: %s", c.w.BeadID, reason)
 		return run, gate, false
 	}
-	failErr := err
-	if failErr == nil {
-		failErr = gate.Err
-	}
-	if failErr != nil {
-		return fail(failErr.Error())
+	start := time.Now()
+	run = l.Candidate.Run(ctx, c.wt, c.dir, c.w, c.merged)
+	if run.Err != nil {
+		return fail(run.Err.Error())
 	}
 	switch {
 	case run.State != CandidatePassed:
@@ -46,5 +50,6 @@ func (l *Lander) gateBatch(ctx context.Context, members []batchMember) (run Cand
 				id, cur.Status, LabelReadyToLand, beads.HasLabel(cur, LabelReadyToLand)))
 		}
 	}
+	gate = GateResult{Passed: true, Steps: []StepResult{{Name: StageCI, Command: run.Context, Elapsed: time.Since(start), Tail: run.Tail}}}
 	return run, gate, true
 }

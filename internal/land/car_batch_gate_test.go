@@ -37,6 +37,9 @@ func TestGateBatchPasses(t *testing.T) {
 	if run.State != CandidatePassed || run.SHA != top.merged || !gate.Passed {
 		t.Errorf("run = %+v, gate = %+v; want a pass at %s", run, gate, top.merged)
 	}
+	if len(gate.Steps) != 1 || gate.Steps[0].Name != StageCI || gate.Steps[0].Command != "ci / gate (push)" {
+		t.Errorf("gate steps = %+v; want one %s step carrying the run context", gate.Steps, StageCI)
+	}
 	if len(cand.discarded) != 0 {
 		t.Errorf("discarded %v; a passing batch keeps its candidate", cand.discarded)
 	}
@@ -85,6 +88,8 @@ func TestGateBatchFails(t *testing.T) {
 			bw.l.Out = &out
 			cand := &fakeCandidate{res: tc.res}
 			bw.l.Candidate = cand
+			var ciCalls []CIFailure
+			bw.l.CIFailure = func(f CIFailure) { ciCalls = append(ciCalls, f) }
 			w1 := bw.addWork(t, "gt-one", "polecat/one/gt-one+x1", bw.f.base, map[string]string{"g1.txt": "one\n"}, true)
 			w2 := bw.addWork(t, "gt-two", "polecat/two/gt-two+x1", bw.f.base, map[string]string{"g2.txt": "two\n"}, true)
 			members, outcomes, cleanup := bw.l.stackBatch(context.Background(), []Work{w1, w2})
@@ -106,6 +111,9 @@ func TestGateBatchFails(t *testing.T) {
 			if after := aheadBeadWrites(t, bw.f.bd); after != before {
 				t.Errorf("bead journal grew %d -> %d; gateBatch writes no bead", before, after)
 			}
+			if len(ciCalls) != 0 {
+				t.Errorf("CI-failure hook called %d time(s); a batch gate never hands a red stack to it", len(ciCalls))
+			}
 			top := members[len(members)-1].car
 			if len(cand.calls) != 1 {
 				t.Errorf("candidate gate ran %d time(s); want once", len(cand.calls))
@@ -117,5 +125,32 @@ func TestGateBatchFails(t *testing.T) {
 				t.Errorf("discarded %v; want the top candidate %s", cand.discarded, top.w.Candidate())
 			}
 		})
+	}
+}
+
+// TestGateBatchNoMembers: an empty stack logs one line and returns pass false
+// without running the gate.
+func TestGateBatchNoMembers(t *testing.T) {
+	t.Parallel()
+	bw := newBatchWorld(t)
+	var out strings.Builder
+	bw.l.Out = &out
+	cand := &fakeCandidate{res: CandidateResult{State: CandidatePassed, Context: "ci / gate (push)"}}
+	bw.l.Candidate = cand
+	run, gate, pass := bw.l.gateBatch(context.Background(), nil)
+	if pass {
+		t.Fatal("gateBatch(nil) pass = true; want false")
+	}
+	if len(cand.calls) != 0 {
+		t.Errorf("candidate gate ran %d time(s); an empty batch runs no gate", len(cand.calls))
+	}
+	if len(cand.discarded) != 0 {
+		t.Errorf("discarded %v; an empty batch has no candidate", cand.discarded)
+	}
+	if run.State != 0 || gate.Passed {
+		t.Errorf("run = %+v, gate = %+v; want zero results on an empty batch", run, gate)
+	}
+	if got := strings.Count(out.String(), "\n"); got != 1 {
+		t.Errorf("log = %q; want one line", out.String())
 	}
 }
