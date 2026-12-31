@@ -50,9 +50,9 @@ func seatInTown(t *testing.T, townRoot string) sessionSeat {
 var completeSandbox = config.SandboxProfile{Image: "gastown-polecat:dev", Policy: "deploy/polecat/policy.yaml"}
 
 // TestStartSeatSessionSandboxSeat: gt session start places the seat on the
-// backend its recorded agent names, read from the seat's own town, and a
-// backend that cannot be built refuses the start instead of falling back to
-// the host.
+// openshell backend its recorded agent names, read from the seat's own town. A
+// seat that is not openshell, or whose backend cannot be built, refuses the
+// start instead of falling back to the host.
 func TestStartSeatSessionSandboxSeat(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -69,16 +69,16 @@ func TestStartSeatSessionSandboxSeat(t *testing.T) {
 			wantBack: session.BackendOpenShell,
 		},
 		{
-			name:     "seat on a host agent keeps today's tmux backend",
-			sandbox:  completeSandbox,
-			slungOn:  "deepseek-flash",
-			wantBack: session.BackendTmux,
+			name:    "seat on a host agent is refused",
+			sandbox: completeSandbox,
+			slungOn: "deepseek-flash",
+			wantErr: "has no openshell seat",
 		},
 		{
-			name:     "seat with no recorded agent keeps the role default's tmux backend",
-			sandbox:  completeSandbox,
-			slungOn:  "",
-			wantBack: session.BackendTmux,
+			name:    "seat with no recorded agent is refused",
+			sandbox: completeSandbox,
+			slungOn: "",
+			wantErr: "has no openshell seat",
 		},
 		{
 			name:    "seat whose sandbox profile is incomplete refuses the start",

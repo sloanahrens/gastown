@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/polecat"
 	"github.com/steveyegge/gastown/internal/session"
 )
@@ -28,6 +29,13 @@ func writeStartSessionTown(t *testing.T, townRoot, configDir string) {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(townRoot, "mayor", "accounts.json"), []byte(accounts), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// claude-haiku is an openshell seat, so a spawn on it starts in a sandbox.
+	ts := config.NewTownSettings()
+	ts.PolecatPool = &config.PolecatPool{Seats: map[string]config.SeatConfig{"claude-haiku": {Cap: 1, Backend: config.BackendOpenShell, Sandbox: "polecat-default"}}}
+	ts.Sandboxes = map[string]config.SandboxProfile{"polecat-default": completeSandbox}
+	if err := config.SaveTownSettings(config.TownSettingsPath(townRoot), ts); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -72,8 +80,8 @@ func TestStartSessionPassesAccountAgentAndBackendToTheStart(t *testing.T) {
 	if got.Agent != "claude-haiku" {
 		t.Errorf("Agent = %q, want the spawn's agent %q", got.Agent, "claude-haiku")
 	}
-	if got.Backend == nil || got.Backend.Name() != session.BackendTmux {
-		t.Errorf("Backend = %v, want the tmux backend for an agent with no seat", got.Backend)
+	if got.Backend == nil || got.Backend.Name() != session.BackendOpenShell {
+		t.Errorf("Backend = %v, want the openshell backend for the agent's openshell seat", got.Backend)
 	}
 	if got.Issue != "" {
 		t.Errorf("Issue = %q, want empty: the spawn names no bead for the session", got.Issue)

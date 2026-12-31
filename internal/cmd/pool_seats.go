@@ -841,12 +841,12 @@ type polecatStarter interface {
 type seatBackendResolver func(agent string) (session.Backend, error)
 
 // townSeatBackend resolves a seat's backend from the town settings the way the
-// spawn path does (sessionBackendForAgent): the agent's seat in
-// polecat_pool.seats picks sandbox or host, and an agent that is no seat gets
-// the host's tmux. An unreadable settings file, or an openshell backend that
-// cannot be built, is an error: the restart refuses rather than start a
-// sandboxed seat on the host unfenced. A missing settings file reads
-// as the defaults, and nothing is written.
+// spawn path does (sessionBackendForAgent): the agent needs an openshell seat
+// in polecat_pool.seats, so an agent that is no seat, or has a tmux seat, is an
+// error. An unreadable settings file, or an openshell backend that cannot be
+// built, is an error too: the restart refuses rather than start a sandboxed
+// seat on the host unfenced. A missing settings file reads as the defaults,
+// and nothing is written.
 func townSeatBackend(townRoot string, host *tmux.Tmux) seatBackendResolver {
 	return func(agent string) (session.Backend, error) {
 		ts, err := config.LoadOrCreateTownSettings(config.TownSettingsPath(townRoot))
