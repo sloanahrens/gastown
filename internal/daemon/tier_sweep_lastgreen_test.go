@@ -27,10 +27,10 @@ func TestTierSweepLastGreenAt(t *testing.T) {
 	green := &tierSweepRunRecorder{}
 	green.green()
 	partial := func(st tierSweepStage) tierSweepStageResult {
-		if st.slot {
-			return tierSweepStageResult{} // never started, so the cycle defers
+		if st.tiers[0] != "integration" {
+			t.Errorf("stage %v ran; a cycle runs the integration stage alone", st.tiers)
 		}
-		return green.result(st)
+		return tierSweepStageResult{output: tierSweepIntegrationRedStage, exitCode: tierSweepRedExit, ran: true}
 	}
 	finish := now.Add(time.Minute)
 	tests := []struct {
@@ -54,6 +54,9 @@ func TestTierSweepLastGreenAt(t *testing.T) {
 		d.runTierSweep()
 		if st := tierSweepTestState(t, d, "gastown"); st.LastSHA != tc.tip || st.LastGreenSHA != tc.want || !st.LastGreenAt.Equal(tc.at) {
 			t.Errorf("%s: LastGreenSHA, LastGreenAt = %q, %v, want %q, %v", tc.name, st.LastGreenSHA, st.LastGreenAt, tc.want, tc.at)
+		}
+		if tc.tip == "part1" && !tierSweepTestState(t, d, "gastown").Partial {
+			t.Errorf("%s: the cycle is not Partial", tc.name)
 		}
 	}
 }

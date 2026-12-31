@@ -3120,6 +3120,7 @@ func TestTierSweepRigCycleStarvedTierTakesNoVerdict(t *testing.T) {
 		starved     []string
 		why         string
 		wantPartial bool
+		wantAborted bool
 	}{{
 		// Integration RED and the stage stops there: race never began, so it
 		// keeps no verdict and files no bead.
@@ -3178,7 +3179,7 @@ func TestTierSweepRigCycleStarvedTierTakesNoVerdict(t *testing.T) {
 		timedOut:    true,
 		starved:     []string{"integration", "race"},
 		why:         "the stage printed nothing",
-		wantPartial: true,
+		wantAborted: true,
 	}, {
 		// Exit 1 is the contract for a tier that came back RED and printed its
 		// line. A stage of two tiers that exits 1 having printed nothing has
@@ -3220,7 +3221,28 @@ func TestTierSweepRigCycleStarvedTierTakesNoVerdict(t *testing.T) {
 			}
 			cycle := d.startDogCycle("tier_sweep")
 			defer cycle.close()
-			if !d.runTierSweepRig(context.Background(), cycle, "gastown", now) {
+			ran := d.runTierSweepRig(context.Background(), cycle, "gastown", now)
+			if tc.wantAborted {
+				if ran {
+					t.Fatal("the cycle reported itself run; no tier was judged")
+				}
+				if st := tierSweepTestState(t, d, "gastown"); st.LastSHA != "" {
+					t.Errorf("record = %+v, want none written", st)
+				}
+				if len(bd.created) != 0 {
+					t.Errorf("beads = %+v, want none: silence judged nothing", bd.created)
+				}
+				for _, tier := range tc.starved {
+					if want := "tier_sweep: gastown: " + tier + " did not run: " + tc.why; !strings.Contains(logs.String(), want) {
+						t.Errorf("log lacks %q:\n%s", want, logs.String())
+					}
+				}
+				if !strings.Contains(logs.String(), "no stage ran") {
+					t.Errorf("log lacks the aborted line:\n%s", logs.String())
+				}
+				return
+			}
+			if !ran {
 				t.Fatal("the cycle deferred; the stage ran and reported a verdict")
 			}
 
@@ -3812,16 +3834,10 @@ func TestTierSweepDeferredCycleDoesNotRestartTheOwedClock(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// The shell stage runs green and the slot stage never starts, so the cycle
-	// defers with a partial record.
-	rec.result = func(st tierSweepStage) tierSweepStageResult {
-		if st.slot {
-			return tierSweepStageResult{err: errors.New("slot busy")}
-		}
-		return tierSweepStageResult{
-			output:   "tier-sweep: shell GREEN passed=3 failed=0 skipped=0 (logs /tmp/tier-sweep.x)\n",
-			exitCode: 0, ran: true,
-		}
+	// The integration and race stage never starts, so the cycle defers with a
+	// partial record.
+	rec.result = func(tierSweepStage) tierSweepStageResult {
+		return tierSweepStageResult{err: errors.New("slot busy")}
 	}
 	if d.runTierSweep() {
 		t.Fatal("a partial cycle reached a verdict")
@@ -4060,9 +4076,9 @@ func TestRunTierSweepEarlyRetriesATipItsCycleCouldNotCover(t *testing.T) {
 // carried red off this tip's row (gt-euxf1, gt-he2fi).
 func TestTierSweepSweptLineGivesAnUnrunTierNoVerdict(t *testing.T) {
 	t.Parallel()
-	got := TierSweepSweptLine("gastown", "tipb0001ffff", [][]string{{"shell"}, {"integration", "race"}},
-		map[string]string{"shell": "GREEN", "race": "RED"}, 4*time.Minute)
-	want := "tier_sweep: gastown: swept tipb0001 (shell GREEN, integration , race RED) in 4m0s"
+	got := TierSweepSweptLine("gastown", "tipb0001ffff", [][]string{{"integration", "race"}},
+		map[string]string{"race": "RED"}, 4*time.Minute)
+	want := "tier_sweep: gastown: swept tipb0001 (integration , race RED) in 4m0s"
 	if got != want {
 		t.Errorf("swept line = %q, want %q", got, want)
 	}

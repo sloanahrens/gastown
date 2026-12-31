@@ -59,7 +59,7 @@ func TestTierSweepNoShellVerdictDecidesGreen(t *testing.T) {
 		{
 			name:      "a red shell line does not decide the cycle",
 			output:    redShell + greenIntegration + greenRace,
-			exitCode:  tierSweepRedExit,
+			exitCode:  0,
 			wantGreen: true,
 			wantSwept: "tier_sweep: gastown: swept aaaaaaaa (integration GREEN, race GREEN)",
 		},
