@@ -39,7 +39,8 @@ type Package struct {
 
 // Parse reads `run <dir> <Test>` and `held <dir> <Test> <reason>` lines,
 // skipping blank and `#` lines, and returns entries grouped by package dir in
-// sorted order, each package's entries sorted by test name.
+// sorted order, each package's entries sorted by test name. A dir must be a
+// clean relative path and a name a Go identifier starting with Test.
 func Parse(list string) ([]Package, error) {
 	var pkgs []Package
 	byDir := map[string]int{}
@@ -57,6 +58,12 @@ func Parse(list string) ([]Package, error) {
 			return nil, fmt.Errorf("line %d: %s entry needs a package dir and a test name, and no more", n+1, f[0])
 		case f[0] == "held" && len(f) == 3:
 			return nil, fmt.Errorf("line %d: held entry has no reason", n+1)
+		}
+		if !fs.ValidPath(f[1]) || f[1] == "." {
+			return nil, fmt.Errorf("line %d: package dir %q is not a clean relative package path", n+1, f[1])
+		}
+		if !token.IsIdentifier(f[2]) || !strings.HasPrefix(f[2], "Test") {
+			return nil, fmt.Errorf("line %d: test name %q is not a Go identifier starting with Test", n+1, f[2])
 		}
 		key := [2]string{f[1], f[2]}
 		if prev, ok := seenAt[key]; ok {
@@ -117,9 +124,11 @@ func Judge(pkg string, names []string, stream io.Reader) ([]Result, error) {
 	return out, nil
 }
 
-// Record is one Mac test run's record file; Error says why a run could not be made, and a record with Error set carries no Results.
+// Record is one Mac test run's record file. List is the caller's list file,
+// empty for the default list; Error says why a run could not be made and brings no Results.
 type Record struct {
 	Commit   string    `json:"commit"`
+	List     string    `json:"list,omitempty"`
 	Started  time.Time `json:"started"`
 	Finished time.Time `json:"finished"`
 	Results  []Result  `json:"results"`
@@ -306,23 +315,28 @@ type EnvRunner func(ctx context.Context, dir string, env []string, name string, 
 
 // Run checks out commit into dir/repo, runs each listed package's tests in the
 // scratch environment, writes the record to dir/latest.json and reports whether
-// every run entry passed; a matching latest.json makes it run nothing, a failure
-// after the start writes a record with error set, and the scratch directory is
-// removed either way.
+// every run entry passed. A matching latest.json makes it run nothing only when
+// the call passes no list file and the record was written for the default list;
+// a latest.json that is not JSON is reported on stderr and replaced by the run,
+// a failure after the start writes a record with error set, and the scratch
+// directory is removed either way.
 func Run(ctx context.Context, commit, repoURL, dir, listFile, goBin string, run EnvRunner) (bool, error) {
 	latest := filepath.Join(dir, "latest.json")
-	raw, rerr := os.ReadFile(latest)
 	var old Record
-	if rerr == nil {
-		rerr = json.Unmarshal(raw, &old)
-	}
-	if rerr != nil && !errors.Is(rerr, fs.ErrNotExist) {
+	found := false
+	if raw, rerr := os.ReadFile(latest); rerr == nil {
+		if jerr := json.Unmarshal(raw, &old); jerr != nil {
+			fmt.Fprintf(os.Stderr, "mactests: ignoring record %s that is not JSON: %v\n", latest, jerr)
+		} else {
+			found = true
+		}
+	} else if !errors.Is(rerr, fs.ErrNotExist) {
 		return false, fmt.Errorf("mactests: reading record %s: %w", latest, rerr)
 	}
-	if rerr == nil && old.Error == "" && commit != "" && strings.HasPrefix(old.Commit, commit) {
+	if found && old.Error == "" && listFile == "" && old.List == "" && commit != "" && strings.HasPrefix(old.Commit, commit) {
 		return allPass(old.Results), nil
 	}
-	rec := Record{Started: time.Now().UTC()}
+	rec := Record{Started: time.Now().UTC(), List: listFile}
 	scratch := filepath.Join(dir, "scratch")
 	os.RemoveAll(scratch)
 	finish := func(err error) (bool, error) {
