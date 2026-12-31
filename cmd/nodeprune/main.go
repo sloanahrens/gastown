@@ -1,5 +1,5 @@
 // Command nodeprune removes old gastown-polecat images from the sandbox cluster's
-// kind nodes after a rebuild (gt-e14j6). The choice of images and the fail-closed
+// kind nodes after a rebuild. The choice of images and the fail-closed
 // rules are in internal/polecat/imageprune; this command runs crictl on each node
 // through docker exec and reports every node.
 //

@@ -1,5 +1,5 @@
 // Command invoice prints one workspace's monthly invoice from the town's
-// metering files (gt-ehbgh).
+// metering files.
 //
 // It is read-only: it reads the seat-end ledger, the nightly tracker and Forgejo
 // size files and the per-bead usage records under <town>/.runtime, plus the

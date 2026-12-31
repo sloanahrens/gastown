@@ -3,13 +3,12 @@
 //
 //	render-services deploy/k8s/values/kind/hosts.yaml > deploy/k8s/values/kind/control-plane-services.yaml
 //
-// With --registry-forward it renders the node-local registry forwarder instead
-// (gt-gg9hv.25):
+// With --registry-forward it renders the node-local registry forwarder instead:
 //
 //	render-services --registry-forward deploy/k8s/values/kind/hosts.yaml > deploy/k8s/values/kind/registry-forward.yaml
 //
 // With --forgejo-server it renders the Forgejo server manifest for the
-// environment's control-plane host (gt-gifs81). Render it to a file outside the
+// environment's control-plane host. Render it to a file outside the
 // repository and apply that file, so no manifest spelling the host is checked in:
 //
 //	render-services --forgejo-server deploy/k8s/values/kind/hosts.yaml > /tmp/forgejo-server.yaml

@@ -571,7 +571,7 @@ func sandboxProfile() config.SandboxProfile {
 
 // TestSandboxProfileSuppliesTheSelector pins the -sandbox wiring: the profile
 // that owns the claim places the seed Job's pod on its pool, so the Job can run
-// where the claim's consumers mount it (gt-5paez).
+// where the claim's consumers mount it.
 func TestSandboxProfileSuppliesTheSelector(t *testing.T) {
 	t.Parallel()
 	f := newFake()
