@@ -147,12 +147,8 @@ func resolveDonePolecatWorktree(opts Options) (PolecatWorktree, error) {
 	return ResolvePolecatWorktreeIn(cwd, opts.env(), GitTopLevel)
 }
 
-func resolveDonePolecatWorktreeAt(cwd string) (PolecatWorktree, error) {
-	return ResolvePolecatWorktreeIn(cwd, os.Getenv, GitTopLevel)
-}
-
-// resolveDonePolecatWorktreeIn is resolveDonePolecatWorktreeAt reading the
-// session's identity and town root through getenv and the git root of a
+// ResolvePolecatWorktreeIn resolves the polecat worktree holding cwd, reading
+// the session's identity and town root through getenv and the git root of a
 // directory through topLevel (GitTopLevel).
 func ResolvePolecatWorktreeIn(cwd string, getenv func(string) string, topLevel func(dir string) (string, error)) (PolecatWorktree, error) {
 	cwd = strings.TrimSpace(cwd)
