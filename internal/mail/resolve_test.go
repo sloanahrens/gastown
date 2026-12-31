@@ -62,7 +62,7 @@ func TestAgentBeadIDToAddress(t *testing.T) {
 		// Town-level agents (hq- prefix)
 		{"hq-deacon", "deacon/"},
 
-		// Retired role: a surviving bead keeps no address (gt-rwp7z.5)
+		// Retired role: a surviving bead keeps no address
 		{"gt-mayor", ""},
 		{"hq-mayor", ""},
 
@@ -97,8 +97,7 @@ func TestAgentBeadIDToAddress(t *testing.T) {
 }
 
 // TestResolverValidateAgentAddressWorkspaceDirs: the workspace fallback
-// accepts only agent workspace shapes, not every directory under a rig
-// (gt-0lhli).
+// accepts only agent workspace shapes, not every directory under a rig.
 func TestResolverValidateAgentAddressWorkspaceDirs(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -174,7 +173,7 @@ func TestResolverValidateAgentAddressRetiredDogs(t *testing.T) {
 // TestResolverResolve_RetiredMayorAddress covers the stale-config case: a town
 // whose config or muscle memory still addresses the retired mayor gets the
 // same "unknown recipient" failure any other dead address gets, not a silent
-// delivery to a mailbox nothing reads (gt-rwp7z).
+// delivery to a mailbox nothing reads.
 //
 // The fixture is the production layout, not a bare marker: a live town keeps
 // the town-root mayor/ marker AND each rig's <rig>/mayor/rig clone. The clone
@@ -470,7 +469,7 @@ func writeIntentRecord(t *testing.T, townRoot, rel string) {
 
 // TestAgentBeadRetireSeatNames: a seat address and a seat pattern resolve
 // from the intent records with no agent-bead read, and an unknown address is
-// refused (gt-frxygz). A nil want means the address must be refused. Without
+// refused. A nil want means the address must be refused. Without
 // the change both expand from agent beads, so the fake records a List and
 // every case fails.
 func TestAgentBeadRetireSeatNames(t *testing.T) {
@@ -511,7 +510,7 @@ func TestAgentBeadRetireSeatNames(t *testing.T) {
 
 // TestAgentBeadRetireRecordErrors: a pattern with no town root, and an intent
 // record directory that cannot be read, are errors, never a town with no
-// seats (gt-frxygz).
+// seats.
 func TestAgentBeadRetireRecordErrors(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()

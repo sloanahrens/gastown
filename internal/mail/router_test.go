@@ -108,7 +108,7 @@ func TestDetectTownRoot_PrefersEnvVar(t *testing.T) {
 		}
 	})
 
-	// GT_ROOT is the bd alias, not a town-root name gt reads (gt-syhch);
+	// GT_ROOT is the bd alias, not a town-root name gt reads;
 	// workspace.TownRootFromEnv's test covers that it no longer resolves one.
 
 	t.Run("falls back to workspace.Find without env vars", func(t *testing.T) {
@@ -140,14 +140,14 @@ func TestAddressToSessionIDs(t *testing.T) {
 		{"overseer", []string{"hq-overseer"}},
 
 		// Town-level addresses whose role is retired - no session
-		{"deacon", nil}, // deacon role retired (gt-4k3fj.6.1)
+		{"deacon", nil}, // deacon role retired
 		{"deacon/", nil},
-		{"deacon/dogs/alpha", nil}, // dog role retired (gt-29q6g)
-		{"mayor", nil},             // mayor role retired (gt-rwp7z)
+		{"deacon/dogs/alpha", nil}, // dog role retired
+		{"mayor", nil},             // mayor role retired
 		{"mayor/", nil},
 
 		// Rig singletons - single session (no crew/polecat ambiguity)
-		// Refinery role removed (gt-v4ssj.6): no longer a singleton, so it is
+		// Refinery role removed: no longer a singleton, so it is
 		// ambiguous like any other worker name.
 		{"gastown/refinery", []string{"gt-crew-refinery", "gt-refinery"}},
 		{"beads/witness", []string{"bd-crew-witness", "bd-witness"}}, // witness role retired: a plain rig/name
@@ -431,7 +431,7 @@ func TestRouterBatchMailSummaries(t *testing.T) {
 
 // TestPruneAnnounceClosesOldestFirst: retention keeps the newest messages of an
 // announce channel, so the prune closes the front of the list — oldest first —
-// even though List returns its records unordered (gt-p85pw.16). A sparse store
+// even though List returns its records unordered. A sparse store
 // may hand back a nil record, and a timestamp the prune cannot read is not
 // evidence of being old: neither may change which messages close.
 func TestPruneAnnounceClosesOldestFirst(t *testing.T) {
@@ -585,7 +585,7 @@ func TestSendFromCrewWorkspace_AvoidsEphemeralPrefixMismatch(t *testing.T) {
 // reply`/`gt mail send --reply-to` mint a fresh random thread ID whenever
 // they find the original's ThreadID empty — so the two can never match and
 // ClearReplyReminders removes nothing, leaving the reminder to fire long
-// after the thread was read, replied to, or deleted (gt-5mac).
+// after the thread was read, replied to, or deleted.
 func TestSendToSingle_BackfillsEmptyThreadID(t *testing.T) {
 	t.Parallel()
 	tmpDir := t.TempDir()
@@ -1076,7 +1076,7 @@ func TestParseGroupAddress(t *testing.T) {
 		{"@overseer", GroupTypeOverseer, "", "", false},
 		{"@town", GroupTypeTown, "", "", false},
 
-		// The dog role is retired (gt-29q6g)
+		// The dog role is retired
 		{"@dogs", "", "", "", true},
 
 		// Rig pattern (all agents in a rig)
@@ -1090,7 +1090,7 @@ func TestParseGroupAddress(t *testing.T) {
 		// Invalid patterns
 		{"mayor/", "", "", "", true},
 		{"@invalid", "", "", "", true},
-		{"@refineries", "", "", "", true}, // refinery role removed (gt-v4ssj.6)
+		{"@refineries", "", "", "", true}, // refinery role removed
 		{"@crew/", "", "", "", true},      // Empty rig
 		{"@rig", "", "", "", true},        // Missing rig name
 		{"", "", "", "", true},
@@ -1130,7 +1130,7 @@ func TestParseGroupAddress(t *testing.T) {
 
 // TestGroupSendRefusedWithoutAgentRegistry: @town, @rig/<rig> and the role
 // groups have no agent registry to expand them, so a send fails naming the
-// address and asks bd for no agent listing (gt-5goimt).
+// address and asks bd for no agent listing.
 func TestGroupSendRefusedWithoutAgentRegistry(t *testing.T) {
 	t.Parallel()
 	for _, address := range []string{"@town", "@rig/gastown", "@crew/gastown"} {
@@ -1157,7 +1157,7 @@ func TestGroupSendRefusedWithoutAgentRegistry(t *testing.T) {
 }
 
 // TestResolveGroupAddressKeepsOverseer: @overseer is the human operator, not
-// an agent bead, so it still resolves to the overseer address (gt-5goimt).
+// an agent bead, so it still resolves to the overseer address.
 func TestResolveGroupAddressKeepsOverseer(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -1329,7 +1329,7 @@ func TestAddressToAgentBeadID(t *testing.T) {
 		{
 			name:     "mayor",
 			address:  "mayor/",
-			expected: "", // mayor role retired (gt-rwp7z)
+			expected: "", // mayor role retired
 		},
 		{
 			name:     "mayor without slash",
@@ -1339,7 +1339,7 @@ func TestAddressToAgentBeadID(t *testing.T) {
 		{
 			name:     "deacon",
 			address:  "deacon/",
-			expected: "", // deacon role retired (gt-4k3fj.6.1)
+			expected: "", // deacon role retired
 		},
 		{
 			name:     "deacon without slash",
@@ -1349,7 +1349,7 @@ func TestAddressToAgentBeadID(t *testing.T) {
 		{
 			name:     "retired dog",
 			address:  "deacon/dogs/alpha",
-			expected: "", // dog role retired (gt-29q6g)
+			expected: "", // dog role retired
 		},
 		{
 			name:     "witness",
@@ -1621,7 +1621,7 @@ func TestValidateRecipientFilesystemFallbackWithRouteErrors(t *testing.T) {
 
 // TestValidateRecipientIgnoresAgentBeads: bd answers every query with a
 // gt:agent bead for gastown/max, yet the recipient is refused until its
-// workspace directory exists (gt-qq1qd4).
+// workspace directory exists.
 func TestValidateRecipientIgnoresAgentBeads(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -2187,19 +2187,19 @@ func TestSenderCanReceiveReply(t *testing.T) {
 		{from: "deaconess", want: false},
 		{from: "mayor/extra", want: false},
 		{from: "deacon/extra", want: false},
-		{from: "deacon", want: false},  // deacon role retired (gt-4k3fj.6.1)
-		{from: "deacon/", want: false}, // deacon role retired (gt-4k3fj.6.1)
+		{from: "deacon", want: false},  // deacon role retired
+		{from: "deacon/", want: false}, // deacon role retired
 		{from: "gastown/crew/", want: false},
 		{from: "gastown/polecat/", want: false},
 		{from: "gastown/polecats/", want: false},
 		{from: "gastown/crew/alice/extra", want: false},
 		{from: "deacon/dogs/", want: false},
 		{from: "deacon/dogs/alpha/extra", want: false},
-		{from: "deacon/dogs/alpha", want: false}, // dog role retired (gt-29q6g)
+		{from: "deacon/dogs/alpha", want: false}, // dog role retired
 		{from: "overseer", want: true},
-		{from: "mayor", want: false}, // mayor role retired (gt-rwp7z)
+		{from: "mayor", want: false}, // mayor role retired
 		{from: "mayor/", want: false},
-		{from: "gastown/mayor", want: false}, // mayor role retired (gt-rwp7z)
+		{from: "gastown/mayor", want: false}, // mayor role retired
 		{from: "gastown/deacon", want: true},
 		{from: "gastown/witness", want: true},
 		{from: "gastown/refinery", want: true},
@@ -2324,7 +2324,7 @@ func TestEnqueueReplyReminder_DisabledByConfig(t *testing.T) {
 }
 
 // mutedTown is a town whose agent beads in muted are muted. levelCalls counts
-// notification-level lookups; a delivery makes none (gt-i078u3).
+// notification-level lookups; a delivery makes none.
 type mutedTown struct {
 	noTownBeads
 	muted      map[string]bool
@@ -2341,7 +2341,7 @@ func (m *mutedTown) GetAgentNotificationLevel(id string) (string, error) {
 
 // TestValidateAgentWorkspaceRejectsNonAgentDir: every directory under a rig
 // matches the bare <rig>/<name> address shape, so the workspace fallback
-// admitted infrastructure directories as mail recipients (gt-0lhli).
+// admitted infrastructure directories as mail recipients.
 func TestValidateAgentWorkspaceRejectsNonAgentDir(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -2380,7 +2380,7 @@ func TestValidateAgentWorkspaceRejectsNonAgentDir(t *testing.T) {
 
 // TestSendToListRejectsListCycle: list members are sent through the same
 // path, so lists a=[list:b], b=[list:a] sent one message back and forth until
-// the stack overflowed. The config is rejected before any delivery (gt-0lhli).
+// the stack overflowed. The config is rejected before any delivery.
 func TestSendToListRejectsListCycle(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -2407,7 +2407,7 @@ func TestSendToListRejectsListCycle(t *testing.T) {
 
 // TestSendToListVisitedRejectsRuntimeCycle: a list already expanding on this
 // path is reported instead of re-expanded, whatever let it reach the send
-// path (gt-0lhli).
+// path.
 func TestSendToListVisitedRejectsRuntimeCycle(t *testing.T) {
 	t.Parallel()
 	r := &Router{}
@@ -2418,8 +2418,7 @@ func TestSendToListVisitedRejectsRuntimeCycle(t *testing.T) {
 }
 
 // TestAgentBeadRetireMuteDelivered: a live idle session whose agent bead is
-// muted still gets the direct nudge, and no notification level is read
-// (gt-i078u3).
+// muted still gets the direct nudge, and no notification level is read.
 func TestAgentBeadRetireMuteDelivered(t *testing.T) {
 	t.Parallel()
 	sessionName := "gt-crew-retiretest"
@@ -2446,7 +2445,7 @@ func TestAgentBeadRetireMuteDelivered(t *testing.T) {
 }
 
 // TestAgentBeadRetireMuteQueued: a muted agent's session with no tmux session
-// still gets the queued nudge, and no notification level is read (gt-i078u3).
+// still gets the queued nudge, and no notification level is read.
 func TestAgentBeadRetireMuteQueued(t *testing.T) {
 	t.Parallel()
 	sessionName := "gt-crew-retirequeue"

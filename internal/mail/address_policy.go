@@ -14,7 +14,7 @@ var rigSingletonRoles = []string{"refinery", "witness"}
 // isReservedTownSubpath reports whether address sits under a town-level
 // directory that holds no mailboxes of its own: the mayor state directory
 // (constants.DirMayor, which the town keeps as its marker), and deacon/<x>,
-// which covers the retired deacon/dogs/<name> namespace (gt-29q6g).
+// which covers the retired deacon/dogs/<name> namespace.
 func isReservedTownSubpath(address string) bool {
 	return strings.HasPrefix(address, constants.DirMayor+"/") ||
 		strings.HasPrefix(address, "deacon/")
@@ -23,7 +23,7 @@ func isReservedTownSubpath(address string) bool {
 // isRetiredAgentName reports whether name is a role the town no longer hires.
 // The retired mayor left its state directory behind (constants.DirMayor, the
 // town marker), so the name still exists on disk while the role does not: a
-// directory of that name is not a mailbox (gt-rwp7z.5).
+// directory of that name is not a mailbox.
 func isRetiredAgentName(name string) bool {
 	return name == constants.DirMayor
 }

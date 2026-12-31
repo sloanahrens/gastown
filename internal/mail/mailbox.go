@@ -22,7 +22,7 @@ import (
 var timeNow = time.Now
 
 // maxMailboxLineBytes is the largest JSONL line the legacy inbox and archive
-// scanners accept (gt-3ueel).
+// scanners accept.
 const maxMailboxLineBytes = 16 << 20
 
 // Common errors
@@ -109,7 +109,7 @@ func (m *Mailbox) lockLegacy() (*flock.Flock, error) {
 }
 
 // lockArchive takes the exclusive archive lock shared by appendToArchive and
-// PurgeArchive (gt-3ueel). Callers must defer Unlock.
+// PurgeArchive. Callers must defer Unlock.
 func (m *Mailbox) lockArchive() (*flock.Flock, error) {
 	lockPath := m.ArchivePath() + ".lock"
 	if err := os.MkdirAll(filepath.Dir(lockPath), 0755); err != nil {
@@ -205,7 +205,7 @@ func (m *Mailbox) listFromDir(beadsDir string) ([]*Message, error) {
 
 	// CC mail is secondary to the mail addressed to this identity: a failed CC
 	// query returns what the other queries found and says so, rather than
-	// hiding every message behind one slow bd call (gt-3ueel).
+	// hiding every message behind one slow bd call.
 	if cc.err != nil {
 		m.warnf("Warning: CC mail query failed for %s, the list may be missing CC'd messages: %v\n", m.identity, cc.err)
 	}
@@ -365,9 +365,9 @@ func (m *Mailbox) queryWispMessages(beadsDir string, identities []string) ([]wis
 // identity set stays in Go, because no List filter answers "assigned to one of
 // these identities or carrying one of their cc: labels", and this read is
 // shared with BatchMailSummaries, whose two-call contract holds whatever the
-// address count (gt-978i). What comes back is therefore every live gt:message
+// address count. What comes back is therefore every live gt:message
 // wisp, not every wisp, and each record carries the flags its own fields
-// decide (gt-p85pw.16).
+// decide.
 func queryWispMessages(store beads.Client, identities []string) ([]wispQueryMessage, error) {
 	if len(identities) == 0 {
 		return nil, nil
@@ -463,7 +463,7 @@ type issueBatchRow struct {
 // the open and hooked gt:message issues in a single List call (the comma status
 // set bd list accepts) and matches the identity set in Go: List cannot ask for
 // "assignee in this set", and one read keeps the call count off the address
-// list the dashboard asks about (gt-978i). Used by Router.BatchMailSummaries.
+// list the dashboard asks about. Used by Router.BatchMailSummaries.
 func queryIssueMessagesBatch(run bdAnswer, workDir, beadsDir string, identities []string) ([]issueBatchRow, error) {
 	if len(identities) == 0 {
 		return nil, nil

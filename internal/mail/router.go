@@ -72,7 +72,7 @@ type townBeads interface {
 }
 
 // channelTown adapts a beads.Client to townBeads: every method is a free
-// function over that Client (gt-7iwy0.4.4, gt-7iwy0.4.6), so the interface is
+// function over that Client, so the interface is
 // only the router's test seam.
 type channelTown struct{ b beads.Client }
 
@@ -576,7 +576,7 @@ func (r *Router) validateAgentWorkspace(identity string) bool {
 // agentWorkspaceDir returns the workspace directory identity names under
 // townRoot, or "" when identity names no agent workspace. A bare <rig>/<name>
 // matches only a named crew or polecat workspace or a rig singleton, since
-// infrastructure directories (settings, scripts) have the same shape (gt-0lhli).
+// infrastructure directories (settings, scripts) have the same shape.
 func agentWorkspaceDir(townRoot, identity string) string {
 	parts := strings.Split(identity, "/")
 	for _, part := range parts {
@@ -687,8 +687,8 @@ func (r *Router) sendToSingle(msg *Message) error {
 	// with ThreadID="" — but `gt mail reply` mints a *fresh* random thread ID
 	// whenever it finds the original's ThreadID empty, so the two can never
 	// match. ClearReplyReminders then removes nothing, and the reminder
-	// replays after every reply, read, or delete of the "handled" thread
-	// (gt-5mac). Assigning it here instead keeps sender and reply consistent.
+	// replays after every reply, read, or delete of the "handled" thread.
+	// Assigning it here instead keeps sender and reply consistent.
 	if msg.ThreadID == "" {
 		msg.ThreadID = generateThreadID()
 	}
@@ -758,7 +758,7 @@ func (r *Router) sendToList(msg *Message) error {
 
 // sendToListVisited fans a list message out, tracking the lists already
 // expanded on this path. Config validation rejects cycles; the guard bounds a
-// list that reaches the send path without one (gt-0lhli).
+// list that reaches the send path without one.
 func (r *Router) sendToListVisited(msg *Message, expanding map[string]bool) error {
 	listName := parseListName(msg.To)
 	if expanding[listName] {
@@ -1493,7 +1493,7 @@ func senderCanReceiveReply(from string) bool {
 			return false
 		}
 		// rig/mayor is refused as a recipient, so a reply to it cannot
-		// reach anyone (gt-rwp7z.5).
+		// reach anyone.
 		if isRetiredAgentName(parts[1]) {
 			return false
 		}

@@ -445,7 +445,7 @@ func (r *Resolver) resolveChannel(name string) ([]Recipient, error) {
 // AgentBeadIDToAddress converts an agent bead ID to a mail address, or "" when
 // the bead names a retired role: a surviving hq-mayor bead must not keep an
 // address the role no longer has, or @town would resolve to it and fail the
-// whole broadcast (gt-rwp7z.5).
+// whole broadcast.
 func AgentBeadIDToAddress(id string) string {
 	address := agentBeadIDToAddress(id)
 	if isRetiredAgentAddress(address) {
