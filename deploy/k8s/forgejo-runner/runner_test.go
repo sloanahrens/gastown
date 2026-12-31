@@ -22,7 +22,7 @@ import (
 
 // updatingGoldens reports whether -update was passed. The flag is registered in
 // TestMain, so no test can change it while another reads it: a run without it
-// compares the goldens, so a change to the rendered output fails loudly (gt-67qco).
+// compares the goldens, so a change to the rendered output fails loudly.
 func updatingGoldens() bool {
 	f := flag.Lookup("update")
 	return f != nil && f.Value.String() == "true"
@@ -51,7 +51,7 @@ func mustBuild(t *testing.T, v Values) Manifests {
 
 // goldenReporter is the part of testing.T compareGolden reports through, so a
 // test can drive the function the golden tests use and observe the failure it
-// produces (gt-4zt32).
+// produces.
 type goldenReporter interface {
 	Helper()
 	Error(args ...any)
@@ -61,7 +61,7 @@ type goldenReporter interface {
 
 // compareGolden compares got with the golden file dir/file, or rewrites it when
 // -update is set. The directory is a parameter so a test can drive this function
-// against a file it owns instead of rewriting testdata (gt-4zt32).
+// against a file it owns instead of rewriting testdata.
 func compareGolden(t goldenReporter, dir, file string, got []byte) {
 	t.Helper()
 	path := filepath.Join(dir, file)
@@ -685,8 +685,7 @@ func TestJobOptionsInitAndCerts(t *testing.T) {
 
 // TestJobOptionsCarryNoTmpfs drives the job container's temp directory: it must
 // carry no --tmpfs, so a job's temp files stay on the container's overlay
-// filesystem instead of a memory-backed mount a large link step can fill
-// (gt-es9zfi).
+// filesystem instead of a memory-backed mount a large link step can fill.
 func TestJobOptionsCarryNoTmpfs(t *testing.T) {
 	t.Parallel()
 	doc := decodeConfig(t, mustBuild(t, goldenValues()))
@@ -1555,7 +1554,7 @@ func TestRunnerNameIsRefused(t *testing.T) {
 	}
 }
 
-// TestGoCacheProgRenders drives the Go build cache program switch (gt-8sng1g)
+// TestGoCacheProgRenders drives the Go build cache program switch
 // through the production path: a values file naming both keys renders the
 // program's volume mount, its valid_volumes row and the exact GOCACHEPROG
 // command; a file naming neither leaves the job environment, the mounts and the

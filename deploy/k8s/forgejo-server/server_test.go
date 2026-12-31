@@ -24,15 +24,15 @@ var manifestDocs = []struct{ file, kind, name string }{
 }
 
 // recordedCPU and manifestCPU are the requests.cpu the record holds and the
-// manifest writes instead (gt-1x40gk).
+// manifest writes instead.
 const recordedCPU, manifestCPU = "500m", "750m"
 
 // recordedImage and manifestImage are the container image the record holds and
-// the manifest writes instead (gt-w12k0c).
+// the manifest writes instead.
 const recordedImage, manifestImage = "data.forgejo.org/forgejo/forgejo:16.0.5", "data.forgejo.org/forgejo/forgejo:17.0.5@sha256:cc87192575a363d76959d00d45a59d6412e965b48f06d43dca326fbbfaa0a8c5"
 
 // sessionProviderName and sessionProviderValue are the entry server.yaml sets so
-// web sessions survive a restart (gt-j1m3su). The live object gains it at the
+// web sessions survive a restart. The live object gains it at the
 // next apply, so the recorded copy gets it here before the compare.
 const sessionProviderName, sessionProviderValue = "FORGEJO__session__PROVIDER", "db"
 

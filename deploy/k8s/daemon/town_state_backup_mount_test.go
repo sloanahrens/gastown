@@ -19,7 +19,7 @@ const townStateBackupGoldenHead = "# the operator's account is redacted to the t
 // TestTownStateBackupMount holds a live render with Values.TownStateBackupHostPath
 // set: the pod carries the town-state-backup volume as a Directory hostPath and
 // mounts it read-write at the same path, and the rest of the Deployment equals
-// the golden (gt-a5u9ts).
+// the golden.
 func TestTownStateBackupMount(t *testing.T) {
 	t.Parallel()
 
@@ -51,7 +51,7 @@ func TestTownStateBackupMount(t *testing.T) {
 
 // TestTownStateBackupMountUnsetIsTodayGolden holds the unset field to the
 // Deployment's own golden: a caller that names no host directory gets exactly
-// the manifest from before the volume existed (gt-a5u9ts).
+// the manifest from before the volume existed.
 func TestTownStateBackupMountUnsetIsTodayGolden(t *testing.T) {
 	t.Parallel()
 
@@ -66,7 +66,7 @@ func TestTownStateBackupMountUnsetIsTodayGolden(t *testing.T) {
 
 // TestTownStateBackupMountRehearsalIsReadOnly holds the rehearsal render: the
 // pod that proves a restore reads the host's town-state archives and must not
-// write them, as its dolt-backup mount is read-only (gt-a5u9ts).
+// write them, as its dolt-backup mount is read-only.
 func TestTownStateBackupMountRehearsalIsReadOnly(t *testing.T) {
 	t.Parallel()
 
@@ -88,8 +88,7 @@ func TestTownStateBackupMountRehearsalIsReadOnly(t *testing.T) {
 }
 
 // TestTownStateBackupMountRefusesARelativeOrUncleanPath holds the volume to the
-// one spelling of an absolute host path, and each refusal to the field's name
-// (gt-a5u9ts).
+// one spelling of an absolute host path, and each refusal to the field's name.
 func TestTownStateBackupMountRefusesARelativeOrUncleanPath(t *testing.T) {
 	t.Parallel()
 
@@ -118,7 +117,7 @@ func TestTownStateBackupMountRefusesARelativeOrUncleanPath(t *testing.T) {
 
 // TestTownStateBackupMountRefusesACollidingPath holds the volume to a directory
 // no other mount holds: a container cannot mount two volumes at one path, so
-// the refusal names the field and the mount it would shadow (gt-a5u9ts).
+// the refusal names the field and the mount it would shadow.
 func TestTownStateBackupMountRefusesACollidingPath(t *testing.T) {
 	t.Parallel()
 

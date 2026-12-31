@@ -5,7 +5,7 @@ import "testing"
 // TestTickEffDaemonSharesProcessNamespace holds the daemon pod to the shared
 // process namespace and every other rendered workload out of it: the daemon pod's
 // pause container is then PID 1 and reaps the daemon's orphaned children, while no
-// other pod in the render needs the daemon's process table (gt-cw9072).
+// other pod in the render needs the daemon's process table.
 func TestTickEffDaemonSharesProcessNamespace(t *testing.T) {
 	t.Parallel()
 	v := trackerBackupValues(t)

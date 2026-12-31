@@ -11,7 +11,7 @@ import (
 // TestRunnerDeploymentSharesProcessNamespace holds the rendered runner pod, and the
 // golden an operator applies, to a shared process namespace: the pod's pause
 // container is then PID 1 and reaps the children a job leaves behind, instead of
-// the zombies accumulating under forgejo-runner (gt-p97r7p).
+// the zombies accumulating under forgejo-runner.
 func TestRunnerDeploymentSharesProcessNamespace(t *testing.T) {
 	t.Parallel()
 	pod := mustBuild(t, goldenValues()).Deployment.Spec.Template.Spec
