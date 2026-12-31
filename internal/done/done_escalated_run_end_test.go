@@ -15,8 +15,7 @@ type failingNotesAppender struct{ err error }
 func (f failingNotesAppender) AppendNotes(id, note string) error { return f.err }
 
 // A failed ESCALATED RUN END write leaves the next seat to be stopped on the
-// old clock, so it warns with that consequence rather than passing silently
-// (gt-ntvac).
+// old clock, so it warns with that consequence rather than passing silently.
 func TestRecordEscalatedRunEndWriteFailureIsLogged(t *testing.T) {
 	t.Parallel()
 	var warn bytes.Buffer

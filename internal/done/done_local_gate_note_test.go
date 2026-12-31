@@ -17,8 +17,7 @@ func gateStep(name string, d time.Duration, pkgs ...land.PackageResult) land.Ste
 }
 
 // TestLocalGateNote is the Gate text runDoneLocalGate leaves on the READY TO
-// LAND note: verdict first, wall, slot wait, then the slowest timed packages
-// (gt-7o5cql).
+// LAND note: verdict first, wall, slot wait, then the slowest timed packages.
 func TestLocalGateNote(t *testing.T) {
 	t.Parallel()
 	presubmit := func(d time.Duration, pkgs ...land.PackageResult) land.GateResult {

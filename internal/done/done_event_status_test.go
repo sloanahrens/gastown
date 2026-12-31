@@ -40,9 +40,9 @@ type seenDoneEvent struct {
 
 // gt done records the exit type in its done event, because the event is the
 // only record of a run's end for an escalation, which submits nothing for the
-// host to repair a lost event from (gt-1m9gr). The dispatch clock reads the
+// host to repair a lost event from. The dispatch clock reads the
 // status to end the bead's run (events.DispatchStart), so the next seat starts
-// a fresh clock instead of being stopped on the previous seat's (gt-ntvac).
+// a fresh clock instead of being stopped on the previous seat's.
 func TestReportDoneRecordsTheExitStatus(t *testing.T) {
 	t.Parallel()
 	for _, exitType := range []string{ExitCompleted, ExitEscalated, ExitDeferred} {

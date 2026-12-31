@@ -55,8 +55,7 @@ func assertCrewRefused(t *testing.T, h *submitHarness, err error) {
 
 // TestCrewSubmitRefusesBranchNamingTheHuman: a crew/<agent>/<bead> branch
 // whose agent segment is the human's name, or the local part of their email,
-// is refused in any case and the refusal says which field and how to fix it
-// (gt-dvotr).
+// is refused in any case and the refusal says which field and how to fix it.
 func TestCrewSubmitRefusesBranchNamingTheHuman(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -88,7 +87,7 @@ func TestCrewSubmitRefusesBranchNamingTheHuman(t *testing.T) {
 
 // TestCrewSubmitRefusesHeadCommitNamingTheHuman: each of the head commit's
 // four identity fields is refused on its own, in any case, and the refusal
-// names that field and the amend that fixes it (gt-dvotr).
+// names that field and the amend that fixes it.
 func TestCrewSubmitRefusesHeadCommitNamingTheHuman(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -146,8 +145,7 @@ func TestCrewSubmitRefusesHeadCommitNamingTheHuman(t *testing.T) {
 }
 
 // TestCrewSubmitPassesOverseerBranchAndAuthor: the overseer is an agent, so
-// crew/overseer/<bead> with the overseer's author identity still submits
-// (gt-dvotr).
+// crew/overseer/<bead> with the overseer's author identity still submits.
 func TestCrewSubmitPassesOverseerBranchAndAuthor(t *testing.T) {
 	t.Parallel()
 	const branch = "crew/overseer/gt-1"
@@ -190,7 +188,7 @@ func TestCrewSubmitPassesBranchWithoutASeat(t *testing.T) {
 
 // TestCrewSubmitRefusesUnreadableHumanIdentity: without the town's identity
 // no branch or commit can be judged, so the submission is refused rather than
-// passing by default (gt-2ge3z).
+// passing by default.
 func TestCrewSubmitRefusesUnreadableHumanIdentity(t *testing.T) {
 	t.Parallel()
 	h := newCrewSubmitHarness(t)

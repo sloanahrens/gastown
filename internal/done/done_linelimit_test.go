@@ -76,7 +76,7 @@ func TestLineLimitRefusalSaysLockFilesAreNotCounted(t *testing.T) {
 
 // TestOverLimitLineWording: the refusal tells a finished seat to report the
 // measured count and the limit and stop, and never calls the limit one the bead
-// declares, which the band floor can raise (gt-8f4y1k, gt-3mcn7b).
+// declares, which the band floor can raise.
 func TestOverLimitLineWording(t *testing.T) {
 	t.Parallel()
 	err := reportLineLimit(new(bytes.Buffer), new(bytes.Buffer), func() (int, error) { return 141, nil }, "Change: at most 70 added lines in 2 files.", nil, true)
@@ -107,7 +107,7 @@ func TestOverLimitLineWording(t *testing.T) {
 
 // TestLineLimitReportRefusesPolecatOnly: a polecat past twice the declared
 // limit is refused on out, a crew branch gets prefixed warnings on errOut and
-// no error, and no declared limit means the count is never read (gt-zqg4m2).
+// no error, and no declared limit means the count is never read.
 func TestLineLimitReportRefusesPolecatOnly(t *testing.T) {
 	t.Parallel()
 	const desc = "Change: at most 70 added lines in 2 files."
@@ -132,7 +132,7 @@ func TestLineLimitReportRefusesPolecatOnly(t *testing.T) {
 }
 
 // TestLineLimitReportCountError: a count that cannot be read is returned
-// wrapped as added-line check, never ignored and never printed (gt-zqg4m2).
+// wrapped as added-line check, never ignored and never printed.
 func TestLineLimitReportCountError(t *testing.T) {
 	t.Parallel()
 	want := errors.New("numstat failed")
@@ -149,8 +149,7 @@ func TestLineLimitReportCountError(t *testing.T) {
 // TestLineLimitReadsTheBandFloor: the check judges at the larger of the bead's
 // declared limit and the band median its sp-minutes label reads, so a bead
 // declaring 40 passes 198 added lines at sp-minutes:9.5 and is refused at 199,
-// while a label that reads no floor leaves the declared limit in charge
-// (gt-3mcn7b).
+// while a label that reads no floor leaves the declared limit in charge.
 func TestLineLimitReadsTheBandFloor(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -181,7 +180,7 @@ func TestLineLimitReadsTheBandFloor(t *testing.T) {
 }
 
 // TestLineLimitFloorWording: when the band floor is the larger number the
-// over-limit line says so and still names the declared number (gt-3mcn7b).
+// over-limit line says so and still names the declared number.
 func TestLineLimitFloorWording(t *testing.T) {
 	t.Parallel()
 	var out, errOut bytes.Buffer
@@ -201,7 +200,7 @@ func TestLineLimitFloorWording(t *testing.T) {
 }
 
 // TestLineLimitSeatVerdict: the seat's check refuses past twice the larger of
-// declared and floor, and refuses bad input or a count error (gt-sun0fl).
+// declared and floor, and refuses bad input or a count error.
 func TestLineLimitSeatVerdict(t *testing.T) {
 	t.Parallel()
 	countErr := errors.New("numstat failed")
@@ -246,7 +245,7 @@ func TestLineLimitSeatVerdict(t *testing.T) {
 
 // TestSeatLineLimitRefusalHoldsOnlyTheMeasuredLine: a file-mode seat past
 // twice the limit is told the measured line and never the host path's
-// push-and-stop instruction, which does not apply after its push (gt-yh4t7l).
+// push-and-stop instruction, which does not apply after its push.
 func TestSeatLineLimitRefusalHoldsOnlyTheMeasuredLine(t *testing.T) {
 	t.Parallel()
 	var out bytes.Buffer

@@ -97,7 +97,7 @@ func TestNoBeadAccessCheckSeatFiles(t *testing.T) {
 
 // TestNoBeadAccessUntickedRefusalNamesTheTickCommand: the refusal tells a
 // file-mode seat to tick with gt bead tick <bead id> "<box text>", and that
-// TASK.md is read-only and the tick goes to the outbox (gt-08m6bq).
+// TASK.md is read-only and the tick goes to the outbox.
 func TestNoBeadAccessUntickedRefusalNamesTheTickCommand(t *testing.T) {
 	t.Parallel()
 	want := []string{`gt bead tick <bead id> "<box text>"`, "TASK.md is read-only", "the tick goes to the outbox"}
@@ -221,7 +221,7 @@ func seatWork(t *testing.T, marker string, boxes []taskfile.Box, result outbox.R
 // and named, before the rebase and the gate even though the run's HOME names a
 // markerless directory; every box ticked submits; a worktree with no marker
 // above it submits reading no TASK.md; an unreadable marker refuses; and a run
-// with no worktree path refuses before the rebase (gt-ubbo9f).
+// with no worktree path refuses before the rebase.
 func TestNoBeadAccessDoneRootFromWorktree(t *testing.T) {
 	t.Parallel()
 	boxes := []taskfile.Box{{Text: "one"}, {Text: "two"}}
