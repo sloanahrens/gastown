@@ -474,9 +474,8 @@ type PatrolsConfig struct {
 	// settings/config.json carrying it decodes strictly, is kept verbatim on rewrite; delete by hand.
 	JevConflict json.RawMessage `json:"jev_conflict,omitempty"`
 
-	// JevProgress is retired: nothing runs it, and IsPatrolEnabled reads it as off.
-	// Declared so a daemon.json or settings/config.json carrying it decodes
-	// strictly; delete by hand.
+	// JevProgress is retired: nothing runs the patrol, and IsPatrolEnabled answers
+	// false for it. Declared so a config carrying it decodes.
 	JevProgress *JevProgressConfig `json:"jev_progress,omitempty"`
 
 	// JevStale is retired: no code reads it. Declared so a daemon.json or
@@ -2784,8 +2783,8 @@ func (s JevScrub) ScrubEnabled() bool {
 	return *s.Scrub
 }
 
-// JevProgressConfig is the block of the retired progress battery. Nothing reads
-// it: IsPatrolEnabled reads jev_progress as off whatever the block says.
+// JevProgressConfig is the block of the retired jev_progress patrol. Nothing acts
+// on it; it is decoded so a town that carries the key still loads.
 type JevProgressConfig struct {
 	Enabled bool `json:"enabled"`
 

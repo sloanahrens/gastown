@@ -125,6 +125,17 @@ func TestJevCopyAgeReportsUnreadableInputAndNeverReturnsAnError(t *testing.T) {
 		assert.True(t, note.Stale)
 	})
 
+	t.Run("a ledger path that is a directory is the warning", func(t *testing.T) {
+		t.Parallel()
+		town := t.TempDir()
+		require.NoError(t, os.MkdirAll(jev.UsageLedgerPath(town), 0o700))
+
+		note := jevCopyAge(town, now, os.Stat, "")
+		assert.Contains(t, note.Warning, "not a regular file")
+		assert.Nil(t, note.Doc)
+		assert.True(t, note.Stale)
+	})
+
 	t.Run("a quiet copy's line ends after the age", func(t *testing.T) {
 		t.Parallel()
 		town := t.TempDir()
