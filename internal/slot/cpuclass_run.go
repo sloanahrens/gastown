@@ -80,7 +80,7 @@ type CPUExecRequest struct {
 // CPUExecutor runs a prepared CPU-class command and reports its exit code. A
 // non-nil error means the command could not be started at all; the exit code
 // is meaningful only when err is nil. The real one is runCPUExec; a test
-// injects a fake (WithCPUExecutor) so no unit test starts a process.
+// sets Gate.execCPU so no unit test starts a process.
 type CPUExecutor func(CPUExecRequest) (int, error)
 
 // RunCPU holds a CPU-class slot for opts.Role while it runs opts.Args and
