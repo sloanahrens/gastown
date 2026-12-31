@@ -997,8 +997,7 @@ func TestRecoverKeepsAWorkBranchHoldingACommitMainLacks(t *testing.T) {
 
 // TestRecoverOnlyErrorAndCleanCatalog pins the two results the squash check reads
 // from RecoverOnly: a recovery error comes back as it is, and a catalog with
-// nothing to recover returns a nil Recovery and a nil error with no write sent
-// (gt-hr0ozv).
+// nothing to recover returns a nil Recovery and a nil error with no write sent.
 func TestRecoverOnlyErrorAndCleanCatalog(t *testing.T) {
 	t.Parallel()
 	t.Run("the recovery error is returned", func(t *testing.T) {
@@ -1040,7 +1039,7 @@ func TestRecoverOnlyErrorAndCleanCatalog(t *testing.T) {
 // TestRecoverOnlyRefusesAHeldMarker drives RecoverOnly over the catalog a dead
 // run leaves while a live run holds the marker. Without the marker the live
 // run's branches would read as a dead run's, so RecoverOnly refuses before it
-// sends a statement and leaves the live run's hold in place (gt-2x4rx5).
+// sends a statement and leaves the live run's hold in place.
 func TestRecoverOnlyRefusesAHeldMarker(t *testing.T) {
 	t.Parallel()
 	fx := newRunFixture()
@@ -1065,7 +1064,7 @@ func TestRecoverOnlyRefusesAHeldMarker(t *testing.T) {
 
 // TestRecoverOnlyRefusesNoMarker pins the fail-closed branch: a RecoverOnly
 // with no marker would recover beside a live run, so it refuses before it reads
-// the catalog (gt-2x4rx5).
+// the catalog.
 func TestRecoverOnlyRefusesNoMarker(t *testing.T) {
 	t.Parallel()
 	f := NewFakeExec()
@@ -1095,7 +1094,7 @@ func (w *heldWatch) Exec(ctx context.Context, statement string) (Rows, error) {
 // TestRecoverOnlyReleasesTheMarkerOnEveryPath pins the run marker across
 // RecoverOnly's exits: it is held for every statement the recovery sends, and it
 // is released after a successful recovery, after a recovery error and after a
-// clean catalog that recovers nothing (gt-grsuzd, gt-2x4rx5).
+// clean catalog that recovers nothing.
 func TestRecoverOnlyReleasesTheMarkerOnEveryPath(t *testing.T) {
 	t.Parallel()
 	t.Run("a successful recovery holds the marker for every statement and releases it", func(t *testing.T) {
@@ -1162,7 +1161,7 @@ func TestRecoverOnlyReleasesTheMarkerOnEveryPath(t *testing.T) {
 
 // TestRecoverOnlyReportsAMarkerItCannotRelease drives the release failure after
 // a completed recovery: the release error comes back with no Recovery, so a
-// caller's error path never sees one to act on (gt-s2lszv).
+// caller's error path never sees one to act on.
 func TestRecoverOnlyReportsAMarkerItCannotRelease(t *testing.T) {
 	t.Parallel()
 	fx := newRunFixture()

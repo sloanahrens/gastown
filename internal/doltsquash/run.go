@@ -56,8 +56,7 @@ type RecoverInput struct {
 // held marker returns ErrRunMarkerHeld before any statement is sent, so
 // a live run's branches are never read as a dead run's. Run recovers only at its
 // own start, and the 24-hour gate keeps a failed run's database from reaching
-// Run, so a caller that must recover without running uses this (gt-an57lb,
-// gt-2x4rx5).
+// Run, so a caller that must recover without running uses this.
 func RecoverOnly(ctx context.Context, in RecoverInput) (recovery *Recovery, err error) {
 	if in.Marker == nil {
 		return nil, errors.New("doltsquash: the recovery has no marker, so it could read a live run's branches as a dead run's")

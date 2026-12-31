@@ -232,7 +232,7 @@ func requireLabDolt(t *testing.T) {
 // DOLT_ROOT_PATH/.dolt. The lab waits only for the server process, so the child
 // can still be writing when the test removes its scratch tree: the "directory not
 // empty" failure under dolt-root/.dolt in
-// TestIntegrationSwapWindowCommitPassesTheCheck (gt-i1bxrx). With the switch set,
+// TestIntegrationSwapWindowCommitPassesTheCheck. With the switch set,
 // dolt starts no such child; both cases were run against the dolt binary
 // (recorded on gt-i1bxrx). The env entries are set on the server and the version
 // probe.
@@ -281,7 +281,7 @@ func startLabServer(t *testing.T) *labServer {
 // labPortRaceErr reports whether err is dolt refusing the port it was handed,
 // rather than failing for a reason a retry cannot help. Dolt writes "Port 49575
 // already in use." to its log, and the readiness poll carries the log's tail, so
-// the race reads through the start error (gt-8dbyw).
+// the race reads through the start error.
 func labPortRaceErr(err error) bool {
 	return err != nil && strings.Contains(strings.ToLower(err.Error()), "already in use")
 }
@@ -1024,7 +1024,7 @@ func TestIntegrationLabStartOnFreePortGivesUpAfterThreeStarts(t *testing.T) {
 // The lab's dolt environment carries DOLT_DISABLE_EVENT_FLUSH=true exactly once:
 // a copy left inherited, or a value other than true, would be passed to the
 // server. This pins the environment entry only; it does not show the flush is
-// off, which the integration sweep checks (gt-i1bxrx).
+// off, which the integration sweep checks.
 func TestIntegrationLabDoltEnvSetsEventFlushSwitch(t *testing.T) {
 	t.Parallel()
 	var values []string
