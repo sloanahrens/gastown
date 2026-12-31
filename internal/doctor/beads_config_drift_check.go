@@ -19,8 +19,7 @@ const beadsConfigTrackedPath = ".beads/config.yaml"
 
 // BeadsConfigDriftCheck warns where a rig's tracked .beads/config.yaml and its
 // live store disagree: nothing copies the tracked file to the store after
-// `gt rig add`, so a landed change to it otherwise never takes effect
-// (gt-3lvcjz.16, gt-87ue9d).
+// `gt rig add`, so a landed change to it otherwise never takes effect.
 type BeadsConfigDriftCheck struct {
 	BaseCheck
 }

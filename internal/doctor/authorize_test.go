@@ -10,7 +10,7 @@ import (
 )
 
 // TestValidateFixAuthorizationHint pins the remedy the unlabeled-bead error
-// shows the operator: bd update has --add-label, not --labels (gt-ch732).
+// shows the operator: bd update has --add-label, not --labels.
 func TestValidateFixAuthorizationHint(t *testing.T) {
 	t.Parallel()
 	err := ValidateFixAuthorization(&beads.Issue{ID: "hq-1", Status: "open", CreatedBy: "overseer"}, "gastown/polecats/amber")
@@ -111,7 +111,7 @@ func TestValidateFixAuthorizationUnidentifiedActor(t *testing.T) {
 	}
 }
 
-// TestErrUnidentifiedFixActorText guards the refusal's wording (gt-0ozuy): one
+// TestErrUnidentifiedFixActorText guards the refusal's wording: one
 // line, with the retry instruction shared with the forced-cleanup refusal.
 func TestErrUnidentifiedFixActorText(t *testing.T) {
 	t.Parallel()

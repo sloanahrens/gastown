@@ -17,7 +17,7 @@ import (
 // protected depends entirely on how it was provisioned. A clone missing
 // this protection shows .beads/ as untracked in `git status`, one
 // `git clean -fd` away from deleting the beads credential key, audit log,
-// and backups (gt-ylpg).
+// and backups.
 //
 // This check verifies EFFECTIVE ignore status per clone via `git status
 // --ignored`, not by scanning .gitignore text — a clone protected only by
@@ -176,7 +176,7 @@ const (
 // A git failure (corrupt .git, safe.directory refusal, git missing) returns
 // probeUnresolved, never probeProtected: a credential-exposure check whose
 // purpose is catching exposure must not report a pass on evidence it could
-// not actually gather (gt-whvu).
+// not actually gather.
 func beadsUntrackedAndUnignored(g Repo) probeResult {
 	untracked, err := g.UntrackedPaths(".beads")
 	if err != nil {

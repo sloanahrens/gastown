@@ -114,7 +114,7 @@ func TestBeadsBinaryCheck_Refusals(t *testing.T) {
 
 // TestBeadsBinaryCheck_DoltUnreachableNamesDolt is the refusal when bd passed
 // its version check and the database did not answer: the report names Dolt and
-// its commands, and never sends the operator to install bd (gt-j572r).
+// its commands, and never sends the operator to install bd.
 func TestBeadsBinaryCheck_DoltUnreachableNamesDolt(t *testing.T) {
 	t.Parallel()
 	c := NewBeadsBinaryCheck()
@@ -302,7 +302,7 @@ func TestBeadsBinaryCheck_DoltStoreNeverAsksTracker(t *testing.T) {
 
 // An unreadable route table does not say the store is Dolt. The bd handshake
 // runs, and a town whose town.json configures a tracker must pass the tracker
-// too, as the start gate requires (gt-p85pw.110).
+// too, as the start gate requires.
 func TestBeadsBinaryCheck_UnreadableRoutes(t *testing.T) {
 	t.Parallel()
 	unreadable := func(t *testing.T, townJSON string) string {

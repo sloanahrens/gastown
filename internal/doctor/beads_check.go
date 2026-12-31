@@ -195,7 +195,7 @@ func (c *PrefixMismatchCheck) Run(ctx *CheckContext) *CheckResult {
 // Fix updates rigs.json to match the prefixes in routes.jsonl. The registry
 // is read under its own lock and only its mismatched entries change, so a rig
 // another gt process registered, removed or parked while doctor ran keeps its
-// entry (gt-4iobv).
+// entry.
 func (c *PrefixMismatchCheck) Fix(ctx *CheckContext) error {
 	beadsDir := filepath.Join(ctx.TownRoot, ".beads")
 
@@ -461,7 +461,7 @@ func (c *DatabasePrefixCheck) Fix(ctx *CheckContext) error {
 	}
 
 	// bd 1.2+ refuses `bd config set issue_prefix`, so write through the SDK
-	// store instead (gt-8po). Legacy databases (created before issue_prefix was
+	// store instead. Legacy databases (created before issue_prefix was
 	// mandatory) have it unset entirely, which blocks every bd create in that
 	// rig — including doctor's own agent/rig identity bead fixes.
 	setter := c.prefixSetter
