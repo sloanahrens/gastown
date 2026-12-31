@@ -54,19 +54,19 @@ func systemUpdateRun(workflow, status string) map[string]any {
 func systemUpdateGoodRow() map[string]any {
 	return map[string]any{
 		"sha":   "abcdef123456",
-		"sweep": map[string]any{"stages": []any{systemUpdateStage("shell", "GREEN"), systemUpdateStage("integration", "GREEN"), systemUpdateStage("race", "GREEN")}},
+		"sweep": map[string]any{"stages": []any{systemUpdateStage("integration", "GREEN"), systemUpdateStage("race", "GREEN")}},
 		"runs":  []any{systemUpdateRun("post-land.yml", "success"), systemUpdateRun("images.yml", "success")},
 		"roll":  map[string]any{"outcome": "ok"},
 	}
 }
 
-// systemUpdateRowText is one row's six stage chips as "stage=colour", in draw
-// order. The pair chip between images and roll is the seventh and is read by
-// the pair tests, not here.
+// systemUpdateRowText is one row's five stage chips as "stage=colour", in draw
+// order. The pair chip between images and roll is the sixth and is read by the
+// pair tests, not here.
 func systemUpdateRowText(t *testing.T, dom *pageDOM, row int) string {
 	t.Helper()
 	var out []string
-	for i := 1; i <= 7; i++ {
+	for i := 1; i <= 6; i++ {
 		chip := dom.descend(t, "systemupdates", row, i)
 		if strings.HasPrefix(chip.Text, "pair ") {
 			continue
@@ -76,7 +76,7 @@ func systemUpdateRowText(t *testing.T, dom *pageDOM, row int) string {
 	return strings.Join(out, " ")
 }
 
-// One row per commit, newest first, six stage chips in pipeline order, coloured
+// One row per commit, newest first, five stage chips in pipeline order, coloured
 // green for a pass, red for a failure, amber while it runs, grey for a stage the
 // commit never reached.
 func TestSystemUpdatesPageDrawsAStageChipRowPerCommit(t *testing.T) {
@@ -86,21 +86,21 @@ func TestSystemUpdatesPageDrawsAStageChipRowPerCommit(t *testing.T) {
 	dom.call(t, "renderSystemUpdates", systemUpdatesState(systemUpdatesSources{},
 		map[string]any{
 			"sha":   "abcdef123456",
-			"sweep": map[string]any{"stages": []any{systemUpdateStage("shell", "GREEN"), systemUpdateStage("integration", "RED"), systemUpdateStage("race", "GREEN")}},
+			"sweep": map[string]any{"stages": []any{systemUpdateStage("integration", "RED"), systemUpdateStage("race", "GREEN")}},
 			"runs":  []any{systemUpdateRun("post-land.yml", "running"), systemUpdateRun("images.yml", "success")},
 			"roll":  map[string]any{"outcome": "ok"},
 		},
 		map[string]any{
 			"sha":   "123456789abc",
-			"sweep": map[string]any{"stages": []any{systemUpdateStage("shell", "GREEN")}},
+			"sweep": map[string]any{"stages": []any{}},
 			"runs":  []any{systemUpdateRun("post-land.yml", "success"), systemUpdateRun("images.yml", "failure")},
 		}))
 	if got := dom.element(t, "systemupdates").Kids; got != 2 {
 		t.Fatalf("the pane drew %d rows, want one per commit", got)
 	}
 	for row, want := range []string{
-		"post-land=warnc shell=good integration=badc race=good images=good roll=good",
-		"post-land=good shell=good integration=absent race=absent images=badc roll=absent",
+		"post-land=warnc integration=badc race=good images=good roll=good",
+		"post-land=good integration=absent race=absent images=badc roll=absent",
 	} {
 		if got := systemUpdateRowText(t, dom, row); got != want {
 			t.Errorf("row %d reads %q, want %q", row, got, want)
@@ -124,7 +124,10 @@ func TestSystemUpdatesPageDrawsAnUnreadableSourceAsUnknown(t *testing.T) {
 	}{{false, "absent", "not run"}, {true, "warnc", "not read"}} {
 		dom := newPageDOM(t)
 		dom.call(t, "renderSystemUpdates", systemUpdatesState(systemUpdatesSources{unavailable: tc.unavailable}, map[string]any{"sha": "abcdef123456"}))
-		for i := 1; i <= 7; i++ {
+		if got := dom.descend(t, "systemupdates", 0).Kids; got != 7 {
+			t.Fatalf("the row drew %d children, want the sha, five chips and the pair chip", got)
+		}
+		for i := 1; i <= 6; i++ {
 			chip := dom.descend(t, "systemupdates", 0, i)
 			if strings.HasPrefix(chip.Text, "pair ") {
 				continue
@@ -148,11 +151,11 @@ func TestSystemUpdatesPageDrawsAnUnreadableRecordSourceAsUnknown(t *testing.T) {
 		want string
 	}{
 		{"roll source", systemUpdatesSources{rollUnknown: true},
-			"post-land=absent shell=absent integration=absent race=absent images=absent roll=warnc"},
+			"post-land=absent integration=absent race=absent images=absent roll=warnc"},
 		{"sweep source", systemUpdatesSources{sweepUnknown: true},
-			"post-land=absent shell=warnc integration=warnc race=warnc images=absent roll=absent"},
+			"post-land=absent integration=warnc race=warnc images=absent roll=absent"},
 		{"run source", systemUpdatesSources{runsUnknown: true},
-			"post-land=warnc shell=absent integration=absent race=absent images=warnc roll=absent"},
+			"post-land=warnc integration=absent race=absent images=warnc roll=absent"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -161,7 +164,7 @@ func TestSystemUpdatesPageDrawsAnUnreadableRecordSourceAsUnknown(t *testing.T) {
 			if got := systemUpdateRowText(t, dom, 0); got != tc.want {
 				t.Errorf("%s: row reads %q, want %q", tc.name, got, tc.want)
 			}
-			for _, i := range []int{1, 2, 3, 4, 5, 7} {
+			for _, i := range []int{1, 2, 3, 4, 6} {
 				chip := dom.descend(t, "systemupdates", 0, i)
 				if strings.Contains(chip.Class, "warnc") && !strings.Contains(chip.Title, "not read") {
 					t.Errorf("%s: chip %d is unknown but titled %q, want a lost source", tc.name, i, chip.Title)
@@ -189,14 +192,14 @@ func TestSystemUpdatesPageDrawsAnUnknownStatusAsFailed(t *testing.T) {
 		}, 0, "post-land=badc"},
 		{"sweep verdict", func() map[string]any {
 			r := systemUpdateGoodRow()
-			r["sweep"] = map[string]any{"stages": []any{systemUpdateStage("shell", "MURKY"), systemUpdateStage("integration", "GREEN"), systemUpdateStage("race", "GREEN")}}
+			r["sweep"] = map[string]any{"stages": []any{systemUpdateStage("integration", "MURKY"), systemUpdateStage("race", "GREEN")}}
 			return r
-		}, 1, "shell=badc"},
+		}, 1, "integration=badc"},
 		{"roll outcome", func() map[string]any {
 			r := systemUpdateGoodRow()
 			r["roll"] = map[string]any{"outcome": "mystery"}
 			return r
-		}, 5, "roll=badc"},
+		}, 4, "roll=badc"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -354,7 +357,7 @@ func TestSystemUpdatesPageDrawsEachRowsTime(t *testing.T) {
 		map[string]any{
 			"sha":   "ee9028c0c814",
 			"at":    rowAt,
-			"sweep": map[string]any{"at": sweepAt, "stages": []any{systemUpdateStage("shell", "GREEN"), systemUpdateStage("integration", "GREEN"), systemUpdateStage("race", "GREEN")}},
+			"sweep": map[string]any{"at": sweepAt, "stages": []any{systemUpdateStage("integration", "GREEN"), systemUpdateStage("race", "GREEN")}},
 			"runs": []any{
 				map[string]any{"workflow": "post-land.yml", "status": "success", "started": "2026-11-24T18:43:00Z", "ended": postLand},
 				map[string]any{"workflow": "images.yml", "status": "success", "started": "2026-11-24T18:48:00Z", "ended": imagesEnd},
@@ -362,10 +365,10 @@ func TestSystemUpdatesPageDrawsEachRowsTime(t *testing.T) {
 			"roll": map[string]any{"outcome": "ok", "started_at": "2026-11-24T18:48:30Z", "ended_at": rollEnd},
 		}))
 
-	// The row is the sha, its time, the six stage chips and the pair chip.
+	// The row is the sha, its time, the five stage chips and the pair chip.
 	row := dom.descend(t, "systemupdates", 0)
-	if row.Kids != 9 {
-		t.Fatalf("the row drew %d children, want the sha, its time, six stage chips and the pair chip", row.Kids)
+	if row.Kids != 8 {
+		t.Fatalf("the row drew %d children, want the sha, its time, five stage chips and the pair chip", row.Kids)
 	}
 	at := dom.descend(t, "systemupdates", 0, 1)
 	wantClock := pageExpr(t, dom, "clock("+quoteJS(rowAt)+").slice(0, 5)")
@@ -381,7 +384,6 @@ func TestSystemUpdatesPageDrawsEachRowsTime(t *testing.T) {
 
 	for stage, want := range map[string]string{
 		"post-land":   postLand,
-		"shell":       sweepAt,
 		"integration": sweepAt,
 		"race":        sweepAt,
 		"images":      imagesEnd,
@@ -447,13 +449,16 @@ func TestSystemUpdatesPageDrawsNoTimeForAStageWithoutARecord(t *testing.T) {
 	dom.call(t, "renderSystemUpdates", systemUpdatesState(systemUpdatesSources{},
 		map[string]any{
 			"sha":   "ee9028c0c814",
-			"sweep": map[string]any{"at": sweepAt, "stages": []any{systemUpdateStage("shell", "GREEN")}},
+			"sweep": map[string]any{"at": sweepAt, "stages": []any{systemUpdateStage("integration", "GREEN")}},
 		}))
 
-	if chip := systemUpdateRowLeaf(t, dom, 0, "shell"); !strings.Contains(chip.Title, sweepAt) {
-		t.Errorf("the shell chip is titled %q, want the sweep's time %q in it", chip.Title, sweepAt)
+	if got := dom.descend(t, "systemupdates", 0).Kids; got != 7 {
+		t.Fatalf("the row drew %d children, want the sha, five stage chips and the pair chip", got)
 	}
-	for _, stage := range []string{"integration", "race", "post-land", "images", "roll"} {
+	if chip := systemUpdateRowLeaf(t, dom, 0, "integration"); !strings.Contains(chip.Title, sweepAt) {
+		t.Errorf("the integration chip is titled %q, want the sweep's time %q in it", chip.Title, sweepAt)
+	}
+	for _, stage := range []string{"race", "post-land", "images", "roll"} {
 		chip := systemUpdateRowLeaf(t, dom, 0, stage)
 		if strings.Contains(chip.Title, sweepAt) || strings.Contains(chip.Title, " ago") {
 			t.Errorf("the %s chip is titled %q, want no time for a stage the row holds no record of", stage, chip.Title)
@@ -554,7 +559,7 @@ func TestSystemUpdatesWhenCellToday(t *testing.T) {
 
 // The pane draws the section's sweeps as a table under the sweep block and
 // above its commit rows: one line per sweep, newest first, with the
-// when, the commit, the three tier verdicts and the total, and a dash for a
+// when, the commit, the two tier verdicts and the total, and a dash for a
 // total the record lost.
 func TestSystemUpdatesSweepTable(t *testing.T) {
 	t.Parallel()
@@ -576,12 +581,12 @@ func TestSystemUpdatesSweepTable(t *testing.T) {
 	if got := dom.descend(t, "systemupdates", 0).Kids; got != 6 {
 		t.Fatalf("the table drew %d lines, want a header and one per sweep", got)
 	}
-	for i, want := range []string{"When", "Commit", "Shell", "Integration", "Race", "Total"} {
+	for i, want := range []string{"When", "Commit", "Integration", "Race", "Total"} {
 		if got := dom.descend(t, "systemupdates", 0, 0, i).Text; got != want {
 			t.Errorf("header cell %d reads %q, want %q", i, got, want)
 		}
 	}
-	if got := dom.descend(t, "systemupdates", 0, 0, 5).Class; got != "n" {
+	if got := dom.descend(t, "systemupdates", 0, 0, 4).Class; got != "n" {
 		t.Errorf("the Total header wears %q, want the right-aligned column class", got)
 	}
 
@@ -608,8 +613,8 @@ func TestSystemUpdatesSweepTable(t *testing.T) {
 		{"eeee55556666", "60s"},
 	} {
 		cells := sweepTableLine(t, dom, line+1)
-		if len(cells) != 6 {
-			t.Fatalf("sweep line %d drew %d cells, want six", line, len(cells))
+		if len(cells) != 5 {
+			t.Fatalf("sweep line %d drew %d cells, want five", line, len(cells))
 		}
 		if cells[0].Text != whens[line] {
 			t.Errorf("sweep line %d reads the when %q, want %q", line, cells[0].Text, whens[line])
@@ -617,16 +622,16 @@ func TestSystemUpdatesSweepTable(t *testing.T) {
 		if line != 3 && !strings.Contains(cells[0].Title, stamps[line]) {
 			t.Errorf("sweep line %d's when is titled %q, want the feed's stamp %q in it", line, cells[0].Title, stamps[line])
 		}
-		if cells[1].Text != want.sha || cells[5].Text != want.total || cells[5].Class != "n" {
-			t.Errorf("sweep line %d reads the commit %q and total %q wearing %q, want %q and %q wearing n", line, cells[1].Text, cells[5].Text, cells[5].Class, want.sha, want.total)
+		if cells[1].Text != want.sha || cells[4].Text != want.total || cells[4].Class != "n" {
+			t.Errorf("sweep line %d reads the commit %q and total %q wearing %q, want %q and %q wearing n", line, cells[1].Text, cells[4].Text, cells[4].Class, want.sha, want.total)
 		}
 	}
 	// The full sha is kept in the commit cell's title, where the cut one hides it.
 	if got := sweepTableLine(t, dom, 1)[1].Title; got != "aaaa111122223333444455556666777788889999" {
 		t.Errorf("the commit cell is titled %q, want the sweep's full sha", got)
 	}
-	if got := dom.descend(t, "systemupdates", 1).Kids; got != 8 {
-		t.Errorf("the commit row under the table drew %d children, want its sha, six chips and the pair chip", got)
+	if got := dom.descend(t, "systemupdates", 1).Kids; got != 7 {
+		t.Errorf("the commit row under the table drew %d children, want its sha, five chips and the pair chip", got)
 	}
 }
 
@@ -653,7 +658,7 @@ func TestSystemUpdatesSweepTableDrawsNothing(t *testing.T) {
 			if got := dom.element(t, "systemupdates").Kids; got != 1 {
 				t.Fatalf("the pane drew %d lines, want the one commit row and no table", got)
 			}
-			if got := dom.descend(t, "systemupdates", 0).Kids; got != 8 {
+			if got := dom.descend(t, "systemupdates", 0).Kids; got != 7 {
 				t.Errorf("the pane's only line drew %d children, want a commit row rather than a table", got)
 			}
 		})
@@ -744,7 +749,7 @@ func sweepVerdictSweep(at string, stages ...any) map[string]any {
 	return row
 }
 
-// The sweeps table draws each sweep's shell, integration and race verdict:
+// The sweeps table draws each sweep's integration and race verdict:
 // the word the sweep recorded, and a dash for a tier it did not
 // run and for a stage that carries no verdict — never a question mark. A
 // stage for a tier the table has no column for is not drawn as one.
@@ -768,22 +773,22 @@ func TestSystemUpdatesSweepVerdicts(t *testing.T) {
 		sweepVerdictSweep("2020-03-05T21:00:00Z", systemUpdateStage("e2e", "RED")),
 	}))
 
-	for i, want := range []string{"When", "Commit", "Shell", "Integration", "Race", "Total"} {
+	for i, want := range []string{"When", "Commit", "Integration", "Race", "Total"} {
 		if got := dom.descend(t, "systemupdates", 0, 0, i).Text; got != want {
 			t.Errorf("header cell %d reads %q, want %q", i, got, want)
 		}
 	}
-	tiers := []string{"shell", "integration", "race"}
-	for line, want := range [][3]string{
-		{"GREEN", "GREEN", "GREEN"},
-		{"GREEN", "RED", "–"},
-		{"–", "–", "–"},
-		{"–", "–", "–"},
-		{"–", "–", "–"},
+	tiers := []string{"integration", "race"}
+	for line, want := range [][2]string{
+		{"GREEN", "GREEN"},
+		{"RED", "–"},
+		{"–", "–"},
+		{"–", "–"},
+		{"–", "–"},
 	} {
 		cells := sweepTableLine(t, dom, line+1)
-		if len(cells) != 6 {
-			t.Fatalf("sweep line %d drew %d cells, want six", line, len(cells))
+		if len(cells) != 5 {
+			t.Fatalf("sweep line %d drew %d cells, want five", line, len(cells))
 		}
 		for col, tier := range tiers {
 			if got := cells[col+2].Text; got != want[col] {
