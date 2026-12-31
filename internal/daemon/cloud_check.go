@@ -29,6 +29,7 @@ package daemon
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -93,6 +94,14 @@ const (
 
 	// cloudCheckLedgerAlertKey is raised while the ledger receives no rows.
 	cloudCheckLedgerAlertKey = "cloud_check:ledger_stale"
+
+	// cloudCheckWorkflowDriftAlertKey is raised while the status section
+	// cloudCheckWorkflowDriftSection holds a warn or fail item.
+	cloudCheckWorkflowDriftSection  = "The app workflows (does each match the reviewed template)"
+	cloudCheckWorkflowDriftAlertKey = "cloud_check:workflow_drift"
+	cloudCheckWorkflowDriftMax      = 10 // drifted workflows a raise names
+	// cloudCheckStatusItemCutoff is how many items the status writer lists.
+	cloudCheckStatusItemCutoff = 60
 )
 
 // cloudCheckSeams are the patrol's clock, runner and side effects, replaceable
@@ -410,6 +419,7 @@ func (d *Daemon) cloudCheckPass(s cloudCheckSeams, started time.Time) {
 			d.cloudCheckAlertRaised.Store(true)
 		}
 	}
+	d.cloudCheckWorkflowDrift(s, statusPath, after.body)
 }
 
 // cloudCheckRunsCredentialEntry returns the child's
@@ -432,6 +442,65 @@ func (d *Daemon) cloudCheckRunsCredentialEntry(s cloudCheckSeams) []string {
 	}
 	d.logger.Printf("cloud_check: cannot read the viewer credential file %s: %v; running without %s", path, err, cloudCheckRunsCredentialEnv)
 	return nil
+}
+
+// cloudCheckStatusItem is one item of the status file the dashboard shows.
+type cloudCheckStatusItem struct {
+	Level   string `json:"level"`
+	Section string `json:"section"`
+	Text    string `json:"text"`
+}
+
+// cloudCheckStatusReport is the part of the status file the drift alert reads.
+type cloudCheckStatusReport struct {
+	Items []cloudCheckStatusItem `json:"items"`
+}
+
+// cloudCheckWorkflowDrift raises cloud_check:workflow_drift for warn or fail
+// items in the status file's app workflow section, naming at most
+// cloudCheckWorkflowDriftMax texts and counting the rest; a clean section
+// clears it. An off item, a cut list without the section and a file that does
+// not parse leave it as it is; failures log one line, the path for a non-JSON file.
+func (d *Daemon) cloudCheckWorkflowDrift(s cloudCheckSeams, path, body string) {
+	var rep cloudCheckStatusReport
+	if err := json.Unmarshal([]byte(body), &rep); err != nil {
+		d.logger.Printf("cloud_check: %s: status is not valid JSON", path)
+		return
+	}
+	seen := false
+	var texts []string
+	for _, item := range rep.Items {
+		if item.Section != cloudCheckWorkflowDriftSection {
+			continue
+		}
+		seen = true
+		switch strings.TrimSpace(item.Level) {
+		case "off":
+			return
+		case "warn", "fail":
+			texts = append(texts, item.Text)
+		}
+	}
+	if !seen {
+		if len(rep.Items) >= cloudCheckStatusItemCutoff {
+			return
+		}
+		if clearErr := s.clear(cloudCheckWorkflowDriftAlertKey); clearErr != nil {
+			d.logger.Printf("cloud_check: clearing %s: %v", cloudCheckWorkflowDriftAlertKey, clearErr)
+		}
+		return
+	}
+	if len(texts) == 0 {
+		return
+	}
+	shown := min(len(texts), cloudCheckWorkflowDriftMax)
+	message := "cloud_check: an app workflow differs from the reviewed template: " + strings.Join(texts[:shown], "; ")
+	if more := len(texts) - shown; more > 0 {
+		message += fmt.Sprintf(" and %d more", more)
+	}
+	if raiseErr := s.escalate(cloudCheckWorkflowDriftAlertKey, message); raiseErr != nil {
+		d.logger.Printf("cloud_check: escalating %s: %v", cloudCheckWorkflowDriftAlertKey, raiseErr)
+	}
 }
 
 // cloudCheckLedger raises an item while the ledger is stale and clears it when

@@ -695,8 +695,8 @@ func TestCloudCheckKeyNeverReachesALogEscalationOrStatus(t *testing.T) {
 	f.err = nil
 	f.now = f.now.Add(10 * time.Minute)
 	d.runCloudCheckPatrol()
-	if len(f.clears) != 1 || f.clears[0] != cloudCheckAlertKey {
-		t.Errorf("clears = %q, want one clear of %q after a good run", f.clears, cloudCheckAlertKey)
+	if want := []string{cloudCheckAlertKey, cloudCheckWorkflowDriftAlertKey}; !slices.Equal(f.clears, want) {
+		t.Errorf("clears = %q, want %q after a good run", f.clears, want)
 	}
 
 	var seen []string
@@ -913,9 +913,115 @@ func TestCloudCheckReleaseBotItemRaisesNothing(t *testing.T) {
 	}
 }
 
+// workflowDriftItem is one status item in the app workflow section at level.
+func workflowDriftItem(level, text string) string {
+	return fmt.Sprintf(`{"level":%q,"section":%q,"text":%q}`, level, cloudCheckWorkflowDriftSection, text)
+}
+
+// TestCloudCheckWorkflowDrift: warn or fail app workflow items raise
+// cloud_check:workflow_drift; a clean section clears it, and off, cut, garbage and failed runs leave it.
+func TestCloudCheckWorkflowDrift(t *testing.T) {
+	t.Parallel()
+	const (
+		textOne   = "sloan/mango .forgejo/workflows/images.yml differs from the template"
+		textTwo   = "sloan/api .forgejo/workflows/k8s-test.yml differs from the template"
+		otherText = "sloan/other .forgejo/workflows/ci.yml refused"
+	)
+	otherItems := func(n int) string {
+		items := make([]string, n)
+		for i := range items {
+			items[i] = fmt.Sprintf(`{"level":"warn","section":"Release bot","text":"other %d"}`, i+1)
+		}
+		return cloudCheckStatusAt(cloudCheckNow, items...)
+	}
+	drifts := make([]string, 12)
+	for i := range drifts {
+		drifts[i] = workflowDriftItem("warn", fmt.Sprintf("sloan/app%02d .forgejo/workflows/w%02d.yml differs", i+1, i+1))
+	}
+	driftStatus := cloudCheckStatusAt(cloudCheckNow, workflowDriftItem("warn", textOne))
+	refused := errors.New("refused")
+	cases := []struct {
+		name       string
+		status     string
+		runErr     error
+		noStatus   bool
+		deliverErr error
+		wantRaise  []string // substrings the raise message must hold; nil means no raise
+		noRaise    []string
+		wantClear  bool
+		wantRecord bool
+		wantLog    string
+		noLog      string
+		wantPath   bool
+	}{
+		{"warn and fail items raise naming repository and workflow file", cloudCheckStatusAt(cloudCheckNow, workflowDriftItem("warn", textOne), workflowDriftItem("fail", textTwo)), nil, false, nil, []string{textOne, textTwo}, nil, false, true, "", "", false},
+		{"twelve drifts name ten and count two more", cloudCheckStatusAt(cloudCheckNow, drifts...), nil, false, nil, []string{"sloan/app01 .forgejo/workflows/w01.yml differs", "sloan/app10 .forgejo/workflows/w10.yml differs", "and 2 more"}, []string{"sloan/app11", "sloan/app12"}, false, true, "", "", false},
+		{"no item of the section clears the key", cloudCheckStatusAt(cloudCheckNow), nil, false, nil, nil, nil, true, true, "", "", false},
+		{"a warning in another section raises nothing and clears", cloudCheckStatusAt(cloudCheckNow, fmt.Sprintf(`{"level":"warn","section":"Release bot","text":%q}`, otherText)), nil, false, nil, nil, nil, true, true, "", "", false},
+		{"an off item leaves the key as it is", cloudCheckStatusAt(cloudCheckNow, workflowDriftItem("off", "checking is off"), workflowDriftItem("warn", textOne)), nil, false, nil, nil, nil, false, true, "", "", false},
+		{"a section item at another level leaves the key as it is", cloudCheckStatusAt(cloudCheckNow, workflowDriftItem("info", "still checking")), nil, false, nil, nil, nil, false, true, "", "", false},
+		{"sixty items with none of the section leave the key as it is", otherItems(60), nil, false, nil, nil, nil, false, true, "", "", false},
+		{"fifty-nine items with none of the section clear the key", otherItems(59), nil, false, nil, nil, nil, true, true, "", "", false},
+		{"an unparseable status leaves the key and logs only its path", `{"at":1,"items":[{"level":"warn","section":"x","text":"sentinel-body"`, nil, false, nil, nil, nil, false, true, "", "sentinel-body", true},
+		{"a failed run leaves the key as it is", driftStatus, cloudCheckExitErr(2), false, nil, nil, nil, false, false, "", "", false},
+		{"a run that wrote no status leaves the key as it is", driftStatus, nil, true, nil, nil, nil, false, false, "", "", false},
+		{"a failed raise is logged and the pass is recorded", driftStatus, nil, false, refused, []string{textOne}, nil, false, true, "escalating " + cloudCheckWorkflowDriftAlertKey, "", false},
+		{"a failed clear is logged and the pass is recorded", cloudCheckStatusAt(cloudCheckNow), nil, false, refused, nil, nil, true, true, "clearing " + cloudCheckWorkflowDriftAlertKey, "", false},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			d, logs, f := cloudCheckKeyedDaemon(t)
+			f.statusBody, f.err, f.noStatus, f.deliverErr = tt.status, tt.runErr, tt.noStatus, tt.deliverErr
+			d.runCloudCheckPatrol()
+			var raised []string
+			for i, k := range f.escalationKeys {
+				if k == cloudCheckWorkflowDriftAlertKey {
+					raised = append(raised, f.escalations[i])
+				}
+			}
+			if (len(raised) > 0) != (tt.wantRaise != nil) || len(raised) > 1 {
+				t.Fatalf("raises under %s = %q, want raise %v", cloudCheckWorkflowDriftAlertKey, raised, tt.wantRaise != nil)
+			}
+			for _, want := range tt.wantRaise {
+				if len(raised) != 1 || !strings.Contains(raised[0], want) {
+					t.Errorf("raises = %q, want one holding %q", raised, want)
+				}
+			}
+			for _, bad := range tt.noRaise {
+				if len(raised) != 1 || strings.Contains(raised[0], bad) {
+					t.Errorf("raises = %q, want it to leave out %q", raised, bad)
+				}
+			}
+			if got := slices.Contains(f.clears, cloudCheckWorkflowDriftAlertKey); got != tt.wantClear {
+				t.Errorf("cleared %s = %v, want %v; clears = %q", cloudCheckWorkflowDriftAlertKey, got, tt.wantClear, f.clears)
+			}
+			if tt.wantLog != "" && !strings.Contains(logs.String(), tt.wantLog) {
+				t.Errorf("log = %q, want %q", logs.String(), tt.wantLog)
+			}
+			if tt.noLog != "" && strings.Contains(logs.String(), tt.noLog) {
+				t.Errorf("log = %q, want no %q", logs.String(), tt.noLog)
+			}
+			if tt.wantPath {
+				path := cloudCheckStatusPath(d.config.TownRoot)
+				if !strings.Contains(logs.String(), path) || strings.Count(logs.String(), "not valid JSON") != 1 {
+					t.Errorf("log = %q, want one line naming %s", logs.String(), path)
+				}
+			}
+			runs, err := ReadPatrolLastRuns(d.config.TownRoot)
+			if err != nil && !errors.Is(err, fs.ErrNotExist) {
+				t.Fatalf("ReadPatrolLastRuns: %v", err)
+			}
+			if _, recorded := runs["cloud_check"]; recorded != tt.wantRecord {
+				t.Errorf("cloud_check recorded = %v, want %v", recorded, tt.wantRecord)
+			}
+		})
+	}
+}
+
 // TestCloudCheckFailedAlertRaisesAndClears: a failing run raises
-// cloud_check:failed once, and the next good run clears it; the status files
-// hold no items, so no other alert takes part.
+// cloud_check:failed once, and the next good run clears it; the healthy status
+// raises no other alert.
 func TestCloudCheckFailedAlertRaisesAndClears(t *testing.T) {
 	t.Parallel()
 	d, _, f := cloudCheckKeyedDaemon(t)
@@ -933,7 +1039,7 @@ func TestCloudCheckFailedAlertRaisesAndClears(t *testing.T) {
 	f.err = nil
 	f.statusBody = cloudCheckStatusAt(f.now)
 	d.runCloudCheckPatrol()
-	if want := []string{cloudCheckAlertKey}; !slices.Equal(f.clears, want) {
+	if want := []string{cloudCheckAlertKey, cloudCheckWorkflowDriftAlertKey}; !slices.Equal(f.clears, want) {
 		t.Fatalf("clears = %q after a good run, want %q", f.clears, want)
 	}
 	if want := []string{cloudCheckAlertKey}; !slices.Equal(f.escalationKeys, want) {
