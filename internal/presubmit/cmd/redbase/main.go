@@ -8,23 +8,58 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"syscall"
 
 	"github.com/steveyegge/gastown/internal/presubmit"
 )
 
 func main() {
-	adapters := presubmit.RedBaseAdapters{
-		Git:    gitOutput,
-		Read:   os.ReadFile,
-		Mkdir:  func(dir string) error { return os.MkdirAll(dir, 0o750) },
-		Write:  func(path string, data []byte) error { return os.WriteFile(path, data, 0o600) },
-		GoTest: goOutput,
+	read := func(dir, path string) ([]byte, error) {
+		return os.ReadFile(filepath.Join(dir, filepath.FromSlash(path)))
 	}
 	check := func(base, dir string, out io.Writer) (bool, error) {
-		return presubmit.RedBaseRunCheck(adapters, base, dir, out)
+		return redBaseCheck(base, dir, out, gitIn, read, presubmit.RedBaseRunCheck, func(dir string) error { return os.MkdirAll(dir, 0o750) })
 	}
 	os.Exit(presubmit.RedBaseExit(os.Args[1:], os.Stdout, os.Stderr, presubmit.RedBaseStableDir(os.TempDir(), os.Getuid(), redBaseStableFS{lstat: os.Lstat}), os.RemoveAll, check))
+}
+
+// redBaseCheck runs the red-on-base check over the candidate checkout: fewer than two landing merges take the whole-range check in the working directory, and two or more add a detached worktree per member under dir and check each against its first parent with git and reads bound to it and its red-base tree in a sibling directory outside it.
+func redBaseCheck(base, dir string, out io.Writer, git func(string, []string) ([]byte, error), read func(string, string) ([]byte, error), runCheck func(presubmit.RedBaseAdapters, string, string, io.Writer) (bool, error), mkdir presubmit.RedBaseMkdir) (bool, error) {
+	adapt := func(d string) presubmit.RedBaseAdapters {
+		return presubmit.RedBaseAdapters{
+			Git:    func(args []string) ([]byte, error) { return git(d, args) },
+			Read:   func(path string) ([]byte, error) { return read(d, path) },
+			Mkdir:  mkdir,
+			Write:  func(path string, data []byte) error { return os.WriteFile(path, data, 0o600) },
+			GoTest: goOutput,
+		}
+	}
+	members, err := presubmit.RedBaseMembers(adapt("").Git, base)
+	if err != nil {
+		return false, err
+	}
+	if len(members) < 2 {
+		return runCheck(adapt(""), base, dir, out)
+	}
+	at := func(commit string) (string, func() error, error) {
+		tree := filepath.Join(dir, "landing-"+commit)
+		if _, err := git("", []string{"worktree", "add", "--detach", "--end-of-options", tree, commit}); err != nil {
+			return "", nil, err
+		}
+		return tree, func() error {
+			_, err := git("", []string{"worktree", "remove", "--force", "--end-of-options", tree})
+			return err
+		}, nil
+	}
+	check := func(worktree, memberBase string) (bool, error) {
+		baseDir := filepath.Join(filepath.Dir(worktree), "base-"+filepath.Base(worktree))
+		if err := mkdir(baseDir); err != nil {
+			return false, err
+		}
+		return runCheck(adapt(worktree), memberBase, baseDir, out)
+	}
+	return presubmit.RedBaseEachMember(members, at, check, out)
 }
 
 // redBaseStableFS is the real filesystem RedBaseStableDir uses.
@@ -51,10 +86,10 @@ func (fs redBaseStableFS) Lstat(path string) (out presubmit.RedBaseStableInfo, e
 	return
 }
 
-// gitOutput runs git in the working directory. Standard error reaches the terminal; only standard
-// output is returned, never echoed into an error, since captured output can hold a secret.
-func gitOutput(args []string) ([]byte, error) {
+// gitIn runs git in dir, or in the working directory when dir is empty. Standard error reaches the terminal; only standard output is returned, never echoed into an error, since captured output can hold a secret.
+func gitIn(dir string, args []string) ([]byte, error) {
 	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
 	cmd.Stderr = os.Stderr
 	return cmd.Output()
 }
