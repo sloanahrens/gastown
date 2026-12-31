@@ -1,6 +1,5 @@
 // Package hmhints asks history-man for the records closest to a text, so a
-// caller can show prior work before a slow test is investigated from scratch
-// (gt-kifr7).
+// caller can show prior work before a slow test is investigated from scratch.
 package hmhints
 
 import (
@@ -77,7 +76,7 @@ const maxStderrBytes = 64 << 10
 
 // execWaitDelay bounds how long Wait waits, after hm exits or ctx ends, for
 // hm's output pipes to close, so a child hm leaves holding one cannot block
-// the caller past its context (gt-negzu).
+// the caller past its context.
 const execWaitDelay = time.Second
 
 // errOutputTooLong reports an hm answer past maxOutputBytes.
@@ -136,7 +135,7 @@ func (g groupCancel) cancel(cmd *exec.Cmd) error {
 	case errors.Is(err, syscall.ESRCH):
 		// The group was already empty, which exec.Cmd.Cancel documents as a
 		// finished command: returning it keeps a success from being reported
-		// as the context's error (gt-7npde).
+		// as the context's error.
 		return os.ErrProcessDone
 	case errors.Is(err, syscall.EPERM):
 		// An OpenShell sandbox refuses a group signal with EPERM while

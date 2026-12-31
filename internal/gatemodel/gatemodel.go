@@ -1,5 +1,5 @@
-// Package gatemodel measures a selective landing gate without changing it
-// (gt-gg9hv.71). For each landing it recomputes which packages a gate that ran
+// Package gatemodel measures a selective landing gate without changing it.
+// For each landing it recomputes which packages a gate that ran
 // the changed packages and their dependents would have tested, then compares
 // the modeled unit-tier wall with the wall a saved gate job log reports.
 //

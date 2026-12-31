@@ -9,7 +9,7 @@ import (
 // TestAccountOwnerSegmentOfRepositoryURLIsExcused pins the one excuse the
 // operator ruled for: the account word as the owner segment of a github.com
 // repository URL is not a blocked-word finding, and every other place it can
-// sit still is one (gt-seaq9b).
+// sit still is one.
 func TestAccountOwnerSegmentOfRepositoryURLIsExcused(t *testing.T) {
 	t.Parallel()
 	word := planted("sloana", "hrens")

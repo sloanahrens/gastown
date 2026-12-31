@@ -11,7 +11,7 @@ import (
 
 var procLineRE = regexp.MustCompile(`^\s*(\S+)\s+(\S+)\s+(\S.*)$`)
 
-// Proc is one process in ps output: its pid, cumulative CPU seconds and command (gt-efoycy).
+// Proc is one process in ps output: its pid, cumulative CPU seconds and command.
 type Proc struct {
 	PID     int
 	CPUTime float64

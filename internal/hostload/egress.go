@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// EgressResult is one outbound connect attempt: the host dialed, how long the connect took, and the error it failed with, if any (gt-tvpeqt).
+// EgressResult is one outbound connect attempt: the host dialed, how long the connect took, and the error it failed with, if any.
 type EgressResult struct {
 	Addr string
 	Took time.Duration

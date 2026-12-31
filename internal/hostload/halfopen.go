@@ -11,7 +11,7 @@ import (
 )
 
 // ParseHalfOpen counts each SYN_SENT tcp row of `netstat -an -p tcp` text by
-// its foreign address, as written (gt-rde21e). Text with no line starting
+// its foreign address, as written. Text with no line starting
 // Proto is refused; other rows, short rows included, are skipped.
 func ParseHalfOpen(text string) (map[string]int, error) {
 	counts, header := map[string]int{}, false

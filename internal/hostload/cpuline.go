@@ -8,7 +8,7 @@ import (
 
 // CPURecord is one reading of the Mac's CPU: the idle share and memory from
 // top and each consumer's cumulative CPU seconds from ps, nil or absent when
-// its read failed (gt-04wzw4).
+// its read failed.
 type CPURecord struct {
 	IdlePct         *float64
 	UsedBytes       *int64
@@ -37,7 +37,7 @@ func CPULine(now time.Time, r CPURecord) string {
 }
 
 // vmPaths are the file path each VM's process holds, in match order, so a
-// process two VMs could claim is named by the first (gt-04wzw4).
+// process two VMs could claim is named by the first.
 var vmPaths = []struct{ name, path string }{
 	{"sbx", "/.colima/_lima/colima-gt-sbx/"},
 	{"control", "/.colima/_lima/colima-gt-control/"},
@@ -45,7 +45,7 @@ var vmPaths = []struct{ name, path string }{
 }
 
 // VMName names the VM whose files lsofText holds open: sbx, control or
-// docker, or "" when it holds none of their paths (gt-04wzw4).
+// docker, or "" when it holds none of their paths.
 func VMName(lsofText string) string {
 	for _, vm := range vmPaths {
 		if strings.Contains(lsofText, vm.path) {

@@ -11,7 +11,7 @@ type responder struct {
 	mu    sync.Mutex // guards the write to out, total and err
 	out   io.Writer
 	total Stats
-	err   error // the first write error; once set, out is left alone (gt-sa1msh)
+	err   error // the first write error; once set, out is left alone
 }
 
 // write adds counts and writes resp as one line, so parallel callers never

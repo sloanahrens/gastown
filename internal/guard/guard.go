@@ -2,13 +2,13 @@
 // Pass, Fail, or Unknown.
 //
 // A guard checks some input and reports whether it is fine. The recurring
-// defect this package exists to close (gt-udrrw) is guards written so that an
+// defect this package exists to close is guards written so that an
 // input the guard could not even read — an unreadable file, a failed
 // subprocess, a broken connection — produces the same result as an input the
 // guard read and found fine. The caller then cannot tell "I could not check
 // this" from "this checks out", and a read failure silently becomes an
 // all-clear. One instance shipped a false "clean" verdict over a staged
-// revert (gt-wisp-10qu); another recurred one level inside its own fix
+// revert; another recurred one level inside its own fix
 // (gt-wisp-rnzh, state_collapse.go).
 //
 // Unknown is the state that closes the gap: it is never Pass, and there is no
