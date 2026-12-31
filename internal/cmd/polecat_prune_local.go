@@ -67,7 +67,7 @@ func (r realLocalPruneRepo) IsAncestor(ancestor, descendant string) (bool, error
 // nothing about the bare repo says so. The repo's own HEAD goes in too,
 // because a bare repo's worktree entry carries no branch line, so the branch
 // its HEAD points at — which `git branch -d` will happily delete, leaving
-// HEAD dangling — is invisible to the worktree list alone (gt-y3d7h).
+// HEAD dangling — is invisible to the worktree list alone.
 func (r realLocalPruneRepo) HeldBranches() (map[string]bool, error) {
 	worktrees, err := r.git.WorktreeList()
 	if err != nil {
@@ -95,8 +95,8 @@ func (r realLocalPruneRepo) BranchTip(name string) (string, error) {
 // repo's own HEAD, and a rig repo is bare, so its HEAD is a local main that
 // tracks origin/main only as often as something fetched it. With local main
 // behind, -d refuses a branch merged into origin/main — the exact backlog the
-// sweep exists to clear — and the sweep reports those branches as failures
-// (gt-fz90j). The ancestry check in the sweep is the decision; this is the
+// sweep exists to clear — and the sweep reports those branches as failures.
+// The ancestry check in the sweep is the decision; this is the
 // delete.
 //
 // update-ref -d takes the old value as a precondition, so the delete lands
@@ -164,7 +164,7 @@ func pruneLocalPolecatBranches(repo localPruneRepo, apply bool) localPruneRigRes
 		// The tip is read before the ancestry check, never after it: the
 		// delete is gated on the branch still pointing at the commit that was
 		// checked, so reading it second could hand the delete a commit the
-		// check never saw (gt-fz90j).
+		// check never saw.
 		tip, err := repo.BranchTip(branch)
 		if err != nil {
 			res.Failures = append(res.Failures, fmt.Sprintf("%s: %v", branch, err))
@@ -230,7 +230,7 @@ func (t *localPruneTotals) add(res localPruneRigResult) {
 
 // pruneLocalPolecatBranchBacklog sweeps every target in order, reporting each
 // rig as it finishes and then the run's totals. One rig failing to open
-// never stops the others (gt-y3d7h).
+// never stops the others.
 func pruneLocalPolecatBranchBacklog(out io.Writer, targets []localPruneTarget, open localPruneOpener, apply bool) localPruneTotals {
 	var totals localPruneTotals
 	for _, target := range targets {
@@ -311,7 +311,7 @@ func runPolecatPruneAllRigs(out io.Writer, apply bool) error {
 // branch the sweep decided to delete and could not leaves the backlog only
 // partly swept, which a caller has to be able to detect; a skipped rig is the
 // designed outcome for a rig that cannot be read, and stays success so one
-// repo-less rig does not fail every scheduled sweep (gt-y3d7h).
+// repo-less rig does not fail every scheduled sweep.
 func localPruneRunError(totals localPruneTotals) error {
 	if totals.Failed == 0 {
 		return nil

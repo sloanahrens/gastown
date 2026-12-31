@@ -96,15 +96,15 @@ type SafetyCheckResult struct {
 	// HookStale is true when the hook reference names no work at risk — the
 	// same Safe answer ClassifyHookBead gives check-recovery and the reuse
 	// gate: the bead is terminal, submitted for landing, or a stale reference
-	// (deferred/blocked/pinned). It is not "the bead is closed" (gt-eqiid).
+	// (deferred/blocked/pinned). It is not "the bead is closed".
 	HookStale bool
 	ActiveMR  string
 	OpenMR    string
 	// Reusable: a missing cleanup_status is the only blocker and the bead is not
-	// terminal (gt-19ihi4). Blocked and Reasons keep their refusal values.
+	// terminal. Blocked and Reasons keep their refusal values.
 	Reusable bool
-	// Note says a submitted hook's missing cleanup_status is the landing's to record
-	// (gt-6fo5hr); it is set only beside that reason in Reasons.
+	// Note says a submitted hook's missing cleanup_status is the landing's to record;
+	// it is set only beside that reason in Reasons.
 	Note     string
 	GitState *GitState
 }
@@ -131,7 +131,7 @@ func checkPolecatSafetyWith(rigName, polecatName string, r *rig.Rig, getPolecat 
 
 	// Check 1: Unpushed commits via cleanup_status or git state. The intent
 	// record alone decides the seat's agent fields: a silent record falls through
-	// to git, and an unreadable record refuses the check instead (gt-u955yi).
+	// to git, and an unreadable record refuses the check instead.
 	// The agent bead is retired, so it is not read here.
 	fields, seatErr := sandboxEnv.readSeatFields(filepath.Dir(r.Path), rigName, polecatName, nil)
 
@@ -139,7 +139,7 @@ func checkPolecatSafetyWith(rigName, polecatName string, r *rig.Rig, getPolecat 
 		result.Reasons = append(result.Reasons, fmt.Sprintf("seat_record lookup_error: %v", seatErr))
 	} else if fields == nil {
 		// With no seat record and no polecat directory the check has nothing
-		// to read, so it refuses instead of reading that as clear (gt-3gdprg).
+		// to read, so it refuses instead of reading that as clear.
 		if infoErr != nil || polecatInfo == nil {
 			result.Reasons = append(result.Reasons, "no such seat: no seat record and no polecat directory, so no check read anything")
 		} else {
@@ -155,7 +155,7 @@ func checkPolecatSafetyWith(rigName, polecatName string, r *rig.Rig, getPolecat 
 			} else if !gitState.Clean {
 				unpushedCleared := gitState.UnpushedCommits == 0
 				if !unpushedCleared {
-					// Landed evidence clears the unpushed reason only (gt-9va816).
+					// Landed evidence clears the unpushed reason only.
 					facts := polecat.WorkstateFacts{UnpushedCommits: gitState.UnpushedCommits}
 					repo := openWorkLandedGit(polecatInfo.ClonePath)
 					if sandboxEnv.gits.Open != nil {
@@ -182,7 +182,7 @@ func checkPolecatSafetyWith(rigName, polecatName string, r *rig.Rig, getPolecat 
 		hookBead := agentHookBead(nil, fields)
 		seatAddress := fmt.Sprintf("%s/polecats/%s", rigName, polecatName)
 		// A sandbox seat's host worktree is a stale leftover: its git state is the
-		// gateway's answer, and the host clone is never measured (gt-qq6rg.2).
+		// gateway's answer, and the host clone is never measured.
 		sandboxLive, sandboxed := sandboxEnv.probe(strings.TrimSpace(fields.Agent), polecatSessionNameIn(rigName, polecatName))
 		var gitState *GitState
 		gitStateLoaded := false
@@ -202,11 +202,11 @@ func checkPolecatSafetyWith(rigName, polecatName string, r *rig.Rig, getPolecat 
 
 		// A sandbox the gateway says is gone reads clean, which is not the same as
 		// finished: unfinished work with no branch on origin and no resume_branch
-		// is lost, and nuking the seat would bury it (gt-qq6rg.3).
+		// is lost, and nuking the seat would bury it.
 		if sandboxed && sandboxLive.Source == polecat.GitStateSourceLive {
 			// A gone seat's record may name no branch; the host judgement already
 			// resolved the branch the sandbox pushed, so the lost-work check asks
-			// origin about that branch (gt-r7bhxl). With no polecat record there is
+			// origin about that branch. With no polecat record there is
 			// no host worktree to judge, and the blank answer fails closed.
 			hostWorktree := ""
 			if polecatInfo != nil {
@@ -257,10 +257,10 @@ func checkPolecatSafetyWith(rigName, polecatName string, r *rig.Rig, getPolecat 
 			// the same thing in both: a reference whose bead is terminal,
 			// submitted for landing, or no longer an active assignment is not
 			// work this nuke would destroy. Anything else, including a
-			// reference that cannot be read, still blocks (gt-eqiid). A stopped
+			// reference that cannot be read, still blocks. A stopped
 			// seat's handed-back hook is safe here as well: the overrun guard
 			// pauses the seat and leaves the bead open and unclaimed, so the
-			// nuke destroys no assignment (gt-8aksz7).
+			// nuke destroys no assignment.
 			disposition := nukeHookDisposition(bd, hookBead, fields.AgentState, seatAddress)
 			hookSafe = disposition.Safe
 			hookSubmitted = disposition.Submitted
@@ -272,7 +272,7 @@ func checkPolecatSafetyWith(rigName, polecatName string, r *rig.Rig, getPolecat 
 		}
 	}
 
-	// Check 4: a sling's claim, which the stale-hook check above passes (gt-gfxvut).
+	// Check 4: a sling's claim, which the stale-hook check above passes.
 	if claim := slingClaimReason(sandboxEnv, filepath.Dir(r.Path), rigName, polecatName); claim != "" {
 		result.Reasons = append(result.Reasons, claim)
 	}
@@ -295,7 +295,7 @@ func checkPolecatSafetyWith(rigName, polecatName string, r *rig.Rig, getPolecat 
 }
 
 // slingClaimWindow is how long a sling's claim on a seat counts as live: the
-// sling claims the seat before it hooks the bead (gt-gfxvut).
+// sling claims the seat before it hooks the bead.
 const slingClaimWindow = 5 * time.Minute
 
 // slingClaimReason names a live sling claim on the seat, or "" when there is
@@ -321,7 +321,7 @@ func slingClaimReason(env sandboxSeatEnv, townRoot, rigName, polecatName string)
 
 // reusableSeatBlockedOnlyByCleanup reports whether a missing cleanup_status is
 // the seat's only blocker and every other fact is safe on a non-terminal bead:
-// the next sling continues the branch, so the seat is reusable (gt-19ihi4).
+// the next sling continues the branch, so the seat is reusable.
 func reusableSeatBlockedOnlyByCleanup(status polecat.CleanupStatus, reasons []string, hookSafe, gitSafe, beadTerminal bool) bool {
 	if status != "" || beadTerminal || !hookSafe || !gitSafe {
 		return false
@@ -330,7 +330,7 @@ func reusableSeatBlockedOnlyByCleanup(status polecat.CleanupStatus, reasons []st
 }
 
 // submittedLandingNote is the Note for a submitted hook with a missing cleanup_status:
-// the landing records the status, so the seat is left alone (gt-6fo5hr).
+// the landing records the status, so the seat is left alone.
 func submittedLandingNote(status polecat.CleanupStatus, reasons []string, hookSubmitted bool, hookBead string) string {
 	if status != "" || !hookSubmitted || !slices.Contains(reasons, cleanupStatusBlocker(status)) {
 		return ""
@@ -398,7 +398,7 @@ type dryRunSafetyReads struct {
 // result is the safety check the caller already ran for this target: the detail
 // lines below are live reads for the human (agent bead, MR, git state) except
 // the Hook line, which is written from this result, so the preview header, this
-// listing and the "Would refuse N of M" count cannot disagree (gt-y6mhx).
+// listing and the "Would refuse N of M" count cannot disagree.
 func displayDryRunSafetyCheck(target polecatTarget, result *SafetyCheckResult) {
 	displayDryRunSafetyCheckTo(os.Stdout, target, result, dryRunSafetyReads{})
 }
@@ -421,7 +421,7 @@ func displayDryRunSafetyCheckTo(w io.Writer, target polecatTarget, result *Safet
 		seatFields = townSeatAgentFields
 	}
 	// The listing reads the same seat source as the check: the intent record
-	// alone, since the agent bead is retired (gt-opzonu).
+	// alone, since the agent bead is retired.
 	fields, seatErr := seatFields(filepath.Dir(target.r.Path), target.rigName, target.polecatName, nil)
 
 	// Check 1: cleanup status or fallback git state
@@ -473,9 +473,9 @@ func displayDryRunSafetyCheckTo(w io.Writer, target polecatTarget, result *Safet
 	}
 
 	// The verdict is the result the caller already evaluated, not a second
-	// reading of the same polecat (gt-y6mhx). A reusable seat is still refused
+	// reading of the same polecat. A reusable seat is still refused
 	// (its count and exit status are unchanged), so the verdict names what the
-	// refusal preserves instead of the bare "blocked" (gt-9sklei).
+	// refusal preserves instead of the bare "blocked".
 	switch {
 	case result.Reusable:
 		fmt.Fprintf(w, "    - Verdict: %s\n", style.Warning.Render("reusable, not nuked: the bead is open"))
@@ -491,8 +491,8 @@ func displayDryRunSafetyCheckTo(w io.Writer, target polecatTarget, result *Safet
 }
 
 // writeDryRunVerdictReasons prints why the dry-run verdict refuses, one line per
-// safety check reason, so the reader does not have to guess which check blocked
-// (gt-h6mszi). The verdict, not the reasons slice, decides: a clear verdict
+// safety check reason, so the reader does not have to guess which check blocked.
+// The verdict, not the reasons slice, decides: a clear verdict
 // prints nothing.
 func writeDryRunVerdictReasons(w io.Writer, result *SafetyCheckResult) {
 	if !result.Blocked {

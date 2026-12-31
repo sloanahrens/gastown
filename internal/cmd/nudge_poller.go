@@ -72,12 +72,12 @@ func runNudgePoller(cmd *cobra.Command, args []string) error {
 
 	// Resolve nudge options once at startup: if the target agent reads Escape
 	// as cancel (Claude Code does, gt-cyyg), skip the Escape keystroke during
-	// delivery to avoid canceling in-flight generation. (GH#gt-wasn)
+	// delivery to avoid canceling in-flight generation.
 	//
 	// TownRoot enables the cross-process nudge lock. Without it the poller's
 	// send-keys can interleave with a concurrent `gt nudge` to the same
 	// session, garbling the composer and failing submit verification — which
-	// requeues the nudge and re-injects it (gt-tmlu).
+	// requeues the nudge and re-injects it.
 	nudgeOpts := tmux.NudgeOpts{TownRoot: townRoot}
 	hasPromptDetection := false
 	if name, preset, ok := t.SessionAgentPreset(sessionName, townRoot); name != "" {
@@ -85,7 +85,7 @@ func runNudgePoller(cmd *cobra.Command, args []string) error {
 			hasPromptDetection = preset.ReadyPromptPrefix != ""
 			nudgeOpts.SkipEscape = preset.EscapeCancelsRequest
 		} else {
-			nudgeOpts.SkipEscape = true // unidentified harness: fail safe (claude-9a8)
+			nudgeOpts.SkipEscape = true // unidentified harness: fail safe
 		}
 	}
 

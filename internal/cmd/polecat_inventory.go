@@ -41,7 +41,7 @@ type polecatInventoryItem struct {
 	State    polecat.State
 	Issue    string
 	// MRID/MRStatus and ActiveMR keep the row's shape; this builder leaves them
-	// empty (gt-t9yiiw).
+	// empty.
 	MRID           string
 	MRStatus       string
 	CleanupStatus  string
@@ -94,10 +94,10 @@ type polecatInventoryEnv struct {
 	// preservation is read from the rig's local remote-tracking refs instead of
 	// an ls-remote against the remote. The list path sets it, because it pays
 	// this probe once per seat and status consumers poll it — an ls-remote per
-	// seat is what pushed `gt polecat list --all` past 90s (gt-8q0s). It is a
+	// seat is what pushed `gt polecat list --all` past 90s. It is a
 	// cost trade, not a verdict vocabulary: both probes judge the same facts
 	// and differ only in the branch tip they judge, so they disagree in both
-	// directions wherever this clone's refs drift from the remote (gt-dt0k).
+	// directions wherever this clone's refs drift from the remote.
 	// Before setting this for a caller whose verdict gates a single
 	// irreversible action, read git.BranchPreservationStatusLocal — it states
 	// where that boundary falls.
@@ -107,8 +107,7 @@ type polecatInventoryEnv struct {
 	probe func(worktreePath string, localOnly bool) polecat.LiveGitState
 	// SandboxSeat answers the git state of a sandbox seat from the gateway,
 	// since its host worktree is a stale leftover; nil — the zero value, and
-	// what the capacity path passes — leaves every seat to the worktree probe
-	// (gt-a0x2w).
+	// what the capacity path passes — leaves every seat to the worktree probe.
 	SandboxSeat sandboxSeatProbe
 	// openWorkLanded opens the repository the landed probe reads; nil means
 	// the worktree's own git. Tests set it to a modeled repository.
@@ -122,8 +121,8 @@ type polecatInventoryEnv struct {
 	IssueSource polecat.IssueReader
 	// Parked is the refusal reason when the polecat carries an agentpause
 	// marker (polecat.ParkedReuseBlocker), empty when it does not. A parked
-	// slot is skipped by the reuse path (gt-0r29l), so the verdict must not
-	// advertise it as reusable (gt-q6nrm). Both the list and the capacity
+	// slot is skipped by the reuse path, so the verdict must not
+	// advertise it as reusable. Both the list and the capacity
 	// projection read the marker — it is a file read, not a subprocess.
 	Parked string
 }
@@ -152,7 +151,7 @@ type polecatSpawnFacts struct {
 // spawning reports whether this polecat's agent bead still reads as starting up.
 // A seat's agent state comes from its intent record, which reports a slung seat
 // as working and never as spawning; its clock is the sling time, so a working
-// seat inside the grace is still starting too (gt-s76jzi).
+// seat inside the grace is still starting too.
 func (f polecatSpawnFacts) spawning(agentState string) bool {
 	if polecat.SpawnGrace(agentState, f.UpdatedAt, f.Now, f.Grace) {
 		return true
@@ -173,8 +172,7 @@ type polecatActiveWorkEvidence struct {
 	Blocker              string
 	AssignedIssue        string
 	// Submitted: the assigned issue is gt:ready-to-land. gt done ended the
-	// session on purpose, so a dead session is state submitted, not stalled
-	// (gt-obbx2).
+	// session on purpose, so a dead session is state submitted, not stalled.
 	Submitted bool
 }
 
@@ -254,7 +252,7 @@ func polecatSessionKey(rigName, polecatName string) string {
 
 // hookBeadDispositionForInventory resolves a hook_bead reference through the
 // shared ClassifyHookBead policy, so the list's reading of a hook cannot drift
-// from check-recovery's or the reuse gate's (gt-eqiid).
+// from check-recovery's or the reuse gate's.
 //
 // A nil source skips the lookup and answers fail-closed with the wording this
 // path used before it could resolve anything. That is the counts-only capacity
@@ -263,7 +261,7 @@ func polecatSessionKey(rigName, polecatName string) string {
 // polecatListInventoryEnv exists to avoid.
 // assignedBeadTerminalForInventory reports whether the bead a seat is assigned
 // to is terminal, the fact that lets the classifier stop counting a finished
-// seat's leftover commits against dispatch capacity (gt-b9ud0).
+// seat's leftover commits against dispatch capacity.
 //
 // The bead is the one agentSourceIssueHint names — the live assigned issue,
 // else the source-issue hint the agent bead records — the same resolution the
@@ -313,8 +311,8 @@ type polecatHookBatchReader interface {
 	ShowMultiple(ids []string) (map[string]*beads.Issue, error)
 }
 
-// polecatHookIssues serves a rig's bead lookups from one batched read
-// (gt-9bjd3). The seats used to Show each polecat's hook, active MR and source
+// polecatHookIssues serves a rig's bead lookups from one batched read.
+// The seats used to Show each polecat's hook, active MR and source
 // issue one id at a time, one bd process per polecat. An id the batch returned
 // is answered from memory. Any other id goes to source: a batch can skip an id
 // it did answer for, so absence from the batch is never read as not found. A
@@ -409,7 +407,7 @@ func buildPolecatInventoryItemFromEvidence(rigName, polecatName string, fields *
 		if sandboxSeat {
 			// A gone sandbox seat is judged from what survives on the host, its
 			// worktree or the shared repo's branch ref; a running one or a
-			// gateway error passes through (gt-zgoo3).
+			// gateway error passes through.
 			sandboxLive = polecat.SandboxSeatHostGitState(sandboxLive, env.WorktreePath, env.RigPath, strings.TrimSpace(fields.Branch))
 		}
 	}
@@ -445,13 +443,13 @@ func buildPolecatInventoryItemFromEvidence(rigName, polecatName string, fields *
 			case running && item.State == polecat.StateDone && activeWorkEvidence.Submitted:
 				// A done agent_state outranks the listed session: a sandbox
 				// stays listed after gt done, so a listed session alone does
-				// not make a finished seat a worker (gt-fuyk2b).
+				// not make a finished seat a worker.
 				item.State = polecat.StateSubmitted
 			case activeWorkEvidence.Submitted && !item.SessionRunning:
 				// The listed sandbox is still there, but the patrol sampled it
 				// dead, so the session is gone. Work submitted for landing
 				// reads submitted, not working: effectivePolecatState would
-				// rewrite working to stalled (gt-jh9xo4).
+				// rewrite working to stalled.
 				item.State = polecat.StateSubmitted
 			case running:
 				item.State = polecat.StateWorking
@@ -459,7 +457,7 @@ func buildPolecatInventoryItemFromEvidence(rigName, polecatName string, fields *
 				item.State = polecat.StateSubmitted
 			case spawning:
 				// Dispatched seconds ago and not up yet: a session that is
-				// still booting, not a stall to restart (gt-yteq).
+				// still booting, not a stall to restart.
 				item.State = polecat.StateSpawning
 			default:
 				item.State = polecat.StateStalled
@@ -481,7 +479,7 @@ func buildPolecatInventoryItemFromEvidence(rigName, polecatName string, fields *
 	if hookBead != "" && !activeWorkEvidence.BlocksCleanup {
 		// The same classifier check-recovery and the reuse gate read, so a
 		// seat the recovery report clears is not still flagged here as an
-		// unverified hook (gt-eqiid). The disposition is kept: the terminality
+		// unverified hook. The disposition is kept: the terminality
 		// read below reuses the lookup this already paid for.
 		hookDisposition = hookBeadDispositionForInventory(env.IssueSource, hookBead)
 		if hookDisposition.Safe {
@@ -491,7 +489,7 @@ func buildPolecatInventoryItemFromEvidence(rigName, polecatName string, fields *
 		}
 	}
 	// Only a seat whose git facts were measured live can be told its remaining
-	// at-risk evidence is preserved commits (gt-b9ud0). Without a probe the
+	// at-risk evidence is preserved commits. Without a probe the
 	// facts are the recorded ones and gitSafe is true by omission, so a
 	// terminal bead on top of them would waive a recorded dirty/stash/unpushed
 	// status nobody measured — turning a seat with real uncommitted work into a
@@ -515,7 +513,7 @@ func buildPolecatInventoryItemFromEvidence(rigName, polecatName string, fields *
 	item.CleanupStatusSource = item.Disposition.CleanupStatusSource
 	item.GitStateSource = item.Disposition.GitStateSource
 	item.GitStateReason = item.Disposition.GitStateReason
-	// A spawning seat's hook_bead is a claim, not yet assigned work (gt-9d12ys).
+	// A spawning seat's hook_bead is a claim, not yet assigned work.
 	item.Issue = polecatAssignedIssue(item.State, item.Issue)
 	return item
 }
@@ -526,7 +524,7 @@ func buildPolecatInventoryItemFromEvidence(rigName, polecatName string, fields *
 // is not a faster copy of the live answer — it reads preservation from this
 // clone's tracking refs, so it reports more unpreserved work than the live
 // probe when a ref was never fetched and less when a ref outlives its remote
-// branch (gt-dt0k); see git.BranchPreservationStatusLocal.
+// branch; see git.BranchPreservationStatusLocal.
 func probePolecatWorktree(worktreePath string, localOnly bool) polecat.LiveGitState {
 	if localOnly {
 		return polecat.ProbeLiveGitStateLocal(worktreePath)
@@ -541,17 +539,17 @@ func probePolecatWorktree(worktreePath string, localOnly bool) polecat.LiveGitSt
 func polecatListInventoryEnv(rigPath, rigName, polecatName string, issueSource polecat.IssueReader, spawn polecatSpawnFacts) polecatInventoryEnv {
 	return polecatInventoryEnv{
 		// A sandbox seat's host worktree is a stale leftover: its git state
-		// comes from the gateway (gt-a0x2w).
+		// comes from the gateway.
 		SandboxSeat: sandboxSeatProbeFor(filepath.Dir(rigPath), nil),
 		// A rig lives directly under the town root, which is where the seat's
 		// intent record lives.
 		Agent: polecatSeatAgent(filepath.Dir(rigPath), rigName, polecatName),
 		// The patrol's dead samples for the seat: a seat it found gone is not
-		// listed as running (gt-6o9a9i).
+		// listed as running.
 		DeadSamples: polecatSeatDeadSamples(filepath.Dir(rigPath), rigName, polecatName),
 		// Status consumers poll this command, so it must not pay a network
 		// round trip per seat: the probe reads branch preservation from the
-		// rig's local refs instead of running an ls-remote per seat (gt-8q0s).
+		// rig's local refs instead of running an ls-remote per seat.
 		GitProbeLocalOnly: true,
 		// A hook_bead reference and the source issue are ordinary beads in the
 		// rig's database, which is what the seat's lookups read; the counts-only
@@ -683,10 +681,10 @@ func buildPolecatSeatItem(rigName, name string, fields *beads.AgentFields, activ
 // subprocesses rather than burning CPU:
 //
 //   - seats, in resolvePolecatSeats: each seat spawns several git subprocesses
-//     against its own worktree (gt-8q0s)
+//     against its own worktree
 //   - rigs, in buildAllRigSeats: each rig pays a handful of Dolt CLI round
 //     trips, so this is also the ceiling on concurrent `bd` processes a
-//     `--all` listing starts (gt-92zx)
+//     `--all` listing starts
 //
 // For the seat pool it is the knob that keeps a large town from forking
 // hundreds of git processes in one burst: at 47 seats an unbounded fan-out is
@@ -788,7 +786,7 @@ var polecatSummaryWorkStatusRank = func() map[string]int {
 // polecatHookBeads) closes that gap: every hook the listing did not return is
 // read through prefix routing and judged the same way, so a polecat hooked to
 // an hq- bead carries the same assigned_work blocker as one hooked to a
-// rig-local bead (gt-3ur1a). The bead stays the authority — a stale hook_bead
+// rig-local bead. The bead stays the authority — a stale hook_bead
 // whose bead no longer names this polecat as assignee is ignored.
 func listActivePolecatWorkByName(bd beads.Client, rigName string, hooks map[string]string) (map[string]*beads.Issue, error) {
 	byName := make(map[string]*beads.Issue)
@@ -938,7 +936,7 @@ func assessPolecatAgentStateWork(state beads.AgentState) polecatActiveWorkEviden
 //
 // A protective state is waived on the same evidence: `gt polecat check-recovery`
 // never reads agent_state, so a finished seat left stuck read SAFE_TO_NUKE
-// there and NEEDS_RECOVERY active-work here (gt-gdm14). Waiving the state
+// there and NEEDS_RECOVERY active-work here. Waiving the state
 // drops only the agent_state blocker; dirty files, unpushed commits and a live
 // hook bead still block through their own facts.
 //

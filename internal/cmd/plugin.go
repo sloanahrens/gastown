@@ -570,7 +570,7 @@ func (r pluginRun) run(name string) error {
 		// record. The daemon's own manual-gate skip (handler.go) only
 		// logs, for the same reason — a receipt here would count toward
 		// CountRunsSince and push the daemon's own cooldown dispatch
-		// further out for a run that was refused, not taken (gt-o1z7).
+		// further out for a run that was refused, not taken.
 		return nil
 	}
 
@@ -664,7 +664,7 @@ type pluginSyncRun struct {
 // existingBuildCheckout is the build-checkout resolver a dry run uses. It names
 // the rig's checkout under the town's build-checkout base when one holds the
 // plugin source. It never clones, fetches or checks out, so a dry run creates
-// nothing and moves nothing (gt-i3rotl). A missing checkout is an error that
+// nothing and moves nothing. A missing checkout is an error that
 // says what a real sync would do, and so is a directory there that holds no
 // plugin source: a leftover is not a checkout.
 func existingBuildCheckout(_ context.Context, townRoot, rig, rev string) (string, error) {
@@ -704,7 +704,7 @@ func (r pluginSyncRun) run() error {
 	sourceRule := "explicit --source"
 	if sourceDir == "" {
 		// A dry run only reads: it names the checkout that exists and never
-		// asks buildsrc.Ensure to clone or move one (gt-i3rotl).
+		// asks buildsrc.Ensure to clone or move one.
 		build := r.build
 		if r.dryRun {
 			build = existingBuildCheckout
@@ -730,7 +730,7 @@ func (r pluginSyncRun) run() error {
 	// Name the source and the rule that chose it on every run, including the
 	// up-to-date one: which checkout supplies the plugins is what a sync from
 	// the wrong directory gets silently wrong, and "already up to date" is
-	// exactly where that hides (gt-nc7q).
+	// exactly where that hides.
 	fmt.Fprintf(r.out, "%s\n", style.Bold.Render("Plugin sync:"))
 	fmt.Fprintf(r.out, "  Source: %s (%s)\n", sourceDir, sourceRule)
 	fmt.Fprintf(r.out, "  Target: %s\n\n", targetDir)
@@ -766,7 +766,7 @@ func (r pluginSyncRun) run() error {
 			fmt.Fprintf(r.out, "  %s %s (new, would be copied)\n", style.Success.Render("+"), name)
 		}
 		// Name an extra even without --clean: it is drift whether or not this
-		// run removes it (gt-bw1wo).
+		// run removes it.
 		for _, name := range report.Extra {
 			if _, ok := protected[name]; ok {
 				fmt.Fprintf(r.out, "  %s %s (protected, runtime edits)\n", style.Warning.Render("!"), name)
@@ -793,7 +793,7 @@ func (r pluginSyncRun) run() error {
 
 // extraPlugins names the runtime plugins source no longer has. Without
 // --clean a sync leaves them in place, and one that said only "already up to
-// date" let a retired plugin keep dispatching (gt-bw1wo).
+// date" let a retired plugin keep dispatching.
 func extraPlugins(sourceDir, targetDir string) []string {
 	report, err := plugin.DetectDrift(sourceDir, targetDir)
 	if err != nil {

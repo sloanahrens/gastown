@@ -150,7 +150,7 @@ func overseerBeadsClient(townRoot string) beads.Client {
 
 // countOpenEscalations counts the open escalations except those a needed-human
 // ack exempts: acks.json acks esc:<id> and the newest acks-history line for that
-// key says needed-human, so the item waits on a person (gt-okd3d1).
+// key says needed-human, so the item waits on a person.
 func countOpenEscalations(c beads.Client, townRoot string) (int, error) {
 	issues, err := beads.ListEscalationsAcrossRigs(c)
 	if err != nil {
@@ -179,7 +179,7 @@ func overseerUnackedItems(townRoot string) ([]string, error) {
 	}
 	// The old check read only the state item's acked_at, which the daemon never writes; acks live
 	// in acks.json (gt attention ack writes them there). An item counts as acked when either says
-	// so. An unreadable acks.json is an error, so the beat refuses rather than guessing (gt-smdcj).
+	// so. An unreadable acks.json is an error, so the beat refuses rather than guessing.
 	acks, err := attention.ReadAcks(townRoot)
 	if err != nil {
 		return nil, fmt.Errorf("reading acks: %w", err)
