@@ -41,8 +41,7 @@ const acceptedRiskExcerptCap = 80
 // refused at the tap guard when it posts an ACCEPTED-RISK comment or sets a
 // comment author (gt-z71j0), and the landing that uses one leaves a note on the
 // bead and hands the attention sink, when one is set, an item so a forged or
-// mistaken waiver is seen when it is used (Lander.recordAcceptedRisks,
-// gt-tvhg8). Entries are joined oldest first, each under a line naming its
+// mistaken waiver is seen when it is used (Lander.recordAcceptedRisks). Entries are joined oldest first, each under a line naming its
 // author and date, and the join is capped at acceptedRiskCap bytes by dropping
 // the oldest: the newest entry is the one the running review is judged
 // against. When any comment's date does not parse, the order is the list's own,
@@ -232,7 +231,7 @@ func cutToBytes(s string, n int) string {
 
 // CriteriaText is the work bead's acceptance text, the criteria om reads to
 // judge a diff against what the bead asked for (OMReviewer gives it to om
-// through --criteria-file, gt-yl7n4). It is beads.AcceptanceText, the same
+// through --criteria-file). It is beads.AcceptanceText, the same
 // text policyRejection and gt done count unchecked boxes in, so the review
 // and the refusal never read different criteria.
 //

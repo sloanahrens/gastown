@@ -28,8 +28,7 @@ type gated struct {
 
 // gateCar runs the candidate gate for a car whose om review passed. A red gate
 // refuses the landing unless the pin copy (tryPinCopy) lands a pin commit that
-// the second gate on it passes; a gate that reaches no verdict refuses too
-// (dv-2t4cs, option A2).
+// the second gate on it passes; a gate that reaches no verdict refuses too.
 func (l *Lander) gateCar(ctx context.Context, c *car, r reviewed) (gated, error) {
 	w, wt, dir, merged, base, issue := c.w, c.wt, c.dir, c.merged, c.base, c.issue
 	// om passed, so the candidate is pushed and its CI waited on. A red gate
@@ -89,8 +88,7 @@ func (l *Lander) gateCar(ctx context.Context, c *car, r reviewed) (gated, error)
 		pinLine := ""
 		if commit != "" {
 			// A pin commit is the new merged commit: the gate runs once more on
-			// it, and that one run alone decides the landing (dv-2t4cs, option
-			// A2). w2 clears PendingGate so the second run reads its own status,
+			// it, and that one run alone decides the landing. w2 clears PendingGate so the second run reads its own status,
 			// not a previous attempt's.
 			l.stage(c.w, StageCI)
 			w2 := c.w

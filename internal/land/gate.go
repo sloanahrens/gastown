@@ -67,7 +67,7 @@ type StepResult struct {
 	Packages []PackageResult
 	// Warnings are the step's "gate: WARNING" lines, in order. They name a
 	// host condition that slowed the gate without failing it (the exec-tax
-	// preflight, gt-2ycne.1); the landing record keeps them, so a slow
+	// preflight); the landing record keeps them, so a slow
 	// landing says why where it is recorded.
 	Warnings []string
 	// ShellFailures are the scripts this step's own tier sweep reported red,
@@ -188,7 +188,7 @@ type CommandGate struct {
 	TownRoot string
 	// CheckNodeDeps has the gate report, before its steps run, the Node
 	// packages installed in the tree that disagree with its
-	// package-lock.json, and never fails the gate (nodedeps, gt-wd12s). The
+	// package-lock.json, and never fails the gate (nodedeps). The
 	// caller whose tree it describes sets it: gt done's pre-submit does, and
 	// the landing gate does not, because that tree's node_modules belongs to
 	// the lander host.

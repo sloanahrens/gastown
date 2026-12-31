@@ -551,7 +551,7 @@ func priorReviewFindings(notes string) []Finding {
 
 // parseRejectionHeader reads the "MERGE REJECTION (attempt N): kind - reason"
 // line. The class is dropped unless it is one word: the reason is free text
-// and its first word is not a class (the rule gt-1jig's readers use).
+// and its first word is not a class (the rule the note's readers use).
 func parseRejectionHeader(header string) (attempt int, kind, reason string, ok bool) {
 	rest := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(header), MergeRejectionNoteMarker))
 	num, after, found := strings.Cut(strings.TrimPrefix(rest, "(attempt "), ")")
@@ -681,7 +681,7 @@ func CloseBlockReason(issue *beads.Issue) string {
 
 // LandingRecord is the durable record of one landing. It is written to the
 // rig's landings file as JSON and to the work bead as a LANDING RECORD notes
-// block (until be-u20 gives beads a typed landing verb).
+// block.
 type LandingRecord struct {
 	BeadID       string  `json:"bead"`
 	Rig          string  `json:"rig"`

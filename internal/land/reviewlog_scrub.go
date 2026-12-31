@@ -37,8 +37,8 @@ type ScrubResult struct {
 	SkippedBeads []string
 }
 
-// ScrubPlan reports what a scrub of the log would rewrite, without writing
-// (gt-uxee5k, part 1): it runs scrubClaim's walk over each row's finding_text
+// ScrubPlan reports what a scrub of the log would rewrite, without writing:
+// it runs scrubClaim's walk over each row's finding_text
 // claim and counts each flagged word in the raw line. A line past the bound on
 // its raw bytes is counted in Oversize: a decodable one padded within the bound
 // still has its claims walked and its other token runs scanned (gt-upvhqj), and
@@ -48,8 +48,8 @@ type ScrubResult struct {
 func (f *ReviewsFile) ScrubPlan() (ScrubResult, error) { return f.scrub(false) }
 
 // Scrub is ScrubPlan that, with apply true and at least one changed row, writes
-// the rewritten log through the replace seam in the file's own mode (gt-9h1asy,
-// part 2): each flagged word in a changed row's raw line becomes redactedWord, so
+// the rewritten log through the replace seam in the file's own mode:
+// each flagged word in a changed row's raw line becomes redactedWord, so
 // every other byte of the line stays, and a line that is not a JSON object or is
 // past the bound even trimmed is only raw-scanned. The write is atomic, so a
 // replace error leaves the original log, and a second run finds nothing. With

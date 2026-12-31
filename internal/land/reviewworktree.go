@@ -49,7 +49,7 @@ func (l *Lander) addReviewWorktree(g Repo, w Work, base string) (wt Repo, dir st
 			defer l.gitMu.Unlock()
 			// cleanup returns nothing, so the errors it cannot hand back are logged: WorktreeRemove of the worktree, RemoveAll of the review directory that holds it, and WorktreePrune.
 			// The review directory goes whatever git said, since the raw replies under it must not outlive the review.
-			// What a removal that fails leaves behind is the boot sweep's to clear (SweepReviewDirs, gt-sqy9ss), the backstop for the leftovers.
+			// What a removal that fails leaves behind is the boot sweep's to clear (SweepReviewDirs), the backstop for the leftovers.
 			// These remove steps repeat addWorktree's removeWorktree closure in internal/land/land.go: the bead that created addReviewWorktree must not edit addWorktree.
 			if err := g.WorktreeRemove(dir, true); err != nil {
 				l.logf("review worktree %s: remove: %v", dir, err)

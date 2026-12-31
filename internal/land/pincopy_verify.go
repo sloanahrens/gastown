@@ -17,7 +17,7 @@ type PinVerifyGit interface {
 var _ PinVerifyGit = (*git.Git)(nil)
 
 // VerifyPinCommit returns nil only when pinHead is the pin commit the landing
-// may make (dv-2t4cs, option A2): its only parent is merged, its only changed
+// may make: its only parent is merged, its only changed
 // path is ManifestPath, and its ManifestPath is, byte for byte, merged's with
 // the two digest lines set to d. It reads the committed objects, never what a
 // writer says it wrote, so a candidate cannot weaken the check.

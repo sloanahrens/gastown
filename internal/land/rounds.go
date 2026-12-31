@@ -183,8 +183,7 @@ type renderedFinding struct {
 // omRound and omFinding are the rounds-file shape om reads: {round, head,
 // findings: [{id, text, outcome}]}. om refuses a field it does not know, so
 // Render emits exactly these and nothing else: the file a finding names goes in
-// front of its text, and the open count stays in the Go value (gt-3l5qy: om
-// returned "unknown field file" and every review of a second round failed).
+// front of its text, and the open count stays in the Go value.
 type omRound struct {
 	Round    int         `json:"round"`
 	Head     string      `json:"head"`

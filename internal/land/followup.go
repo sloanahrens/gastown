@@ -491,7 +491,7 @@ type followupGroup struct {
 	Key     string
 	Package string
 	// Pinned is true when the pod-engine doc pins the file the work of one of
-	// the group's findings belongs to (markPinnedGroups, gt-nlw44e).
+	// the group's findings belongs to (markPinnedGroups).
 	Pinned   bool
 	Findings []FollowupCandidate
 }

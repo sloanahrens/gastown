@@ -745,7 +745,7 @@ func (r OMReviewer) reviewOnce(ctx context.Context, in ReviewInput) (Verdict, er
 	// was a follow-up or a rework round and om found nothing above minor or
 	// info. The rule is applyBar's, which a reused verdict takes too
 	// (gt-rta88o, gt-fez0de). An open prior of blocking severity is carried
-	// after it (openPriors, gt-4r42bd).
+	// after it (openPriors).
 	v = applyBar(v, bar, followupFlag)
 	v = openPriors(v, in.PriorFindings)
 	return v, nil
