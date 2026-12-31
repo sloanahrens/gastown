@@ -37,13 +37,13 @@ type SandboxRecord struct {
 	Image     string    `json:"image"`
 	CreatedAt time.Time `json:"created_at"`
 	// Branch and WorkDir locate the clone inside the sandbox, so a stop can
-	// push its commits before the sandbox is deleted (gt-hwpfq). Empty on a
+	// push its commits before the sandbox is deleted. Empty on a
 	// record written before that push existed.
 	Branch  string `json:"branch,omitempty"`
 	WorkDir string `json:"work_dir,omitempty"`
 	// WorkBead is the bead the spawn's polecat was slung, from
 	// SpawnSpec.WorkBeadID, so the resource sampler attributes the seat's rows
-	// to it without a bead read per tick (gt-nf49je). Empty on a record
+	// to it without a bead read per tick. Empty on a record
 	// written before the field existed, or on a polecat that was slung none.
 	WorkBead string `json:"work_bead,omitempty"`
 	// TaskAt is when the seat's TASK.md started rendering (SpawnSpec.TaskAt); zero

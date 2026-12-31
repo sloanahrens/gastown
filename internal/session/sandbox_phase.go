@@ -9,7 +9,7 @@ import (
 const (
 	// SandboxDeadGrace is how long after a sandbox's gateway phase turns a
 	// terminal failure its seat counts as dead, however late a patrol first
-	// reads that phase (gt-tj446, gt-j18af).
+	// reads that phase.
 	SandboxDeadGrace = 5 * time.Minute
 	// sandboxPhaseTimeout bounds one gateway phase question.
 	sandboxPhaseTimeout = 15 * time.Second
@@ -47,7 +47,7 @@ func newSandboxPhaseWatch() *sandboxPhaseWatch {
 // since is when the gateway says the sandbox stopped being Ready, and the
 // gateway's word is taken as the start of the failure. The earlier of since
 // and the start already recorded wins, on any reading, so a clock that began
-// at a late first reading moves back to the gateway's time (gt-j18af). A
+// at a late first reading moves back to the gateway's time. A
 // stale since is therefore trusted too: on the first reading it can already
 // have spent the grace, and the seat is dead at once. A zero or future since
 // is ignored; with no start recorded the clock starts at now.
@@ -80,7 +80,7 @@ func (w *sandboxPhaseWatch) forget(name string) {
 
 // sandboxPhases is the process's watch. A backend built from a registry record
 // (recordBackend) carries none of its own, so the daemon's patrol judges one
-// sandbox across ticks (gt-tj446). Anything outside that process — the pool
+// sandbox across ticks. Anything outside that process — the pool
 // roster runs in its own — reads the verdict the patrol recorded for the seat,
 // not the clock, so the two can never disagree about one sandbox.
 var sandboxPhases = newSandboxPhaseWatch()
