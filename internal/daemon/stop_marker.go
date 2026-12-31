@@ -15,7 +15,7 @@ import (
 // the OS ending the process). The caller maps it to exit code 75, like
 // ErrRestartForUpgrade: launchd's KeepAlive {SuccessfulExit: false} relaunches
 // only a nonzero exit, and an exit 0 here left the town down until someone ran
-// launchctl kickstart (2026-10-09 10:51, gt-swsqm).
+// launchctl kickstart (2026-10-09 10:51).
 var ErrUnrequestedStop = errors.New("daemon: stopped by a signal gt did not request")
 
 // stopMarkerTTL bounds how long a stop request stays valid. StopDaemon writes

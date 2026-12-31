@@ -15,7 +15,7 @@ type nodePruneReport struct {
 	Failed  int      // the apply run's failed removals
 }
 
-// The node-prune helper's log lines this report reads (bead gt-i3qz0l).
+// The node-prune helper's log lines this report reads.
 const (
 	nodePruneWouldRemove = "node-prune: would remove "
 	nodePruneDryRun      = "node-prune: dry run planned "

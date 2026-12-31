@@ -148,7 +148,7 @@ func shouldGCDatabase(now, lastGC time.Time, oldGen, oldGenBaseline int64) (bool
 
 // shouldGCDatabaseWithoutOldGenSize applies the weekly trigger alone, for a
 // database whose old generation this host cannot read: the Dolt server's data
-// dir is not on this host (the pod, gt-lc16x3), so its old-gen size is unknown,
+// dir is not on this host (the pod), so its old-gen size is unknown,
 // not zero. Growth cannot be judged from an unknown size, and guessing one over
 // SQL would be a made-up trigger; a database this stale waits for the week and
 // nothing sooner. The growth trigger stays for a host where the directory is
@@ -187,7 +187,7 @@ type maintenanceGCState struct {
 	StaleGCAlerts map[string]bool `json:"stale_gc_alerts,omitempty"`
 
 	// ArchiveWatermarks is, per database, the commit cursor the history archive
-	// last wrote out (scheduled_maintenance_archive.go, gt-7nxj4): the newest
+	// last wrote out (scheduled_maintenance_archive.go): the newest
 	// date written and the hashes written at it. The next run reads commits at
 	// or after that date and drops those hashes.
 	ArchiveWatermarks map[string]ArchiveWatermark `json:"archive_watermarks,omitempty"`
@@ -200,7 +200,7 @@ type maintenanceGCState struct {
 
 	// Squash is, per database, the rolling squash's last run: when it started
 	// and how it ended. The start is the 24-hour gate a run must pass, so it
-	// survives a daemon restart (maintenance_squash.go, gt-5v1fye).
+	// survives a daemon restart (maintenance_squash.go).
 	Squash map[string]squashRunRecord `json:"squash,omitempty"`
 
 	// LastUpdateAlertRunID is the run id of the last failed, partial or

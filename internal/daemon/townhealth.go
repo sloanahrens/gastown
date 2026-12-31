@@ -254,7 +254,7 @@ func (s *healthSources) Dispatch() (townhealth.DispatchRecord, error) {
 		rec.RedHold, rec.RigRedHold = redHoldKindsLines(s.d.config.TownRoot)
 	}
 	// A parked ticker records no tick, so the field would otherwise read it
-	// as a dispatcher gone silent (spec_seats.go, gt-jdnab).
+	// as a dispatcher gone silent (spec_seats.go).
 	rec.Parked = s.d.specSeats.parked()
 	rec.Ticks = s.d.dispatchTickRecords()
 	// A lifted hold leaves no tick: the stored return time reads the gap.
@@ -346,7 +346,7 @@ func (s *healthSources) Heartbeat() (townhealth.HeartbeatRecord, error) {
 }
 
 // Ticks lists the enabled patrols whose last run the daemon persists
-// (patrol_last_run.json, gt-ima2), each with its run interval. A patrol whose
+// (patrol_last_run.json), each with its run interval. A patrol whose
 // pass marker cannot be dated (in flight, with the daemon start unknown) comes
 // back as a tick with Err, so every other patrol's tick is still reported;
 // only a record that cannot be read at all ends the whole call.

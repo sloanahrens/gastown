@@ -22,9 +22,8 @@ import (
 // auto-GC stays on.
 //
 // Before the gc, the same cycle appends each database's new dolt_log commits
-// and events rows to the history archive (scheduled_maintenance_archive.go,
-// gt-7nxj4) and takes the nightly backup of every database to
-// ~/gt-backups/dolt (maintenance_backup.go, gt-8z769.5); the gc runs only once
+// and events rows to the history archive (scheduled_maintenance_archive.go) and takes the nightly backup of every database to
+// ~/gt-backups/dolt (maintenance_backup.go); the gc runs only once
 // that night's backup is on disk.
 //
 // The tick otherwise serves the catch-up checks and the one request that starts

@@ -799,7 +799,7 @@ func (d *Daemon) logUpgradeWait(name string, now time.Time) {
 // restarting kills it and its verdict is never recorded. upgradeHold
 // holds for it while it runs, up to tierSweepRestartCap. New cycles do not
 // start in between unless the last sweep is already past the stale bound
-// (tierSweepDeferForRestart, gt-zvqn8), which is the one case where the
+// (tierSweepDeferForRestart), which is the one case where the
 // restart waits on a sweep that began after the marker did. While a sweep that
 // began before the marker is what the restart waits on, upgradeDrainDeferred
 // keeps the landing drain off.

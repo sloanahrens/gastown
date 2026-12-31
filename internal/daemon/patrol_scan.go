@@ -25,7 +25,7 @@ import (
 	"github.com/steveyegge/gastown/internal/supervisor"
 )
 
-// Patrol scan tick (gt-4k3fj.6, ADR 0005).
+// Patrol scan tick (ADR 0005).
 //
 // Every interval (default 2m) the daemon scans each rig with
 // internal/patrolscan: a confirmed-dead polecat holding unfinished, unheld
@@ -795,10 +795,10 @@ func (h *patrolScanHost) ClearSubmission(rig, name, workBead string) (bool, erro
 // since they are one record of how the last turn ended.
 //
 // It first brings the seat's intent record up to its TURN END note
-// (ingestSeatTurnEnd, gt-ril4va) and reads that record: an unreadable one
+// (ingestSeatTurnEnd) and reads that record: an unreadable one
 // returns its error, since a seat whose record cannot be read is not a free
 // seat. When the record's facts can build the record they are the
-// answer (agentRecordFromFacts, gt-o3ab78). A silent record is logged and
+// answer (agentRecordFromFacts). A silent record is logged and
 // answers the empty record with a nil error: the agent beads are deleted
 // town-wide, so no bead is read, and an empty State is unknown.
 // The hook comes from the record alone, so a record that names no hook names
@@ -878,7 +878,7 @@ func (h *patrolScanHost) PolecatEscalations(rig string) ([]patrolscan.Escalation
 //
 // A sandbox seat's work lives in its sandbox, so the host worktree is a stale
 // leftover whose commits read as unpushed: the gateway's answer decides instead
-// (polecat.SandboxSeatGitState, gt-b4waf). The host worktree is not resolved
+// (polecat.SandboxSeatGitState). The host worktree is not resolved
 // for such a seat, since a nuked seat has none.
 //
 // When that classification cannot be made (the agent bead or the town settings

@@ -26,7 +26,7 @@ import (
 // the open escalation, and `gt escalate clear --fingerprint` closes it once
 // the condition goes away. A seat whose blocker set changes gets a new key,
 // and the old one is cleared so it cannot outlive what it described (design
-// Q6, gt-wnmwt).
+// Q6).
 //
 // Two pieces of state make that survive a daemon that restarts every few hours:
 // a throttle, so a persistent blocker costs one write per report

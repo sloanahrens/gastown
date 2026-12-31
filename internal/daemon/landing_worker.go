@@ -41,7 +41,7 @@ import (
 	"github.com/steveyegge/gastown/internal/version"
 )
 
-// The landing worker (ADR 0004, gt-v4ssj.2): one goroutine per rig, each
+// The landing worker (ADR 0004): one goroutine per rig, each
 // landing that rig's gt:ready-to-land beads one at a time, rigs in parallel.
 // It is opt-in (patrols.landing_worker.enabled) because it pushes main.
 
@@ -188,7 +188,7 @@ func LandingWorkRoot(config *DaemonPatrolConfig, townRoot, rigName string) (stri
 
 // landingWorkRoot is the private base directory for one rig's throwaway
 // worktrees: the configured work_root, else $TMPDIR/gt-landing-<uid> (the
-// uid-scoped pattern of the gate's GATE_DIR, gt-22hdp.51), plus the rig. It
+// uid-scoped pattern of the gate's GATE_DIR), plus the rig. It
 // is never under the town root: internal/git refuses a worktree target there
 // (ErrUnsafeTownRootGitMutation), which failed every landing.
 func landingWorkRoot(configured, townRoot, rigName string) (string, error) {
@@ -1627,7 +1627,7 @@ func postLandRunIsEnded(status string) bool {
 // postLandRunStatusSpelling is the status a RunEnd reports for a run: the
 // spelling the API sent when it is one this package knows, and "" otherwise.
 // RunEnd.Status is the text an attention item names an orphaned verdict by
-// (owl, gt-akljma), so a spelling the API sent unvalidated never leaves this
+// (owl), so a spelling the API sent unvalidated never leaves this
 // function.
 func postLandRunStatusSpelling(status string) string {
 	switch status {

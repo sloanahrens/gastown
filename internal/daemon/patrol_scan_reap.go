@@ -23,7 +23,7 @@ import (
 
 // The reap pass's host half: patrolscan decides which seats may go, this file
 // answers its questions over the gt CLI and the beads. The safety verdict is
-// check-recovery's, never rebuilt here (design Revision 1, gt-kqzns).
+// check-recovery's, never rebuilt here (design Revision 1).
 
 const (
 	// patrolScanRecoveryBatchBase is the part of the bound on one `gt polecat

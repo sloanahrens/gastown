@@ -23,7 +23,7 @@ const (
 
 // nodeImagePruneApplyStat is the ledger stat every node prune row carries the mode
 // of: 1 for an apply run and 0 for a dry run. Without it a dry run that planned no
-// images and an apply that removed none are the same row (bead gt-1752lv). The
+// images and an apply that removed none are the same row. The
 // value is a plain literal because the ledger's schema is this package's alone; the
 // daemon's kubectl-apply guard reads every "apply" literal as a verb, and this key's
 // reviewed entry in cacheTrimSmallApplies says it is not one.
@@ -40,7 +40,7 @@ const nodeImagePruneStepPrefix = "node-prune: "
 // an applied run logs its summary line and records its row the same way. A run that
 // reached its log keeps its report in both modes; one that failed earlier records the
 // failed row of nodeImagePruneFailed instead. Every runner error reaches the caller,
-// and a run that cannot start logs why and records nothing (bead gt-gejrwk).
+// and a run that cannot start logs why and records nothing.
 func (d *Daemon) nodeImagePruneOnce(ctx context.Context, kube nodePruneKube, runID string, apply bool, now time.Time) error {
 	name, err := nodePruneJobName(runID)
 	if err != nil {
@@ -66,7 +66,7 @@ func (d *Daemon) nodeImagePruneOnce(ctx context.Context, kube nodePruneKube, run
 // nodeImagePruneReport logs a run's summary lines and records its ok ledger row from
 // the report the runner returned, in the mode it ran in, and returns its error. A run
 // that reached its log keeps its figures in both modes, even when its Job delete
-// failed (beads gt-i8zplo, gt-ri2ax4).
+// failed.
 func (d *Daemon) nodeImagePruneReport(rep nodePruneReport, runErr error, started time.Time, apply bool) error {
 	lines, stats := nodeImagePruneSummary(rep, apply)
 	for _, line := range lines {
@@ -91,7 +91,7 @@ const nodeImagePruneNotStartedMax = 200
 // nodeImagePruneNotStarted logs why a prune that never reached the cluster did not
 // start: the error's first line, cut at nodeImagePruneNotStartedMax bytes, since one
 // logger call is one line. Both errors are the daemon's own text, and nothing ran,
-// so no ledger row is recorded (bead gt-gejrwk).
+// so no ledger row is recorded.
 func (d *Daemon) nodeImagePruneNotStarted(err error) {
 	msg := err.Error()
 	if i := strings.IndexByte(msg, '\n'); i >= 0 {
@@ -107,7 +107,7 @@ func (d *Daemon) nodeImagePruneNotStarted(err error) {
 // report and records its failed row: no figures, because the run has none, and the
 // mode it ran in alone. The log names the step alone; the runner's error text can
 // carry the command's output, which neither the log nor the ledger keeps. The caller
-// returns the error (beads gt-eg0ji0, gt-1752lv).
+// returns the error.
 func (d *Daemon) nodeImagePruneFailed(runErr error, apply bool, started time.Time) {
 	d.logger.Printf("node_image_prune: failed: %s", nodeImagePruneStep(runErr))
 	d.nodeImagePruneRecord(jobledger.Run{

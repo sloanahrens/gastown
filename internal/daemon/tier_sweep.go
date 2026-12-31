@@ -121,7 +121,7 @@ const (
 	// The Go commands run only in a tree that ships their directories: the shell
 	// stage's own runner at tierSweepShellDir, the tier sweep at tierSweepTierDir.
 	// The shell stage runs cmd/tier-sweep where the tree ships it without the
-	// runner, and no command where it ships neither (resolveIn, gt-j0wki).
+	// runner, and no command where it ships neither (resolveIn).
 	tierSweepShellDir = "internal/shelltier/cmd/shelltier"
 	tierSweepTierDir  = "cmd/tier-sweep"
 
@@ -840,7 +840,7 @@ func (d *Daemon) tierSweepImagesFailedFor(rig, sha string) bool {
 
 // tierSweepPolecatImageFile is where a daemon pod finds the polecat image its
 // Deployment names: the file the pod template projects from the
-// gastown.dev/polecat-image annotation (deploy/k8s/daemon, gt-ldqqvk). A daemon
+// gastown.dev/polecat-image annotation (deploy/k8s/daemon). A daemon
 // outside a pod finds no such file there.
 const tierSweepPolecatImageFile = "/run/gt/image/polecat-image"
 
@@ -1448,7 +1448,7 @@ func (d *Daemon) tierSweepLocalMain(rig string) (string, error) {
 // tierSweepStampOwed records when rig's owed interval began, leaving a record
 // that already carries a stamp alone. The record is re-read for the write, so a
 // stamp never carries a stale copy of the cycle's fields; the read-modify-write
-// is safe under the record's one-writer rule (tierSweepState, gt-o3hb4).
+// is safe under the record's one-writer rule (tierSweepState).
 func (d *Daemon) tierSweepStampOwed(rig string, since time.Time) {
 	st, err := readTierSweepState(d.config.TownRoot, rig)
 	if err != nil || !st.OwedSince.IsZero() {
@@ -1462,8 +1462,8 @@ func (d *Daemon) tierSweepStampOwed(rig string, since time.Time) {
 
 // tierSweepStampConfirmed dates the skip that re-confirmed rig's green tip at
 // now. The record is re-read for the write, so the stamp never overwrites a
-// field another writer changed after the cycle read it (tierSweepState,
-// gt-o3hb4). An undated confirmation leaves the evidence aging, so a failed
+// field another writer changed after the cycle read it (tierSweepState). An
+// undated confirmation leaves the evidence aging, so a failed
 // read or write makes the caller defer and the heartbeat retry (gt-upeqb5).
 func (d *Daemon) tierSweepStampConfirmed(rig string, now time.Time) bool {
 	read := d.tierSweepSeams.readState
@@ -4999,7 +4999,7 @@ func (d *Daemon) tierSweepCacheAttention(rig, dir string) {
 		// Poll the run writes its result into dir itself, so sweep-run may not
 		// have written cache-trim.json yet when the daemon reads; the clear is
 		// then early. The next over-cap run raises the item again. Accepted
-		// risk (gt-gi6o1j, overseer): the item is low severity.
+		// risk (overseer): the item is low severity.
 		d.cacheTrimNoOp.clear("cache-trim-sweep-" + rig)
 		return
 	}

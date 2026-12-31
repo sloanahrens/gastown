@@ -25,7 +25,7 @@ import (
 // Anything else answers false and the caller answers the empty record: a State
 // answer naming no work bead never means the seat holds no work — an escalated
 // or deferred turn keeps its bead open, and no agent bead is read to fill the
-// gap (P2.1, gt-o3ab78, gt-jsnbb8, gt-a58nn4). The hook comes from
+// gap (P2.1). The hook comes from
 // the record alone.
 func agentRecordFromFacts(f seatfacts.Facts) (patrolscan.AgentRecord, bool) {
 	state, hookBead := f.TurnState, f.WorkBead

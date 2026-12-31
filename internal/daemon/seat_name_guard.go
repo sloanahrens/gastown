@@ -16,8 +16,8 @@ import (
 // A sling's seat name is its sandbox's name (session.PolecatSessionName), and
 // the gateway keeps a sandbox in a terminal failure phase after the seat behind
 // it is gone, so the freed name dies again at every session start until the
-// sandbox is deleted (gt-zapy97; the release path's own end deletes it,
-// gt-wgim24). The guard reads one gateway listing, keeps those names out of the
+// sandbox is deleted (the release path's own end deletes
+// it). The guard reads one gateway listing, keeps those names out of the
 // dispatcher's draw, and raises the item that names the sandbox to delete.
 
 const (

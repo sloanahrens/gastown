@@ -263,9 +263,8 @@ func patrolDueFromLastRun(lastRun time.Time, found bool, loadErr error, warn str
 // recorded at cycle END, so the elapsed time the NEXT tick sees is
 // interval-minus-cycle-duration. Once that drops below interval, the tick
 // reads as "not due" and is skipped — and the tick after that repeats the
-// pattern, so a patrol runs on every other tick instead of every tick (crew
-// review of gt-gxpwc: a 15m interval with a 2m cycle produced 4 runs in 8
-// ticks instead of 8). A quarter of the interval keeps that rounding error
+// pattern, so a patrol runs on every other tick instead of every tick (a
+// 15m interval with a 2m cycle produced 4 runs in 8 ticks instead of 8). A quarter of the interval keeps that rounding error
 // from ever accumulating to a full skip; the 5m cap keeps a long-interval
 // patrol (60m+) checking often enough to catch up quickly
 // after a restart, matching compactor_dog's existing fixed 15m tick against

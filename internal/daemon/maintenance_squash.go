@@ -33,7 +33,7 @@ import (
 // them into a decision the check logs. A database Decide finds due has its
 // history archive run to the cut first, so the rebase never discards a commit
 // no archive holds; an archive that cannot reach the cut within its budget
-// leaves the run to the next day's check (squashArchiveToCut, gt-kq95uc). It is
+// leaves the run to the next day's check (squashArchiveToCut). It is
 // then run by doltsquash.Run, which holds the town's run marker for its whole
 // length so two daemons cannot run it at once, the maintenance gc flag so a gc
 // cycle cannot run beside it, and doltMaintMu's write side so no gc
@@ -274,7 +274,7 @@ func (d *Daemon) triggerSquashCheck() {
 // doltMaintMu held is NOT recorded as completed: it is due again after
 // squashCheckRetryAfter, so a day of unreadable inputs or a run a second
 // daemon, a gc cycle or a Dolt task holds does not set the daily gate
-// (overseer decision, gt-g4iwk0).
+// (overseer decision).
 //
 // A number that cannot be read is a WARNING naming it, and no verdict is
 // logged for that database: a quiet-day line over an unreadable input would
@@ -846,7 +846,7 @@ func (d *Daemon) squashArchiveThrough(db string) (time.Time, error) {
 }
 
 // squashArchiveToCut runs the design's step 2 for one due database
-// (docs/design/dolt-squash.md, gt-kq95uc): before the run records
+// (docs/design/dolt-squash.md): before the run records
 // its BEFORE, the history archive has to cover the cut, because the rebase
 // discards every commit at or before it.
 //

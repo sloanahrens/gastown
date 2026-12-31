@@ -20,7 +20,7 @@ import (
 // dog's cadence, covering what the doctor dog's own checks do not:
 //
 //   - orphaned embedded `dolt sql-server` processes and the temp directories
-//     of a killed beads suite (gt-twil, moved here from doctor_dog.go);
+//     of a killed beads suite (moved here from doctor_dog.go);
 //   - an imposter Dolt holding the town's port;
 //   - dead session and nudge-poller PID files under .runtime;
 //   - the tmux servers a killed suite left bound to gt-test-* sockets.

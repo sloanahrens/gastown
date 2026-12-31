@@ -13,8 +13,8 @@ import (
 	"github.com/steveyegge/gastown/internal/supervisor"
 )
 
-// The daemon hosts the town's long-lived supervisor (ADR 0003,
-// gt-4k3fj.3). Every kill or restart the daemon makes goes through
+// The daemon hosts the town's long-lived supervisor (ADR
+// 0003). Every kill or restart the daemon makes goes through
 // d.sup().Kill or d.sup().Restart; this file wires the verbs to the daemon's
 // tmux, the role managers that start sessions and the escalation channel.
 

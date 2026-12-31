@@ -13,7 +13,7 @@ import (
 // recordEscalationStop records the stop of a file-mode seat that escalated on
 // bead: such a seat writes no turn end, so its record would read as working.
 // It leaves a record with a turn state, with no slung bead, or slung on another
-// bead alone. The caller decides which escalations stop a seat (the poll, gt-8a9g4q).
+// bead alone. The caller decides which escalations stop a seat (the poll).
 func (h *patrolScanHost) recordEscalationStop(rig, name, bead string, now time.Time) error {
 	seat := supervisor.IntentSeat(h.seat(rig, name))
 	rec, err := intent.Read(h.town(), seat)

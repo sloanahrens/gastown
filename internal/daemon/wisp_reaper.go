@@ -202,7 +202,7 @@ var errNoDatabases = errors.New("no databases found")
 // pass must not read it as a clean sweep of the tracker rigs.
 //
 // The tracker rigs are logged as skipped (trackerd runs its own wisp reaper on
-// its loop for them, gt-p85pw.112). A route table that cannot be read is an
+// its loop for them). A route table that cannot be read is an
 // error, and the pass refuses rather than sweep a rig it could not tell apart.
 func (d *Daemon) sweepTargets(configured []string, discover func() []string) ([]string, error) {
 	databases := configured
