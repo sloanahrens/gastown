@@ -465,7 +465,7 @@ func TestCutAcceptsTheLongestKeepWindow(t *testing.T) {
 // TestDecideLastRunInTheFuture: a last run after the check's clock is no run
 // that holds the gate, and no run that opens it: more than a minute ahead is an
 // error and nothing runs, up to a minute ahead counts as now (the gate holds),
-// and the past cases are unchanged (gt-5eicg2).
+// and the past cases are unchanged.
 func TestDecideLastRunInTheFuture(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 15, 20, 0, 0, 0, time.UTC)
@@ -502,7 +502,7 @@ func TestDecideLastRunInTheFuture(t *testing.T) {
 // TestDecideOtherErrorsAreNotTheFutureRefusal: only the future-last-run
 // refusal matches ErrLastRunInFuture. The KeepDays refusals are decisions
 // about the settings, so a caller's errors.Is cannot mistake one for a stamp
-// that needs an alert (gt-wzuwn7).
+// that needs an alert.
 func TestDecideOtherErrorsAreNotTheFutureRefusal(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 15, 20, 0, 0, 0, time.UTC)

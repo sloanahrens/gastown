@@ -14,7 +14,7 @@ import (
 // hash returns a Dolt-shaped commit hash that differs per n: 32 characters of
 // the base32 alphabet 0-9a-v. The tail holds letters past f, so a validator
 // that accepts only hex would refuse every fixture and the tests would catch
-// it (gt-1w9790).
+// it.
 func hash(n int) string {
 	const alphabet = "0123456789abcdefghijklmnopqrstuv"
 	const tail = "jlup0pifvs02kgdldm3n3s548m9qtum"

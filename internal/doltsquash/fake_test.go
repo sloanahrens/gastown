@@ -41,7 +41,7 @@ func (s *testSleeper) Sleep(d time.Duration) {
 	s.clk.Advance(d)
 }
 
-// The fake stands in for the package's one Dolt seam (gt-kkbbb2).
+// The fake stands in for the package's one Dolt seam.
 var _ Exec = (*FakeExec)(nil)
 
 // fakeResponse is one scripted answer.
