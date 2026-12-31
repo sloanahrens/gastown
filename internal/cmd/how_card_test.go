@@ -692,7 +692,7 @@ func TestHowCardHookJSONWritesTheSessionStartOutput(t *testing.T) {
 // find its own handoff bead, which names no card and no overseer, with no claim
 // that the context was compacted, because the same hook answers startup, resume
 // and clear as well as compact. The line lives in this repository, so a change
-// to it fails here and is reviewed as a diff (gt-y1juz1, gt-uk9vzj).
+// to it fails here and is reviewed as a diff.
 func TestHowCardHookJSONRestoreLineIsTheRepositorysOwn(t *testing.T) {
 	t.Parallel()
 
@@ -712,7 +712,7 @@ func TestHowCardHookJSONRestoreLineIsTheRepositorysOwn(t *testing.T) {
 // TestHowCardHookJSONCommandRunsTheHookJSON drives the command's flag branch
 // with an environment of the test's own, so each row decides the branch itself
 // and asserts the exact text: deleting the --hook-json branch fails here
-// because the card listing it would print is not one JSON document (gt-y1juz1).
+// because the card listing it would print is not one JSON document.
 func TestHowCardHookJSONCommandRunsTheHookJSON(t *testing.T) {
 	t.Parallel()
 

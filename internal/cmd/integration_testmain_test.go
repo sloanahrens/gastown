@@ -13,8 +13,7 @@ import (
 )
 
 // childNoContainerEnv marks a test binary this package spawns to probe what
-// happens before any bd call, so the child works on a host without Docker
-// (gt-wtzzc).
+// happens before any bd call, so the child works on a host without Docker.
 const childNoContainerEnv = "GT_TEST_INTEGRATION_NO_CONTAINER"
 
 // childTestName is the one test the child runs, and childRunPattern the
@@ -23,7 +22,7 @@ const childTestName = "TestIntegrationHelperInitWithoutPortChild"
 
 const childRunPattern = "^" + childTestName + "$"
 
-// TestMain runs the integration tests under the hermetic harness (gt-lwi)
+// TestMain runs the integration tests under the hermetic harness
 // with a mandatory ephemeral Dolt container. Tests like
 // TestIntegrationAgentWorktreesStayClean and TestIntegrationBeadsRoutingFromTownRoot spawn gt/bd
 // subprocesses that create databases (e.g., "tr", "hq"); routing to an
@@ -64,7 +63,7 @@ func TestMain(m *testing.M) {
 // runsOnlyChild reports whether this process is the no-container child. The
 // narrowing to childRunPattern keeps an inherited childNoContainerEnv from
 // dropping the harness from a whole run, which would put every test in the
-// package outside its sandbox (gt-wtzzc).
+// package outside its sandbox.
 func runsOnlyChild() bool {
 	if os.Getenv(childNoContainerEnv) != "1" {
 		return false

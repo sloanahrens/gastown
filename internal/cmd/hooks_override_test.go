@@ -75,7 +75,7 @@ func TestHooksOverrideCreatesInPrimaryDir(t *testing.T) {
 // TestHooksOverrideCommandOpensLoadedOverride runs the command's own RunE, so
 // the hop from an invocation to the editor is covered: editedPath stubs both
 // Home and opener, and a RunE handed the wrong Home, or a no-op opener, would
-// still pass it (gt-arsyc).
+// still pass it.
 func TestHooksOverrideCommandOpensLoadedOverride(t *testing.T) {
 	t.Parallel()
 	gtHome, userHome := t.TempDir(), t.TempDir()
