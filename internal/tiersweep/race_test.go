@@ -766,7 +766,7 @@ func TestRaceTrialStamp(t *testing.T) {
 		{"unparsable", "parse stamp", func(string) ([]byte, error) { return []byte("bogus"), nil }, nil},
 		{"write fails", "write stamp", nil, func(string, []byte, fs.FileMode) error { return errors.New("boom") }},
 	} {
-		s, fake, out := seed(t, at, stamp)
+		s, fake, out := seed(t, at, filepath.Join(t.TempDir(), "last"))
 		s.ReadHostFile, s.WriteHostFile = c.read, c.write
 		line, red := s.Race()
 		check(t, s, line, red, fake, trial)
