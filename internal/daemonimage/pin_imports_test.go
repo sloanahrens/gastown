@@ -102,7 +102,7 @@ func f( {
 }
 
 // The parser admits only a well-formed string literal, so text cannot reach the
-// decode refusal; a crafted tree is what does (gt-886zbx).
+// decode refusal; a crafted tree is what does.
 func TestDevopsDirsRefusesAnImportLiteralItCannotDecode(t *testing.T) {
 	t.Parallel()
 	f := &ast.File{Imports: []*ast.ImportSpec{{Path: &ast.BasicLit{Value: `"gt.local/devops/x`}}}}

@@ -9,7 +9,7 @@ import (
 
 // GoListNoteMarker is the stable text of the note the guard returns when go list
 // could not derive the build's input directories: the daemon's pair check reads
-// the images job logs for it (gt-e3zz79), so the note is built from this constant.
+// the images job logs for it, so the note is built from this constant.
 const GoListNoteMarker = "go list could not derive the build's input directories"
 
 // goListRunner runs go in dir with args and returns its standard output. It is

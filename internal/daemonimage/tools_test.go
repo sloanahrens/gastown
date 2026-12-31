@@ -20,7 +20,7 @@ const (
 	// testPluginObject is the object id the fake listing gives every plugin entry.
 	testPluginObject = "2222222222222222222222222222222222222222"
 	// testHMVersionVar is the -X target the tools fixture stamps hm with, a
-	// made-up path: no file here spells hm's own module path (gt-q81f1j).
+	// made-up path: no file here spells hm's own module path.
 	testHMVersionVar = "example.test/hm/internal/cli.Version"
 )
 
@@ -278,7 +278,7 @@ func TestDeployBuildsHMAndReporters(t *testing.T) {
 
 // TestBuildToolsStampsHMWithItsCommit: hm's build carries the whole -ldflags value
 // of the variable HMVersionVar names, set to the commit the pin resolved, so the
-// image's `hm version` answers the skew monitor (gt-q81f1j). The symbol is the
+// image's `hm version` answers the skew monitor. The symbol is the
 // fixture's: no file here spells hm's module path.
 func TestBuildToolsStampsHMWithItsCommit(t *testing.T) {
 	t.Parallel()
@@ -293,7 +293,7 @@ func TestBuildToolsStampsHMWithItsCommit(t *testing.T) {
 
 // TestBuildToolsRefusesAnEmptyHMVersionVar: a Builder with no HMVersionVar runs
 // no build and returns an error naming the field, so an image build never leaves
-// hm unstamped and reporting "dev" to the skew monitor (gt-d6j2mo). The builder
+// hm unstamped and reporting "dev" to the skew monitor. The builder
 // is otherwise ready, so the empty symbol is the only refused input.
 func TestBuildToolsRefusesAnEmptyHMVersionVar(t *testing.T) {
 	t.Parallel()
@@ -316,7 +316,7 @@ func TestBuildToolsRefusesAnEmptyHMVersionVar(t *testing.T) {
 
 // TestBuildToolsPlanLineStampsHM: the plan line of the hm build carries the stamp
 // the build runs, so for the full sha the pins file requires the plan an operator
-// reads is the command that runs (gt-k8u7ap). The symbol is made up: no file here
+// reads is the command that runs. The symbol is made up: no file here
 // spells hm's module path.
 func TestBuildToolsPlanLineStampsHM(t *testing.T) {
 	t.Parallel()
@@ -345,7 +345,7 @@ func TestBuildToolsPlanLineStampsHM(t *testing.T) {
 // TestBuildToolsPlanLineNamesAnAbbreviatedPin: the plan prints the hm pin as
 // written, so an abbreviated pin's line ends by saying the build stamps the sha
 // git resolves it to, and the build's argv carries that sha; a full pin's line
-// has no note (gt-uh6u2g).
+// has no note.
 func TestBuildToolsPlanLineNamesAnAbbreviatedPin(t *testing.T) {
 	t.Parallel()
 	short := testHMCommit[:7]

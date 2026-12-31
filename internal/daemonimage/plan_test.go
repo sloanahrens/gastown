@@ -76,7 +76,7 @@ func planBuilder(t *testing.T) Builder {
 // main.Build, the argv value only the worktree a build makes can answer: Plan
 // makes none, and the Git seam above fails the test if it reads one from
 // anywhere. The om line names its pin, never HEAD, and stamps that named commit
-// as om's main.version (gt-odrkbm).
+// as om's main.version.
 func TestPlanNamesEachStepAndRunsNothing(t *testing.T) {
 	t.Parallel()
 	b := planBuilder(t)
@@ -140,8 +140,7 @@ func TestPlanNamesEachStepAndRunsNothing(t *testing.T) {
 }
 
 // TestPlanShowsTheShortCommitStamp: a plan prints the stamp a build would give
-// gt, so an operator reading it sees the short commit the tier sweep accepts
-// (gt-c3sue).
+// gt, so an operator reading it sees the short commit the tier sweep accepts.
 func TestPlanShowsTheShortCommitStamp(t *testing.T) {
 	t.Parallel()
 	b := planBuilder(t)

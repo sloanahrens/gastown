@@ -43,7 +43,7 @@ func TestDerivedInputsDropOtherModulesAndStdlib(t *testing.T) {
 
 // TestDerivedAndStaticInputListsAgree checks that every derived directory is
 // covered by PinInputPaths("devops"): a directory the static list lacks is named,
-// in order, and a list that covers them all names nothing (gt-tjfeqp).
+// in order, and a list that covers them all names nothing.
 func TestDerivedAndStaticInputListsAgree(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -63,7 +63,7 @@ func TestDerivedAndStaticInputListsAgree(t *testing.T) {
 
 // TestMissingFromInputListHonorsTheWalksGaps: a derived directory in extra is
 // covered and not reported missing; one not in extra and not in the static list
-// is still reported, in order (gt-7nzntm).
+// is still reported, in order.
 func TestMissingFromInputListHonorsTheWalksGaps(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
