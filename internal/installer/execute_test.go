@@ -10,7 +10,7 @@ import (
 // TestStatusOfReadsAPermissionErrorInsideExecsError pins the mapping of a
 // permission denial exec reports inside its own error: the status is still 126,
 // "found but could not be executed". os.IsPermission does not look inside that
-// error, so with it this would read as 127, "not found" (gt-tpg0p.11).
+// error, so with it this would read as 127, "not found".
 func TestStatusOfReadsAPermissionErrorInsideExecsError(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

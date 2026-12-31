@@ -38,8 +38,8 @@ func (r *Run) Finalize() Exit {
 	r.clearEscalations()
 	// --no-image-first rebuilds the sandbox image here, detached and best
 	// effort, once the binary and its restart marker are in place: an urgent
-	// daemon fix never waits on a docker build (gt-vhn89). It cannot change the
-	// outcome this run reports (gt-tpg0p.12).
+	// daemon fix never waits on a docker build. It cannot change the
+	// outcome this run reports.
 	if !r.Cfg.ImageFirst {
 		r.ImageAfter()
 	}

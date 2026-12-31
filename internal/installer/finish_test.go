@@ -10,7 +10,7 @@ import (
 )
 
 // Syncs runs the two convenience syncs in the checkout. Neither can fail the
-// install: a failed one is a log line and the other still runs (gt-tpg0p.11).
+// install: a failed one is a log line and the other still runs.
 func TestSyncs(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -70,8 +70,7 @@ func TestSyncs(t *testing.T) {
 
 // Finalize writes the restart marker, records the receipt and clears the
 // fingerprints the install proves stale. A marker that cannot be written fails
-// the run with the binary left installed: the marker is not the install
-// (gt-tpg0p.11).
+// the run with the binary left installed: the marker is not the install.
 func TestFinalize(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

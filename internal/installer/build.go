@@ -13,7 +13,7 @@ import (
 // line rather than the status alone. The whole line is matched because the
 // phrase alone also appears in output that is not the slot: an error naming the
 // line it waited for, or a make rule echoing the text it was given, would
-// otherwise read as a slot the build never held (gt-tpg0p.11).
+// otherwise read as a slot the build never held.
 var slotAcquiredLine = regexp.MustCompile(`^Container-gate slot acquired \(role=.+, waited .+, slot \d+/\d+\)\.$`)
 
 // slotAcquired reports whether either stream carries the slot line as a line of
@@ -58,7 +58,7 @@ func (r *Run) Build() (Exit, bool) {
 
 // buildInSlot is the build under `gt slot run`. ended is true when the slot was
 // never taken: a gt that could not run at all is a failed install, since a
-// retry would fail the same way with the same broken gt (gt-bqzoq), while a
+// retry would fail the same way with the same broken gt, while a
 // slot that stayed busy is a refusal the caller retries (exit 3).
 func (r *Run) buildInSlot() (stdout, stderr []byte, status int, ended bool, code Exit) {
 	gt := r.Paths.GT()
@@ -91,7 +91,7 @@ func (r *Run) buildInSlot() (stdout, stderr []byte, status int, ended bool, code
 // exits 1. The no-op is matched on that whole sentence, not on "already at
 // HEAD": a failure that mentions the phrase in passing (a check that says the
 // binary is NOT already at HEAD) must end the run failed, not exit 0 with the
-// install it did not make (gt-tpg0p.11).
+// install it did not make.
 const alreadyAtHead = "Binary is already at HEAD, nothing to do"
 
 // Install is the swap: `make install-local` puts the build in place. A run of
