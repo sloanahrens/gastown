@@ -2593,7 +2593,7 @@ func (d *Daemon) Run() (err error) {
 	// Landing workers (gt-v4ssj.2): opt-in, one goroutine per rig.
 	d.startLandingWorkers()
 
-	// The bd gateway's workspace reconcile (bd-container G8b): off unless
+	// The bd gateway's workspace reconcile: off unless
 	// BD_GATEWAY_URL names a gateway. It pushes from its own goroutine, so a
 	// slow or failed push never holds up the start.
 	d.startWorkspaceReconcile()

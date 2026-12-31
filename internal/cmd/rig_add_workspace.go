@@ -18,7 +18,7 @@ import (
 )
 
 // rigAddWorkspace is the gateway half of gt rig add (docs/design/bd-container.md,
-// task G8b). With a bd gateway configured, the new rig's database is initialized
+// "The workspace"). With a bd gateway configured, the new rig's database is initialized
 // through bd.real in a temporary workspace, and then the town copy is pushed so the
 // rig is usable through the gateway from the moment it exists. Without a gateway
 // it does nothing: no temporary workspace, no bd.real, no push.

@@ -19,7 +19,7 @@ import (
 )
 
 // testWorkspaceFiles is a valid document's files: the town's routes, one rig's
-// redirect, and the rig's own workspace files, laid out as the Phase 0 proof
+// redirect, and the rig's own workspace files, laid out as the workspace proof
 // (workspace_proof_integration_test.go) shows a real bd reading. season varies
 // every content, so a push of another season differs byte for byte.
 func testWorkspaceFiles(season string) map[string]string {

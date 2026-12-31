@@ -24,10 +24,10 @@ import (
 // .beads/redirect, and every .beads/{metadata.json,config.yaml,dolt-server.port}
 // set the document carries — one per rig, and one per folder a route names that
 // is not a rig. The design is docs/design/bd-container.md ("The workspace");
-// the tree layout it pushes is the one the Phase 0 proof
-// (workspace_proof_integration_test.go) showed a real bd reading. G6 mounts the
-// volume and routes PUT /v1/workspace to the store below; G8 builds the document
-// from the town copy.
+// the tree layout it pushes is the one the workspace proof
+// (workspace_proof_integration_test.go) showed a real bd reading. The gateway
+// serves PUT /v1/workspace from the store below; `gt bd workspace push` builds
+// the document from the town copy.
 
 const (
 	// WorkspaceHashHeader carries the live tree's manifest hash on every gateway
@@ -206,7 +206,7 @@ type WorkspaceDocument struct {
 // a hash of the same bytes in another protocol. The path, its length and its
 // content are each delimited, so no two different trees hash alike. It is
 // independent of map order and of the tree's on-disk layout, which is what
-// makes a restart recompute the same value. G8 must call this function rather
+// makes a restart recompute the same value. A push must call this function rather
 // than its own hash: the gateway refuses a document whose manifest_sha differs.
 func WorkspaceManifest(files map[string]string) string {
 	h := sha256.New()

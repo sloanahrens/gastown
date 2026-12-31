@@ -577,18 +577,6 @@
     "reason": "test fixture: the macOS socket path the guard must read a town name out of"
   },
   {
-    "path": "docs/design/bd-container.md",
-    "rule": "home directory path",
-    "line": "34b83e871dad0ed1",
-    "reason": "documented example: the sample mounts line shows the host directory a volume is backed by, an illustration of the mount shape and not a directory this repository has"
-  },
-  {
-    "path": "docs/design/bd-container.md",
-    "rule": "blocked word",
-    "line": "34b83e871dad0ed1",
-    "reason": "documented example: the sample mounts line names the account that owns the volume's backup directory, a design illustration and not a person's identity"
-  },
-  {
     "path": "internal/cmdtree/bd-command-tree.json",
     "rule": "blocked word",
     "line": "36ad7e938b394eb1",

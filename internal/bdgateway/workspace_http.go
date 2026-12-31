@@ -8,7 +8,7 @@ import (
 	"net/http"
 )
 
-// ServeHTTP is the gateway's PUT /v1/workspace handler. G6 mounts it with the
+// ServeHTTP is the gateway's PUT /v1/workspace handler. The server mounts it with the
 // class check in front (only a daemon or operator token may push) and the auth
 // middleware; this method only decodes, validates and stores. Every response,
 // refusal included, carries the live tree's hash in WorkspaceHashHeader, so a
@@ -55,7 +55,7 @@ func (s *WorkspaceStore) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.writeJSON(w, http.StatusOK, workspacePushResult{ManifestSHA: manifest})
 }
 
-// AddWorkspaceHeader sets the live tree's manifest hash on h. G6 adds it to
+// AddWorkspaceHeader sets the live tree's manifest hash on h. The server adds it to
 // every gateway response, not only the workspace's own, so the forwarder and
 // the doctor can compare it with the files they believe current.
 func (s *WorkspaceStore) AddWorkspaceHeader(h http.Header) {

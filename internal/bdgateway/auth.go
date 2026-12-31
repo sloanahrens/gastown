@@ -382,7 +382,7 @@ func (a *Authenticator) HandleSignal(sig os.Signal) error {
 // report is not a silent drop either: the loop keeps running, and the latest
 // failure not cleared by a later successful reload is returned when it ends. The
 // process's own signal channel and os/signal.Notify are the gateway's to wire
-// (cmd/bdgw, task G6).
+// (cmd/bdgw).
 func (a *Authenticator) WatchSignals(ctx context.Context, sig <-chan os.Signal, report func(error)) error {
 	var unreported error // the latest failure no report saw and no later reload cleared
 	for {
