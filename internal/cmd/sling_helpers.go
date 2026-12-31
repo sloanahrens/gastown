@@ -385,7 +385,7 @@ func (s slingStores) burnMolecules(molecules []string, beadID, townRoot string) 
 	// Step 1: Force-close descendant steps before detaching. Uses force variant
 	// since burn is a destructive recovery path where prior state may be inconsistent.
 	// Best-effort — log but proceed in destructive path. A walk that fails is
-	// recorded so step 4 retries that molecule and no other (gt-p9m39).
+	// recorded so step 4 retries that molecule and no other.
 	unwalked := make(map[string]bool, len(molecules))
 	for _, molID := range molecules {
 		if _, err := forceCloseDescendants(bd, molID); err != nil {
@@ -418,7 +418,7 @@ func (s slingStores) burnMolecules(molecules []string, beadID, townRoot string) 
 	// Step 4: Close descendants, then force-close the orphaned wisp roots.
 	// Only a molecule whose step 1 walk failed is walked again: the detach and
 	// the bond removal in between add no child, so a molecule that walked
-	// cleanly in step 1 has nothing new to close (gt-p9m39).
+	// cleanly in step 1 has nothing new to close.
 	// Best-effort — log but proceed in destructive path.
 	for _, molID := range molecules {
 		if !unwalked[molID] {
@@ -581,7 +581,7 @@ func storeFieldsInBeadFromTownRoot(stores slingStores, townRoot, beadID string, 
 	if townRoot != "" {
 		updateDir = resolveBeadDirFromTownRoot(townRoot, beadID)
 	}
-	// Write only while the holder read above still holds the bead (gt-l0jqwx).
+	// Write only while the holder read above still holds the bead.
 	holder := issue.Assignee
 	if issue.RevisionGuard() == nil {
 		stores.noteUnguarded(beadID)
@@ -856,9 +856,9 @@ func agentIDToBeadID(agentID, townRoot string) string {
 }
 
 // wakeRigAgents runs after polecat dispatch. Nothing needs waking: the
-// daemon's patrol_scan tick watches the new polecat (gt-4k3fj.6). It warns
+// daemon's patrol_scan tick watches the new polecat. It warns
 // when the daemon is not running, since then nothing restarts a polecat whose
-// session dies (gt-9wv0).
+// session dies.
 func wakeRigAgents(rigName string) {
 	townRoot, _ := workspace.FindFromCwd()
 	if townRoot != "" {
@@ -886,7 +886,7 @@ type FormulaOnBeadResult = sling.FormulaResult
 // contention retries of the bond and between tries of its lock wait, now is
 // the clock that wait is bounded by, jitter is the random source its backoff
 // draws from, stores are the sling's bead stores, so a spec sling's formula
-// cook and bond are counted on its trace (gt-h3bka5), and warn is where a town
+// cook and bond are counted on its trace, and warn is where a town
 // settings file that exists but does not load is reported (nil: os.Stderr).
 // InstantiateFormulaOnBead, CookFormula and bondFormulaDirect are its methods
 // on realFormulaBD. A nil seam takes the real one.
@@ -938,7 +938,7 @@ func (f formulaBD) beadEngine(beadID, formulaWorkDir, townRoot string) formulaEn
 // file means off, so a sling in a town without the setting bonds every step as
 // it always has rather than failing the dispatch. A file that is there but does
 // not load is off too, but warns through warn: dropping it silently would hide
-// a broken bond_root_only behind the old bond-every-step behavior (gt-e345vg).
+// a broken bond_root_only behind the old bond-every-step behavior.
 func bondRootOnlySetting(townRoot string, warn io.Writer) bool {
 	cfg, err := config.LoadDaemonPatrolConfig(config.DaemonPatrolConfigPath(townRoot))
 	if err != nil {
@@ -1002,7 +1002,7 @@ func (f formulaBD) instantiate(formulaName, beadID, title, hookWorkDir, townRoot
 	formulaWorkDir := beads.ResolveHookDir(townRoot, beadID, hookWorkDir)
 
 	// The bd shim on a tracker rig refuses mol, so a tracker pour cooks the vars
-	// and makes no bond: there is no wisp to attach (gt-v8ah0d). A backend that is
+	// and makes no bond: there is no wisp to attach. A backend that is
 	// neither dolt nor tracker fails here, before any bd call.
 	onTracker, err := beads.RigOnTracker(townRoot, beads.GetRigNameForPrefix(townRoot, beads.ExtractPrefix(beadID)))
 	if err != nil {
@@ -1053,8 +1053,8 @@ func (f formulaBD) varsForBead(formulaName, beadID, title, formulaWorkDir, townR
 //
 // The bond is the write that spawns the wisp and attaches it, and it is the one
 // step of a sling an unrelated writer can take from under it: under load an
-// unrelated wisp close commits against it often enough that Dolt aborts it
-// (gt-4ckuf). An abort there is a dead end for the operator — the sling exits
+// unrelated wisp close commits against it often enough that Dolt aborts it.
+// An abort there is a dead end for the operator — the sling exits
 // non-zero with the bead left open and unassigned — so the attempt is repeated
 // while bd reports contention. bd's storage layer owns the broad fix across its
 // write paths; this is the retry on top that keeps one contended commit from
@@ -1062,13 +1062,13 @@ func (f formulaBD) varsForBead(formulaName, beadID, title, formulaWorkDir, townR
 //
 // A bond commits a whole spawned molecule across tables every sling writes, so
 // the attempts take turns on a town-level flock, and a lost attempt waits a
-// jittered backoff before the next (gt-40twy).
+// jittered backoff before the next.
 func bondFormulaDirect(stores slingStores, bondTarget, formulaName, beadID, formulaWorkDir, townRoot string, vars []string) (string, error) {
 	return formulaBDFor(stores).bond(bondTarget, formulaName, beadID, formulaWorkDir, townRoot, vars)
 }
 
 // The bond lock: one flock for the whole town, so a mol bond in flight is the
-// only one committing at a time (gt-40twy).
+// only one committing at a time.
 const (
 	// bondLockWait bounds one bond call's wait for the lock across all of its
 	// retries: the deadline is fixed before the first attempt and every
@@ -1251,7 +1251,7 @@ func parseBondSpawnRootIDWithStatus(bondOut []byte, formulaName, beadID, fallbac
 // ignores the formula's own [vars] defaults (beads cmd/bd/mol_bond.go
 // buildAttachCloneOpts). gt therefore has to hand it those defaults. Reading them
 // from the formula's declarations — rather than a list hard-coded to
-// mol-polecat-work — is what lets any formula bond without --var flags (gt-25wi).
+// mol-polecat-work — is what lets any formula bond without --var flags.
 // An optional variable without a default is bonded empty.
 //
 // A required variable with no default and no value that bd left as a
@@ -1306,11 +1306,11 @@ func (f formulaBD) cook(formulaName, workDir, townRoot string) error {
 var isHookedAgentDeadFn = isHookedAgentDead
 
 // isHookedAgentDead checks if the tmux session for a hooked assignee is dead.
-// Used by sling to auto-force re-sling when the previous agent has no active session (gt-pqf9x).
+// Used by sling to auto-force re-sling when the previous agent has no active session.
 // Returns true if the session is confirmed dead. Returns false if alive or if we
 // can't determine liveness (conservative: don't auto-force on uncertainty).
 // A crew address is never dead: its session is not visible from where a sling
-// may run, so a working crew agent would otherwise read as dead (gt-3xypah).
+// may run, so a working crew agent would otherwise read as dead.
 func isHookedAgentDead(assignee string) bool {
 	return isHookedAgentDeadWith(assignee, func(sessionName string) (bool, error) {
 		return tmux.NewTmux().HasSession(sessionName)
@@ -1384,7 +1384,7 @@ func noRepoToProtect(err error) bool {
 }
 
 // reslingSurvivingWorkGuard is sling's re-sling guard for a bead whose
-// holder is dead (gt-3qfp): it refuses when the work survives on a branch, and
+// holder is dead: it refuses when the work survives on a branch, and
 // also when survival cannot be verified — an outage must not turn into a
 // second polecat started from main over preserved work. It returns nil only
 // when there is verifiably nothing to protect. --force bypasses it (caller).
@@ -1477,7 +1477,7 @@ var orphanEpisodeLabels = []string{"gt:preserved-orphan", "gt:survival-unknown",
 // clearOrphanEpisodeLabels removes the orphan-episode labels from a bead that
 // sling just hooked to a new holder. A successful sling ends the episode —
 // including one an operator ended with --branch or --force — so a later
-// orphaning of the same bead must mail and escalate afresh (gt-vm5g4).
+// orphaning of the same bead must mail and escalate afresh.
 // Best-effort: every bd call is bounded by the beads subprocess timeout, a
 // failure only warns, and a bead carrying none of the labels costs one read
 // and no write. workDir is the hook write's work dir, so an unrouted bead is
@@ -1560,7 +1560,7 @@ func (s slingStores) recordReassignment(branches func(townRoot, beadID string) [
 // leaves on its bead: who dispatched work over which blockers. Unlike the
 // reassignment record, a failure to write it is not best effort — the record
 // is the condition on which the override is allowed, so a dispatch that
-// cannot leave it does not proceed (gt-e3hl2). The comment is written before
+// cannot leave it does not proceed. The comment is written before
 // the spawn, so it says the dispatch is under way, not that it landed.
 func (s slingStores) recordBlockerOverride(townRoot, beadID, actor string, blockers []string) error {
 	if beadID == "" || len(blockers) == 0 {
@@ -1592,7 +1592,7 @@ func reassignRequester() string {
 
 // hookBeadWithRetry hooks a bead to a target agent with exponential backoff retry
 // and post-hook verification. This ensures the hook sticks even under Dolt concurrency.
-// Fails fast on configuration/initialization errors (gt-2ra).
+// Fails fast on configuration/initialization errors.
 // See: https://github.com/steveyegge/gastown/issues/148
 func hookBeadWithRetry(beadID, targetAgent, hookDir string) error {
 	return hookBeadWithRetryWithTownRoot(slingStores{}, beadID, targetAgent, hookDir, "", nil, nil)
@@ -1615,8 +1615,7 @@ func hookBeadWithRetryWithTownRoot(stores slingStores, beadID, targetAgent, hook
 
 // hookWriteLandedError marks a hook step that failed after at least one write
 // reached bd. The bead may already be hooked to the target, so a rollback must
-// hand it back only through a guarded write, never with the pre-hook restore
-// (gt-moxlb).
+// hand it back only through a guarded write, never with the pre-hook restore.
 type hookWriteLandedError struct{ err error }
 
 func (e *hookWriteLandedError) Error() string { return e.err.Error() }
@@ -1663,7 +1662,7 @@ func (s slingStores) hookWithRetryExpectingOn(sleep func(time.Duration), verify 
 		// reply, and the attempt after it fails fast. Read the bead back
 		// before calling the hook unlanded — hooked to this seat means the
 		// write landed, and the rollback must hand it back guarded rather
-		// than leave it booked to a seat that never runs it (gt-lanz0).
+		// than leave it booked to a seat that never runs it.
 		if info, readErr := s.pinnedAt(hookDir).Show(beadID); readErr == nil &&
 			info.Status == hooked && info.Assignee == targetAgent {
 			return &hookWriteLandedError{err}
@@ -1675,7 +1674,7 @@ func (s slingStores) hookWithRetryExpectingOn(sleep func(time.Duration), verify 
 		opts := beads.UpdateOptions{Status: &hooked, Assignee: &targetAgent}
 		var err error
 		// Each attempt reads the bead before its write, so a close is refused
-		// and the write is guarded by the status and assignee it read (gt-cyu2d7).
+		// and the write is guarded by the status and assignee it read.
 		issue, readErr := store.Show(beadID)
 		if readErr != nil {
 			if fields == nil {
@@ -1694,7 +1693,7 @@ func (s slingStores) hookWithRetryExpectingOn(sleep func(time.Duration), verify 
 			}
 			// A retry after this hook's own write landed reads the bead hooked
 			// to targetAgent; guard on that assignee, not the claim-time one
-			// that would refuse the retry for its own move (gt-u4u9ql).
+			// that would refuse the retry for its own move.
 			if issue.Status == hooked && issue.Assignee == targetAgent {
 				opts.IfAssignee = &issue.Assignee
 			}
@@ -1729,11 +1728,11 @@ func (s slingStores) hookWithRetryExpectingOn(sleep func(time.Duration), verify 
 					return fail(fmt.Errorf("hooking bead refused: %s changed status from %s while its seat was being built: %w", beadID, opts.IfStatus, errSlingBeadMoved))
 				}
 			}
-			// Fail fast on config/init errors — retrying won't help (gt-2ra)
+			// Fail fast on config/init errors — retrying won't help
 			if polecat.IsDoltConfigError(err) {
 				return fail(fmt.Errorf("hooking bead failed (non-retryable Dolt/beads failure — not retrying): %w\nSafe next action: run `gt dolt status` and `bd show %s` to verify whether a durable hook exists before re-slinging", err, beadID))
 			}
-			// A held refusal stands until its holder lets go, so a retry cannot change it (gt-hdgr3q).
+			// A held refusal stands until its holder lets go, so a retry cannot change it.
 			if isHeldRefusal(err) {
 				return fail(fmt.Errorf("hooking bead refused: %w: %w", ErrBeadHeld, err))
 			}
@@ -1814,7 +1813,7 @@ func slingBackoffWith(attempt int, base, max time.Duration, jitter func() float6
 var ErrBeadHeld = errors.New("bead is held by another actor")
 
 // errSlingBeadMoved marks a hook refused because its bead closed or moved while
-// the seat was built. It is not a landed write, so the sling unwinds the seat (gt-cyu2d7).
+// the seat was built. It is not a landed write, so the sling unwinds the seat.
 var errSlingBeadMoved = errors.New("bead moved while its seat was being built")
 
 // isHeldRefusal reports whether err is bd's refusal to reassign a bead another
@@ -1856,7 +1855,7 @@ func loadRigCommandVars(townRoot, rig string) []string {
 	// Resolve gate commands via the shared rig root -> repo -> rig-local
 	// precedence chain. This is the same resolver gt done's --pre-verified
 	// guard, buildRefineryPatrolVars, mq_submit and resolveSetupCommand all
-	// call, so no site can read different state (gt-k4sy, gt-egiv).
+	// call, so no site can read different state.
 	mq := rigpkg.ResolveMergeQueueConfig(townRoot, rig)
 	if mq == nil {
 		return vars
@@ -1900,7 +1899,7 @@ func shouldAcceptPermissionWarning(agentName string, preset *config.AgentPresetI
 // lookupPriorAttempt checks if there are existing open MRs for the given issue.
 // If found, returns formula variables with the prior branch name so the new
 // polecat can cherry-pick or reference prior work instead of starting from scratch.
-// Returns nil if no prior attempt exists. (GH#gt-zqvj)
+// Returns nil if no prior attempt exists.
 func lookupPriorAttempt(stores slingStores, beadsDir, issueID string) []string {
 	bd := stores.open(beadsDir)
 	mrs, err := beads.FindOpenMRsForIssue(bd, issueID)

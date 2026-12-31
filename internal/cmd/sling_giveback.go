@@ -30,7 +30,7 @@ var (
 // give-back prints. A give-back is for a failure that is the seat's
 // precondition rather than a death of the bead: the dispatcher defers such a
 // bead and slings it again, so a count per attempt would reach the respawn
-// limit on the town's own load (gt-cjmt5, gt-8d38p, gt-a4cdcd, gt-wsf3ht).
+// limit on the town's own load.
 //
 // A sentinel matches however it is wrapped. The text shapes cover a failure
 // that crossed a process boundary, where its sentinel does not survive: a
@@ -53,8 +53,8 @@ func slingGiveBackReason(err error) (reason string, giveBack bool) {
 		return "a bead held by another actor", true
 	// The two seat-branch refusals of internal/sling/run.go carry this type;
 	// the marker-only held-bead refusal that also follows the spawn does not,
-	// and keeps its count (gt-dzqkdw). A hook write refused by a holder wraps
-	// ErrBeadHeld and gives back (gt-0ndhcw).
+	// and keeps its count. A hook write refused by a holder wraps
+	// ErrBeadHeld and gives back.
 	case errors.Is(err, sling.ErrSeatBranchRefused):
 		return "a seat-branch refusal after the spawn", true
 	case errors.Is(err, ErrAssigneeLockTimeout),
