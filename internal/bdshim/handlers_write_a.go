@@ -11,8 +11,8 @@ import (
 	"github.com/steveyegge/gastown/tracker/api"
 )
 
-// The first write handlers: create, update, close and reopen for a tracker rig
-// (gt-p85pw.96). Each answers the flags its recorded goldens cover and refuses
+// The first write handlers: create, update, close and reopen for a tracker rig.
+// Each answers the flags its recorded goldens cover and refuses
 // any other flag by name, so a caller never reads a wider write than it asked
 // for. The store is opened through the backend seam, from the route the router
 // chose, so this package holds no second tracker client.

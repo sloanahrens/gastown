@@ -1,5 +1,5 @@
 // Command sweep-seed fills the sweep runner's seed volume with the container
-// images the packages' tests start (gt-aw5jn). The runner's engine sits on an
+// images the packages' tests start. The runner's engine sits on an
 // internal network and cannot pull; every run copies the seed into its own
 // volume first. Run it once per engine, and again when the image list changes,
 // while no sweep is running:

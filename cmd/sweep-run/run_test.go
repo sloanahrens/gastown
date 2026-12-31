@@ -406,7 +406,7 @@ func TestRunFailsWhenItCannotPrepareTheRun(t *testing.T) {
 
 // TestSweepRunTimings: the Go sweep gets a timings file beside GOCACHE named for
 // the rig and tiers, so its next run starts longest first; a refused path leaves
-// the variable unset with one line and the run still returns its tiers (gt-wv3gee).
+// the variable unset with one line and the run still returns its tiers.
 func TestSweepRunTimings(t *testing.T) {
 	t.Parallel()
 	claim := t.TempDir()
@@ -437,8 +437,7 @@ func TestSweepRunTimings(t *testing.T) {
 
 // TestWorkDirUsesTheCacheClaim: the clone lands in <parent of
 // GOCACHE>/work/<rig>-<tiers>, so later sweeps of the same rig and tiers hit
-// the Go build cache, and a leftover clone is removed before the clone starts
-// (gt-1cmla6).
+// the Go build cache, and a leftover clone is removed before the clone starts.
 func TestWorkDirUsesTheCacheClaim(t *testing.T) {
 	t.Parallel()
 	t.Run("a fixed directory named for the rig and tiers", func(t *testing.T) {
@@ -504,7 +503,7 @@ func TestWorkDirUsesTheCacheClaim(t *testing.T) {
 
 // TestWorkDirFallsBackToATempDirectory: every way the stable path can be
 // unusable falls back to a temporary directory with one stderr line and never
-// fails the run (gt-1cmla6).
+// fails the run.
 func TestWorkDirFallsBackToATempDirectory(t *testing.T) {
 	t.Parallel()
 	t.Run("GOCACHE is empty", func(t *testing.T) {
@@ -563,7 +562,7 @@ func TestWorkDirFallsBackToATempDirectory(t *testing.T) {
 		h := newHarness(t, nil, nil)
 		h.deps.Environ = []string{"GOCACHE=" + filepath.Join(claim, "gocache")}
 		// Only the clone under the claim fails: the removal of a stale result
-		// (gt-ev02jt) runs through the same seam and must be spared here, so the
+		// runs through the same seam and must be spared here, so the
 		// case still drives the fallback the test is about.
 		h.deps.RemoveAll = func(path string) error {
 			if path == filepath.Join(h.out, sweeprunner.ResultFileName) {
@@ -654,8 +653,7 @@ func TestWorkDirFallsBackToATempDirectory(t *testing.T) {
 
 // TestWorkDirFallsBackWhenTheClaimPathIsPlanted: a symlink at the work parent
 // or at the work directory could make a removal or the clone land outside the
-// claim, so the run falls back and leaves the link's target untouched
-// (gt-1cmla6).
+// claim, so the run falls back and leaves the link's target untouched.
 func TestWorkDirFallsBackWhenTheClaimPathIsPlanted(t *testing.T) {
 	t.Parallel()
 	t.Run("the work parent is a symlink", func(t *testing.T) {
@@ -743,7 +741,7 @@ func TestWorkDirFallsBackWhenTheClaimPathIsPlanted(t *testing.T) {
 // never reaches a path under the claim, because a value such as "../x" would
 // make filepath.Join resolve outside it and the removal would delete there.
 // The rows call workDirectory directly: parseArgs already refuses these values
-// before a run starts, so this is the path builder's own guard (gt-1cmla6).
+// before a run starts, so this is the path builder's own guard.
 func TestWorkDirRefusesUnsafeNames(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -814,7 +812,7 @@ func TestRunKeepsTheResultWhenCleanupFails(t *testing.T) {
 		return 0
 	})
 	// Only the work directory's removal fails: the stale result's removal
-	// (gt-ev02jt) runs through the same seam and must be spared here, so the
+	// runs through the same seam and must be spared here, so the
 	// case still drives the cleanup after the result was written.
 	h.deps.RemoveAll = func(path string) error {
 		if path == filepath.Join(h.out, sweeprunner.ResultFileName) {
@@ -1088,7 +1086,7 @@ func progressAt(t *testing.T, dir string) Progress {
 // with the first tier running, and again after each summary line on the sweep's
 // stdout. A line split across writes is read once, and a final line the sweep ends
 // without a newline is read when the sweep returns. A progress write that fails is
-// printed to stderr and changes nothing the run reports (gt-58mdg5).
+// printed to stderr and changes nothing the run reports.
 func TestRunWritesProgress(t *testing.T) {
 	t.Parallel()
 
@@ -1361,7 +1359,7 @@ func runAndReadOne(t *testing.T, h *harness, tier string) tierRead {
 // TestRunSanitisesTheSweepOutput: whatever the sweep prints is data a reader is
 // shown and the daemon acts on, so the runner strips what a terminal would
 // interpret, caps what would cost memory, and takes the log path from its own
-// run directory rather than from the line (gt-dibnm).
+// run directory rather than from the line.
 func TestRunSanitisesTheSweepOutput(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -1461,7 +1459,7 @@ func TestRunSanitisesTheSweepOutput(t *testing.T) {
 // TestRunKeepsTheEndOfTheSweepOutput: the verdicts and the sweep's own complaint
 // come last, so the runner keeps the end of each stream — a verdict printed
 // after megabytes of progress is still read, and a reason is quoted from the
-// sweep's last words — and says in the result what it had to drop (gt-dibnm).
+// sweep's last words — and says in the result what it had to drop.
 func TestRunKeepsTheEndOfTheSweepOutput(t *testing.T) {
 	t.Parallel()
 
@@ -1552,7 +1550,7 @@ func noteRun(t *testing.T, lines []string, code int, tiers ...string) (map[strin
 
 // TestSweepRunNote: a run's notes — the bytes it dropped and the exit status that
 // contradicts a GREEN line — are not failed units. They live in Tier.Note, never
-// in the summary line whose failed: group the daemon splits on spaces (gt-xf0c6g).
+// in the summary line whose failed: group the daemon splits on spaces.
 func TestSweepRunNote(t *testing.T) {
 	t.Parallel()
 	const dropped = "output truncated: %d bytes dropped from the head"
@@ -1672,7 +1670,7 @@ func TestSweepRunCarriesTheRaceTrialLine(t *testing.T) {
 // the container-package trigger cannot keep its state there: every record fails
 // and no skip is ever found, so each container package runs and the run prints a
 // failed record. TIER_SWEEP_TRIGGER=0 asks the sweep for every container package
-// without that call (gt-px7g8q).
+// without that call.
 func TestRunnerTurnsTheContainerTriggerOff(t *testing.T) {
 	t.Parallel()
 
@@ -1941,7 +1939,7 @@ func TestCloneTrustsOnlyTheGivenRepositoryOnTheUploadPackProcess(t *testing.T) {
 // TestRunRemovesAStaleResultBeforeItStarts: an output directory a launch reuses
 // can hold an earlier attempt's whole result.json. The run removes it before the
 // clone, so a run that dies before writing its own is never read as that
-// attempt's verdict (gt-45j3n8).
+// attempt's verdict.
 func TestRunRemovesAStaleResultBeforeItStarts(t *testing.T) {
 	t.Parallel()
 	stale := sweeprunner.Result{
@@ -2002,7 +2000,7 @@ func TestRunRemovesAStaleResultBeforeItStarts(t *testing.T) {
 // TestRunEndsLoudWhenTheStaleResultCannotBeRemoved: a result.json the run cannot
 // remove must not be left beside one it writes, so the run ends with
 // FailureExit, one line naming the path and the error, before the clone, and
-// writes no result (gt-ev02jt).
+// writes no result.
 func TestRunEndsLoudWhenTheStaleResultCannotBeRemoved(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, nil, nil)

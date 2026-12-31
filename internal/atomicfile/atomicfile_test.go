@@ -557,8 +557,7 @@ func TestWriteFileConcurrentIntegrity(t *testing.T) {
 
 // TestWriteFileSyncOrder: the temp file is synced before the rename and the
 // parent directory after it, so the destination does not exist yet when the
-// file sync runs and already holds the new bytes when the directory sync runs
-// (gt-9rrnq).
+// file sync runs and already holds the new bytes when the directory sync runs.
 func TestWriteFileSyncOrder(t *testing.T) {
 	t.Parallel()
 	tmpDir := t.TempDir()
@@ -603,7 +602,7 @@ func TestWriteFileSyncOrder(t *testing.T) {
 
 // TestWriteFileFileSyncFailurePreservesDestination: a failed file sync returns
 // the error, removes the temp file and leaves the previous contents in place,
-// so the caller can retry (gt-9rrnq).
+// so the caller can retry.
 func TestWriteFileFileSyncFailurePreservesDestination(t *testing.T) {
 	t.Parallel()
 	tmpDir := t.TempDir()
@@ -635,8 +634,7 @@ func TestWriteFileFileSyncFailurePreservesDestination(t *testing.T) {
 
 // TestWriteFileUnsupportedDirSyncIgnored: a filesystem that will not sync a
 // directory (EINVAL on macOS and the BSDs, ENOTSUP where it is stated) is not
-// a failed write — the rename is still atomic and the new contents stand
-// (gt-9rrnq).
+// a failed write — the rename is still atomic and the new contents stand.
 func TestWriteFileUnsupportedDirSyncIgnored(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -672,7 +670,7 @@ func TestWriteFileUnsupportedDirSyncIgnored(t *testing.T) {
 
 // TestWriteFileDirSyncErrorReturned: any other directory sync failure is
 // reported, not swallowed, so the caller learns the rename may not survive a
-// power loss (gt-9rrnq).
+// power loss.
 func TestWriteFileDirSyncErrorReturned(t *testing.T) {
 	t.Parallel()
 	tmpDir := t.TempDir()

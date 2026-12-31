@@ -34,7 +34,7 @@ const (
 	// directory, beside its own: the live daemon pod mounts the Mac's
 	// ~/.claude/projects at $HOME/.claude-host/projects, outside $HOME/.claude,
 	// so the mount never shadows $HOME/.claude/projects, where the container's
-	// own claude children (the om reviews) write their transcripts (gt-xxhzf6).
+	// own claude children (the om reviews) write their transcripts.
 	hostClaudeDir = ".claude-host"
 )
 
@@ -67,7 +67,7 @@ func claudeProjectDirFor(workDir string) (string, error) {
 // needs the credentials only that root holds) logs under the other. Resolving
 // against one root hides the other root's live sessions, which reads as
 // activity_source=none and silently disables transcript-based liveness checks
-// for that whole seat class (gt-jxfe). The town's root is named by the caller,
+// for that whole seat class. The town's root is named by the caller,
 // because the daemon's own environment does not carry the seats' config dir.
 func claudeProjectDirsFor(townRoot, workDir string) ([]string, error) {
 	return claudeProjectDirsWith(townRoot, workDir, config.ClaudeConfigDir, os.UserHomeDir)
@@ -115,7 +115,7 @@ func claudeProjectHashFor(workDir string) (string, error) {
 // container sees it when the host's directory is mounted beneath the
 // container's home: <home>/.claude-host/projects. It is a sibling of
 // <home>/.claude, never that directory itself, so the mount cannot shadow the
-// transcripts the container's own claude children write (gt-xxhzf6). A host
+// transcripts the container's own claude children write. A host
 // with no such directory holds no transcripts there, and a caller that cannot
 // resolve its home names none.
 func HostClaudeProjectsDir(home string) string {
@@ -142,7 +142,7 @@ func claudeProjectRoots(hash, configDir, home, townRoot string) []string {
 	// $HOME/.claude-host/projects. The mount is a sibling of $HOME/.claude: were
 	// it at $HOME/.claude/projects it would shadow the config dir the
 	// container's own claude children write, and every review transcript would
-	// be lost (gt-xxhzf6).
+	// be lost.
 	if home != "" {
 		if host := filepath.Join(HostClaudeProjectsDir(home), hash); !slices.Contains(dirs, host) {
 			dirs = append(dirs, host)
@@ -214,7 +214,7 @@ func ProjectDirsFor(townRoot, workDir string) ([]string, error) {
 // Its modification time is the authoritative "last real work" timestamp for a
 // Claude Code session: Claude appends to it on conversation events (tool calls,
 // file writes, assistant messages) and not on terminal redraws, so it
-// distinguishes a long turn from a stall — unlike pane scraping (gt-xb27).
+// distinguishes a long turn from a stall — unlike pane scraping.
 // Callers that judge staleness must still check that the transcript they get
 // postdates the session they are judging, since a reused worktree keeps its
 // predecessor's transcripts.

@@ -125,7 +125,7 @@ func TestLatestTranscript_NoTranscriptIsEmptyNotAnError(t *testing.T) {
 // TestClaudeProjectDirsFor covers every root, their collapse when
 // CLAUDE_CONFIG_DIR is unset (where the "configured" dir IS ~/.claude), and the
 // host root a container mounts the host's projects directory at, beside its own
-// config dir (gt-xxhzf6).
+// config dir.
 func TestClaudeProjectDirsFor(t *testing.T) {
 	t.Parallel()
 	home := t.TempDir()
@@ -355,7 +355,7 @@ func writeTranscript(t *testing.T, path string, mtime time.Time) {
 // the four roots resolve to, skips what is not a transcript, and treats a
 // project directory that is not there as holding none. The host root is the
 // container's mount of the host's projects directory, $HOME/.claude-host/projects,
-// which must be searched beside the container's own $HOME/.claude (gt-xxhzf6).
+// which must be searched beside the container's own $HOME/.claude.
 func TestProjectTranscripts(t *testing.T) {
 	t.Parallel()
 	base := t.TempDir()

@@ -1,6 +1,6 @@
 // Package admission decides whether a hosted workspace may start a new
 // dispatch, combining the workspace state, the day's spend cap, the dispatch
-// rate limiter and the model provider key check in one fixed order (gt-49t42).
+// rate limiter and the model provider key check in one fixed order.
 //
 // Admit stops at the first step that refuses and reports the registry state a
 // caller should move the workspace to and the reason to record; it changes no

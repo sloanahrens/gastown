@@ -1,5 +1,5 @@
 // Command uninstall-gt removes exactly the installed gt and bd binaries from a
-// named directory, and refuses a directory a run must not touch (gt-acdfp).
+// named directory, and refuses a directory a run must not touch.
 package main
 
 import (

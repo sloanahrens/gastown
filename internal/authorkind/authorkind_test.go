@@ -4,7 +4,7 @@ import "testing"
 
 // The kind a review is attributed to comes from the author's branch alone, so
 // a review keeps the kind it was judged under whatever the bead's assignee
-// says later (gt-b9j3o.14, gt-b9j3o.16).
+// says later.
 func TestKindTable(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
