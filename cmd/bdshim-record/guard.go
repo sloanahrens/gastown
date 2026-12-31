@@ -230,7 +230,7 @@ func townDoltPort(cwd string) int {
 }
 
 // isLocalHost reports whether host names this machine, where a scratch Dolt container is reached
-// (testutil's DoltContainerAddr is 127.0.0.1 with the container's port). The guard resolves no
+// (a test's scratch Dolt container is 127.0.0.1 with a mapped port). The guard resolves no
 // names, so one it does not recognize as local is not this machine.
 func isLocalHost(host string) bool {
 	switch strings.ToLower(strings.TrimSpace(host)) {

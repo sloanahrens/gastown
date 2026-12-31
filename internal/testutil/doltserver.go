@@ -579,11 +579,6 @@ func requireContainerOptIn(t testing.TB, env environment) {
 	}
 }
 
-// DoltContainerAddr returns the address (host:port) of the Dolt container.
-func DoltContainerAddr() string {
-	return "127.0.0.1:" + doltCtrPort
-}
-
 // DoltContainerPort returns the mapped host port of the Dolt container.
 func DoltContainerPort() string {
 	return doltCtrPort

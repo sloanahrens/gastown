@@ -41,15 +41,6 @@ func cleanGTEnv(base []string, extraEnv ...string) []string {
 	return append(clean, extraEnv...)
 }
 
-// NewGTCommand creates an exec.Command for the gt CLI with GT_DOLT_PORT
-// automatically propagated. The command inherits the full process environment
-// (which includes GT_DOLT_PORT set by TestMain).
-//
-// Use this instead of bare exec.Command("gt", ...) in tests.
-func NewGTCommand(args ...string) *exec.Cmd {
-	return exec.Command("gt", args...)
-}
-
 // NewIsolatedGTCommand creates an exec.Command for the gt CLI with GT_*/BD_*
 // env stripped except the passthroughs CleanGTEnv lists. Use this when you need
 // to isolate a subprocess from the parent Gas Town workspace but still route
