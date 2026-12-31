@@ -37,6 +37,8 @@ case <-time.After(d): //testpolicy:allow no-sleep — a hang guard only
 
 Run these ten checks on your own added lines before gt done. Every command only reads files. Let `D` below stand for `git diff -U0 origin/main...HEAD`. A hit is a question, not a verdict. Fix what you find, then commit and push.
 
+This is a copy for seats, which get no formula step. The source is the `self-review` step of `internal/formula/formulas/mol-polecat-work.formula.toml`: change the two together.
+
 1. Requirements (9, 12): write in `scratch/plan.md` the file:line of your diff that meets each Goal clause, Constraint, Out-of-scope line and Acceptance box. A line with none is unfinished. If the bead's Gate does not run a package you edited, say so in the commit body.
 2. Errors (rule 1): `D -- '*.go' | grep -nE '^[+].*(_ = |, _ :?= )'`, and read every added `if err != nil` branch. Each hit returns, wraps or escalates; an unknown or unreadable input denies.
 3. Wiring (12): `D -- '*.go' | grep -E '^[+]func '`, then `grep -rn <name>` for a caller outside tests. Compare the Goal and each acceptance box with your plan.

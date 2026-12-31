@@ -60,7 +60,8 @@ func TestRigPolecatDirectiveIsCommitted(t *testing.T) {
 
 // TestRigPolecatDirectiveCarriesTheSelfReview checks the gastown rig polecat
 // directive carries the self-review checks a sandbox seat is told to run: the
-// ten numbered checks and every command the formula's self-review step names.
+// ten numbered checks, the item titles and every command the formula's
+// self-review step names, and the two files naming each other as the source.
 func TestRigPolecatDirectiveCarriesTheSelfReview(t *testing.T) {
 	t.Parallel()
 
@@ -105,6 +106,43 @@ func TestRigPolecatDirectiveCarriesTheSelfReview(t *testing.T) {
 	if end := strings.Index(step, "[[steps]]"); end >= 0 {
 		step = step[:end]
 	}
+
+	const formulaPath = "internal/formula/formulas/mol-polecat-work.formula.toml"
+	if !strings.Contains(directive, formulaPath) {
+		t.Errorf("rig polecat directive does not name %q, the source of the checks", formulaPath)
+	}
+	const directivePath = ".gastown/directives/polecat.md"
+	if !strings.Contains(step, directivePath) {
+		t.Errorf("the formula's self-review step does not name %q, the copy of the checks", directivePath)
+	}
+
+	stepLines := strings.Split(step, "\n")
+	for n := 1; n <= 10; n++ {
+		prefix := fmt.Sprintf("%d. ", n)
+		title := ""
+		for _, line := range stepLines {
+			if strings.HasPrefix(line, prefix) {
+				if colon := strings.IndexByte(line, ':'); colon >= 0 {
+					title = line[:colon+1]
+				}
+				break
+			}
+		}
+		if title == "" {
+			t.Fatalf("the formula's self-review step has no line starting %q with a ':'", prefix)
+		}
+		found := false
+		for _, line := range lines {
+			if strings.HasPrefix(line, title) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Errorf("rig polecat directive has no line beginning with formula item %d's title %q", n, title)
+		}
+	}
+
 	spans := 0
 	for i := 0; i < len(step); {
 		open := strings.IndexByte(step[i:], '`')
