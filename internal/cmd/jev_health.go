@@ -6,9 +6,7 @@ import (
 	"io/fs"
 	"time"
 
-	"github.com/steveyegge/gastown/internal/daemon"
 	"github.com/steveyegge/gastown/internal/jev"
-	"github.com/steveyegge/gastown/internal/jev/health"
 )
 
 // jevStatFunc is the stat the copy read uses. The commands pass os.Stat; a test
@@ -24,8 +22,7 @@ type jevCopyWrite struct {
 }
 
 // jevLogCopy is the newest write among the files of the copy a command read:
-// the enabled batteries' logs and the usage ledger, or the one log the caller
-// names.
+// the usage ledger, or the one log the caller names.
 type jevLogCopy struct {
 	Newest *time.Time
 	Path   string
@@ -50,7 +47,7 @@ func (c jevLogCopy) doc() *jevCopyWrite {
 }
 
 // observe folds one file's write into the copy. A file that does not exist is a
-// battery that never wrote; any other failure stops the read, so a copy it could
+// file not yet written; any other failure stops the read, so a copy it could
 // not measure never reads as a quiet one.
 func (c *jevLogCopy) observe(stat jevStatFunc, path string) error {
 	info, err := stat(path)
@@ -71,10 +68,9 @@ func (c *jevLogCopy) observe(stat jevStatFunc, path string) error {
 	return nil
 }
 
-// jevReadCopy finds the newest write in the copy: the logs of the batteries cfg
-// enables and the usage ledger, or only the one log a command read when only is
-// set. A disabled battery's log is not the daemon's live copy, so it is left out.
-func jevReadCopy(townRoot string, cfg health.Config, stat jevStatFunc, only string) (jevLogCopy, error) {
+// jevReadCopy finds the newest write in the copy: the usage ledger, or only
+// the one log a command read when only is set.
+func jevReadCopy(townRoot string, stat jevStatFunc, only string) (jevLogCopy, error) {
 	if only != "" {
 		c := jevLogCopy{Path: only}
 		if err := c.observe(stat, only); err != nil {
@@ -83,14 +79,6 @@ func jevReadCopy(townRoot string, cfg health.Config, stat jevStatFunc, only stri
 		return c, nil
 	}
 	var newest jevLogCopy
-	for _, b := range health.Batteries {
-		if !cfg.Enabled[b.ConfigKey] {
-			continue
-		}
-		if err := newest.observe(stat, b.LogPath(townRoot)); err != nil {
-			return jevLogCopy{}, err
-		}
-	}
 	if err := newest.observe(stat, jev.UsageLedgerPath(townRoot)); err != nil {
 		return jevLogCopy{}, err
 	}
@@ -98,18 +86,12 @@ func jevReadCopy(townRoot string, cfg health.Config, stat jevStatFunc, only stri
 }
 
 // jevCopyAge reads the copy a Jev command prints beside its output and judges how
-// old it is at now. The copy is jevReadCopy's: the enabled batteries' logs and
-// the ledger, or the one log only when a command reads just that file. It never
-// returns an error. A patrol config or a file that cannot be read becomes the
-// warning, and the copy is not called fresh; the command still prints its normal
-// output beside it.
+// old it is at now. The copy is jevReadCopy's: the usage ledger, or the one log
+// only when a command reads just that file. It never returns an error. A file
+// that cannot be read becomes the warning, and the copy is not called fresh; the
+// command still prints its normal output beside it.
 func jevCopyAge(townRoot string, now time.Time, stat jevStatFunc, only string) jevCopyNote {
-	cfg, err := daemon.ReadPatrolConfig(townRoot)
-	if err != nil {
-		return jevCopyUnread(fmt.Sprintf("reading the patrol config: %v", err))
-	}
-	cfgOut := jevHealthConfig(cfg)
-	c, err := jevReadCopy(townRoot, cfgOut, stat, only)
+	c, err := jevReadCopy(townRoot, stat, only)
 	if err != nil {
 		return jevCopyUnread(err.Error())
 	}
@@ -168,17 +150,4 @@ func jevAgeText(d time.Duration) string {
 		return fmt.Sprintf("%dh", int(d/time.Hour))
 	}
 	return fmt.Sprintf("%dd", int(d/(24*time.Hour)))
-}
-
-// jevHealthConfig reads whether the town turned on each battery's patrol. Every
-// jev_* key is opt-in in daemon.IsPatrolEnabled, so an unset key reads off
-// there and nowhere else.
-func jevHealthConfig(cfg *daemon.DaemonPatrolConfig) health.Config {
-	out := health.Config{
-		Enabled: make(map[string]bool, len(health.Batteries)),
-	}
-	for _, b := range health.Batteries {
-		out.Enabled[b.ConfigKey] = daemon.IsPatrolEnabled(cfg, b.ConfigKey)
-	}
-	return out
 }
