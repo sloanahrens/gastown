@@ -198,9 +198,9 @@ func TestUnwiredSourcesAreUnknownNeverGreen(t *testing.T) {
 	}
 	// One field per source, less the host: a town with no load source has no
 	// host reading to show, and an UNKNOWN would outrank every other field's
-	// verdict for a reading that was only ever corroboration (gt-auiji). The
+	// verdict for a reading that was only ever corroboration. The
 	// person source is the exception: it reports one field per person label,
-	// so it adds two to the count (gt-slmaz).
+	// so it adds two to the count.
 	if len(r.Fields) != 16 {
 		t.Errorf("got %d fields, want one per source but the host, and three for the person source (16)", len(r.Fields))
 	}
@@ -291,7 +291,7 @@ func TestDolt(t *testing.T) {
 
 // TestExecTax checks the field the daemon's exec probe publishes: the
 // verdict on the median, and the raw milliseconds a reader compares between
-// reports (gt-2ycne.1).
+// reports.
 func TestExecTax(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
@@ -347,7 +347,7 @@ func TestExecTaxUnderLoad(t *testing.T) {
 		want    Verdict
 		// town is the verdict every field together yields; "" means want. No
 		// case differs today: a host that cannot be read has no field of its
-		// own, so it leaves the probe's verdict standing (gt-auiji).
+		// own, so it leaves the probe's verdict standing.
 		town   Verdict
 		value  string
 		detail string
@@ -376,7 +376,7 @@ func TestExecTaxUnderLoad(t *testing.T) {
 		// The reading the bead is about: 38 on 24 cores is past the old
 		// per-core limit, so the thread-inflated load average alone excused
 		// the red reading. Half the machine is idle, so nothing was
-		// competing with the probe and the tax is the tree's (gt-auiji).
+		// competing with the probe and the tax is the tree's.
 		"a threaded host with idle CPU keeps the red reading": {
 			median: 79 * time.Millisecond,
 			load:   HostLoad{Average: 38, Cores: 24, CPUIdle: float64Ptr(47)},
@@ -666,8 +666,7 @@ func TestLandings(t *testing.T) {
 		{Rig: "fresh", Landed: 0, Pending: 2, Oldest: ago(time.Minute), OldestBead: "gt-fresh"},
 		// A normal landing: the CI wait plus om review plus the merge takes
 		// 3 to 5 minutes, and the 20 minute CI window dominates the budget, so
-		// a five-minute wait is a healthy landing, not a stuck one
-		// (gt-fn9e6.32).
+		// a five-minute wait is a healthy landing, not a stuck one.
 		{Rig: "slow", Landed: 1, Pending: 1, Oldest: ago(5 * time.Minute), OldestBead: "gt-slow"},
 		// At the whole stage budget: still a landing, not a queue.
 		{Rig: "gating", Landed: 1, Pending: 1, Oldest: ago(LandingStageBudget), OldestBead: "gt-gating"},
@@ -882,7 +881,7 @@ func TestPersonFieldsUnknownOnFailedRead(t *testing.T) {
 // NEW (green, not landed since it was added: gt-30ehe8), the same rig with a
 // landing record is UNKNOWN (the check never ran), an unreadable record is
 // UNKNOWN, and a rig with no check at all is n/a, so a misconfiguration is
-// distinguishable from nothing to check (gt-fn9e6.34).
+// distinguishable from nothing to check.
 func TestMains(t *testing.T) {
 	t.Parallel()
 	f := healthy()
@@ -924,10 +923,10 @@ func TestMains(t *testing.T) {
 	}
 }
 
-// With a status context configured (gt-gg9hv.7.1) the verdict is the recorded
+// With a status context configured the verdict is the recorded
 // one: green, red naming the short sha, NEW when the context is configured but
 // the rig has not landed yet, and UNKNOWN when it has landed with no verdict
-// recorded (gt-gg9hv.7.2, gt-30ehe8).
+// recorded.
 func TestMainFieldWithAStatusContext(t *testing.T) {
 	t.Parallel()
 	f := healthy()
@@ -956,8 +955,7 @@ func TestMainFieldWithAStatusContext(t *testing.T) {
 // A rig that has not recorded a verdict yet (no landing since it was added).
 // Beside nine green
 // rigs it must not make the town UNKNOWN or stop the readiness probe: the
-// roll-up is GREEN, the field reads NEW, and Ready is true with no reason
-// (gt-30ehe8).
+// roll-up is GREEN, the field reads NEW, and Ready is true with no reason.
 func TestNewRigLeavesTheTownGreenAndReady(t *testing.T) {
 	t.Parallel()
 	check := PostLandCheck{Context: "ci / post-land"}
@@ -984,7 +982,7 @@ func TestNewRigLeavesTheTownGreenAndReady(t *testing.T) {
 // The other side of the NEW tag: a rig that has landed but recorded no
 // post-land verdict reads UNKNOWN and is not ready. A configured check that
 // never records a verdict must not read green forever, or its silence would
-// mask the very thing the field is for (gt-30ehe8).
+// mask the very thing the field is for.
 func TestLandedRigWithNoPostLandVerdictIsUnknown(t *testing.T) {
 	t.Parallel()
 	check := PostLandCheck{Context: "ci / post-land"}
@@ -1007,7 +1005,7 @@ func TestLandedRigWithNoPostLandVerdictIsUnknown(t *testing.T) {
 
 // A rig whose verdict record is unreadable, or whose green has no recorded
 // time, is still UNKNOWN: the field says so and the town is not ready. Only a
-// rig with no record at all is NEW (gt-30ehe8).
+// rig with no record at all is NEW.
 func TestMainFieldUnreadableRecordStaysUnknown(t *testing.T) {
 	t.Parallel()
 	check := PostLandCheck{Context: "ci / post-land"}
@@ -1042,13 +1040,13 @@ func TestMainFieldUnreadableRecordStaysUnknown(t *testing.T) {
 // A rig whose command is exactly the interim placeholder `true` checks
 // nothing, so a green recorded under it is not evidence about main: UNKNOWN
 // with the placeholder named. With no command and no context a rig still
-// reads n/a, and a context beside the placeholder decides (gt-gg9hv.7.2).
+// reads n/a, and a context beside the placeholder decides.
 func TestMainFieldPlaceholderCommandIsUnknown(t *testing.T) {
 	t.Parallel()
 	f := healthy()
 	f.mains = []RigMain{
 		// The placeholder recorded its usual green: it is what every rig ran
-		// while the container daemon had no toolchain (gt-gg9hv.7).
+		// while the container daemon had no toolchain.
 		{Rig: "placeholder", LastRun: "1111111111", LastGreen: "1111111111", LastGreenAt: ago(time.Hour), PostLand: PostLandCheck{Command: "true"}},
 		// Both settings: the context wins, so the placeholder text does not
 		// make this rig check nothing.
@@ -1069,12 +1067,12 @@ func TestMainFieldPlaceholderCommandIsUnknown(t *testing.T) {
 	}
 }
 
-// A recorded green stays green however old it is (gt-f701fm): its verdict
+// A recorded green stays green however old it is: its verdict
 // stands until a newer one moves LastRun.
 // Past PostLandAgeShownAfter its age rides in the value. A red stands at any
 // age, a rig that has landed with no verdict stays UNKNOWN, a rig that never
 // landed is NEW, and a status green with no recorded time stays UNKNOWN
-// because its age cannot be shown (gt-gg9hv.7.2, gt-30ehe8). A
+// because its age cannot be shown. A
 // command-configured rig records its verdict synchronously, so its green is
 // never aged.
 func TestMainFieldRecordedGreenStaysGreen(t *testing.T) {
@@ -1117,7 +1115,7 @@ func TestMainFieldRecordedGreenStaysGreen(t *testing.T) {
 
 // A post-land note rides in the main field's detail and leaves the status
 // alone: the rig reads the same tag, verdict and value with the note as without
-// it, and a rig with no note prints none (gt-gg9hv.7.4).
+// it, and a rig with no note prints none.
 func TestMainPostLandNote(t *testing.T) {
 	t.Parallel()
 	const note = "ci / post-land (push) is posted only for some pushes: post-land.yml posts it only for commits touching the filtered paths"
@@ -1162,7 +1160,7 @@ func TestMainPostLandNote(t *testing.T) {
 }
 
 // An aged green keeps the whole town green, and its age appears in gt status
-// but not on the one line, which lists only non-green fields (gt-f701fm).
+// but not on the one line, which lists only non-green fields.
 func TestAgedGreenKeepsTheLineGreen(t *testing.T) {
 	t.Parallel()
 	f := healthy()
@@ -1183,7 +1181,7 @@ func TestAgedGreenKeepsTheLineGreen(t *testing.T) {
 // is keeping up: green with the lag when it is, DEGRADED when a promotion
 // failed or a green candidate has waited past PromoteWait, RED when the two
 // mains diverged, and UNKNOWN with a reason for the questions the record
-// cannot answer (gt-fn9e6.39).
+// cannot answer.
 func TestPromotions(t *testing.T) {
 	t.Parallel()
 	f := healthy()
@@ -1241,7 +1239,7 @@ func TestPromotions(t *testing.T) {
 
 // A release-driven rig's GitHub main advances only when a prod-proven release
 // is published, so a green candidate that waits is by design, not a stuck
-// promotion (gt-9nigqs). Every failure the record carries still reads as it
+// promotion. Every failure the record carries still reads as it
 // did, so awaiting is never how a failed promotion is read.
 func TestPromoteAwaitingRelease(t *testing.T) {
 	t.Parallel()
@@ -1299,7 +1297,7 @@ func firstPromotionReport(p RigPromotion) Report {
 	return Compute(context.Background(), inputs(f))
 }
 
-// No green commit yet: the first promotion is pending, NEW and green (gt-of8m17).
+// No green commit yet: the first promotion is pending, NEW and green.
 func TestPromoteFirstPromotionNoGreenIsNew(t *testing.T) {
 	t.Parallel()
 	got := field(t, firstPromotionReport(RigPromotion{Rig: "first"}), "promote/first")
@@ -1382,7 +1380,7 @@ func TestPromoteFirstPromotionNoVerdictTimeStaysUnknown(t *testing.T) {
 }
 
 // A rig that promotes nothing is not listed at all, so a town with no
-// promotion grows no field (gt-fn9e6.39).
+// promotion grows no field.
 func TestPromotionsWithoutARig(t *testing.T) {
 	t.Parallel()
 	f := healthy()
@@ -1405,8 +1403,8 @@ func TestSeats(t *testing.T) {
 		{Rig: "gt", Name: "polecat/quiet", Run: true, Sampled: ago(time.Minute), Changed: ago(10 * time.Minute)},
 		{Rig: "gt", Name: "polecat/stalled", Run: true, Sampled: ago(time.Minute), Changed: ago(45 * time.Minute)},
 		{Rig: "gt", Name: "polecat/dead", Run: true, Sampled: ago(time.Minute), DeadSamples: 2},
-		// One dead sample is not a death: the patrol waits for the second
-		// (gt-4rxdi), so the seat is still judged on its quiet time.
+		// One dead sample is not a death: the patrol waits for the second,
+		// so the seat is still judged on its quiet time.
 		{Rig: "gt", Name: "polecat/one-sample", Run: true, Sampled: ago(time.Minute), DeadSamples: 1},
 		{Rig: "gt", Name: "polecat/stale", Run: true, Sampled: ago(time.Hour), Changed: ago(time.Hour)},
 		{Rig: "gt", Name: "polecat/unsampled", Run: true},
@@ -1436,7 +1434,7 @@ func TestSeats(t *testing.T) {
 
 // The health line reports a seat dead at the patrol's configured dead-sample
 // count, so an operator who lowers dead_samples to 1 sees the same single
-// sample confirm a death that the patrol acts on (gt-4rxdi).
+// sample confirm a death that the patrol acts on.
 func TestSeatsFollowTheConfiguredDeadThreshold(t *testing.T) {
 	t.Parallel()
 	f := healthy()
@@ -1460,7 +1458,7 @@ func seeded(at time.Time, dispatched int) DispatchTick {
 // declined none, and quiet when the hold is deliberate or the town has
 // nothing to fill. A tick that turned candidates away on purpose, a roster
 // nobody can read and a daemon too young to have ticked each read their own
-// way rather than as a stall or a healthy town (gt-xiw7o).
+// way rather than as a stall or a healthy town.
 func TestDispatch(t *testing.T) {
 	t.Parallel()
 	idle := DispatchTick{At: ago(2 * time.Minute), Candidates: 0, Seats: []DispatchSeat{{Live: 0, Cap: 2}}}
@@ -1545,8 +1543,7 @@ func TestDispatch(t *testing.T) {
 		},
 		{
 			// A parked ticker records no tick, so without the reason the field
-			// reads the same as a dispatcher that stopped ticking by inaction
-			// (gt-jdnab).
+			// reads the same as a dispatcher that stopped ticking by inaction.
 			"a parked dispatcher names what stopped it instead of reading as silent",
 			DispatchRecord{Active: true, Parked: "the seat settings could not be read: daemon.json: unexpected end of JSON input"},
 			ago(30 * time.Minute), Recorded, Red, "parked", "daemon.json", "dispatch=parked[R]",
@@ -1623,7 +1620,7 @@ func TestDispatch(t *testing.T) {
 
 // The labeled-failed count is the newest tick's, so a label the operator
 // cleared comes off the line on the next tick and a count from a tick outside
-// the window is not carried forward (gt-q6zoo).
+// the window is not carried forward.
 func TestDispatchLabeledFailedCountIsTheNewestTicks(t *testing.T) {
 	t.Parallel()
 	tick := func(at time.Time, labeled int) DispatchTick {
@@ -1644,8 +1641,7 @@ func TestDispatchLabeledFailedCountIsTheNewestTicks(t *testing.T) {
 }
 
 // The host field is the line gt status shows beside the load average, so it
-// carries the CPU idle and Dolt core readings the load average cannot
-// (gt-auiji).
+// carries the CPU idle and Dolt core readings the load average cannot.
 func TestHostFieldShowsTheReadingsBesideTheLoad(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
@@ -1680,7 +1676,7 @@ func TestHostFieldShowsTheReadingsBesideTheLoad(t *testing.T) {
 // A host that reported nothing has no field at all, and the town keeps the
 // verdict its other fields reached. An UNKNOWN outranks red, so a field for a
 // reading this town could not take would report the whole town unknown
-// whenever the probe's answer was the thing worth knowing (gt-auiji).
+// whenever the probe's answer was the thing worth knowing.
 func TestHostThatReportedNothingLeavesTheTownVerdict(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
@@ -1718,7 +1714,7 @@ func TestHostThatReportedNothingLeavesTheTownVerdict(t *testing.T) {
 
 // The host read runs under the caller's context, not a fresh one: a read that
 // samples top for a second must be cancelled by the computation's deadline
-// rather than hold the health computation past it (gt-auiji).
+// rather than hold the health computation past it.
 func TestHostReadRunsUnderTheComputationsContext(t *testing.T) {
 	t.Parallel()
 	type key struct{}
