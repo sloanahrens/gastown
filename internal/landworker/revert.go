@@ -403,6 +403,49 @@ func (r *RedMain) unattributableFromDiff(ctx context.Context, rec land.LandingRe
 	return unattributable(changed, b)
 }
 
+// batchCulprit names the one member of the batch landing rec whose diff can
+// have moved what the red run blamed, or says why the batch points at no
+// single member. why is empty exactly when member is that culprit.
+func (r *RedMain) batchCulprit(ctx context.Context, rec land.LandingRecord, lastGreen string, b blame) (member land.LandingRecord, why string) {
+	if len(rec.BatchBeads) == 0 {
+		return land.LandingRecord{}, fmt.Sprintf("landing %s names no batch members", rec.BeadID)
+	}
+	if r.Landings == nil {
+		return land.LandingRecord{}, fmt.Sprintf("no landings file to read the records of the batch %s", rec.BeadID)
+	}
+	members := make([]land.LandingRecord, 0, len(rec.BatchBeads))
+	for _, id := range rec.BatchBeads {
+		m, found, err := r.Landings.LatestForBead(id)
+		if err != nil {
+			r.logf("reading the landing record of batch member %s: %v", id, err)
+			return land.LandingRecord{}, fmt.Sprintf("the landing record of batch member %s is unreadable", id)
+		}
+		if !found {
+			return land.LandingRecord{}, fmt.Sprintf("no landing record for batch member %s", id)
+		}
+		members = append(members, m)
+	}
+	// A stack only qualifies when it starts at the last green commit and ends
+	// at the red one: otherwise a member outside the batch can have broken main.
+	if members[0].Base != lastGreen {
+		return land.LandingRecord{}, fmt.Sprintf("batch member %s is based on %s, not the last green %s", members[0].BeadID, short(members[0].Base), short(lastGreen))
+	}
+	top := members[len(members)-1]
+	if top.LandedCommit != rec.LandedCommit {
+		return land.LandingRecord{}, fmt.Sprintf("batch member %s landed %s, not the red commit %s", top.BeadID, short(top.LandedCommit), short(rec.LandedCommit))
+	}
+	var culprits []land.LandingRecord
+	for _, m := range members {
+		if r.unattributableFromDiff(ctx, m, b) == "" {
+			culprits = append(culprits, m)
+		}
+	}
+	if len(culprits) != 1 {
+		return land.LandingRecord{}, fmt.Sprintf("%d members of the batch can have moved what failed (%s)", len(culprits), strings.Join(rec.BatchBeads, ", "))
+	}
+	return culprits[0], ""
+}
+
 func anyMatch(paths []string, re *regexp.Regexp) bool {
 	for _, p := range paths {
 		if re.MatchString(strings.TrimSpace(p)) {
