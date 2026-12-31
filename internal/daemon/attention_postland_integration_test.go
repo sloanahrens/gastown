@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/steveyegge/gastown/internal/attention"
+	"github.com/steveyegge/gastown/internal/beads/beadsfake"
 	"github.com/steveyegge/gastown/internal/forgejo"
 	"github.com/steveyegge/gastown/internal/landworker"
 )
@@ -107,6 +108,75 @@ func TestPostLandIntegrationAttnTestItems(t *testing.T) {
 				it := items[i]
 				if it.Key != w.key || it.Kind != attention.KindPostLandUnknown || it.Severity != attention.SeverityLow || it.Rig != attentionRig || !strings.HasPrefix(it.Summary, w.prefix) || !strings.Contains(it.Summary, w.contains) {
 					t.Errorf("item = %+v, want key %q, kind %v, severity %v, rig %q, summary starting %q naming %q", it, w.key, attention.KindPostLandUnknown, attention.SeverityLow, attentionRig, w.prefix, w.contains)
+				}
+			}
+		})
+	}
+}
+
+// postLandScheduleAttnTestWant is one scheduled-run item: its key, and the summary text it must contain.
+type postLandScheduleAttnTestWant struct{ key, contains string }
+
+// TestPostLandScheduleAttentionItems: the scheduled-run watcher's snapshot gives one item for a red, canceled, unreadable or unfiled run state; a successful run, a watcher that has not polled and no watcher give none.
+func TestPostLandScheduleAttentionItems(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)
+	const url = "https://forgejo.test/gt/gastown/actions/runs/7"
+	red := scheduleRun(7, forgejo.RunStatusFailure, "schedule")
+	poll := func(api *scheduleTestAPI) func(*testing.T, *postLandSchedule, *scheduleBeads, *time.Time) {
+		return func(_ *testing.T, j *postLandSchedule, _ *scheduleBeads, _ *time.Time) {
+			j.poll(context.Background(), api)
+		}
+	}
+	tests := []struct {
+		name      string
+		noWatcher bool
+		poll      func(t *testing.T, j *postLandSchedule, bd *scheduleBeads, clock *time.Time)
+		want      []postLandScheduleAttnTestWant
+	}{
+		{name: "failed run", poll: poll(&scheduleTestAPI{runs: []forgejo.ActionRun{red}, log: scheduleRedLog}), want: []postLandScheduleAttnTestWant{{"post-land-integration-schedule-red:" + attentionRig + ":7", "scheduled run " + url + " of gastown failed at c0ffee"}}},
+		{name: "canceled run", poll: poll(&scheduleTestAPI{runs: []forgejo.ActionRun{scheduleRun(7, forgejo.RunStatusCancelled, "schedule")}}), want: []postLandScheduleAttnTestWant{{"post-land-integration-schedule-canceled:" + attentionRig + ":7", "scheduled run " + url + " of gastown was canceled at c0ffee"}}},
+		{name: "successful run", poll: poll(&scheduleTestAPI{runs: []forgejo.ActionRun{scheduleRun(7, forgejo.RunStatusSuccess, "schedule")}})},
+		{name: "not yet polled"},
+		{name: "no watcher", noWatcher: true, poll: poll(&scheduleTestAPI{runs: []forgejo.ActionRun{red}, log: scheduleRedLog})},
+		{name: "read error", poll: poll(&scheduleTestAPI{listErr: errors.New("forgejo unreachable")}), want: []postLandScheduleAttnTestWant{{"post-land-integration-schedule-unreadable:" + attentionRig, "forgejo unreachable"}}},
+		{name: "corrupt state file", poll: func(t *testing.T, j *postLandSchedule, _ *scheduleBeads, _ *time.Time) {
+			if err := os.WriteFile(j.path, []byte("{not json"), 0o644); err != nil {
+				t.Fatalf("corrupting the state file: %v", err)
+			}
+			j.poll(context.Background(), &scheduleTestAPI{})
+		}, want: []postLandScheduleAttnTestWant{{"post-land-integration-schedule-unreadable:" + attentionRig, "reading the state: parsing"}}},
+		{name: "file error over a successful run", poll: func(_ *testing.T, j *postLandSchedule, bd *scheduleBeads, clock *time.Time) {
+			j.poll(context.Background(), &scheduleTestAPI{runs: []forgejo.ActionRun{scheduleRun(6, forgejo.RunStatusSuccess, "schedule")}})
+			*clock = clock.Add(postLandScheduleInterval)
+			bd.failCreate = -1
+			j.poll(context.Background(), &scheduleTestAPI{runs: []forgejo.ActionRun{red}, log: scheduleRedLog})
+		}, want: []postLandScheduleAttnTestWant{{"post-land-integration-schedule-unfiled:" + attentionRig, "run 7 (" + url + ")"}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newAttentionFixture(t, now)
+			postLandIntegrationAttnTestRunner(f, postLandIntegrationAttnTestStore(t, landworker.MainState{}))
+			clock := now
+			bd := &scheduleBeads{Fake: beadsfake.New()}
+			j := scheduleTestJudge(t, bd, &clock)
+			if !tt.noWatcher {
+				f.d.postLandIntegrationRunners.setSchedule(attentionRig, j)
+			}
+			if tt.poll != nil {
+				tt.poll(t, j, bd, &clock)
+			}
+			items, err := f.src.collectPostLandUnknown(context.Background())
+			if err != nil {
+				t.Fatalf("collect: %v", err)
+			}
+			if len(items) != len(tt.want) {
+				t.Fatalf("items = %+v, want %d", items, len(tt.want))
+			}
+			for i, w := range tt.want {
+				if it := items[i]; it.Key != w.key || it.Kind != attention.KindPostLandUnknown || it.Severity != attention.SeverityLow || it.Rig != attentionRig || !strings.Contains(it.Summary, w.contains) {
+					t.Errorf("item = %+v, want key %q, kind %v, severity %v, rig %q, summary naming %q", it, w.key, attention.KindPostLandUnknown, attention.SeverityLow, attentionRig, w.contains)
 				}
 			}
 		})
