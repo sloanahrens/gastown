@@ -414,3 +414,199 @@ func TestCheckout(t *testing.T) {
 		})
 	}
 }
+
+const runSHA = "0123456789abcdef0123456789abcdef01234567"
+
+// fakeRunner scripts Run's processes: git fails gitFail, env answers goEnv, test prints a pass stream (failTest fails its first name; silent returns nothing and an error).
+type fakeRunner struct {
+	gitFail  string
+	goEnv    string
+	goEnvErr error
+	failTest bool
+	silent   bool
+	gitCalls int
+	envCalls int
+	goTests  [][]string
+	goEnvs   [][]string
+}
+
+func (f *fakeRunner) run(_ context.Context, dir string, env []string, name string, args ...string) ([]byte, error) {
+	if args[0] == "env" {
+		f.envCalls++
+		return []byte(f.goEnv), f.goEnvErr
+	}
+	if args[0] == "test" {
+		f.goTests = append(f.goTests, append([]string{dir, name}, args...))
+		f.goEnvs = append(f.goEnvs, env)
+		if f.silent {
+			return nil, errGitFailed
+		}
+		pattern, pkg := args[len(args)-2], args[len(args)-1]
+		var b strings.Builder
+		for i, n := range strings.Split(strings.TrimSuffix(strings.TrimPrefix(pattern, "^("), ")$"), "|") {
+			action := "pass"
+			if f.failTest && i == 0 {
+				action = "fail"
+			}
+			b.WriteString(`{"Action":"` + action + `","Package":"example.com/m/` + strings.TrimPrefix(pkg, "./") + `","Test":"` + n + `"}` + "\n")
+		}
+		if f.failTest {
+			return []byte(b.String()), errGitFailed
+		}
+		return []byte(b.String()), nil
+	}
+	f.gitCalls++
+	if args[0] == "rev-parse" {
+		return []byte(runSHA + "\n"), nil
+	}
+	if args[0] == f.gitFail {
+		return nil, errGitFailed
+	}
+	return nil, nil
+}
+
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func writeRunRepo(t *testing.T, dir, gomod, list string) {
+	t.Helper()
+	repo := filepath.Join(dir, "repo")
+	must(t, os.MkdirAll(filepath.Join(repo, "internal/mactests"), 0o700))
+	for path, content := range map[string]string{filepath.Join(repo, "go.mod"): gomod, filepath.Join(repo, "internal/mactests/list.txt"): list} {
+		if content != "" {
+			must(t, os.WriteFile(path, []byte(content), 0o600))
+		}
+	}
+}
+
+func readRunRecord(t *testing.T, dir string) Record {
+	t.Helper()
+	var rec Record
+	raw, err := os.ReadFile(filepath.Join(dir, "latest.json"))
+	if err == nil {
+		err = json.Unmarshal(raw, &rec)
+	}
+	must(t, err)
+	return rec
+}
+
+// TestRunGoTestCalls pins the go test commands and the environment Env builds,
+// which holds no value of the parent's GT_X, BEADS_DIR, KUBECONFIG or HOME; it
+// is written before Run exists.
+//
+//testpolicy:allow parallel — t.Setenv sets the fake parent shared by the process
+func TestRunGoTestCalls(t *testing.T) {
+	parent := map[string]string{"GT_X": "parent-gt", "BEADS_DIR": "/parent/beads", "KUBECONFIG": "/parent/kube", "HOME": "/parent/home"}
+	for k, v := range parent {
+		//testpolicy:allow no-env — the fake parent environment is the input under test
+		t.Setenv(k, v)
+	}
+	dir := t.TempDir()
+	writeRunRepo(t, dir, "module example.com/m\n", "run internal/b TestTwo\nrun internal/a TestOne\nheld internal/a TestHeld holds the lock\nrun internal/a TestAlpha\nheld internal/c TestHeldOnly held\n")
+	f := &fakeRunner{goEnv: "cache\nmodcache\ngoenv\n"}
+	ok, err := Run(context.Background(), runSHA[:7], "https://example.test/o.git", dir, "", "/goroot/bin/go", f.run)
+	if err != nil || !ok {
+		t.Fatalf("Run() = %v, %v; want true, nil", ok, err)
+	}
+	repo := filepath.Join(dir, "repo")
+	wantArgs := [][]string{
+		{repo, "go", "test", "-json", "-count=1", "-p", "1", "-tags", "integration", "-run", "^(TestAlpha|TestOne)$", "./internal/a"},
+		{repo, "go", "test", "-json", "-count=1", "-p", "1", "-tags", "integration", "-run", "^(TestTwo)$", "./internal/b"},
+	}
+	if f.envCalls != 1 || len(f.goTests) != len(wantArgs) {
+		t.Fatalf("go env calls = %d, go test calls = %d; want 1 and %d", f.envCalls, len(f.goTests), len(wantArgs))
+	}
+	scratch := filepath.Join(dir, "scratch")
+	wantEnv := []string{"HOME=" + scratch + "/home", "XDG_CONFIG_HOME=" + scratch + "/xdg-config", "XDG_CACHE_HOME=" + scratch + "/xdg-cache", "XDG_DATA_HOME=" + scratch + "/xdg-data", "GT_TOWN_ROOT=" + scratch + "/town", "TMPDIR=" + scratch + "/tmp", "KUBECONFIG=/dev/null", "GT_TEST_DOCKER=0", "GOCACHE=cache", "GOMODCACHE=modcache", "GOENV=goenv", "PATH=" + scratch + "/bin:/usr/bin:/bin:/usr/sbin:/sbin"}
+	for i, args := range f.goTests {
+		if !slices.Equal(args, wantArgs[i]) {
+			t.Errorf("go test call %d = %q, want %q", i, args, wantArgs[i])
+		}
+		if vars := f.goEnvs[i]; !slices.Equal(vars, wantEnv) {
+			t.Errorf("call %d environment = %q, want %q", i, vars, wantEnv)
+		}
+	}
+	if rec := readRunRecord(t, dir); rec.Commit != runSHA || rec.Error != "" || len(rec.Results) != 3 || !allPass(rec.Results) {
+		t.Errorf("record = %+v; want commit %s, no error and 3 passing results", rec, runSHA)
+	}
+}
+
+func TestRunCases(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 12, 31, 10, 0, 0, 0, time.UTC)
+	const mod = "module example.com/m\n"
+	const list = "run internal/a TestAlpha\n"
+	const bin = "/goroot/bin/go"
+	const goEnvOK = "cache\nmodcache\ngoenv\n"
+	for _, tc := range []struct {
+		name    string
+		goMod   string
+		list    string
+		record  *Record
+		raw     string
+		fake    fakeRunner
+		commit  string
+		goBin   string
+		wantErr string
+		wantOK  bool
+	}{
+		{"recorded commit runs nothing", "", "", &Record{Commit: runSHA, Started: at, Finished: at, Results: []Result{{Package: "p", Test: "T", Result: "pass"}}}, "", fakeRunner{}, runSHA[:10], bin, "", true},
+		{"failed checkout writes an error record", mod, list, nil, "", fakeRunner{gitFail: "checkout"}, runSHA[:7], bin, "mactests: checkout", false},
+		{"failing test writes a fail result and removes scratch", mod, list, nil, "", fakeRunner{failTest: true, goEnv: goEnvOK}, runSHA[:7], bin, "", false},
+		{"go test start failure writes an error record", mod, list, nil, "", fakeRunner{silent: true, goEnv: goEnvOK}, runSHA[:7], bin, "mactests: go test", false},
+		{"go env failure writes an error record", mod, list, nil, "", fakeRunner{goEnvErr: errGitFailed}, runSHA[:7], bin, "mactests: go env", false},
+		{"short go env output writes an error record", mod, list, nil, "", fakeRunner{goEnv: "cache\nmodcache\n"}, runSHA[:7], bin, "go env", false},
+		{"empty go env value writes an error record", mod, list, nil, "", fakeRunner{goEnv: "cache\n\nmodcache"}, runSHA[:7], bin, "go env", false},
+		{"missing list writes an error record", mod, "", nil, "", fakeRunner{}, runSHA[:7], bin, "test list", false},
+		{"bad list writes an error record", mod, "skip internal/a TestX\n", nil, "", fakeRunner{}, runSHA[:7], bin, "test list", false},
+		{"missing go.mod writes an error record", "", list, nil, "", fakeRunner{}, runSHA[:7], bin, "reading go.mod", false},
+		{"go.mod without module writes an error record", "go 1.26\n", list, nil, "", fakeRunner{}, runSHA[:7], bin, "no module line", false},
+		{"env failure writes an error record", mod, list, nil, "", fakeRunner{goEnv: goEnvOK}, runSHA[:7], "\x00", "linking go", false},
+		{"empty commit does not match the record", mod, list, &Record{Commit: runSHA, Started: at, Finished: at}, "", fakeRunner{}, "", bin, "commit", false},
+		{"record with error reruns", mod, list, &Record{Commit: runSHA, Started: at, Finished: at, Error: "old"}, "", fakeRunner{gitFail: "checkout"}, runSHA[:7], bin, "mactests: checkout", false},
+		{"record for another commit reruns", mod, list, &Record{Commit: strings.Repeat("f", 40), Started: at, Finished: at}, "", fakeRunner{gitFail: "checkout"}, runSHA[:7], bin, "mactests: checkout", false},
+		{"malformed record is refused", "", "", nil, "{", fakeRunner{}, runSHA[:7], bin, "reading record", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			if tc.goMod != "" || tc.list != "" {
+				writeRunRepo(t, dir, tc.goMod, tc.list)
+			}
+			latest := filepath.Join(dir, "latest.json")
+			if tc.record != nil {
+				must(t, WriteRecord(latest, *tc.record))
+			}
+			if tc.raw != "" {
+				must(t, os.WriteFile(latest, []byte(tc.raw), 0o600))
+			}
+			f := tc.fake
+			ok, err := Run(context.Background(), tc.commit, "https://example.test/o.git", dir, "", tc.goBin, f.run)
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("Run() = %v, %v; want error containing %q", ok, err, tc.wantErr)
+				}
+				if tc.raw == "" {
+					if rec := readRunRecord(t, dir); !strings.Contains(rec.Error, strings.TrimPrefix(tc.wantErr, "mactests: ")) || len(rec.Results) != 0 {
+						t.Errorf("record = %+v; want the error and no results", rec)
+					}
+				}
+			} else if err != nil || ok != tc.wantOK {
+				t.Fatalf("Run() = %v, %v; want %v, nil", ok, err, tc.wantOK)
+			} else if tc.wantOK {
+				if f.gitCalls+f.envCalls+len(f.goTests) != 0 {
+					t.Errorf("recorded commit started a process")
+				}
+			} else if rec := readRunRecord(t, dir); rec.Error != "" || len(rec.Results) == 0 || allPass(rec.Results) {
+				t.Errorf("record = %+v; want no error and a failing result", rec)
+			}
+			if _, err := os.Stat(filepath.Join(dir, "scratch")); !errors.Is(err, os.ErrNotExist) {
+				t.Errorf("scratch after run: %v, want removed", err)
+			}
+		})
+	}
+}
