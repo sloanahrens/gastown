@@ -10,7 +10,7 @@ import (
 const integrationTag = "//go:build integration\n\n"
 
 // TestChangedTaggedTests holds one row per rule for naming the tests a landing
-// changed in an integration-tagged test file (gt-10zcdg).
+// changed in an integration-tagged test file.
 func TestChangedTaggedTests(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

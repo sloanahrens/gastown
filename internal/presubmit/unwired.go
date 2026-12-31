@@ -37,7 +37,7 @@ type candidate struct {
 }
 
 // JudgeUnwired reports the exported top-level functions base...HEAD adds to non-test Go files that
-// no non-test file of the module names (gt-46ezdn). An added function is one whose name line the
+// no non-test file of the module names. An added function is one whose name line the
 // diff adds; a method, an unexported name, a test file and a file of a nested module are not judged.
 // The result is advisory, so the caller prints the findings. A quoted diff path, a file that cannot
 // be read or parsed, or a module that lists no Go file while a function was judged is an error: a

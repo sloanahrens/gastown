@@ -12,7 +12,7 @@ import (
 // ChangedTaggedTests names, sorted, the top-level Test functions an
 // integration-tagged test file gained or whose body changed between its content
 // at the merge base and at HEAD, so post-land can say which integration tests a
-// landing changed (gt-10zcdg). It is ChangedTests for the files the gate cannot
+// landing changed. It is ChangedTests for the files the gate cannot
 // run: an untagged head gives no names, as ChangedTests gives none for a tagged
 // head, so a file's tests are judged by one of the two, never both. A nil base
 // counts every test in head. Bodies compare as gofmt prints them, so a comment

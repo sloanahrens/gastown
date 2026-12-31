@@ -35,7 +35,7 @@ func (g *worktreeGit) run(args []string) ([]byte, error) {
 	return nil, fmt.Errorf("unexpected git %v", args)
 }
 
-// TestRedBaseWorktree: the tree is added detached at the merge base under dir, and its remove runs git worktree remove on that path (gt-8h4cxu).
+// TestRedBaseWorktree: the tree is added detached at the merge base under dir, and its remove runs git worktree remove on that path.
 func TestRedBaseWorktree(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -62,7 +62,7 @@ func TestRedBaseWorktree(t *testing.T) {
 	}
 }
 
-// TestRedBaseWorktreeRefusals holds one row per refusal: each returns an error, an empty tree and a nil remove (gt-8h4cxu).
+// TestRedBaseWorktreeRefusals holds one row per refusal: each returns an error, an empty tree and a nil remove.
 func TestRedBaseWorktreeRefusals(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -95,7 +95,7 @@ func TestRedBaseWorktreeRefusals(t *testing.T) {
 	}
 }
 
-// TestRedBaseWorktreeRemoveFailure: a failed git worktree remove returns its git error from remove (gt-8h4cxu).
+// TestRedBaseWorktreeRemoveFailure: a failed git worktree remove returns its git error from remove.
 func TestRedBaseWorktreeRemoveFailure(t *testing.T) {
 	t.Parallel()
 	gitErr := errors.New("locked")
