@@ -1,6 +1,6 @@
 package taskmap
 
-// Placements for batch P10, half B, part 1 (gt-j669b4.21): gt config set and
+// Placements for batch P10, half B, part 1: gt config set and
 // gt config validate, which sit in host beside the rest of gt config
 // (place_p10a1.go), and the Claude Code hook handlers under gt tap, which go in
 // internal because an agent never runs them by hand.

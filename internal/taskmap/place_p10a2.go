@@ -1,6 +1,6 @@
 package taskmap
 
-// Placements for batch P10, half A2 (gt-0pmzkx): the rest of gt config. These
+// Placements for batch P10, half A2: the rest of gt config. These
 // read or change the town's settings, so they sit in host beside the rest of
 // gt config (place_p10a1.go) and the gt daemon commands (place_p8.go).
 //

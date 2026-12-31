@@ -1,6 +1,6 @@
 package taskmap
 
-// Placements for batch P10, half B, part 3 (gt-5fgs9b): five tap guard
+// Placements for batch P10, half B, part 3: five tap guard
 // commands that refuse a tool call before it runs. They go in internal, the
 // same as the other tap handlers (place_p10bb.go), because a PreToolUse or
 // PermissionRequest hook calls them and an agent never runs them by hand.

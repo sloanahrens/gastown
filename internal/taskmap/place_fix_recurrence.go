@@ -1,7 +1,7 @@
 package taskmap
 
 // The placement for gt fix-recurrence, the read-only scan that prints the
-// dependency edges a bead's prose claims to a closed fix (gt-1cf7l5).
+// dependency edges a bead's prose claims to a closed fix.
 func init() {
 	Register(
 		Entry{Path: "fix-recurrence", Group: "review", Use: "Use this to read the dependency edges a bead's prose claims to a closed bead it cites, as the fix-recurrence signal proposes them."},

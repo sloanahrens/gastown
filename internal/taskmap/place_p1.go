@@ -23,8 +23,7 @@ func init() {
 		Entry{Path: "gate model", Group: "review", Use: "Use this when you want the per-landing breakdown of what a selective gate would have run and how long it would have taken."},
 		// heartbeat reports a session's own state, which no other group covers,
 		// so it sits under seats with the sessions it describes; its Use names
-		// the restart the report prevents, which is why an agent runs it
-		// (gt-j669b4.2).
+		// the restart the report prevents, which is why an agent runs it.
 		Entry{Path: "heartbeat", Group: "seats", Use: "Use this to tell the daemon whether this session is working, idle, exiting or stuck, so a busy session is not restarted."},
 		Entry{Path: "history", Group: "dolt", Use: "Use this when a bead's history shows a field that never changed, to check whether the record was cut off before it began."},
 		Entry{Path: "intervention", Group: "review", Use: "Use this to see or record the times a person or the overseer had to step in where the loop could not."},

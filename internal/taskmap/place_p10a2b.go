@@ -1,6 +1,6 @@
 package taskmap
 
-// Placements for batch P10, half A2 part 2 (gt-8k2qlf): the default-agent list
+// Placements for batch P10, half A2 part 2: the default-agent list
 // and the config get, migrate and secrets commands. Each reads or changes a
 // town setting or the token store on this machine, so each sits in host beside
 // the rest of gt config (place_p10a1.go, place_p10a2.go).

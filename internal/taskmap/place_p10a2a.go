@@ -1,6 +1,6 @@
 package taskmap
 
-// Placements for batch P10, half A2 part 1 (gt-j669b4.25): the gt config
+// Placements for batch P10, half A2 part 1: the gt config
 // daemon commands and the town's default agent. Each reads or changes a town
 // setting, so each sits in host beside the rest of gt config (place_p10a1.go,
 // place_p10a2.go) and the gt daemon commands (place_p8.go).
