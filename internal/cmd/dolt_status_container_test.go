@@ -21,7 +21,7 @@ import (
 // server answers, serves no database, the archive reader counts nothing and the
 // beads config read prints nothing. A test replaces the field it exercises, so
 // no status test reaches a live Dolt, a Docker container, a host process scan
-// or the beads config on disk (gt-w1ekf).
+// or the beads config on disk.
 func stubStatusReads(townRoot string) doltStatusReads {
 	return doltStatusReads{
 		townRoot:           func() (string, error) { return townRoot, nil },
@@ -115,8 +115,7 @@ func remoteTownRoot(t *testing.T) string {
 
 // TestDoltStatusContainerPrintsArchiveLines: a container town's status lists
 // the databases the container serves and each one's archive note, so the
-// flatten runbook's "0 commits behind" check can be read in the town's own mode
-// (gt-w1ekf).
+// flatten runbook's "0 commits behind" check can be read in the town's own mode.
 func TestDoltStatusContainerPrintsArchiveLines(t *testing.T) {
 	t.Parallel()
 	townRoot := externalContainerTownRoot(t, "gt-dolt")
@@ -177,7 +176,7 @@ func TestDoltStatusContainerPrintsArchiveLines(t *testing.T) {
 
 // TestDoltStatusContainerUnreadableWatermarks: a watermark file the status
 // cannot read still prints the header and gives every database line the
-// unreadable state, so no database reads as caught up (gt-w1ekf).
+// unreadable state, so no database reads as caught up.
 func TestDoltStatusContainerUnreadableWatermarks(t *testing.T) {
 	t.Parallel()
 	townRoot := externalContainerTownRoot(t, "gt-dolt")
@@ -208,7 +207,7 @@ func TestDoltStatusContainerUnreadableWatermarks(t *testing.T) {
 
 // TestDoltStatusContainerEmptyObjectWatermarks: a state file holding {} is not
 // the daemon's file, so the status reads it as unreadable, not as a town that has
-// archived nothing (gt-u43s2r).
+// archived nothing.
 func TestDoltStatusContainerEmptyObjectWatermarks(t *testing.T) {
 	t.Parallel()
 	townRoot := externalContainerTownRoot(t, "gt-dolt")
@@ -227,7 +226,7 @@ func TestDoltStatusContainerEmptyObjectWatermarks(t *testing.T) {
 
 // TestDoltStatusUnavailableOnContainerPingFailure: a container whose SQL ping
 // fails prints the exact unavailable line naming the ping, so a flatten's
-// pre-check cannot pass over the failure (gt-w1ekf).
+// pre-check cannot pass over the failure.
 func TestDoltStatusUnavailableOnContainerPingFailure(t *testing.T) {
 	t.Parallel()
 	townRoot := externalContainerTownRoot(t, "gt-dolt")
@@ -250,7 +249,7 @@ func TestDoltStatusUnavailableOnContainerPingFailure(t *testing.T) {
 }
 
 // TestDoltStatusUnavailableOnContainerNotRunning: a stopped container prints
-// the exact unavailable line naming it (gt-w1ekf).
+// the exact unavailable line naming it.
 func TestDoltStatusUnavailableOnContainerNotRunning(t *testing.T) {
 	t.Parallel()
 	townRoot := externalContainerTownRoot(t, "gt-dolt")
@@ -268,7 +267,7 @@ func TestDoltStatusUnavailableOnContainerNotRunning(t *testing.T) {
 }
 
 // TestDoltStatusUnavailableOnHostNotRunning: a stopped host server prints the
-// exact unavailable line naming it (gt-w1ekf).
+// exact unavailable line naming it.
 func TestDoltStatusUnavailableOnHostNotRunning(t *testing.T) {
 	t.Parallel()
 	townRoot := plainTownRoot(t, "2026-11-02T09:30:00Z")
@@ -287,7 +286,7 @@ func TestDoltStatusUnavailableOnHostNotRunning(t *testing.T) {
 
 // TestDoltStatusUnavailableOnEmptyDatabaseList: every path that lists no
 // database, in container and host modes, prints the exact no-databases line
-// rather than nothing (gt-w1ekf).
+// rather than nothing.
 func TestDoltStatusUnavailableOnEmptyDatabaseList(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -350,7 +349,7 @@ func TestDoltStatusUnavailableOnEmptyDatabaseList(t *testing.T) {
 			name: "host's live query serves no database",
 			reads: func(t *testing.T) doltStatusReads {
 				// The state names a database, but the live query is
-				// authoritative and it serves none (gt-cs6).
+				// authoritative and it serves none.
 				return stubStatusReads(plainTownRoot(t, "2026-11-02T09:30:00Z", "gt"))
 			},
 		},
@@ -406,7 +405,7 @@ func TestDoltStatusUnavailableOnEmptyDatabaseList(t *testing.T) {
 // TestDoltHistoryDocStep2RefusesWithoutArchiveLines: the flatten runbook's
 // step 2 stops on any unavailable line and on a status that shows no
 // database's archive line, so the procedure cannot be read as satisfied by an
-// output it did not check (gt-w1ekf).
+// output it did not check.
 func TestDoltHistoryDocStep2RefusesWithoutArchiveLines(t *testing.T) {
 	t.Parallel()
 	body, err := os.ReadFile(filepath.Join("..", "..", "docs", "dolt-history-offline.md"))
@@ -465,7 +464,7 @@ func historyDocSection(t *testing.T, heading string) string {
 // TestDoltHistoryDocNamesArchiveNow: the flatten runbook runs the history
 // archive pass under the overseer's dispatch hold and re-reads the status
 // until every database is caught up, so the pre-flatten check cannot be read
-// as satisfied by an archive nothing brought up to date (gt-xr2byt.3).
+// as satisfied by an archive nothing brought up to date.
 func TestDoltHistoryDocNamesArchiveNow(t *testing.T) {
 	t.Parallel()
 	section := historyDocSection(t, "## Before any rewrite")
@@ -496,7 +495,7 @@ func TestDoltHistoryDocNamesArchiveNow(t *testing.T) {
 // TestDoltHistoryDocStatesTheArchiveCheckOnce: gt dolt status prints the commit
 // and events archive counts on one line per database, so step 2 of "Before any
 // rewrite" states the 0-commits-behind reading once. A second paragraph that
-// restates it is the same check said twice (gt-37bxs3).
+// restates it is the same check said twice.
 func TestDoltHistoryDocStatesTheArchiveCheckOnce(t *testing.T) {
 	t.Parallel()
 	step2 := historyDocStep(t, "## Before any rewrite", "\n2. ", "\n3. ")
@@ -508,7 +507,7 @@ func TestDoltHistoryDocStatesTheArchiveCheckOnce(t *testing.T) {
 
 // TestDoltHistoryDocExitOneSaysWhatItMeans: exit 1 from archive-now is a failed
 // pass that leaves the archive not caught up, so step 2 says what the operator
-// does before running it again, not only that the pass failed (gt-37bxs3).
+// does before running it again, not only that the pass failed.
 func TestDoltHistoryDocExitOneSaysWhatItMeans(t *testing.T) {
 	t.Parallel()
 	step2 := strings.Join(strings.Fields(historyDocStep(t, "## Before any rewrite", "\n2. ", "\n3. ")), " ")
@@ -540,8 +539,7 @@ func historyDocStep(t *testing.T, heading, from, to string) string {
 // TestDoltHistoryDocArchivesBeforeTheBackup: the runbook brings the archive to
 // 0 behind before it stops the server and copies the database directory, and
 // says the copy is taken only then, so the copy and the archive describe the
-// same moment and the copy is not taken before the archive pass has run
-// (gt-oqoedu).
+// same moment and the copy is not taken before the archive pass has run.
 func TestDoltHistoryDocArchivesBeforeTheBackup(t *testing.T) {
 	t.Parallel()
 	section := historyDocSection(t, "## Before any rewrite")
@@ -567,8 +565,7 @@ func TestDoltHistoryDocArchivesBeforeTheBackup(t *testing.T) {
 
 // TestDoltHistoryDocStep3PointsAtStep2: step 2 states the 0-commits-behind
 // check, so step 3 points back at it rather than restating it — a second copy
-// drifts, and the reader who finds the stale one cannot tell which is live
-// (gt-mlmkxz).
+// drifts, and the reader who finds the stale one cannot tell which is live.
 func TestDoltHistoryDocStep3PointsAtStep2(t *testing.T) {
 	t.Parallel()
 	step3 := historyDocStep(t, "## Before any rewrite", "\n3. ", "\n4. ")
@@ -585,7 +582,7 @@ func TestDoltHistoryDocStep3PointsAtStep2(t *testing.T) {
 // copies the database directory with the server stopped and still points at
 // the nightly backups and docs/dolt-restore.md, so reordering the steps does
 // not turn the copy into one taken against a running server or lose the
-// other copy (gt-oqoedu).
+// other copy.
 func TestDoltHistoryDocBackupNamesTheStoppedServer(t *testing.T) {
 	t.Parallel()
 	section := historyDocSection(t, "## Before any rewrite")
@@ -616,9 +613,9 @@ func TestDoltHistoryDocBackupNamesTheStoppedServer(t *testing.T) {
 
 // TestDoltHistoryDocArchiveNowExitCodes: the runbook says to stop on each of
 // archive-now's non-zero exits and reads each one as what happened, so an
-// operator who stops does not read a pending or refused pass as a done one
-// (gt-xr2byt.3). Exit 3 is only a request another job holds, because the pass
-// needs no dispatch hold (gt-7ffx1z).
+// operator who stops does not read a pending or refused pass as a done one.
+// Exit 3 is only a request another job holds, because the pass
+// needs no dispatch hold.
 func TestDoltHistoryDocArchiveNowExitCodes(t *testing.T) {
 	t.Parallel()
 	section := historyDocSection(t, "## Before any rewrite")
@@ -642,7 +639,7 @@ func TestDoltHistoryDocArchiveNowExitCodes(t *testing.T) {
 // TestDoltHistoryDocPlansAfterACycle: the runbook plans the flatten for after
 // a maintenance cycle, names the daemon's clock and how to confirm it, and
 // waits for the cycle to log completion, so the archive the pre-flatten check
-// reads is the cycle's pass plus archive-now (gt-xr2byt.3).
+// reads is the cycle's pass plus archive-now.
 func TestDoltHistoryDocPlansAfterACycle(t *testing.T) {
 	t.Parallel()
 	const heading = "## Plan the flatten after a maintenance cycle"
@@ -677,7 +674,7 @@ func TestDoltHistoryDocPlansAfterACycle(t *testing.T) {
 // TestDoltHistoryDocChecksArchiveLevelZero: the flatten runbook checks the
 // server's archive_level before the town is parked, names the line that
 // passes, stops on anything else, and says the overseer owns the restart that
-// rewrites the config, so the operator does not edit it (gt-dqdcj5).
+// rewrites the config, so the operator does not edit it.
 func TestDoltHistoryDocChecksArchiveLevelZero(t *testing.T) {
 	t.Parallel()
 	section := historyDocSection(t, "## Before any rewrite")
@@ -705,7 +702,7 @@ func TestDoltHistoryDocChecksArchiveLevelZero(t *testing.T) {
 // TestDoltHistoryDocStartsTheServerAfterTheCopy: after the backup stops the
 // server, the runbook starts it again and reads gt dolt status until every
 // database is listed, before the row counts and the flatten SQL run against
-// the live server (gt-dqdcj5).
+// the live server.
 func TestDoltHistoryDocStartsTheServerAfterTheCopy(t *testing.T) {
 	t.Parallel()
 	section := historyDocSection(t, "## Before any rewrite")
@@ -751,7 +748,7 @@ func TestDoltHistoryDocStartsTheServerAfterTheCopy(t *testing.T) {
 // TestDoltHistoryDocStopsAndStartsTheContainerByName: gt dolt cannot reach the
 // container gt-dolt from the Mac, so step 3 of "Before any rewrite", the rollback
 // and the read-only recovery name the docker commands. Step 3 says once, at its
-// first use, that a host-mode town uses the gt dolt verbs (gt-l4obq6).
+// first use, that a host-mode town uses the gt dolt verbs.
 func TestDoltHistoryDocStopsAndStartsTheContainerByName(t *testing.T) {
 	t.Parallel()
 	const hostSentence = "A town whose Dolt runs on the host uses `gt dolt stop`, `gt dolt start` and `gt dolt restart` instead."
@@ -781,7 +778,7 @@ func TestDoltHistoryDocStopsAndStartsTheContainerByName(t *testing.T) {
 // TestDoltHistoryDocVerifiesAfterTheFlatten: after the flatten the runbook
 // reads each database's 1-commit-behind archive state, runs archive-now again
 // and re-reads status until every database is 0 behind, then re-counts the
-// tables against the counts recorded before the flatten (gt-dqdcj5).
+// tables against the counts recorded before the flatten.
 func TestDoltHistoryDocVerifiesAfterTheFlatten(t *testing.T) {
 	t.Parallel()
 	section := historyDocSection(t, "## Flatten:")
@@ -810,7 +807,7 @@ func TestDoltHistoryDocVerifiesAfterTheFlatten(t *testing.T) {
 // step 2's exit-code and archive-line reading rather than its own, runs the
 // pass again only while it exits 2, and stops after three such passes with the
 // databases still behind reported to the overseer, so the repeat cannot run
-// without end and cannot read a step 2 refusal as caught up (gt-f6oeei).
+// without end and cannot read a step 2 refusal as caught up.
 func TestDoltHistoryDocBoundsThePostFlattenLoop(t *testing.T) {
 	t.Parallel()
 	section := historyDocSection(t, "## Flatten:")
@@ -839,8 +836,7 @@ func TestDoltHistoryDocBoundsThePostFlattenLoop(t *testing.T) {
 
 // TestDoltHistoryDocNamesTheRestoreSection: the flatten runbook's stop-and-restore
 // rule points at docs/dolt-restore.md section 3, and that section heading is
-// the one the restore doc really carries, so the pointer cannot go stale
-// (gt-dqdcj5).
+// the one the restore doc really carries, so the pointer cannot go stale.
 func TestDoltHistoryDocNamesTheRestoreSection(t *testing.T) {
 	t.Parallel()
 	section := historyDocSection(t, "## Flatten:")
@@ -879,8 +875,8 @@ func TestDoltHistoryDocNamesTheRestoreSection(t *testing.T) {
 // database does not shrink at the flatten, names the full GC as what returns the
 // space (the maintenance cycle's, or the paused manual one), and labels the
 // measured sizes as the rehearsal's, so the runbook does not promise a shrink
-// the flatten cannot deliver (gt-gw4gai). The sizes themselves are in the
-// rehearsal section only, and this section points at them (gt-p973x4).
+// the flatten cannot deliver. The sizes themselves are in the
+// rehearsal section only, and this section points at them.
 func TestDoltHistoryDocSaysTheSpaceComesBackAtGC(t *testing.T) {
 	t.Parallel()
 	section := historyDocSection(t, "## Flatten:")
@@ -902,7 +898,7 @@ func TestDoltHistoryDocSaysTheSpaceComesBackAtGC(t *testing.T) {
 
 // TestDoltHistoryDocCountsTwoCommitsAfter: the flatten section says dolt_log
 // holds 2 commits after the flatten and why, so the count after the SQL is not
-// read as a failure (gt-gw4gai).
+// read as a failure.
 func TestDoltHistoryDocCountsTwoCommitsAfter(t *testing.T) {
 	t.Parallel()
 	section := historyDocSection(t, "## Flatten:")
@@ -922,7 +918,7 @@ func TestDoltHistoryDocCountsTwoCommitsAfter(t *testing.T) {
 
 // TestDoltHistoryDocSaysBdHistoryIsOneEntry: the flatten section says bd history
 // shows one entry, authored "Dolt System Account", for every bead afterwards,
-// and says where the history it lost survives (gt-gw4gai).
+// and says where the history it lost survives.
 func TestDoltHistoryDocSaysBdHistoryIsOneEntry(t *testing.T) {
 	t.Parallel()
 	section := historyDocSection(t, "## Flatten:")
@@ -942,7 +938,7 @@ func TestDoltHistoryDocSaysBdHistoryIsOneEntry(t *testing.T) {
 // TestDoltHistoryDocHasARehearsalSection: a "Rehearse on a copy first" section
 // sits before "Before any rewrite" and carries the copy-the-backup-first,
 // memory-cap, DOLT_ROOT_HOST, memory.peak and bd-in-a-container steps, and says
-// what the rehearsal does not cover (gt-gw4gai).
+// what the rehearsal does not cover.
 func TestDoltHistoryDocHasARehearsalSection(t *testing.T) {
 	t.Parallel()
 	section := historyDocSection(t, "## Rehearse on a copy first")
@@ -980,8 +976,7 @@ func TestDoltHistoryDocHasARehearsalSection(t *testing.T) {
 // the bd container reaches the copy's server. The copy publishes on the host's
 // loopback only, so bd joins the copy's network namespace and reads the server
 // on its in-namespace port, with the metadata fields bd reads for a server-mode
-// store and the port in dolt-server.port, the file bd reads the port from
-// (gt-p973x4, gt-49f3pn).
+// store and the port in dolt-server.port, the file bd reads the port from.
 func TestDoltHistoryDocRehearsalBdReachesTheCopy(t *testing.T) {
 	t.Parallel()
 	section := historyDocSection(t, "## Rehearse on a copy first")
@@ -1002,7 +997,7 @@ func TestDoltHistoryDocRehearsalBdReachesTheCopy(t *testing.T) {
 
 // TestDoltHistoryDocFlattenRestatesNoSize: the measured sizes live once, in the
 // rehearsal section, and the flatten section points at them rather than
-// repeating them, so the two cannot drift apart (gt-p973x4).
+// repeating them, so the two cannot drift apart.
 func TestDoltHistoryDocFlattenRestatesNoSize(t *testing.T) {
 	t.Parallel()
 	section := historyDocSection(t, "## Flatten:")
@@ -1015,7 +1010,7 @@ func TestDoltHistoryDocFlattenRestatesNoSize(t *testing.T) {
 }
 
 // TestDoltStatusNoArchiveCheckFlagDefaultsOff: --no-archive-check is
-// registered on gt dolt status and off by default (gt-w4zl0r).
+// registered on gt dolt status and off by default.
 func TestDoltStatusNoArchiveCheckFlagDefaultsOff(t *testing.T) {
 	t.Parallel()
 	flag := doltStatusCmd.Flags().Lookup(noArchiveCheckFlag)
@@ -1030,7 +1025,7 @@ func TestDoltStatusNoArchiveCheckFlagDefaultsOff(t *testing.T) {
 // TestDoltStatusNoArchiveCheckReadsNoHistory: with --no-archive-check a
 // container-mode status lists the served databases without building an archive
 // reader or counting history, and names the skipped check so the output never
-// reads as a clean pre-flatten check (gt-w4zl0r).
+// reads as a clean pre-flatten check.
 func TestDoltStatusNoArchiveCheckReadsNoHistory(t *testing.T) {
 	t.Parallel()
 	townRoot := externalContainerTownRoot(t, "gt-dolt")
@@ -1070,7 +1065,7 @@ func TestDoltStatusNoArchiveCheckReadsNoHistory(t *testing.T) {
 }
 
 // TestDoltStatusNoArchiveCheckHostBranch: with --no-archive-check a host-server
-// status lists the served databases without an archive reader and names the skipped check (gt-8bulrv).
+// status lists the served databases without an archive reader and names the skipped check.
 func TestDoltStatusNoArchiveCheckHostBranch(t *testing.T) {
 	t.Parallel()
 	townRoot := plainTownRoot(t, "2026-11-02T09:30:00Z")
@@ -1109,7 +1104,7 @@ func TestDoltStatusNoArchiveCheckHostBranch(t *testing.T) {
 
 // TestDoltStatusRefusesUnregisteredNoArchiveCheck: runDoltStatus returns the
 // flag-reading error from noArchiveCheckRequested, so a command without the
-// flag fails by name before any town, docker or SQL read (gt-w4zl0r).
+// flag fails by name before any town, docker or SQL read.
 func TestDoltStatusRefusesUnregisteredNoArchiveCheck(t *testing.T) {
 	t.Parallel()
 	cmd := &cobra.Command{Use: "dolt status"}
@@ -1122,7 +1117,7 @@ func TestDoltStatusRefusesUnregisteredNoArchiveCheck(t *testing.T) {
 
 // TestNoArchiveCheckRequestedReadsTheFlag: the flag reads set true, unset
 // false, and a command without it refuses by name rather than defaulting to
-// false (gt-w4zl0r).
+// false.
 func TestNoArchiveCheckRequestedReadsTheFlag(t *testing.T) {
 	t.Parallel()
 	if _, err := noArchiveCheckRequested(&cobra.Command{Use: "dolt status"}); err == nil || !strings.Contains(err.Error(), "--"+noArchiveCheckFlag) {
