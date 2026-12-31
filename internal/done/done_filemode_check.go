@@ -16,7 +16,7 @@ import (
 
 // refuseUntickedSeatDir is the seat-file check's production entry: taskDir holds
 // MODE and TASK.md, the ticks in the outbox beside it. Dolt mode reads neither
-// file and returns nil; an unreadable marker refuses (gt-fvjfsr).
+// file and returns nil; an unreadable marker refuses.
 func refuseUntickedSeatDir(taskDir string) error {
 	files, err := taskfile.ReadFileMode(taskDir)
 	if err != nil {

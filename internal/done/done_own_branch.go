@@ -17,8 +17,8 @@ type ownBranchGit interface {
 // branch. The per-seat push rule refuses a push to a branch named for another
 // seat, and so does a leased force-push over it, so a seat holding another
 // seat's branch moves its work onto a branch of its own: a new branch at HEAD,
-// named with the seat's own polecat name. The kept branch's ref is not touched
-// (gt-k7juov). A branch that is the seat's own, does not parse as a polecat
+// named with the seat's own polecat name. The kept branch's ref is not touched.
+// A branch that is the seat's own, does not parse as a polecat
 // branch, or is empty of a polecat name is returned unchanged. An other-seat
 // branch with no issue takes issue.
 func ownBranchFor(g ownBranchGit, polecatName, branch, issue string, now func() time.Time) (string, error) {

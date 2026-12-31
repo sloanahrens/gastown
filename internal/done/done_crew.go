@@ -19,8 +19,8 @@ import (
 	"github.com/steveyegge/gastown/internal/workspace"
 )
 
-// A crew session submits its branch with the same gt done a polecat uses
-// (gt-3e7tk). Crew push their own branches and have no seat, hook, Witness
+// A crew session submits its branch with the same gt done a polecat uses.
+// Crew push their own branches and have no seat, hook, Witness
 // or session to retire, so the crew path is only the landing request: check
 // the pushed branch, gate it, and mark the work bead ready to land in the
 // shape the landing worker reads (land.ParseReadyNote and the worker's
@@ -31,7 +31,7 @@ import (
 // under <rig>/crew/<name>. Any polecat trace (BD_ACTOR, GT_POLECAT, or a cwd
 // under <rig>/polecats/<name>) rules crew out, so a polecat that lost its
 // env takes the polecat path and fails there loudly instead of submitting as
-// crew (gt-avwp2). Every other identity takes the polecat path unchanged,
+// crew. Every other identity takes the polecat path unchanged,
 // including its refusals.
 func IsCrewRun(getenv func(string) string, cwd string) bool {
 	actor := strings.TrimSpace(getenv("BD_ACTOR"))
@@ -82,7 +82,7 @@ func isCrewActor(actor string) bool {
 // session's own identity, what bd resolves an author from), then BD_ACTOR
 // (what a spawned session exports), then the crew member GT_ROLE names. ""
 // means the session names no agent; gt done then keeps the committer git
-// user.name, which the landing worker refuses to land (gt-i817y).
+// user.name, which the landing worker refuses to land.
 func CrewActorFromEnv(getenv func(string) string) string {
 	for _, key := range []string{"BEADS_ACTOR", "BD_ACTOR"} {
 		if actor := strings.TrimSpace(getenv(key)); actor != "" {
@@ -216,7 +216,7 @@ func crewSubmitDeps(r *doneRun, opts Options, repo doneRepo) doneSubmitDeps {
 			// Route from the town, not the worktree: a crew worktree's own
 			// .beads may be the source repo's, not the town's.
 			// bd records the submission's label and notes as written by
-			// the run's sender, the session's own identity (gt-i817y).
+			// the run's sender, the session's own identity.
 			info, err := resolveSubmitSourceIssueIn(r.townRoot, id, func(cwd, beadsDir string) beads.Client {
 				return beads.NewWithBeadsDir(cwd, beadsDir).ActingAs(r.sender)
 			})
@@ -257,7 +257,7 @@ func crewSubmitDeps(r *doneRun, opts Options, repo doneRepo) doneSubmitDeps {
 // newCrewDoneRun is the run a crew submission runs as. Its sender is the
 // session's agent identity (CrewActorFromEnv); only a session naming none
 // falls back to the git committer, the human's identity when the human runs
-// gt done by hand (gt-i817y). gitUserName is read only on that fallback. A
+// gt done by hand. gitUserName is read only on that fallback. A
 // sender left "" is refused by submitCrewForLanding.
 func newCrewDoneRun(getenv func(string) string, gitUserName func() string, gitRoot, townRoot, rigName, branch, issueID string) *doneRun {
 	actor := CrewActorFromEnv(getenv)
@@ -292,13 +292,13 @@ func polecatAssigneeSeat(assignee string, reg *session.PrefixRegistry) (string, 
 // claimForCrewSubmit gives a crew submission's bead to the member submitting
 // it, so the landing worker's rejection path keeps the bead with a bird owner
 // instead of reopening it for dispatch and getting the branch built a second
-// time (gt-42cryp). A bead is the submitter's to claim when nobody holds it or
+// time. A bead is the submitter's to claim when nobody holds it or
 // a polecat seat does: an unassigned bead has no owner to keep it, and a
 // polecat seat is the holder a crew submission already stands down. Any other
 // holder keeps the bead, so a submission never takes live work from a crew
 // member or bird. When the claim replaces a polecat seat, the same Update
 // appends the seat as a holder note, so the landing can still name the seat
-// the submission took the bead from after the assignee changes (gt-bulryp).
+// the submission took the bead from after the assignee changes.
 // A failed write is returned, never read as a successful claim.
 func claimForCrewSubmit(bd beads.Client, issue *beads.Issue, sender string) error {
 	if birdOwnedAssignee(issue.Assignee) {
@@ -500,7 +500,7 @@ func markCrewSubmitted(r *doneRun, issue *beads.Issue, bd beads.Client, target, 
 // crewNextStepLine is the last line a crew submission prints. A crew session
 // that has forgotten its workflow still reads what to do next in the output
 // it just got: keep building, and when there is nothing to build, wait for
-// the landing outcomes (gt-2ass0).
+// the landing outcomes.
 const crewNextStepLine = "Next: keep building. When you have nothing to build, run `gt land wait` to print the outcome of your landings."
 
 // firstNonEmpty is the first of values that is not blank, trimmed.
