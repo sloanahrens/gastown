@@ -1106,7 +1106,7 @@ func (s *Scanner) seat(rig, name string) (Finding, bool) {
 		// submitted was pulled after the submission — for rework, or by a
 		// human — and only the record outlived it. End the wait and fall
 		// through to the ordinary dead-session path below: nothing else ever
-		// restarts the seat (gt-xs1ni). An unreadable bead is Unknown, never
+		// restarts the seat. An unreadable bead is Unknown, never
 		// a fall-through — restarting on a failed read is the double-spawn
 		// gt-obbx2 closed.
 		waiting, err := s.submittedWait(rig, rec)
@@ -1136,13 +1136,13 @@ func (s *Scanner) seat(rig, name string) (Finding, bool) {
 			return f, true
 		}
 		// A live seat whose model stream was cut before it pushed idles at its
-		// prompt, with no pushed branch for revivePushed to resume (gt-hd29ip).
+		// prompt, with no pushed branch for revivePushed to resume.
 		// An unreadable model stream must not skip an answered escalation, so the
-		// two rules run through one helper (gt-qmf0d3).
+		// two rules run through one helper.
 		if f, ok := s.reviveCutThenAnswered(rig, name, res, memo); ok {
 			return f, true
 		}
-		// A live seat that idled after its bead was handed back keeps its claim (gt-28n9jb).
+		// A live seat that idled after its bead was handed back keeps its claim.
 		if f, ok := s.clearReleasedClaim(rig, name, res, memo); ok {
 			return f, true
 		}
@@ -1153,8 +1153,8 @@ func (s *Scanner) seat(rig, name string) (Finding, bool) {
 		}
 		// A stall on a pushed branch, on a cut model stream, or after an answered
 		// escalation is the same finished or waiting work, only quieter, so the
-		// revival is tried before the stall is reported (gt-1ytjck). An unreadable
-		// model stream is held for reviveAnswered, as in the Alive branch (gt-x6wnaz).
+		// revival is tried before the stall is reported. An unreadable
+		// model stream is held for reviveAnswered, as in the Alive branch.
 		memo := &workMemo{}
 		if f, ok := s.revivePushed(rig, name, res, memo); ok {
 			return f, true
@@ -1197,18 +1197,18 @@ func (s *Scanner) seat(rig, name string) (Finding, bool) {
 	}
 	if work == nil {
 		// Idle or finished: a dead session is not a crash. The record still
-		// saying run would keep townhealth reporting the seat dead forever
-		// (gt-613vw), so the seat is retired to stop once the death is
+		// saying run would keep townhealth reporting the seat dead forever,
+		// so the seat is retired to stop once the death is
 		// confirmed across ticks, exactly as a restart is. New fills a zero
 		// DeadSamples, so this confirms at the default count and never on the
-		// first sample (gt-76dmy).
+		// first sample.
 		if !deadseats.Confirmed(samples, s.o.DeadSamples) {
 			return Finding{}, false
 		}
 		// A seat the last turn left stuck after an ESCALATED or DEFERRED exit
 		// is cleared here, before it is retired: a resolved escalation or a
 		// closed report-only bead has no work left, so the agent bead is the
-		// last record still asking for recovery (gt-fn9e6.33, gt-oa6du).
+		// last record still asking for recovery.
 		// Reading it only once the death is confirmed keeps an
 		// alive or spawning seat free of the Dolt read.
 		agent, err := s.env.AgentRecord(rig, name)
@@ -1238,7 +1238,7 @@ func (s *Scanner) seat(rig, name string) (Finding, bool) {
 		// the record says run. The label is the authoritative half, so the
 		// record is brought up to it. MarkSubmitted also drops the dead sample
 		// Assess has just taken, which is what townhealth reads to report a
-		// mid-landing seat dead (gt-2z8k1), and later ticks take the record
+		// mid-landing seat dead, and later ticks take the record
 		// check above before Dolt is read at all.
 		if err := s.env.MarkSubmitted(rig, name, work.ID); err != nil {
 			f.Outcome, f.Detail = OutcomeFailed, "recording "+work.ID+" as submitted: "+err.Error()
@@ -1253,22 +1253,22 @@ func (s *Scanner) seat(rig, name string) (Finding, bool) {
 	}
 	now := s.o.Now()
 
-	// Hazard 1 (gt-x45us): a polecat that parked itself is not a crash,
+	// Hazard 1: a polecat that parked itself is not a crash,
 	// whatever else the record says. The agent record is read here, only to
 	// refuse, and an unreadable one is Unknown. A silent record is an empty
-	// State, neither parked nor spawning (gt-a58nn4).
+	// State, neither parked nor spawning.
 	agent, err := s.env.AgentRecord(rig, name)
 	if err != nil {
 		return unknown("agent state unreadable", err)
 	}
-	// Spawn grace (gt-6hby3): gt sling hooks the work bead before the tmux
+	// Spawn grace: gt sling hooks the work bead before the tmux
 	// session exists, so work hooked moments ago may be a polecat starting up
 	// rather than a crash (issue #1752). Only the agent record can say that —
 	// a running polecat keeps writing its work bead, so a recent write there
 	// is no evidence of a dispatch — so the check sits after the record read.
 	// The record's own write dates the spawn: a seat that says spawning but was
 	// last written longer ago than the window never left that state, and the
-	// dispatch it names is over (gt-i3ky2).
+	// dispatch it names is over.
 	if SpawnGrace(agent.State, work.UpdatedAt, now, s.o.SpawnGrace) &&
 		SpawnGrace(agent.State, agent.UpdatedAt, now, s.o.SpawnGrace) {
 		return skip(fmt.Sprintf("%s hooked %s ago and agent_state=%s; polecat may be spawning",
@@ -1291,7 +1291,7 @@ func (s *Scanner) seat(rig, name string) (Finding, bool) {
 		// turn whose worktree still holds unpushed commits and whose bead is
 		// still hooked, so it falls through to the ordinary dead-session path
 		// and the supervisor restarts the seat on its preserved branch rather
-		// than leaving the work dead until an operator notices (gt-ks62m).
+		// than leaving the work dead until an operator notices.
 		switch exit := strings.TrimSpace(agent.ExitType); {
 		case strings.EqualFold(exit, ExitDeferred):
 			recovery = ExitDeferred
@@ -1302,7 +1302,7 @@ func (s *Scanner) seat(rig, name string) (Finding, bool) {
 			// for this bead, so the live question is what became of it: still
 			// open, the seat is skipped as it always was; closed, the decision
 			// was made and the seat has work waiting on it that nothing else
-			// will pick up (gt-4hduq). A seat whose bead closed never arrives
+			// will pick up. A seat whose bead closed never arrives
 			// here — the tick reaches it with no work and clears it there
 			// (finishedExitEvidence).
 			v, err := SeatEscalationHold(agent, rig, name, work.ID, func() ([]Escalation, error) {
@@ -1337,8 +1337,8 @@ func (s *Scanner) seat(rig, name string) (Finding, bool) {
 		return skip("agent_state " + state + ": held by the polecat")
 	case "done":
 		// A done record over live, unsubmitted work is a turn that ended without
-		// finishing (gt-tvxjjv), so resume it the way a DEFERRED exit is resumed
-		// rather than leaving the bead dead until an operator notices (gt-xj115u).
+		// finishing, so resume it the way a DEFERRED exit is resumed
+		// rather than leaving the bead dead until an operator notices.
 		recovery = ExitDeferred
 	case "nuked":
 		return skip("agent_state " + state + ": stopped on purpose")
@@ -1357,8 +1357,8 @@ func (s *Scanner) seat(rig, name string) (Finding, bool) {
 	// plan is the decision for a recovery — a DEFERRED or ESCALATED turn that
 	// still holds its bead. It reads the bead's unresolved blocking
 	// dependencies, because a fresh session cannot resume work something else
-	// holds back: it would read the bead and end the same way the last turn did
-	// (gt-otb5m3). The read is gated on the confirmed death, so a seat that may
+	// holds back: it would read the bead and end the same way the last turn did.
+	// The read is gated on the confirmed death, so a seat that may
 	// still come back costs no bd call. A crash relaunch (recovery "") reads
 	// nothing and restarts as it always did.
 	plan := RestartPlan{Step: RestartResume}
@@ -1385,7 +1385,7 @@ func (s *Scanner) seat(rig, name string) (Finding, bool) {
 	// not written back yet, so a restart would run the bead again over it. A
 	// failed probe restarts nothing here, where crash detection reads it as no
 	// result because it only logs: a restart is the destructive step.
-	// An ESCALATED turn never finished: its leftover is moved aside (gt-lwkrtr).
+	// An ESCALATED turn never finished: its leftover is moved aside.
 	pending, err := s.env.OutboxResultPending(rig, name)
 	if err != nil {
 		return unknown("outbox result unreadable", err)
@@ -1418,7 +1418,7 @@ func (s *Scanner) seat(rig, name string) (Finding, bool) {
 	// itself. It is closed at the last time the seat was seen, not now — the
 	// ticks since then are not work — which is why a dead close is a lower
 	// bound. A seat the patrol resumes later starts a fresh attempt through
-	// the sling path, so the two never overlap (gt-dz78b).
+	// the sling path, so the two never overlap.
 	if err := s.closeDeadSpan(rig, name, work.ID, spanAt, spanReason); err != nil {
 		spanNote = "; dead span not closed: " + err.Error()
 	}
@@ -1429,9 +1429,9 @@ func (s *Scanner) seat(rig, name string) (Finding, bool) {
 
 	// A DEFERRED seat's done may trail the bead's close: a report-only run
 	// that skipped the close leaves the bead hooked over a dead session, and a
-	// restart here starts its agent again for nothing (gt-iwgbd). The wait is
+	// restart here starts its agent again for nothing. The wait is
 	// bounded: a done whose bead never closes, and a DEFERRED exit with
-	// unpushed commits that the town needs resumed (gt-ks62m), end in the same
+	// unpushed commits that the town needs resumed, end in the same
 	// restart once the grace passes. The dead samples are kept, so that restart
 	// goes ahead on the first tick after it.
 	if doneTurn && s.o.DoneCloseGrace > 0 && doneAge < s.o.DoneCloseGrace {
@@ -1445,7 +1445,7 @@ func (s *Scanner) seat(rig, name string) (Finding, bool) {
 	// DEFERRED and ESCALATED turns, recoveries of work the town already holds,
 	// which keep the handling their own beads gave them. The dead samples
 	// accrued are untouched, so the restart goes ahead on the first later tick
-	// that finds a free seat (gt-02tcp).
+	// that finds a free seat.
 	if recovery == "" && s.o.SeatCap != nil {
 		cap, err := s.o.SeatCap(rig, name)
 		if err != nil {
@@ -1466,8 +1466,7 @@ func (s *Scanner) seat(rig, name string) (Finding, bool) {
 	// A recovery restart is not held by the pool (above), but the pool is
 	// named beside it: an answered seat resumed on a pool the operator closed
 	// must not read as an ordinary restart. The read is informational only —
-	// a failure is named, never allowed to stop or change the restart
-	// (gt-14qk4q).
+	// a failure is named, never allowed to stop or change the restart.
 	closedNote := ""
 	if recovery != "" && s.o.SeatCap != nil {
 		cap, capErr := s.o.SeatCap(rig, name)
@@ -1481,7 +1480,7 @@ func (s *Scanner) seat(rig, name string) (Finding, bool) {
 	case ExitDeferred:
 		// A restart here is a recovery, not a crash relaunch: name the turn
 		// that ended and what the worktree holds, so the reason line reads as
-		// the recovery it is (gt-ks62m).
+		// the recovery it is.
 		cleanup := strings.TrimSpace(agent.CleanupStatus)
 		if cleanup == "" {
 			cleanup = "unknown"
@@ -1490,7 +1489,7 @@ func (s *Scanner) seat(rig, name string) (Finding, bool) {
 			res.Reason, work.ID, cleanup, samples)
 	case ExitEscalated:
 		// The release, in one line: the escalation that stopped the turn is
-		// closed, so the seat is resumed on its preserved branch (gt-4hduq).
+		// closed, so the seat is resumed on its preserved branch.
 		reason = fmt.Sprintf("patrol scan: %s with %s hooked after an ESCALATED exit (escalation %s closed, %d dead samples)",
 			res.Reason, work.ID, released, samples)
 	}
@@ -1512,7 +1511,7 @@ func (s *Scanner) seat(rig, name string) (Finding, bool) {
 }
 
 // reopenAfterFailures reopens an ESCALATED seat's bead after its third failed
-// restart, but only while a fresh read finds the seat dead (gt-946wwq).
+// restart, but only while a fresh read finds the seat dead.
 func (s *Scanner) reopenAfterFailures(rig, name string, work *Work, failed Finding) (Finding, bool) {
 	if s.env.Assess(rig, name).Verdict != liveness.Dead {
 		return failed, true
@@ -1541,7 +1540,7 @@ func closedPoolResumeNote(c *SeatCap, err error) string {
 // releaseBlocked frees the seat and defers the bead when the bead cannot
 // proceed: an unresolved blocking dependency of the bead the seat holds means a
 // restart only spawns a session that would end the turn the way the last one
-// did (gt-otb5m3). The seat is released through the path a finished seat uses,
+// did. The seat is released through the path a finished seat uses,
 // so the pool can allocate it again, and the bead is deferred to nobody with a
 // note naming the blocker, so a human reading it knows why it sits.
 //
@@ -1619,7 +1618,7 @@ func lastSeenAt(rec intent.Record) time.Time {
 // A live session sitting on a bead that already landed is a zombie — it never
 // stops, and it keeps counting toward its seat cap — so the supervisor stops
 // the session, and the seat is then retired to stop the way the dead-session
-// path retires an idle one (gt-9p99w).
+// path retires an idle one.
 //
 // It reports ok=false, leaving the seat exactly as it was, while the seat
 // holds work that is not over — open, in_progress, submitted or held — because
@@ -1694,7 +1693,7 @@ func revivalReason(bead, head string, quiet time.Duration) string {
 // from dispatch, and a bead whose status is not an assigned one are left alone;
 // a read that fails is Unknown and nothing is acted on; the supervisor's
 // refusal is OutcomeRefused, as for every other restart. The seat's work is
-// read through memo, the tick's one read for that seat (gt-1ee3wu).
+// read through memo, the tick's one read for that seat.
 func (s *Scanner) revivePushed(rig, name string, res liveness.Result, memo *workMemo) (Finding, bool) {
 	f := Finding{Kind: "seat", Subject: name}
 	if res.QuietFor < reviveQuiet {
@@ -1730,11 +1729,11 @@ func (s *Scanner) revivePushed(rig, name string, res liveness.Result, memo *work
 // it matches neither revivePushed (no pushed branch) nor reviveAnswered (no
 // escalation), and the pane idles at its prompt until the overrun guard stops it at 20 minutes. It
 // asks the optional StreamCutter extension; a host without it has no such rule.
-// The seat's work is read through memo, the tick's one read for that seat (gt-ph0tc2).
+// The seat's work is read through memo, the tick's one read for that seat.
 //
 // A host that implements StreamCutDater also dates the cut, and the seat's
 // quiet time is the larger of res.QuietFor and the cut record's age, so a cut
-// seen on its first sample is revived then (gt-0lajvh). A host without it has
+// seen on its first sample is revived then. A host without it has
 // no age: its quiet precondition is checked before any read, as it was.
 //
 // It shares the revival rule's guards and cooldown: a quiet under reviveQuiet,
@@ -1814,7 +1813,7 @@ func (s *Scanner) reviveCutMemo(rig, name string, res liveness.Result, memo *wor
 // held Unknown is returned. Every other reviveCut finding — a skip, a restart,
 // or the Unknown from an unreadable seat work record — is returned at once and
 // reviveAnswered does not run, so an unreadable work record is reported exactly
-// as it was before (gt-qmf0d3).
+// as it was before.
 func (s *Scanner) reviveCutThenAnswered(rig, name string, res liveness.Result, memo *workMemo) (Finding, bool) {
 	f, ok, streamUnknown := s.reviveCutMemo(rig, name, res, memo)
 	if ok && !streamUnknown {
@@ -1882,8 +1881,8 @@ func (s *Scanner) fileUnnamed(rig, name, bead string, agent AgentRecord, now tim
 }
 
 // reviveAnswered restarts a LIVE seat that stopped on an escalation of its own
-// for its open work bead and went quiet after the escalation was closed
-// (gt-r3c58b). A sandbox seat cannot be nudged, and the escalation close nudge
+// for its open work bead and went quiet after the escalation was closed.
+// A sandbox seat cannot be nudged, and the escalation close nudge
 // reaches only a seat that saw the escalation open, so an answer closed while
 // the seat waited on it is never read and nothing else wakes the seat.
 //
@@ -1904,7 +1903,7 @@ func (s *Scanner) fileUnnamed(rig, name, bead string, agent AgentRecord, now tim
 // town-wide list is not read for a seat whose record says otherwise. A failed
 // read is Unknown and nothing is acted on. It reports ok=false when the rule
 // does not apply. The seat's work is read through memo, the tick's one read for
-// that seat (gt-1ee3wu).
+// that seat.
 func (s *Scanner) reviveAnswered(rig, name string, res liveness.Result, memo *workMemo) (Finding, bool) {
 	f := Finding{Kind: "seat", Subject: name}
 	// A close at or before now-escalationGrace that is after now-QuietFor needs
@@ -1916,7 +1915,7 @@ func (s *Scanner) reviveAnswered(rig, name string, res liveness.Result, memo *wo
 	// This guard stays even though revivePushed, tried first at both call
 	// sites, applies the same one: revivePushed returns before its check for a
 	// seat quiet under reviveQuiet, so a seat quiet between escalationGrace and
-	// reviveQuiet reaches this rule with no earlier heartbeat check (gt-1ee3wu).
+	// reviveQuiet reaches this rule with no earlier heartbeat check.
 	if why, held := s.reviveHeldByHeartbeat(rig, name, now); held {
 		f.Outcome, f.Detail = OutcomeSkipped, why
 		return f, true
@@ -1933,7 +1932,7 @@ func (s *Scanner) reviveAnswered(rig, name string, res liveness.Result, memo *wo
 	// the escalated stop is not waiting on an answer: a seat that raised an
 	// escalation and kept working is not held (SeatEscalationHold), so no close
 	// is owed to it. Read the list only for a seat that stopped on one, and a
-	// list outage is Unknown only for those (gt-ywpshe).
+	// list outage is Unknown only for those.
 	agent, err := s.env.AgentRecord(rig, name)
 	if err != nil {
 		f.Outcome, f.Detail = OutcomeUnknown, "agent state unreadable: "+err.Error()
@@ -1977,7 +1976,7 @@ func (s *Scanner) reviveAnswered(rig, name string, res liveness.Result, memo *wo
 // polecatEscalations returns rig's escalation list and its read error. The first
 // call for a rig asks env.PolecatEscalations and later calls for that rig answer
 // with that read, so the seats one pass judges share it. A call for another rig
-// reads again: the list belongs to one rig (gt-ryj7ud).
+// reads again: the list belongs to one rig.
 func (s *Scanner) polecatEscalations(rig string) ([]Escalation, error) {
 	if !s.escalations.read || s.escalations.rig != rig {
 		s.escalations = escalationsRead{read: true, rig: rig}
@@ -2007,7 +2006,7 @@ func (s *Scanner) reviveHeldByHeartbeat(rig, name string, now time.Time) (string
 
 // workMemo holds one seat's work read for a tick and the error of that read.
 // The tick opens one per seat, and the revive rules sharing it ask AssignedWork
-// once between them rather than once each (gt-1ee3wu).
+// once between them rather than once each.
 type workMemo struct {
 	read bool
 	work *Work
@@ -2148,10 +2147,10 @@ func answeredReason(bead string, e Escalation, quiet time.Duration) string {
 //
 // For ESCALATED a resolved escalation means the seat has no work: its work
 // bead is closed. For DEFERRED the same holds of a report-only job, which
-// closes its bead and then exits DEFERRED as mol-deep-review tells it
-// (gt-oa6du). Either way the tick reaches this from the no-work path. A seat
+// closes its bead and then exits DEFERRED as mol-deep-review tells it.
+// Either way the tick reaches this from the no-work path. A seat
 // whose bead is still open is skipped or restarted further up, which is the
-// "still the operator's" and "work to resume" case (gt-fn9e6.33).
+// "still the operator's" and "work to resume" case.
 func (s *Scanner) finishedExitEvidence(rig, name string, agent AgentRecord) (string, error) {
 	if !strings.EqualFold(strings.TrimSpace(agent.State), "stuck") {
 		return "", nil
@@ -2328,7 +2327,7 @@ func (s *Scanner) molecule(w Work, holder string) (Finding, bool) {
 // recover returns a gone polecat's work bead to the ready queue — open,
 // unassigned — with the branch its work survives on recorded as a notes line,
 // so the spec dispatcher resumes that branch rather than starting fresh from
-// main (gt-gzhin.2). It reports a finding only when there is something to say.
+// main. It reports a finding only when there is something to say.
 //
 // Every read and write fails closed. An unreadable seat record, a branch
 // state that cannot be determined, or a notes write that failed leaves the
