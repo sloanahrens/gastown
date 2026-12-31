@@ -48,6 +48,12 @@ type GateRun struct {
 	RunnerThrottledUsec int64 `json:"runner_throttled_usec"`
 	// RunnerUsageUsec is the runner container's cumulative CPU time used; a row written before it existed reads 0, and -1 means the reading was not taken.
 	RunnerUsageUsec int64 `json:"runner_usage_usec"`
+	// The runner's cumulative stall totals in microseconds: some and full CPU, some and full
+	// memory. A row written before they existed reads 0, and -1 means the reading was not taken.
+	RunnerCPUSomeUsec    int64 `json:"runner_cpu_some_usec"`
+	RunnerCPUFullUsec    int64 `json:"runner_cpu_full_usec"`
+	RunnerMemorySomeUsec int64 `json:"runner_memory_some_usec"`
+	RunnerMemoryFullUsec int64 `json:"runner_memory_full_usec"`
 
 	Checks map[string]float64 `json:"checks,omitempty"`
 
