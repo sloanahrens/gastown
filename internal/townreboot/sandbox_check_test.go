@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// TestSandboxGatewayCheck pins the sandbox gateway row over a fake runner (gt-t0q9hs).
+// TestSandboxGatewayCheck pins the sandbox gateway row over a fake runner.
 func TestSandboxGatewayCheck(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

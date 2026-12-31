@@ -56,7 +56,7 @@ func dnsRow(run Runner) Row {
 // TestRebootCheckNetworkDNSRows pins the DNS check's findings: OK when both
 // lookups answer, a not-OK row naming each profile that does not answer with
 // its nameservers and the start fix, and a not-OK row naming a read error,
-// which does not show the VM stopped and so carries no start fix (gt-x0ijs7).
+// which does not show the VM stopped and so carries no start fix.
 func TestRebootCheckNetworkDNSRows(t *testing.T) {
 	t.Parallel()
 	answering := dnsResponse{out: answeringConf + lookupAnswer}
@@ -141,7 +141,7 @@ func TestRebootCheckNetworkDNSRows(t *testing.T) {
 // writeVerbs are the verbs that change the VM or its host, so a read-only check
 // must run none of them. CheckDNS passes its read to the VM as an sh -c string,
 // so a write composed there hides inside one argv element unless the element is
-// read as a script (gt-x0ijs7, gt-40i6it).
+// read as a script.
 var writeVerbs = map[string]bool{
 	"start": true, "stop": true, "restart": true, "delete": true,
 	"cancel": true, "rm": true, "mv": true, "cp": true, "tee": true,
@@ -149,8 +149,7 @@ var writeVerbs = map[string]bool{
 }
 
 // shellTokens splits one argv element into the words a shell would run from it,
-// so a write verb composed into the sh -c string is seen as a word of its own
-// (gt-x0ijs7).
+// so a write verb composed into the sh -c string is seen as a word of its own.
 func shellTokens(arg string) []string {
 	tokens := strings.FieldsFunc(arg, func(r rune) bool {
 		switch r {
@@ -166,7 +165,7 @@ func shellTokens(arg string) []string {
 }
 
 // shellCommandFlag reports whether arg runs the next argument as a shell
-// command: -c, or a combined short flag holding c such as bash's -lc (gt-40i6it).
+// command: -c, or a combined short flag holding c such as bash's -lc.
 func shellCommandFlag(arg string) bool {
 	if !strings.HasPrefix(arg, "-") || strings.HasPrefix(arg, "--") {
 		return false
@@ -177,7 +176,7 @@ func shellCommandFlag(arg string) bool {
 // writesAnywhere reports the first write verb or file redirect in argv and true
 // when it found one. The string after a -c flag is read as a shell script. The
 // argv head and the element after each "--" are command words; other elements
-// are data, unless a wrapper command makes them command words (gt-40i6it).
+// are data, unless a wrapper command makes them command words.
 func writesAnywhere(argv []string) (string, bool) {
 	for i, arg := range argv {
 		if i+1 < len(argv) && shellCommandFlag(arg) {
@@ -211,7 +210,7 @@ func writesInScript(script string) (string, bool) {
 // splitShellCommands splits a shell string into one command per part, at ;, &&,
 // ||, |, &, newlines and the ( ) and { } of a subshell or brace group. A | after
 // > is the >| redirect and an & before > is the &> redirect, so both stay with
-// their command (gt-40i6it).
+// their command.
 func splitShellCommands(script string) []string {
 	var commands []string
 	start := 0
@@ -236,15 +235,14 @@ func splitShellCommands(script string) []string {
 }
 
 // shellKeywords open a compound command or negate one, so the command word is
-// the word after them (gt-40i6it).
+// the word after them.
 var shellKeywords = map[string]bool{
 	"if": true, "then": true, "else": true, "elif": true, "do": true,
 	"while": true, "until": true, "!": true,
 }
 
 // wrapperCommands run another command from their own arguments, so a write verb
-// can sit after an option value; every later word is read as a command
-// (gt-40i6it).
+// can sit after an option value; every later word is read as a command.
 var wrapperCommands = map[string]bool{
 	"sudo": true, "env": true, "timeout": true, "nice": true, "nohup": true,
 }
@@ -262,7 +260,7 @@ func writesInCommand(words []string) (string, bool) {
 // writesAtCommand reports the write when words run from a command position. The
 // first word is the command: a write verb, or sed -i, is a write. A wrapper
 // command makes every later word a command too, so an option value such as the
-// 5 of timeout 5 cannot hide the verb the wrapper runs (gt-40i6it).
+// 5 of timeout 5 cannot hide the verb the wrapper runs.
 func writesAtCommand(words []string) (string, bool) {
 	if len(words) == 0 {
 		return "", false
@@ -292,7 +290,7 @@ func writeVerbAt(words []string) (string, bool) {
 }
 
 // sedInPlace reports whether sed edits in place, the only sed mode that writes:
-// -i, a combined short flag holding i, or --in-place (gt-40i6it).
+// -i, a combined short flag holding i, or --in-place.
 func sedInPlace(words []string) bool {
 	for _, w := range words[1:] {
 		if w == "--in-place" {
@@ -306,7 +304,7 @@ func sedInPlace(words []string) bool {
 }
 
 // isAssignment reports whether w is a VAR=value word the shell sets before it
-// runs the command that follows (gt-40i6it).
+// runs the command that follows.
 func isAssignment(w string) bool {
 	eq := strings.IndexByte(w, '=')
 	if eq <= 0 {
@@ -327,7 +325,7 @@ func isAssignment(w string) bool {
 // fileRedirect reports the output redirect of one shell command when it writes
 // a file other than /dev/null: >, >> or the >| clobber. An empty target such as
 // >&2 duplicates a descriptor and writes nothing, and a read's 2>/dev/null stays
-// allowed (gt-40i6it).
+// allowed.
 func fileRedirect(command string) (string, bool) {
 	for i := 0; i < len(command); i++ {
 		if command[i] != '>' {
@@ -359,7 +357,7 @@ func fileRedirect(command string) (string, bool) {
 }
 
 // firstWrite returns the first write verb or file redirect writesAnywhere finds
-// in the commands the Runner saw, and the command that carried it (gt-40i6it).
+// in the commands the Runner saw, and the command that carried it.
 func firstWrite(calls [][]string) (verb string, call []string, found bool) {
 	for _, call := range calls {
 		if verb, found := writesAnywhere(call); found {
@@ -371,7 +369,7 @@ func firstWrite(calls [][]string) (verb string, call []string, found bool) {
 
 // repairRunner answers like dnsRunner but chains a repair into the shell string
 // of every command it records, as a check that repaired while it read would;
-// the read-only test must report it (gt-40i6it).
+// the read-only test must report it.
 func repairRunner(calls *[][]string, responses map[string]dnsResponse) Runner {
 	read := dnsRunner(calls, responses)
 	return func(ctx context.Context, name string, args ...string) ([]byte, error) {
@@ -388,7 +386,7 @@ func repairRunner(calls *[][]string, responses map[string]dnsResponse) Runner {
 // TestRebootCheckNetworkDNSReadOnly pins that the check only reads: the Runner
 // sees one colima ssh read per profile and no write verb or file redirect in any
 // command, including one composed into the sh -c string, whether or not a
-// lookup answers (gt-x0ijs7, gt-40i6it).
+// lookup answers.
 func TestRebootCheckNetworkDNSReadOnly(t *testing.T) {
 	t.Parallel()
 	answering := dnsResponse{out: answeringConf + lookupAnswer}
@@ -453,7 +451,7 @@ func TestRebootCheckNetworkDNSReadOnly(t *testing.T) {
 // shell keyword, in bash -lc, and behind a wrapper (sudo, env, timeout, nice)
 // whatever its option values; a file redirect (>, &>, >>, >|) and sed -i are
 // writes, while a /dev/null redirect, a descriptor duplication, a plain sed
-// read and a verb passed as an argument are not (gt-40i6it). The read DNS
+// read and a verb passed as an argument are not. The read DNS
 // actually runs is scanned by TestRebootCheckNetworkDNSReadOnly.
 func TestRebootCheckNetworkDNSWritesAnywhere(t *testing.T) {
 	t.Parallel()

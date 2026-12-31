@@ -12,8 +12,7 @@ import (
 // longer answers, in the order the check reads them.
 var dnsProfiles = []string{"gt-control", "gt-sbx"}
 
-// dnsFix starts both VMs, the repair for a resolver that does not answer
-// (gt-x0ijs7).
+// dnsFix starts both VMs, the repair for a resolver that does not answer.
 const dnsFix = "gt town vms start"
 
 // DNSCheck reads each VM's resolv.conf and a bounded lookup over run and passes
@@ -24,7 +23,7 @@ func DNSCheck(run Runner) Check {
 		Run: func(ctx context.Context) Result {
 			if run == nil {
 				// A check built without a runner is a wiring bug; a panic here
-				// would hide every check after it (gt-x0ijs7).
+				// would hide every check after it.
 				return Result{Detail: "no runner configured"}
 			}
 			vrun := vmstart.Runner(run)
@@ -50,7 +49,7 @@ func DNSCheck(run Runner) Check {
 				if lookupFailed {
 					// Only a lookup that failed shows the VM stopped; a read
 					// error can come from a running VM, so starting it is not
-					// the repair that row names (gt-x0ijs7).
+					// the repair that row names.
 					result.Fix = dnsFix
 				}
 				return result
