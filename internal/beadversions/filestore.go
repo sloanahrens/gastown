@@ -26,7 +26,7 @@ type FileStore struct {
 	skipped  int
 	// needsNewline is set when the file's last byte is not '\n'; the next
 	// append then starts with one, so a record is never written onto a torn
-	// line, where it would be unparsable and lost on the next load (gt-bayuz).
+	// line, where it would be unparsable and lost on the next load.
 	needsNewline bool
 	loaded       bool
 }

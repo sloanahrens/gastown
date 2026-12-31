@@ -4,7 +4,7 @@
 //
 // Both the integration test helper in internal/cmd and the tier sweep's
 // one-time build take their flags from here, so the binary the sweep hands the
-// tests is the binary each helper would have built itself (gt-2daks).
+// tests is the binary each helper would have built itself.
 package buildflags
 
 import (

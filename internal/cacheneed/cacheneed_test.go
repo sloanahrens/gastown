@@ -16,7 +16,7 @@ func TestMain(m *testing.M) {
 
 // TestCompute: runs of three jobs give a sorted row each with the exact maxima,
 // the latest run's cap and the need; failed, old and young-less runs count for
-// nothing; an absent cap or claim stays absent (gt-l603qd).
+// nothing; an absent cap or claim stays absent.
 func TestCompute(t *testing.T) {
 	t.Parallel()
 	since := time.Date(2026, 11, 20, 0, 0, 0, 0, time.UTC)
@@ -51,7 +51,7 @@ func TestCompute(t *testing.T) {
 }
 
 // TestComputeHeadroomBounds: a headroom below 0 or above 200 percent is refused,
-// 0 and 200 are accepted (gt-l603qd).
+// 0 and 200 are accepted.
 func TestComputeHeadroomBounds(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

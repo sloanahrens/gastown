@@ -8,7 +8,7 @@
 //
 // The package reads no environment. MemoryStore keeps versions in memory;
 // FileStore appends them to one JSONL file and assumes one writer per file,
-// taking no lock across processes. The callers are later beads (gt-d7c99).
+// taking no lock across processes. The callers are later beads.
 package beadversions
 
 import (

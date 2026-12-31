@@ -61,7 +61,7 @@ func TestEmitToTown_PerRigChannelScopedDir(t *testing.T) {
 	townRoot := t.TempDir()
 
 	// Per-rig channels land in events/<channel>/<rig>/, so one rig's
-	// consumer can never see (or delete) another rig's events (gt-dsj).
+	// consumer can never see (or delete) another rig's events.
 	pathA, err := EmitToTown(townRoot, "refinery", "riga", "MQ_SUBMIT", nil)
 	if err != nil {
 		t.Fatalf("emit for riga failed: %v", err)

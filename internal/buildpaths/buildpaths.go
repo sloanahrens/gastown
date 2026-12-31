@@ -1,6 +1,6 @@
 // Package buildpaths decides which repository paths change what `make build`
 // produces, so the staleness check a user sees and the daemon's rebuild_gt job
-// agree on whether a commit is due an install (gt-p62ku).
+// agree on whether a commit is due an install.
 package buildpaths
 
 import "strings"

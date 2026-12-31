@@ -2,7 +2,7 @@
 // first nine characters of the full sha. The Go producers call it, so the stamp
 // the daemon image bakes into its gt and the one deploysource checks an install
 // at cannot drift when git's abbreviation length changes with a checkout's
-// object count (gt-x5kgt).
+// object count.
 package buildstamp
 
 import (
