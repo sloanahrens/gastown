@@ -15,7 +15,7 @@ import (
 	"unicode/utf8"
 )
 
-// The escalation helpers are free functions over Client (gt-7iwy0.4.5): every
+// The escalation helpers are free functions over Client: every
 // caller passes the Client it already opens, so a *Beads and any other Client
 // (internal/beads/beadsfake in unit tests) run the same logic on the Client
 // surface. Where a *Beads has a bd capability Client deliberately does not
@@ -43,7 +43,7 @@ type EscalationFields struct {
 	Fingerprint       string // Stable duplicate-suppression label
 	// Occurrences counts how many times this alert has fired. A recurring
 	// alert (jsonl spike, main-branch test failure) bumps this instead of
-	// minting a new bead per firing (gt-vwry).
+	// minting a new bead per firing.
 	Occurrences int
 	// LastSeenAt is when the alert most recently fired, i.e. when
 	// Occurrences was last bumped (empty if never re-fired).
@@ -333,7 +333,7 @@ func createEscalationWisp(b *Beads, title, description string, labels []string) 
 }
 
 // withEscalationBDAnswer adds bd's own answer to a failed escalation create
-// when bd wrote it on stdout and nothing on stderr (gt-5pbhtk); a failure with
+// when bd wrote it on stdout and nothing on stderr; a failure with
 // stderr or no stdout comes back unchanged. %w keeps the sentinels reachable.
 func withEscalationBDAnswer(err error) error {
 	const bdAnswerLimit = 300
@@ -415,7 +415,7 @@ func CloseEscalation(c Client, id, closedBy, reason string) error {
 }
 
 // BumpEscalation records another firing of an already-open escalation instead
-// of minting a new bead for it (gt-vwry).
+// of minting a new bead for it.
 //
 // A recurring alert — a jsonl export spike, a main-branch test failure, a
 // state-collapse condition — fires on every patrol cycle it still holds. Before
@@ -432,7 +432,7 @@ func CloseEscalation(c Client, id, closedBy, reason string) error {
 // Before this only the bead was ever touched: a repeat firing never re-sent
 // its routed notifications, so a condition that recurred for days notified a
 // human exactly once, at creation, and then went silent forever no matter how
-// long it persisted (gt-9qg1). BumpEscalation now also decides whether this
+// long it persisted. BumpEscalation now also decides whether this
 // firing should re-notify: renotifyWindow is the minimum time between two
 // notifications, and the second return value tells the caller to actually
 // re-send mail/email/sms/slack/log this time. The decision and the
@@ -620,7 +620,7 @@ func GetEscalationBead(c Client, id string) (*Issue, *EscalationFields, error) {
 
 // ListEscalations returns all open escalation beads in the client's database.
 //
-// Escalations are created as ephemeral wisps (gt-fcsf), which `bd list`
+// Escalations are created as ephemeral wisps, which `bd list`
 // hides by default. Without --include-infra this silently returned zero
 // results while escalations sat open and unseen — the same bug class as
 // gt-4mnd.
@@ -653,8 +653,8 @@ func ListEscalations(c Client) ([]*Issue, error) {
 // second call merged here — the same shape ListMergeRequests uses.
 //
 // Either read failing is an error wrapping ErrUnavailable, never the issues
-// alone: every escalation a seat raises is a wisp (gt-fcsf), and the issues
-// table beside an unreadable wisp table is not the answer (gt-oam1d).
+// alone: every escalation a seat raises is a wisp, and the issues
+// table beside an unreadable wisp table is not the answer.
 func listEscalationsWhere(c Client, opts ListOptions) ([]*Issue, error) {
 	issues, err := c.List(opts)
 	if err != nil {
@@ -714,7 +714,7 @@ func ListAllEscalationsAcrossRigs(c Client) ([]*Issue, error) {
 // database. The two are not equivalent — Client.List pins BEADS_DIR to the
 // client's database, so it answers with that one database's beads — which is
 // why a *Beads keeps the multi-store path rather than quietly narrowing the
-// display view (gt-wbxb, gt-lqlupr).
+// display view.
 func listEscalationsAcrossRigs(c Client, status string) ([]*Issue, error) {
 	if b, ok := c.(*Beads); ok {
 		return listEscalationsRouted(b, status)
@@ -730,7 +730,7 @@ func listEscalationsAcrossRigs(c Client, status string) ([]*Issue, error) {
 //
 // --limit=0 because bd list pages at 50 by default (as buildListArgs does), and
 // the counts behind `gt escalate list`, `gt status` and the dashboard silently
-// capped there (gt-mm38p). TestListEscalationsAcrossRigsUncapsBdPage keeps the
+// capped there. TestListEscalationsAcrossRigsUncapsBdPage keeps the
 // flag in the call.
 func listEscalationsRouted(b *Beads, status string) ([]*Issue, error) {
 	stores, err := escalationStores(b)
@@ -776,7 +776,7 @@ type escalationStore struct {
 var escalationStoreRead = readEscalationStore
 
 // escalationStores is the town store and every Dolt rig store the town's routes
-// name (gt-lqlupr). A tracker-backed route is not a Dolt store, and a route
+// name. A tracker-backed route is not a Dolt store, and a route
 // whose beads directory is absent on disk (fs.ErrNotExist: an aliased rig never
 // checked out) holds no escalation, so neither is read; any other
 // stat error is an error naming the store, never a quiet skip; two routes that resolve to
@@ -814,7 +814,7 @@ func escalationStores(b *Beads) ([]escalationStore, error) {
 }
 
 // readEscalationStore lists one store's escalations at status. --limit=0
-// because bd list pages at 50 by default (gt-mm38p); the town store keeps the
+// because bd list pages at 50 by default; the town store keeps the
 // routed call TestListEscalationsAcrossRigsUncapsBdPage and its neighbors pin.
 func readEscalationStore(b *Beads, s escalationStore, status string) ([]*Issue, error) {
 	args := []string{"list", "--label=gt:escalation", "--status=" + status, "--include-infra", "--limit=0", "--json"}
@@ -911,7 +911,7 @@ func filterEscalationRecords(issues []*Issue) []*Issue {
 // mail.Router.buildLabels), and outlives the escalation it delivered.
 // filterEscalationRecords and the town-health escalation field share this
 // predicate so `gt status --line` and `gt escalate list` agree on the age of
-// the oldest open escalation (gt-9k2bx).
+// the oldest open escalation.
 func IsEscalationRecord(issue *Issue) bool {
 	return issue != nil && HasLabel(issue, "gt:escalation") && !HasLabel(issue, "gt:message")
 }

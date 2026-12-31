@@ -188,7 +188,7 @@ func TestEscalationHelpersOverClientCreateFilesAWispWithItsLabels(t *testing.T) 
 // TestEscalationHelpersOverClientListSkipsMailCarriers keeps the gt:message
 // carriers a routed escalation leaves behind out of the open-only view, which
 // is what makes `gt escalate list` and the re-escalation flow agree on how
-// many escalations there are (gt-9k2bx).
+// many escalations there are.
 func TestEscalationHelpersOverClientListSkipsMailCarriers(t *testing.T) {
 	t.Parallel()
 	f, issue := escalationOnFake(t, "escalation-fp:abc123")

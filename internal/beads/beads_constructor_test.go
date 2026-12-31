@@ -97,7 +97,7 @@ func isBeadsType(expr ast.Expr) bool {
 }
 
 // TestSafeWorkDirForBeadsDir covers the fallback logic extracted from
-// pinnedToBeadsDir and now shared with forIssueID (gt-9i6z). Before this
+// pinnedToBeadsDir and now shared with forIssueID. Before this
 // unification, pinnedToBeadsDir had zero test coverage of its own — this
 // asserts both halves the bead called out: the fallback (missing workDir ->
 // townRoot) and the non-fallback (existing workDir -> unchanged), so the

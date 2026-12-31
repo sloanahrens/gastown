@@ -23,16 +23,16 @@ func TestIsAgentBeadByID(t *testing.T) {
 		want bool
 	}{
 		// Full-form IDs (prefix != rig): prefix-rig-role[-name]
-		{name: "full witness", id: "gt-gastown-witness", want: false},   // witness role retired (gt-4k3fj.6.1)
-		{name: "full refinery", id: "gt-gastown-refinery", want: false}, // refinery role removed (gt-v4ssj.6)
+		{name: "full witness", id: "gt-gastown-witness", want: false},   // witness role retired
+		{name: "full refinery", id: "gt-gastown-refinery", want: false}, // refinery role removed
 		{name: "full crew with name", id: "gt-gastown-crew-krystian", want: true},
 		{name: "full polecat with name", id: "gt-gastown-polecat-Toast", want: true},
-		{name: "full deacon", id: "sh-shippercrm-deacon", want: false}, // deacon role retired (gt-4k3fj.6.1)
-		{name: "full mayor", id: "ax-axon-mayor", want: false},         // mayor role retired (gt-rwp7z.10)
+		{name: "full deacon", id: "sh-shippercrm-deacon", want: false}, // deacon role retired
+		{name: "full mayor", id: "ax-axon-mayor", want: false},         // mayor role retired
 
 		// Collapsed-form IDs (prefix == rig): prefix-role[-name]
-		{name: "collapsed witness", id: "bcc-witness", want: false},   // witness role retired (gt-4k3fj.6.1)
-		{name: "collapsed refinery", id: "bcc-refinery", want: false}, // refinery role removed (gt-v4ssj.6)
+		{name: "collapsed witness", id: "bcc-witness", want: false},   // witness role retired
+		{name: "collapsed refinery", id: "bcc-refinery", want: false}, // refinery role removed
 		{name: "collapsed crew with name", id: "bcc-crew-krystian", want: true},
 		{name: "collapsed polecat with name", id: "bcc-polecat-obsidian", want: true},
 
@@ -46,7 +46,7 @@ func TestIsAgentBeadByID(t *testing.T) {
 
 		// Edge cases
 		{name: "role in first position", id: "witness-something", want: false},
-		{name: "beads prefix mayor", id: "bd-beads-mayor", want: false}, // mayor role retired (gt-rwp7z.10)
+		{name: "beads prefix mayor", id: "bd-beads-mayor", want: false}, // mayor role retired
 		{name: "beads crew", id: "bd-beads-crew-krystian", want: true},
 	}
 

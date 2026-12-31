@@ -9,7 +9,7 @@ import (
 )
 
 // These tests run the channel, group and queue helpers over beadsfake, the
-// way any Client runs them now that they are free functions (gt-7iwy0.4.4).
+// way any Client runs them now that they are free functions.
 // The helpers are exported from package beads, so the tests live in the
 // external test package to import the fake without an import cycle.
 
