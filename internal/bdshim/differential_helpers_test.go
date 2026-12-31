@@ -113,7 +113,7 @@ type seatDivergence struct {
 }
 
 // knownSeatDivergences names the golden rows whose shim answer is NOT bd's, by
-// design (gt-jbetd). close --force: bd closes past the blocker; the shim's close
+// design. close --force: bd closes past the blocker; the shim's close
 // handler answers only --reason and refuses --force by name before it reaches
 // the tracker, with nothing on stdout and exit 1, which is also what gt-gk7ga
 // wants for a seat (only an admin token closes past the fences). The map only
@@ -312,7 +312,7 @@ func runFixtureRow(t *testing.T, town string, fixture []fixtureBead, argv []stri
 }
 
 // runFixtureRowWithStderr is runFixtureRow with what the shim wrote to stderr,
-// for a caller that prints it beside a differing answer (gt-wt5pg).
+// for a caller that prints it beside a differing answer.
 func runFixtureRowWithStderr(t *testing.T, town string, fixture []fixtureBead, argv []string) (stdout, stderr []byte, exit int, err error) {
 	t.Helper()
 	env, stdoutBuf, stderrBuf := fixtureEnv(t, town, fixture, argv)
@@ -387,7 +387,7 @@ func fixtureEnvWithStoreOf(t *testing.T, town string, fixture []fixtureBead, arg
 			// environment override bd reports. The shim reads the actor only for
 			// its config answers, so a row of another verb runs without it: a
 			// handler that starts reading the actor is not handed one by the
-			// fixture (gt-ec6vd).
+			// fixture.
 			if verbOf(argv) == "config" {
 				return fixtureActor
 			}
@@ -406,10 +406,10 @@ const fixtureDrainTimeout = 5 * time.Second
 // closeFixtureServer stops a fixture's tracker server without
 // httptest.Server.Close: that Close calls http.DefaultTransport's
 // CloseIdleConnections, so one parallel row finishing closes the pooled
-// connection another row's request is on (gt-2wuzbs). Shutdown closes this
+// connection another row's request is on. Shutdown closes this
 // fixture's listener and idle connections and then waits for the handler in
 // flight to finish, as httptest.Server.Close does; http.Server.Close would
-// instead close the connection under that handler (gt-rzgkrw). Only this
+// instead close the connection under that handler. Only this
 // server's connections are closed; the default transport's pool is left alone.
 func closeFixtureServer(ts *httptest.Server, drain time.Duration) error {
 	ctx, cancel := context.WithTimeout(context.Background(), drain)
@@ -474,8 +474,8 @@ func TestAFinishedFixturesCleanupLeavesThePoolsIdleConnection(t *testing.T) {
 // TestAFixtureServersShutdownWaitsForTheHandlerInFlight: httptest.Server.Close
 // blocks until the requests in flight on that server have completed, and a
 // fixture's cleanup owes the same drain. A shutdown that closed the http.Server
-// instead would return with the handler still running and cut its response off
-// (gt-rzgkrw). The drain is bounded, so the wait reports its bound rather than
+// instead would return with the handler still running and cut its response off.
+// The drain is bounded, so the wait reports its bound rather than
 // returning as if the server were quiescent.
 func TestAFixtureServersShutdownWaitsForTheHandlerInFlight(t *testing.T) {
 	t.Parallel()
@@ -492,7 +492,7 @@ func TestAFixtureServersShutdownWaitsForTheHandlerInFlight(t *testing.T) {
 	}))
 	// The cleanup never calls httptest.Server.Close, whose
 	// CloseIdleConnections would reach the default transport of every other
-	// row in the package (gt-2wuzbs).
+	// row in the package.
 	t.Cleanup(func() {
 		releaseHandler()
 		if err := ts.Config.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
@@ -531,8 +531,7 @@ func TestAFixtureServersShutdownWaitsForTheHandlerInFlight(t *testing.T) {
 // TestFixtureEnvNamesTheActorOnlyOnAConfigRow: the recorder pinned BD_ACTOR for
 // every child, but the shim reads it only for its config answers, so only a
 // config row is replayed with it. A row of another verb runs without, so a
-// handler that starts reading the actor is not silently answered by the fixture
-// (gt-ec6vd).
+// handler that starts reading the actor is not silently answered by the fixture.
 func TestFixtureEnvNamesTheActorOnlyOnAConfigRow(t *testing.T) {
 	t.Parallel()
 	fixture, _ := readFixture(t)

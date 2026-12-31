@@ -58,8 +58,7 @@ func mountOf(argv []string) string {
 // the directory it works in at /work and nothing else, runs there, and carries no environment
 // beyond the BEADS_DOLT_ names, the recorder's pinned identity and bd's test-server opt-in, so the
 // home directory, the town and every other inherited value stay outside the container. Each -e names
-// a variable and never its value, so a secret cannot be read out of the command line
-// (gt-p85pw.117, gt-czb3c).
+// a variable and never its value, so a secret cannot be read out of the command line.
 func TestContainerArgsMountOnlyTheDirectoryAndPassOnlyTheDoltNames(t *testing.T) {
 	t.Parallel()
 	c := container{
@@ -120,7 +119,7 @@ func pinnedName(name string) bool {
 }
 
 // TestContainerEnvPinsTheIdentity: the actor and the git identity bd records are the recorder's own
-// rather than the operator's, so a golden's author reads the same on every machine (gt-p85pw.103).
+// rather than the operator's, so a golden's author reads the same on every machine.
 func TestContainerEnvPinsTheIdentity(t *testing.T) {
 	t.Parallel()
 	c := container{base: []string{
@@ -144,8 +143,7 @@ func TestContainerEnvPinsTheIdentity(t *testing.T) {
 }
 
 // TestEndpointEnvDropsTheStoreSelector: a database named in the operator's shell would aim a run at
-// a store the copy's own metadata does not name, so the selector is dropped rather than passed in
-// (gt-p85pw.92).
+// a store the copy's own metadata does not name, so the selector is dropped rather than passed in.
 func TestEndpointEnvDropsTheStoreSelector(t *testing.T) {
 	t.Parallel()
 	got := endpointEnv([]string{
@@ -174,8 +172,7 @@ func TestContainerArgsWithoutADirectoryMountNothing(t *testing.T) {
 
 // TestContainerEnvMapsTheHostAndKeepsTheOtherNames: only the BEADS_DOLT_ names and the recorder's
 // own opt-in cross into the container, and the host the recording names for this machine becomes the
-// one the container reaches it on, since 127.0.0.1 inside the container is the container itself
-// (gt-p85pw.117, gt-czb3c).
+// one the container reaches it on, since 127.0.0.1 inside the container is the container itself.
 func TestContainerEnvMapsTheHostAndKeepsTheOtherNames(t *testing.T) {
 	t.Parallel()
 	optIn := testServerOptIn[0] + "=" + testServerOptIn[1]
@@ -214,7 +211,7 @@ func TestContainerEnvMapsTheHostAndKeepsTheOtherNames(t *testing.T) {
 // for unless BEADS_TEST_SERVER=1 is set, and a recording's scratch database is always made on a
 // throwaway server, so every container call carries the recorder's own opt-in. An operator's value
 // never decides: the pin is the recorder's constant, whether the operator's environment sets the
-// name to 0, to 1 or not at all (gt-czb3c).
+// name to 0, to 1 or not at all.
 func TestContainerPinsTheTestServerOptIn(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -269,7 +266,7 @@ func TestContainerPinsTheTestServerOptIn(t *testing.T) {
 // the guard has read the environment it refuses the town's server from, so a run aimed at the
 // town's Dolt server is still refused before any database is made and no database-making call ever
 // carries the pin. That the version call the build proof runs first carries the pin is
-// TestContainerPinsTheTestServerOptIn's to say (gt-czb3c).
+// TestContainerPinsTheTestServerOptIn's to say.
 func TestTownServerRefusalPrecedesThePin(t *testing.T) {
 	t.Parallel()
 	const townPort = "13399"
@@ -310,7 +307,7 @@ func TestTownServerRefusalPrecedesThePin(t *testing.T) {
 }
 
 // TestEndpointEnvKeepsOnlyTheDoltNames: the variables a run inherits for the workspace, the actor or
-// the fork's own Dolt names never reach the container, so none of them can steer a run (gt-p85pw.117).
+// the fork's own Dolt names never reach the container, so none of them can steer a run.
 func TestEndpointEnvKeepsOnlyTheDoltNames(t *testing.T) {
 	t.Parallel()
 	got := endpointEnv([]string{
@@ -328,7 +325,7 @@ func TestEndpointEnvKeepsOnlyTheDoltNames(t *testing.T) {
 
 // TestProveBDBuildComparesTheBuild: the container's bd must be the build the host's bd is on the
 // release, the build id, the commit and the schema level, while the branch label a checkout's build
-// stamps before the commit is not compared, so both spellings of one build pass (gt-p85pw.117).
+// stamps before the commit is not compared, so both spellings of one build pass.
 func TestProveBDBuildComparesTheBuild(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -377,7 +374,7 @@ func TestProveBDBuildComparesTheBuild(t *testing.T) {
 
 // TestHostResultKeepsAStdoutAndRefusesARunThatNeverFinished: the host bd's answer is the build the
 // container's is compared with, so a run that timed out or never started is an error rather than an
-// empty version (gt-p85pw.117).
+// empty version.
 func TestHostResultKeepsAStdoutAndRefusesARunThatNeverFinished(t *testing.T) {
 	t.Parallel()
 	line := []byte(forkHostVersion)
@@ -409,7 +406,7 @@ func TestHostResultKeepsAStdoutAndRefusesARunThatNeverFinished(t *testing.T) {
 }
 
 // TestGuardRunRefusesAVersionMismatchBeforeAnythingIsWritten: a container whose bd is another build
-// stops the run before the scratch directory is even made, so nothing is written (gt-p85pw.117).
+// stops the run before the scratch directory is even made, so nothing is written.
 func TestGuardRunRefusesAVersionMismatchBeforeAnythingIsWritten(t *testing.T) {
 	t.Parallel()
 	bd := &guardBD{}
@@ -431,7 +428,7 @@ func TestGuardRunRefusesAVersionMismatchBeforeAnythingIsWritten(t *testing.T) {
 }
 
 // TestGuardRunRefusesAnEmptyAnswerFromTheContainer: bd where printing nothing is not bd answering
-// that there is no workspace, so the run stops before the init, with nothing written (gt-p85pw.117).
+// that there is no workspace, so the run stops before the init, with nothing written.
 func TestGuardRunRefusesAnEmptyAnswerFromTheContainer(t *testing.T) {
 	t.Parallel()
 	var ran [][]string
@@ -458,8 +455,7 @@ func TestGuardRunRefusesAnEmptyAnswerFromTheContainer(t *testing.T) {
 }
 
 // TestGuardRunReachesTheInitWhenTheContainerResolvesUnderWork: bd answering with no workspace, or
-// one under the mounted directory, is the proof passing, and the scratch's init is the first write
-// (gt-p85pw.117).
+// one under the mounted directory, is the proof passing, and the scratch's init is the first write.
 func TestGuardRunReachesTheInitWhenTheContainerResolvesUnderWork(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -501,8 +497,7 @@ func TestGuardRunReachesTheInitWhenTheContainerResolvesUnderWork(t *testing.T) {
 
 // TestGuardRunRefusesAPinnedWorkspaceOutsideWork: BEADS_DIR is not an isolation boundary, so an
 // environment that pins it is decided by the workspace bd resolves, never by the pin. The resolver
-// is handed the pin itself, since the container filter would drop it, and the answer still decides
-// (gt-p85pw.117).
+// is handed the pin itself, since the container filter would drop it, and the answer still decides.
 func TestGuardRunRefusesAPinnedWorkspaceOutsideWork(t *testing.T) {
 	t.Parallel()
 	const pinnedDir = "/work/.beads"
@@ -572,7 +567,7 @@ func nameOf(argv []string) string {
 // TestContainerCallRemovesATimedOutContainer: a docker client killed at runLimit leaves the container
 // it started running against the scratch, so a call that times out removes that container by the
 // name it gave it, exactly once. A removal that fails is joined to the timeout, so a container that
-// may still be writing is never reported as cleaned up (gt-p85pw.117).
+// may still be writing is never reported as cleaned up.
 func TestContainerCallRemovesATimedOutContainer(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -639,7 +634,7 @@ func TestContainerCallRemovesATimedOutContainer(t *testing.T) {
 
 // TestGuardRunRefusesAScratchDockerWouldSplit: a character docker reads as part of a -v mount, in the
 // scratch's path, refuses the run before any bd call runs and before the scratch is made, since the
-// directory the call mounts would not be the one the recorder named (gt-p85pw.117).
+// directory the call mounts would not be the one the recorder named.
 func TestGuardRunRefusesAScratchDockerWouldSplit(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

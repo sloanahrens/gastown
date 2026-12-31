@@ -187,7 +187,7 @@ func TestDecideRoutesARigRootStore(t *testing.T) {
 
 // cook reads a formula file and opens a store only with --persist (R1), so a
 // tracker rig directory passes it to bd.real rather than refusing a verb no
-// handler could answer (gt-p85pw.100).
+// handler could answer.
 func TestDecideCookPassesThrough(t *testing.T) {
 	t.Parallel()
 	town := newTown(t, routeTown, routeAlpha, routeBeta)
@@ -219,7 +219,7 @@ func TestDecideCookPassesThrough(t *testing.T) {
 }
 
 // Every formula subcommand reads formula files and needs no store, so a
-// tracker rig directory passes each to bd.real (gt-p85pw.100).
+// tracker rig directory passes each to bd.real.
 func TestDecideFormulaPassesThrough(t *testing.T) {
 	t.Parallel()
 	town := newTown(t, routeTown, routeAlpha, routeBeta)
@@ -254,8 +254,7 @@ func TestDecideFormulaPassesThrough(t *testing.T) {
 }
 
 // A store-selecting flag is refused while a tracker rig exists, because the
-// shim routes by the working directory and would answer from the wrong store
-// (gt-p85pw.88).
+// shim routes by the working directory and would answer from the wrong store.
 func TestDecideRefusesAStoreSelectingFlagWhileATrackerExists(t *testing.T) {
 	t.Parallel()
 	town := newTown(t, routeTown, routeAlpha, routeBeta)
@@ -280,7 +279,7 @@ func TestDecideRefusesAStoreSelectingFlagWhileATrackerExists(t *testing.T) {
 
 // cook and the formula verbs pass through only once the store-selecting flag
 // has been refused: a cook with --persist opens the store the flag names, so
-// the passthrough must not decide before the guard (gt-p85pw.100).
+// the passthrough must not decide before the guard.
 func TestDecideRefusesAStoreSelectingFlagOnAPassThroughVerb(t *testing.T) {
 	t.Parallel()
 	town := newTown(t, routeTown, routeAlpha, routeBeta)
@@ -300,7 +299,7 @@ func TestDecideRefusesAStoreSelectingFlagOnAPassThroughVerb(t *testing.T) {
 // cook opens a store with --persist (R1), so a tracker rig refuses that form
 // through the guard the store-selecting flags use: a bare --persist, the
 // =true form, and the flag after the formula operand all name a store this
-// shim cannot route. A cook without it still reaches bd.real (gt-p85pw.100).
+// shim cannot route. A cook without it still reaches bd.real.
 func TestCookPersistFromATrackerRigIsRefused(t *testing.T) {
 	t.Parallel()
 	town := newTown(t, routeTown, routeAlpha, routeBeta)
@@ -458,8 +457,8 @@ func TestDecideFailsClosedOnMalformedRouteTable(t *testing.T) {
 
 // A flag's value that the table did not know read as an id, and an id no route
 // names took the working-directory rule away from the command, so a create or
-// a list from a tracker rig's directory landed in the rig's stale Dolt store
-// (gt-w8j7v). The town's own labels and assignees are hyphenated words, which
+// a list from a tracker rig's directory landed in the rig's stale Dolt store.
+// The town's own labels and assignees are hyphenated words, which
 // is why a value and an id read alike.
 func TestDecideRoutesAFlagValueByTheWorkingDirectory(t *testing.T) {
 	t.Parallel()
@@ -501,7 +500,7 @@ func TestDecideRoutesAFlagValueByTheWorkingDirectory(t *testing.T) {
 // A flag whose meaning on the command is an issue id names that bead, so the
 // command reaches the store that holds it even from another rig's directory:
 // show --id bt-abc and dep add --depends-on bt-def routed by the working
-// directory and answered not-found for a bead the tracker holds (gt-b00kz).
+// directory and answered not-found for a bead the tracker holds.
 func TestDecideRoutesABeadValueFlagToItsStore(t *testing.T) {
 	t.Parallel()
 	town := newTown(t, routeTown, routeAlpha, routeBeta)
@@ -1126,7 +1125,7 @@ func TestMainPassesADoltCommandToRealBd(t *testing.T) {
 
 // The entry point runs bd.real for cook and formula in a tracker rig
 // directory, with argv unchanged: a verb that needs no store is never refused
-// for a handler (gt-p85pw.100).
+// for a handler.
 func TestMainPassesCookAndFormulaToRealBd(t *testing.T) {
 	t.Parallel()
 	town := newTown(t, routeTown, routeAlpha, routeBeta)
@@ -1162,7 +1161,7 @@ func TestMainPassesCookAndFormulaToRealBd(t *testing.T) {
 }
 
 // The entry point refuses cook --persist in a tracker rig before bd.real runs,
-// so the store the flag opens is never reached from there (gt-p85pw.100).
+// so the store the flag opens is never reached from there.
 func TestMainRefusesCookPersistBeforeRealBd(t *testing.T) {
 	t.Parallel()
 	town := newTown(t, routeTown, routeAlpha, routeBeta)
@@ -1182,7 +1181,7 @@ func TestMainRefusesCookPersistBeforeRealBd(t *testing.T) {
 }
 
 // A tracker rig directory still refuses the verbs it has no handler for: only
-// cook and the formula verbs pass through (gt-p85pw.100).
+// cook and the formula verbs pass through.
 func TestMainRefusesAnUnhandledVerbInATrackerRigDirectory(t *testing.T) {
 	t.Parallel()
 	town := newTown(t, routeTown, routeAlpha, routeBeta)
@@ -1304,7 +1303,7 @@ func TestMainRefusesATrackerRigItCannotOpen(t *testing.T) {
 	}
 }
 
-// Under BD_MACHINE=1 a tracker handler's plain wrapper prints in bd's contract envelope; any other answer prints unchanged (gt-90uqtl).
+// Under BD_MACHINE=1 a tracker handler's plain wrapper prints in bd's contract envelope; any other answer prints unchanged.
 func TestMainAnswersInTheMachineEnvelope(t *testing.T) {
 	t.Parallel()
 	town := newTown(t, routeTown, routeBeta)

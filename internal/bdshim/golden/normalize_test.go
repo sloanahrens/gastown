@@ -4,7 +4,7 @@ import "testing"
 
 // TestNormalizeGoldenRewritesWhatTheRunDecides: a golden holds a fixed id, fixed timestamps and a
 // fixed revision in place of the values bd decides at run time, keeps the ids the fixture file
-// itself holds, and leaves output that is not one JSON value exactly as bd printed it (gt-p85pw.103).
+// itself holds, and leaves output that is not one JSON value exactly as bd printed it.
 func TestNormalizeGoldenRewritesWhatTheRunDecides(t *testing.T) {
 	t.Parallel()
 	keep := map[string]bool{
@@ -131,7 +131,7 @@ func TestNormalizeGoldenRewritesWhatTheRunDecides(t *testing.T) {
 }
 
 // TestNormalizeGoldenKeepsBdMemberOrder: a golden reads the way bd answered, so a shim compared
-// against it is not taught a key order bd never prints (gt-p85pw.103).
+// against it is not taught a key order bd never prints.
 func TestNormalizeGoldenKeepsBdMemberOrder(t *testing.T) {
 	t.Parallel()
 	in := `{"zeta":1,"alpha":{"second":"2026-10-30T18:59:04Z","first":"a","created_at":"2026-10-30T18:59:04Z"},"mid":[1,2]}`
