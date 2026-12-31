@@ -1,6 +1,6 @@
 // Package pincheck decides whether every layer of a digest-pinned image is
-// still served by its registry, so a pin that lost a layer upstream (gt-mzoyya)
-// is refused before a build waits minutes on it (gt-f2jate).
+// still served by its registry, so a pin that lost a layer upstream
+// is refused before a build waits minutes on it.
 package pincheck
 
 import (

@@ -3,7 +3,7 @@ package promptstamp
 import "testing"
 
 // The stamp's literal text is the contract between the spawn that writes it
-// and the landing that reads it (gt-2lu00, gt-b9j3o.16). This test pins the
+// and the landing that reads it. This test pins the
 // text itself; every other test builds its input with Format.
 func TestFormat(t *testing.T) {
 	t.Parallel()
@@ -65,7 +65,7 @@ func TestParseReadsBackFormat(t *testing.T) {
 }
 
 // The author a spawn stamps under is the actor of the seat it spawns, which is
-// the seat the work's branch names (gt-b9j3o.16).
+// the seat the work's branch names.
 func TestAuthor(t *testing.T) {
 	t.Parallel()
 	if got, want := Author("gastown", "opal"), "gastown/polecats/opal"; got != want {

@@ -98,7 +98,7 @@ func (s *seatReadyStore) MarkReadyToLand(_, note string) error {
 // so the block outbox.MarkReady writes carries land.SandboxSeatGate, and
 // GateFacts reads it as one sandbox gate of zero seconds rather than an
 // unavailable gate or none. Without the Gate field MarkReady writes no Gate
-// line and GateFacts returns nil (gt-3tg1va, gt-mffinx).
+// line and GateFacts returns nil.
 func TestGateFactsReadsASandboxSeatReadyBlock(t *testing.T) {
 	t.Parallel()
 	const head = "0123456789abcdef0123456789abcdef01234567"

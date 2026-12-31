@@ -26,7 +26,7 @@ const (
 // host load sample is unmeasured and fails with a reason of its own for each: an
 // unmeasured run never passes. A record whose gates are all GateSandbox (at
 // least one) is not asked for a presubmit figure: a sandbox seat records the
-// presubmit as not run (gt-cdkih0). Landing CI time and the dispatcher tick are
+// presubmit as not run. Landing CI time and the dispatcher tick are
 // not judged.
 func Judge(r Record) Verdict {
 	var reasons []string

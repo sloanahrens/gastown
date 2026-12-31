@@ -4,7 +4,7 @@
 // MERGE_FAILED, FIX_NEEDED, REWORK_REQUEST, CONVOY_NEEDS_FEEDING and
 // RECOVERED_BEAD mail were deleted, and nothing sends or parses those messages
 // now. What remains is the structural check `gt mail reply` uses so a reply on
-// an old protocol thread cannot re-mint the payload (gt-8sex).
+// an old protocol thread cannot re-mint the payload.
 package protocol
 
 import "strings"
