@@ -47,7 +47,7 @@ func TestHealthView(t *testing.T) {
 
 // TestHealthViewCarriesThePassCount: one HealthView report carries the pause
 // reason and the in-flight pass count together. A report an older daemon wrote
-// has no count, so the view says it is unknown rather than zero (gt-u98suh).
+// has no count, so the view says it is unknown rather than zero.
 func TestHealthViewCarriesThePassCount(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)

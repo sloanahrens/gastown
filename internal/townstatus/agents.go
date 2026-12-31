@@ -73,7 +73,7 @@ func resolveHookFromMap(allHandoffs map[string]*beads.Issue, role, agentAddress,
 }
 
 // applyPauseMarker checks the pause marker file layer for this agent
-// (gt-ahik) and records the reason on the AgentRuntime so the status
+// and records the reason on the AgentRuntime so the status
 // line can show [paused (reason)]. File layer only — cheap, no Dolt.
 func applyPauseMarker(agent *AgentRuntime, townRoot string) {
 	rigName, role, name, ok := MarkerTriple(agent.Address)
@@ -94,7 +94,7 @@ func applyPauseMarker(agent *AgentRuntime, townRoot string) {
 // string (with no registry: the triple carries no prefix), so
 // every address form the rest of the system uses resolves to the same marker
 // the pauser wrote: "rig/name" and "rig/polecats/name" (polecat) and
-// "rig/crew/name" (gt-wisp-6ajo).
+// "rig/crew/name".
 func MarkerTriple(address string) (rig, role, name string, ok bool) {
 	id, err := session.ParseAddressWithRegistry(address, nil)
 	if err != nil {
@@ -105,7 +105,7 @@ func MarkerTriple(address string) (rig, role, name string, ok bool) {
 
 // applyMailSummary copies a pre-fetched batch mail summary onto an agent.
 // Summaries come from Router.BatchMailSummaries, fetched once per set of
-// agents rather than once per agent (gt-978i).
+// agents rather than once per agent.
 func applyMailSummary(agent *AgentRuntime, summary mail.MailSummary) {
 	agent.UnreadMail = summary.UnreadCount
 	agent.FirstSubject = summary.FirstSubject
@@ -165,7 +165,7 @@ func discoverRigAgentsWith(reg *session.PrefixRegistry, allSessions map[string]b
 	}
 
 	// Batch-fetch mail summaries for all agents in this rig in one pair of
-	// bd calls instead of one bd subprocess fan-out per agent (gt-978i).
+	// bd calls instead of one bd subprocess fan-out per agent.
 	var mailSummaries map[string]mail.MailSummary
 	if !skipMail && mailRouter != nil {
 		addresses := make([]string, len(defs))
@@ -212,7 +212,7 @@ func discoverRigAgentsWith(reg *session.PrefixRegistry, allSessions map[string]b
 				agent.State = "unknown"
 			case answered:
 				// The work bead comes from a record file, so it is read as an id
-				// only when it has the shape of one (gt-ejojbn).
+				// only when it has the shape of one.
 				hookBead := ""
 				if beads.IsValidBeadID(fields.HookBead) {
 					hookBead = fields.HookBead

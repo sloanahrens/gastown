@@ -112,7 +112,7 @@ func TestAgentsRecordUnreadable(t *testing.T) {
 }
 
 // TestAgentsRecordInvalidHook: a record whose work bead is not shaped like a
-// bead id is not used as one, so the seat holds no hook (gt-ejojbn).
+// bead id is not used as one, so the seat holds no hook.
 func TestAgentsRecordInvalidHook(t *testing.T) {
 	t.Parallel()
 	r := recordRig(t, t.TempDir(), []string{"alpha"})

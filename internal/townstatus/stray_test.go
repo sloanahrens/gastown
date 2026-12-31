@@ -9,7 +9,7 @@ import (
 )
 
 // TestStrayDoltInfos feeds a fake process list through the status model's
-// stray list (gt-gyw5w): nothing in, nothing out; a town-port stray points at
+// stray list: nothing in, nothing out; a town-port stray points at
 // kill-imposters; a foreign-port leak at its own pid.
 func TestStrayDoltInfos(t *testing.T) {
 	t.Parallel()
