@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-// Test Dolt container init capacity (gt-elvf4).
+// Test Dolt container init capacity.
 //
 // Each container-backed test package runs one shared Dolt container per test
 // process (internal/testutil/doltserver.go), and every isolated InitForTest against
@@ -47,7 +47,7 @@ type initSlots struct {
 	tokens chan struct{}
 	// blocked, when set, receives once each time an acquire finds no free
 	// token and starts to wait. Tests use it to see "queued on the slot" as
-	// an event rather than infer it from a sleep (gt-h1vod); production
+	// an event rather than infer it from a sleep; production
 	// never sets it.
 	blocked chan<- struct{}
 }

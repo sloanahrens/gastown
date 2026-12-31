@@ -777,7 +777,7 @@ func TestBlockedRefusesAClientWithNoRigBeforeAnyRequest(t *testing.T) {
 }
 
 // ShowText renders the issue's id and title from one Show, as the shared
-// contract requires of every store (gt-trackershow).
+// contract requires of every store.
 func TestShowTextRendersTheIssueLine(t *testing.T) {
 	t.Parallel()
 	c := serve(t, func(w http.ResponseWriter, r *http.Request) {
@@ -929,7 +929,7 @@ func TestStatsJSONAndCount(t *testing.T) {
 }
 
 // TestReadyFilteredCarriesTheFilterAndSignalsACutPage pins the adapter's side
-// of the Client contract (gt-p85pw.7): the caller's filters cross the wire, and
+// of the Client contract: the caller's filters cross the wire, and
 // a positive limit whose page has a next cursor comes back with
 // beads.ErrReadyTruncated — the tracker's way of saying more rows remain.
 func TestReadyFilteredCarriesTheFilterAndSignalsACutPage(t *testing.T) {
@@ -1038,7 +1038,7 @@ func TestKVErrorsKeepTheServiceErrorAndAreNotNotFound(t *testing.T) {
 	}
 }
 
-// A missing issue is an error from ShowText, not an empty render (gt-trackershow).
+// A missing issue is an error from ShowText, not an empty render.
 func TestShowTextMissingIssueIsAnError(t *testing.T) {
 	t.Parallel()
 	c := serve(t, func(w http.ResponseWriter, r *http.Request) {
@@ -1052,7 +1052,7 @@ func TestShowTextMissingIssueIsAnError(t *testing.T) {
 	}
 }
 
-// A bd flag passed to ShowText is refused before any request (gt-rtxfy).
+// A bd flag passed to ShowText is refused before any request.
 func TestShowTextRefusesAFlagWithoutARequest(t *testing.T) {
 	t.Parallel()
 	var asked int

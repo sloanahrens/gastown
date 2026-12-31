@@ -70,7 +70,7 @@ func TestShowTextRoutesTheIDToItsDatabase(t *testing.T) {
 // pin to the database directory: bd reads the Dolt port file from its working
 // directory, not BEADS_DIR, so a call placed in a polecat worktree whose .beads
 // holds only a redirect must run in the routed database's directory, not in the
-// worktree (gt-p85pw.10, gt-r1xcn).
+// worktree.
 func TestShowTextRunsBdInTheRoutedDatabaseDirectoryFromAWorktree(t *testing.T) {
 	t.Parallel()
 	townRoot, rigWorktree := townWithRoutes(t)
@@ -96,7 +96,7 @@ func TestShowTextRunsBdInTheRoutedDatabaseDirectoryFromAWorktree(t *testing.T) {
 
 // Each id is answered by its own database, and a BEADS_DIR left in the
 // environment by the caller does not pull a rig's read to another store: the
-// cases the deleted cmd test covered (gt-p85pw.10).
+// cases the deleted cmd test covered.
 func TestShowTextRoutesEachPrefixAndIgnoresStaleEnv(t *testing.T) {
 	t.Parallel()
 	townRoot, _ := townWithRoutes(t)

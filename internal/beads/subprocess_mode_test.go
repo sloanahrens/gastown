@@ -57,7 +57,7 @@ func writeDatabaseMetadata(t *testing.T, beadsDir, database string) {
 
 // TestSubprocessModeForCallPinsIDLessCalls covers the rule that keeps an
 // ID-less bd call on the workspace it was placed in: routing can only read a
-// target from an ID in argv (gt-tvld5).
+// target from an ID in argv.
 func TestSubprocessModeForCallPinsIDLessCalls(t *testing.T) {
 	t.Parallel()
 	townRoot, rigWorktree := townWithRoutes(t)
@@ -92,7 +92,7 @@ func TestSubprocessModeForCallPinsIDLessCalls(t *testing.T) {
 }
 
 // An argv naming a bead routes: the ID itself selects the database, and naming
-// one here would override routing (gt-tvld5).
+// one here would override routing.
 func TestSubprocessModeForCallRoutesWhenArgvNamesABead(t *testing.T) {
 	t.Parallel()
 	townRoot, _ := townWithRoutes(t)
@@ -107,7 +107,7 @@ func TestSubprocessModeForCallRoutesWhenArgvNamesABead(t *testing.T) {
 }
 
 // A workspace directory that exists and names no database is refused here, so
-// bd never reaches its built-in default "beads" (gt-170zk).
+// bd never reaches its built-in default "beads".
 func TestSubprocessModeForCallRefusesNamelessWorkspace(t *testing.T) {
 	t.Parallel()
 	townRoot, _ := townWithRoutes(t)
@@ -124,7 +124,7 @@ func TestSubprocessModeForCallRefusesNamelessWorkspace(t *testing.T) {
 
 // A workDir with no .beads of its own has no workspace to name or refuse: bd
 // keeps resolving upward from its cwd, which is how a town-level agent's
-// directory reaches the town database (gt-tvld5).
+// directory reaches the town database.
 func TestSubprocessModeForCallLeavesAnAbsentWorkspaceToBd(t *testing.T) {
 	t.Parallel()
 	townRoot, _ := townWithRoutes(t)

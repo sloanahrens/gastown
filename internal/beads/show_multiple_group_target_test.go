@@ -14,7 +14,7 @@ import (
 // isolated/serverPort/townRoot) made a group whose rig directory routes.jsonl
 // names but that was never checked out locally chdir into a directory that
 // does not exist — "fork/exec: no such file or directory" — which failed the
-// whole merge-request hydration instead of that one group (gt-m0fvn).
+// whole merge-request hydration instead of that one group.
 func TestShowMultipleKeepsGroupWrapperOptions(t *testing.T) {
 	t.Parallel()
 	townRoot, rigDir := newTestTown(t)

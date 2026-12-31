@@ -56,7 +56,7 @@ func newTracker(t *testing.T, actor string, scope api.Scope) *trackerclient.Clie
 // newTrackerRoles returns the roles one contract case acts through, all on one
 // tracker: the seat the suite runs as, the admin-scope daemon, and a seat for
 // each actor named as a holder. The tracker does not let a seat reassign a held
-// issue, delete one or force-close one (gt-26dvk, gt-gk7ga), so those rows act
+// issue, delete one or force-close one, so those rows act
 // through the role the tracker grants them.
 func newTrackerRoles(t *testing.T) beadsfake.Roles {
 	t.Helper()
@@ -91,8 +91,8 @@ func TestIntegrationTrackerClientSatisfiesTheClientContract(t *testing.T) {
 }
 
 // A seat is not the holder of an issue another actor holds, so the tracker
-// refuses it a reassignment, and the holder's own seat makes the same change
-// (gt-26dvk). The contract run acts through the holder for the reassign rows.
+// refuses it a reassignment, and the holder's own seat makes the same change.
+// The contract run acts through the holder for the reassign rows.
 func TestIntegrationASeatCannotReassignAnotherActorsIssue(t *testing.T) {
 	roles := newTrackerRoles(t)
 	is := heldByAlice(t, roles)
@@ -111,7 +111,7 @@ func TestIntegrationASeatCannotReassignAnotherActorsIssue(t *testing.T) {
 }
 
 // Delete is admin-only: a seat is refused before the store, and the issue it
-// tried to delete is still there (gt-26dvk).
+// tried to delete is still there.
 func TestIntegrationASeatCannotDeleteIssues(t *testing.T) {
 	roles := newTrackerRoles(t)
 	is := heldByAlice(t, roles)
@@ -157,7 +157,7 @@ func TestIntegrationTrackerClientSatisfiesTheDepListUpContract(t *testing.T) {
 }
 
 // The external-target DepListUp case runs against the tracker too, so the
-// store's external match and the fake's agree (gt-etvxc).
+// store's external match and the fake's agree.
 func TestIntegrationTrackerClientSatisfiesTheDepListUpExternalContract(t *testing.T) {
 	beadsfake.RunDepListUpExternalContract(t, func(t *testing.T) beads.Client { return newTracker(t, "town/crew/dipper", api.ScopeSeat) })
 }

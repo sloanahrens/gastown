@@ -68,7 +68,7 @@ func TestVersionAndSchemaLevelRunBdsOwnReads(t *testing.T) {
 }
 
 // TestSchemaLevelClassifiesAStoreThatDidNotAnswer is the cold boot's half of
-// the handshake (gt-2gctr): bd's store_unavailable exit, and a read its
+// the handshake: bd's store_unavailable exit, and a read its
 // deadline ended, are the store's failure and say so; bd's other failures do
 // not.
 func TestSchemaLevelClassifiesAStoreThatDidNotAnswer(t *testing.T) {
@@ -108,7 +108,7 @@ func TestSchemaLevelClassifiesAStoreThatDidNotAnswer(t *testing.T) {
 }
 
 // TestSchemaLevelEndsWithTheCallersBudget is the handshake's budget on a bd
-// call (gt-3lvv0): a read still waiting on the database when the store's
+// call: a read still waiting on the database when the store's
 // context ends is killed, the kill is classified as the store not answering,
 // and the error names the budget that ended it rather than the seam's.
 func TestSchemaLevelEndsWithTheCallersBudget(t *testing.T) {
@@ -262,7 +262,7 @@ func TestSchemaLevelKeepsBdsAnswerAfterTheCallersBudgetEnded(t *testing.T) {
 		{"other status answered", exitError{2}, false, "could not read the database migration level"},
 		// The deadline killed bd: its process error is the *exec.ExitError a
 		// signaled process leaves, an exit status with no code (exit -1), not
-		// a bare error carrying no exit status at all (gt-824d).
+		// a bare error carrying no exit status at all.
 		{"killed at the deadline", &exec.ExitError{}, true, "timed out after 1m0s"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
