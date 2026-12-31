@@ -77,7 +77,7 @@ func TestShippedFormulasDoNotInterpolateVarsIntoShellStrings(t *testing.T) {
 }
 
 // The two polecat review formulas take a scope, a PR URL and a focus from the
-// bead (gt-reafp). Those are attacker-shaped text, so the only place they may
+// bead. Those are attacker-shaped text, so the only place they may
 // be rendered is the lone body line of a quoted heredoc that assigns a shell
 // variable; every command reads the quoted variable.
 var untrustedReviewVar = regexp.MustCompile(`\{\{(scope|pr_url|focus)\}\}`)
@@ -215,7 +215,7 @@ func shellLineViolations(content string) []string {
 }
 
 // Every shipped formula obeys the rule, so a new one is covered the moment it
-// lands and no list has to be kept in step with the directory (gt-totbn).
+// lands and no list has to be kept in step with the directory.
 func TestShippedFormulasBindFreeTextVarsOnlyInQuotedHeredocs(t *testing.T) {
 	t.Parallel()
 	entries, err := fs.ReadDir(formulasFS, "formulas")

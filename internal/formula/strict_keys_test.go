@@ -85,7 +85,7 @@ type bdVar struct {
 // TestShippedFormulasUseOnlyKeysBdAccepts strict-decodes every embedded
 // formula against the keys bd accepts, without running bd: an unknown key, a
 // var both required and defaulted, a bad type or version, or a duplicate step
-// id is a formula bd refuses to cook (gt-fd2cu.1.1). The real-bd cook of every
+// id is a formula bd refuses to cook. The real-bd cook of every
 // formula is TestIntegrationFormulaCook in internal/cmd.
 func TestShippedFormulasUseOnlyKeysBdAccepts(t *testing.T) {
 	t.Parallel()

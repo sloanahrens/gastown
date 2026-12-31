@@ -478,7 +478,7 @@ func TestNoBeadAccessAssembleRejectionUnchanged(t *testing.T) {
 }
 
 // Assemble writes the limit line directly after the heading when the bead declares
-// a limit, and nothing new when it declares none (gt-04hmb6).
+// a limit, and nothing new when it declares none.
 func TestLineLimitAssembleWritesTheLineAfterTheHeading(t *testing.T) {
 	t.Parallel()
 	const head, body = "# TASK gt-abc1: Limit\n\n", "## Description\n\nA description.\n"
@@ -494,7 +494,7 @@ func TestLineLimitAssembleWritesTheLineAfterTheHeading(t *testing.T) {
 }
 
 // LineLimit reads the line Assemble writes after the heading, and answers ok false
-// for a line quoted anywhere else or a line that is not a limit (gt-04hmb6).
+// for a line quoted anywhere else or a line that is not a limit.
 func TestLineLimitReadsOnlyTheLineAfterTheHeading(t *testing.T) {
 	t.Parallel()
 	const line = "Added-line limit: declared 45, floor 99. gt done refuses past twice the larger."
@@ -526,8 +526,7 @@ func TestLineLimitReadsOnlyTheLineAfterTheHeading(t *testing.T) {
 }
 
 // Assemble writes the new-comments section after the heading and the limit line,
-// and NewComments reads it back; a quoted heading later in the text is not read
-// (gt-zbjl53).
+// and NewComments reads it back; a quoted heading later in the text is not read.
 func TestAssembleNewCommentsFollowTheLimitLine(t *testing.T) {
 	t.Parallel()
 	const quoted = "## Comments since this seat started\n\n- a quoted line"
