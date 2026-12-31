@@ -1069,20 +1069,6 @@ func FindRigsUsingTheme(townRoot, theme string) []string {
 	return using
 }
 
-// AddCustomName adds a custom name to the pool.
-func (p *NamePool) AddCustomName(name string) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-
-	// Check if already in custom names
-	for _, n := range p.CustomNames {
-		if n == name {
-			return
-		}
-	}
-	p.CustomNames = append(p.CustomNames, name)
-}
-
 // Reset clears the pool state, releasing all names and their model bindings.
 func (p *NamePool) Reset() {
 	p.mu.Lock()

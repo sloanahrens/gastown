@@ -3357,11 +3357,6 @@ func (m *Manager) removePartialOrphanPolecatDir(name, polecatDir string) error {
 	return os.RemoveAll(polecatDir)
 }
 
-// PoolStatus returns information about the name pool.
-func (m *Manager) PoolStatus() (active int, names []string) {
-	return m.namePool.ActiveCount(), m.namePool.ActiveNames()
-}
-
 // List returns all polecats in the rig.
 // Loads polecat state in parallel to avoid sequential bd subprocess overhead.
 func (m *Manager) List() ([]*Polecat, error) {
@@ -3966,25 +3961,6 @@ func (m *Manager) SetState(name string, state State) error {
 			// For now, just keep the assignment - the issue's blocked_by would indicate stuck
 			// We could add a status="blocked" here if beads supports it
 		}
-	}
-
-	return nil
-}
-
-// AssignIssue assigns an issue to a polecat by setting the issue's assignee in beads.
-func (m *Manager) AssignIssue(name, issue string) error {
-	if !m.exists(name) {
-		return ErrPolecatNotFound
-	}
-
-	// Set the issue's assignee to this polecat
-	assignee := m.assigneeID(name)
-	status := "in_progress"
-	if err := m.beads.Update(issue, beads.UpdateOptions{
-		Assignee: &assignee,
-		Status:   &status,
-	}); err != nil {
-		return fmt.Errorf("setting issue assignee: %w", err)
 	}
 
 	return nil
