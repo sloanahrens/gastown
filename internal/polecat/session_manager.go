@@ -72,6 +72,11 @@ var (
 	// polecat later submits, so callers fail the start instead of
 	// proceeding on the base branch.
 	ErrBaseBranchRepair = errors.New("polecat worktree left on the base branch")
+
+	// ErrNoBackend is what Start wraps when SessionStartOptions names no
+	// Backend. A polecat must name its backend: a nil one would run the session
+	// on the host unfenced.
+	ErrNoBackend = errors.New("no session backend named")
 )
 
 // SessionManager handles polecat session lifecycle.
@@ -282,10 +287,10 @@ type SessionStartOptions struct {
 	// WorkDir overrides the default working directory (polecat clone dir).
 	WorkDir string
 
-	// Backend hosts the session (session.Resolve). Nil or the tmux backend
-	// is today's host tmux session; the openshell backend prepares a
-	// sandbox first and the session is created inside it through the
-	// routed tmux client.
+	// Backend hosts the session (session.Resolve). Start refuses nil: a
+	// polecat never defaults to the host, so the caller names the tmux
+	// backend or the openshell backend, which prepares a sandbox first and
+	// creates the session inside it through the routed tmux client.
 	Backend session.Backend
 
 	// Trace times the sandbox phases of this start for the sling's log line.
@@ -742,6 +747,10 @@ func (m *SessionManager) Start(polecat string, opts SessionStartOptions) error {
 	}
 	if !m.hasPolecat(polecat) {
 		return fmt.Errorf("%w: %s", ErrPolecatNotFound, polecat)
+	}
+	// Checked before tmux is read or written, so a refused start touches nothing.
+	if opts.Backend == nil {
+		return fmt.Errorf("starting %s: %w: a polecat session never defaults to the host", polecat, ErrNoBackend)
 	}
 
 	sessionID := m.SessionName(polecat)
