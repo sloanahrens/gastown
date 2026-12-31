@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 	"path"
 	"regexp"
 	"slices"
@@ -134,10 +135,50 @@ func (s *Sweep) Race() (line string, red bool) {
 		fmt.Fprintf(s.Stderr, "%s: %s: %v\n", Name, TierRace, err)
 		return Summary(TierRace, s.Opts.LogDir, 0, 0, 0, "", int(s.Now().Sub(start)/time.Second))
 	}
-	if trial, ok := s.raceTrial(); ok {
+	if trial, ok := s.raceTrial(); ok && s.trialDue() {
 		runs = append(runs, trial)
 	}
 	return s.raceTier(runs)
+}
+
+// trialDue reports whether the integration-tagged trial is due at s.Now,
+// printing the last run when not; a bad read or parse is due, named once on stderr.
+func (s *Sweep) trialDue() bool {
+	if s.TrialStamp == "" {
+		return true
+	}
+	read := s.ReadHostFile
+	if read == nil {
+		read = os.ReadFile
+	}
+	data, err := read(s.TrialStamp)
+	if err != nil {
+		if !errors.Is(err, fs.ErrNotExist) {
+			fmt.Fprintf(s.Stderr, "%s: %s: integration-tagged trial: read stamp %s: %v\n", Name, TierRace, s.TrialStamp, err)
+		}
+		return true
+	}
+	last, err := time.Parse(time.RFC3339, strings.TrimSpace(string(data)))
+	if err != nil {
+		fmt.Fprintf(s.Stderr, "%s: %s: integration-tagged trial: parse stamp %s: %v\n", Name, TierRace, s.TrialStamp, err)
+		return true
+	}
+	due := BudgetDue(last, s.Now())
+	if !due {
+		fmt.Fprintf(s.Stderr, "%s: %s: integration-tagged trial: not due, last run %s\n", Name, TierRace, last.UTC().Format(time.RFC3339))
+	}
+	return due
+}
+
+// stampTrial records start at s.TrialStamp; a failed write is named once on stderr.
+func (s *Sweep) stampTrial(start time.Time) {
+	write := s.WriteHostFile
+	if write == nil {
+		write = os.WriteFile
+	}
+	if err := write(s.TrialStamp, []byte(start.UTC().Format(time.RFC3339)), 0o644); err != nil {
+		fmt.Fprintf(s.Stderr, "%s: %s: integration-tagged trial: write stamp %s: %v\n", Name, TierRace, s.TrialStamp, err)
+	}
 }
 
 // raceTrial returns the report-only trial entry raceTrialFile turns on, or false
@@ -258,6 +299,9 @@ func (s *Sweep) raceTier(runs []raceRun) (line string, red bool) {
 			trialStart := s.Now()
 			c := runner.Tier(TierRace, ".", slotPrefix(s.Opts.Nice, s.Opts.NoSlot), run.args, run.pkgs)
 			runner.Peak = inner
+			if s.TrialStamp != "" {
+				s.stampTrial(trialStart)
+			}
 			tail := ""
 			if c.Failed != 0 {
 				tail = " failed: " + strings.Join(c.FailedNames, " ")
