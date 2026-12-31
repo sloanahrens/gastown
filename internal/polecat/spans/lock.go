@@ -65,7 +65,7 @@ func lockLogWithin(path string, wait time.Duration) (*logLock, error) {
 // after the release.
 //
 // The waits are measured on clk, so a test passes a fake clock and reaches the
-// limit without waiting it out (gt-pzxcc).
+// limit without waiting it out.
 func lockLogAt(path string, wait time.Duration, clk clockwork.Clock) (*logLock, error) {
 	deadline := clk.Now().Add(wait)
 
@@ -96,7 +96,7 @@ func lockLogAt(path string, wait time.Duration, clk clockwork.Clock) (*logLock, 
 	release := func() { <-m.held }
 
 	// O_NOFOLLOW: a symlink at the lock path is refused, not followed to a file the
-	// store does not own (gt-rm0ab).
+	// store does not own.
 	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|syscall.O_NOFOLLOW, 0o644)
 	if err != nil {
 		release()
@@ -147,7 +147,7 @@ func releaseLogMutex(path string, m *logMutex) {
 // openLogNoBlock opens a span log without blocking on a FIFO or device: a named
 // pipe at the log's path would otherwise hold Summarize until a writer appears,
 // before the regular-file check could refuse it. The caller checks the descriptor
-// is a regular file (gt-rm0ab).
+// is a regular file.
 func openLogNoBlock(path string) (*os.File, error) {
 	fd, err := syscall.Open(path, syscall.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {

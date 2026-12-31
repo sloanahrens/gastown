@@ -24,8 +24,8 @@ var ErrSandboxSeatLockBusy = errors.New("polecat directory lock is busy")
 // directory takes before it touches it: Manager.Add builds the worktree under
 // it, Manager.Remove deletes it under it, and the reuse paths run under it too.
 // A caller that decides from a seat's facts and then deletes must hold it
-// across both, or a sling can build the very directory the caller removes
-// (gt-sefzt). A lock that is not free in time returns ErrSandboxSeatLockBusy
+// across both, or a sling can build the very directory the caller removes.
+// A lock that is not free in time returns ErrSandboxSeatLockBusy
 // and runs nothing.
 func WithSandboxSeatLock(rigPath, name string, fn func() error) error {
 	return withSandboxSeatLockTimeout(rigPath, name, SandboxSeatLockTimeout, fn)
