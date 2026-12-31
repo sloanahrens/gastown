@@ -9,7 +9,7 @@ import "github.com/steveyegge/gastown/internal/beads"
 // `open` stays in even though the rendered hook (`gt hook`,
 // listAssignedActiveWork) counts only hooked/in_progress: a recovery gate that
 // drops an existing refusal needs a reason of its own, not just a smaller
-// sibling set (gt-eqiid).
+// sibling set.
 func isHookActiveStatus(status string) bool {
 	switch beads.IssueStatus(status) {
 	case beads.StatusOpen, beads.StatusInProgress, beads.IssueStatusHooked:
@@ -22,7 +22,7 @@ func isHookActiveStatus(status string) bool {
 // IsHookActiveStatus reports whether status means a bead is still the polecat's
 // live work, the set ClassifyHookBead raises a blocker for. Exported so a caller
 // acting on a blocked reference — rename moves its assignment — reaches the
-// same verdict as the classifier rather than re-deriving it (gt-u3hc1).
+// same verdict as the classifier rather than re-deriving it.
 func IsHookActiveStatus(status string) bool { return isHookActiveStatus(status) }
 
 // isHookInertStatus reports whether a status means the reference outlived the
@@ -32,7 +32,7 @@ func IsHookActiveStatus(status string) bool { return isHookActiveStatus(status) 
 // "not active" is not the same claim as "known to hold no work", and a nuke and
 // reuse gate must clear on the second, never the first. `pinned` is a permanent
 // reference bead rather than an assignment, which is why it is named here and
-// not left to the default (gt-eqiid).
+// not left to the default.
 func isHookInertStatus(status string) bool {
 	switch beads.IssueStatus(status) {
 	case beads.StatusDeferred, beads.StatusBlocked, beads.IssueStatusPinned:
@@ -46,7 +46,7 @@ func isHookInertStatus(status string) bool {
 // told apart from what the reference claims. A hook reference is a recorded
 // string (an agent bead's legacy hook_bead field, or an inferred issue), and
 // reading it as if it were live state makes a reference that outlived its work
-// look like a live hook (gt-eqiid).
+// look like a live hook.
 type HookBeadDisposition struct {
 	// Safe reports that the reference names no work at risk, so it must not
 	// raise a hook-still-set blocker.
@@ -54,7 +54,7 @@ type HookBeadDisposition struct {
 	// Terminal reports that the referenced bead is closed or tombstoned.
 	Terminal bool
 	// Submitted reports that the referenced bead carries gt:ready-to-land and
-	// is not yet terminal: the landing worker owns it (gt-obbx2).
+	// is not yet terminal: the landing worker owns it.
 	Submitted bool
 	// Blocker names the predicate when Safe is false, in the wording the
 	// recovery report uses.
@@ -72,7 +72,7 @@ type HookBeadDisposition struct {
 // Every readable bead is answered from an enumerated status — terminal,
 // submitted, actively assigned, or inert (isHookInertStatus) — and the default
 // fails closed with the status named: an unmodeled status is not evidence that
-// the reference went stale, and this classifier gates a nuke (gt-eqiid).
+// the reference went stale, and this classifier gates a nuke.
 func ClassifyHookBead(hookBead string, issue *beads.Issue, err error) HookBeadDisposition {
 	if hookBead == "" {
 		return HookBeadDisposition{Safe: true}
@@ -96,7 +96,7 @@ func ClassifyHookBead(hookBead string, issue *beads.Issue, err error) HookBeadDi
 		return HookBeadDisposition{Blocker: "hook_bead=" + hookBead + " status=" + issue.Status}
 	case isHookInertStatus(issue.Status):
 		// A stale reference: it outlived the work it named, and the rendered
-		// hook agrees there is nothing there (gt-eqiid).
+		// hook agrees there is nothing there.
 		return HookBeadDisposition{Safe: true}
 	default:
 		return HookBeadDisposition{Blocker: "hook_bead=" + hookBead + " status=" + issue.Status + " status_unrecognized"}

@@ -10,7 +10,7 @@ import (
 )
 
 // SubmissionLanded reports whether the submission a seat's intent record holds
-// is recorded as landed in its rig's landing log (gt-jhz3t0). It is the one
+// is recorded as landed in its rig's landing log. It is the one
 // definition the pool's occupancy, the patrol's seat cap and the polecat
 // classifier all read, so they cannot disagree about a landed seat.
 //
@@ -22,7 +22,7 @@ import (
 // SubmittedAt has nothing to outlive, so any record for its bead counts.
 //
 // A files-mode seat submits nothing through its record: its landed turn is
-// recorded as turn_state done on the bead it was slung (gt-b00f7h). Such a seat
+// recorded as turn_state done on the bead it was slung. Such a seat
 // is landed when a landing record for its slung bead was written at or after the
 // sling, so a landing of an earlier turn does not free it. A zero SlungAt names
 // no turn, so the seat is not landed.

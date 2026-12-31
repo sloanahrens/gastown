@@ -69,8 +69,8 @@ func ProbeLiveGitState(worktreePath string) LiveGitState {
 // works and one that does not. `gt polecat list --all --json` probes one
 // worktree per seat; with the networked probe that is an ls-remote — plus the
 // remote-https helper it spawns — per seat, which measured 14.4s of a 15.0s
-// run across 15 seats and is what put the command over 90s at 47 seats
-// (gt-8q0s). Making those probes concurrent shrank that to 1.9s but
+// run across 15 seats and is what put the command over 90s at 47 seats.
+// Making those probes concurrent shrank that to 1.9s but
 // left the round trips in place; the local probe removes them, and the pool
 // then has only local subprocesses left to overlap. It keeps every other fact
 // identical.
@@ -79,7 +79,7 @@ func ProbeLiveGitState(worktreePath string) LiveGitState {
 // the branch tip matches the remote's, and both directions of drift are real:
 // a ref this clone never fetched reports the work as unpreserved, which flags
 // a seat for recovery rather than clearing it, while a ref that outlives its
-// remote branch reports it as preserved (gt-dt0k). Enumerating seats is a
+// remote branch reports it as preserved. Enumerating seats is a
 // read-only inventory, which is the fidelity this buys — see
 // git.BranchPreservationStatusLocal for the boundary and for the callers that
 // need the live probe instead.

@@ -1,5 +1,5 @@
-// Command build stages the polecat image's build context from the pins
-// (gt-gg9hv.33), with every source fetched by URL and no container engine run.
+// Command build stages the polecat image's build context from the pins,
+// with every source fetched by URL and no container engine run.
 // `make polecat-image` runs it from the gt checkout, then does the engine build
 // and the push from the context it prints.
 //

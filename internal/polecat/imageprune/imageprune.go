@@ -1,5 +1,5 @@
 // Package imageprune plans which polecat images to remove from the sandbox
-// cluster's nodes after a rebuild (gt-e14j6). Each rebuild pushes a new
+// cluster's nodes after a rebuild. Each rebuild pushes a new
 // gastown-polecat tag, and the nodes keep every one of them: about 2G per node
 // per rebuild, which filled the Colima VM's disk twice. The plan keeps the
 // images a container uses and the newest Keep tags, and removes the rest.
