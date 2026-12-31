@@ -6,7 +6,7 @@ import (
 )
 
 // Dependency metadata may be a JSON object, string, null or absent; none of
-// those shapes may fail the whole show (gt-l40eg).
+// those shapes may fail the whole show.
 func TestShowParsesDependencyMetadataOfAnyJSONShape(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

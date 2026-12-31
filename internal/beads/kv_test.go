@@ -9,7 +9,7 @@ import (
 )
 
 // The kv read pair carries the rig's memories to prime, so both verbs keep
-// their argv and read bd's machine envelope (gt-p85pw.9).
+// their argv and read bd's machine envelope.
 func TestKVMethodsSendTheirArgv(t *testing.T) {
 	t.Parallel()
 	rec := newRecorder(func(args []string) reply {
@@ -49,8 +49,8 @@ func TestKVGetOfAnUnsetKeyIsNotFound(t *testing.T) {
 
 // bd answers an unset key with the found=false payload and then exits 1. The
 // answer is still an absence, whether bd printed the envelope or the bare
-// object, and never the run error (gt-wy9tn). In machine mode the envelope
-// carries the answer and an error object for the failed exit (gt-kxny5).
+// object, and never the run error. In machine mode the envelope
+// carries the answer and an error object for the failed exit.
 func TestKVGetOfAnUnsetKeyThatExitsOneIsNotFound(t *testing.T) {
 	t.Parallel()
 	for name, stdout := range map[string]string{
@@ -77,7 +77,7 @@ func TestKVGetOfAnUnsetKeyThatExitsOneIsNotFound(t *testing.T) {
 // A failing exit with no found=false answer behind it stays the run error:
 // nothing, garbage, found=true and any JSON that is not an explicit found=false
 // are none of them an absence. That holds for an envelope with an error object
-// too: only data.found=false makes an absence (gt-kxny5).
+// too: only data.found=false makes an absence.
 func TestKVGetFailureWithoutAFoundFalseAnswerIsNotNotFound(t *testing.T) {
 	t.Parallel()
 	for name, stdout := range map[string]string{
@@ -174,7 +174,7 @@ func TestKVGetOfASetKeyReturnsTheValue(t *testing.T) {
 }
 
 // The list keeps every value readable: strings as themselves, other JSON as
-// its compact text, and null as no entry at all (gt-p85pw.9).
+// its compact text, and null as no entry at all.
 func TestParseKVListJSON(t *testing.T) {
 	t.Parallel()
 	got, err := ParseKVListJSON([]byte(`{
@@ -212,7 +212,7 @@ func TestParseKVListJSON(t *testing.T) {
 }
 
 // Both parsers take the machine envelope or the bare --json payload a bd from
-// before machine mode prints (gt-p85pw.9).
+// before machine mode prints.
 func TestKVParsersAcceptEitherForm(t *testing.T) {
 	t.Parallel()
 	envelope := `{"schema_version":1,"contract_version":1,"data":{"found":true,"key":"k","value":"v"},"pagination":null,"error":null}`
@@ -240,7 +240,7 @@ func TestParseKVListJSONMalformed(t *testing.T) {
 }
 
 // An envelope whose data is null is an empty store, not the envelope read as a
-// map of entries (gt-p85pw.9, gt-ij4fl).
+// map of entries.
 func TestParseKVListJSONEnvelopeWithNoDataIsEmpty(t *testing.T) {
 	t.Parallel()
 	got, err := ParseKVListJSON([]byte(`{"schema_version":1,"contract_version":1,"data":null,"pagination":null,"error":null}`))
@@ -255,7 +255,7 @@ func TestParseKVListJSONEnvelopeWithNoDataIsEmpty(t *testing.T) {
 // An object claiming bd's envelope contract without the data key is malformed:
 // bd writes the data key in every envelope, null when it has no payload, so
 // reading such an object as the store would answer entries bd never reported —
-// here, error=not found out of an error envelope (gt-ij4fl).
+// here, error=not found out of an error envelope.
 func TestParseKVListJSONRefusesAnEnvelopeWithoutData(t *testing.T) {
 	t.Parallel()
 	for _, out := range []string{
@@ -269,8 +269,7 @@ func TestParseKVListJSONRefusesAnEnvelopeWithoutData(t *testing.T) {
 }
 
 // The get side reads the same payload through the same helper, so an envelope
-// without the data key is refused there too, never answered as a missing key
-// (gt-ij4fl).
+// without the data key is refused there too, never answered as a missing key.
 func TestParseKVGetJSONRefusesAnEnvelopeWithoutData(t *testing.T) {
 	t.Parallel()
 	got, err := ParseKVGetJSON([]byte(`{"schema_version":1,"contract_version":1,"error":"not found"}`))
@@ -280,7 +279,7 @@ func TestParseKVGetJSONRefusesAnEnvelopeWithoutData(t *testing.T) {
 }
 
 // A bare payload carries no contract_version, so the refusal above leaves how
-// an older bd's --json output parses alone (gt-ij4fl).
+// an older bd's --json output parses alone.
 func TestParseKVListJSONKeepsTheLegacyBarePayload(t *testing.T) {
 	t.Parallel()
 	got, err := ParseKVListJSON([]byte(`{"gt.note":"text","error":"not found"}`))
@@ -293,7 +292,7 @@ func TestParseKVListJSONKeepsTheLegacyBarePayload(t *testing.T) {
 }
 
 // A non-string value under a memory key is kept as its JSON text; the same
-// value under bd's own metadata key is dropped (gt-p85pw.9).
+// value under bd's own metadata key is dropped.
 func TestParseKVListJSONKeepsNonStringValuesOnlyUnderMemoryKeys(t *testing.T) {
 	t.Parallel()
 	got, err := ParseKVListJSON([]byte(`{"gt.memory.a":{"n":1},"bd.meta":{"n":2},"gt.note":"text","nul":null}`))
@@ -311,7 +310,7 @@ func TestParseKVListJSONKeepsNonStringValuesOnlyUnderMemoryKeys(t *testing.T) {
 	}
 }
 
-// A key bd would read as a flag never reaches argv (gt-p85pw.9). The recorder
+// A key bd would read as a flag never reaches argv. The recorder
 // is what pins the guard: without it the fallthrough bd call errors by itself,
 // so only "no kv get argv" tells a refused key from a mishandled one.
 func TestKVGetRefusesAFlagLikeKey(t *testing.T) {
@@ -329,7 +328,7 @@ func TestKVGetRefusesAFlagLikeKey(t *testing.T) {
 }
 
 // KVSet writes the pair through bd kv set, and a value bd would read as a flag
-// is passed after "--" so it stays the value (gt-m0fvn).
+// is passed after "--" so it stays the value.
 func TestKVSetSendsTheKeyAndValue(t *testing.T) {
 	t.Parallel()
 	rec := newRecorder(nil)

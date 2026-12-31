@@ -52,7 +52,7 @@ func (b *Beads) Bond(proto, beadID string, vars []string) ([]byte, error) {
 // and one formula, each as bd's JSON payload (FormulaList, FormulaShow) or as
 // its prose (FormulaListText, FormulaShowText). It is not Client because a
 // formula lives in files, not the issue store, so a tracker-backed Client has
-// no answer (gt-p85pw.11).
+// no answer.
 type FormulaVerbs interface {
 	FormulaList() ([]byte, error)
 	FormulaListText() ([]byte, error)
@@ -68,7 +68,7 @@ var _ FormulaVerbs = (*Beads)(nil)
 //
 // A failure keeps bd's own text rather than the envelope's message: bd puts
 // the reason on stderr (`formula not found: ...` and its search paths) and the
-// envelope only says "details are on stderr" (gt-p85pw.11).
+// envelope only says "details are on stderr".
 func (b *Beads) FormulaShow(formula string) ([]byte, error) {
 	out, err := b.run("formula", "show", "--", formula)
 	if err != nil {

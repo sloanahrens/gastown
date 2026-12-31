@@ -14,7 +14,7 @@ func plainRecordedBeads(dir string, rec *recorder) *Beads {
 }
 
 // The gate check carries each type to bd as its own --type flag on `bd gate
-// check` itself (gt-p85pw.8).
+// check` itself.
 func TestGateCheckPinsTheArgv(t *testing.T) {
 	t.Parallel()
 	rec := newRecorder(func([]string) reply { return reply{stderr: "No open gates of type 'gh' found.\n"} })
@@ -62,7 +62,7 @@ func TestGateCheckReportsTheLine(t *testing.T) {
 }
 
 // A failed gate check reports the failure, never an empty answer that reads
-// as "nothing was resolved" (gt-oyrav): the patrol keeps a database whose
+// as "nothing was resolved": the patrol keeps a database whose
 // check failed due for the next tick.
 func TestGateCheckReportsBdFailure(t *testing.T) {
 	t.Parallel()
