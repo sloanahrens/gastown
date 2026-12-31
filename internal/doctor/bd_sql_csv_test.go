@@ -10,7 +10,7 @@ import (
 )
 
 // TestRunBdSQLCSVRunsInDir checks runBdSQLCSV asks the bd of the directory
-// it was given. That bd's stdout-only CSV parsing (gt-m7t) is pinned in
+// it was given. That bd's stdout-only CSV parsing is pinned in
 // internal/beads (TestSQLCSVParsesStdoutOnly, TestSQLCSVErrorCarriesStderr).
 func TestRunBdSQLCSVRunsInDir(t *testing.T) {
 	t.Parallel()

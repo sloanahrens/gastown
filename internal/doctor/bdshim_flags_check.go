@@ -13,7 +13,7 @@ import (
 // BdShimFlagsCheck reports when the bd shim's recorded flag table no longer
 // matches the help of the installed bd. The shim routes by which flags take a
 // value, so a value flag bd gained reads as a bead id and sends the command to
-// the wrong store (gt-w8j7v).
+// the wrong store.
 type BdShimFlagsCheck struct {
 	BaseCheck
 	// lookPath finds bd; nil is exec.LookPath.

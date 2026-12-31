@@ -370,7 +370,7 @@ func TestDatabasePrefixCheck_NoBeadsDir(t *testing.T) {
 	result := check.Run(ctx)
 
 	// No beads dir for the rig means zero prefix comparisons were made —
-	// that's unverified, not confirmed-matching (gt-whvu).
+	// that's unverified, not confirmed-matching.
 	if result.Status != StatusSkipped {
 		t.Errorf("expected StatusSkipped when rig beads dir doesn't exist, got %v", result.Status)
 	}
@@ -443,7 +443,7 @@ func TestDatabasePrefixCheck_SkipsRigRedirectingToTownDB(t *testing.T) {
 
 	// The redirect rig is correctly excluded from comparison (never flagged
 	// as a mismatch), but that also means zero prefixes were actually
-	// verified — report skipped, not a confirmed pass (gt-whvu).
+	// verified — report skipped, not a confirmed pass.
 	if result.Status != StatusSkipped {
 		t.Errorf("expected StatusSkipped (redirect rig excluded, nothing verified), got %v: %s\nDetails: %v",
 			result.Status, result.Message, result.Details)
@@ -550,7 +550,7 @@ func TestDatabasePrefixCheck_UsesMetadataDatabaseEnv(t *testing.T) {
 // Dolt database name from metadata.json (not the rig name or ambient env) and
 // hands it to the prefix setter. The setter (doltserver.SetRigIssuePrefix)
 // owns env scoping now that Fix no longer shells out to bd — bd 1.2+ refuses
-// `bd config set issue_prefix` (gt-8po).
+// `bd config set issue_prefix`.
 func TestDatabasePrefixCheck_FixUsesMetadataDatabase(t *testing.T) {
 	t.Parallel()
 	tmpDir := t.TempDir()
@@ -628,7 +628,7 @@ func TestDatabasePrefixCheck_MultipleRedirectsSameDB(t *testing.T) {
 
 	// All three routes redirect to the shared town DB, so zero prefix
 	// comparisons actually happen — that must surface as skipped, not as a
-	// verified pass (gt-whvu).
+	// verified pass.
 	if result.Status != StatusSkipped {
 		t.Errorf("expected StatusSkipped (all redirect rigs skipped, nothing verified), got %v: %s\nDetails: %v",
 			result.Status, result.Message, result.Details)

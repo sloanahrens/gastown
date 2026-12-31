@@ -58,7 +58,7 @@ func (f *fakeRepairer) sorted() []repairCall {
 	return out
 }
 
-// TestNullAssigneeFixReopensThroughBd (gt-fcxe9.12): the repair is one bd
+// TestNullAssigneeFixReopensThroughBd: the repair is one bd
 // update per affected id, in that id's database, and no SQL write.
 func TestNullAssigneeFixReopensThroughBd(t *testing.T) {
 	t.Parallel()
@@ -107,7 +107,7 @@ func TestNullAssigneeFixReportsEachFailure(t *testing.T) {
 	}
 }
 
-// TestMisclassifiedWispFixDemotesThroughBd (gt-fcxe9.12): moving a row from
+// TestMisclassifiedWispFixDemotesThroughBd: moving a row from
 // issues to wisps is bd's DemoteToWisp (bd update --ephemeral), which carries
 // labels, comments, events and dependencies; doctor issues no SQL.
 func TestMisclassifiedWispFixDemotesThroughBd(t *testing.T) {

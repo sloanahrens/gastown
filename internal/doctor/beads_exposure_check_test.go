@@ -164,7 +164,7 @@ func TestBeadsExposureCheck_OnlyUnresolvedIsSkipped(t *testing.T) {
 		}
 	}
 	result := exposureCheck(probes).Run(&CheckContext{TownRoot: town})
-	// A skipped check must never aggregate as a pass (gt-whvu).
+	// A skipped check must never aggregate as a pass.
 	if result.Status != StatusSkipped {
 		t.Fatalf("expected StatusSkipped (unknown), got %v: %s", result.Status, result.Message)
 	}

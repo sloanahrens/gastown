@@ -27,10 +27,10 @@ func runRealGit(t *testing.T, dir string, args ...string) {
 
 // A worktree whose registration directory was removed is dead even though the
 // worktree directory still exists: git reports "not a git repository". Fix has
-// to leave it usable, which takes commondir as well as gitdir and HEAD
-// (gt-ux2hv). Real git, because only git can say whether the entry it reads is
+// to leave it usable, which takes commondir as well as gitdir and HEAD.
+// Real git, because only git can say whether the entry it reads is
 // one it can use; the unit tier's TestBareRepoExistsFixReregistersUsableWorktree
-// covers the registration Fix writes, this covers git accepting it (gt-9d3zt).
+// covers the registration Fix writes, this covers git accepting it.
 func TestIntegrationBareRepoExistsFixReregistersUsableWorktree(t *testing.T) {
 	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {

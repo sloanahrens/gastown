@@ -54,7 +54,7 @@ func NewBeadsBinaryCheck() *BeadsBinaryCheck {
 // Dolt migration level to read, so its store is asked the tracker's question
 // instead. An unreadable route table does not say the store is Dolt: bd must
 // pass, and a town that configures a tracker must pass the tracker too, as the
-// start gate requires (gt-p85pw.110).
+// start gate requires.
 func (c *BeadsBinaryCheck) Run(ctx *CheckContext) *CheckResult {
 	onTracker, routesErr := townStoreOnTracker(ctx.TownRoot)
 	switch {
@@ -152,7 +152,7 @@ func refusalResult(name string, err error, sentinel error, fixHint string) *Chec
 			continue
 		}
 		// The refusal carries the remedy for itself: the bd install for a bd
-		// problem, the Dolt commands for a Dolt that did not answer (gt-j572r).
+		// problem, the Dolt commands for a Dolt that did not answer.
 		if fix, ok := strings.CutPrefix(l, "fix:"); ok {
 			result.FixHint = strings.TrimSpace(fix)
 			continue

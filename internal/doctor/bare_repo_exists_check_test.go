@@ -657,7 +657,7 @@ func TestBareRepoExistsCheck_FixPreservesLegacyPushURL(t *testing.T) {
 
 // A registration holding gitdir and HEAD but no commondir is what the older
 // Fix wrote. Git cannot use it, so Run must report it instead of calling the
-// worktree healthy (gt-ux2hv).
+// worktree healthy.
 func TestBareRepoExistsRunRejectsWorktreeMissingCommondir(t *testing.T) {
 	t.Parallel()
 	gf := gitfake.New()
@@ -693,8 +693,7 @@ func TestBareRepoExistsRunRejectsWorktreeMissingCommondir(t *testing.T) {
 
 // Fix completes a worktree's registration when it can and reports the stage
 // that stopped it when it cannot. The success row is what keeps the failure
-// rows honest: a Fix that reported every entry would still pass them
-// (gt-9d3zt).
+// rows honest: a Fix that reported every entry would still pass them.
 func TestBareRepoExistsFixRegistrationOutcomes(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -793,7 +792,7 @@ func TestBareRepoExistsFixRegistrationOutcomes(t *testing.T) {
 // The worktree's .git file names the registration git reads HEAD from, so that
 // is where Fix takes the branch from. Reading only the directory Fix is about
 // to create would put a worktree on the default branch whenever its
-// registration lives somewhere else (gt-9d3zt).
+// registration lives somewhere else.
 func TestBareRepoExistsFixReadsHeadFromWorktreeGitdir(t *testing.T) {
 	t.Parallel()
 	gf := gitfake.New()
@@ -842,8 +841,7 @@ func TestBareRepoExistsFixReadsHeadFromWorktreeGitdir(t *testing.T) {
 
 // The .git file is worktree content, so the gitdir it names is untrusted: one
 // outside the town must not decide what Fix copies into HEAD. The default
-// branch is what a repair falls back to when the registration is unknown
-// (gt-9d3zt).
+// branch is what a repair falls back to when the registration is unknown.
 func TestBareRepoExistsFixIgnoresHeadOutsideTown(t *testing.T) {
 	t.Parallel()
 	gf := gitfake.New()
@@ -894,8 +892,7 @@ func TestBareRepoExistsFixIgnoresHeadOutsideTown(t *testing.T) {
 
 // A repaired entry may only hold what git writes into HEAD: a symbolic ref
 // under refs/, or a SHA-1 or SHA-256 object name. Anything else read from a
-// worktree's .git-named directory is not a branch the repair should copy
-// (gt-9d3zt).
+// worktree's .git-named directory is not a branch the repair should copy.
 func TestLooksLikeHead(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
