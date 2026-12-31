@@ -2,6 +2,7 @@ package land
 
 import (
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"strconv"
 	"strings"
@@ -618,5 +619,45 @@ func TestParseGateRunLogChecks(t *testing.T) {
 	if all := ParseGateRunLog(many.String()).Checks; len(all) != gateRunChecksKept || all["check33"] != 0 {
 		t.Errorf("Checks from %d names = %d entries, check33 = %v, want the first %d",
 			gateRunChecksKept+1, len(all), all["check33"], gateRunChecksKept)
+	}
+}
+
+// TestParseGateRunLogPrintOnlyCounts: the redbase and errbranch print-only counts survive a JSON
+// round trip; absent or overflowing lines leave nil, zero is kept, and the first matching line wins.
+func TestParseGateRunLogPrintOnlyCounts(t *testing.T) {
+	t.Parallel()
+	const ts = "2026-11-19T10:05:00Z "
+	line := func(format string, a ...any) string { return ts + fmt.Sprintf(format, a...) + "\r\n" }
+	const (
+		passF  = "redbase: 2 new or changed test(s) in 2 package(s), %s passing without the change"
+		noResF = "redbase: %s of 2 red test(s) had no result on base: a/a_test.go:5 TestA"
+		ebF    = "errbranch: would judge %s added return call(...) site(s), %s not driven (print only)"
+	)
+	tests := []struct {
+		name, log string
+		want      [4]*int
+	}{
+		{"three lines", line(passF, "3") + line(noResF, "1") + line(ebF, "4", "2"), [4]*int{ptrTo(3), ptrTo(1), ptrTo(4), ptrTo(2)}},
+		{"none", ts + "gate: PASSED in 139s wall\r\n", [4]*int{}},
+		{"zero then a second copy", line(passF, "0") + line(passF, "3") + line(noResF, "0") + line(noResF, "8") + line(ebF, "0", "0") + line(ebF, "7", "5"), [4]*int{ptrTo(0), ptrTo(0), ptrTo(0), ptrTo(0)}},
+		{"too large changes nothing", line(passF, "3") + line(passF, "99999999999999999999") + line(noResF, "1") + line(noResF, "99999999999999999999") + line(ebF, "4", "2") + line(ebF, "99999999999999999999", "5"), [4]*int{ptrTo(3), ptrTo(1), ptrTo(4), ptrTo(2)}},
+		{"too large first leaves nil", line(passF, "99999999999999999999") + line(noResF, "99999999999999999999") + line(ebF, "99999999999999999999", "4") + line(passF, "3") + line(noResF, "1") + line(ebF, "4", "2"), [4]*int{}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			b, err := json.Marshal(ParseGateRunLog(tc.log))
+			if err != nil {
+				t.Fatalf("marshal: %v", err)
+			}
+			var got GateRun
+			if err := json.Unmarshal(b, &got); err != nil {
+				t.Fatalf("unmarshal: %v", err)
+			}
+			counts := [4]*int{got.RedBasePassing, got.RedBaseNoResult, got.ReturnCallSites, got.ReturnCallNotDriven}
+			if !reflect.DeepEqual(counts, tc.want) {
+				t.Errorf("counts not as wanted in JSON %s", b)
+			}
+		})
 	}
 }
