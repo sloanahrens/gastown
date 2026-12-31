@@ -45,8 +45,7 @@ func TestBondRootOnlyArgv(t *testing.T) {
 // TestBondRootOnlySurvivesDerivedWrappers: each wrapper Beads derives from
 // another — ActingAs, ForAgentBead and the two routed copies, pinnedToBeadsDir
 // and forIssueID — carries the bondRootOnly option, so a caller that builds the
-// wrapper with WithBondRootOnly and then derives still bonds root-only
-// (gt-f2kekw).
+// wrapper with WithBondRootOnly and then derives still bonds root-only.
 func TestBondRootOnlySurvivesDerivedWrappers(t *testing.T) {
 	t.Parallel()
 	const answer = `{"id":"gt-1"}`

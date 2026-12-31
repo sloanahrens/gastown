@@ -7,7 +7,7 @@ import (
 
 // ListOptions.LabelsAny is bd list --label-any, once per label, next to
 // --label; an empty label is skipped, and it is refused with Ephemeral because
-// the wisp query has no OR (gt-5nq22).
+// the wisp query has no OR.
 func TestListOptionsLabelsAny(t *testing.T) {
 	ResetBdAllowStaleCacheForTest()
 	logPath := installMockBDRecorder(t)

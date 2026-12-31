@@ -9,7 +9,7 @@ import (
 
 // TestFormulaListArgv pins each form of the list to bd's argv and mode: the
 // JSON form runs in machine mode for the payload, the text form outside it
-// for bd's prose (gt-p85pw.11).
+// for bd's prose.
 func TestFormulaListArgv(t *testing.T) {
 	t.Parallel()
 	const answer = `[{"name":"mol-x"}]`
@@ -75,7 +75,7 @@ func TestFormulaShowTextHandsBdTheFormula(t *testing.T) {
 }
 
 // TestFormulaShowArgv pins both show forms to one argv, the name after --, so
-// a formula named like a flag is still a name (gt-p85pw.11).
+// a formula named like a flag is still a name.
 func TestFormulaShowArgv(t *testing.T) {
 	t.Parallel()
 	const answer = `{"formula":"-mol-x"}`
@@ -131,7 +131,7 @@ func TestFormulaShowReadsNoFormulaAsAnError(t *testing.T) {
 
 // A failed formula verb shows the operator bd's own message, which bd writes
 // to stderr; the machine envelope's message for these verbs only points back
-// at stderr (gt-p85pw.11).
+// at stderr.
 func TestFormulaFailureKeepsBdStderr(t *testing.T) {
 	t.Parallel()
 	const bdSaid = "Error: formula not found: \"mol-x\" not found in search paths"

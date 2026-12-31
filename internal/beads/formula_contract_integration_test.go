@@ -14,8 +14,7 @@ import (
 // TestIntegrationFormulaContract pins the formula seam to a real bd: the same
 // contract the fake passes in the unit tier runs here against *beads.Beads,
 // over the sample formula written to the workspace's .beads/formulas. The
-// formula verbs read files, so this test needs bd but no Dolt database
-// (gt-p85pw.11).
+// formula verbs read files, so this test needs bd but no Dolt database.
 func TestIntegrationFormulaContract(t *testing.T) {
 	beadsfake.RunFormulaContract(t, func(t *testing.T) beads.FormulaVerbs {
 		dir := t.TempDir()

@@ -7,7 +7,7 @@ import (
 
 // gatewaySQLRefusal is the refusal gtwrap prints when the gateway denies a
 // read token's bd sql: an HTTP 403 over the policy's message naming the verb
-// and its class (gt-bbclhr). The address is the one allowStaleCache's test
+// and its class. The address is the one allowStaleCache's test
 // uses for the gateway's refusal of --allow-stale.
 const gatewaySQLRefusal = `gtwrap: the bd gateway at http://127.0.0.1:7777 refused the call with HTTP 403: forbidden: bdgateway: token class may not run this verb: read token may not run sql (write)`
 

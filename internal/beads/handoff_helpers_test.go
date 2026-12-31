@@ -10,7 +10,7 @@ import (
 
 // These tests run the handoff, mail-sweep, molecule-attachment and
 // merge-request helpers over beadsfake, the way any Client runs them now that
-// they are free functions over beads.Client (gt-7iwy0.4.8). The helpers are
+// they are free functions over beads.Client. The helpers are
 // exported from package beads, so the tests live in the external test package
 // to import the fake without an import cycle.
 

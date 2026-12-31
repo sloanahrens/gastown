@@ -381,7 +381,7 @@ func TestParseAgentFields_AllFields(t *testing.T) {
 	}
 }
 
-// --- Completion metadata fields (gt-x7t9) ---
+// --- Completion metadata fields ---
 
 func TestAgentFieldsCompletionMetadataRoundTrip(t *testing.T) {
 	t.Parallel()
@@ -514,7 +514,7 @@ func TestParseAgentFields_WithCompletionMetadata(t *testing.T) {
 
 // TestStripAttachmentFields: the dispatcher's attachment lines go, a
 // multi-line attached_args (one JSON string line) goes with its key, and the
-// bead's own text stays (gt-dhc6o).
+// bead's own text stays.
 func TestStripAttachmentFields(t *testing.T) {
 	t.Parallel()
 	block := FormatAttachmentFields(&AttachmentFields{
@@ -579,7 +579,7 @@ func TestAttachmentKeySpellings(t *testing.T) {
 	}
 }
 
-// --- AgentFields Agent round-trip (gt-y6cja) ---
+// --- AgentFields Agent round-trip ---
 
 func TestAgentFieldsAgentRoundTrip(t *testing.T) {
 	t.Parallel()
@@ -616,7 +616,7 @@ func TestAgentFieldsAgentAbsentOnOlderBeads(t *testing.T) {
 }
 
 // A line break in Agent must not start a second description line that
-// ParseAgentFields would read as another field (gt-s6e7z).
+// ParseAgentFields would read as another field.
 func TestAgentFieldsAgentLineBreakCannotInjectField(t *testing.T) {
 	t.Parallel()
 	for _, agent := range []string{"claude\nhook_bead: gt-evil", "claude\r\nhook_bead: gt-evil"} {
@@ -634,7 +634,7 @@ func TestAgentFieldsAgentLineBreakCannotInjectField(t *testing.T) {
 }
 
 // Descriptions written by hand carry "Mode: ralph" or "MODE: ralph"; both still
-// parse as the Mode field (gt-dk6vt).
+// parse as the Mode field.
 func TestParseAttachmentFieldsAcceptsMixedCaseRalphMode(t *testing.T) {
 	t.Parallel()
 	for _, line := range []string{"Mode: ralph", "MODE: ralph", "MODE: Ralph"} {

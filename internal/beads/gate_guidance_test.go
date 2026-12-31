@@ -7,7 +7,7 @@ import (
 
 // TestGateGuidanceDoesNotOrderMakeGate pins the ## Gate hint in the filing
 // guidance to what the landing gate runs. "usually `make gate`" read as an
-// order to run the full gate in the session; the landing runs it (gt-7u6yd).
+// order to run the full gate in the session; the landing runs it.
 func TestGateGuidanceDoesNotOrderMakeGate(t *testing.T) {
 	t.Parallel()
 	if !strings.Contains(primeContent, "landing gate") {

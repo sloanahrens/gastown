@@ -7,13 +7,13 @@ import (
 
 // gatewaySQLVerb is the bd verb a gateway refusal names, kept out of a call's
 // arguments so internal/beadsql's guard does not read it as a hand-built bd
-// argv (gt-kybol9).
+// argv.
 const gatewaySQLVerb = "sql"
 
 // gatewaySQLRefused reports whether err is the bd gateway's HTTP 403 refusal
 // of a bd sql call, by the wording gtwrap produces: the status and the verb
 // both have to be the gateway's, as with allowStaleAnswer's --allow-stale
-// answer (gt-d3v0iu). Any other error is not a refusal (gt-kybol9).
+// answer. Any other error is not a refusal.
 func gatewaySQLRefused(err error) bool {
 	if err == nil {
 		return false
@@ -23,7 +23,7 @@ func gatewaySQLRefused(err error) bool {
 }
 
 // SQLRefusalMemory remembers the bd gateway's refusal of a bd sql read, so a
-// read the gateway already denied is not sent again (gt-gahru3). The zero value
+// read the gateway already denied is not sent again. The zero value
 // is ready to use and safe for concurrent use.
 //
 // A refusal is kept for the lifetime of the memory, so a caller that must retry
