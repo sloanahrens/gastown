@@ -20,7 +20,7 @@ func workerSizeWithBudget(budgetLine string) string {
 
 // A bead that declares more added lines than the operator's maximum is refused
 // with both numbers and the two ways to split it, so the author learns the rule
-// and what to do from the refusal alone (gt-j0xfx5).
+// and what to do from the refusal alone.
 func TestRunawayBeadBudgetRefusesOverMaximum(t *testing.T) {
 	t.Parallel()
 
@@ -59,7 +59,7 @@ type changeBudgetCase struct {
 // budget over the maximum is refused, one at or under it passes, a missing line
 // is refused only when the budget is required, and a line the grammar cannot
 // read is refused either way. A bead for the overseer or the operator is not
-// held to it at all (gt-j0xfx5), and a size-ok rework is not held to the
+// held to it at all, and a size-ok rework is not held to the
 // maximum, though an unreadable or missing line is still refused.
 func TestRunawayBeadBudgetGate(t *testing.T) {
 	t.Parallel()
@@ -180,8 +180,7 @@ func TestRunawayBeadBudgetGate(t *testing.T) {
 
 // With both settings at their off value the budget gate reads nothing: a bead
 // with no line, one with a malformed line and one over any maximum all lint
-// exactly as a bead without a budget does, verdict line and warnings alike
-// (gt-j0xfx5).
+// exactly as a bead without a budget does, verdict line and warnings alike.
 func TestRunawayBeadBudgetOffChangesNothing(t *testing.T) {
 	t.Parallel()
 
@@ -220,7 +219,7 @@ func TestRunawayBeadBudgetOffChangesNothing(t *testing.T) {
 }
 
 // A bead whose shape already fails still lists the budget refusal, so one gt
-// spec lint --json prints everything the filer has to fix at once (gt-j0xfx5).
+// spec lint --json prints everything the filer has to fix at once.
 func TestRunawayBeadBudgetJoinsShapeRefusals(t *testing.T) {
 	t.Parallel()
 

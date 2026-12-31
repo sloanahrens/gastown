@@ -75,7 +75,7 @@ func TestHeldOverlap(t *testing.T) {
 		// A shared test is the signal the sling-time guard refuses live work
 		// on, so the pre-dispatch hold reads it too: the dv-nnjl/dv-613z/
 		// dv-fec7.10 cluster named tests/host-rehearsal and nothing else
-		// distinct enough to hold on files (gt-mqa3r).
+		// distinct enough to hold on files.
 		{
 			name:  "a shared test holds",
 			tests: []string{"TestHostRehearsal"},
@@ -129,8 +129,8 @@ func TestHeldOverlap(t *testing.T) {
 }
 
 // P0 and P1 skip the hold a P2 takes on the same overlap: an urgent bead waits
-// behind no seat's work, and the tick logs the bypass naming the holder
-// (gt-iydx1). A P0 that overlaps nothing stays an ordinary no-match.
+// behind no seat's work, and the tick logs the bypass naming the holder.
+// A P0 that overlaps nothing stays an ordinary no-match.
 func TestHeldOverlapBypassesUrgentPriorities(t *testing.T) {
 	t.Parallel()
 	const guard = "internal/daemon/overrun_guard.go"
@@ -181,7 +181,7 @@ func TestHeldOverlapBypassesUrgentPriorities(t *testing.T) {
 }
 
 // A bead describing an area rather than a defect shares many paths; the line
-// names at most maxNamedHeldSignals of them (gt-z80p9).
+// names at most maxNamedHeldSignals of them.
 func TestHeldOverlapCapsTheNamedPaths(t *testing.T) {
 	t.Parallel()
 	paths := []string{"a/one.go", "b/two.go", "c/three.go", "d/four.go", "e/five.go"}
@@ -206,8 +206,7 @@ func TestHeldOverlapCapsTheNamedTests(t *testing.T) {
 
 // A bead reads the standards it cites without changing them, so those paths
 // are not held; a docs/ path the Constraints section lists is work and stays,
-// while a claude/docs path never stays because no polecat edits ~/.claude
-// (gt-6t44f, gt-kr17g).
+// while a claude/docs path never stays because no polecat edits ~/.claude.
 func TestHoldFiles(t *testing.T) {
 	t.Parallel()
 	const standard = "claude/docs/standards/test-engineering.md"
@@ -287,7 +286,7 @@ func TestHoldFiles(t *testing.T) {
 }
 
 // Two beads citing the test-engineering standard under Constraints both name a
-// file neither can change, so neither holds the other (gt-kr17g).
+// file neither can change, so neither holds the other.
 func TestHeldOverlapStandardUnderConstraintsDoesNotHold(t *testing.T) {
 	t.Parallel()
 	const standard = "claude/docs/standards/test-engineering.md"
@@ -301,7 +300,7 @@ func TestHeldOverlapStandardUnderConstraintsDoesNotHold(t *testing.T) {
 
 // A path the bead's text marks (read-only) is one it reads, not one it changes:
 // it leaves the hold's set, and the marker beats a Constraints listing, which
-// otherwise makes a docs path work (gt-5v13p). A mention without the marker
+// otherwise makes a docs path work. A mention without the marker
 // keeps the path named, and only the exact marker counts.
 func TestHoldFilesReadOnlyMarker(t *testing.T) {
 	t.Parallel()
@@ -401,7 +400,7 @@ func TestHoldFilesReadOnlyMarker(t *testing.T) {
 
 // Two beads that both cite one file with the (read-only) marker are not held
 // against each other, and the same two beads without the marker are: the
-// marker, not the citation, decides the hold (gt-5v13p).
+// marker, not the citation, decides the hold.
 func TestHeldOverlapReadOnlyMarkerDecidesTheHold(t *testing.T) {
 	t.Parallel()
 	const code = "internal/cmd/spec.go"
@@ -438,7 +437,7 @@ func TestHeldOverlapReadOnlyMarkerDecidesTheHold(t *testing.T) {
 }
 
 // A bead that marks one path read-only and names another is held on the other:
-// the marker drops only the path it follows (gt-5v13p).
+// the marker drops only the path it follows.
 func TestHeldOverlapHoldsOnTheUnmarkedPath(t *testing.T) {
 	t.Parallel()
 	// Both paths are code the hold would otherwise count: a docs path the
@@ -457,7 +456,7 @@ func TestHeldOverlapHoldsOnTheUnmarkedPath(t *testing.T) {
 }
 
 // A docs/ path the Constraints section lists is work, so two beads changing
-// the same repo doc still hold (gt-kr17g).
+// the same repo doc still hold.
 func TestHeldOverlapConstrainedDocsPathHolds(t *testing.T) {
 	t.Parallel()
 	const doc = "docs/design/foo.md"
@@ -472,7 +471,7 @@ func TestHeldOverlapConstrainedDocsPathHolds(t *testing.T) {
 
 // A seat the hold protects is a polecat's, and its bead is not a handoff note:
 // a crew session's bead and a 45 KB handoff log otherwise hold every candidate
-// naming a file they mention (gt-asvow).
+// naming a file they mention.
 func TestWorksSeat(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -485,7 +484,7 @@ func TestWorksSeat(t *testing.T) {
 		{name: "a polecat seat's work label", assignee: "gastown/polecats/capable", labels: []string{"rework", "gt:task"}, want: true},
 		// The seat is read from the path's components, not its length: a
 		// shape that names a polecats seat holds whatever else the path
-		// carries (gt-asvow).
+		// carries.
 		{name: "a rig-relative seat", assignee: "polecats/capable", want: true},
 		{name: "a seat with a trailing slash", assignee: "gastown/polecats/capable/", want: true},
 		{name: "a seat path with a segment after the name", assignee: "gastown/polecats/capable/session", want: true},

@@ -21,7 +21,7 @@ func TestEligible(t *testing.T) {
 	}{
 		{func(s *Spec) {}, true, ""},
 		// The label spec and type feature are retired: neither admits or keeps
-		// out a candidate (gt-mmsr2). The type whitelist is what admits the
+		// out a candidate. The type whitelist is what admits the
 		// feature bead, not the retired label.
 		{func(s *Spec) { s.Labels = nil }, true, ""},
 		{func(s *Spec) { s.Type = "feature" }, true, ""},
@@ -39,18 +39,18 @@ func TestEligible(t *testing.T) {
 		{func(s *Spec) { s.Labels = append(s.Labels, "gt:ready-to-land") }, false, "label gt:ready-to-land"},
 		// A bead mid-submission wears the READY TO LAND block before it wears
 		// the label gt done writes second, so the block is the signal that
-		// survives a read the label write outran (gt-kr5xv). The field is the
+		// survives a read the label write outran. The field is the
 		// bead's own record: no label, no assignee, and still no candidate.
 		{func(s *Spec) { s.SubmittedForLanding = true }, false, "submitted for landing (live READY TO LAND block in the notes)"},
 		{func(s *Spec) { s.Labels = append(s.Labels, "needs-human") }, false, "label needs-human"},
 		// The hand-applied crew-only label: a person lands those beads,
-		// so no seat takes one (gt-k1g3e). The label is read before the ceiling,
+		// so no seat takes one. The label is read before the ceiling,
 		// so the refusal names the label even for a P3.
 		{func(s *Spec) { s.Labels = append(s.Labels, CrewOnlyLabel) }, false, "label crew-only"},
 		{func(s *Spec) { s.Labels = append(s.Labels, "Crew-Only"); s.Priority = 3 }, false, "label crew-only"},
 		// crew-only's sibling, and the label a landing rejection leaves in
 		// place: the bead's branch comes from a person, so the bead is not a
-		// seat's to take (gt-me800). rework beside it does not readmit the
+		// seat's to take. rework beside it does not readmit the
 		// bead — that label alone is ordinary work back to a polecat, while
 		// this one is a hold the dispatcher names even for a P3 (the crew-only
 		// cases above).
@@ -59,28 +59,27 @@ func TestEligible(t *testing.T) {
 			s.Labels = append(s.Labels, "Human-Only", "rework")
 			s.Priority = 3
 		}, false, "label human-only"},
-		// The reviewer label was retired with the role (gt-rwp7z.11): a bead
+		// The reviewer label was retired with the role: a bead
 		// still carrying it is held by nothing, so it dispatches as ordinary
 		// ready work.
 		{func(s *Spec) { s.Labels = append(s.Labels, "Needs-Mayor-Review") }, true, ""},
 		// The shared hold rule (dispatch.DispatchHoldFields). gt:needs-human is
 		// the spelling internal/land writes and the one excludedLabels never
-		// carried, so the bare "needs-human" case above does not cover it
-		// (gt-lxxo4).
+		// carried, so the bare "needs-human" case above does not cover it.
 		{func(s *Spec) { s.Labels = append(s.Labels, "gt:needs-human") }, false, "label gt:needs-human"},
 		// needs-pro was the retired pro seat's selector. With no reserved seat
-		// left, the shared rule's hold on it stands (gt-lxxo4).
+		// left, the shared rule's hold on it stands.
 		{func(s *Spec) { s.Labels = append(s.Labels, "needs-pro") }, false, "label needs-pro"},
 		// The operator's mark on a bead nobody is assigned: the sling guard
-		// refuses it late; the dispatcher must skip it here (gt-21pl0).
+		// refuses it late; the dispatcher must skip it here.
 		{func(s *Spec) { s.Labels = append(s.Labels, "operator") }, false, "label operator"},
 		{func(s *Spec) {
 			s.Labels = append(s.Labels, "operator", "needs-pro")
 		}, false, "label operator"},
-		// A ruling in prose is a hold wherever it is written (gt-tq6l). The
+		// A ruling in prose is a hold wherever it is written. The
 		// marker has to begin the line, decoration aside. The ruling the
 		// retired role wrote names its author, not a marker the dispatcher
-		// still reads, so that spelling no longer holds a bead (gt-rwp7z.11).
+		// still reads, so that spelling no longer holds a bead.
 		{func(s *Spec) { s.Design = "Some context.\n\n- do not redispatch: park it." }, false, "do not redispatch in design"},
 		{func(s *Spec) { s.Design = "## MAYOR DESIGN DECISION: park it." }, true, ""},
 		{func(s *Spec) { s.Notes = "- do not redispatch" }, false, "do not redispatch in notes"},
@@ -91,7 +90,7 @@ func TestEligible(t *testing.T) {
 		{func(s *Spec) { s.Priority = 2 }, true, ""},
 		// A parent whose children are open is the container rule's skip, not
 		// the split rule's: the label is the split's own record, so a bead with
-		// children and no label is the candidate it was (hq-et8bc).
+		// children and no label is the candidate it was.
 		{func(s *Spec) { s.Children = []Child{{ID: "gt-slice", Status: "open"}} }, true, ""},
 		{func(s *Spec) { s.Priority = 3 }, false, "priority P3 outside the ceiling P2"},
 		{func(s *Spec) { s.Priority = -1 }, false, "priority P-1 outside the ceiling P2"},
@@ -110,7 +109,7 @@ func TestEligible(t *testing.T) {
 // below is asserted on a bead the dispatcher would otherwise take, and the
 // shared rule has to confirm the hold before Eligible's refusal counts — so a
 // marker the rule stops asserting, or a rule the dispatcher stops reading,
-// fails here rather than silently re-slinging a parked bead (gt-lxxo4).
+// fails here rather than silently re-slinging a parked bead.
 func TestEligibleFollowsTheSharedHoldRule(t *testing.T) {
 	t.Parallel()
 	markers := []struct {
@@ -138,7 +137,7 @@ func TestEligibleFollowsTheSharedHoldRule(t *testing.T) {
 }
 
 // TestDispatchHoldLabelPrefixEligible pins the dispatcher's half of the hold:
-// prefix rule (gt-la0djc): a bead the birds filed for the overseer to vet —
+// prefix rule: a bead the birds filed for the overseer to vet —
 // hold:decision, hold:vet, hold:order — is not a candidate, and the refusal
 // names the label. The server-side ready query cannot filter a prefix, so the
 // eligibility arm is what catches it.
@@ -162,7 +161,7 @@ func TestDispatchHoldLabelPrefixEligible(t *testing.T) {
 
 // TestUnvettedFollowupIsExcluded: a follow-up bead the landing feed filed wears
 // gt:unvetted until vetted, and the dispatcher refuses it, filters it from the
-// ready query, and does not carry it on the board (gt-m6ocj9).
+// ready query, and does not carry it on the board.
 func TestUnvettedFollowupIsExcluded(t *testing.T) {
 	t.Parallel()
 	s := goodSpec()
@@ -182,7 +181,7 @@ func TestUnvettedFollowupIsExcluded(t *testing.T) {
 // report, and carries the rest: a board-carried label's bead reaches the tick
 // so its skip line names the label, and every other excluded label is filtered
 // server-side. A label in neither list would be fetched and refused for
-// nothing; one in both would never reach the skip line (gt-q6zoo, gt-k1g3e).
+// nothing; one in both would never reach the skip line.
 func TestExcludedLabelsSplitIntoFilteredAndCarried(t *testing.T) {
 	t.Parallel()
 	carried := BoardCarriedLabels()
@@ -209,8 +208,7 @@ func TestExcludedLabelsSplitIntoFilteredAndCarried(t *testing.T) {
 
 // A split bead's work lives on the sibling beads it was cut into, so no seat
 // takes the parent: not while a child is open, and not after the last one
-// closes, since the label is the split's own record and outlasts them
-// (hq-et8bc).
+// closes, since the label is the split's own record and outlasts them.
 func TestSplitLabelKeepsTheDispatcherOff(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -236,7 +234,7 @@ func TestSplitLabelKeepsTheDispatcherOff(t *testing.T) {
 }
 
 // needs-split is the overrun guard's hand-back label, not a split record, so
-// the shared hold rule decides it and the split rule must not (hq-et8bc).
+// the shared hold rule decides it and the split rule must not.
 func TestNeedsSplitLabelStaysDispatchable(t *testing.T) {
 	t.Parallel()
 	const needsSplit = "needs-split"
@@ -255,8 +253,7 @@ func TestNeedsSplitLabelStaysDispatchable(t *testing.T) {
 }
 
 // A board-carried label is what makes a refusal reportable, and only a bead
-// wearing one: the read has to leave every other refusal a silent drop
-// (gt-k1g3e).
+// wearing one: the read has to leave every other refusal a silent drop.
 func TestBoardCarriedFollowsTheLabels(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -281,7 +278,7 @@ func TestBoardCarriedFollowsTheLabels(t *testing.T) {
 }
 
 // The ceiling is the operator's (polecat_pool.max_priority), not a constant:
-// the same bead is refused at P2 and taken at P4 (gt-h2kyc).
+// the same bead is refused at P2 and taken at P4.
 func TestEligibleHonorsTheConfiguredCeiling(t *testing.T) {
 	t.Parallel()
 	s := goodSpec()
@@ -296,8 +293,8 @@ func TestEligibleHonorsTheConfiguredCeiling(t *testing.T) {
 
 // A refusal is reportable as a skip line even on a bead that wears no
 // board-carried label when the operator filed it expecting the dispatcher to
-// take it: a type the dispatcher does not take (gt-jr5elm), or a live READY TO
-// LAND block with no excluded label (gt-sm6ds0). The label's own refusal is
+// take it: a type the dispatcher does not take, or a live READY TO
+// LAND block with no excluded label. The label's own refusal is
 // the line, and the priority, kind, status and hold refusals stay silent.
 func TestReportableRefusal(t *testing.T) {
 	t.Parallel()
@@ -428,7 +425,7 @@ func TestChooseSeat(t *testing.T) {
 // The draw is uniform among the free seats of the models in the mix: an
 // unlabelled bead does not always take the first seat in the list, and every
 // free model's seat is reachable. A seeded source makes the choice
-// reproducible, which is how the acceptance is pinned (gt-kr91q).
+// reproducible, which is how the acceptance is pinned.
 func TestChooseSeatDrawsAmongFreeSeats(t *testing.T) {
 	t.Parallel()
 	b := baseBudget()
@@ -461,7 +458,7 @@ func TestChooseSeatDrawsAmongFreeSeats(t *testing.T) {
 	}
 }
 
-// TestChooseSeatTownTotal pins the cap beside the per-agent ones (gt-bcpj5):
+// TestChooseSeatTownTotal pins the cap beside the per-agent ones:
 // max_total bounds the seats together, so two agents each inside their own cap
 // are still refused when the town is at its total — the 5 live polecats two
 // agents under their own caps produced where 3 was wanted. A town without a
@@ -519,7 +516,7 @@ func TestChooseSeatTownTotal(t *testing.T) {
 // TestTotalPrecheck is the tick's pre-check over the town total. The roster can
 // read below the total while the sling's own check, which counts the draining
 // sessions the roster released, reads at or over it: the tick must skip the
-// candidate then, not start a sling the pool refuses (gt-97ppg).
+// candidate then, not start a sling the pool refuses.
 func TestTotalPrecheck(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -659,7 +656,7 @@ func TestBudgetPictureNamesHeldSeatsAboveTheCap(t *testing.T) {
 
 // TestBudgetPictureKeepsItsWordingAtOrUnderEveryCap holds the old lines byte
 // for byte: a held-seat list is printed only for a count above its cap, so a
-// seat that is merely full still reads as it always has (gt-5y87fp).
+// seat that is merely full still reads as it always has.
 func TestBudgetPictureKeepsItsWordingAtOrUnderEveryCap(t *testing.T) {
 	t.Parallel()
 	b := baseBudget()
@@ -728,8 +725,8 @@ func TestSplitLiveDeadRefusesANegativeDeadHookedCount(t *testing.T) {
 }
 
 // TestDeadHookedCountNamesItsClasses names the dead-hooked seats by their
-// disposition class: the larger count first, then by name (gt-4h6z5c). ending
-// and needs-recovery print the words that say who acts (gt-2jxns2); a class of
+// disposition class: the larger count first, then by name. ending
+// and needs-recovery print the words that say who acts; a class of
 // another name prints as it is.
 func TestDeadHookedCountNamesItsClasses(t *testing.T) {
 	t.Parallel()
@@ -755,8 +752,7 @@ func TestDeadHookedCountNamesItsClasses(t *testing.T) {
 
 // TestHeldSeatListNamesTheTwoClasses prints a held seat of class ending or
 // needs-recovery in the words the dead-hooked count uses, and any other state as
-// it is, so the pool line and the reconciliation lists say the same thing
-// (gt-2jxns2).
+// it is, so the pool line and the reconciliation lists say the same thing.
 func TestHeldSeatListNamesTheTwoClasses(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -778,8 +774,7 @@ func TestHeldSeatListNamesTheTwoClasses(t *testing.T) {
 }
 
 // TestClassWordAwaitingPatrol prints a held seat and a dead-hooked count of class
-// awaiting-patrol in words that say the patrol acts next, not that nobody does
-// (gt-2wem8f).
+// awaiting-patrol in words that say the patrol acts next, not that nobody does.
 func TestClassWordAwaitingPatrol(t *testing.T) {
 	t.Parallel()
 	const word = "waiting for the patrol to judge it"
@@ -799,8 +794,7 @@ func TestClassWordAwaitingPatrol(t *testing.T) {
 
 // TestDeadHookedCountWithNoClassIsUnchanged keeps the plain term when no class is
 // known, when the classes fall short of or pass the count, and when one is negative.
-// A ending or needs-recovery class whose sum misses the count names nothing either
-// (gt-2jxns2).
+// A ending or needs-recovery class whose sum misses the count names nothing either.
 func TestDeadHookedCountWithNoClassIsUnchanged(t *testing.T) {
 	t.Parallel()
 	for _, classes := range []map[string]int{
@@ -843,7 +837,7 @@ func TestNoSessionCountSaysNoSessionNotDeadHooked(t *testing.T) {
 // TestNoSessionCountPrintsWorkingAsWorking keeps the class the data reads: a
 // seat whose agent state says working prints as working, because a polecat that
 // crashed mid-work leaves the same state and the count carries no measurement
-// that tells a young seat apart (gt-gzaica).
+// that tells a young seat apart.
 func TestNoSessionCountPrintsWorkingAsWorking(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -866,8 +860,7 @@ func TestNoSessionCountPrintsWorkingAsWorking(t *testing.T) {
 
 // TestSplitLiveDeadUsesTheNoSessionWording carries the same word through the
 // split, so the tick line, gt pool show and the sling refusal say it too, and
-// through the refusal line that names the counts a split cannot hold
-// (gt-oyne3v).
+// through the refusal line that names the counts a split cannot hold.
 func TestSplitLiveDeadUsesTheNoSessionWording(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -888,7 +881,7 @@ func TestSplitLiveDeadUsesTheNoSessionWording(t *testing.T) {
 }
 
 // TestBudgetPictureCarriesTheDeadHookedClasses checks the Budget path: a seat's
-// classes reach the picture, and SetLive clears them (gt-4h6z5c).
+// classes reach the picture, and SetLive clears them.
 func TestBudgetPictureCarriesTheDeadHookedClasses(t *testing.T) {
 	t.Parallel()
 	b := baseBudget()
@@ -915,7 +908,7 @@ func TestBudgetPictureCarriesTheDeadHookedClasses(t *testing.T) {
 // such charge — so the two are symmetric for an agent off the seats, and a
 // release with no bump behind it leaves the roster and the seats alone rather
 // than showing the town emptier than they do and opening room at max_total that
-// no seat has (gt-b5847).
+// no seat has.
 func TestBudgetReleaseGivesBackOnlyASeatCharge(t *testing.T) {
 	t.Parallel()
 
@@ -1132,7 +1125,7 @@ func TestChooseSeatPinnedAgent(t *testing.T) {
 
 // A pinned-only seat is never drawn for an unlabelled bead, nor for a bead
 // pinned to another agent; a bead labeled for its agent still takes it within
-// its cap (gt-zor86).
+// its cap.
 func TestChooseSeatPinnedOnly(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 23, 12, 0, 0, 0, time.UTC)
@@ -1242,7 +1235,7 @@ func TestPinnedBeadWaitsOnClosedSeat(t *testing.T) {
 
 // A seat's window is read at choice time, not snapshotted when the budget was
 // built: a tick whose board read and first sling carry it past 20:00 must not
-// sling onto the flash seat it saw open at 19:59:58 (gt-t8new). The seating is
+// sling onto the flash seat it saw open at 19:59:58. The seating is
 // pinned to the flash seat so the closed seat is the only one either choice can
 // report; the pinned half is the wait the closed seat already owes.
 func TestChooseSeatRechecksTheWindowAtChoiceTime(t *testing.T) {
@@ -1284,7 +1277,7 @@ func TestChooseSeatRechecksTheWindowAtChoiceTime(t *testing.T) {
 // A budget with no clock cannot read a windowed seat, so it must not draw one.
 // The Closed/OpensAt snapshot made a zero Budget.Now harmless; carrying the
 // window must not quietly read it at year one and depend on the hour that
-// happens to name (gt-t8new).
+// happens to name.
 func TestChooseSeatZeroClockDoesNotDrawAWindowedSeat(t *testing.T) {
 	t.Parallel()
 	b := Budget{Seats: []Seat{{Agent: "deepseek-flash", Cap: 2, Window: nightWindow()}}}
@@ -1303,7 +1296,7 @@ func TestChooseSeatZeroClockDoesNotDrawAWindowedSeat(t *testing.T) {
 
 // The overseer-first labels keep the dispatcher off a bead the way their old
 // names do: Eligible refuses it under the label's own name, and the ready
-// query names it so the server drops the bead before it is fetched (gt-ft52x).
+// query names it so the server drops the bead before it is fetched.
 func TestOverseerFirstLabelsKeepTheDispatcherOff(t *testing.T) {
 	t.Parallel()
 	labels := []string{
