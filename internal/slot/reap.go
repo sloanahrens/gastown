@@ -57,7 +57,7 @@ type ReapReport struct {
 	OwnerFiles []StaleOwnerFile
 	// HeldSlots are the slots a live holder held when Reap ran, empty when
 	// every slot was free. While one is held, age-only debris is Kept instead
-	// of removed (gt-c115n).
+	// of removed.
 	HeldSlots []int
 }
 
@@ -66,14 +66,14 @@ type ReapReport struct {
 // slot nobody holds. A container named in ReapOptions.Protected, the one
 // mayor/town.json dolt.external_container names, or carrying KeepLabel is left
 // out of the report as well as the removal, because it is the operator's to
-// keep whatever its age (gt-awq73, gt-1j7zv).
+// keep whatever its age.
 //
 // Protection of the town's Dolt container lives here rather than in each
 // caller, so no caller can forget it. A town.json that exists but cannot be
 // read or parsed makes Reap return an error before anything is removed.
 //
-// While any slot is held, age-only debris is left in Kept rather than removed
-// (gt-c115n): past the staleness window this side of the gate cannot tell a
+// While any slot is held, age-only debris is left in Kept rather than removed:
+// past the staleness window this side of the gate cannot tell a
 // leak from a suite that is merely slow, and removing a container out from
 // under a live suite breaks it. Owner-gone debris is removed either way — the
 // owner process is provably dead, so nothing can be using the container.
@@ -124,7 +124,7 @@ func (g *Gate) Reap(townRoot string, opts ReapOptions) (ReapReport, error) {
 		// The scratch project's containers are the documented L1/L2 town's,
 		// which no reap removes: removing one pulls the Dolt server out from
 		// under a window that is still running, and a container the project is
-		// restarting is the moment a reap would do the most damage (gt-4gixm).
+		// restarting is the moment a reap would do the most damage.
 		if verdict.Verdict == VerdictScratch || verdict.Verdict == VerdictScratchBuild {
 			report.Kept = append(report.Kept, verdict)
 			continue
@@ -186,7 +186,7 @@ func exemptFromReap(containers []GateContainer, protected []string) []GateContai
 //
 // It reads the file with config.LoadTownConfig rather than doltserver's
 // DefaultConfig, which drops the read error and falls back to the managed
-// config, so a malformed town.json would read as no container (gt-8ibrs).
+// config, so a malformed town.json would read as no container.
 func townDoltContainer(townRoot string) (string, error) {
 	town, err := config.LoadTownConfig(filepath.Join(townRoot, "mayor", "town.json"))
 	if errors.Is(err, config.ErrNotFound) {
@@ -209,7 +209,7 @@ func townDoltContainer(townRoot string) (string, error) {
 // The read and the removal both happen while the flock is held. Releasing it
 // first opens a window in which the next acquirer takes the slot and writes its
 // own owner file — the file this would then delete, leaving a live holder with
-// no owner file for the gate and the full-suite cap to read (gt-u0zq0).
+// no owner file for the gate and the full-suite cap to read.
 func reapStaleOwnerFiles(townRoot string, dryRun bool) []StaleOwnerFile {
 	var stale []StaleOwnerFile
 	for _, i := range discoverSlots(townRoot) {

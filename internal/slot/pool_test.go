@@ -151,7 +151,7 @@ func TestPool_GateRoleFallsBackToSharedSlot(t *testing.T) {
 }
 
 // TestPool_UnwrappedCheckSkippedWhenAnotherSlotHeld: running gate
-// containers block a grant only when nobody holds a slot (gt-tuiy). Once any
+// containers block a grant only when nobody holds a slot. Once any
 // slot is held, containers are the holder's and a second slot is granted.
 func TestPool_UnwrappedCheckSkippedWhenAnotherSlotHeld(t *testing.T) {
 	t.Parallel()
@@ -284,8 +284,8 @@ func TestStatusPoolLocksOnlySkipsDockerProbe(t *testing.T) {
 	}
 }
 
-// TestPoolBusyReadOnlyWritesNothing pins the read-only busy contract
-// (gt-qpeei.22): a caller asks whether the pool is busy and must leave the town
+// TestPoolBusyReadOnlyWritesNothing pins the read-only busy contract:
+// a caller asks whether the pool is busy and must leave the town
 // exactly as it found it, so the dead holder's owner file survives the read.
 // The ordinary status read is the one that sweeps it, and this test asserts
 // both halves so a read-only path that starts cleaning is caught here.

@@ -85,14 +85,14 @@ const DefaultMaxGateYield = config.DefaultContainerGateMaxGateYield
 // post-landing acquisition yields to an install in flight when no cap is set.
 // The install job's starvation alarm fires at the pool's effective cap
 // (Pool.InstallYield), not at this constant, so the wait and the alarm that
-// reports it are one number (gt-pa4tg).
+// reports it are one number.
 const DefaultMaxInstallYield = 30 * time.Minute
 
 // InstallYield is Pool.MaxInstallYield with its default applied: the cap a
 // post-landing acquisition yields to an install in flight. The install job
 // reads this value from the town's pool (internal/daemon rebuildGTInstallCap)
 // and escalates a binary that stays due at the same duration, so a pool that
-// yields longer defers the alarm rather than leaving it behind (gt-pa4tg).
+// yields longer defers the alarm rather than leaving it behind.
 func (p Pool) InstallYield() time.Duration {
 	return p.normalized().MaxInstallYield
 }
@@ -126,9 +126,9 @@ func (p Pool) normalized() Pool {
 // gateRoleSuffixes identify the gate-class callers in the role string
 // recorded by every slot user: the daemon's landing worker's gate
 // ("<rig>/landing") and its post-landing run ("<rig>/post-land"), which is
-// the red-main detector (gt-v4ssj.4, gt-bhdk2), both in landing_worker.go.
+// the red-main detector, both in landing_worker.go.
 // The refinery and main-branch-test roles that used to share the class are
-// deleted (gt-v4ssj.6, gt-v4ssj.4).
+// deleted.
 var gateRoleSuffixes = []string{"/landing", "/post-land"}
 
 // IsGateRole reports whether role belongs to the gate class that may use
@@ -140,8 +140,7 @@ func IsGateRole(role string) bool {
 // postLandRoleSuffixes identify the post-landing suite: the red-main detector
 // the landing worker runs once a merge has landed. It is the one class that
 // yields to an install in flight (Pool.MaxInstallYield); the landing gate
-// ("<rig>/landing") is deliberately not in it, so a merge is never held back
-// (gt-t135z).
+// ("<rig>/landing") is deliberately not in it, so a merge is never held back.
 var postLandRoleSuffixes = []string{"/post-land"}
 
 // IsPostLandRole reports whether role is a post-landing suite, which yields the
@@ -154,7 +153,7 @@ func IsPostLandRole(role string) bool {
 // under (the daemon passes it when the build takes a gate slot). A post-landing
 // suite stops yielding to a marker once this role holds a slot: the install's
 // reservation is in place and a long build behind it is no reason to park the
-// red-main detector (gt-t135z).
+// red-main detector.
 const InstallRole = "gastown/rebuild-gt"
 
 // fullSuiteRoleSuffixes identify the full-suite class: roles whose work is a
@@ -281,7 +280,7 @@ func knownSlotIndices(townRoot string, pool Pool) []int {
 // would otherwise see the claimant as absent for as long as it sits in the
 // `docker ps` cross-check (bounded by dockerPSTimeout). A write that fails is
 // deliberately not fatal: the flock is still held, and the cost of a missing
-// file is a full-suite cap that under-counts this holder (gt-dhcmp). It is also
+// file is a full-suite cap that under-counts this holder. It is also
 // nearly unreachable — the file lands in the same directory as the lock file
 // Acquire just created, so a directory an owner file cannot be written to is one
 // the flock would have failed on first.
@@ -299,12 +298,12 @@ func writeSlotOwner(townRoot string, i int, role string, pid int, at time.Time) 
 // settleSlotOwner republishes slot i's owner file once the acquisition is past
 // its `docker ps` probe, marking the claim as a holder's rather than a
 // claimant's (Owner.Settled). The claim is published at writeSlotOwner so the
-// gate and the full-suite cap see a holder throughout the probe (gt-dhcmp);
+// gate and the full-suite cap see a holder throughout the probe;
 // this second write is what tells a reader which of the two it is looking at.
 //
 // The distinction is load-bearing for othersHeld: a claimant still in its probe
 // may yet release the slot, so it must not be what excuses another acquirer
-// from probing for an unwrapped suite (gt-u0zq0). A missing or unreadable file
+// from probing for an unwrapped suite. A missing or unreadable file
 // is left alone — the claim already reached its readers as far as it can, and
 // nothing here is fatal to the hold, which the flock is (writeSlotOwner).
 func settleSlotOwner(townRoot string, i int) {
@@ -335,7 +334,7 @@ func dropSlotClaim(townRoot string, i int, unlock func()) {
 // still deciding whether to keep the slot, and counting it is how two
 // simultaneous acquirers each concluded the other held a slot and both skipped
 // the unwrapped-container probe, so an unwrapped suite could run beside them
-// undetected (gt-u0zq0). With only settled holders counted, both probe, which
+// undetected. With only settled holders counted, both probe, which
 // is the safe side; each grants on a later pass once the other has settled. A
 // held slot whose owner file is missing or unreadable counts as not settled for
 // the same reason: an unreadable claim is not evidence of a suite already
@@ -398,7 +397,7 @@ func (g *Gate) AcquirePool(townRoot, role string, timeout time.Duration, pool Po
 // never takes the reentrant fast path, even when the caller's own role is
 // the one a marker it inherited names.
 //
-// The daemon's main_branch_test runner uses this (gt-off9). The daemon
+// The daemon's main_branch_test runner uses this. The daemon
 // outlives every hold it takes, so riding a marker is the wrong move for it:
 // a marker naming that very role can be inherited from a predecessor daemon
 // process — the kernel drops the predecessor's flock when it dies, but a
@@ -415,7 +414,7 @@ func (g *Gate) AcquirePool(townRoot, role string, timeout time.Duration, pool Po
 // and cannot be repaired when the hold ends — which is why the marker names
 // the holder's role: grants admits only a caller doing the same role's work,
 // so their gate commands and verifies queue behind this hold rather than
-// skipping its lock (gt-off9).
+// skipping its lock.
 func AcquirePoolReal(townRoot, role string, timeout time.Duration, pool Pool) (*Handle, error) {
 	return NewGate().AcquirePoolReal(townRoot, role, timeout, pool)
 }
@@ -430,9 +429,9 @@ func (g *Gate) AcquirePoolReal(townRoot, role string, timeout time.Duration, poo
 //
 // Acquire polls while it waits, so an unverifiable probe would otherwise
 // re-announce itself every DefaultPollInterval. But silence is worse here than
-// for debris: for runMQBatchRun the timeout runs to 60 minutes (gt-a8kx), so
+// for debris: for runMQBatchRun the timeout runs to 60 minutes, so
 // the underlying error has to reach the pane when the probe first fails rather
-// than wait for the timeout error to name it an hour later (gt-18zj).
+// than wait for the timeout error to name it an hour later.
 func inconclusiveLogger(w io.Writer) func(error) {
 	logged := false
 	return func(err error) {
@@ -451,8 +450,8 @@ func inconclusiveLogger(w io.Writer) func(error) {
 // re-announce itself every DefaultPollInterval. Silence is the worse failure:
 // for runMQBatchRun the wait runs up to batchSlotTimeout — an hour with
 // nothing on the pane for the ordinary case of a pool whose slots are all held
-// (gt-78b8) — so the cause is named when it starts blocking, not only by the
-// timeout error at the end (gt-18zj). A wedged docker probe already names
+// — so the cause is named when it starts blocking, not only by the
+// timeout error at the end. A wedged docker probe already names
 // itself (inconclusiveLogger), so this reports the two remaining ways
 // to be held up: every candidate slot held by a live process, and an unwrapped
 // suite.
@@ -513,10 +512,10 @@ func (g *Gate) acquirePool(townRoot, role string, timeout time.Duration, pool Po
 	logInconclusiveOnce := inconclusiveLogger(g.probeOut)
 
 	// Likewise once per Acquire call: the cause of the wait, named as soon as
-	// a pass is blocked (gt-78b8).
+	// a pass is blocked.
 	logWaitOnce := waitLogger(g.probeOut, role, timeout)
 
-	// watch attributes the wait this call is about to spend (gt-dc81).
+	// watch attributes the wait this call is about to spend.
 	watch := newWaitWatch(g.clock)
 
 	grant := func(i int, unlock func()) *Handle {
@@ -545,7 +544,7 @@ func (g *Gate) acquirePool(townRoot, role string, timeout time.Duration, pool Po
 		return h
 	}
 
-	// Yielding to a running gate (gt-22hdp.29) applies to a non-gate caller
+	// Yielding to a running gate applies to a non-gate caller
 	// only, and not to work nested under a gate's own hold: yielding to the
 	// very gate it runs inside would stall that gate on itself. yielded is
 	// this call's total time spent yielding, bounded by MaxGateYield so no
@@ -561,7 +560,7 @@ func (g *Gate) acquirePool(townRoot, role string, timeout time.Duration, pool Po
 	// underFullSuiteHold): capping it would stall that hold on itself.
 	fullSuiteApplies := pool.MaxFullSuites > 0 && IsFullSuiteRole(role) && !g.underFullSuiteHold(townRoot)
 
-	// Yielding to an install in flight (gt-t135z) applies to a post-landing
+	// Yielding to an install in flight applies to a post-landing
 	// suite only, and not to work nested under a post-landing hold of its own:
 	// that hold is the red-main detector already running, and parking its
 	// children on the install would stall the run the install is waiting to be
@@ -609,7 +608,7 @@ func (g *Gate) acquirePool(townRoot, role string, timeout time.Duration, pool Po
 			if !ok {
 				// Somebody holds this slot. Read their owner file now, while
 				// they are still the blocker: by the time the wait ends they
-				// have released and removed it (gt-dc81).
+				// have released and removed it.
 				watch.noteHolder(readSlotOwner(townRoot, i))
 				if passReason == "" {
 					passReason = WaitReasonTokenHeld
@@ -638,8 +637,7 @@ func (g *Gate) acquirePool(townRoot, role string, timeout time.Duration, pool Po
 				// Inconclusive probe (wedged daemon, permission-denied
 				// socket): not licensed to assume empty. Release and wait,
 				// naming the underlying error the first time so the wait is
-				// diagnosable rather than a silent spin to the timeout
-				// (gt-a8kx).
+				// diagnosable rather than a silent spin to the timeout.
 				logInconclusiveOnce(containerErr)
 				watch.noteDockerErr(containerErr)
 				if passReason == "" {
@@ -661,7 +659,7 @@ func (g *Gate) acquirePool(townRoot, role string, timeout time.Duration, pool Po
 					// A container whose labeled owner is certainly gone is
 					// removed here rather than left for 'gt slot reap': it is
 					// what a killed or failed suite leaves behind, and no live
-					// process can be using it (gt-ehlga). Age-only debris
+					// process can be using it. Age-only debris
 					// stays the reaper's call.
 					if verdict.OwnerGone {
 						removeOrphanOnce(verdict)
@@ -689,7 +687,7 @@ func (g *Gate) acquirePool(townRoot, role string, timeout time.Duration, pool Po
 			// strongest evidence of a constricting gate and the case a
 			// grant-only history drops: two `gt slot run` calls timed out at 30s
 			// behind one unwrapped dolt suite on 2026-09-22 and left no trace
-			// anywhere until this did (gt-dc81).
+			// anywhere until this did.
 			info := watch.info(timeout, true)
 			if err := recordWaitResult(townRoot, role, candidates[0], g.pid, g.clock.Now(), info); err != nil {
 				fmt.Fprintf(g.probeOut, "gt slot: recording slot timeout in history: %v\n", err)
@@ -723,10 +721,10 @@ func (g *Gate) acquirePool(townRoot, role string, timeout time.Duration, pool Po
 
 // timeoutError is the error a caller that exhausted its cap returns. It carries
 // the wait's cause — the one the ring file and the slot_wait event already
-// record (gt-dc81) — because a reader of the failure alone has to tell a held
+// record — because a reader of the failure alone has to tell a held
 // pool from an unwrapped suite, a wedged docker probe and a running gate: four
 // different fixes, and for runMQBatchRun a wait of up to an hour before the
-// error surfaces at all (gt-18zj).
+// error surfaces at all.
 func timeoutError(timeout time.Duration, info waitInfo) error {
 	msg := fmt.Sprintf("timed out after %s waiting for container-gate slot", timeout)
 	if cause := info.describe(); cause != "" {
@@ -739,7 +737,7 @@ func timeoutError(timeout time.Duration, info waitInfo) error {
 // still in force: it inherited a gate role's reentrant marker (see
 // ReentrantEnvVar) and the slot that marker names is still held by the pid it
 // names. A marker outlives its hold in every process spawned while the hold
-// was active (gt-off9), so the marker alone is not enough.
+// was active, so the marker alone is not enough.
 func (g *Gate) underGateHold(townRoot string) bool {
 	return g.underHoldOfClass(townRoot, IsGateRole)
 }
@@ -766,7 +764,7 @@ func (g *Gate) underHoldOfClass(townRoot string, match func(string) bool) bool {
 
 // underPostLandHold is underGateHold for the post-landing class: this process
 // runs inside the red-main detector's own hold, so it does not yield to an
-// install in flight on that hold's behalf (gt-t135z).
+// install in flight on that hold's behalf.
 func (g *Gate) underPostLandHold(townRoot string) bool {
 	return g.underHoldOfClass(townRoot, IsPostLandRole)
 }
@@ -788,8 +786,7 @@ func (g *Gate) pendingInstall(townRoot string) (*installpending.Marker, error) {
 // is VerdictScratch, and one the project is mid-work on — docker creating or
 // restarting it, or a build for the project in flight — is
 // VerdictScratchBuild. Every other container keeps the classification it had,
-// so an unknown container and a name spoof behave exactly as they do today
-// (gt-4gixm).
+// so an unknown container and a name spoof behave exactly as they do today.
 //
 // The whole project is a known holder of the host: the gate does not block on
 // it, wait behind it or reap it. What VerdictScratchBuild adds is the install's
@@ -813,7 +810,7 @@ func (g *Gate) scratchVerdicts(verdicts []ContainerVerdict) []ContainerVerdict {
 
 // installInFlight reports whether a post-landing acquisition keeps out of the
 // gate slot this pass: a pending-install marker stands and the install's build
-// has not taken a slot yet (gt-t135z). An unreadable marker counts as an
+// has not taken a slot yet. An unreadable marker counts as an
 // install in flight — a reader that cannot tell must not start a suite beside
 // one — and is reported once per wait by logUnreadable.
 func (g *Gate) installInFlight(townRoot string, pool Pool, watch *waitWatch, logUnreadable func(error)) bool {
@@ -832,7 +829,7 @@ func (g *Gate) installInFlight(townRoot string, pool Pool, watch *waitWatch, log
 
 // installRoleHoldsSlot reports whether the install's build role holds any slot
 // of pool: the install's reservation is in place, so post-landing work waits no
-// longer on a build that may run long (gt-t135z).
+// longer on a build that may run long.
 //
 // It reads the owner files and checks the owner's pid, exactly as runningGate
 // does, and for the same reason: a probe takes the lock for an instant. A
@@ -850,7 +847,7 @@ func (g *Gate) installRoleHoldsSlot(townRoot string, pool Pool) bool {
 
 // unreadableInstallLogger returns a func that reports the first unreadable
 // pending-install marker of one Acquire call, then stays quiet: the wait polls,
-// and a message per poll would bury the wait line (gt-t135z).
+// and a message per poll would bury the wait line.
 func unreadableInstallLogger(w io.Writer) func(error) {
 	logged := false
 	return func(err error) {
@@ -866,7 +863,7 @@ func unreadableInstallLogger(w io.Writer) func(error) {
 // names: the slot's owner file exists and names that pid, and that pid is not
 // gone (ownerGone, which also rejects a stranger wearing a recycled pid). A
 // marker outlives its hold in every process spawned while the hold was active
-// (gt-off9) — holders cannot clear it in a child, so an agent session or a dog
+// — holders cannot clear it in a child, so an agent session or a dog
 // carries it for the rest of its life — which makes the marker alone no
 // license for anything. Every use of an inherited marker (the reentrant fast
 // path, InheritedRole, the hold classes) goes through this check.
@@ -959,7 +956,7 @@ func (g *Gate) liveFullSuiteHolders(townRoot string, pool Pool) []*Owner {
 // carries a different one, this is a stranger wearing the owner's pid and the
 // owner is gone. The check is skipped when either side cannot be read — an
 // unreadable start time leaves the pid as the only evidence, which is what
-// every reader had before the token existed (gt-u0zq0).
+// every reader had before the token existed.
 func (g *Gate) ownerGone(owner *Owner) bool {
 	if owner == nil || owner.PID <= 0 {
 		return false
@@ -997,8 +994,7 @@ type SlotState struct {
 // That cross-check shells out to `docker ps` (bounded by dockerPSTimeout),
 // which is the price a caller pays only when it is deciding whether a suite
 // may start or reporting what the Docker VM is doing. A caller that reads
-// nothing but the held/owner picture wants StatusPoolLocksOnly instead
-// (gt-a8kx).
+// nothing but the held/owner picture wants StatusPoolLocksOnly instead.
 func StatusPool(townRoot string, pool Pool) (Report, error) {
 	return NewGate().StatusPool(townRoot, pool)
 }
@@ -1051,9 +1047,9 @@ func (g *Gate) StatusPool(townRoot string, pool Pool) (Report, error) {
 // Both answers stop the wait, so neither reads an unchecked host as free.
 //
 // The answer is busy when ANY slot is held (a gate job is running), not only
-// when every slot is, which is where it differs from Report.Busy (gt-zh3wx). A
+// when every slot is, which is where it differs from Report.Busy. A
 // caller that must be able to give up having changed nothing needs that
-// reading (gt-qpeei.22).
+// reading.
 func PoolBusyReadOnly(townRoot string, pool Pool) (bool, error) {
 	return NewGate().PoolBusyReadOnly(townRoot, pool)
 }
@@ -1090,7 +1086,7 @@ func (g *Gate) PoolBusyReadOnly(townRoot string, pool Pool) (bool, error) {
 			}
 		}
 	}
-	// Any held slot is a gate job running, however many slots are free (gt-zh3wx).
+	// Any held slot is a gate job running, however many slots are free.
 	return held > 0, nil
 }
 
@@ -1104,7 +1100,7 @@ func (g *Gate) PoolBusyReadOnly(townRoot string, pool Pool) (bool, error) {
 // zero-valued, so this report is indistinguishable from a full one by its
 // fields alone. Do NOT read it as "no container-backed suite is running":
 // nothing here looked, and treating an unchecked host as free is the exact
-// collision this package exists to prevent (gt-tuiy). It answers "is the slot
+// collision this package exists to prevent. It answers "is the slot
 // held, and by whom" — nothing more, and only for callers that read nothing
 // more.
 //
@@ -1112,7 +1108,7 @@ func (g *Gate) PoolBusyReadOnly(townRoot string, pool Pool) (bool, error) {
 // hook's polecatStopVerificationRunning (internal/cmd/tap_polecat_stop.go) are
 // the intended callers: both read only Held/Owner-and-slots, yet the full
 // StatusPool made each of them shell out to docker ps whenever no slot was
-// held (gt-a8kx). Callers that do need the container half — `gt slot status`,
+// held. Callers that do need the container half — `gt slot status`,
 // the web dashboard's Gate panel, the refinery's Busy() check, Acquire itself
 // — keep using StatusPool/Status.
 func StatusPoolLocksOnly(townRoot string, pool Pool) (Report, error) {
@@ -1148,8 +1144,8 @@ func (g *Gate) StatusPoolLocksOnly(townRoot string, pool Pool) (Report, error) {
 				// Remove the stale owner file while the flock is still held: an
 				// unlock first would let the next acquirer take the slot and
 				// write its own owner file in the window before the remove,
-				// which this then deletes — the new holder's file, gone
-				// (gt-u0zq0). A slot's file only ever belongs to its holder, so
+				// which this then deletes — the new holder's file, gone.
+				// A slot's file only ever belongs to its holder, so
 				// a removal under the lock removes only a dead holder's.
 				_ = os.Remove(SlotOwnerPath(townRoot, i))
 				unlock()
@@ -1184,7 +1180,7 @@ func (g *Gate) StatusPoolLocksOnly(townRoot string, pool Pool) (Report, error) {
 	// Markers are appended after the pool's own rows and counted in neither
 	// Total nor HeldCount: a review in flight holds no pool slot, and a pool
 	// reported held — or saturated — on its account would misstate what may
-	// start (gt-97cm). Their index continues the pool's numbering, so a marker
+	// start. Their index continues the pool's numbering, so a marker
 	// takes no index a pool slot could hold.
 	poolRows := len(rep.Slots)
 	for i, m := range liveMarkers(townRoot) {
