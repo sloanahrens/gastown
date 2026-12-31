@@ -1,5 +1,5 @@
-// Command imagepublish runs the images workflow's registry steps
-// (gt-gg9hv.62): push both images at one green commit and publish each
+// Command imagepublish runs the images workflow's registry steps:
+// push both images at one green commit and publish each
 // registry digest, or check the commit label both images carry. The workflow
 // at deploy/ci/images.workflow.yml calls it; the logic and its refusal tests
 // live in internal/ci/imagepublish.

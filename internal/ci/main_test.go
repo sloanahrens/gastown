@@ -7,7 +7,7 @@ import (
 	"github.com/steveyegge/gastown/internal/testutil"
 )
 
-// TestMain runs this package's tests under the hermetic harness (gt-lwi): the
+// TestMain runs this package's tests under the hermetic harness: the
 // images workflow test links internal/cmd, whose dependency closure reaches the
 // beads SDK and the Dolt server manager, so the package adopts the harness
 // rather than the unit tier.

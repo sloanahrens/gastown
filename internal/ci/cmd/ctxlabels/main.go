@@ -1,5 +1,5 @@
 // Command ctxlabels reads the polecat image's build listing from standard
-// input (gt-gg9hv.62), holds it to the green commit, and appends BD_COMMIT=
+// input, holds it to the green commit, and appends BD_COMMIT=
 // and GO_FLOOR= to $GITHUB_ENV for the image step. The workflow at
 // deploy/ci/images.workflow.yml pipes the listing through it; the read and its
 // refusal tests live in internal/ci/ctxlabels.

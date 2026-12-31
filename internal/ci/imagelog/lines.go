@@ -1,5 +1,5 @@
 // Package imagelog splits one images job's log, the buildx output a run of
-// deploy/ci/images.workflow.yml leaves, into its image builds (gt-jv3c12).
+// deploy/ci/images.workflow.yml leaves, into its image builds.
 package imagelog
 
 import (
@@ -91,7 +91,7 @@ func repositoryName(ref string) string {
 }
 
 // Line, readLines, cutStamp and splitBlocks are the gt-zcpj74 parser's, copied
-// by hand rather than cherry-picked (gt-zcpj74).
+// by hand rather than cherry-picked.
 func readLines(log string) []Line {
 	var lines []Line
 	for i, raw := range strings.Split(log, "\n") {
