@@ -15,7 +15,7 @@ const externalProjectsKey = "external_projects"
 
 // adoptBeadsFile returns the bytes a rig adopts for one tracked beads file: a
 // config.yaml without its top-level external_projects entry, whatever its YAML
-// form (gt-7urflo). Its paths would climb above the town from a rig root. A
+// form. Its paths would climb above the town from a rig root. A
 // source that names the key and cannot be cleanly removed from is an error.
 func adoptBeadsFile(name string, data []byte) ([]byte, error) {
 	if name != "config.yaml" || !bytes.Contains(data, []byte(externalProjectsKey)) {

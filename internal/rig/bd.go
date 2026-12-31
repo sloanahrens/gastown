@@ -95,7 +95,7 @@ func (m *Manager) doltDBs() doltDatabases {
 // protectedRigDatabases is the set of Dolt databases dropRigOrphanDBs must
 // leave alone: every database the town's rigs own, with the registry snapshot
 // this Manager loaded folded in, since that snapshot may name a rig whose
-// entry has not reached disk yet (gt-1h1ea).
+// entry has not reached disk yet.
 func (m *Manager) protectedRigDatabases() (map[string]bool, error) {
 	var registry map[string]config.RigEntry
 	if m.config != nil {

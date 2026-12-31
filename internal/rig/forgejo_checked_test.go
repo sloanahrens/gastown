@@ -12,7 +12,7 @@ import (
 // fail closed on: a rig-root config.json or rig-local settings/config.json that
 // exists but cannot be read or parsed is an error, never an absence, while a
 // tier that is not there and a repo tier that read but did not parse are the
-// absence ResolveForgejoConfigIn already makes them (gt-gg9hv.36).
+// absence ResolveForgejoConfigIn already makes them.
 func TestResolveForgejoConfigWithError(t *testing.T) {
 	t.Parallel()
 	const (

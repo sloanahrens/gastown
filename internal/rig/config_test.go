@@ -41,7 +41,7 @@ func TestGetConfig_SystemDefaults(t *testing.T) {
 
 	// Test int default. max_polecats defaults to 0, which is "no per-rig
 	// concurrency cap": an unset rig must not be throttled by the compiled-in
-	// default (gt-1kbi). The per-rig directory cap floors at
+	// default. The per-rig directory cap floors at
 	// minPolecatDirsPerRig either way, so nothing else about the default moves.
 	maxPolecats := rig.GetIntConfig("max_polecats")
 	if maxPolecats != 0 {

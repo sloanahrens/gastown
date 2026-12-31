@@ -230,7 +230,7 @@ var errMayorCloneRefused = errors.New("test: the remote refused the clone")
 
 // mayorCloneRefused is the town's git with the working-tree clones refused: the
 // bare clone lands, the mayor clone that follows it does not. It is how a rig
-// that has .repo.git and no mayor clone comes about (gt-jmqc5).
+// that has .repo.git and no mayor clone comes about.
 type mayorCloneRefused struct{ Repo }
 
 // ShowFileBytesAtRev is the ref read the tracked-beads adopt makes. A Repo does
