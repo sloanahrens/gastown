@@ -11,7 +11,7 @@ import (
 	"github.com/steveyegge/gastown/internal/specdispatch"
 )
 
-// TestLintEachBead: the multi-bead lint runs every distinct id in order and answers the worst code (gt-olajf5).
+// TestLintEachBead: the multi-bead lint runs every distinct id in order and answers the worst code.
 func TestLintEachBead(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -42,7 +42,7 @@ func TestLintEachBead(t *testing.T) {
 // TestSpecLintSeveralBeads: gt spec lint with several ids prints each bead's
 // verdict line in order and answers the worst exit code, and a refusal in the
 // middle does not stop the later beads; --json and --graph describe one bead,
-// so each refuses more than one id before any lint runs (gt-afq2ui).
+// so each refuses more than one id before any lint runs.
 func TestSpecLintSeveralBeads(t *testing.T) {
 	t.Parallel()
 	clean := func(id string) specdispatch.Spec { return cleanSpec(id, 2, "2026-01-01") }
@@ -110,7 +110,7 @@ func TestSpecLintSeveralBeads(t *testing.T) {
 // TestSpecLintSeveralBeadsNamesAFailure: a failure that is not a verdict — a
 // town whose change budget is below zero — is reported per bead and still
 // answers the refused code, since the several-bead run has one return to carry
-// it (gt-afq2ui).
+// it.
 func TestSpecLintSeveralBeadsNamesAFailure(t *testing.T) {
 	t.Parallel()
 	root := poolTestTown(t, specTickSettings, specNegativeBudgetDaemon)

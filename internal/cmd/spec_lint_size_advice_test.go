@@ -11,7 +11,7 @@ import (
 
 // TestSpecLintSizeAdviceLine: a bead the estimate flagged sp-large gets one
 // "advice:" line naming the minutes its estimate was made from and still exits
-// 0, while a bead without the flag prints nothing extra (gt-9poneu).
+// 0, while a bead without the flag prints nothing extra.
 func TestSpecLintSizeAdviceLine(t *testing.T) {
 	t.Parallel()
 	const want = "advice: predicted to land over 300 added lines (estimate 12.3 min); consider splitting by file group"

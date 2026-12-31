@@ -11,8 +11,7 @@ import (
 
 // TestSpecLintEstimateFirstNamesABusyEmbedder: an estimate run that ended on a
 // busy embedder is refused naming the embedder and the wait, not the raw
-// context error; any other estimate error is returned as the run gave it
-// (gt-u1brlc).
+// context error; any other estimate error is returned as the run gave it.
 func TestSpecLintEstimateFirstNamesABusyEmbedder(t *testing.T) {
 	t.Parallel()
 	errOther := errors.New("jev unreachable")

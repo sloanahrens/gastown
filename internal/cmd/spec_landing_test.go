@@ -20,7 +20,7 @@ func readyBlock(branch, head, target string) string {
 // midSubmissionIssue is a work bead in the submit->land window as a read can
 // catch it: the READY TO LAND block written, the gt:ready-to-land label not
 // yet. The label is what Eligible's excluded-label check reads, so the block is
-// the only signal the answer carries (gt-kr5xv).
+// the only signal the answer carries.
 func midSubmissionIssue(id string) *beads.Issue {
 	return &beads.Issue{
 		ID: id, Type: "task", Status: "open", Priority: 1,
@@ -31,7 +31,7 @@ func midSubmissionIssue(id string) *beads.Issue {
 }
 
 // A bead whose notes were caught mid-submission is not a candidate: the board
-// answer omits gt:ready-to-land, and the block is what holds it (gt-kr5xv).
+// answer omits gt:ready-to-land, and the block is what holds it.
 func TestSpecCandidatesDropsAMidSubmissionBead(t *testing.T) {
 	t.Parallel()
 	townRoot := specTown(t)
@@ -54,7 +54,7 @@ func TestSpecCandidatesDropsAMidSubmissionBead(t *testing.T) {
 }
 
 // The board read lags the note write and the full re-read catches it: nothing
-// is slung even though the board admitted the bead (gt-kr5xv).
+// is slung even though the board admitted the bead.
 func TestSpecDispatchHoldsABeadTheReReadCatchesMidSubmission(t *testing.T) {
 	t.Parallel()
 	stale := specFromIssue(&beads.Issue{
@@ -76,7 +76,7 @@ func TestSpecDispatchHoldsABeadTheReReadCatchesMidSubmission(t *testing.T) {
 
 // A landing request holds only while nothing has settled it. The LANDING RECORD
 // a land writes and the MERGE REJECTION a rejection writes both close it, so a
-// landed bead and a rework are the dispatcher's again (gt-kr5xv).
+// landed bead and a rework are the dispatcher's again.
 func TestSpecLiveLandingRequestStates(t *testing.T) {
 	t.Parallel()
 	ready := readyBlock("operator/x", "abc1234", "main")
@@ -107,7 +107,7 @@ func TestSpecLiveLandingRequestStates(t *testing.T) {
 // The window the tick's own read cannot close: a bead that changes after the
 // tick read it and before the seat is spent. The last-moment re-read drops the
 // candidate, so no polecat is slung onto work that is already landing or
-// already someone else's (gt-01gix, gt-ue13q).
+// already someone else's.
 func TestSpecDispatchHoldsABeadThatChangesBeforeTheSling(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -142,7 +142,7 @@ func TestSpecDispatchHoldsABeadThatChangesBeforeTheSling(t *testing.T) {
 			// The operator parks the bead for themselves a second after the
 			// tick read it. A hold is a change like any other: the re-read has
 			// to drop the candidate, or a polecat is spawned onto work the town
-			// reserved for a human (gt-0k7kb).
+			// reserved for a human.
 			name: "the operator holds it",
 			change: func(s specdispatch.Spec) specdispatch.Spec {
 				s.Labels = append(s.Labels, "needs-human")
@@ -170,7 +170,7 @@ func TestSpecDispatchHoldsABeadThatChangesBeforeTheSling(t *testing.T) {
 }
 
 // The re-read admits the same bead it read before: the extra read is a
-// precondition, not a second gate on a bead that did not move (gt-01gix).
+// precondition, not a second gate on a bead that did not move.
 func TestSpecDispatchSlingsABeadTheReReadStillAdmits(t *testing.T) {
 	t.Parallel()
 	clean := cleanSpec("gt-still", 1, "2026-09-30T11:00:00Z")
@@ -184,8 +184,7 @@ func TestSpecDispatchSlingsABeadTheReReadStillAdmits(t *testing.T) {
 }
 
 // A re-read that fails leaves the bead's state unknown, and unknown is not
-// eligible: the dispatch waits for the next tick instead of slinging blind
-// (gt-01gix).
+// eligible: the dispatch waits for the next tick instead of slinging blind.
 func TestSpecDispatchHoldsWhenTheReReadFails(t *testing.T) {
 	t.Parallel()
 	clean := cleanSpec("gt-blind", 1, "2026-09-30T11:00:00Z")

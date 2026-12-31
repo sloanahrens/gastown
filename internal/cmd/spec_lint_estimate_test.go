@@ -17,7 +17,7 @@ import (
 
 // TestSpecLintEstimateFlag: gt spec lint --estimate runs the estimate through
 // the injected estimator before the check, and the sp-minutes label that run
-// wrote decides the verdict against lint_over_minutes (gt-5ynb86).
+// wrote decides the verdict against lint_over_minutes.
 func TestSpecLintEstimateFlag(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -73,8 +73,7 @@ func TestSpecLintEstimateFlag(t *testing.T) {
 
 // TestSpecLintEstimateFailureIsReported: an estimate that makes none, and one
 // whose labels cannot be written, are refused with the run's error and exit 1 —
-// the bead has not been judged, so it must not be read as a small one
-// (gt-5ynb86).
+// the bead has not been judged, so it must not be read as a small one.
 func TestSpecLintEstimateFailureIsReported(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -120,7 +119,7 @@ func TestSpecLintEstimateFailureIsReported(t *testing.T) {
 // TestSpecLintEstimateRecordedNoneIsRefused: a bead whose last estimate
 // recorded that none could be made is refused when --estimate is asked for,
 // naming that reason, even though the unchanged run estimates nothing new — the
-// missing label is not read as a small bead (gt-5ynb86).
+// missing label is not read as a small bead.
 func TestSpecLintEstimateRecordedNoneIsRefused(t *testing.T) {
 	t.Parallel()
 	db := specEstimateSeed("sp-rung:none")
@@ -151,7 +150,7 @@ func TestSpecLintEstimateRecordedNoneIsRefused(t *testing.T) {
 
 // TestSpecLintWithoutEstimateNeverEstimates: --estimate is what attaches an
 // estimate run, and without it a bead with no sp-minutes label is linted on the
-// labels it has — the estimate is never made by the lint itself (gt-5ynb86).
+// labels it has — the estimate is never made by the lint itself.
 func TestSpecLintWithoutEstimateNeverEstimates(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -172,7 +171,7 @@ func TestSpecLintWithoutEstimateNeverEstimates(t *testing.T) {
 	// The bead carries no sp-minutes label. Without --estimate nothing can
 	// fill it in, so the requirement would refuse it; --allow-unestimated is
 	// the caller that says this bead cannot have an estimate yet. Either way
-	// the lint itself makes no estimate (gt-1cx0o0).
+	// the lint itself makes no estimate.
 	allowed, err := specLintOptsFor(nil, root, false, true, io.Discard)
 	if err != nil {
 		t.Fatalf("specLintOptsFor(allow-unestimated): %v", err)
@@ -193,7 +192,7 @@ func TestSpecLintWithoutEstimateNeverEstimates(t *testing.T) {
 }
 
 // TestSpecLintHelpNamesEstimateFlag: the help names --estimate and the run it
-// makes, so a filer knows the estimate is opt-in and what it buys (gt-5ynb86).
+// makes, so a filer knows the estimate is opt-in and what it buys.
 func TestSpecLintHelpNamesEstimateFlag(t *testing.T) {
 	t.Parallel()
 	for _, want := range []string{"--estimate", "gt spec estimate"} {
@@ -212,7 +211,7 @@ func TestSpecLintHelpNamesEstimateFlag(t *testing.T) {
 	}
 	// Both help texts say the run is cut off at the lint's bound and refused
 	// then, taking the bound from the constant so the text cannot drift from
-	// the code (gt-floskq).
+	// the code.
 	for _, got := range []struct{ name, text string }{
 		{"gt spec lint --help", specLintCmd.Long},
 		{"the --estimate usage", flag.Usage},
@@ -224,7 +223,7 @@ func TestSpecLintHelpNamesEstimateFlag(t *testing.T) {
 		}
 	}
 	// The help states what the flag does, not how long an estimate took when it
-	// was measured (gt-floskq).
+	// was measured.
 	for _, got := range []struct{ name, text string }{
 		{"gt spec lint --help", specLintCmd.Long},
 		{"the --estimate usage", flag.Usage},
@@ -266,7 +265,7 @@ func (c *specEstimateWriteCounter) AddComment(id, text string) error {
 
 // TestSpecLintEstimateRunsUnderTheLintsBound: --estimate's run is bounded by
 // the lint's own wait rather than left under an unbounded context, so the
-// estimator sees a deadline no later than EstimateWait (gt-floskq).
+// estimator sees a deadline no later than EstimateWait.
 func TestSpecLintEstimateRunsUnderTheLintsBound(t *testing.T) {
 	t.Parallel()
 	const wait = 2 * time.Second
@@ -298,7 +297,7 @@ func TestSpecLintEstimateRunsUnderTheLintsBound(t *testing.T) {
 // TestSpecLintDefaultEstimateWaitIsABound: the production constructor leaves
 // EstimateWait unset, so the lint's own wait has to bound the run — a zero
 // wait would expire the estimate before it read anything and refuse every
-// bead, so a filer's --estimate must run under a live deadline (gt-floskq).
+// bead, so a filer's --estimate must run under a live deadline.
 func TestSpecLintDefaultEstimateWaitIsABound(t *testing.T) {
 	t.Parallel()
 	opts, err := specLintOptsFor(nil, t.TempDir(), true, false, io.Discard)
@@ -333,7 +332,7 @@ func TestSpecLintDefaultEstimateWaitIsABound(t *testing.T) {
 // TestSpecLintEstimateTimeoutIsRefused: an estimate that waits past the lint's
 // bound is refused with the context error and writes nothing — a rung:none note
 // left on a timed-out bead is keyed to the section hash, so later runs would
-// read it as unchanged (gt-floskq).
+// read it as unchanged.
 func TestSpecLintEstimateTimeoutIsRefused(t *testing.T) {
 	t.Parallel()
 	run := specEstimateRunnerForContext(func(ctx context.Context, _ *beads.Issue) (estimate.Result, error) {
@@ -374,8 +373,7 @@ func TestSpecLintEstimateTimeoutIsRefused(t *testing.T) {
 
 // TestSpecLintEstimateFailureStillRecordsNone: an estimator that fails on its
 // own — not the lint giving up — keeps gt spec estimate's behaviour and records
-// rung:none and its note, so the lint's refusal is explained on the bead
-// (gt-floskq).
+// rung:none and its note, so the lint's refusal is explained on the bead.
 func TestSpecLintEstimateFailureStillRecordsNone(t *testing.T) {
 	t.Parallel()
 	db := specEstimateSeed()
@@ -409,7 +407,7 @@ func TestSpecLintEstimateFailureStillRecordsNone(t *testing.T) {
 
 // TestSpecLintEstimateWithGraphIsRefused: --graph checks an epic's children, so
 // --estimate has no one bead to estimate; the pair is refused rather than
-// silently dropping the estimate (gt-5ynb86).
+// silently dropping the estimate.
 func TestSpecLintEstimateWithGraphIsRefused(t *testing.T) {
 	t.Parallel()
 	err := runSpecLintOnWith(&cobra.Command{}, []string{"gt-epic"}, t.TempDir(), true, slingStores{}, true, false)
@@ -420,7 +418,7 @@ func TestSpecLintEstimateWithGraphIsRefused(t *testing.T) {
 
 // TestSpecLintEstimateRequiredRefusesMissingLabel: gt spec lint refuses a work
 // bead carrying no sp-minutes label by default, and the refusal names the bead
-// and the two commands a filer runs to write the estimate (gt-1cx0o0).
+// and the two commands a filer runs to write the estimate.
 func TestSpecLintEstimateRequiredRefusesMissingLabel(t *testing.T) {
 	t.Parallel()
 	opts, err := specLintOptsFor(nil, t.TempDir(), false, false, io.Discard)
@@ -451,7 +449,7 @@ func TestSpecLintEstimateRequiredRefusesMissingLabel(t *testing.T) {
 // TestSpecLintEstimateRequiredRefusesUnreadableLabel: gt spec lint refuses a
 // work bead whose sp-minutes label does not read by default, since with the
 // size gate off nothing else reads it and the requirement must not pass an
-// estimate it could not check (gt-uffeik).
+// estimate it could not check.
 func TestSpecLintEstimateRequiredRefusesUnreadableLabel(t *testing.T) {
 	t.Parallel()
 	opts, err := specLintOptsFor(nil, t.TempDir(), false, false, io.Discard)
@@ -479,7 +477,7 @@ func TestSpecLintEstimateRequiredRefusesUnreadableLabel(t *testing.T) {
 
 // TestSpecLintEstimateRequiredEstimateFlag: --estimate writes the label the
 // requirement reads and the lint then passes; a bead that already carries the
-// label passes with no estimator attached (gt-1cx0o0).
+// label passes with no estimator attached.
 func TestSpecLintEstimateRequiredEstimateFlag(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -526,7 +524,7 @@ func TestSpecLintEstimateRequiredEstimateFlag(t *testing.T) {
 // TestSpecLintEstimateRequiredAllowUnestimated: --allow-unestimated turns the
 // refusal off for a bead that cannot have an estimate yet — for a missing
 // label, and for one that does not read — and a bead whose rung is none is not
-// refused for a missing estimate (gt-1cx0o0, gt-uffeik).
+// refused for a missing estimate.
 func TestSpecLintEstimateRequiredAllowUnestimated(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
