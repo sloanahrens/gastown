@@ -368,27 +368,111 @@ func fakeOpenssl(name, state, calls string, args []string) int {
 	return 0
 }
 
-// fakeOpenshell is the private-config half of the shell stub: with an XDG
-// config other than the town's, gateways live in state files; a town-config
-// call is refused until its scenarios are ported.
+// fakeOpenshell is the openshell stub. With an XDG config other than the
+// town's, gateways live in state files; against the town's config the town
+// list, active gateway and failure switches behave as the shell stub's do.
 func fakeOpenshell(name, state, calls string, args []string) int {
 	logCall(calls, name, args)
 	home := os.Getenv("HOME")
-	if xdg := os.Getenv("XDG_CONFIG_HOME"); xdg == "" || xdg == home+"/.config" {
-		return 1
-	}
+	xdg := os.Getenv("XDG_CONFIG_HOME")
+	town := xdg == "" || xdg == home+"/.config"
 	joined := strings.Join(args, " ")
+	gatewayName := ""
+	for i := 0; i+1 < len(args); i++ {
+		if args[i] == "--name" {
+			gatewayName = args[i+1]
+		}
+	}
 	switch {
 	case joined == "gateway list":
+		if town {
+			n := atoi(readFileOr(state+"/town-list-calls", "")) + 1
+			writeStateFile(state+"/town-list-calls", strconv.Itoa(n)+"\n")
+			// STUB_TOWN_LIST_FAILS=N fails the list from the Nth town call on.
+			if v := os.Getenv("STUB_TOWN_LIST_FAILS"); v != "" && n >= atoi(v) {
+				fmt.Fprintf(os.Stderr, "Error: cannot read %s/.config/openshell\n", home)
+				return 1
+			}
+			// A header row and three columns, as the real list prints.
+			fmt.Fprintln(os.Stdout, "NAME URL STATUS")
+			active := strings.TrimRight(readFileOr(state+"/town-active", ""), "\n")
+			for _, gw := range strings.Split(readFileOr(state+"/town-gw-list", ""), "\n") {
+				gw = strings.TrimSpace(gw)
+				if gw == "" {
+					continue
+				}
+				if gw == active {
+					fmt.Fprintf(os.Stdout, "* %s https://127.0.0.1:28443 healthy\n", gw)
+				} else {
+					fmt.Fprintf(os.Stdout, "  %s https://127.0.0.1:28443 healthy\n", gw)
+				}
+			}
+			return 0
+		}
 		fmt.Fprint(os.Stdout, readFileOr(state+"/gw-list", ""))
 		if exists(state + "/gw") {
 			fmt.Fprintln(os.Stdout, "k8s")
 		}
 	case strings.HasPrefix(joined, "gateway add"):
+		if town {
+			n := atoi(readFileOr(state+"/town-add-calls", ""))
+			writeStateFile(state+"/town-add-calls", strconv.Itoa(n+1)+"\n")
+			// STUB_TOWN_ADD_FAIL_ONCE fails the first add only.
+			if os.Getenv("STUB_TOWN_ADD_FAIL_ONCE") != "" && n == 0 {
+				return 1
+			}
+			must(os.MkdirAll(home+"/.config/openshell", 0o755))
+			if exactLineCount(readFileOr(state+"/town-gw-list", ""), gatewayName) == 0 {
+				appendFile(state+"/town-gw-list", gatewayName+"\n")
+			}
+			townSetActive(home, state, gatewayName)
+			return 0
+		}
 		writeStateFile(state+"/gw", "")
+	case strings.HasPrefix(joined, "gateway select"):
+		if town {
+			if os.Getenv("STUB_SELECT_FAIL") != "" {
+				return 1
+			}
+			townSetActive(home, state, argAt(args, 2))
+		}
 	case strings.HasPrefix(joined, "gateway remove"):
+		if town {
+			gw := argAt(args, 2)
+			var keep []string
+			for _, l := range strings.Split(readFileOr(state+"/town-gw-list", ""), "\n") {
+				if l != "" && l != gw {
+					keep = append(keep, l)
+				}
+			}
+			left := strings.Join(keep, "\n")
+			if left != "" {
+				left += "\n"
+			}
+			writeStateFile(state+"/town-gw-list", left)
+			// STUB_TOWN_REMOVE_CLEARS_ACTIVE drops the selection whichever gateway was removed.
+			for _, p := range []string{state + "/town-active", home + "/.config/openshell/active_gateway"} {
+				if os.Getenv("STUB_TOWN_REMOVE_CLEARS_ACTIVE") != "" || strings.TrimRight(readFileOr(p, ""), "\n") == gw {
+					removeIfExists(p)
+				}
+			}
+			if v := os.Getenv("STUB_TOWN_REMOVE_SELECTS"); v != "" {
+				townSetActive(home, state, v)
+			}
+			return 0
+		}
 		removeIfExists(state + "/gw")
 	case strings.Contains(joined, "gateway info"):
+		if town && os.Getenv("STUB_TOWN_INFO_FAILS") != "" {
+			tn := atoi(readFileOr(state+"/town-info-calls", ""))
+			writeStateFile(state+"/town-info-calls", strconv.Itoa(tn+1)+"\n")
+			if tn < atoi(os.Getenv("STUB_TOWN_INFO_FAILS")) {
+				fmt.Fprintln(os.Stdout, "Error: invalid peer certificate: BadSignature")
+			} else {
+				fmt.Fprintln(os.Stdout, "Status: healthy")
+			}
+			return 0
+		}
 		n := atoi(readFileOr(state+"/info-calls", ""))
 		writeStateFile(state+"/info-calls", strconv.Itoa(n+1)+"\n")
 		// STUB_INFO_UNHEALTHY reports a status that is not healthy, with an
@@ -406,6 +490,14 @@ func fakeOpenshell(name, state, calls string, args []string) int {
 		}
 	}
 	return 0
+}
+
+// townSetActive records gateway as the town's active gateway in the active
+// file and in state, creating the config directory the add stub creates.
+func townSetActive(home, state, gateway string) {
+	must(os.MkdirAll(home+"/.config/openshell", 0o755))
+	writeStateFile(home+"/.config/openshell/active_gateway", gateway+"\n")
+	writeStateFile(state+"/town-active", gateway+"\n")
 }
 
 func colimaSSH(state, joined string) int {
@@ -595,6 +687,7 @@ func TestIntegrationKindFakesRecordCalls(t *testing.T) {
 		{name: "kind", cmd: "kind get clusters", want: []string{"kind get clusters ["}},
 		{name: "curl", cmd: "curl -o /dev/null https://example.invalid/", want: []string{"curl -o /dev/null https://example.invalid/ ["}},
 		{name: "go", cmd: "go version", want: []string{"go version [", "go-cwd=" + h.root}},
+		{name: "go run fails", cmd: "go run ./cmd/openshell-providers -g k8s", env: []string{"STUB_GO_FAILS=1"}, want: []string{"go run ./cmd/openshell-providers -g k8s [", "go-cwd=" + h.root}},
 		{name: "gt", cmd: "gt version", want: []string{"gt version ["}},
 		{name: "kubectl", cmd: "kubectl get nodes", want: []string{"kubectl get nodes ["}},
 		{name: "kubectl get nodes -l gt.dev/pool missing layout", cmd: "kubectl get nodes -l gt.dev/pool -o name", state: []string{"no-layout"}, want: []string{"kubectl get nodes -l gt.dev/pool -o name ["}},
@@ -614,6 +707,12 @@ func TestIntegrationKindFakesRecordCalls(t *testing.T) {
 		{name: "openshell gateway info unhealthy", cmd: "openshell -g k8s gateway info", env: []string{"XDG_CONFIG_HOME=/x", "STUB_INFO_UNHEALTHY=1"}, want: []string{"openshell -g k8s gateway info ["}},
 		{name: "openshell gateway info decoy", cmd: "openshell -g k8s gateway info", env: []string{"XDG_CONFIG_HOME=/x", "STUB_INFO_UNHEALTHY=1", "STUB_INFO_DECOY=1"}, want: []string{"openshell -g k8s gateway info ["}},
 		{name: "openshell gateway info fails until the limit", cmd: "openshell -g k8s gateway info", env: []string{"XDG_CONFIG_HOME=/x", "STUB_INFO_FAILS=1"}, want: []string{"openshell -g k8s gateway info ["}},
+		{name: "openshell town gateway add fails once", cmd: "openshell gateway add https://127.0.0.1:28443 --local --name k8s", env: []string{"STUB_TOWN_ADD_FAIL_ONCE=1"}, want: []string{"openshell gateway add https://127.0.0.1:28443 --local --name k8s ["}},
+		{name: "openshell town gateway select fails", cmd: "openshell gateway select docker", env: []string{"STUB_SELECT_FAIL=1"}, want: []string{"openshell gateway select docker ["}},
+		{name: "openshell town gateway remove clears the active gateway", cmd: "openshell gateway remove k8s", env: []string{"STUB_TOWN_REMOVE_CLEARS_ACTIVE=1"}, want: []string{"openshell gateway remove k8s ["}},
+		{name: "openshell town gateway remove selects a gateway", cmd: "openshell gateway remove k8s", env: []string{"STUB_TOWN_REMOVE_SELECTS=docker"}, want: []string{"openshell gateway remove k8s ["}},
+		{name: "openshell town gateway list fails until the limit", cmd: "openshell gateway list", env: []string{"STUB_TOWN_LIST_FAILS=1"}, want: []string{"openshell gateway list ["}},
+		{name: "openshell town gateway info fails until the limit", cmd: "openshell -g k8s gateway info", env: []string{"STUB_TOWN_INFO_FAILS=1"}, want: []string{"openshell -g k8s gateway info ["}},
 		{name: "sudo", cmd: "sudo true"},
 		{name: "lsof", cmd: "lsof -nP -iTCP:1"},
 	}
