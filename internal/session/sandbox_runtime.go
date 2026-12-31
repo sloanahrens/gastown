@@ -60,21 +60,21 @@ const runtimeTrackerToken = ".tracker/token"
 const runtimeTaskDir = ".gt/task"
 
 // runtimeTaskFile is the task's name in runtimeTaskDir: the task a
-// no-bead-access seat reads at spawn (gt-0ne2hw).
+// no-bead-access seat reads at spawn.
 const runtimeTaskFile = runtimeTaskDir + "/TASK.md"
 
 // runtimeModeFile is the file-mode marker's name in runtimeTaskDir: the file
-// taskfile.FileMode reads to learn where the seat's task lives (gt-3qkaws).
+// taskfile.FileMode reads to learn where the seat's task lives.
 const runtimeModeFile = runtimeTaskDir + "/" + taskfile.ModeFile
 
 // runtimeWaiverFile is the waiver's name in runtimeTaskDir: the bead
-// description taskfile.WaiverFile names (gt-btubsc).
+// description taskfile.WaiverFile names.
 const runtimeWaiverFile = runtimeTaskDir + "/" + taskfile.WaiverFile
 
 // SandboxTrackerPlaceholder is the value a tracker-routed sandbox's token file
 // holds when the spawn asks for a placeholder instead of the seat's real token;
 // the client sends it as its bearer value and the supervisor swaps in the real
-// token once the per-seat provider is attached (gt-874y8). It is not a secret.
+// token once the per-seat provider is attached. It is not a secret.
 const SandboxTrackerPlaceholder = "gt-seat-token-placeholder"
 
 // promptCommentStore is the bd surface a spawn's prompt stamp writes through;
@@ -92,15 +92,15 @@ type promptCommentStore interface {
 // town root rewritten. The agent command names settings.json and the system
 // prompt, so a missing one is an error. A rig or polecat name that is not one
 // path segment is an error too. A tracker-routed seat's archive also carries
-// its token file at .tracker/token (gt-p85pw.84), a spec with task text carries
-// it at .gt/task/TASK.md and the file-mode marker beside it (gt-0ne2hw,
-// gt-3qkaws, gt-9olxox), and a spec with a waiver carries it at
-// .gt/task/DELETES_BY_SPEC.md (gt-btubsc). A spec with no task text is an
-// error: its seat would read no assignment (gt-vcvu51).
+// its token file at .tracker/token, a spec with task text carries
+// it at .gt/task/TASK.md and the file-mode marker beside it,
+// and a spec with a waiver carries it at
+// .gt/task/DELETES_BY_SPEC.md. A spec with no task text is an
+// error: its seat would read no assignment.
 //
 // The spawn log, the renderer and the comment store are seams: the production
 // caller passes its own, and a test captures the uploaded prompt's hash line
-// and the stamp the spawn posts (gt-uoo5j, gt-2lu00). A nil commenter posts
+// and the stamp the spawn posts. A nil commenter posts
 // nothing.
 func buildRuntimeArchiveLogging(spec SpawnSpec, gitEmail string, promptLog io.Writer, render config.SystemPromptRender, comments promptCommentStore, tracker sandboxTracker) ([]byte, error) {
 	if err := requireRuntimeSegment("rig", spec.Rig); err != nil {
@@ -112,7 +112,7 @@ func buildRuntimeArchiveLogging(spec SpawnSpec, gitEmail string, promptLog io.Wr
 	// Every sandbox seat reads its assignment from TASK.md alone, so a spawn with
 	// no task text would leave it unable to work, finish or escalate. The refusal
 	// comes before anything is written or posted, whatever the profile's bead
-	// access says (gt-vcvu51, gt-9olxox).
+	// access says.
 	if len(spec.TaskFile) == 0 {
 		work := "no work bead"
 		if spec.WorkBeadID != "" {
@@ -153,9 +153,9 @@ func buildRuntimeArchiveLogging(spec SpawnSpec, gitEmail string, promptLog io.Wr
 
 	// The host renders the sandbox's final prompt bytes once, into a sandbox/ directory of its own, and
 	// the upload copies that file verbatim. The town root and the sandbox note are fixed at render time,
-	// so the logged hash, the stored hash and the in-pod hash are the same (gt-uvwi6). A polecat without
+	// so the logged hash, the stored hash and the in-pod hash are the same. A polecat without
 	// its system prompt would start with none of its policy, so a missing file fails the build and names
-	// the file (gt-uoo5j).
+	// the file.
 	promptName := "system-prompt-" + spec.Polecat + ".md"
 	if render == nil {
 		return nil, fmt.Errorf("polecat system prompt %s: no system prompt renderer is installed", promptName)
@@ -179,10 +179,10 @@ func buildRuntimeArchiveLogging(spec SpawnSpec, gitEmail string, promptLog io.Wr
 
 	// A tracker-routed seat's token travels as a file: the archive holds it at
 	// 0400 in a 0700 directory, owner-read-only, and no other entry of the
-	// archive, no environment value and no settings file holds it
-	// (gt-p85pw.84). The sandbox only ever reads the file, so the owner has no
-	// write bit and group and world have none (gt-rh8ak). A spawn that asks
-	// for the placeholder stages it instead (gt-874y8).
+	// archive, no environment value and no settings file holds it.
+	// The sandbox only ever reads the file, so the owner has no
+	// write bit and group and world have none. A spawn that asks
+	// for the placeholder stages it instead.
 	if tracker.on() {
 		token := tracker.token
 		if spec.TrackerTokenPlaceholder {
@@ -193,16 +193,16 @@ func buildRuntimeArchiveLogging(spec SpawnSpec, gitEmail string, promptLog io.Wr
 			runtimeFile{runtimeTrackerToken, token, 0o400, false},
 		)
 	}
-	// Every sandbox seat reads its task from a file instead of its bead
-	// (gt-1m0kb). The archive stages it at 0444 in a 0755 directory: the mode
+	// Every sandbox seat reads its task from a file instead of its bead.
+	// The archive stages it at 0444 in a 0755 directory: the mode
 	// stops an accidental edit, not a deliberate one, since the seat owns both
-	// and can chmod the file or replace it (gt-0ne2hw). A missing task text was
+	// and can chmod the file or replace it. A missing task text was
 	// refused above.
 	//
 	// Every seat also gets the marker taskfile.FileMode reads, so it learns its
-	// bead access from the archive alone (gt-3qkaws): every sandbox spawn is
-	// files mode, whatever the profile says (gt-9olxox). A spawn that carries
-	// the bead's description as a waiver stages it too (gt-btubsc).
+	// bead access from the archive alone: every sandbox spawn is
+	// files mode, whatever the profile says. A spawn that carries
+	// the bead's description as a waiver stages it too.
 	files = append(files,
 		runtimeFile{runtimeTaskDir, nil, 0o755, true},
 		runtimeFile{runtimeTaskFile, spec.TaskFile, 0o444, false},
@@ -212,7 +212,7 @@ func buildRuntimeArchiveLogging(spec SpawnSpec, gitEmail string, promptLog io.Wr
 		files = append(files, runtimeFile{runtimeWaiverFile, spec.WaiverFile, 0o444, false})
 	}
 	// The bytes are kept by hash so a rejection can be joined to the prompt its
-	// author had (gt-js6di). A store failure is logged and never fails the spawn.
+	// author had. A store failure is logged and never fails the spawn.
 	stored, _, storeErr := storePolecatPrompt(spec.TownRoot, promptBytes)
 	if storeErr != nil {
 		fmt.Fprintf(promptLog, "system prompt store %s: %v\n", spec.Polecat, storeErr)
@@ -335,7 +335,7 @@ ends your session.
 
 // logSystemPrompt writes the one line that proves what a polecat receives: the
 // size and sha256 of the exact bytes uploaded for its system prompt, after the
-// town root rewrite and the sandbox note (gt-uoo5j). The line is the same whether
+// town root rewrite and the sandbox note. The line is the same whether
 // the spawn log or a test reads it.
 func logSystemPrompt(w io.Writer, polecat string, data []byte) {
 	sum := sha256.Sum256(data)
@@ -344,9 +344,9 @@ func logSystemPrompt(w io.Writer, polecat string, data []byte) {
 
 // stampPromptOnWorkBead posts one comment on the bead the polecat was slung,
 // naming the prompt stored for it, so a landing's rejection is joined to the
-// prompt version its author had (gt-2lu00). The comment's text and author are
+// prompt version its author had. The comment's text and author are
 // promptstamp's rule, the same one the landing worker reads the record back
-// with (gt-b9j3o.16). A spawn without a work bead, or with no commenter, posts
+// with. A spawn without a work bead, or with no commenter, posts
 // nothing; a comment failure is logged and never fails the spawn.
 func stampPromptOnWorkBead(spec SpawnSpec, stored string, size int, log io.Writer, comments promptCommentStore) {
 	if spec.WorkBeadID == "" || comments == nil {

@@ -11,7 +11,7 @@ import (
 )
 
 // SandboxTrace times the phases of one sling, so the spec dispatcher's tick log
-// can say where a slow sling spent its time (gt-0uh64, gt-7nctk). A nil
+// can say where a slow sling spent its time. A nil
 // *SandboxTrace times nothing, so callers never guard it.
 //
 // A trace belongs to one sling and Phase, Mark and Note are not safe for
@@ -191,7 +191,7 @@ func (t *SandboxTrace) record(name string, from time.Time) {
 }
 
 // report writes p unbuffered as it ends so a sling killed at its bound keeps
-// the line (gt-p97r7p). The first failure is kept and stops later writes, so
+// the line. The first failure is kept and stops later writes, so
 // a broken writer is tried once and Summary names its loss.
 func (t *SandboxTrace) report(p tracePhase) {
 	if t.w == nil || t.reportErr != nil {
@@ -253,8 +253,8 @@ func (t *SandboxTrace) Breakdown() Breakdown {
 // total since the trace began. A phase that made bd or git calls shows them
 // after its duration as "[bd N, git M]", and a phase with none shows no field.
 // The time no phase named is reported as "other", so the phases always add up
-// to the total and a gap is visible rather than folded into a neighbor
-// (gt-7nctk). A failed ReportTo write is named last as "phase report failed:
+// to the total and a gap is visible rather than folded into a neighbor.
+// A failed ReportTo write is named last as "phase report failed:
 // <error>". It is "" when no phase ran, which is how a sling that never
 // touched a sandbox is left out of the log.
 func (t *SandboxTrace) Summary() string {

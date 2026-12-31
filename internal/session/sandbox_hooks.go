@@ -35,7 +35,7 @@ var (
 	// deleter is linked.
 	SandboxDeleterStoppingOnCopyFailure func(townRoot string, rec SandboxRecord) error
 	// SandboxPusher pushes the commits a sandbox's clone holds to origin, so a
-	// stop can delete the sandbox without losing them (gt-hwpfq). Nil means
+	// stop can delete the sandbox without losing them. Nil means
 	// nothing can be pushed, and the caller keeps the sandbox.
 	SandboxPusher func(townRoot string, rec SandboxRecord) error
 	// SandboxLiveness assesses a sandboxed session where it lives (the
@@ -100,7 +100,7 @@ func CleanupSandboxWithRecord(deleter func(townRoot string, rec SandboxRecord) e
 }
 
 // CleanupErroredSandbox is CleanupSandboxWith for a seat whose session is already
-// gone, when its sandbox may have failed under it (gt-jhoi1). The record's sandbox
+// gone, when its sandbox may have failed under it. The record's sandbox
 // is deleted, and its record dropped, only when the gateway reports that sandbox
 // in a terminal failure phase, so the seat name is free for the next dispatch.
 // Any other phase and a session with no record leave the record alone. A sandbox
@@ -122,7 +122,7 @@ func CleanupErroredSandbox(status func(gateway, name string) (sandbox.Status, er
 // CleanupErroredSandboxWithRecord is CleanupErroredSandbox over a record the
 // caller already read, or built for a seat whose record is gone. It asks
 // rec.Gateway for session's sandbox and deletes it only in a terminal failure
-// phase, as CleanupErroredSandbox does (gt-jhoi1).
+// phase, as CleanupErroredSandbox does.
 func CleanupErroredSandboxWithRecord(status func(gateway, name string) (sandbox.Status, error), deleter func(townRoot string, rec SandboxRecord) error, townRoot, session string, rec SandboxRecord) (bool, error) {
 	st, err := status(rec.Gateway, session)
 	if isSandboxNotFound(err) {

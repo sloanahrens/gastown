@@ -11,8 +11,8 @@ import (
 
 const resultPresentScript = `if test -f "` + sandboxOutboxDir + `/` + sandboxOutboxResult + `"; then echo present; else echo absent; fi`
 
-// SandboxOutboxResultPresent reports whether name's outbox holds result.json
-// (gt-h7ft58); a failed exec or other answer is an error, never absent.
+// SandboxOutboxResultPresent reports whether name's outbox holds result.json;
+// a failed exec or other answer is an error, never absent.
 func SandboxOutboxResultPresent(gateway, name string) (bool, error) {
 	return sandboxOutboxResultPresentWith(&sandbox.CLI{Gateway: gateway}, name)
 }
@@ -36,14 +36,14 @@ func sandboxOutboxResultPresentWith(cli *sandbox.CLI, name string) (bool, error)
 }
 
 // sandboxOutboxAsideDir is the sibling of the outbox that holds leftover files
-// moved aside (gt-mvqu9u); inside the outbox the listing would refuse them.
+// moved aside; inside the outbox the listing would refuse them.
 const sandboxOutboxAsideDir = sandboxHome + "/.gt/outbox-aside"
 
 // sandboxAsideTag is the one shape a tag may take: it lands in a file name in the script.
 var sandboxAsideTag = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
 
 // sandboxAsideExistsMarker is the one line the move-aside script writes to stderr
-// when an aside file is already in the way (gt-9i08nw); it is the only stderr named in an error.
+// when an aside file is already in the way; it is the only stderr named in an error.
 const sandboxAsideExistsMarker = "aside file exists"
 
 // SandboxOutboxMoveAside moves name's leftover outbox files aside under tag, never deleting them.
@@ -59,7 +59,7 @@ func sandboxOutboxMoveAsideWith(cli *sandbox.CLI, name, tag string) error {
 	}
 	var script strings.Builder
 	script.WriteString(`mkdir -p "` + sandboxOutboxAsideDir + `" || exit 1; `)
-	// mv replaces an existing destination silently, so every destination is checked before the first mv (gt-9i08nw).
+	// mv replaces an existing destination silently, so every destination is checked before the first mv.
 	for _, f := range sandboxOutboxFiles {
 		from, to := sandboxOutboxDir+"/"+f, sandboxOutboxAsideDir+"/"+f+"."+tag
 		script.WriteString(`if test -f "` + from + `" && test -e "` + to + `"; then echo "` + sandboxAsideExistsMarker + `" >&2; exit 1; fi; `)
