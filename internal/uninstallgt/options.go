@@ -4,7 +4,7 @@
 // The directory is named explicitly — --install-dir, $INSTALL_GT_BIN_DIR,
 // $INSTALL_DIR or the default $HOME/.local/bin — and never looked up on PATH:
 // `which` answers what runs when gt is typed, and inside a town that is the
-// live install whose removal took every agent's bd down (gt-acdfp).
+// live install whose removal took every agent's bd down.
 package uninstallgt
 
 import (
@@ -106,7 +106,7 @@ const (
 //
 // $INSTALL_GT_BIN_DIR comes first because it is the gt installer's own name for
 // the directory, while $INSTALL_DIR is the Makefile's and the name a test or a
-// host-safety prompt sets to keep a run off the live install (gt-8xqic). PATH
+// host-safety prompt sets to keep a run off the live install. PATH
 // is never read, so no run can take its target from what gt resolves to.
 func Resolve(opts Options, getenv func(string) string) (Target, error) {
 	home := getenv("HOME")

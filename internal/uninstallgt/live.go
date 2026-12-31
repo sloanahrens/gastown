@@ -22,7 +22,7 @@ type Town struct {
 
 // DetectTown returns the town a run belongs to: $GT_TOWN_ROOT when it carries
 // the town marker, else the outermost town above selfDir, else the
-// conventional $HOME/gt (gt-bqzoq).
+// conventional $HOME/gt.
 //
 // A set $GT_TOWN_ROOT stands in for the search above selfDir entirely, so a
 // value without the marker — absent, a file, an ordinary directory — is no
@@ -120,7 +120,7 @@ func probeAlive(err error) bool {
 }
 
 // CheckLive returns the notice a forced run prints, or the refusal it returns
-// without --force, when dir is the live install of t (gt-acdfp).
+// without --force, when dir is the live install of t.
 func (t Town) CheckLive(dir, home string, force bool) ([]string, error) {
 	if !t.live(dir, home) {
 		return nil, nil
