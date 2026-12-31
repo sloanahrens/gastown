@@ -151,7 +151,7 @@ func (d *Daemon) exportEventsPagesWith(ctx context.Context, ops eventsExportOps,
 	return d.exportEventsPagesFromWith(ctx, ops, db, dir, pageRows, 0, "", "", nil, "", "", readPage, nil, nil)
 }
 
-// exportEventsPagesFromWith continues resume's in-progress pass from the row
+// exportEventsPagesFromWith continues resume's interrupted pass from the row
 // after resumeCreatedAt and resumeID when resume is non-nil, removing no shard
 // and keeping its FullStartedAt; a nil resume starts fresh. After an append
 // succeeds, onAppend receives the rows it added; a nil onAppend skips it.

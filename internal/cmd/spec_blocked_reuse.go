@@ -8,7 +8,7 @@ import (
 )
 
 // reusedBlockedReader wraps read, a rig's blocked read, to answer memory's stored
-// list while its hashes hold (gt-8ihrcc). A successful read is noted under the
+// list while its hashes hold. A successful read is noted under the
 // hashes held before the read; a failed one returns its error and stores nothing.
 // A nil memory, nil heads or a rig absent from heads reads every time.
 func reusedBlockedReader(memory *specAnnotated, heads map[string]beadsql.RigHash, now func() time.Time, read func(rig string) ([]*beads.Issue, error)) func(rig string) ([]*beads.Issue, error) {

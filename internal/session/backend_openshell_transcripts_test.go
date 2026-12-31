@@ -578,7 +578,7 @@ func TestOpenShellOpsDeleteFailedListingLogsOneLineAndStillDeletes(t *testing.T)
 	}
 	// The listing failure is warned once. The peak read goes through the same
 	// unreachable gateway, so its lost row is named too, and the delete still
-	// runs (gt-wi50nw).
+	// runs.
 	failed := 0
 	for _, warning := range warnings {
 		if strings.Contains(warning, "copying its transcripts out failed") {

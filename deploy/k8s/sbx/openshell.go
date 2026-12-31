@@ -33,7 +33,7 @@ const (
 	// gatewayStatefulSet is the gateway StatefulSet's name in the chart.
 	gatewayStatefulSet = "openshell"
 	// gatewayCPU and gatewayMemory are the request and limit the gateway's
-	// containers run with, as up.sh's guaranteed_pod gives them (gt-cjm8fu).
+	// containers run with, as up.sh's guaranteed_pod gives them.
 	gatewayCPU    = "500m"
 	gatewayMemory = "1Gi"
 )
@@ -292,7 +292,7 @@ func sizeGuaranteed(podSpec *yaml.Node, key string, required bool) error {
 // setGatewayResources replaces container's resources with requests equal to
 // limits of the gateway's pair. The whole field is replaced, as up.sh's JSON
 // patch "add" does: a container keeping an extra request would fall out of the
-// Guaranteed class (gt-cjm8fu).
+// Guaranteed class.
 func setGatewayResources(container *yaml.Node) {
 	resources := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
 	for _, field := range []string{"requests", "limits"} {
@@ -359,7 +359,7 @@ func readChartObject(doc []byte, node *yaml.Node, marshal func(any) ([]byte, err
 // its leading newline, so any re-encode that patches a document (the gateway
 // StatefulSet, the controller Deployment) or fills its namespace would lose the
 // blank line helm printed after the scalar's marker, as in the OpenShell
-// ConfigMap's gateway.toml (gt-o0ffax). A quoted scalar re-encodes to the same
+// ConfigMap's gateway.toml. A quoted scalar re-encodes to the same
 // value.
 func quoteLeadingNewlineScalars(node *yaml.Node) {
 	if node.Kind == yaml.ScalarNode && (node.Style == yaml.LiteralStyle || node.Style == yaml.FoldedStyle) && strings.HasPrefix(node.Value, "\n") {

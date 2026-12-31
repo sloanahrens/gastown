@@ -66,7 +66,7 @@ func TestSandboxTraceSummaryIsEmptyUntilAPhaseRuns(t *testing.T) {
 
 // The time between the trace's start and its first mark, and after its last
 // one, is a phase of its own: without it the note's phases would fall short of
-// its total by exactly the time nothing named (gt-7nctk).
+// its total by exactly the time nothing named.
 func TestSandboxTraceSummaryCarriesTheUnnamedTimeAsOther(t *testing.T) {
 	t.Parallel()
 	clock := newTraceClock()
@@ -385,7 +385,7 @@ func TestSandboxTraceNilCountsAreNoOps(t *testing.T) {
 }
 
 // An unguarded description write is kept on the trace in the order the writes
-// ran, with no phase needed for the record to be kept (gt-85xqli).
+// ran, with no phase needed for the record to be kept.
 func TestUnguardedRecordsEachBeadInOrderWithoutAPhase(t *testing.T) {
 	t.Parallel()
 	trace := NewSandboxTrace(newTraceClock().Now)
@@ -416,7 +416,7 @@ type failingWriter struct {
 func (w *failingWriter) Write([]byte) (int, error) { w.count++; return 0, w.err }
 
 // Each phase is reported as it ends, not when the sling returns, so a sling
-// killed at its bound still leaves the phase times (gt-p97r7p). Phases before
+// killed at its bound still leaves the phase times. Phases before
 // ReportTo are not replayed, no writer keeps today's Summary, nil reports nothing.
 func TestSandboxTraceReportToWritesEachPhaseAsItEnds(t *testing.T) {
 	t.Parallel()

@@ -17,7 +17,7 @@ const freeClaim = `{"session":"gt-gastown-sandbox-ace","gateway":""}`
 // TestOpenshellHalfMadeReplace: a recordless sandbox whose claim is free and
 // names this spawn's session and gateway is what a spawn killed between its
 // create and its record leaves behind, so the spawn deletes it, drops the claim
-// and creates once more, copying no transcript and ending no token (gt-kp3uz1).
+// and creates once more, copying no transcript and ending no token.
 // A missing, held or foreign claim keeps the sandbox and today's error; an
 // unreadable claim, a failed delete and a failed claim removal fail the spawn
 // with no second create, and the failed delete leaves the claim.

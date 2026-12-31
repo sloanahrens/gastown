@@ -37,7 +37,7 @@ type seatShipDeps struct {
 
 // runSeatShip is gt seat ship: a finished seat posts its record as one SEAT-END
 // comment on its bead, and the sandbox can exit instead of waiting for the
-// daemon to pull the record out (gt-7h8s5r). It returns the exit code: 0 once
+// daemon to pull the record out. It returns the exit code: 0 once
 // the comment is posted, 1 with one `seat ship: <reason>` line on d.Stderr for
 // any failure. Nothing is retried. The whole run, reads and post, must finish
 // within d.Deadline.

@@ -28,8 +28,7 @@ import (
 // The same file carries the shape and label verdicts of the candidates the
 // scan read (specCandidateVerdict), for the same reason: a candidate whose
 // board row has not moved answers the same label and shape verdict without
-// deciding them again, and a refused one costs no details read at all
-// (gt-km9jt).
+// deciding them again, and a refused one costs no details read at all.
 //
 // The memory lasts as long as the daemon does (the owner is the one the detail
 // cache uses), and a missing, unreadable or foreign file is an empty memory:
@@ -58,7 +57,7 @@ type specRigRead struct {
 type specAnnotated struct {
 	// mu guards the maps, the way the detail cache guards its own: one caller
 	// drives the memory today, and a second one costs a slow read rather than
-	// a map race (gt-fpxlb).
+	// a map race.
 	mu sync.Mutex
 
 	path  string // "" keeps the memory for this tick only
@@ -120,7 +119,7 @@ func loadSpecAnnotated(path, owner string) *specAnnotated {
 // specAnnotatedTick is one tick's annotation memory, wired to the three points
 // the dispatcher drives it at: the board read it observes, the Annotate call,
 // and the save at the tick's end. The tick and its tests share this value, so a
-// test runs the wiring the tick runs rather than a copy of it (gt-fpxlb).
+// test runs the wiring the tick runs rather than a copy of it.
 type specAnnotatedTick struct {
 	observe  func(specBoardRead)
 	annotate func(beadID, key, text string) error
@@ -186,7 +185,7 @@ func (a *specAnnotated) once(beadID, key string, annotate func() (wrote bool, er
 	// Comments only append, so every key already remembered for this bead is
 	// still present at the count this note was found or written at: raising
 	// them keeps a second key from leaving the first one's entry behind the
-	// board's count, which would read its comments again next tick (gt-fpxlb).
+	// board's count, which would read its comments again next tick.
 	for d, n := range a.seen[beadID] {
 		if n < count {
 			a.seen[beadID][d] = count

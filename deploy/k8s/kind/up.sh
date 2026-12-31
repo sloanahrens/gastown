@@ -5,7 +5,7 @@
 # OpenShell chart, then register the gateway as `k8s` in an isolated CLI config.
 # Safe to rerun.
 # --register-town also registers it in the town's OpenShell config, where the
-# daemon looks, and leaves the previously active gateway selected (gt-0knzj).
+# daemon looks, and leaves the previously active gateway selected.
 set -euo pipefail
 # shellcheck source=common.sh
 . "$(dirname "$0")/common.sh"
@@ -95,7 +95,7 @@ fi
 restore_context "$original_context"
 
 # A rebuilt VM starts at the kernel's inotify instance limit (128), which
-# containerd's OOM watches exhaust (gt-sr6ubn). Every run reads the limit and
+# containerd's OOM watches exhaust. Every run reads the limit and
 # raises it to 1024 when it is lower; a read or write that fails stops the run.
 inotify_min=1024
 inotify_limit="$(colima ssh -p "$PROFILE" -- sysctl -n fs.inotify.max_user_instances 2>/dev/null)" ||
@@ -270,7 +270,7 @@ kubectl -n kube-system rollout status deployment/metrics-server --timeout=180s
 
 # guaranteed_pod NAMESPACE KIND/NAME CPU MEMORY [CONTAINER] gives every container
 # and init container of the pod template requests equal to limits, so the pod
-# runs Guaranteed (gt-cjm8fu). Every container gets the same pair: the sizes are
+# runs Guaranteed. Every container gets the same pair: the sizes are
 # set for the main container, and Guaranteed needs the pair on all of them.
 # CONTAINER, when given, must be one of the containers; a missing name stops the
 # run and lists the names present. Each index in the patch is the container's
@@ -352,7 +352,7 @@ if [ "$unfinished" = 1 ]; then
   kubectl -n openshell create configmap gt-bootstrap --from-literal="helm=$helm_marker" --dry-run=client -o yaml |
     kubectl apply -f -
 fi
-# The gateway is a control-plane pod, so it runs Guaranteed (gt-cjm8fu). The
+# The gateway is a control-plane pod, so it runs Guaranteed. The
 # chart's container names are not fixed here, so every container gets the pair.
 guaranteed_pod openshell statefulset/openshell 500m 1Gi
 kubectl -n openshell rollout status statefulset/openshell --timeout=300s

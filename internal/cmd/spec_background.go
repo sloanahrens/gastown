@@ -21,7 +21,7 @@ import (
 	"github.com/steveyegge/gastown/internal/workspace"
 )
 
-// Background slings (gt-5h70s).
+// Background slings.
 //
 // A sling spawns a worktree and a session and takes from one to five minutes on
 // a loaded host, and the tick used to wait for its slowest sling before the
@@ -43,26 +43,26 @@ type specSlingJob struct {
 	Gone      string `json:"gone,omitempty"`
 	ShapeNote string `json:"shape_note,omitempty"`
 	// OverrunNote is the overrun-stop flag the sling writes on its bead once it
-	// has dispatched it (gt-b9j3o.4): the tick that planned the sling decided
+	// has dispatched it: the tick that planned the sling decided
 	// the box, and the job carries the answer to the process that runs it.
 	OverrunNote string                  `json:"overrun_note,omitempty"`
 	Run         specdispatch.FormulaRun `json:"run"`
 	// LockTimeouts is the consecutive assignee-lock-timeout count the tick read
 	// on the bead, so the sling that runs later adds to the same run rather
-	// than starting from a count it did not read (gt-a4cdcd).
+	// than starting from a count it did not read.
 	LockTimeouts int `json:"lock_timeouts,omitempty"`
 	// Contention is the schedule the tick read on the bead, so the job that
 	// runs later adds to the same run rather than starting every loss at
-	// attempt one (gt-kmkpao).
+	// attempt one.
 	Contention *specdispatch.ContentionState `json:"contention,omitempty"`
-	// InheritedNote is the inheritance note the tick planned the sling with (gt-y0qnqh).
+	// InheritedNote is the inheritance note the tick planned the sling with.
 	InheritedNote string `json:"inherited_note,omitempty"`
 }
 
 // specInFlight is a running sling as the daemon hands it to the tick: the
 // bead and the seat it occupies, and when it started. A sling has no session
 // until it is well under way, so its start is the only spawn the roster cannot
-// show (gt-vames). A zero Started is a sling with no start time: it still takes
+// show. A zero Started is a sling with no start time: it still takes
 // its seat.
 type specInFlight struct {
 	Bead    string    `json:"bead"`
@@ -77,12 +77,12 @@ var (
 	specSlingJobJSON       string
 	// specSlingCensusPath is the --census-path the daemon passes: where this
 	// sling writes the bd calls it made, for the daemon to fold into its census
-	// line. Empty is a sling run by hand, which reports to no one (gt-3y319).
+	// line. Empty is a sling run by hand, which reports to no one.
 	specSlingCensusPath string
 	// specSlingDetailCacheOwner is the daemon the sling's duplicate check reads
 	// the design/notes cache for: the daemon passes the owner it named its
 	// ticks with, since the tick that planned the sling is the one that filled
-	// the cache (gt-nebs9).
+	// the cache.
 	specSlingDetailCacheOwner string
 )
 
@@ -126,7 +126,7 @@ func parseSpecInFlight(raw string) ([]specInFlight, error) {
 // specInFlightByAgent counts the running slings per agent. It is the one
 // counter of the in-flight term: specLiveWithInFlight adds it to the roster's
 // live count for the seat choice, and the tick line names the same count apart
-// from the roster, so the two cannot disagree (gt-la4r78).
+// from the roster, so the two cannot disagree.
 func specInFlightByAgent(inFlight []specInFlight) map[string]int {
 	if len(inFlight) == 0 {
 		return nil
@@ -150,7 +150,7 @@ type specSlingSeats struct {
 // specHookedKey is the key of one seat's hook in specSlingSeats.Hooked: the
 // agent the seat runs on and the bead its hook names. A bead id alone is not
 // enough, since a seat on agent A hooking gt-x says nothing of a running sling
-// for gt-x on agent B (gt-s0p4q0).
+// for gt-x on agent B.
 func specHookedKey(agent, bead string) string {
 	return agent + "\x00" + bead
 }
@@ -161,7 +161,7 @@ func (s specSlingSeats) hooks(agent, bead string) bool {
 }
 
 // namesLiveSeat reports whether a sling's bead is assigned to a polecat with a
-// live session: the sling took that seat, which the roster counts (gt-7vmtta).
+// live session: the sling took that seat, which the roster counts.
 func (s specSlingSeats) namesLiveSeat(bead string) bool {
 	if s.Assignee == nil {
 		return false
@@ -193,7 +193,7 @@ func specSlingAssignees(show func(beadID string) (specdispatch.Spec, error)) fun
 // specInFlightAdded is the running slings that add a seat: those whose bead no
 // roster seat hooks and whose assignee names no live seat. Either one makes the
 // sling that seat, so adding it would count one polecat twice when the roster
-// counts that seat (gt-75fma5, gt-7vmtta). Dropping it adds no count, so a
+// counts that seat. Dropping it adds no count, so a
 // roster that holds no count for the seat leaves its agent below the seats it
 // fills. A sling that matches neither is still added: it is filling a seat the
 // roster cannot show yet. A seat whose hook could not be read carries no bead in
@@ -240,7 +240,7 @@ func specLiveWithInFlight(live map[string]int, seats specSlingSeats, inFlight []
 // (with the draining ones already beside them) and each running sling
 // specLiveWithInFlight added to Live. A sling whose bead a roster seat hooks
 // added no seat, so it names none here either, and the list has one entry per
-// seat the count took (gt-5y87fp).
+// seat the count took.
 func specHeldSeats(roster specRoster, seats specSlingSeats, inFlight []specInFlight) []specdispatch.HeldSeat {
 	held := append([]specdispatch.HeldSeat(nil), roster.Held...)
 	for _, f := range specInFlightAdded(inFlight, seats) {
@@ -256,7 +256,7 @@ func specHeldSeats(roster specRoster, seats specSlingSeats, inFlight []specInFli
 // specNewestSpawn is the spawn the min_spawn_gap stagger measures from: the
 // newer of the newest polecat the roster shows and the newest running sling's
 // start. The roster lacks a sling that has not spawned yet, so without the start
-// a tick would plan another sling a moment after the last one (gt-vames).
+// a tick would plan another sling a moment after the last one.
 func specNewestSpawn(rosterNewest time.Time, inFlight []specInFlight) time.Time {
 	newest := rosterNewest
 	for _, f := range inFlight {
@@ -275,7 +275,7 @@ func specHandOffPendingSlings(env specDispatchEnv, pending []specPendingSling, r
 	for _, p := range pending {
 		entry := p.entry
 		// A sling refused for the lagging image a moment ago holds the ones
-		// behind it: no job process is started for them (gt-uisom).
+		// behind it: no job process is started for them.
 		held, line, note := env.imageDriftSkip(p.id, p.seat.Agent)
 		if held {
 			entry.Line = line
@@ -321,7 +321,7 @@ func (j specSlingJob) pending() specPendingSling {
 func runSpecSlingJob(env specDispatchEnv, job specSlingJob) specDispatchReport {
 	report := specDispatchReport{}
 	// An install that started after the tick planned this job stops it, as the
-	// holds specSlingHold reads do (gt-2rp64).
+	// holds specSlingHold reads do.
 	if hold, errLine := env.installPendingStop(); hold != "" || errLine != "" {
 		report.Hold = hold
 		if errLine != "" {
@@ -375,8 +375,7 @@ func runSpecSling(cmd *cobra.Command, _ []string) error {
 
 // runSpecSlingInTown runs the sling job describes and writes the bd calls it
 // made to censusPath, the per-run file the daemon folds into its census line.
-// The census source is a parameter so a test hands rows without a bd subprocess
-// (gt-3y319).
+// The census source is a parameter so a test hands rows without a bd subprocess.
 func runSpecSlingInTown(cmd *cobra.Command, townRoot, jobJSON, censusPath string, census func() []beads.CensusRow) error {
 	return runSpecSlingJobInTown(cmd, townRoot, jobJSON, censusPath, census, nil, specSlingEnv)
 }
@@ -384,12 +383,11 @@ func runSpecSlingInTown(cmd *cobra.Command, townRoot, jobJSON, censusPath string
 // runSpecSlingJobInTown is the job run itself. runner is the openshell runner
 // this job's sandbox census uses — nil runs the openshell binary, as a sling's
 // census does — and envFor builds the env the job runs with. Both are
-// parameters so a test substitutes its own without a gateway or a town
-// (gt-4pg3uu).
+// parameters so a test substitutes its own without a gateway or a town.
 func runSpecSlingJobInTown(cmd *cobra.Command, townRoot, jobJSON, censusPath string, census func() []beads.CensusRow, runner sandbox.Runner, envFor func(townRoot, cacheOwner string, traces *specSlingTraces) specDispatchEnv) error {
 	// One census of the sandbox seats for this job: the sling's seat decision
 	// and its admission read the seats through the router, and share one
-	// listing and one probe per seat (gt-4pg3uu). It ends with the job, so
+	// listing and one probe per seat. It ends with the job, so
 	// nothing of it carries into the next sling the daemon runs.
 	defer session.BeginSandboxCensus(runner)()
 	job, err := parseSpecSlingJob(jobJSON)
@@ -399,7 +397,7 @@ func runSpecSlingJobInTown(cmd *cobra.Command, townRoot, jobJSON, censusPath str
 	report := specSlingReport(townRoot, job, envFor)
 	// The census is written whatever the sling decided, held or made, since the
 	// bd calls it made are real either way. A write that fails costs the census
-	// and never the sling: the report carries it once (gt-3y319).
+	// and never the sling: the report carries it once.
 	if censusErr := specWriteSlingCensus(censusPath, census); censusErr != nil {
 		report.Errors = append(report.Errors, "bd census rows not written: "+censusErr.Error())
 	}
@@ -424,15 +422,15 @@ func specSlingReport(townRoot string, job specSlingJob, envFor func(townRoot, ca
 
 // specSlingMake makes the sling a background sling's env runs: it is handed the
 // Sling call's arguments, the call's trace and the job's one gateway listing, so
-// a test drives the env's closure with a fake sling and nothing started (gt-wh4ihn).
+// a test drives the env's closure with a fake sling and nothing started.
 type specSlingMake func(c specCandidate, resume string, seat specdispatch.SeatChoice, trace *session.SandboxTrace, staleSeats *specStaleSeats) (string, error)
 
 // specSlingEnv is the env a `gt spec sling` child runs its job with, and where
 // the child becomes a reader of the tick's design/notes cache: cacheOwner is
 // the daemon whose tick wrote the file, so the duplicate check reads it instead
-// of showing every pool bead itself (gt-nebs9). An empty owner is a child no
+// of showing every pool bead itself. An empty owner is a child no
 // daemon started, which reads no cache. The sling's phases go to stderr, so a
-// sling killed at its bound leaves the phases it finished (gt-38ckgn).
+// sling killed at its bound leaves the phases it finished.
 func specSlingEnv(townRoot, cacheOwner string, traces *specSlingTraces) specDispatchEnv {
 	return specSlingEnvWith(townRoot, cacheOwner, traces, os.Stderr,
 		func(c specCandidate, resume string, seat specdispatch.SeatChoice, trace *session.SandboxTrace, staleSeats *specStaleSeats) (string, error) {
@@ -449,7 +447,7 @@ func specSlingEnvWith(townRoot, cacheOwner string, traces *specSlingTraces, phas
 	recordLockTimeout, clearLockTimeout := specLockTimeoutCounter(townRoot)
 	recordContention, clearContention := specContentionStore(townRoot)
 	// One gateway listing for this job's sling, as the tick reads one for its
-	// own slings (gt-zapy97).
+	// own slings.
 	staleSeats := newTownSpecStaleSeats(townRoot, traces, time.Now, specTownRunsSandboxes(townRoot))
 	return specDispatchEnv{
 		Annotate: func(id, key, text string) error {
@@ -467,7 +465,7 @@ func specSlingEnvWith(townRoot, cacheOwner string, traces *specSlingTraces, phas
 		}),
 		Sling: func(c specCandidate, resume string, seat specdispatch.SeatChoice) (string, error) {
 			// Each phase is written to phaseW as it ends, so a sling killed at
-			// its bound leaves the phases it finished (gt-38ckgn).
+			// its bound leaves the phases it finished.
 			trace := newSpecSlingTrace(time.Now, phaseW)
 			name, err := makeSling(c, resume, seat, trace, staleSeats)
 			traces.add(specSlingTraceLine(c.Spec.ID, seat.Agent, trace, err))
@@ -487,7 +485,7 @@ func specSlingEnvWith(townRoot, cacheOwner string, traces *specSlingTraces, phas
 
 // specWriteSlingCensus writes the rows census hands to path, the per-run file
 // the daemon named, for the daemon to fold into its census line. A sling run by
-// hand has no path and writes nothing (gt-3y319).
+// hand has no path and writes nothing.
 func specWriteSlingCensus(path string, census func() []beads.CensusRow) error {
 	if path == "" {
 		return nil

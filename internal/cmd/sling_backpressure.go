@@ -135,7 +135,7 @@ func (g slingBackpressure) check(townRoot, rigName string, opts SlingSpawnOption
 //
 // It is the one read of "how full is the rig's landing queue, and what is its
 // ceiling", so a later dispatcher can ask the same question without a second
-// count (gt-p0fst1).
+// count.
 func (g slingBackpressure) ceiling(townRoot, rigName string) (ready, limit int, err error) {
 	rigPath := filepath.Join(townRoot, rigName)
 
@@ -161,7 +161,7 @@ func (g slingBackpressure) ceiling(townRoot, rigName string) (ready, limit int, 
 
 // landingHold answers that question for the spec dispatcher as a skip-line
 // sentence: empty when the guard is off or the queue is not over its limit,
-// otherwise "gastown has 23 beads waiting to land (> 8)" (gt-2jr9t0). Unlike
+// otherwise "gastown has 23 beads waiting to land (> 8)". Unlike
 // check, a read error is returned rather than failed open: "" with a nil
 // error would read as room to dispatch.
 func (g slingBackpressure) landingHold(townRoot, rigName string) (string, error) {
@@ -177,12 +177,12 @@ func (g slingBackpressure) landingHold(townRoot, rigName string) (string, error)
 
 // countReadyToLand counts the rig's work beads waiting for the landing
 // worker: open beads labeled gt:ready-to-land. It replaced the ready-MR count
-// when the merge queue was deleted (gt-v4ssj.6); the landing worker drains
+// when the merge queue was deleted; the landing worker drains
 // this queue the way the refinery drained MRs.
 //
 // IsActionable, not IsTerminal: the count must match what the worker will
 // drain, or a parked bead fills the ceiling with work no landing will ever
-// clear (gt-y7n1u).
+// clear.
 func countReadyToLand(lister dispatchMRLister, _ string) (int, error) {
 	issues, err := lister.List(beads.ListOptions{
 		Label:    land.LabelReadyToLand,

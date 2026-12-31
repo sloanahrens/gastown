@@ -286,7 +286,6 @@ func TestStandbyExceptions(t *testing.T) {
 	wantLifecycle := []string{
 		"ghost-sessions", "plugins", "polecat-health", "idle-reap", "orphan-processes", "sandbox-request",
 		"dispatch", "spec-split", "rebuild-gt", "update", "rebuild-om", "rebuild-hm",
-		"jev-progress",
 	}
 	if got := standbyStepNames(true); !slices.Equal(got, wantLifecycle) {
 		t.Errorf("lifecycle steps = %v, want %v", got, wantLifecycle)

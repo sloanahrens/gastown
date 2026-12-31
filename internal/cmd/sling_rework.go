@@ -8,7 +8,7 @@ import (
 	"github.com/steveyegge/gastown/internal/land"
 )
 
-// A rejected bead goes back to the polecat that built its branch (gt-lid6d).
+// A rejected bead goes back to the polecat that built its branch.
 //
 // The landing worker swaps gt:ready-to-land for rework and hands the bead
 // back open and unassigned. Today's dispatcher then slings it to whichever

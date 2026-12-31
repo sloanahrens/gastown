@@ -31,7 +31,7 @@ AGENT_SANDBOX_VERSION="v1.0.7"
 # Empty records the first fetch's digest next to the manifest; a release tag
 # can be re-pointed, so set this to pin the bytes before the first fetch.
 AGENT_SANDBOX_SHA256="${GT_K8S_AGENT_SANDBOX_SHA256:-}"
-METRICS_SERVER_VERSION="v0.9.0" # the release proven against kind (gt-avlfd)
+METRICS_SERVER_VERSION="v0.9.0" # the release proven against kind
 METRICS_SERVER_SHA256="${GT_K8S_METRICS_SERVER_SHA256:-}" # pinned like AGENT_SANDBOX_SHA256
 CHART_VERSION="0.1.12"
 GATEWAY_NAME="k8s"
@@ -41,7 +41,7 @@ VALUES="$HERE/../values/kind.yaml"
 export KUBECONFIG="$OUT/kubeconfig"
 # Where the daemon's openshell reads its gateways. Captured before the export
 # below moves this script's own calls to the private config, so --register-town
-# (up.sh) writes to the same directory the daemon reads (gt-0knzj).
+# (up.sh) writes to the same directory the daemon reads.
 TOWN_XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 export XDG_CONFIG_HOME="$OUT/xdg" # `up.sh --register-town` is the only path into ~/.config/openshell
 export PATH="$OUT/bin:$PATH"
@@ -94,7 +94,7 @@ town_gateway_registered() {
 # The star counts only in the row's first field, so a `*` in a URL or a status
 # is not read as a gateway name. Status 0 with no output means the config names
 # no active gateway; a probe that cannot read the config returns 1, so a caller
-# never reads a broken config as "none" (gt-24122).
+# never reads a broken config as "none".
 town_active_gateway() {
   local file="$TOWN_CONFIG/active_gateway" list
   if [ -s "$file" ]; then

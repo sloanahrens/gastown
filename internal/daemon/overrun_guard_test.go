@@ -590,9 +590,8 @@ func TestOverrunGuardNoNudgeSendsNothing(t *testing.T) {
 	}
 }
 
-// The mark is what the progress battery sees: the nudged hook is called once
-// with the seat and the tick's time, and the saved stamp stops a second call on
-// the next tick (gt-fe0gj8).
+// The guard calls the nudged hook once with the seat and the tick's time, and
+// the saved stamp stops a second call on the next tick.
 func TestOverrunGuardNoNudgeHookOnceWithSeatAndTime(t *testing.T) {
 	t.Parallel()
 	d, _ := newOverrunDaemon(t, false)

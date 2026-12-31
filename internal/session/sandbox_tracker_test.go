@@ -257,7 +257,7 @@ func TestOpenShellTrackerForRefusesWhatItCannotResolve(t *testing.T) {
 // Every case is decided by the town's files alone. A ${VAR} a host exports
 // cannot reach any of them: the first two are answered at the file lookup, and
 // the third names a variable the same file defines, which the loader resolves
-// from the file rather than the process (gt-psyvw).
+// from the file rather than the process.
 func TestHostSeatTokenRefusesATownWithNoAdminCredential(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
@@ -349,7 +349,7 @@ func TestOpenShellPrepareStagesTheSeatTokenAsOneFile(t *testing.T) {
 	}
 	// Exactly the token: the seat's file ends in a newline, and staging that
 	// newline would hand a reader of the file's bytes a value the tracker never
-	// issued (gt-psyvw).
+	// issued.
 	if token.body != openshellSeatTokenValue {
 		t.Errorf("%s = %q, want exactly the seat's token", runtimeTrackerToken, token.body)
 	}
@@ -431,7 +431,7 @@ func wantTrackerArchiveModes() map[string]int64 {
 // and token file, and no other entry carries the seat token: an allowlist, not
 // a denylist of credential names, so a credential file under a name this test
 // does not know fails it too. The token file is owner-read-only, because the
-// sandbox only ever reads it (gt-rh8ak).
+// sandbox only ever reads it.
 func TestRuntimeArchiveHoldsOnlyTheSeatToken(t *testing.T) {
 	t.Parallel()
 	town, work := openshellTown(t)
@@ -473,7 +473,7 @@ func TestRuntimeArchiveHoldsOnlyTheSeatToken(t *testing.T) {
 
 // A spawn that asks for the placeholder stages SandboxTrackerPlaceholder in the
 // token file at 0400, and the real token reaches no archive entry (the settings
-// file included), no environment value and no settings value (gt-874y8).
+// file included), no environment value and no settings value.
 func TestTrackerPlaceholderArchiveHoldsNoRealToken(t *testing.T) {
 	t.Parallel()
 	town, work := openshellTown(t)
@@ -521,7 +521,7 @@ func TestTrackerPlaceholderArchiveHoldsNoRealToken(t *testing.T) {
 // modes (wantTrackerArchiveModes), the token file holding the real token at
 // 0400, the placeholder appearing nowhere, and no other entry differing from
 // the placeholder spawn's, so nothing changes before the per-seat provider is
-// wired (gt-874y8).
+// wired.
 func TestTrackerSwitchOffKeepsTheRealTokenFile(t *testing.T) {
 	t.Parallel()
 	town, work := openshellTown(t)

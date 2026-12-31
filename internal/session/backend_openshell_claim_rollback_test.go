@@ -62,7 +62,7 @@ func rollbackClaimSetup(t *testing.T, fake *sandbox.Fake) (*openshellBackend, *c
 
 // TestOpenshellHalfMadeRollbackClaimDeleteSucceeds: after a successful delete the
 // seat's token is revoked while the claim lock is still held, then the claim is
-// removed and its lock is free (gt-5j8bcy).
+// removed and its lock is free.
 func TestOpenshellHalfMadeRollbackClaimDeleteSucceeds(t *testing.T) {
 	t.Parallel()
 	b, probe, claim, spec := rollbackClaimSetup(t, &sandbox.Fake{})
@@ -84,7 +84,7 @@ func TestOpenshellHalfMadeRollbackClaimDeleteSucceeds(t *testing.T) {
 
 // TestOpenshellHalfMadeRollbackClaimDeleteFails: a failed delete leaves the
 // claim file in place for the sandbox that may still exist, frees its lock, and
-// revokes nothing (gt-5j8bcy).
+// revokes nothing.
 func TestOpenshellHalfMadeRollbackClaimDeleteFails(t *testing.T) {
 	t.Parallel()
 	fake := &sandbox.Fake{

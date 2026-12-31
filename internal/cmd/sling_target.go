@@ -187,8 +187,7 @@ func (d *slingDeps) resolveSlingTarget(target string, opts ResolveTargetOptions)
 
 	// Rig target (auto-spawn polecat)
 	if rigName, isRig := d.isRigName(target); isRig {
-		// Refuse an e-stopped, parked or docked rig before dispatching
-		// (gt-4k3fj.4, gt-4owfd.1, gt-11y).
+		// Refuse an e-stopped, parked or docked rig before dispatching.
 		townRoot := opts.TownRoot
 		if townRoot == "" {
 			townRoot = d.cwdTown()
@@ -215,7 +214,7 @@ func (d *slingDeps) resolveSlingTarget(target string, opts ResolveTargetOptions)
 			// but must not claim a seat. A refusal is printed as the refusal a
 			// live sling would raise, since that is the route it would take.
 			// The pool is asked whatever --agent says, so the preview matches
-			// the live sling (gt-4lbz).
+			// the live sling.
 			// A bead's agent: label stands in for the --agent it did not get,
 			// as it does on the live spawn.
 			requested, poolErr := poolRequestedAgent(opts.TownRoot, opts.Agent, opts.HookBead, d.pinnedAgent)
@@ -249,8 +248,7 @@ func (d *slingDeps) resolveSlingTarget(target string, opts ResolveTargetOptions)
 
 	// Existing agent (with dead polecat fallback).
 	// Uses the resolveAgent collaborator — crew, witness, refinery and every
-	// other existing agent resolve here, getting their pane for nudge delivery
-	// (gt-in7b).
+	// other existing agent resolve here, getting their pane for nudge delivery.
 	agentID, pane, workDir, err := d.resolveAgent(target)
 	if err != nil {
 		if rigName, ok := missingPolecatTargetRigWith(target, opts.Create, opts.TownRoot, d.crewExists); ok {
@@ -271,8 +269,8 @@ func (d *slingDeps) resolveSlingTarget(target string, opts ResolveTargetOptions)
 			if opts.DryRun {
 				// The spawn below is not a preview: it reuses the named
 				// polecat for real — detach, reset --hard, clean -f, a new
-				// branch, hook_bead — or builds its worktree under --create
-				// (gt-hw2gj). The rig branch above guards the same way. The
+				// branch, hook_bead — or builds its worktree under --create.
+				// The rig branch above guards the same way. The
 				// name is fixed here, so no pool peek is needed to print the
 				// route.
 				//
@@ -280,7 +278,7 @@ func (d *slingDeps) resolveSlingTarget(target string, opts ResolveTargetOptions)
 				// dirty named polecat is refused by the reuse gate, and a
 				// missing one without --create by the lookup. The peek reads
 				// those blockers without taking any, so the preview stops
-				// where the sling would (gt-yxc7m). A refusal is terminal, so
+				// where the sling would. A refusal is terminal, so
 				// it is reported as one rather than as a route with a caveat.
 				townRoot := opts.TownRoot
 				if townRoot == "" {
@@ -341,8 +339,8 @@ func (d *slingDeps) resolveSlingTarget(target string, opts ResolveTargetOptions)
 
 // missingPolecatTargetName returns the polecat a target that
 // missingPolecatTargetRig accepted names: <rig>/polecats/<name> or the
-// <rig>/<name> shorthand. The spawn must use exactly this polecat
-// (gt-2w4f9). A malformed name is refused here: an empty one (a trailing
+// <rig>/<name> shorthand. The spawn must use exactly this polecat.
+// A malformed name is refused here: an empty one (a trailing
 // "polecats/") would otherwise fall through to the pool — the very
 // substitution a named target exists to prevent. Character rules for a new
 // name are ValidatePoolName's, applied by AddNamedWithOptions under --create;

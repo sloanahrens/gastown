@@ -77,7 +77,7 @@ func (e cachedDetail) current(row *beads.Issue) bool {
 // is the one status fact kept: a merge-blocks target was seen closed with a
 // "Merged in " reason. The pool stops listing a closed bead after its lookback
 // and takes the reason with it, so this is what lets the edge read as resolved
-// once the target is gone (gt-p0595).
+// once the target is gone.
 type cachedDep struct {
 	ID     string `json:"id"`
 	Type   string `json:"type"`
@@ -103,7 +103,7 @@ type duplicateDetailCache struct {
 	now func() time.Time
 	// write is atomicfile.WriteJSONWithPerm; a test replaces it with one that
 	// fails, which is what a full or unwritable daemon directory does on a
-	// host and a test cannot make the filesystem do (gt-aaa5a).
+	// host and a test cannot make the filesystem do.
 	write func(string, any, os.FileMode) error
 
 	mu sync.Mutex
@@ -112,7 +112,7 @@ type duplicateDetailCache struct {
 	rigs  map[string]map[string]cachedDetail
 	dirty bool
 	// registered holds each rig's registered custom statuses, keyed by the
-	// rig's beads directory, for the pool's TTL (gt-f6gv4k).
+	// rig's beads directory, for the pool's TTL.
 	registered map[string]customStatusEntry
 	// The beads this tick showed, and the ones it answered from the cache.
 	fetched map[string]bool
@@ -148,7 +148,7 @@ func newDuplicateDetailCache(path, owner string, limit int) *duplicateDetailCach
 // for the daemon that wrote it, which is owner or the daemon before it: a
 // restart continues from the file it finds instead of starting cold, and a cold
 // cache spends every tick's limit on the same beads, leaving the target-claim
-// guard holding every candidate until it drains (gt-aaa5a). The entries are
+// guard holding every candidate until it drains. The entries are
 // checked against each bead's list row as they always are, so a stale one is
 // shown again rather than believed.
 //
@@ -352,7 +352,7 @@ func (c *duplicateDetailCache) retain(beadsDir string, ids map[string]bool) {
 
 // persist writes the cache after a change and keeps a write that failed, which
 // the tick reports: a tick's stderr is discarded, so the report is the one path
-// a lost cache reaches the daemon log by (gt-aaa5a).
+// a lost cache reaches the daemon log by.
 func (c *duplicateDetailCache) persist() {
 	if err := c.save(); err != nil {
 		c.saveErr = err
@@ -458,8 +458,7 @@ func mergedBlocker(depType, status, closeReason string) bool {
 // A merge-blocks edge is the exception: it resolves only on a close reason
 // starting "Merged in ", which the pool no longer shows for an absent target.
 // Such an edge keeps the status its caller read: a merge the cache saw
-// (cachedDep.Merged) resolves it, and one it never saw stays unresolved
-// (gt-idly3, gt-p0595).
+// (cachedDep.Merged) resolves it, and one it never saw stays unresolved.
 func openBlockersIn(deps []beads.IssueDep, status map[string]*beads.Issue) []string {
 	listed := make([]beads.IssueDep, 0, len(deps))
 	for _, d := range deps {

@@ -180,7 +180,7 @@ func runSlotRun(cmd *cobra.Command, args []string) error {
 	if code != 0 {
 		// The wrapped suite's verdict is this process's verdict. Run has
 		// already released the hold and recorded the code, so exiting here
-		// drops nothing (gt-dc81).
+		// drops nothing.
 		os.Exit(code)
 	}
 	return nil
@@ -198,7 +198,7 @@ func runSlotStatus(cmd *cobra.Command, _ []string) error {
 	}
 
 	// The ring file, not the live flocks: what the gate has cost lately, which
-	// is the half of the picture the held/free state cannot show (gt-dc81).
+	// is the half of the picture the held/free state cannot show.
 	history, err := slot.History(townRoot)
 	if err != nil {
 		return fmt.Errorf("reading container-gate history: %w", err)
@@ -246,8 +246,7 @@ func printSlotStatusText(cmd *cobra.Command, rep slot.Report) {
 
 // printSlotMarkers lists the in-flight markers the pool does not count, with
 // the hold's age: a review in flight is what makes the rebuild plugin defer,
-// and how long it has been running is the first thing its reader asks
-// (gt-97cm).
+// and how long it has been running is the first thing its reader asks.
 func printSlotMarkers(cmd *cobra.Command, rep slot.Report) {
 	for _, st := range rep.Slots {
 		if !st.Marker {
@@ -325,7 +324,7 @@ func printPoolStatusText(cmd *cobra.Command, rep slot.Report) {
 }
 
 // printGateYield says why a new non-gate suite would wait right now: a gate
-// holds a gate-reserved slot and the pool yields to it (gt-22hdp.29). Gates
+// holds a gate-reserved slot and the pool yields to it. Gates
 // still start, so this is not "busy".
 func printGateYield(cmd *cobra.Command, rep slot.Report) {
 	if !rep.YieldingToGate {
@@ -347,7 +346,7 @@ const slotHistoryShown = 5
 // been imposing, and for each recent acquisition why it waited and how its hold
 // ended. rep is the same report the held/free picture above was printed from,
 // so an entry with no release on record is read against the live pool instead
-// of claiming a holder the pool does not count (gt-2tqe).
+// of claiming a holder the pool does not count.
 func printSlotHistory(cmd *cobra.Command, rep slot.Report, history []slot.HistoryEntry) {
 	out := cmd.OutOrStdout()
 	if len(history) == 0 {
@@ -375,7 +374,7 @@ func printSlotHistory(cmd *cobra.Command, rep slot.Report, history []slot.Histor
 // slotHoldOutcome renders how one entry's hold ended. An entry with no release
 // on record is named against the pool — "held open" only while the pool still
 // counts that holder, and "abandoned" naming the slot it no longer holds
-// otherwise — so the line agrees with the held/free picture above it (gt-2tqe).
+// otherwise — so the line agrees with the held/free picture above it.
 func slotHoldOutcome(h slot.ResolvedHold) string {
 	switch {
 	case h.TimedOut:
@@ -480,7 +479,7 @@ func printSlotStatusJSON(cmd *cobra.Command, rep slot.Report, history []slot.His
 // printSlotDebris names the gate containers Acquire walks past. They are shown
 // because a debris reading is the evidence behind a grant: an operator who
 // sees the gate report free while a container is up needs to know which
-// container, how old it is, and what would remove it (gt-ul1k).
+// container, how old it is, and what would remove it.
 func printSlotDebris(cmd *cobra.Command, debris []string) {
 	if len(debris) == 0 {
 		return
@@ -498,7 +497,7 @@ func runSlotReap(cmd *cobra.Command, _ []string) error {
 
 // reapGateContainers is runSlotReap with the town lookup, the reap and the
 // flags passed in, so a test drives the command from the town lookup to the
-// exit error without a docker or a working directory (gt-ylkm2).
+// exit error without a docker or a working directory.
 func reapGateContainers(
 	cmd *cobra.Command,
 	findTown func() (string, error),
@@ -520,7 +519,7 @@ func reapGateContainers(
 // failure still leaves real reaping behind it to report — which is why the
 // report prints first and the error second. A container whose removal failed
 // is in Failed with no error from Reap, so it becomes one here: left alone,
-// the run counts the container as removed and exits 0 (gt-uh7hy).
+// the run counts the container as removed and exits 0.
 func finishSlotReap(cmd *cobra.Command, report slot.ReapReport, reapErr error, asJSON bool) error {
 	if asJSON {
 		if err := printSlotReapJSON(cmd, report); err != nil {

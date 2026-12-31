@@ -38,7 +38,6 @@ import (
 	"github.com/steveyegge/gastown/internal/imagevalues"
 	"github.com/steveyegge/gastown/internal/installpending"
 	"github.com/steveyegge/gastown/internal/intent"
-	"github.com/steveyegge/gastown/internal/jev/progress"
 	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/landworker"
 	"github.com/steveyegge/gastown/internal/liveness"
@@ -1347,18 +1346,6 @@ type Daemon struct {
 	rebuildHMRenameFn rebuildHMRenameFunc
 	// rebuildHMAlert is the job's failure alert state (rebuild_hm.go).
 	rebuildHMAlert rebuildHMAlertState
-
-	// jevProgressQueue holds the nudges the overrun guard delivered and the
-	// progress pass has not yet asked about (jev_progress.go). jevProgressRunning
-	// is the pass's single-flight guard. jevProgressOpen builds the pass a run
-	// executes; nil means progress.Open, and a test sets it to use fakes.
-	jevProgressQueue   progress.Queue
-	jevProgressRunning atomic.Bool
-	jevProgressOpen    func(townRoot string, q *progress.Queue, s progress.Settings, warnings io.Writer) (*progress.Pass, error)
-	// jevProgressLatest finds a seat's live transcript from its worktree when a
-	// nudge is queued. Nil means agentlog.LatestTranscript for the town root; a
-	// test sets it so the lookup does not reach the Claude config dir.
-	jevProgressLatest func(workDir string) (string, error)
 
 	// The in-memory last-run times of the patrols below: each outranks the
 	// persisted record when a save failed, so an unwritable daemon directory
@@ -3252,12 +3239,6 @@ var heartbeatSteps = []heartbeatStep{
 	// hm as behind (gt-bllo8). Opt-in. lifecycle: the swap changes the hm binary
 	// on the machine, which the town E-stop holds.
 	{name: "rebuild-hm", lifecycle: true, run: (*Daemon).triggerRebuildHM},
-
-	// Ask Jev whether each polecat the overrun guard nudged is making progress,
-	// and log every answer (internal/jev/progress). Opt-in and lifecycle, like
-	// jev-dedupe. It runs on the heartbeat that finds a nudge queued, not on an
-	// interval, so the answer lands while the seat is still inside its clock.
-	{name: "jev-progress", lifecycle: true, run: (*Daemon).triggerJevProgress},
 
 	// Sweep the tiers `make gate` does not run against origin/main
 	// (gt-vsct7.5). Non-lifecycle: it runs tests and files beads, and an

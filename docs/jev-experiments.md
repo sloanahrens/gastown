@@ -1,6 +1,6 @@
 # Jev experiments: protocol
 
-Status (2026-12-25): Jev integration is not an active mission since 2026-12-06; no new callers are built, and the one patrol battery left is progress. Owner: egret (handoff bead `gt-egret`).
+Status (2026-12-25): Jev integration is not an active mission since 2026-12-06; no new callers are built. Owner: egret (handoff bead `gt-egret`).
 
 Background: `docs/reference.md` describes each battery, and the index bead is `gt-b2gu8`. Jev is the Typesafe Choice API (`internal/jev`, model `jev-1.13.0`, pinned through 2026-11-20).
 
@@ -15,7 +15,7 @@ Every idea goes through the same six steps, in this order. A step that cannot be
 5. **Review date and decider.** The date the row is read. The overseer reads results and reports. The operator decides anything that acts, and sets its threshold.
 6. **Decision rule.** Earning: the result supports the hypothesis, so the idea may be proposed as a consumer. No-signal: enough data and no support, so the battery is retired or reworded. Not-yet: not enough data, so keep collecting to the next review date. Three reviews of not-yet with no growth in labeled items retire the idea. The decision is written as a dated review comment on the idea's bead.
 
-**2026-12-06:** the operator stopped the submission battery, and the town has switched it off. Jev integration is no longer an active mission, and no new Jev callers are built. The patrols stay in the code and stay opt-in. `gt done` no longer asks the submission question `claims_verified`: no polecat log showed it answering, so the check was removed (gt-ewqs7x). The submission battery's code was removed (gt-qa8dip).
+**2026-12-06:** the operator stopped the submission battery, and the town has switched it off. Jev integration is no longer an active mission, and no new Jev callers are built. No Jev patrol runs. `gt done` no longer asks the submission question `claims_verified`: no polecat log showed it answering, so the check was removed (gt-ewqs7x). The submission battery's code was removed (gt-qa8dip).
 
 ### Acting-threshold policy (confirmed by the operator, 2026-11-11)
 
@@ -37,16 +37,13 @@ Every state goes to the hosted service (`api.typesafe.ai`). The vendor states it
 | Battery | Sends |
 |---|---|
 | hm reranker | query and 30 passages, each cut to 800 characters |
-| progress | a tail of the seat's session transcript, scrubbed |
-
-**Decision update (read 2026-12-25):** the 2026-10-31 exception for progress ended at the 2026-11-20 read. Progress sends scrubbed input: the pod's `daemon.patrols.jev_progress` sets `scrub` true, and the scrub scope covers every sender.
 
 Transcripts and log tails can hold a path, an id or a secret that a scrub would remove. On 2026-10-30 the operator widened the scrub scope to every sender above. The program has a measurement step before any battery is switched over, so we know the signal cost:
 
 1. S1 builds the scrubber (a pure package). S2 adds a per-caller client switch, default off, after the request log (`gt-s0tsg`).
 2. S3 sends a deterministic 2% sample of a caller's requests twice, unscrubbed and scrubbed, and logs both answer sets (answers and rule counts only). S4 reports, per question, how often the answer changes, against the repeat noise from I2.
 3. A caller is switched to scrubbed input when S4 says `free` for it (at least 30 pairs, crossing share within two points of the repeat baseline). `borderline` (above two and up to five points) is the overseer's call per caller, reported to the operator: switch, or tighten the rules and measure again. `costly` (above five) goes to the operator: keep unscrubbed, or tighten the rules.
-4. Order: progress (transcripts) first, then the batteries that send bead text. hm uses its own eval comparison (S5).
+4. Order: the batteries that send bead text first. hm uses its own eval comparison (S5).
 5. Until a sender class is scrubbed, no idea adds a new kind of text to the list: I8, I9 and N1 stay blocked on it.
 
 The idea index and the row-adding instructions are in git history and in bead `gt-b2gu8`.
