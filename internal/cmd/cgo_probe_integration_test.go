@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/testutil"
+	"github.com/steveyegge/gastown/internal/testutil/icuprobe"
 )
 
 // withCleanGoEnv points GOENV at an empty temp file for the duration of the
@@ -66,7 +67,7 @@ func TestIntegrationVerifyCgoIncludePath_FailsLoudOnMissingIcu4c(t *testing.T) {
 		}
 		t.Fatal("verifyCgoIncludePath accepted an include path with no icu4c in it: the cgo build would fail obscurely instead")
 	}
-	for _, want := range []string{icu4cHeader, missing} {
+	for _, want := range []string{icuprobe.Header, missing} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error = %q, want it to mention %q", err, want)
 		}
@@ -189,6 +190,6 @@ func systemIcu4cResolvable(t *testing.T) bool {
 		return false
 	}
 	probe := exec.Command(parts[0], "-fsyntax-only", "-x", "c++", "-")
-	probe.Stdin = strings.NewReader("#include " + icu4cHeader + "\n")
+	probe.Stdin = strings.NewReader("#include " + icuprobe.Header + "\n")
 	return probe.Run() == nil
 }
