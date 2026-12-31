@@ -9,7 +9,7 @@ import (
 // bead. The daemon's spec ticker counts it in the output of a tick killed
 // before its report, so sling.Run prints the line from SlingHookedLine and the
 // ticker counts with CountSlingHooked: a reworded line cannot drop out of the
-// count unnoticed (gt-zeqqg).
+// count unnoticed.
 const SlingHookedMarker = "Work attached to "
 
 // slingHookedGlyph leads the hooked line, after its indent.
