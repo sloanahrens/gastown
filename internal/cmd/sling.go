@@ -835,8 +835,7 @@ func (r *slingRun) run(ctx context.Context, cmd *cobra.Command, args []string) (
 	}
 
 	// What is left is a non-rig target: crew, witness, refinery, a named
-	// polecat, or the caller itself (gt-hk555 moved the rig targets to the
-	// engine above). These the engine does not cover, so the dispatch is
+	// polecat, or the caller itself. These the engine does not cover, so the dispatch is
 	// inline from here.
 	resolved, err := r.resolveTarget(target, r.resolveTargetOptions(beadID, townRoot, force))
 	if err != nil {
@@ -1317,7 +1316,7 @@ func (r *slingRun) runRigTarget(ctx context.Context, rigName, beadID, formulaNam
 // resolveTargetOptions is what `gt sling` asks target resolution for: this
 // run's flags, the bead, and whether the sling is a hand dispatch — a
 // deliberate one clears the spawned bead's respawn count where an automated one
-// is held to it (slingDeliberate, gt-jogkx). force is the run's copy, which
+// is held to it (slingDeliberate). force is the run's copy, which
 // the dead-holder check above may have raised.
 func (r *slingRun) resolveTargetOptions(beadID, townRoot string, force bool) ResolveTargetOptions {
 	return ResolveTargetOptions{
@@ -1339,7 +1338,7 @@ func (r *slingRun) resolveTargetOptions(beadID, townRoot string, force bool) Res
 // rigTargetParams is the engine request `gt sling <bead> <rig>` makes: this
 // run's flags, the actor the dispatch is recorded under, and whether the sling
 // is a hand dispatch — a deliberate one clears the bead's respawn count where
-// an automated one is held to it (slingDeliberate, gt-jogkx).
+// an automated one is held to it (slingDeliberate).
 func (r *slingRun) rigTargetParams(rigName, beadID, formulaName, townRoot, mode string) SlingParams {
 	return SlingParams{
 		BeadID:      beadID,

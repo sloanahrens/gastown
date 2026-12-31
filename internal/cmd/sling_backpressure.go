@@ -13,7 +13,7 @@ import (
 	"github.com/steveyegge/gastown/internal/style"
 )
 
-// Landing-queue backpressure (gt-xidg, plan Task 3 / A3).
+// Landing-queue backpressure (plan Task 3 / A3).
 //
 // Dispatch used to be unlimited: `gt sling` spawned a polecat whenever it was
 // asked, whatever the rig's landing queue looked like. The queue is what the

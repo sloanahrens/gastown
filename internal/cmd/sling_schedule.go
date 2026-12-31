@@ -139,7 +139,7 @@ func (d *slingDeps) scheduleSlingBead(beadID, rigName string, opts ScheduleOptio
 		return nil
 	}
 
-	// Guard against scheduling closed/tombstone beads (defense-in-depth, hq-ki2).
+	// Guard against scheduling closed/tombstone beads (defense-in-depth).
 	// Mirrors the closed-bead guards in runSling (sling.go) and executeSling
 	// (sling_dispatch.go). Deferred dispatch can route a closed cross-prefix
 	// bead through scheduleBead; without this check, a dispatch is scheduled for
@@ -353,7 +353,7 @@ func resolveFormula(explicit string, hookRawBead bool, townRoot, rigName string)
 	if explicit != "" {
 		return explicit
 	}
-	// Check rig property layers: wisp → bead → system default (issue gt-y18).
+	// Check rig property layers: wisp → bead → system default.
 	if townRoot != "" && rigName != "" {
 		r := townRigWithConfig(townRoot, rigName)
 		if df := r.GetStringConfig("default_formula"); df != "" {

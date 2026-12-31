@@ -213,7 +213,7 @@ const rigMainRef = "refs/promote/rig-main"
 // rig's Forgejo main, and "" when it is not: the rig's own repository fetches
 // that main into a throwaway ref and asks whether sha is an ancestor of it. A
 // fetch failure is an error, never a "no" (the landing worker's
-// gitRemote.Contains rule, gt-fn9e6.9).
+// gitRemote.Contains rule).
 //
 // The full id is what the command promotes and records. A caller may pass an
 // abbreviated sha — a commit line copied from git log — and an abbreviated

@@ -96,7 +96,7 @@ func runRigDock(cmd *cobra.Command, args []string) error {
 	}
 
 	// Find or create the rig identity bead (idempotent; handles duplicates
-	// and Dolt query hiccups gracefully — gt-d8681).
+	// and Dolt query hiccups gracefully).
 	bd := beads.New(r.BeadsPath())
 	rigBead, err := beads.EnsureRigBead(bd, rigName, &beads.RigFields{
 		Repo:   r.GitURL,

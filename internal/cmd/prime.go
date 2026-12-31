@@ -1443,7 +1443,7 @@ func outputMoleculeWorkflow(w io.Writer, ctx RoleContext, attachment *beads.Atta
 
 	// The checklist is the attached formula as bd cooks it. A poured molecule
 	// is bookkeeping and is never read, so a seat sees the same steps whether
-	// or not one exists (the step wisp removal, gt-ojbfny).
+	// or not one exists (the step wisp removal).
 	if attachment.AttachedFormula == "" {
 		fmt.Fprintf(w, "%s\n", style.Bold.Render("No formula is attached, so there is no checklist to render. Work the hooked bead from its own description."))
 		return nil

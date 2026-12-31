@@ -15,8 +15,8 @@ const sandboxSeatTimeout = 15 * time.Second
 // sandboxSeatProbe answers the git state of a sandbox seat: agent is the agent
 // the polecat's agent bead recorded and sessionName its session, which is also
 // its sandbox's name. ok is false for a host seat, whose worktree the caller
-// probes as before. The gateway's answer decides (polecat.SandboxSeatGitState,
-// gt-a0x2w); a caller that holds a gone seat's host worktree passes it to
+// probes as before. The gateway's answer decides (polecat.SandboxSeatGitState);
+// a caller that holds a gone seat's host worktree passes it to
 // polecat.SandboxSeatHostGitState.
 type sandboxSeatProbe func(agent, sessionName string) (state polecat.LiveGitState, ok bool)
 

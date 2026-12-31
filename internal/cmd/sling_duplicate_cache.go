@@ -20,8 +20,8 @@ import (
 // The duplicate check compares a pool bead on its design and notes text, which
 // bd list never carries, so the pool fetch used to run one batched bd show over
 // every pool bead on every tick: 180 beads a minute, a read that overran when
-// the host was busy and was killed with the tick (gt-l0vlf, after gt-u8rbh cut
-// the repeats inside one tick but not the repeats across ticks).
+// the host was busy and was killed with the tick (after an earlier fix cut the
+// repeats inside one tick but not the repeats across ticks).
 //
 // duplicateDetailCache keeps what that show returned, keyed by rig, bead id and
 // the updated_at of the bd list row the tick already has. A bead whose row still

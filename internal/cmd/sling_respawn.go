@@ -34,7 +34,7 @@ import (
 var submissionCommentRE = regexp.MustCompile(`^Submitted for landing\b`)
 
 // latestSubmissionTime is when a bead was last submitted for landing: the live
-// READY TO LAND block's stamp (gt done writes it, gt-t2jhf), or, for a bead
+// READY TO LAND block's stamp (gt done writes it), or, for a bead
 // submitted before the block carried one, its newest submission comment. Zero
 // is "no submission this code can date", which a nil bead is too.
 func latestSubmissionTime(issue *beads.Issue, comments []beads.Comment) time.Time {

@@ -891,7 +891,7 @@ func realSlingSeatSpawnWith(stores slingStores, occupied func() ([]poolSession, 
 
 // spawn is SpawnPolecatForSling once the town root is known.
 func (s slingSeatSpawn) spawn(townRoot, rigName string, opts SlingSpawnOptions) (*SpawnedPolecatInfo, error) {
-	// Pre-dispatch backpressure (gt-xidg, plan Task 3 / A3): the rig's landing
+	// Pre-dispatch backpressure (plan Task 3 / A3): the rig's landing
 	// queue is the limit on what the town can absorb, so a sling is refused
 	// while the rig has more beads waiting to land than
 	// merge_queue.max_ready_for_dispatch allows. It runs before the pool decision below, which costs a tmux round
@@ -1094,7 +1094,7 @@ func prepareSlingPolecat(townRoot, rigName string, opts SlingSpawnOptions, store
 	addOpts := slingAddOptions(opts, baseBranch, opts.ResumeBranch, false)
 
 	// Nothing to reuse — create the polecat. The pool path (AllocateAndAdd,
-	// GH#2215) and the named path (AddNamedWithOptions, gt-2w4f9) both hold the
+	// GH#2215) and the named path (AddNamedWithOptions) both hold the
 	// pool lock through directory creation, so no concurrent process can be
 	// handed the same name.
 	//
