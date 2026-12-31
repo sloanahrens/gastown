@@ -22,7 +22,7 @@ func (f fakeFileInfo) Sys() any           { return nil }
 // TestDeployerCredConfirmOpened: the file Dir.Open opened must be the file it lstat'd, and a
 // regular file. A file swapped in between the lstat and the open (a different file at the
 // opened handle) or a handle that is not a regular file (a FIFO, a device) is refused, whatever
-// the lstat said (gt-371a2d). The comparison is a function so the swap needs no race to test.
+// the lstat said. The comparison is a function so the swap needs no race to test.
 func TestDeployerCredConfirmOpened(t *testing.T) {
 	t.Parallel()
 	regular := fakeFileInfo{mode: 0o600}
@@ -54,7 +54,7 @@ func TestDeployerCredConfirmOpened(t *testing.T) {
 
 // TestDeployerCredOpenRefusesAReplacedFile: Dir.Open on a real file in a real directory is
 // refused when the sameness test says the opened handle is another file, and is accepted with
-// the real os.SameFile (gt-371a2d).
+// the real os.SameFile.
 func TestDeployerCredOpenRefusesAReplacedFile(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

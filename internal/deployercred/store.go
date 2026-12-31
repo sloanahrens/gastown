@@ -33,7 +33,7 @@ const (
 // permission bits, the uid that owns it, and its group's gid. Owner is -1
 // when the platform reports no owner, which Store refuses rather than reading as
 // uid 0; Group is -1 when the platform reports no group. Store and Check do not
-// test Group: the reader refuses a file outside the deployer's group (gt-31vzri).
+// test Group: the reader refuses a file outside the deployer's group.
 type Info struct {
 	Mode  fs.FileMode
 	Owner int
@@ -97,7 +97,7 @@ var _ FS = Disk{}
 
 // ReadFS is the filesystem the approval-record reader reads a directory and a
 // file through. A Stat on an open handle describes the bytes its Read returns,
-// not a path checked a moment earlier (gt-31vzri).
+// not a path checked a moment earlier.
 type ReadFS interface {
 	Lstat(name string) (Info, error)
 	OpenDir(name string) (Dir, error)
