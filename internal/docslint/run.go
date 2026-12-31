@@ -64,7 +64,7 @@ func checks() []check {
 //
 // A check that cannot run exits 2 with the reason on stderr, after the findings
 // the other checks found: an erroring check with no findings is never exit 1 and
-// never silent (gt-et39).
+// never silent.
 func Run(args []string, env Env, stdout, stderr io.Writer) int {
 	req, err := parseArgs(args)
 	if err != nil {

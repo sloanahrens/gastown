@@ -6,7 +6,7 @@ import (
 )
 
 // WordCount is the number of whitespace-separated fields in text, counted by
-// strings.Fields so the answer never depends on an installed locale (gt-shrnc).
+// strings.Fields so the answer never depends on an installed locale.
 func WordCount(text string) int {
 	return len(strings.Fields(text))
 }

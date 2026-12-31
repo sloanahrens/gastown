@@ -21,7 +21,7 @@ import (
 //
 // WalkFiles reports the files under dir in no particular order. A dir that
 // does not exist is an empty list rather than an error, because a docs-only
-// tree is a legitimate checkout and an empty glob is an empty tier (gt-et39).
+// tree is a legitimate checkout and an empty glob is an empty tier.
 // A dir it cannot read is an error, never a shorter list: a tier that dropped
 // an unreadable subtree would report a clean tree it did not check.
 type FS interface {
@@ -61,7 +61,7 @@ var agentFacingGlobs = []struct{ dir, pattern string }{
 }
 
 // ceilingExempt names the formulas the word ceiling skips, each for a reason
-// recorded on a bead (gt-nj23.10). Each is a multi-step workflow an agent
+// recorded on a bead. Each is a multi-step workflow an agent
 // receives one step at a time, so no single read is the whole file. A new entry
 // needs its reason on a bead; the list only shrinks.
 var ceilingExempt = map[string]string{
@@ -229,7 +229,7 @@ func firstNonBlankLine(fsys FS, p string) (string, bool, error) {
 }
 
 // matching returns the files under dir that pattern matches. A pattern matching
-// nothing contributes nothing: the tiers are allowed to be empty (gt-et39).
+// nothing contributes nothing: the tiers are allowed to be empty.
 func matching(fsys FS, dir, pattern string) ([]string, error) {
 	files, err := fsys.WalkFiles(dir)
 	if err != nil {
@@ -315,7 +315,7 @@ func (o OSFiles) ReadFile(p string) ([]byte, error) {
 }
 
 // WalkFiles reports the files under dir, or an empty list when dir does not
-// exist, which is a docs-only tree's answer for the go tier (gt-et39). Any
+// exist, which is a docs-only tree's answer for the go tier. Any
 // other walk failure is returned: the script's `find ... 2>/dev/null` dropped
 // an unreadable subtree silently, and a gate cannot.
 func (o OSFiles) WalkFiles(dir string) ([]string, error) {
@@ -329,7 +329,7 @@ func (o OSFiles) WalkFiles(dir string) ([]string, error) {
 		if err != nil {
 			// Only an absent root is an empty tier; a subtree that cannot be
 			// read stops the walk, so a caller never reads a partial list as a
-			// complete one (gt-et39).
+			// complete one.
 			if p == root && errors.Is(err, fs.ErrNotExist) {
 				return nil
 			}
