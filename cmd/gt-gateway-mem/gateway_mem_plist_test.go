@@ -11,7 +11,7 @@ import (
 
 // TestGatewayMemPlistTemplate: the template names the gateway-mem label,
 // program and log files, keeps the 60-second interval and drops all
-// dolt-stats text (gt-au37x6).
+// dolt-stats text.
 func TestGatewayMemPlistTemplate(t *testing.T) {
 	t.Parallel()
 	data, err := os.ReadFile("../../deploy/launchd/com.gastown.gateway-mem.plist")
@@ -61,7 +61,7 @@ func TestGatewayMemPlistTemplate(t *testing.T) {
 
 // TestGatewayMemGuide: the guide the overseer installs the job from holds each
 // install line, the failure-line form, the log file, both row components and
-// the template it names, and that template is on disk (gt-gbf8u0).
+// the template it names, and that template is on disk.
 func TestGatewayMemGuide(t *testing.T) {
 	t.Parallel()
 	data, err := os.ReadFile("../../docs/guides/gateway-memory.md")

@@ -1,5 +1,5 @@
 // Command gt-gateway-mem appends the gateway pod's memory rows to the metrics
-// files (gt-3ht5y7, gt-17eds5).
+// files.
 package main
 
 import (
@@ -15,12 +15,11 @@ import (
 )
 
 // readTimeout bounds one gateway read so a hung docker call cannot hold the
-// one-shot command (gt-e36e5q).
+// one-shot command.
 const readTimeout = 25 * time.Second
 
 // waitDelay bounds how long Wait waits for the output pipe after the context
-// ends, so a child of docker holding the pipe cannot keep Wait past the kill
-// (gt-e36e5q).
+// ends, so a child of docker holding the pipe cannot keep Wait past the kill.
 const waitDelay = 2 * time.Second
 
 func main() {
@@ -42,7 +41,7 @@ func main() {
 // a read that ignores its context cannot hold the one-shot command; the read is
 // left running until the process exits. A canceled parent reports the parent's
 // error instead. A read that finishes just as the bound passes may be reported
-// as a timeout (gt-e36e5q).
+// as a timeout.
 func boundedRead(timeout time.Duration, read func(ctx context.Context) (string, error)) func(ctx context.Context) (string, error) {
 	return func(parent context.Context) (string, error) {
 		ctx, cancel := context.WithTimeout(parent, timeout)
@@ -72,7 +71,7 @@ func boundedRead(timeout time.Duration, read func(ctx context.Context) (string, 
 }
 
 // execRun runs argv and returns its standard output; argv is the fixed one
-// resourcesampler.ReadGatewayCgroup builds (gt-e36e5q). An empty argv is refused
+// resourcesampler.ReadGatewayCgroup builds. An empty argv is refused
 // rather than indexing past its end.
 func execRun(ctx context.Context, argv []string) ([]byte, error) {
 	if len(argv) == 0 {
@@ -84,7 +83,7 @@ func execRun(ctx context.Context, argv []string) ([]byte, error) {
 }
 
 // run's error starts with the failing step, "read: ", "parse: " or "append: ",
-// so the caller's stderr line names the step without choosing it again (gt-17eds5).
+// so the caller's stderr line names the step without choosing it again.
 func run(dir string, now func() time.Time, read func(ctx context.Context) (string, error)) error {
 	text, err := read(context.Background())
 	if err != nil {
