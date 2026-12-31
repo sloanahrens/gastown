@@ -12,8 +12,8 @@ import (
 
 // controlClusterValues is values.control.yaml as the control cluster is meant to
 // run: the values read on 2026-11-18, the engine's requests as the live cluster
-// was patched to run them below its limit, and the operator's capacity of two
-// for the gate-ahead trial (Q102).
+// was patched to run them below its limit, and the operator's capacity of two,
+// set for the gate-ahead trial (Q102) and kept after it.
 func controlClusterValues() Values {
 	return Values{
 		Namespace: "forgejo",
@@ -118,9 +118,9 @@ func TestControlValuesSwitchTheCacheProgramOn(t *testing.T) {
 	}
 }
 
-// TestControlValuesCapacity holds the control values' capacity to the two gate
-// jobs the runner takes at a time for the gate-ahead trial (Q102), in the file
-// and the mounted config.yml.
+// TestControlValuesCapacity holds the control values' capacity to the two jobs
+// the runner takes at a time (set by Q102), in the file and the mounted
+// config.yml.
 func TestControlValuesCapacity(t *testing.T) {
 	t.Parallel()
 	v, err := ControlValues()

@@ -6,8 +6,8 @@
 # a knob added here must first exist in Values (gt-q2nigb). It holds labels, an
 # address and sizes, and no credential.
 namespace: forgejo
-# Two jobs at a time for the gate-ahead trial (Q102): the second slot runs the
-# car gated ahead beside the gate. The way back is capacity 1 and a runner apply.
+# Two jobs at a time. Set for the gate-ahead trial (Q102) and kept when that
+# trial ended; gate ahead is deleted. The way back is capacity 1 and a runner apply.
 capacity: 2
 labels:
   - "docker-cli:docker://data.forgejo.org/oci/docker:28.5-cli"
