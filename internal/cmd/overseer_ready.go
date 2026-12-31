@@ -7,8 +7,10 @@ import (
 	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/session"
 	"github.com/steveyegge/gastown/internal/specdispatch"
+	"github.com/steveyegge/gastown/internal/townhealth"
 )
 
 // overseerBacklog counts the ready beads waiting for a polecat seat. The board
@@ -17,7 +19,8 @@ import (
 // the town. A board with read errors is an error and never a count, so an
 // unread board cannot pass for an empty one. A candidate a live sandbox record
 // holds is left out, since the dispatcher skips it; a records read error is
-// returned, never a count.
+// returned, never a count. A candidate paused by a landing queue that is still
+// landing is not backlog.
 func overseerBacklog(board func() specBoardRead, records func() ([]session.SandboxRecord, error)) (int, error) {
 	read := board()
 	if len(read.Errors) > 0 {
@@ -28,6 +31,83 @@ func overseerBacklog(board func() specBoardRead, records func() ([]session.Sandb
 		return 0, fmt.Errorf("reading the sandbox records: %w", err)
 	}
 	return countUnheldCandidates(read.Candidates, held), nil
+}
+
+// overseerDropPaused drops the candidates a landing queue holds on a rig that
+// landed within townhealth.LandingWaitBudget and not after now; every other
+// candidate is kept, in order, so a stuck landing worker keeps its candidates.
+func overseerDropPaused(candidates []specCandidate, queueHold map[string]string, lastLanded map[string]time.Time, now time.Time) []specCandidate {
+	var kept []specCandidate
+	for _, c := range candidates {
+		last := lastLanded[c.Rig]
+		if queueHold[c.Spec.ID] != "" && !last.IsZero() && !last.After(now) && now.Sub(last) <= townhealth.LandingWaitBudget {
+			continue
+		}
+		kept = append(kept, c)
+	}
+	return kept
+}
+
+// overseerLastLanding returns the newest LandedAt in the rig's landing log, or
+// the zero time when the rig has no record; a read error is an error, never no
+// landing.
+func overseerLastLanding(townRoot, rig string) (time.Time, error) {
+	lf, err := land.RigLandingsFile(townRoot, rig)
+	if err != nil {
+		return time.Time{}, err
+	}
+	recs, err := lf.Since(time.Time{})
+	if err != nil {
+		return time.Time{}, err
+	}
+	var last time.Time
+	for _, rec := range recs {
+		if rec.LandedAt.After(last) {
+			last = rec.LandedAt
+		}
+	}
+	return last, nil
+}
+
+// overseerDropPausedBoard wraps a board read with the dispatcher's landing
+// gate: a failed queue read holds nothing but is appended to the board, as is a
+// landing read error, and a board with errors asks the hold hook nothing.
+func overseerDropPausedBoard(board func() specBoardRead, hook func(rig string) (string, error), lastLanding func(rig string) (time.Time, error), now func() time.Time) func() specBoardRead {
+	return func() specBoardRead {
+		read := board()
+		if len(read.Errors) > 0 {
+			return read
+		}
+		gate := newSpecLandingGate(hook)
+		queueHold := make(map[string]string)
+		var heldRigs []string
+		seenRig := make(map[string]bool)
+		for _, c := range read.Candidates {
+			reason, notice := gate.hold(c.Rig, c.Spec.Labels)
+			if notice != "" {
+				read.Errors = append(read.Errors, notice)
+			}
+			if reason == "" {
+				continue
+			}
+			queueHold[c.Spec.ID] = reason
+			if !seenRig[c.Rig] {
+				seenRig[c.Rig] = true
+				heldRigs = append(heldRigs, c.Rig)
+			}
+		}
+		lastLanded := make(map[string]time.Time, len(heldRigs))
+		for _, rig := range heldRigs {
+			last, err := lastLanding(rig)
+			if err != nil {
+				read.Errors = append(read.Errors, fmt.Sprintf("%s: reading the last landing: %v", rig, err))
+				continue
+			}
+			lastLanded[rig] = last
+		}
+		read.Candidates = overseerDropPaused(read.Candidates, queueHold, lastLanded, now())
+		return read
+	}
 }
 
 // countUnheldCandidates is the number of ready candidates no live sandbox

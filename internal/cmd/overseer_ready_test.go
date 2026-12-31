@@ -5,11 +5,16 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/steveyegge/gastown/internal/land"
+	"github.com/steveyegge/gastown/internal/land/landtest"
 	"github.com/steveyegge/gastown/internal/session"
 	"github.com/steveyegge/gastown/internal/specdispatch"
+	"github.com/steveyegge/gastown/internal/townhealth"
 )
 
 func TestOverseerBacklogCountsTheReadyBoard(t *testing.T) {
@@ -57,6 +62,16 @@ func TestOverseerBacklogCountsTheReadyBoard(t *testing.T) {
 // noSandboxRecords reads a town with no live sandbox: no record and no error.
 func noSandboxRecords() ([]session.SandboxRecord, error) { return nil, nil }
 
+// stubLandingReaders answers the landing readers without touching bd or the
+// landing log: no hold, no landing and the fixed test clock.
+func stubLandingReaders(r *overseerBacklogReaders) {
+	r.hold = func(string) func(string) (string, error) {
+		return func(string) (string, error) { return "", nil }
+	}
+	r.lastLanding = func(string, string) (time.Time, error) { return time.Time{}, nil }
+	r.now = func() time.Time { return overseerNow }
+}
+
 // TestOverseerBacklogReadsTheSandboxRecords: a record naming a candidate holds it
 // out of the count, a records error is never a count, and a board error wins.
 func TestOverseerBacklogReadsTheSandboxRecords(t *testing.T) {
@@ -97,14 +112,24 @@ func TestOverseerBacklogReadsTheSandboxRecords(t *testing.T) {
 
 // TestOverseerBacklogReadsTheSandboxRegistry: the production reader set installs
 // the live registry reader, and the beat's backlog leaves out a candidate a
-// record holds. The board is a fake, so the wiring runs without the production
-// board read's bd process.
+// record holds. The board is a fake and the landing hold hook answers no hold,
+// so the wiring runs without a bd process.
 func TestOverseerBacklogReadsTheSandboxRegistry(t *testing.T) {
 	t.Parallel()
 	readers := liveOverseerBacklogReaders()
 	if got, want := reflect.ValueOf(readers.records).Pointer(), reflect.ValueOf(specLiveSandboxRecords).Pointer(); got != want {
 		t.Fatal("the production backlog reader set does not install specLiveSandboxRecords")
 	}
+	if got, want := reflect.ValueOf(readers.hold).Pointer(), reflect.ValueOf(overseerLandingHold).Pointer(); got != want {
+		t.Fatal("the production backlog reader set does not install overseerLandingHold")
+	}
+	if got, want := reflect.ValueOf(readers.lastLanding).Pointer(), reflect.ValueOf(overseerLastLanding).Pointer(); got != want {
+		t.Fatal("the production backlog reader set does not install overseerLastLanding")
+	}
+	if got, want := reflect.ValueOf(readers.now).Pointer(), reflect.ValueOf(time.Now).Pointer(); got != want {
+		t.Fatal("the production backlog reader set does not install time.Now")
+	}
+	stubLandingReaders(&readers)
 	readers.board = func(string) func() specBoardRead {
 		return func() specBoardRead {
 			return specBoardRead{Candidates: []specCandidate{
@@ -124,8 +149,8 @@ func TestOverseerBacklogReadsTheSandboxRegistry(t *testing.T) {
 
 // TestOverseerBacklogRefusesARecordNamingNoSandbox: a registry entry that names
 // no sandbox is the production records reader's refusal, and the beat's backlog
-// returns it through the wiring instead of a count. The board is a fake; only
-// the records reader is the live one.
+// returns it through the wiring instead of a count. The board is a fake and
+// the landing hold hook answers no hold; only the records reader is the live one.
 func TestOverseerBacklogRefusesARecordNamingNoSandbox(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -135,6 +160,7 @@ func TestOverseerBacklogRefusesARecordNamingNoSandbox(t *testing.T) {
 	}
 	writeTestFile(t, filepath.Join(registry, "-names-no-sandbox.json"), "{}")
 	readers := liveOverseerBacklogReaders()
+	stubLandingReaders(&readers)
 	readers.board = func(string) func() specBoardRead {
 		return func() specBoardRead {
 			return specBoardRead{Candidates: []specCandidate{{Spec: specdispatch.Spec{ID: "gt-a"}}}}
@@ -208,4 +234,154 @@ func TestOverseerBoardReportsADependencyFailureAsABoardError(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestOverseerDropPaused: a held candidate on a rig that landed inside the
+// landing wait budget is dropped; all others stay counted.
+func TestOverseerDropPaused(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 31, 1, 30, 0, 0, time.UTC)
+	hold := "landing queue: gastown has 10 beads waiting to land (> 7)"
+	a := specCandidate{Spec: specdispatch.Spec{ID: "gt-a"}, Rig: "gastown"} // empty Description is unshaped
+	b := specCandidate{Spec: specdispatch.Spec{ID: "gt-b", Labels: []string{"sp:8"}}, Rig: "beads"}
+	held := map[string]string{"gt-a": hold}
+	recent := map[string]time.Time{"gastown": now.Add(-2 * time.Minute)}
+	tests := []struct {
+		name       string
+		candidates []specCandidate
+		queueHold  map[string]string
+		lastLanded map[string]time.Time
+		wantIDs    []string
+		wantRefuse bool
+	}{
+		{"healthy pause: held, landed two minutes ago", []specCandidate{a}, held, recent, nil, false},
+		{"stuck landing worker: held, last landed 32 minutes ago", []specCandidate{a}, held, map[string]time.Time{"gastown": now.Add(-32 * time.Minute)}, []string{"gt-a"}, true},
+		{"held and never landed", []specCandidate{a}, held, nil, []string{"gt-a"}, true},
+		{"real idle with refused beads: unshaped candidate, no queue hold", []specCandidate{a}, nil, recent, []string{"gt-a"}, true},
+		{"real idle with ready beads: no hold", []specCandidate{b}, nil, nil, []string{"gt-b"}, true},
+		{"two rigs: one paused and landing, one not held", []specCandidate{a, b}, held, recent, []string{"gt-b"}, true},
+		{"landed exactly the landing wait budget ago", []specCandidate{a}, held, map[string]time.Time{"gastown": now.Add(-townhealth.LandingWaitBudget)}, nil, false},
+		{"landing stamped after now is not a recent landing", []specCandidate{a}, held, map[string]time.Time{"gastown": now.Add(time.Minute)}, []string{"gt-a"}, true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := overseerDropPaused(tc.candidates, tc.queueHold, tc.lastLanded, now)
+			ids := make([]string, len(got))
+			for i, c := range got {
+				ids[i] = c.Spec.ID
+			}
+			if !slices.Equal(ids, tc.wantIDs) {
+				t.Fatalf("overseerDropPaused = %v, want %v", ids, tc.wantIDs)
+			}
+			if err := overseerStalledRefusal(0, len(got)); (err != nil) != tc.wantRefuse {
+				t.Fatalf("overseerStalledRefusal(0, %d) = %v, want refusal %v", len(got), err, tc.wantRefuse)
+			}
+		})
+	}
+}
+
+// TestOverseerDropPausedBoardBacklog drives the wrapped board through the
+// beat's backlog wiring with injected readers.
+func TestOverseerDropPausedBoardBacklog(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 31, 1, 30, 0, 0, time.UTC)
+	hold := "landing queue: gastown has 10 beads waiting to land (> 7)"
+	cand := func(id string, labels ...string) specCandidate {
+		return specCandidate{Spec: specdispatch.Spec{ID: id, Labels: append([]string{"sp:8"}, labels...)}, Rig: "gastown"}
+	}
+	one := specBoardRead{Candidates: []specCandidate{cand("gt-a")}}
+	heldBoard := specBoardRead{Candidates: []specCandidate{cand("gt-a"), cand("gt-b"), cand("gt-r", reworkLabel)}}
+	tests := []struct {
+		name       string
+		board      specBoardRead
+		holdErr    error
+		lastAt     time.Time
+		lastErr    error
+		want       int
+		wantErr    string
+		holdCalls  int
+		lastCalls  int
+		noticeOnce bool
+	}{
+		{"held rig that landed recently counts only rework", heldBoard, nil, now.Add(-2 * time.Minute), nil, 1, "", 1, 1, false},
+		{"hold hook error refuses and names the queue read", specBoardRead{Candidates: []specCandidate{cand("gt-a"), cand("gt-b")}}, errors.New("queue unreadable"), time.Time{}, nil, 0, "reading the ready board: gastown: cannot read the landing queue, dispatching without the limit: queue unreadable", 1, 0, true},
+		{"last landing read error refuses and names the rig", one, nil, time.Time{}, errors.New("landings unreadable"), 0, "reading the ready board: gastown: reading the last landing: landings unreadable", 1, 1, false},
+		{"board errors skip the hold hook", specBoardRead{Candidates: one.Candidates, Errors: []string{"gastown: list failed"}}, nil, time.Time{}, nil, 0, "reading the ready board: gastown: list failed", 0, 0, false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			holdCalls, lastCalls := 0, 0
+			readers := overseerBacklogReaders{
+				board:   func(string) func() specBoardRead { return func() specBoardRead { return tc.board } },
+				records: func(string) ([]session.SandboxRecord, error) { return nil, nil },
+				hold: func(string) func(string) (string, error) {
+					return func(string) (string, error) { holdCalls++; return hold, tc.holdErr }
+				},
+				lastLanding: func(string, string) (time.Time, error) {
+					lastCalls++
+					return tc.lastAt, tc.lastErr
+				},
+				now: func() time.Time { return now },
+			}
+			got, err := liveOverseerOpenWork(overseerBeadsClient, readers).backlog(t.TempDir())
+			gotErr := ""
+			if err != nil {
+				gotErr = err.Error()
+			}
+			if got != tc.want || gotErr != tc.wantErr {
+				t.Fatalf("backlog = %d, %q; want %d with error %q", got, gotErr, tc.want, tc.wantErr)
+			}
+			if tc.noticeOnce {
+				if n := strings.Count(gotErr, "cannot read the landing queue"); n != 1 {
+					t.Fatalf("backlog error names the landing queue read %d times, want 1: %q", n, gotErr)
+				}
+			}
+			if holdCalls != tc.holdCalls || lastCalls != tc.lastCalls {
+				t.Fatalf("hold calls = %d, last landing calls = %d; want %d and %d", holdCalls, lastCalls, tc.holdCalls, tc.lastCalls)
+			}
+		})
+	}
+}
+
+// TestOverseerLastLanding: the newest LandedAt wins, no log is the zero time,
+// and an invalid rig name or a landings path that is a file is an error.
+func TestOverseerLastLanding(t *testing.T) {
+	t.Parallel()
+	older := time.Date(2026, 12, 30, 22, 0, 0, 0, time.UTC)
+	newer := older.Add(2 * time.Hour)
+	t.Run("two records give the newer landing", func(t *testing.T) {
+		t.Parallel()
+		town := t.TempDir()
+		landtest.WriteLandingLog(t, town, "gastown",
+			land.LandingRecord{BeadID: "gt-new", LandedAt: newer},
+			land.LandingRecord{BeadID: "gt-old", LandedAt: older})
+		if got, err := overseerLastLanding(town, "gastown"); err != nil || !got.Equal(newer) {
+			t.Fatalf("overseerLastLanding = %s, %v; want %s", got, err, newer)
+		}
+	})
+	t.Run("no file gives the zero time and nil", func(t *testing.T) {
+		t.Parallel()
+		if got, err := overseerLastLanding(t.TempDir(), "gastown"); err != nil || !got.IsZero() {
+			t.Fatalf("overseerLastLanding = %s, %v; want the zero time and nil", got, err)
+		}
+	})
+	t.Run("a rig name containing a slash is an error", func(t *testing.T) {
+		t.Parallel()
+		if _, err := overseerLastLanding(t.TempDir(), "ga/stown"); err == nil {
+			t.Fatal("overseerLastLanding accepted a rig name containing a slash")
+		}
+	})
+	t.Run("a landings path that is a regular file is an error", func(t *testing.T) {
+		t.Parallel()
+		town := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(town, ".runtime"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		writeTestFile(t, filepath.Join(town, ".runtime", "landings"), "not a directory")
+		if _, err := overseerLastLanding(town, "gastown"); err == nil {
+			t.Fatal("overseerLastLanding read a regular file as no landing")
+		}
+	})
 }
