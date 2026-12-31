@@ -8,7 +8,7 @@ import (
 	"github.com/steveyegge/gastown/internal/session"
 )
 
-// RefreshTask renders polecat's work bead as a spawn would and hands it to session.SandboxTaskRefresher; an unusable bead or empty text errors, and a nil hook writes nothing. A seat with a sandbox record gets the comments written since the seat started; a record that cannot be read errors and writes nothing (gt-sodcn5).
+// RefreshTask renders polecat's work bead as a spawn would and hands it to session.SandboxTaskRefresher; an unusable bead or empty text errors, and a nil hook writes nothing. A seat with a sandbox record gets the comments written since the seat started; a record that cannot be read errors and writes nothing.
 func (m *SessionManager) RefreshTask(ctx context.Context, polecat, issueID string) (session.SandboxTaskRefreshResult, error) {
 	workDir := m.clonePath(polecat)
 	issue, err := m.validateIssue(issueID, workDir)

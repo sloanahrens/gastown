@@ -116,7 +116,7 @@ const (
 // The gate tail lines of every rejection block are left out too: TASK.md
 // renders the newest tail whole in its Earlier rejections section, so leaving a
 // tail here would fill the notes cap with a gate's closing output and push the
-// bead's own notes out (gt-1q0dum).
+// bead's own notes out.
 func noteLines(notes string) []string {
 	var lines []string
 	inTail := false

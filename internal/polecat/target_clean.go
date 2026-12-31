@@ -1,6 +1,6 @@
 // Package polecat — target_clean.go
 //
-// Per-bead `target/` clean hook for reused polecats (hq-x0v7v).
+// Per-bead `target/` clean hook for reused polecats.
 //
 // Rust polecats accumulate large `target/` directories (30-50 GB each) when a
 // worktree is reused across many beads. The accumulated cruft eventually fills

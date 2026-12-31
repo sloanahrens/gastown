@@ -19,7 +19,7 @@ const (
 	// seat is not reusable until the landing releases the assignment. It is
 	// separate from PENDING_MR because there need not be a merge request at all
 	// (a direct-to-main landing carries none), and reporting an MR that does
-	// not exist sends a reader looking for one (gt-eqiid).
+	// not exist sends a reader looking for one.
 	WorkstateVerdictSubmitted = "SUBMITTED"
 )
 
@@ -66,12 +66,12 @@ type WorkstateInput struct {
 	// reads a submitted seat as a seat still holding work.
 	HookBeadSubmitted bool
 	// HookHandedBack reports that the caller knows the still-set hook bead was
-	// handed back, so the hook-still-set predicate does not fire (gt-4145ui).
+	// handed back, so the hook-still-set predicate does not fire.
 	HookHandedBack bool
 	// LandingRecorded reports that the seat's submitted work is recorded as
 	// landed (SubmissionLanded). Such a seat no longer counts toward capacity:
-	// its work is on the target and it waits only for its sandbox to end
-	// (gt-jhz3t0). A failed or rejected landing leaves it false.
+	// its work is on the target and it waits only for its sandbox to end.
+	// A failed or rejected landing leaves it false.
 	LandingRecorded                bool
 	CleanupStatus                  CleanupStatus
 	IgnoreCleanupStatus            bool
@@ -98,14 +98,14 @@ type WorkstateInput struct {
 	MQLookupFailed                 bool
 	// SandboxWorkLost: a sandbox seat whose sandbox the gateway affirmed gone
 	// left unfinished work (SandboxWorkBead) and no pushed or resume branch to
-	// continue it from, so the work is lost and the bead needs rework
-	// (gt-qq6rg.3). Computed once, in NewWorkstateInput.
+	// continue it from, so the work is lost and the bead needs rework.
+	// Computed once, in NewWorkstateInput.
 	SandboxWorkLost bool
 	// SandboxWorkBead is the bead whose work is lost; set with SandboxWorkLost.
 	SandboxWorkBead string
 	// WorkLanded reports that the commits this worktree holds are already
 	// landed on the target, so the measured unpushed-commits refusal does not
-	// describe work in flight (gt-jol0i).
+	// describe work in flight.
 	WorkLanded bool
 	// WorkLandedReason is the land.WorkLandedVerdict token behind WorkLanded
 	// and WorkLandedDetail its human text. A landing that is not this
@@ -119,8 +119,7 @@ type WorkstateInput struct {
 // WorkstateDisposition is the canonical polecat lifecycle decision. It is pure
 // policy: callers gather facts, this classifier decides how every subsystem
 // should present and count the polecat. Every refusing verdict names its
-// predicate in Blockers, so no consumer has to report an unnamed guard
-// (gt-3r1h).
+// predicate in Blockers, so no consumer has to report an unnamed guard.
 type WorkstateDisposition struct {
 	Verdict              string `json:"verdict"`
 	Reason               string `json:"reason,omitempty"`
@@ -132,8 +131,8 @@ type WorkstateDisposition struct {
 	CountsTowardCapacity bool   `json:"counts_toward_capacity"`
 	// CommitsPreservedOnBranch reports that the seat's only capacity-counting
 	// blocker is commits that exist on its branch alone, which nuke preserves
-	// on origin, so the seat needs recovery without holding a dispatch seat
-	// (gt-b9ud0). CountsTowardCapacity is false whenever it is set; a consumer
+	// on origin, so the seat needs recovery without holding a dispatch seat.
+	// CountsTowardCapacity is false whenever it is set; a consumer
 	// that must tell this exemption from a seat that never counted reads this
 	// field rather than matching blocker text.
 	CommitsPreservedOnBranch bool     `json:"commits_preserved_on_branch,omitempty"`
@@ -229,7 +228,7 @@ func decideWorkstate(in WorkstateInput) WorkstateDisposition {
 		}
 	}
 
-	// Submitted work is the landing worker's, not a recovery case (gt-eqiid).
+	// Submitted work is the landing worker's, not a recovery case.
 	// The hook stays on the ready-to-land bead until the landing takes it —
 	// which is why the hook-still-set predicate below would otherwise fire on
 	// every correctly finished polecat — and StateSubmitted is not a stall.
@@ -253,15 +252,15 @@ func decideWorkstate(in WorkstateInput) WorkstateDisposition {
 			CountsTowardCapacity: true,
 		}
 		// A landing the record shows as landed releases the seat: the work is
-		// on the target, and only the sandbox's end is left (gt-jhz3t0). The
-		// seat is still held until that record exists (gt-2z8k1).
+		// on the target, and only the sandbox's end is left. The
+		// seat is still held until that record exists.
 		if in.LandingRecorded {
 			d.Reason = "landing-recorded"
 			d.CountsTowardCapacity = false
 		}
 		// Report-only: landing reads the pushed branch, so a worktree the probe
 		// found dirty does not change the verdict, but a reader should not have
-		// to re-probe to see it (gt-d9z9z).
+		// to re-probe to see it.
 		d.Blockers = append(d.Blockers, liveGitRiskBlockers(in)...)
 		return d
 	}
@@ -279,7 +278,7 @@ func decideWorkstate(in WorkstateInput) WorkstateDisposition {
 			needsRecovery = false
 		} else if in.State == StateSpawning {
 			// A dispatched seat inside its spawn grace is starting, not stuck:
-			// its session is simply not up yet, so it needs nobody (gt-ejaxkp).
+			// its session is simply not up yet, so it needs nobody.
 			verdict = WorkstateVerdictWorking
 			needsRecovery = false
 			reason = "spawning"
@@ -289,7 +288,7 @@ func decideWorkstate(in WorkstateInput) WorkstateDisposition {
 			Reason:               reason,
 			NeedsRecovery:        needsRecovery,
 			CountsTowardCapacity: true,
-			// Name the state (gt-3r1h). Refusing on in.State while leaving
+			// Name the state. Refusing on in.State while leaving
 			// Blockers empty is what let check-recovery render a refusal whose
 			// own text admitted it could not say what refused.
 			Blockers: []string{"lifecycle_state=" + string(in.State)},
@@ -300,14 +299,14 @@ func decideWorkstate(in WorkstateInput) WorkstateDisposition {
 		// The lifecycle state short-circuits the predicate checks below, but
 		// the live probe already measured what is at risk. Report it beside
 		// the state blocker so a reviewer can tell whether the work is
-		// preserved without re-probing by hand (gt-d9z9z). Report-only:
+		// preserved without re-probing by hand. Report-only:
 		// verdict, reason and capacity stay decided by the lifecycle state.
 		//
 		// push_failed/mr_failed are named here too: this branch refuses on the
 		// state, and "lifecycle_state=submitted" alone does not tell a reader
 		// that gt done's push never reached the remote. The SUBMITTED arm above
 		// declines exactly those two facts, so a seat carrying them lands here
-		// and has to say why (gt-eqiid).
+		// and has to say why.
 		//
 		// A WORKING or spawning seat is skipped entirely — a live session's
 		// dirty tree is expected, and a failure flag can only be stale before
@@ -342,14 +341,14 @@ func decideWorkstate(in WorkstateInput) WorkstateDisposition {
 
 	// Lost work is not a hook or git problem: the sandbox is gone and nothing
 	// survives to resume from, so the only remedy is sending the bead back for
-	// rework. It is blocked on before the others so Reason names it (gt-qq6rg.3).
+	// rework. It is blocked on before the others so Reason names it.
 	if in.SandboxWorkLost {
 		block("sandbox-work-lost", "sandbox gone with "+in.SandboxWorkBead+" unfinished and no pushed or resume branch: the work is lost and the bead needs rework", true)
 	}
 	// A submitted hook is set by design — the landing worker needs it — so it
 	// is never hook-still-set, even on the paths that reach this predicate with
 	// the flag set (a submitted seat whose push or MR failed, above); a hook
-	// the caller reports as handed back is the same case (gt-4145ui).
+	// the caller reports as handed back is the same case.
 	if in.HookBead != "" && !in.PartialSpawnWithoutDurableHook && !in.HookBeadSubmitted && !in.HookHandedBack {
 		block("hook-still-set", "has work on hook ("+in.HookBead+")", true)
 	}
@@ -388,7 +387,7 @@ func decideWorkstate(in WorkstateInput) WorkstateDisposition {
 	}
 	// Landed work is not work in flight: the commits are the ones the landing
 	// already took, which the branch's disappearance from origin is what made
-	// them look unpushed (gt-jol0i). A worktree that disagrees with the
+	// them look unpushed. A worktree that disagrees with the
 	// landing keeps the refusal and names the files instead.
 	if in.UnpushedCommits > 0 && !in.WorkLanded {
 		block(gitUnpushedReason(in), gitUnpushedBlocker(in), true)
@@ -412,7 +411,7 @@ func decideWorkstate(in WorkstateInput) WorkstateDisposition {
 		// in flight. Its leftover commits are the one shape of at-risk work a
 		// nuke already preserves — the branch goes to origin — so they stay
 		// recoverable from it, and the seat stops holding a dispatch seat
-		// without anything being deleted or reaped (gt-b9ud0). Only the
+		// without anything being deleted or reaped. Only the
 		// measured unpushed-commits refusal is accounted this way, and only as
 		// the sole capacity-counting blocker: a dirty tree or stash,
 		// push_failed, mr_failed, a hook still set, a failed or unread bead, or
@@ -448,11 +447,11 @@ func decideWorkstate(in WorkstateInput) WorkstateDisposition {
 			// aa-55d8 zombie-restart fix established, on the unified
 			// classifier path — a superseded branch is always "ahead", so
 			// commits-ahead can never discriminate; source-issue terminality
-			// is the signal (gt-nkyy).
+			// is the signal.
 			//
 			// Landed work is the same evidence one step stronger: it is on the
 			// target already, so the commits that look unsubmitted are the
-			// landing's own (gt-jol0i).
+			// landing's own.
 			d.MQStatus = "submitted"
 		} else {
 			d.Verdict = WorkstateVerdictNeedsMQSubmit
@@ -492,8 +491,8 @@ const (
 
 // WithParked overlays a park refusal on a disposition. Parking is a reuse
 // gate, not a lifecycle fact: a parked slot is still safe to nuke and needs no
-// recovery, but it is never handed new work (gt-0r29l), so it must not be
-// reported as reusable either (gt-q6nrm). A disposition that is already not
+// recovery, but it is never handed new work, so it must not be
+// reported as reusable either. A disposition that is already not
 // reusable keeps its own reason: the blockers it names are the more actionable
 // answer, and resuming the park would not free the slot.
 func (d WorkstateDisposition) WithParked(reason string) WorkstateDisposition {
@@ -538,7 +537,7 @@ func gitUnpushedReason(in WorkstateInput) string {
 }
 
 // preservedCommitsBlocker is the line a terminal-bead seat carries beside the
-// unpushed-commits refusal that no longer counts toward capacity (gt-b9ud0).
+// unpushed-commits refusal that no longer counts toward capacity.
 // It names where the work actually is, so a reader does not have to know that
 // nuke preserves the branch on origin to see why dropping the refusal is safe.
 func preservedCommitsBlocker(in WorkstateInput) string {
@@ -575,7 +574,7 @@ func liveGitRiskBlockers(in WorkstateInput) []string {
 // path only after gathering live git, hook, work, and active-MR facts.
 //
 // A missing status means the seat never recorded one because it never ran
-// gt done (gt-pojsio). An unknown status is not waived: it says the state could
+// gt done. An unknown status is not waived: it says the state could
 // not be determined, not that the seat never recorded one.
 //
 // claude-41j.1 D9: for the reuse verdict this is no longer the reconciliation
@@ -614,7 +613,7 @@ func CanIgnoreStaleCleanupStatus(status CleanupStatus, workTerminal, hookSafe, a
 //     work (its hook_bead points at a bead it no longer owns, or never
 //     owned) may ignore a missing/unknown CleanupStatus. Also requires
 //     gitSafe, since the worktree is present and a live check is possible.
-//  2. allowMissingForGoneWorktree (gt-2h6): a polecat whose worktree
+//  2. allowMissingForGoneWorktree: a polecat whose worktree
 //     directory has been structurally verified gone (see
 //     IsStructuralWorktreeError/VerifyWorktreeExists) can never produce a
 //     fresh CleanupStatus by self-report — there is no worktree left to
@@ -623,7 +622,7 @@ func CanIgnoreStaleCleanupStatus(status CleanupStatus, workTerminal, hookSafe, a
 //     from a live git check that is impossible against a nonexistent
 //     directory, and requiring it would permanently veto reclaiming the
 //     slot. The structural proof of absence stands in for it instead.
-//  3. agentBeadRead && liveGitProbeRan (gt-ui2x): a missing/unknown status
+//  3. agentBeadRead && liveGitProbeRan: a missing/unknown status
 //     on a seat record that answered — as opposed to a record that is silent
 //     or could not be read at all, which RecordedCleanupBlocks keeps blocking
 //     unconditionally — plus a live probe that verified
@@ -654,7 +653,7 @@ func ResolveIgnoreCleanupStatus(status CleanupStatus, allowMissingForPartialSpaw
 			return true
 		}
 		// CanIgnoreStaleCleanupStatus now waives a missing status for the nuke
-		// gate (gt-pojsio). Keep the check-recovery path refusing it here,
+		// gate. Keep the check-recovery path refusing it here,
 		// unless one of the hatches above proved the same evidence.
 		if status == "" {
 			return false
@@ -686,10 +685,10 @@ type WorkstateFacts struct {
 	// produced HookBeadTerminal — see WorkstateInput.HookBeadSubmitted.
 	HookBeadSubmitted bool
 	// HookHandedBack reports that the seat's hook bead was handed back; see
-	// WorkstateInput.HookHandedBack (gt-4145ui).
+	// WorkstateInput.HookHandedBack.
 	HookHandedBack bool
 	// LandingRecorded is SubmissionLanded for the seat, set by the caller that
-	// read the seat's intent record and landing log (gt-jhz3t0); see
+	// read the seat's intent record and landing log; see
 	// WorkstateInput.LandingRecorded.
 	LandingRecorded                bool
 	PartialSpawnWithoutDurableHook bool
@@ -722,7 +721,7 @@ type WorkstateFacts struct {
 	// AssignedBeadTerminal is the assigned bead's terminality alone. The MQ
 	// verdict reads it as submission evidence of its own (aa-55d8), so it must
 	// not be populated with a wider "some work ref is terminal" value — see
-	// WorkTerminal for that (gt-pldt).
+	// WorkTerminal for that.
 	AssignedBeadTerminal bool
 	MQCheckRequired      bool
 	HasSubmittableWork   bool
@@ -732,7 +731,7 @@ type WorkstateFacts struct {
 	// SandboxGone is set for a sandbox seat whose sandbox the gateway
 	// AFFIRMATIVELY reports gone (sandbox.Exists false with no error): what the
 	// seat did survives only if it was pushed. A gateway that could not be asked
-	// leaves it false and the git state unknown instead (gt-qq6rg.3).
+	// leaves it false and the git state unknown instead.
 	SandboxGone bool
 	// SandboxWorkBead is the bead the seat was working: its hook, else its source
 	// issue. "" when the seat names none, which is nothing to lose.
@@ -743,7 +742,7 @@ type WorkstateFacts struct {
 	SandboxBranchPreserved bool
 	// WorkLanded reports that the commits this worktree holds are already
 	// landed on the target, so the measured unpushed-commits refusal does not
-	// describe work in flight (gt-jol0i).
+	// describe work in flight.
 	WorkLanded bool
 	// WorkLandedReason is the land.WorkLandedVerdict token behind WorkLanded
 	// and WorkLandedDetail its human text. A landing that is not this
@@ -757,13 +756,13 @@ type WorkstateFacts struct {
 // WorkTerminal reports whether any work ref the polecat can hold — its assigned
 // bead, its hook bead, or the source issue of its active MR — is terminal: the
 // cleanup-status ignore gate's precondition, deliberately wider than the MQ
-// verdict's AssignedBeadTerminal (gt-pldt).
+// verdict's AssignedBeadTerminal.
 func (f WorkstateFacts) WorkTerminal() bool {
 	return f.AssignedBeadTerminal || f.ActiveMRSourceTerminal || f.HookBeadTerminal
 }
 
 // GitSafe reports whether the git probe succeeded and found nothing at risk,
-// counting unpushed commits the landing already took as safe (gt-jol0i).
+// counting unpushed commits the landing already took as safe.
 func (f WorkstateFacts) GitSafe() bool {
 	return !f.GitCheckFailed && !f.GitDirty && f.StashCount == 0 && (f.UnpushedCommits == 0 || f.WorkLanded)
 }
@@ -775,8 +774,7 @@ func (f WorkstateFacts) ActiveMRSafe() bool {
 
 // CanIgnoreStaleCleanupStatusForNuke reports whether the nuke preflight may
 // waive a dirty or missing recorded cleanup_status, deriving the work-terminal,
-// hook, and active-MR predicates from the same facts NewWorkstateInput reads
-// (gt-ef9).
+// hook, and active-MR predicates from the same facts NewWorkstateInput reads.
 //
 // gitSafe is passed in because the nuke gate also requires the branch pushed to
 // origin, which GitSafe does not measure. It skips ResolveIgnoreCleanupStatus
@@ -829,7 +827,7 @@ func NewWorkstateInput(f WorkstateFacts) WorkstateInput {
 	// Lost work: the sandbox is gone, the seat's bead is unfinished (workTerminal
 	// is f.WorkTerminal(): the assigned bead, the active MR's source or the hook
 	// bead is closed or superseded) and not submitted for landing, and neither
-	// origin nor a resume_branch holds the branch (gt-qq6rg.3).
+	// origin nor a resume_branch holds the branch.
 	if f.SandboxGone && f.SandboxWorkBead != "" && !workTerminal && !f.HookBeadSubmitted && !f.SandboxBranchPreserved {
 		input.SandboxWorkLost = true
 		input.SandboxWorkBead = f.SandboxWorkBead
@@ -853,14 +851,14 @@ func NewWorkstateInput(f WorkstateFacts) WorkstateInput {
 // StateDone; any other state (working, stuck, awaiting-gate) leaves the
 // caller's state alone, because telling idle and a crashed seat apart still
 // needs the live session and the work bead's status, which the record does not
-// carry, so this fold changes no other decision (gt-2q6eqx).
+// carry, so this fold changes no other decision.
 //
 // An empty work bead keeps the caller's hook: a seat can finish a turn without
 // naming the bead, and clearing the hook there would read an agent bead that
 // still holds work as free. A silent record (no turn state, no open sling and
 // no work bead) changes no hook or state. Its recorded cleanup_status still
 // carries over, because ClearClaim leaves it behind after a rejected seat's
-// claim is released (gt-e60dy6, gt-gw4l9o), and MarkSlung clears it, so it
+// claim is released, and MarkSlung clears it, so it
 // belongs to the seat's last run. A record that could not be read is an error
 // with no facts: the decision fails closed instead of reading a bead the
 // record's failure left unverified.

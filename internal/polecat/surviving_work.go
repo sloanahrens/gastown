@@ -44,8 +44,8 @@ func (v SurvivalVerdict) Unknown() bool { return v.Err != nil }
 // that lets a caller release the bead.
 func (v SurvivalVerdict) NothingToProtect() bool { return v.Branch == "" && v.Err == nil }
 
-// WorkSurvival is the one "does this bead's polecat work survive?" predicate
-// (gt-vm5g4, gt-7evi4). Every path that releases a hooked bead — nuke, polecat
+// WorkSurvival is the one "does this bead's polecat work survive?" predicate.
+// Every path that releases a hooked bead — nuke, polecat
 // removal, sling rollback, the witness orphan reset, sling's re-sling guard —
 // asks it before giving the bead back, so work that exists only on a polecat
 // branch is never silently handed to a fresh polecat starting from main.
