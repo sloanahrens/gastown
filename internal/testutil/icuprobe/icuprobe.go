@@ -1,6 +1,6 @@
 // Package icuprobe holds the icu4c include-path probe, apart from internal/cmd
-// so the Mac test run can run its tests with only a C++ compiler, without
-// internal/cmd's Docker-requiring TestMain.
+// so the Mac test run (hq-9j7ds) can run its tests with only a C++ compiler,
+// without internal/cmd's Docker-requiring TestMain.
 package icuprobe
 
 import "strings"

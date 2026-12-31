@@ -18,6 +18,10 @@ import (
 // icu4c host carries the flags. Without this, t.Setenv("CGO_CPPFLAGS", "")
 // cannot clear a value: cmd/go treats an empty variable as unset and falls
 // back to the file.
+//
+// This package's TestMain runs only in the unit tier and pins no GOENV, so
+// this per-test pin is the integration tests' whole isolation from the host's
+// go env file; every test that reads cgo flags calls it.
 func withCleanGoEnv(t *testing.T) {
 	t.Helper()
 	empty := filepath.Join(t.TempDir(), "go-env")
@@ -94,7 +98,7 @@ func TestIntegrationVerifyCgoIncludePath_SkipsWithoutIncludeDirs(t *testing.T) {
 // TestIntegrationVerifyCgoIncludePath_AcceptsResolvableHeader is the negative control:
 // an include path that does resolve the header must not trip the check. It
 // seeds a stub header rather than depending on the host's own icu4c
-// install, so it runs on exactly the keg-only hosts the probe targets — where
+// install, so it runs on exactly the keg-only hosts gt-mjll targets — where
 // the flags live in the go env file, not the process environment, and a
 // gate on os.Getenv would always skip.
 func TestIntegrationVerifyCgoIncludePath_AcceptsResolvableHeader(t *testing.T) {
@@ -112,7 +116,7 @@ func TestIntegrationVerifyCgoIncludePath_AcceptsResolvableHeader(t *testing.T) {
 }
 
 // TestIntegrationVerifyCgoIncludePath_OverrideWinsOverStaleGoEnv pins the brew-fallback
-// half of the probe: when the pinned GOENV file names a stale icu4c prefix —
+// half of gt-mjll: when the pinned GOENV file names a stale icu4c prefix —
 // the case an upgrade or reinstall leaves behind — an override such as
 // icuCgoEnv's brew-discovered path must still let the build through, since
 // that is the same value buildGTBinary applies to `go build` itself.
@@ -175,7 +179,7 @@ func TestIntegrationVerifyCgoIncludePath_FailsLoudOnGoEnvError(t *testing.T) {
 // cgoCompilerPresent reports whether the C++ compiler the probe would use is
 // reachable.
 func cgoCompilerPresent() bool {
-	_, err := probeCompiler()
+	_, err := probeCompiler(hostProbeEnv())
 	return err == nil
 }
 
@@ -183,7 +187,7 @@ func cgoCompilerPresent() bool {
 // header with no include flags at all.
 func systemIcu4cResolvable(t *testing.T) bool {
 	t.Helper()
-	parts, err := probeCompiler()
+	parts, err := probeCompiler(hostProbeEnv())
 	if err != nil {
 		return false
 	}

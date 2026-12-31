@@ -3,35 +3,73 @@ package icuprobe
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"strings"
 )
 
+// probeEnv is the seam Verify and probeCompiler run through: PATH lookups, the
+// go tool's env query, the compiler probe that compiles the header, and the
+// stderr notice stream. Verify wires the host's; unit tests wire fakes so each
+// failure path is driven without starting a process.
+type probeEnv struct {
+	lookPath func(file string) (string, error)
+	goEnv    func(args ...string) ([]byte, error)
+	compile  func(program, stdin string, args ...string) ([]byte, error)
+	stderr   io.Writer
+}
+
+// hostProbeEnv wires probeEnv to the host: the go tool and C++ compiler are
+// resolved on PATH, the probe's notices go to standard error, and the compile
+// runs the compiler it is given.
+func hostProbeEnv() probeEnv {
+	return probeEnv{
+		lookPath: exec.LookPath,
+		goEnv: func(args ...string) ([]byte, error) {
+			return exec.Command("go", append([]string{"env"}, args...)...).Output()
+		},
+		compile: compileProbe,
+		stderr:  os.Stderr,
+	}
+}
+
+// compileProbe runs program with args, feeds stdin to its standard input, and
+// returns its combined output.
+func compileProbe(program, stdin string, args ...string) ([]byte, error) {
+	cmd := exec.Command(program, args...)
+	cmd.Stdin = strings.NewReader(stdin)
+	return cmd.CombinedOutput()
+}
+
 // Verify fails loud when the cgo include flags that would reach a gt build
-// cannot resolve icu4c's unicode/regex.h; it returns nil when there is no
-// include directory to check or no tool can probe one.
+// cannot resolve icu4c's unicode/regex.h.
 //
-// It reads CGO_CPPFLAGS/CGO_CXXFLAGS from the go tool (covering a value carried
-// only through a pinned GOENV file), applies overrides — buildGTBinary passes
-// buildflags.ICUCgoEnv's brew-discovered flags here, matching the precedence
-// cmd/go itself gives a process-env value over the go env file — then asks the
-// C++ compiler
-// whether the header resolves under the result, reporting the flags and a
-// repair when it does not.
+// It reads CGO_CPPFLAGS and CGO_CXXFLAGS from the go tool (covering a value
+// carried only through a pinned GOENV file), then applies overrides:
+// internal/cmd's buildEnv passes buildflags.ICUCgoEnv's brew-discovered flags
+// here, matching the precedence cmd/go gives a process-env value over the go
+// env file. It then asks the C++ compiler whether the header resolves under
+// the result, reporting the flags and a repair when it does not.
 //
-// It returns nil when no include directory is configured, the go tool is not
-// on PATH, or no compiler is reachable (the last with a stderr notice):
-// CGO_CFLAGS defaults to "-O2 -g" on every host, so gating on any cgo flag
-// would fire everywhere. A compiler failure that is not a missing-header
+// It returns nil when no include directory is configured: CGO_CFLAGS defaults
+// to "-O2 -g" on every host, so gating on any cgo flag would fire everywhere.
+// It also returns nil, writing a stderr notice that names the skip, when the
+// go tool is not on PATH or no C++ compiler is reachable, so a skip is never
+// mistaken for a passed probe. A compiler failure that is not a missing-header
 // diagnosis is returned as an error — it is not evidence the header resolves,
 // and the build a moment later would hit the same failure with a worse message.
 func Verify(overrides ...string) error {
-	goBin, err := exec.LookPath("go")
-	if err != nil {
+	return verify(hostProbeEnv(), overrides...)
+}
+
+// verify is Verify with its seams supplied.
+func verify(env probeEnv, overrides ...string) error {
+	if _, err := env.lookPath("go"); err != nil {
+		fmt.Fprintf(env.stderr, "buildGT: go tool not on PATH (%v); skipping the icu4c include-path probe\n", err)
 		return nil
 	}
-	out, err := exec.Command(goBin, "env", "-json", "CGO_CPPFLAGS", "CGO_CXXFLAGS").Output()
+	out, err := env.goEnv("-json", "CGO_CPPFLAGS", "CGO_CXXFLAGS")
 	if err != nil {
 		return fmt.Errorf("asking the go tool for the effective cgo flags: %w", err)
 	}
@@ -50,9 +88,9 @@ func Verify(overrides ...string) error {
 		return nil
 	}
 
-	cxxParts, err := probeCompiler()
+	cxxParts, err := probeCompiler(env)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "buildGT: %v; skipping the icu4c include-path probe\n", err)
+		fmt.Fprintf(env.stderr, "buildGT: %v; skipping the icu4c include-path probe\n", err)
 		return nil
 	}
 
@@ -64,9 +102,7 @@ func Verify(overrides ...string) error {
 	// headers use C++17 features (uversion.h, char16ptr.h) that only parse
 	// under that standard or newer.
 	args := append(append([]string{"-std=c++17"}, cgoFlags...), "-fsyntax-only", "-x", "c++", "-")
-	probe := exec.Command(cxxParts[0], args...)
-	probe.Stdin = strings.NewReader("#include " + header + "\n")
-	probeOut, err := probe.CombinedOutput()
+	probeOut, err := env.compile(cxxParts[0], "#include "+header+"\n", args...)
 	if err == nil {
 		return nil
 	}
@@ -93,10 +129,10 @@ with:
 // on PATH. Factored out so the probe and its tests (cgoCompilerPresent,
 // systemIcu4cResolvable in cgo_probe_integration_test.go) agree on which
 // compiler is being exercised.
-func probeCompiler() ([]string, error) {
+func probeCompiler(env probeEnv) ([]string, error) {
 	cxx := ""
-	if goBin, err := exec.LookPath("go"); err == nil {
-		if out, err := exec.Command(goBin, "env", "CXX").Output(); err == nil {
+	if _, err := env.lookPath("go"); err == nil {
+		if out, err := env.goEnv("CXX"); err == nil {
 			cxx = strings.TrimSpace(string(out))
 		}
 	}
@@ -104,10 +140,10 @@ func probeCompiler() ([]string, error) {
 		cxx = "c++"
 	}
 	parts := shellSplit(cxx)
-	if len(parts) == 0 {
+	if len(parts) == 0 || parts[0] == "" {
 		return nil, fmt.Errorf("CXX=%q does not name a compiler", cxx)
 	}
-	if _, err := exec.LookPath(parts[0]); err != nil {
+	if _, err := env.lookPath(parts[0]); err != nil {
 		return nil, fmt.Errorf("no C++ compiler at %q", parts[0])
 	}
 	return parts, nil
