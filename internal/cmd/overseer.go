@@ -12,6 +12,7 @@ import (
 
 	"github.com/steveyegge/gastown/internal/attention"
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/dispatch"
 	"github.com/steveyegge/gastown/internal/overseer"
 	"github.com/steveyegge/gastown/internal/session"
 	"github.com/steveyegge/gastown/internal/workspace"
@@ -103,19 +104,32 @@ type overseerOpenWork struct {
 	backlog     func(townRoot string) (int, error)
 }
 
-// overseerBacklogReaders are the two readers the beat's backlog takes: the
-// ready board and the live sandbox records. liveOverseerBacklogReaders is the
-// production default; a test passes its own so the backlog wiring runs without
-// the production board read's bd process.
+// overseerBacklogReaders are the readers the beat's backlog takes: the ready
+// board, the live sandbox records, the landing-queue hold hook, the rig's last
+// landing and the clock. liveOverseerBacklogReaders is the production default;
+// a test passes its own so the backlog wiring runs without bd.
 type overseerBacklogReaders struct {
-	board   func(townRoot string) func() specBoardRead
-	records func(townRoot string) ([]session.SandboxRecord, error)
+	board       func(townRoot string) func() specBoardRead
+	records     func(townRoot string) ([]session.SandboxRecord, error)
+	hold        func(townRoot string) func(rig string) (string, error)
+	lastLanding func(townRoot, rig string) (time.Time, error)
+	now         func() time.Time
 }
 
-// liveOverseerBacklogReaders is the production reader set: the live ready board
-// and the live sandbox registry.
+// liveOverseerBacklogReaders is the production reader set: the live ready
+// board, the live sandbox registry, the landing gate hook and the landing log.
 func liveOverseerBacklogReaders() overseerBacklogReaders {
-	return overseerBacklogReaders{board: overseerBoard, records: specLiveSandboxRecords}
+	return overseerBacklogReaders{
+		board:   overseerBoard,
+		records: specLiveSandboxRecords,
+		hold: func(townRoot string) func(rig string) (string, error) {
+			return specLandingHold(townRoot, newSpecTickReads(), func(rigPath string) dispatchMRLister {
+				return beads.NewPinned(beads.ResolveBeadsDir(rigPath))
+			})
+		},
+		lastLanding: overseerLastLanding,
+		now:         time.Now,
+	}
 }
 
 // liveOverseerOpenWork reads the town's attention store, the bead plane, the
@@ -136,7 +150,13 @@ func liveOverseerOpenWork(newClient func(townRoot string) beads.Client, readers 
 			return overseerRunningSeats(townRoot, overseerSeats)
 		},
 		backlog: func(townRoot string) (int, error) {
-			return overseerBacklog(backlogReaders.board(townRoot), func() ([]session.SandboxRecord, error) {
+			board := overseerDropPausedBoard(
+				backlogReaders.board(townRoot),
+				backlogReaders.hold(townRoot),
+				func(rig string) (time.Time, error) { return backlogReaders.lastLanding(townRoot, rig) },
+				backlogReaders.now,
+			)
+			return overseerBacklog(board, func() ([]session.SandboxRecord, error) {
 				return backlogReaders.records(townRoot)
 			})
 		},
