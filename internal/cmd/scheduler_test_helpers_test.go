@@ -49,5 +49,5 @@ func configureScheduler(t *testing.T, hqPath string, maxPolecats, batchSize int)
 
 // gtTestCmdTimeout bounds one gt subprocess. A gt that never exited used to
 // hold the package's sequential test, and every parallel test parked behind
-// it, until the go test timeout (gt-6ox58.1).
+// it, until the go test timeout.
 const gtTestCmdTimeout = 2 * time.Minute

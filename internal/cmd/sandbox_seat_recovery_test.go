@@ -35,8 +35,7 @@ func rigWithBareRepo(t *testing.T, town string) *rig.Rig {
 
 // writeSeatFacts writes rigName/name's seat facts to its intent record and,
 // when branch is set, the seat's branch to its session's sandbox record: the
-// intent record does not hold the branch, so production reads it there
-// (gt-432o05).
+// intent record does not hold the branch, so production reads it there.
 func writeSeatFacts(t *testing.T, town, rigName, name, branch string, f seatrecord.Fields) {
 	t.Helper()
 	seatrecord.Write(t, town, rigName, name, f)
@@ -50,7 +49,7 @@ func writeSeatFacts(t *testing.T, town, rigName, name, branch string, f seatreco
 
 // gatewayOnlySeat passes a seat's gateway answer through as its host
 // measurement, so a test that models no repository still drives the gateway
-// and lost-work wiring (gt-zgoo3).
+// and lost-work wiring.
 func gatewayOnlySeat(gone polecat.LiveGitState, _, _, _ string) polecat.LiveGitState {
 	return gone
 }
@@ -59,8 +58,8 @@ func gatewayOnlySeat(gone polecat.LiveGitState, _, _, _ string) polecat.LiveGitS
 // takes its git facts from the sandbox probe and never measures the host clone:
 // a running sandbox or a gateway that cannot be asked reads unknown and keeps
 // the seat out of reuse and nuke. A gone sandbox with nothing hooked reads
-// clean, and the lost-work rule decides whether its work survived (gt-qq6rg.2);
-// what survives in its host worktree is judged there (gt-zgoo3). A host seat is
+// clean, and the lost-work rule decides whether its work survived;
+// what survives in its host worktree is judged there. A host seat is
 // measured as before, here against a clone that does not exist.
 func TestCheckRecoveryOfASandboxSeat(t *testing.T) {
 	t.Parallel()
@@ -156,7 +155,7 @@ func TestSandboxSeatGitStateHelpers(t *testing.T) {
 // bead the seat left unfinished with no branch on origin and no resume_branch
 // is lost work (NEEDS_RECOVERY, sandbox-work-lost, not safe to nuke); a branch on
 // origin, a resume_branch, a finished bead, or no bead at all is not, and an
-// origin that cannot be asked leaves the git state unknown (gt-qq6rg.3).
+// origin that cannot be asked leaves the git state unknown.
 func TestCheckRecoveryOfAGoneSandboxSeatTellsLostWork(t *testing.T) {
 	t.Parallel()
 	const branch = "polecat/ember/gt-a+x"
@@ -244,7 +243,7 @@ func TestCheckRecoveryOfAGoneSandboxSeatTellsLostWork(t *testing.T) {
 // check-recovery asks origin nothing, then reaches the manager's answer for the
 // same seat — the "records no branch" failure, which the status reports as an
 // unknown git state that clears nothing — instead of borrowing the host
-// polecat's branch and clearing a seat the manager holds (gt-cu66c).
+// polecat's branch and clearing a seat the manager holds.
 func TestSandboxLostWorkFactsAgreeWithManagerWhenAgentBeadRecordsNoBranch(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -291,7 +290,7 @@ func TestSandboxLostWorkFactsAgreeWithManagerWhenAgentBeadRecordsNoBranch(t *tes
 	}
 }
 
-// goneSeatRecoveryCheck runs check-recovery for a gone sandbox seat that recorded no branch (gt-pemnyi).
+// goneSeatRecoveryCheck runs check-recovery for a gone sandbox seat that recorded no branch.
 func goneSeatRecoveryCheck(t *testing.T, judged polecat.LiveGitState, onOrigin bool) (RecoveryStatus, string) {
 	t.Helper()
 	town := t.TempDir()
@@ -389,8 +388,7 @@ func (f workMissingBeads) Show(id string) (*beads.Issue, error) {
 // reads clean, which is not finished. Unfinished work with no branch on origin
 // and no resume_branch refuses the nuke; a branch on origin, a resume_branch, a
 // finished bead or a host seat does not; an origin or a bead that cannot be read
-// refuses it and says so, as does a bead that recorded no branch to ask about
-// (gt-qq6rg.3, gt-cu66c).
+// refuses it and says so, as does a bead that recorded no branch to ask about.
 func TestCheckPolecatSafetyOfAGoneSandboxSeat(t *testing.T) {
 	t.Parallel()
 	const branch = "polecat/ember/gt-a+x"
@@ -484,7 +482,7 @@ func TestCheckPolecatSafetyOfAGoneSandboxSeat(t *testing.T) {
 
 // goneSeatNukeCheck runs the nuke safety check for a done gone sandbox seat
 // whose agent bead recorded no branch, returning the branch origin was asked
-// about, "" when it was not (gt-r7bhxl).
+// about, "" when it was not.
 func goneSeatNukeCheck(t *testing.T, judged polecat.LiveGitState, onOrigin bool) (result *SafetyCheckResult, asked string) {
 	t.Helper()
 	town := t.TempDir()
@@ -518,7 +516,7 @@ func goneSeatNukeCheck(t *testing.T, judged polecat.LiveGitState, onOrigin bool)
 	return checkPolecatSafetyWith("gastown", "ember", r, get, fake, env), asked
 }
 
-// A gone sandbox seat whose judged branch is on origin is not refused (gt-r7bhxl).
+// A gone sandbox seat whose judged branch is on origin is not refused.
 func TestNukeGateGoneSeatBranchOnOrigin(t *testing.T) {
 	t.Parallel()
 	const judgedBranch = "polecat/ember/gt-work+j2"
@@ -532,7 +530,7 @@ func TestNukeGateGoneSeatBranchOnOrigin(t *testing.T) {
 }
 
 // A gone sandbox seat keeps the fail-closed answers when the judged branch
-// cannot clear it: absent from origin is work lost, blank is unknown (gt-r7bhxl).
+// cannot clear it: absent from origin is work lost, blank is unknown.
 func TestNukeGateGoneSeatBranchNotOnOrigin(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -558,8 +556,7 @@ func TestNukeGateGoneSeatBranchNotOnOrigin(t *testing.T) {
 // While the gateway still lists the sandbox its git state cannot be measured, so
 // the gate refuses on the work the seat holds against the bead; once the gateway
 // affirms the sandbox gone, the work reads as lost and the same verdict
-// (sandbox-work-lost) refuses the nuke and sends the bead back for rework
-// (gt-tj446, gt-qq6rg.3).
+// (sandbox-work-lost) refuses the nuke and sends the bead back for rework.
 func TestCheckPolecatSafetyOfADeadSandboxSeat(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -615,7 +612,7 @@ func TestCheckPolecatSafetyOfADeadSandboxSeat(t *testing.T) {
 
 // The nuke gate accepts an idle, clean sandbox seat when neither --force nor
 // --dry-run is set: the seat has a gone sandbox, a clean cleanup_status and no
-// hook, which is every fact the gate reads (gt-xlazq).
+// hook, which is every fact the gate reads.
 func TestNukeOfAnIdleCleanSandboxSeatNeedsNoForce(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -650,7 +647,7 @@ func TestNukeOfAnIdleCleanSandboxSeatNeedsNoForce(t *testing.T) {
 // and that rule trims: a record that is only whitespace names nothing to ask
 // about, so the checks fail closed rather than query origin for " ". A parsed
 // agent bead cannot carry the case — parsing a description trims the value — so
-// the rule is pinned directly where the checks delegate to it (gt-cu66c).
+// the rule is pinned directly where the checks delegate to it.
 func TestSandboxSeatOriginBranchTrimsWhitespace(t *testing.T) {
 	t.Parallel()
 	for name, fields := range map[string]*beads.AgentFields{
@@ -677,7 +674,7 @@ const landingNote = "LANDING RECORD\nlanded_commit: 0123456789abcdef\npatch_id: 
 // check-recovery calls it safe when the issue landed — closed with a landing
 // record and no branch for it left on origin — and keeps today's unknown git
 // state for an open issue, a no-changes close, a surviving branch, an
-// unreadable issue and an origin that cannot be asked (gt-xhnn3).
+// unreadable issue and an origin that cannot be asked.
 func TestCheckRecoveryOfASandboxSeatWithNoRecordedBranchTellsItsLanding(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -776,7 +773,7 @@ func TestCheckRecoveryOfASandboxSeatWithNoRecordedBranchTellsItsLanding(t *testi
 // The nuke gate gives a sandbox seat that recorded no branch the same verdict
 // check-recovery does: the landed seat is nukable, and an open issue, a
 // no-changes close, a surviving branch, an unreadable issue or an origin that
-// cannot be asked each refuses the nuke (gt-xhnn3, gt-cu66c).
+// cannot be asked each refuses the nuke.
 func TestCheckPolecatSafetyOfASandboxSeatWithNoRecordedBranchTellsItsLanding(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -856,7 +853,7 @@ func TestCheckPolecatSafetyOfASandboxSeatWithNoRecordedBranchTellsItsLanding(t *
 // branch for it survives on origin, writing the seat's intent record. The
 // record is the whole fixture: the seat exists only as that record, and every
 // case that keeps today's refusal — here a no-changes close, which is not a
-// landing — leaves it as it was (gt-xhnn3, gt-xewp5b).
+// landing — leaves it as it was.
 func TestAgentBeadRetireReconcileRecord(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -918,7 +915,7 @@ func TestAgentBeadRetireReconcileRecord(t *testing.T) {
 // injected git seam: the recovery path runs the production measurement over a
 // repository model and takes its answer from that measurement. A commit the
 // pushed branch lacks reports NEEDS_RECOVERY naming its count, and a seat whose
-// commits are all on the pushed branch reports safe (gt-zgoo3).
+// commits are all on the pushed branch reports safe.
 func TestCheckRecoveryGoneSandboxWithHostWorktreeThroughTheSeam(t *testing.T) {
 	t.Parallel()
 	const branch = "polecat/ember/gt-a+x"
@@ -1031,7 +1028,7 @@ func TestCheckRecoveryGoneSandboxWithHostWorktreeThroughTheSeam(t *testing.T) {
 
 // A gone sandbox seat's host facts reach the recovery verdict instead of
 // reading as a blind clean, and a state the probe could name no dirty files
-// for still blocks (gt-zgoo3).
+// for still blocks.
 func TestSandboxSeatHostGitStateCarriesHostFacts(t *testing.T) {
 	t.Parallel()
 	const pushed = "polecat/ember/gt-a+x"

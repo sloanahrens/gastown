@@ -73,7 +73,7 @@ func TestSandboxLogsNeedsATown(t *testing.T) {
 // TestSandboxLogs drives one seat's logs through the production call with the
 // fake openshell CLI: the record names the sandbox gt-max on gw1, so the one
 // call is `logs gt-max --since 5m` there, and its text reaches stdout
-// unchanged (gt-fldibt).
+// unchanged.
 func TestSandboxLogs(t *testing.T) {
 	t.Parallel()
 	if f := sandboxLogsCmd.Flags().Lookup("since"); f == nil || f.DefValue != "15m0s" {
@@ -106,7 +106,7 @@ func TestSandboxLogs(t *testing.T) {
 
 // TestSandboxLogsRefusals drives each way a seat's logs cannot be printed. Every
 // row exits with an error naming the seat and prints nothing, so a caller never
-// reads a refused read as a seat with no log lines (gt-fldibt).
+// reads a refused read as a seat with no log lines.
 func TestSandboxLogsRefusals(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

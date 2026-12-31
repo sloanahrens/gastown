@@ -6,7 +6,7 @@ import (
 )
 
 // TestDetectRoleCommonPath pins that cwd detection reads the common work path,
-// <townRoot>/work, as neither a rig nor a role (gt-fc82u2). It is a link a seat
+// <townRoot>/work, as neither a rig nor a role. It is a link a seat
 // may start in, and a path below it stays under it. The ordinary rig path is the
 // control: the same detection still names its rig and polecat.
 func TestDetectRoleCommonPath(t *testing.T) {
@@ -38,7 +38,7 @@ func TestDetectRoleCommonPath(t *testing.T) {
 
 // TestDetectRoleCommonPathEnvFallback pins that GT_ROLE=polecat with no GT_RIG
 // started in the common work path fills nothing from it, as from any cwd with no
-// rig (gt-fc82u2). The town root is that reference cwd: the two must agree, and
+// rig. The town root is that reference cwd: the two must agree, and
 // neither reports a rig or the incomplete-env flag.
 func TestDetectRoleCommonPathEnvFallback(t *testing.T) {
 	t.Parallel()
