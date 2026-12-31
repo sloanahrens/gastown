@@ -944,6 +944,46 @@ func TestConflictRejectionLogsItsTargetTip(t *testing.T) {
 	}
 }
 
+// TestRejectionNoteAddedLines: the count round-trips with and without the
+// Added lines line; a rejected landing over the fake clone records its count,
+// and an unreadable count writes no line, logs once and changes nothing else.
+func TestRejectionNoteAddedLines(t *testing.T) {
+	t.Parallel()
+	note := RejectionNote{Kind: "gate", Reason: "r", Branch: "b", Target: "main", MR: "m", Head: "h"}
+	plain := FormatRejectionNote(note)
+	if p, ok := ParseRejectionNote(plain); !ok || p.AddedLines != 0 || strings.Contains(plain, "Added lines:") {
+		t.Fatalf("without count: ok=%v added=%d:\n%s", ok, p.AddedLines, plain)
+	}
+	note.AddedLines = 7
+	counted := FormatRejectionNote(note)
+	if p, ok := ParseRejectionNote(counted); !ok || p.AddedLines != 7 || !strings.Contains(counted, "\nAdded lines: 7") {
+		t.Fatalf("with count: ok=%v added=%d:\n%s", ok, p.AddedLines, counted)
+	}
+	for _, fail := range []bool{false, true} {
+		f := newLandFixture(t)
+		f.gate.fn = func(string) GateResult { return GateResult{Steps: []StepResult{{Name: "test", ExitCode: 1}}} }
+		l := f.lander()
+		if fail {
+			l.Repo = filepath.Join(t.TempDir(), "missing")
+		}
+		var log strings.Builder
+		l.Out = &log
+		_, err := l.Land(context.Background(), f.work)
+		f.assertRejected(t, err, RejectGate, LabelRework)
+		p, _ := ParseRejectionNote(f.bead().Notes)
+		want := 1
+		if fail {
+			want = 0
+		}
+		if p.AddedLines != want || p.Head != f.work.Head || strings.Contains(f.bead().Notes, "Added lines:") != !fail {
+			t.Errorf("fail=%v: AddedLines=%d head=%q; notes:\n%s", fail, p.AddedLines, p.Head, f.bead().Notes)
+		}
+		if got := strings.Contains(log.String(), "reading the rejected branch's added lines"); got != fail {
+			t.Errorf("fail=%v: log=%q, want logged=%v", fail, log.String(), fail)
+		}
+	}
+}
+
 // conflictIsARejection lands a branch that conflicts with main. The
 // integration tier runs it over real git.
 func conflictIsARejection(t *testing.T, f *landFixture) {
