@@ -424,7 +424,7 @@ func omLessonsProposeRecords() []land.ReviewRecord {
 // threshold is a too-few line with no draft. It drives the command body end to
 // end over omlessons.Proposals, and its ReworkProgram prefix is what the gate
 // filter `go test ./internal/cmd -run ReworkProgram` selects; renaming it into
-// the TestLandOmLessons family hides it from that filter (gt-7y59hl).
+// the TestLandOmLessons family hides it from that filter.
 func TestReworkProgramOmLessonsProposeGolden(t *testing.T) {
 	t.Parallel()
 	path := writeLandOmLessonsRecords(t, t.TempDir(), omLessonsProposeRecords())
@@ -529,7 +529,7 @@ func writeLandOmLessonsDirectives(t *testing.T, files map[string]string) string 
 
 // TestLandOmLessonsProposeSkipsANoSeatActionClass: a no-seat class with enough
 // findings gets one line and no draft, while an under-floor no-seat class is
-// too few to say; an ordinary class keeps its draft (gt-q24n1d).
+// too few to say; an ordinary class keeps its draft.
 func TestLandOmLessonsProposeSkipsANoSeatActionClass(t *testing.T) {
 	t.Parallel()
 	const flagged = "om could not run the gate or check test-first order"

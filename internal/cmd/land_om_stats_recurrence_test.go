@@ -32,7 +32,7 @@ func (landOmStatsWireFS) Open(name string) (io.ReadCloser, error) {
 	return io.NopCloser(landOmStatsFailIO{err: errors.New("the log cannot be read")}), nil
 }
 
-// landOmStatsSkipLine is a reviews log skips line recording bead's finding skipped for reason (gt-plcst6).
+// landOmStatsSkipLine is a reviews log skips line recording bead's finding skipped for reason.
 func landOmStatsSkipLine(bead, path, title, reason string, at time.Time) string {
 	return fmt.Sprintf(`{"bead":%q,"at":%q,"followup_skips":{"findings":[{"reason":%q,"fingerprint":%q}]}}`,
 		bead, at.Format(time.RFC3339Nano), reason, land.Fingerprint(path, title))
@@ -149,7 +149,7 @@ func TestLandOmStatsRecurrenceTalliesCounts(t *testing.T) {
 
 // TestLandOmStatsRecurrenceClock: a finding recorded after now is not tallied,
 // one at now is, and an earlier now counts fewer than a later one, because a
-// record the report cannot yet have seen is no evidence (gt-c9sr9p).
+// record the report cannot yet have seen is no evidence.
 func TestLandOmStatsRecurrenceClock(t *testing.T) {
 	t.Parallel()
 	doc := land.ReviewFindingText{Severity: "minor", Title: "the documentation says the flag defaults to true"}
@@ -273,7 +273,7 @@ func landOmStatsRecurrenceTableLine(text, id string) string {
 
 // TestLandOmStatsRecurrenceJSONCarriesTheRows: --recurrence --json prints the base
 // report with a "recurrence" key holding each hold-out class's two sides, here
-// one finding and one follow per side on the first class (gt-5hg00y).
+// one finding and one follow per side on the first class.
 func TestLandOmStatsRecurrenceJSONCarriesTheRows(t *testing.T) {
 	t.Parallel()
 	_, raw := landOmStatsRecurrenceOutputs(t)
@@ -341,7 +341,7 @@ func TestLandOmStatsRecurrenceReportFails(t *testing.T) {
 
 // TestLandOmStatsRecurrenceTextAndJSONAgree: each class's table row carries the
 // counts and rates its JSON "recurrence" row carries, on a fixture whose two sides
-// differ, so a table that swapped the held and filed columns fails (gt-2xv79k).
+// differ, so a table that swapped the held and filed columns fails.
 func TestLandOmStatsRecurrenceTextAndJSONAgree(t *testing.T) {
 	t.Parallel()
 	text, raw := landOmStatsRecurrenceOutputs(t)
@@ -363,7 +363,7 @@ func TestLandOmStatsRecurrenceTextAndJSONAgree(t *testing.T) {
 	}
 }
 
-// TestLandOmStatsRecurrenceHeldOutDefinition: the text report prints the held-out definition under its title; JSON omits it (gt-g0ynvs).
+// TestLandOmStatsRecurrenceHeldOutDefinition: the text report prints the held-out definition under its title; JSON omits it.
 func TestLandOmStatsRecurrenceHeldOutDefinition(t *testing.T) {
 	t.Parallel()
 	text, raw := landOmStatsRecurrenceOutputs(t)
@@ -417,7 +417,7 @@ func TestLandOmStatsRecurrenceBeadSearchIsBounded(t *testing.T) {
 
 // TestLandOmStatsRecurrenceSmallSample: a side with fewer than 30 findings prints
 // the too-small note and the JSON carries the flag, while a class with 30 or more
-// on both sides prints no note and its flags are false (gt-4tw8kl).
+// on both sides prints no note and its flags are false.
 func TestLandOmStatsRecurrenceSmallSample(t *testing.T) {
 	t.Parallel()
 	small, smallRaw := landOmStatsRecurrenceOutputs(t)
@@ -466,7 +466,7 @@ func TestLandOmStatsRecurrenceSmallSample(t *testing.T) {
 }
 
 // TestLandOmStatsRecurrenceZeroFindings: a side with no findings prints "-" for
-// its rate and carries rate 0 in the JSON, not a measured "0.0%" (gt-4tw8kl).
+// its rate and carries rate 0 in the JSON, not a measured "0.0%".
 func TestLandOmStatsRecurrenceZeroFindings(t *testing.T) {
 	t.Parallel()
 	text, raw := landOmStatsRecurrenceOutputs(t)

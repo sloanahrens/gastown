@@ -21,7 +21,7 @@ func (readFails) Read([]byte) (int, error) { return 0, errors.New("the disk went
 // TestLandOmStatsReadsRecordsOnce: a report opens the records file once, for the
 // town's default path and for a named one, so a second report of the run cannot
 // read a second snapshot (om finding 1a35ff311959). A records file that opens
-// and cannot be read is an error naming the path (gt-4be1z5).
+// and cannot be read is an error naming the path.
 func TestLandOmStatsReadsRecordsOnce(t *testing.T) {
 	t.Parallel()
 	records, log := omStatsFixtureLines(t)

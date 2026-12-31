@@ -106,7 +106,7 @@ func TestRequeueRejectedLandingRestoresTheQueue(t *testing.T) {
 // TestRequeueRejectedLandingRecordsTheAttempt: the requeue comment names the
 // rejection attempt it undid, which is what lets the landing worker tell a
 // re-queued block from one an interrupted pass left and record the next
-// rejection as a new attempt (gt-en9gs).
+// rejection as a new attempt.
 func TestRequeueRejectedLandingRecordsTheAttempt(t *testing.T) {
 	t.Parallel()
 	bd := beadsfake.New(beadsfake.WithPrefix("gt"))
@@ -246,7 +246,7 @@ func requeueEnv(env map[string]string) func(string) string {
 }
 
 // TestRequeueActor: the re-queue comment records the session's agent identity,
-// resolved as gt done resolves one (gt-i817y) — BEADS_ACTOR, then BD_ACTOR,
+// resolved as gt done resolves one — BEADS_ACTOR, then BD_ACTOR,
 // then a crew GT_ROLE — and never the host user, whose name is the human's, not
 // the agent's. A session naming no agent writes the "unnamed-agent" placeholder
 // rather than borrow a name it was not given.

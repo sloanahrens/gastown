@@ -354,7 +354,7 @@ func TestLandOmStatsNamedSourceMustExist(t *testing.T) {
 
 // TestLandOmStatsFailsWhenTheTownCannotBeResolved: with a source left to the
 // town default, a resolver failure is the report's error, named with its cause,
-// and nothing is printed — not an empty report (gt-r05qz).
+// and nothing is printed — not an empty report.
 func TestLandOmStatsFailsWhenTheTownCannotBeResolved(t *testing.T) {
 	t.Parallel()
 	boom := errors.New("no town above the working directory")
@@ -375,7 +375,7 @@ func TestLandOmStatsFailsWhenTheTownCannotBeResolved(t *testing.T) {
 
 // TestLandOmStatsSurfacesAnOpenError: a source whose open fails for a reason
 // other than being missing is the report's error, named with its path and its
-// cause, not an empty report (gt-r05qz).
+// cause, not an empty report.
 func TestLandOmStatsSurfacesAnOpenError(t *testing.T) {
 	t.Parallel()
 	records, log := omStatsFixtureLines(t)
