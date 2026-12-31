@@ -1,5 +1,5 @@
 // Package secretpreflight names the Secrets the daemon's render needs that a
-// cluster does not hold (gt-f2z3mt). Secrets stay operator-created: the render
+// cluster does not hold. Secrets stay operator-created: the render
 // names each one and never creates it, so a plan must know which are absent
 // before it applies. The check reads metadata only: the default
 // `kubectl get secret` table carries name, type, data count and age, and none

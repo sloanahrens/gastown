@@ -2,7 +2,7 @@
 // run before a built binary replaces the installed one. The install paths keep
 // their own material checks, password read and log lines; the bounds and the
 // restore after a failed codesign live here once, so the binaries cannot drift
-// apart again (gt-e2prc).
+// apart again.
 package signing
 
 import (
@@ -50,7 +50,7 @@ var ErrPasswordLineBreak = errors.New("keychain password holds a line break")
 
 // Unlock unlocks keychain with password, bounded by ctx. The password goes to
 // security on stdin, as a line of its own, and never in argv: ps shows only
-// security unlock-keychain and the keychain path (gt-tpg0p.70). The unlock's
+// security unlock-keychain and the keychain path. The unlock's
 // output is discarded, so the password is never printed.
 func Unlock(ctx context.Context, exec StdinExec, keychain, password string) error {
 	if strings.ContainsAny(password, "\r\n") {

@@ -6,7 +6,7 @@ import (
 )
 
 // BDEnv is the whole environment a rehearsal's bd child gets, so nothing
-// inherited can point bd at the live server (gt-b1iwpa).
+// inherited can point bd at the live server.
 func BDEnv(t Target, workspace string) ([]string, error) {
 	host, port, err := net.SplitHostPort(t.Addr)
 	if err != nil {
