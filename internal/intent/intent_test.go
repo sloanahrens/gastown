@@ -297,7 +297,7 @@ func TestMarkSubmittedIsNotAHold(t *testing.T) {
 }
 
 // A sandbox debt on a submitted seat moves UpdatedAt but is not a new
-// submission, so SubmittedAt keeps the submission's own time (gt-v5nb1).
+// submission, so SubmittedAt keeps the submission's own time.
 func TestSubmittedAtSurvivesASandboxDebt(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -318,7 +318,7 @@ func TestSubmittedAtSurvivesASandboxDebt(t *testing.T) {
 }
 
 // Each transition in this package that clears WorkBead clears SubmittedAt too, so
-// no later record reads the old submission's time (gt-v5nb1).
+// no later record reads the old submission's time.
 func TestSubmittedAtIsClearedWithWorkBead(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC)
@@ -477,7 +477,7 @@ func TestMarkSlungLeavesAHoldAlone(t *testing.T) {
 // A new sling reuses the seat, so the previous session's submitted work bead no
 // longer stands on the record: a sessionless reader falls back to the agent
 // bead instead of answering with the bead that already finished. LastWorkBead
-// is what the seat did and stays (gt-c8wyzi).
+// is what the seat did and stays.
 func TestMarkSlungClearsTheSubmittedWorkBead(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -605,7 +605,7 @@ func TestClearLandedLeavesAParkedSeat(t *testing.T) {
 
 // A seat whose session ended without submitting and which holds no work is
 // retired to stop, so no reader keeps looking for a session nothing will
-// start (gt-613vw).
+// start.
 func TestMarkIdleStopsTheSeatAndDropsItsEvidence(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -669,7 +669,7 @@ func TestMarkIdleLeavesHeldAndSubmittedSeatsAlone(t *testing.T) {
 }
 
 // Remove deletes the record, so the readers that walk the agents directory
-// stop seeing a seat that is gone (gt-u7voe). It tolerates a record that was
+// stop seeing a seat that is gone. It tolerates a record that was
 // never written.
 func TestRemoveDeletesTheRecordAndToleratesAnAbsentOne(t *testing.T) {
 	t.Parallel()
@@ -974,7 +974,7 @@ func TestAgentBeadRetireSetCleanupStatusChangesOnlyCleanupStatus(t *testing.T) {
 
 // RecordRevived keeps one stamp per bead for the patrol's cooldown, in its own
 // field: the last action is one slot every supervisor write overwrites, so the
-// stamp must not live there (gt-k6t2b3).
+// stamp must not live there.
 func TestRecordRevivedStampsEachBeadAndKeepsTheRest(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
