@@ -8,7 +8,7 @@ import (
 // A bead a failure left is slung again only while it wears both the failure
 // label and the timeout label — the second says the failure was a sling killed
 // at its bound, which every other failure clears — and while the metadata
-// count of those kills leaves a retry (gt-vaivp).
+// count of those kills leaves a retry.
 func TestRetryAfterTimeout(t *testing.T) {
 	t.Parallel()
 	failed := []string{DispatchFailedLabel}
