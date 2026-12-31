@@ -151,7 +151,7 @@ func serve(ctx context.Context, sc *serveConfig) error {
 		return err
 	}
 	// The busy minutes' slot peaks are worth a log line each, so the cap is
-	// tuned from data and a burst shows in the log (gt-easis6). The logger's
+	// tuned from data and a burst shows in the log. The logger's
 	// context is serve's own, so it stops and is waited for when serve returns,
 	// not only when the process's context ends.
 	peakCtx, stopPeak := context.WithCancel(ctx)

@@ -1,5 +1,5 @@
 // Command forgejo-provision provisions the Forgejo bots, their tokens and the
-// branch protection the landing path needs (gt-tpg0p.26). It exits 0 on
+// branch protection the landing path needs. It exits 0 on
 // success, 1 when the run fails and 2 when the command line is refused.
 package main
 
@@ -62,7 +62,7 @@ func runParse(args []string, env forgejoprov.Env, stdout, stderr io.Writer, pars
 }
 
 // usage is the text -h prints. It lives here rather than in the shell script's
-// header, which the port deletes with the script (gt-tpg0p.52), and every
+// header, which the port deletes with the script, and every
 // default it names is read from the constant that holds it.
 var usage = fmt.Sprintf(`Usage: forgejo-provision [options]
   --api-url URL          API root (default $FORGEJO_API_URL,

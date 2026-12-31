@@ -1,4 +1,4 @@
-// Command gt-squash-rehearse rehearses the automated Dolt squash on a scratch restored copy (gt-b1iwpa).
+// Command gt-squash-rehearse rehearses the automated Dolt squash on a scratch restored copy.
 package main
 
 import (

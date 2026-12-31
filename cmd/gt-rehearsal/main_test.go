@@ -74,7 +74,7 @@ func TestRehearsalCommandCompareRefusals(t *testing.T) {
 }
 
 // TestRehearsalCommandComparePrintsTheReport: compare reads the two named record
-// files and prints Compare's report for them, before then after (gt-13dre6.32).
+// files and prints Compare's report for them, before then after.
 func TestRehearsalCommandComparePrintsTheReport(t *testing.T) {
 	t.Parallel()
 	before := rehearsal.Record{RunID: "run-before", ChangeSet: "abc123",

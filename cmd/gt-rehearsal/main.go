@@ -1,4 +1,4 @@
-// Command gt-rehearsal is the Mac's load rehearsal binary (gt-13dre6.32).
+// Command gt-rehearsal is the Mac's load rehearsal binary.
 package main
 
 import (

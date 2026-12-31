@@ -1361,7 +1361,7 @@ func writeForgeTown(t *testing.T, owner string) string {
 }
 
 // TestSecretOwnerComesFromTheSetting: the owner in every repository path the run
-// prints and requests is the --town-root town's forge.owner (gt-ucigk3).
+// prints and requests is the --town-root town's forge.owner.
 func TestSecretOwnerComesFromTheSetting(t *testing.T) {
 	t.Parallel()
 	const owner = "gastown"
@@ -1401,7 +1401,7 @@ func TestSecretOwnerComesFromTheSetting(t *testing.T) {
 
 // TestSecretRefusesANamedTownWithNoTownJSON: a --town-root with no town.json is
 // refused before any request or store, so the secret never lands on the default
-// owner's account for a town that names no owner (gt-ucigk3).
+// owner's account for a town that names no owner.
 func TestSecretRefusesANamedTownWithNoTownJSON(t *testing.T) {
 	t.Parallel()
 	f := newSourcesFake(t, "")

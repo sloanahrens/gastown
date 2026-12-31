@@ -13,7 +13,7 @@ import (
 func TestMain(m *testing.M) { os.Exit(unittier.Main(m)) }
 
 // TestSquashRehearseMain: an unknown flag exits 2 and stderr names it, with
-// nothing on stdout (gt-he4k5s).
+// nothing on stdout.
 func TestSquashRehearseMain(t *testing.T) {
 	t.Parallel()
 	var stdout, stderr bytes.Buffer
