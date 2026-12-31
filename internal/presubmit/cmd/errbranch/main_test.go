@@ -285,3 +285,48 @@ func TestStreamRefusesWhatItCannotRead(t *testing.T) {
 		})
 	}
 }
+
+// callDiff adds return call(...) lines at a/x.go:8 (driven) and a/x.go:16 (undriven).
+const (
+	callDiff  = "diff --git a/a/x.go b/a/x.go\n--- a/a/x.go\n+++ b/a/x.go\n@@ -7,0 +8 @@\n+\treturn f.Close()\n@@ -15,0 +16 @@\n+\treturn f.Write()\n"
+	callSrc   = "package a\n\nfunc A() error {\n\tf, err := Open()\n\tif err != nil {\n\t\treturn err\n\t}\n\treturn f.Close()\n}\n\nfunc B() error {\n\tf, err := Open()\n\tif err != nil {\n\t\treturn err\n\t}\n\treturn f.Write()\n}\n"
+	callCover = "mode: set\nm/a/x.go:8.2,8.18 1 1\nm/a/x.go:16.2,16.18 1 0\n"
+)
+
+// TestPrintCallSitesListsDrivenAndUndrivenSites: the print writes the count and one line per site.
+func TestPrintCallSitesListsDrivenAndUndrivenSites(t *testing.T) {
+	t.Parallel()
+	var out bytes.Buffer
+	read := func(string) ([]byte, error) { return []byte(callSrc), nil }
+	printCallSites(&out, strings.NewReader(callDiff), strings.NewReader(callCover), "m", read, nil, nil)
+	want := "errbranch: would judge 2 added return call(...) site(s), 1 not driven (print only)\n" +
+		"a/x.go:8: would judge driven: return f.Close()\n" +
+		"a/x.go:16: would judge not driven: return f.Write()\n"
+	if out.String() != want {
+		t.Errorf("printCallSites wrote %q, want %q", out.String(), want)
+	}
+}
+
+// TestPrintCallSitesNotListedOnReadFailure: a read failure writes the not listed line and no sites.
+func TestPrintCallSitesNotListedOnReadFailure(t *testing.T) {
+	t.Parallel()
+	var out bytes.Buffer
+	read := func(string) ([]byte, error) { return nil, errors.New("read failed") }
+	printCallSites(&out, strings.NewReader(callDiff), strings.NewReader(callCover), "m", read, nil, nil)
+	want := "errbranch: return call(...) sites not listed: read a/x.go: read failed\n"
+	if out.String() != want {
+		t.Errorf("printCallSites wrote %q, want %q", out.String(), want)
+	}
+}
+
+// TestPrintCoverAgainReportsAMissingProfile: a profile that cannot be reopened writes the not listed line.
+func TestPrintCoverAgainReportsAMissingProfile(t *testing.T) {
+	t.Parallel()
+	var out bytes.Buffer
+	missing := filepath.Join(t.TempDir(), "missing.cov")
+	printCoverAgain(&out, missing, []byte(callDiff), "m", nil, nil, nil)
+	want := "errbranch: return call(...) sites not listed: open " + missing + ": no such file or directory\n"
+	if out.String() != want {
+		t.Errorf("printCoverAgain wrote %q, want %q", out.String(), want)
+	}
+}

@@ -49,12 +49,51 @@ func main() {
 	if err != nil {
 		failf("errbranch: %v", err)
 	}
-	res, err := judge(bytes.NewReader(out), profile, module, *stream, nestedModuleIn("."), buildExcludedIn(".", &build.Default))
+	nested, excluded := nestedModuleIn("."), buildExcludedIn(".", &build.Default)
+	res, err := judge(bytes.NewReader(out), profile, module, *stream, nested, excluded)
 	if err != nil {
 		failf("errbranch: %v", err)
 	}
-	if err := report(os.Stderr, res); err != nil {
-		failf("%v", err)
+	repErr := report(os.Stderr, res)
+	if *stream == "" {
+		printCoverAgain(os.Stderr, *cover, out, module, os.ReadFile, nested, excluded)
+	}
+	if repErr != nil {
+		failf("%v", repErr)
+	}
+}
+
+// printCoverAgain reopens the cover profile and writes the would-judge sites to w; print only.
+func printCoverAgain(w io.Writer, coverPath string, diff []byte, module string, read func(path string) ([]byte, error), nested, excluded func(path string) bool) {
+	profile, err := os.Open(coverPath)
+	if err != nil {
+		fmt.Fprintf(w, "errbranch: return call(...) sites not listed: %v\n", err)
+		return
+	}
+	defer profile.Close()
+	printCallSites(w, bytes.NewReader(diff), profile, module, read, nested, excluded)
+}
+
+// printCallSites writes the added return call(...) sites CallReturns would judge to w; print only.
+func printCallSites(w io.Writer, diff, cover io.Reader, module string, read func(path string) ([]byte, error), nested, excluded func(path string) bool) {
+	sites, err := presubmit.CallReturns(diff, cover, module, read, nested, excluded)
+	if err != nil {
+		fmt.Fprintf(w, "errbranch: return call(...) sites not listed: %v\n", err)
+		return
+	}
+	notDriven := 0
+	for _, site := range sites {
+		if !site.Driven {
+			notDriven++
+		}
+	}
+	fmt.Fprintf(w, "errbranch: would judge %d added return call(...) site(s), %d not driven (print only)\n", len(sites), notDriven)
+	for _, site := range sites {
+		state := "not driven"
+		if site.Driven {
+			state = "driven"
+		}
+		fmt.Fprintf(w, "%s:%d: would judge %s: %s\n", site.Path, site.Line, state, site.Text)
 	}
 }
 
