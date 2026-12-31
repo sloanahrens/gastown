@@ -30,7 +30,7 @@ func ClientToolNames() []string {
 // flow the claude CLI uses), verifies the download's sha256 against its pin, and
 // writes the executable to b.Out under the tool's name (taking the one member
 // out of a .tar.gz download). It returns the paths in the order of the pins. A
-// download that differs from its pin writes nothing (gt-sx34i).
+// download that differs from its pin writes nothing.
 func (b Builder) FetchClientTools(ctx context.Context) ([]string, error) {
 	var paths []string
 	for _, pin := range templates.DaemonClientTools {

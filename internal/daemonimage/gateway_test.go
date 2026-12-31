@@ -27,7 +27,7 @@ func gatewayBuilder(t *testing.T) (Builder, *fakeRunner) {
 
 // TestBuildsBdgw: the gateway image's binaries are cross-compiled for linux/arm64
 // from the gt checkout at rev, each in a clean worktree of it, and land in the
-// output directory under the names bdgw and bdshim (gt-x1h99v). bdshim is built
+// output directory under the names bdgw and bdshim. bdshim is built
 // from the same commit and environment as bdgw, and the call returns both paths,
 // bdgw first. The policy file is staged beside them, and is no binary.
 func TestBuildsBdgw(t *testing.T) {
@@ -96,7 +96,7 @@ func addsOf(run *fakeRunner) []worktreeAdd {
 // TestGatewayBuildContext: BuildGateway assembles the build context the gt-bd
 // image is built from, and it holds the files the gateway's binaries and policy
 // are staged as: bdgw, bdshim and the gateway's policy file, verbs.json, staged
-// with the bytes of the rev bdgw is built from (gt-3h694z). A rev without the
+// with the bytes of the rev bdgw is built from. A rev without the
 // policy file is refused before any build runs, so the image never starts
 // without it.
 func TestGatewayBuildContext(t *testing.T) {
@@ -236,7 +236,7 @@ func TestBuildGatewayRefusesWhenThePolicyCannotBeStaged(t *testing.T) {
 // TestBuildGatewayFailsWhenTheOutputCannotBeMoved: an output that cannot be
 // moved into Out fails the call, and the files already moved are taken back out
 // and the staging directory removed, so Out holds nothing but the blocking
-// directory. bdshim is the case that fails after bdgw has moved in (gt-x1h99v).
+// directory. bdshim is the case that fails after bdgw has moved in.
 func TestBuildGatewayFailsWhenTheOutputCannotBeMoved(t *testing.T) {
 	t.Parallel()
 	for _, name := range []string{"bdgw", "bdshim"} {
@@ -267,7 +267,7 @@ func TestBuildGatewayFailsWhenTheOutputCannotBeMoved(t *testing.T) {
 
 // TestBuildGatewayMoveUsesTheFileOpsSeam: the move into Out goes through the
 // same fileOps seam the plugin and mango moves use, so a refused rename fails
-// the call the way a real one does (gt-xye8y5).
+// the call the way a real one does.
 func TestBuildGatewayMoveUsesTheFileOpsSeam(t *testing.T) {
 	t.Parallel()
 	b, _ := gatewayBuilder(t)

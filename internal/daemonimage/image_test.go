@@ -56,10 +56,10 @@ var imageBinaryNames = []string{"gt", "bd", "om", "trackerd", "trackerbackup", "
 
 // imageBinaryDestinations is where each binary copied from the build context is
 // installed in the image, for the binaries not installed under the name they
-// were built as. The bd pair is one case (gt-p4xncz): before changing
+// were built as. The bd pair is one case: before changing
 // either destination, read docs/state-and-secrets.md#the-town-state-claim, which
 // states the two bd paths. openshell is the other: the CLI sits in libexec
-// behind the gt copy installed as /usr/local/bin/openshell (gt-1j4sds).
+// behind the gt copy installed as /usr/local/bin/openshell.
 var imageBinaryDestinations = map[string]string{
 	"gt-wrap":   "/usr/local/bin/bd",
 	"bd":        "/usr/local/bin/bd.real",
@@ -384,7 +384,7 @@ func TestDaemonDockerfileHasNoBuildStep(t *testing.T) {
 // than by a download inside a RUN that no checksum would guard. curl is named only
 // as a package: a RUN that fetched with it would be a second install RUN and fail
 // the count below. tzdata is in the list because the compose file sets TZ and
-// Ubuntu ships no zone database, so without it the log reads UTC (gt-gg9hv.34).
+// Ubuntu ships no zone database, so without it the log reads UTC.
 func TestDaemonDockerfileFetchesNothingAndInstallsOnlyThePackages(t *testing.T) {
 	t.Parallel()
 	var installs []string
@@ -536,8 +536,8 @@ func gitConfigGlobal(in dockerfileInstruction) (key, value string, ok bool) {
 // the build context once to /usr/local/lib/gt/devops-plugins. A COPY from any
 // other source, or a second copy of a name, fails, so the image cannot ship a
 // binary the deployer did not build or fetch, or miss one it did. The one extra
-// copy allowed is gt as /usr/local/bin/openshell, the image's openshell wrapper
-// (gt-1j4sds); it is counted on its own and required once, so a second gt copy
+// copy allowed is gt as /usr/local/bin/openshell, the image's openshell wrapper;
+// it is counted on its own and required once, so a second gt copy
 // still fails.
 func TestDaemonDockerfileCopiesOnlyTheBinariesAndDolt(t *testing.T) {
 	t.Parallel()
@@ -686,7 +686,7 @@ func TestDaemonDockerfileCopiesTheClaudeCLIAndNothingFetchesIt(t *testing.T) {
 }
 
 // imageSlimPinnedCopies are the Dockerfile's COPY sources a version pin fixes,
-// so their bytes are the same in every build (gt-5u0nps): a file the deployer
+// so their bytes are the same in every build: a file the deployer
 // fetches and verifies by sha256, the Dolt client from the dolt stage, or a
 // binary built from a pinned commit rather than the gastown commit. The image
 // copies them before the files built from the commit, so a build whose commit
@@ -715,7 +715,7 @@ var imageSlimBuiltCopies = func() []string {
 
 // TestDaemonImageSlimDaemonOrder: every COPY of an artifact a pin fixes comes
 // before the first COPY of a file built from the gastown commit, so a commit
-// that moves invalidates only the layers below it (gt-5u0nps). A pinned COPY
+// that moves invalidates only the layers below it. A pinned COPY
 // moved below gt fails here, because its layer would be rebuilt and re-pushed
 // on every build.
 func TestDaemonImageSlimDaemonOrder(t *testing.T) {
@@ -783,7 +783,7 @@ func (tr copyTriple) String() string {
 }
 
 // TestDaemonDockerfileCopyTriples: the COPYs from the build context are exactly
-// the files the daemon image is specified by (gt-5u0nps), each at the same
+// the files the daemon image is specified by, each at the same
 // --chmod mode and destination, in any order. A reorder that drops a file or
 // changes its mode or destination fails here.
 func TestDaemonDockerfileCopyTriples(t *testing.T) {
@@ -1139,7 +1139,7 @@ func TestDaemonImageCarriesWhatTheAuditExecs(t *testing.T) {
 
 // imagePluginsCommentProblem returns what is wrong with the comment above
 // imagePlugins in src: every sentence naming hm-sync must say the daemon runs it,
-// because the audit classes it runs-in-container (gt-emcaqo, gt-vjx5dv).
+// because the audit classes it runs-in-container.
 func imagePluginsCommentProblem(src string) string {
 	m := imagePluginsDecl.FindStringSubmatch(src)
 	if m == nil {
@@ -1163,7 +1163,7 @@ var imagePluginsDecl = regexp.MustCompile(`(?m)^((?://[^\n]*\n)+)var imagePlugin
 
 // TestImagePluginsCommentCallsHmSyncADaemonScript checks the comment above
 // imagePlugins in build.go against the audit's hm-sync row: it must say the
-// daemon runs hm-sync, whatever wording a stale claim used (gt-emcaqo, gt-vjx5dv).
+// daemon runs hm-sync, whatever wording a stale claim used.
 func TestImagePluginsCommentCallsHmSyncADaemonScript(t *testing.T) {
 	t.Parallel()
 	body, err := os.ReadFile(repoFile(t, filepath.Join("internal", "daemonimage", "build.go")))

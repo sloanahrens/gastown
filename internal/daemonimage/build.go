@@ -1,8 +1,7 @@
 // Package daemonimage builds the gastown daemon's container artifacts on the
 // host: the linux/arm64 gt, bd, om, gt-wrap, trackerd and trackerbackup binaries
-// the image runs (gt-qpeei.9), the image's cgo-built mango (gt-wznahy), the pinned
-// claude CLI om's reviewer runs (gt-qpeei.35), and the image built from them
-// (gt-qpeei.16).
+// the image runs, the image's cgo-built mango, the pinned
+// claude CLI om's reviewer runs, and the image built from them.
 // Every command it runs and every download it makes is one injected call, so the
 // gate proves what a build runs without Docker, a running daemon, a cluster or
 // the network.
@@ -44,7 +43,7 @@ const DockerContext = "desktop-linux"
 // to the package polecat-image builds, and BDPackage to bdbuild.Package.
 // TrackerdPackage and TrackerbackupPackage are main packages in the tracker
 // module, built in TrackerdModuleDir rather than at the checkout root. GtWrap
-// is the forwarder the image installs as bd (gt-p4xncz).
+// is the forwarder the image installs as bd.
 const (
 	GTPackage            = "./cmd/gt"
 	BDPackage            = "./cmd/bd"
@@ -57,17 +56,17 @@ const (
 // TrackerdModuleDir is the gt checkout's directory that trackerd and
 // trackerbackup are built in. tracker/ is its own Go module, so a build run
 // from the checkout root cannot name its packages: the main module does not
-// contain them (gt-voam40).
+// contain them.
 const TrackerdModuleDir = "tracker"
 
 // The -X stamps the gt and bd binaries are built with. gt reports the short form
 // of the commit it was built from, the form make install stamps and make
 // polecat-image tags the image with: the tier sweep refuses an installed gt that
-// records the full sha (gt-c3sue). It falls back to the VCS stamp of the tree it
+// records the full sha. It falls back to the VCS stamp of the tree it
 // was built in (internal/cmd.resolveCommitHash), so the stamp names the short
 // commit outright. bd reports the two halves of its build id the way bdbuild
 // stamps them: main.Build, git's abbreviation of the commit in the worktree, then
-// main.Commit, the full sha, so both images' bd report one build id (gt-glsx8).
+// main.Commit, the full sha, so both images' bd report one build id.
 const (
 	gtVersionFlag = "-X github.com/steveyegge/gastown/internal/cmd.Version="
 	gtCommitFlag  = "-X github.com/steveyegge/gastown/internal/cmd.Commit="
@@ -75,13 +74,13 @@ const (
 	bdCommitFlag  = "-X main.Commit="
 	// omVersionFlag stamps om with the commit its pin names, the same variable
 	// om's own Makefile stamps, so `om version` in the image answers the om skew
-	// monitor's "om version <sha>" instead of "dev" (gt-odrkbm).
+	// monitor's "om version <sha>" instead of "dev".
 	omVersionFlag = "-X main.version="
 )
 
 // gtLdflags is the link line of the image's gt. Version carries the same short
 // commit as Commit, so the image's `gt version` names the commit on its first
-// line (gt-yjzepk.14). make stamps Version with git describe, which is that short
+// line. make stamps Version with git describe, which is that short
 // commit only while the repo has no tag. Build and Plan both take their gt flags
 // from here, so the plan prints the flags the build runs.
 func gtLdflags(stamp string) string {
@@ -90,7 +89,7 @@ func gtLdflags(stamp string) string {
 
 // omLdflags is the link line of the image's om: main.version carries the commit
 // the om pin resolved, the stamp om's own Makefile writes, so `om version` in
-// the image names that commit for the om skew monitor (gt-odrkbm). Build and
+// the image names that commit for the om skew monitor. Build and
 // Plan both take their om flag from here, so the plan prints what the build
 // runs.
 func omLdflags(commit string) string {
@@ -100,7 +99,7 @@ func omLdflags(commit string) string {
 // planCommitStamp returns the stamp Plan prints for the commit the caller
 // named. That name may be abbreviated already; checkBuildInputs has refused
 // anything that is not 7-40 lowercase hex, so a name shorter than the stamp is
-// recorded whole rather than padded (gt-gg9hv.20) and a longer one is cut to
+// recorded whole rather than padded and a longer one is cut to
 // the width buildstamp records.
 func planCommitStamp(commit string) string {
 	if len(commit) <= buildstamp.Len {
@@ -293,7 +292,7 @@ type binary struct {
 
 // bdBinary is the image's bd, built from src at commit and staged under name:
 // BuildBinaries stages it as bd and StageGatewayContext as bd.real, both with
-// the stamps the two images' bd report one build id under (gt-glsx8):
+// the stamps the two images' bd report one build id under:
 // main.Build from git's abbreviation of the commit in the worktree, then
 // main.Commit with the full sha.
 func bdBinary(src, commit, name string) binary {
@@ -308,7 +307,7 @@ type plugin struct{ name, pkg string }
 // BuildPlugins builds them. The town's plugin directories hold macOS builds the
 // container cannot exec, so the image carries its own linux/arm64 builds.
 // hm-sync is a script the daemon runs, so the image needs no build step for it.
-// polecat-image is host-built until a CI job builds the image (gt-gg9hv.15).
+// polecat-image is host-built until a CI job builds the image.
 var imagePlugins = []plugin{
 	{name: "app-promote", pkg: "./plugins/app-promote"},
 	{name: "town-metrics", pkg: "./plugins/town-metrics"},
@@ -363,7 +362,7 @@ func (b Builder) BuildBinaries(ctx context.Context, rev string) ([]string, error
 		bdBinary(bdSrc, bdCommit, "bd"),
 		{name: "om", src: omSrc, commit: omCommit, pkg: OMPackage, ldflags: omLdflags(omCommit), pinned: true},
 		// gt-wrap is the forwarder the image installs as bd, with the real bd
-		// beside it as bd.real (gt-p4xncz): an in-cluster bd call must reach
+		// beside it as bd.real: an in-cluster bd call must reach
 		// this binary, or BD_GATEWAY_URL changes nothing.
 		{name: "gt-wrap", src: b.GTSrc, commit: gtCommit, pkg: GtWrapPackage},
 		{name: "trackerd", src: b.GTSrc, commit: gtCommit, pkg: TrackerdPackage, moduleDir: TrackerdModuleDir},
@@ -735,13 +734,13 @@ func (b Builder) build(ctx context.Context, build binary, stage string, env []st
 }
 
 // stripFlags are the linker flags every image binary is built with: -s drops the
-// symbol table and -w the DWARF data (gt-aermmg).
+// symbol table and -w the DWARF data.
 const stripFlags = "-s -w"
 
 // goBuildArgv is the compile of one binary to out: the same argv a build runs and
 // Plan prints. -trimpath stays, and the argv always carries -ldflags, whose value
 // is stripFlags ahead of the ldflags the binary is passed, so a binary's own flags
-// (the -X stamps) extend that value rather than replace it (gt-aermmg).
+// (the -X stamps) extend that value rather than replace it.
 func goBuildArgv(out, pkg, ldflags string) []string {
 	if ldflags != "" {
 		ldflags = stripFlags + " " + ldflags
@@ -772,8 +771,7 @@ func (b Builder) resolve(src, commit string) (string, error) {
 // git prints for commit in dir, the worktree the build runs in. git picks its
 // length from the checkout's object count, the rule the host's own bd build
 // answers under. An answer that is not a commit is refused rather than stamped,
-// because a bd with an empty main.Build reports a build id no host build has
-// (gt-glsx8).
+// because a bd with an empty main.Build reports a build id no host build has.
 func bdBuildID(git bdbuild.Git, dir, commit string) (string, error) {
 	out, err := git(dir, "rev-parse", "--short", commit)
 	if err != nil {

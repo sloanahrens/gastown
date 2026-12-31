@@ -21,7 +21,7 @@ const (
 
 // fakeSupervisor is a container supervisor whose start argv is fixed, or whose
 // build refuses the way the landed one does for a town that does not set both
-// container settings (gt-qpeei.10). It names the container its settings give.
+// container settings. It names the container its settings give.
 // It counts the builds, so a test can prove a refusal came before the argv was
 // ever asked for.
 type fakeSupervisor struct {

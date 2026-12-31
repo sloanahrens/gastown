@@ -18,7 +18,7 @@ const BDGWPackage = "./cmd/bdgw"
 
 // BDShimPackage is the package the tracker shim is built from, inside the gt
 // checkout, beside BDGWPackage. BuildGateway builds it from the same commit as
-// bdgw, so the two binaries name one revision (gt-x1h99v).
+// bdgw, so the two binaries name one revision.
 const BDShimPackage = "./cmd/bdshim"
 
 // gwName is the name bdgw takes in b.Out: the one deploy/bd/Dockerfile.bd COPYs.

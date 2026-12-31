@@ -11,7 +11,7 @@ import (
 var devopsToolDirs = []string{"cmd/reporter", "cmd/release-reporter", "cmd/cloudcheck"}
 
 // maxWalkDirs bounds the closure walk: the walk reads at most this many
-// directories and refuses the next one (gt-tly3py).
+// directories and refuses the next one.
 const maxWalkDirs = 200
 
 // importGap is a devops directory a tool imports that the input list lacks, and
@@ -29,10 +29,10 @@ type importGap struct {
 // names that ls-tree prints are repository paths, valid in `main:<file>`. A
 // failed read or a source that does not parse is an error, not a clean list,
 // and so is a directory with no non-test .go file at main: an empty listing
-// would pass a renamed or removed directory silently (gt-reirlx). The walk
-// queues every import, covered or not, and reads each directory once (gt-rblgfn),
+// would pass a renamed or removed directory silently. The walk
+// queues every import, covered or not, and reads each directory once,
 // so it does not rely on Go forbidding cycles. Past maxWalkDirs directories the
-// walk stops with an error rather than returning a partial list (gt-tly3py).
+// walk stops with an error rather than returning a partial list.
 func inputClosureGaps(git bdbuild.Git, dir, main string) ([]importGap, error) {
 	type visit struct{ dir, importer string }
 	var queue []visit

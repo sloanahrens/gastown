@@ -48,7 +48,7 @@ func TestCheckBDFloor(t *testing.T) {
 }
 
 // The floor's two judgments are refusals, so a hold that keeps a failed pin's last good state
-// can tell them from a failed compare, which is a plain error (gt-4yarr6).
+// can tell them from a failed compare, which is a plain error.
 func TestCheckBDFloorJudgmentsAreRefusalsAndACompareErrorIsNot(t *testing.T) {
 	t.Parallel()
 	const tip = "0123456789abcdef0123456789abcdef01234567"
