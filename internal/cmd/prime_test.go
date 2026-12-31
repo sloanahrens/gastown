@@ -39,7 +39,7 @@ func TestGetAgentBeadID_UsesRigPrefix(t *testing.T) {
 		want string
 	}{
 		{
-			// The retired mayor role owns no agent bead (gt-rwp7z.10). A stale
+			// The retired mayor role owns no agent bead. A stale
 			// GT_ROLE=mayor parses to this role value and still resolves none.
 			name: "retired mayor role",
 			ctx: RoleContext{
@@ -856,7 +856,7 @@ func TestEnsureBeadsRedirect_CleansIdentityFilesWhenRedirectAlreadyCorrect(t *te
 		t.Fatalf("redirect content = %q, want %q", got, want)
 	}
 	// metadata.json binds bd to the database it names, so it is removed;
-	// config.yaml stays: bd reads config through the redirect (gt-y3pgh.8).
+	// config.yaml stays: bd reads config through the redirect.
 	if _, err := os.Stat(filepath.Join(workBeadsDir, "metadata.json")); !os.IsNotExist(err) {
 		t.Fatalf("metadata.json should have been cleaned, stat err=%v", err)
 	}

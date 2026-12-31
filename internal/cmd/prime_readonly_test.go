@@ -8,7 +8,7 @@ import (
 )
 
 // writeCalls are the calls that write a file. runPrime may make none of them:
-// the system-prompt file is the runtime's, rendered once at spawn (gt-uhzl7).
+// the system-prompt file is the runtime's, rendered once at spawn.
 var writeCalls = map[string]bool{
 	"writeSystemPromptFile": true, "WriteFile": true, "Create": true,
 	"OpenFile": true, "Rename": true, "WriteFileAtomic": true,
@@ -16,7 +16,7 @@ var writeCalls = map[string]bool{
 
 // TestRunPrimeMakesNoFileWrite reads runPrime's own source and fails on a call
 // that writes a file, so prime leaves the system-prompt file untouched on a host
-// and in a sandbox alike (gt-uhzl7). It checks the body of runPrime, the direct
+// and in a sandbox alike. It checks the body of runPrime, the direct
 // call sites; a write made by a helper runPrime calls is a finding for review.
 func TestRunPrimeMakesNoFileWrite(t *testing.T) {
 	t.Parallel()

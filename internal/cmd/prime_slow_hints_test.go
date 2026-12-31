@@ -45,7 +45,7 @@ var (
 )
 
 // A polecat's triggering bead prints the heading and three hit lines, and the
-// query is the bead's title plus the slow-test words, three hits (gt-jamix).
+// query is the bead's title plus the slow-test words, three hits.
 func TestPrimeSlowHintsPrintHeadingAndThreeLines(t *testing.T) {
 	t.Parallel()
 	fake := &primeSlowHintFake{hits: threeHintHits}
@@ -69,7 +69,7 @@ func TestPrimeSlowHintsPrintHeadingAndThreeLines(t *testing.T) {
 }
 
 // A bead whose text does not mention a slow or timed-out test never asks the
-// source and prints nothing (gt-jamix).
+// source and prints nothing.
 func TestPrimeSlowHintsSilentWithoutSlowText(t *testing.T) {
 	t.Parallel()
 	fake := &primeSlowHintFake{hits: threeHintHits}
@@ -83,7 +83,7 @@ func TestPrimeSlowHintsSilentWithoutSlowText(t *testing.T) {
 }
 
 // A source that fails (unavailable, timed out, bad output) prints nothing; the
-// hint is advice and never blocks the start (gt-jamix).
+// hint is advice and never blocks the start.
 func TestPrimeSlowHintsSourceFailureIsSilent(t *testing.T) {
 	t.Parallel()
 	rows := []struct {
@@ -111,7 +111,7 @@ func TestPrimeSlowHintsSourceFailureIsSilent(t *testing.T) {
 }
 
 // A role that is not a polecat prints nothing and never asks the source, even
-// for a triggering bead. Printing for every role makes this test red (gt-jamix).
+// for a triggering bead. Printing for every role makes this test red.
 func TestPrimeSlowHintsOnlyForPolecat(t *testing.T) {
 	t.Parallel()
 	for _, r := range []Role{RoleCrew, RoleUnknown} {
@@ -141,7 +141,7 @@ func TestPrimeSlowHintsEmptyHitsPrintNothing(t *testing.T) {
 }
 
 // A prime that may start no subprocess (dry-run, continuation) asks no source
-// and prints nothing (gt-jamix).
+// and prints nothing.
 func TestPrimeSlowHintsSkipped(t *testing.T) {
 	t.Parallel()
 	fake := &primeSlowHintFake{hits: threeHintHits}
