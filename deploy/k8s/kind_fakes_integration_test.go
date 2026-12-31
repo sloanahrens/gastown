@@ -367,7 +367,19 @@ func fakeOpenshell(name, state, calls string, args []string) int {
 	case strings.Contains(joined, "gateway info"):
 		n := atoi(readFileOr(state+"/info-calls", ""))
 		writeStateFile(state+"/info-calls", strconv.Itoa(n+1)+"\n")
-		fmt.Fprintln(os.Stdout, "Status: healthy")
+		// STUB_INFO_UNHEALTHY reports a status that is not healthy, with an
+		// optional decoy healthy word in a message line; STUB_INFO_FAILS=N
+		// answers nothing for the first N reads, as a failed handshake would.
+		if os.Getenv("STUB_INFO_UNHEALTHY") != "" {
+			fmt.Fprintln(os.Stdout, "Status: unhealthy")
+			if os.Getenv("STUB_INFO_DECOY") != "" {
+				fmt.Fprintln(os.Stdout, "Last check: the client certificate is healthy")
+			}
+			return 0
+		}
+		if n >= atoi(os.Getenv("STUB_INFO_FAILS")) {
+			fmt.Fprintln(os.Stdout, "Status: healthy")
+		}
 	}
 	return 0
 }
@@ -546,6 +558,7 @@ func TestIntegrationKindFakesRecordCalls(t *testing.T) {
 	cases := []struct {
 		name string
 		cmd  string
+		env  []string
 		want []string // one prefix per call-log line; nil expects an empty log
 	}{
 		{name: "docker", cmd: "docker inspect gt-registry", want: []string{"docker inspect gt-registry ["}},
@@ -566,6 +579,10 @@ func TestIntegrationKindFakesRecordCalls(t *testing.T) {
 		{name: "helm", cmd: "helm list", want: []string{"helm list ["}},
 		{name: "openssl", cmd: "openssl version", want: []string{"openssl version ["}},
 		{name: "openshell", cmd: "openshell gateway list", want: []string{"openshell gateway list ["}},
+		{name: "openshell gateway info", cmd: "openshell -g k8s gateway info", env: []string{"XDG_CONFIG_HOME=/x"}, want: []string{"openshell -g k8s gateway info ["}},
+		{name: "openshell gateway info unhealthy", cmd: "openshell -g k8s gateway info", env: []string{"XDG_CONFIG_HOME=/x", "STUB_INFO_UNHEALTHY=1"}, want: []string{"openshell -g k8s gateway info ["}},
+		{name: "openshell gateway info decoy", cmd: "openshell -g k8s gateway info", env: []string{"XDG_CONFIG_HOME=/x", "STUB_INFO_UNHEALTHY=1", "STUB_INFO_DECOY=1"}, want: []string{"openshell -g k8s gateway info ["}},
+		{name: "openshell gateway info fails until the limit", cmd: "openshell -g k8s gateway info", env: []string{"XDG_CONFIG_HOME=/x", "STUB_INFO_FAILS=1"}, want: []string{"openshell -g k8s gateway info ["}},
 		{name: "sudo", cmd: "sudo true"},
 		{name: "lsof", cmd: "lsof -nP -iTCP:1"},
 	}
@@ -573,7 +590,7 @@ func TestIntegrationKindFakesRecordCalls(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			s := newKindScenario(t)
-			_, _, calls := s.run(t, h, nil, "-c", tc.cmd)
+			_, _, calls := s.run(t, h, tc.env, "-c", tc.cmd)
 			if len(tc.want) == 0 {
 				if calls != "" {
 					t.Fatalf("%s recorded calls, want none:\n%s", tc.cmd, calls)
