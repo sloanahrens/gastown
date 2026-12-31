@@ -47,6 +47,8 @@ type postLandSchedule struct {
 	lastRead         time.Time
 	// unsaved is the record a failed write left; it stands in for the file.
 	unsaved *postLandScheduleRecord
+	// isAncestor orders a bead's red commit against a passing run's commit (judge).
+	isAncestor func(ancestor, descendant string) (bool, error)
 	// mu guards held and polled, the only fields read outside the poll pass.
 	mu     sync.Mutex
 	held   postLandScheduleRecord
@@ -55,11 +57,14 @@ type postLandSchedule struct {
 
 // newPostLandSchedulePoll is a rig's ScheduledPoll; the Forgejo client is read on each call.
 // The watcher is registered on the runner set, so the attention items read its snapshot.
-func (d *Daemon) newPostLandSchedulePoll(rig, owner, repo string, beads landworker.RedMainBeads) func(context.Context) {
+// isAncestor is the ordering judge gives the red beads a green run may close.
+func (d *Daemon) newPostLandSchedulePoll(rig, owner, repo string, beads landworker.RedMainBeads,
+	isAncestor func(ancestor, descendant string) (bool, error)) func(context.Context) {
 	j := &postLandSchedule{
 		rig: rig, owner: owner, repo: repo, beads: beads,
 		path: postLandScheduleStatePath(d.config.TownRoot, rig),
 		now:  time.Now, write: atomicfile.EnsureDirAndWriteJSON, logf: d.logger.Printf,
+		isAncestor: isAncestor,
 	}
 	d.postLandIntegrationRunners.setSchedule(rig, j)
 	return func(ctx context.Context) {
@@ -136,7 +141,7 @@ func (e scheduleFileError) Error() string {
 // A success log read error or a failed filing returns an error, so the run is retried.
 func (j *postLandSchedule) judge(ctx context.Context, api postLandIntegrationLogAPI, run forgejo.ActionRun) (postLandScheduleRecord, error) {
 	pl := landworker.PostLand{Commit: run.CommitSHA, Target: "main"}
-	red := &landworker.IntegrationRed{Rig: j.rig, Beads: j.beads, Logf: j.logf}
+	red := &landworker.IntegrationRed{Rig: j.rig, Beads: j.beads, Logf: j.logf, IsAncestor: j.isAncestor}
 	switch run.Status {
 	case forgejo.RunStatusSuccess, forgejo.RunStatusFailure:
 		log, logErr := postLandIntegrationRunLog(ctx, api, j.owner, j.repo, run.ID, run.CommitSHA)

@@ -72,7 +72,7 @@ func (s *postLandIntegrationRunnerSet) client(rig string) postLandIntegrationAPI
 // check on and gt-841c96 can tell an unreadable file from no status.
 func (d *Daemon) newRigPostLandIntegrationRunner(rigName, rigPath string, api postLandIntegrationAPI, owner, repo string,
 	beads landworker.RedMainBeads, timeout time.Duration, isAncestor func(ancestor, descendant string) (bool, error)) *landworker.PostLandRunner {
-	r := newPostLandIntegrationRunner(rigName, rigPath, d.config.TownRoot, api, owner, repo, beads, timeout, d.logger.Printf)
+	r := newPostLandIntegrationRunner(rigName, rigPath, d.config.TownRoot, api, owner, repo, beads, timeout, d.logger.Printf, isAncestor)
 	r.IsAncestor = isAncestor
 	d.postLandIntegrationRunners.set(rigName, r)
 	d.postLandIntegrationRunners.setSettingsPath(rigName, rigPath)
@@ -87,14 +87,18 @@ func (d *Daemon) newRigPostLandIntegrationRunner(rigName, rigPath string, api po
 // On red it files the run's findings as beads and on green it
 // closes the beads of the tests the run showed pass; neither reverts. It reads
 // the rig's own settings and stores its pending verdicts in the integration
-// state file, so this check never shares the post-land command's state.
+// state file, so this check never shares the post-land command's state. A green
+// closes a bead only when isAncestor says its red commit is one the passing
+// commit contains.
 func newPostLandIntegrationRunner(rigName, rigPath, townRoot string, api postLandIntegrationAPI, owner, repo string,
-	beads landworker.RedMainBeads, timeout time.Duration, logf func(string, ...any)) *landworker.PostLandRunner {
+	beads landworker.RedMainBeads, timeout time.Duration, logf func(string, ...any),
+	isAncestor func(ancestor, descendant string) (bool, error)) *landworker.PostLandRunner {
 	red := &landworker.IntegrationRed{
-		Rig:   rigName,
-		Beads: beads,
-		Log:   postLandIntegrationLog(api, owner, repo),
-		Logf:  logf,
+		Rig:        rigName,
+		Beads:      beads,
+		Log:        postLandIntegrationLog(api, owner, repo),
+		Logf:       logf,
+		IsAncestor: isAncestor,
 	}
 	return &landworker.PostLandRunner{
 		Rig: rigName,
