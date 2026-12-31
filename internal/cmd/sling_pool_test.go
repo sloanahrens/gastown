@@ -27,7 +27,7 @@ import (
 )
 
 // TestChoosePoolAgent pins the whole table: the agent AND the exact one-line
-// reason, because the line is the only thing a sling prints (gt-ipk7).
+// reason, because the line is the only thing a sling prints.
 func TestChoosePoolAgent(t *testing.T) {
 	t.Parallel()
 	s := func(agent string) poolSession { return poolSession{name: "gt-x", agent: agent} }
@@ -43,7 +43,7 @@ func TestChoosePoolAgent(t *testing.T) {
 	oneTaken := []poolSession{s("deepseek-flash"), s("claude-sonnet")}
 	full := []poolSession{s("deepseek-flash"), s("deepseek-flash")}
 	bothFull := []poolSession{s("deepseek-flash"), s("deepseek-flash"), s("claude-sonnet"), s("claude-sonnet")}
-	// A full seat filled by a crashed polecat whose restart is due (gt-tldj4).
+	// A full seat filled by a crashed polecat whose restart is due.
 	crashed := []poolSession{{name: "dead/gastown/ember", agent: "deepseek-flash", deadHooked: true}, s("deepseek-flash")}
 	// A town whose seats are each inside their own cap — flash at 2 of 3,
 	// sonnet at 1 of 2 — and whose total of 3 is therefore the cap in force.
@@ -51,20 +51,20 @@ func TestChoosePoolAgent(t *testing.T) {
 	underTotal := []poolSession{s("deepseek-flash"), s("deepseek-flash"), s("claude-sonnet")}
 	// The town's total with one of the three seats filled by a crashed polecat
 	// whose restart is due: max_total bounds the polecats, not the live sessions,
-	// so this is a town with no room left (gt-bc9b6).
+	// so this is a town with no room left.
 	totaledCrashed := []poolSession{{name: "dead/gastown/ember", agent: "deepseek-flash", deadHooked: true}, s("deepseek-flash"), s("claude-sonnet")}
 	// A pinned-only flash seat with the most room: an unnamed sling must skip it
-	// for sonnet, and a sling naming flash is still admitted by its cap (gt-xtuet).
+	// for sonnet, and a sling naming flash is still admitted by its cap.
 	pinnedFirst := &config.PolecatPool{Seats: map[string]config.SeatConfig{"deepseek-flash": {Cap: 3, PinnedOnly: true}, "claude-sonnet": {Cap: 2}}}
 	pinnedOnly := &config.PolecatPool{Seats: map[string]config.SeatConfig{"deepseek-flash": {Cap: 2, PinnedOnly: true}}}
 	// A pinned-only seat filled by a dead-hooked polecat: the crashed seat still
-	// holds its room, so it is full with no live session behind it (gt-3efs0).
+	// holds its room, so it is full with no live session behind it.
 	pinnedFlashCrashed := []poolSession{{name: "dead/gastown/ember", agent: "deepseek-flash", deadHooked: true}, s("deepseek-flash"), s("deepseek-flash")}
 	pinnedOnlyCrashed := []poolSession{{name: "dead/gastown/ember", agent: "deepseek-flash", deadHooked: true}, s("deepseek-flash")}
 	sonnetCrashed := []poolSession{{name: "dead/gastown/ember", agent: "claude-sonnet", deadHooked: true}}
 	// A full seat filled by another sling's claim, and one whose sources are a
 	// live session, a crashed seat and a claim side by side, and one that adds a
-	// seat mid-landing (gt-cx16fq).
+	// seat mid-landing.
 	cappedThree := seatPool("deepseek-flash", 3)
 	flashClaimed := []poolSession{s("deepseek-flash"), {name: "pool-claim/c1", agent: "deepseek-flash", claim: true}}
 	flashCrashedClaimed := []poolSession{s("deepseek-flash"), {name: "dead/gastown/ember", agent: "deepseek-flash", deadHooked: true}, {name: "pool-claim/c1", agent: "deepseek-flash", claim: true}}
@@ -113,7 +113,7 @@ func TestChoosePoolAgent(t *testing.T) {
 		{"the town's total counts a dead-hooked seat, so a restart cannot push past it", totaled, "", totaledCrashed, "deepseek-flash", "pool: total full (3/3 across every seat: 2 sessions, 1 with no session) -> no seat for deepseek-flash", true, "polecat_pool.max_total"},
 		{"the town's total answers a request for another agent", totaled, "claude-sonnet", underTotal, "claude-sonnet", "pool: total full (3/3 across every seat) -> no seat for claude-sonnet", true, "polecat_pool.max_total"},
 		{"under the total the per-agent cap decides", totaled, "", oneTaken, "deepseek-flash", "pool: seat 2/3 -> deepseek-flash", false, ""},
-		// A total above its cap names every seat it holds (gt-5y87fp); the
+		// A total above its cap names every seat it holds; the
 		// fixture's sessions name no seat, so each is named by its session.
 		{"the town's total above its cap names every held seat", &config.PolecatPool{MaxTotal: intPtr(1)}, "", full, "the default agent", "pool: total full (2/1 across every seat; held: gt-x:session, gt-x:session) -> no seat for the default agent", true, "polecat_pool.max_total"},
 		{"max_total 0 is no total cap", &config.PolecatPool{Seats: map[string]config.SeatConfig{"deepseek-flash": {Cap: 3}}, MaxTotal: intPtr(0)}, "", oneTaken, "deepseek-flash", "pool: seat 2/3 -> deepseek-flash", false, ""},
@@ -196,8 +196,8 @@ func TestChoosePoolAgentNamesEveryHeldSeatAboveTheCap(t *testing.T) {
 
 // TestPoolCountSourcesSaysNoSessionNotDeadHooked is gt-lroj0r's refusal half:
 // a seat with no session is called what the count calls it, "with no session",
-// in the held list under the count too, and the class working prints as working
-// (gt-gzaica). dead-hooked names the read, never a line the operator reads.
+// in the held list under the count too, and the class working prints as working.
+// dead-hooked names the read, never a line the operator reads.
 func TestPoolCountSourcesSaysNoSessionNotDeadHooked(t *testing.T) {
 	t.Parallel()
 	sessions := []poolSession{
@@ -244,7 +244,7 @@ func (f *fakeLister) GetSessionCreatedTime(name string) (time.Time, error) {
 // Only polecat sessions count, identified by GT_ROLE; witnesses, refineries
 // and dogs on the same server are ignored; a polecat whose seat has no record
 // is counted under config.UnknownSeatAgent (so it never inflates a seat's
-// count). The session's own GT_AGENT is never read for it (gt-5h87d7).
+// count). The session's own GT_AGENT is never read for it.
 func TestListPolecatSessions(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -496,7 +496,7 @@ func TestListPolecatSessionsExcludesFinishedSeatWithPreservedCommits(t *testing.
 
 // TestListPolecatSessionsFailsOpenOnDispositionError keeps a session counted
 // when the polecat's own state cannot be read: an overrun the pool exists to
-// prevent (gt-md4z) is worse than one extra refused sling.
+// prevent is worse than one extra refused sling.
 func TestListPolecatSessionsFailsOpenOnDispositionError(t *testing.T) {
 	t.Parallel()
 	disposition := func(rigName, polecatName string) (poolSeatState, error) {
@@ -538,7 +538,7 @@ type testPoolTown struct {
 	lockErr error
 	// onLock runs as the decision lock is taken, standing in for another
 	// sling's session starting in the window before this sling's count. A test
-	// uses it to stage exactly the state the count has to see (gt-8o35b).
+	// uses it to stage exactly the state the count has to see.
 	onLock func()
 	// locked is true while the seat decision lock is held, so a lister can
 	// report whether the count was taken under it.
@@ -564,7 +564,7 @@ func newTestPoolTown(t *testing.T, pool *config.PolecatPool) *testPoolTown {
 
 // liveSessions puts polecat sessions on the fake tmux server, one per agent
 // given, each created an hour before the test clock, and records the agent on
-// each seat — the record the pool counts a live seat on (gt-5h87d7).
+// each seat — the record the pool counts a live seat on.
 func (w *testPoolTown) liveSessions(agents ...string) {
 	f := &fakeLister{sessions: map[string]map[string]string{}, created: map[string]time.Time{}}
 	for i, agent := range agents {
@@ -631,7 +631,7 @@ func (w *testPoolTown) sling(t *testing.T) (string, string) {
 
 // lockWatchingLister is a fake tmux server that records, per listing, whether
 // the pool's seat-decision lock was held. The pool's count has to come from a
-// listing taken under that lock (gt-8o35b), and a listing is otherwise
+// listing taken under that lock, and a listing is otherwise
 // indistinguishable from one taken a moment earlier — the ordering is only
 // visible from inside the read.
 type lockWatchingLister struct {
@@ -668,11 +668,11 @@ func (l *lockWatchingLister) add(name, agent string) {
 }
 
 // listedUnderLock reports the listing the pool counted from: the count is taken
-// under the seat-decision lock (gt-8o35b), so exactly one listing — the last —
+// under the seat-decision lock, so exactly one listing — the last —
 // may happen while it is held, and at least one must. A fake lister that was
 // never called means the count came from somewhere else, which is a failure of
 // its own. Earlier listings are the seat picture a live sling reads before the
-// lock (gt-crkhv): read once, they are not the count, and they are what keeps
+// lock: read once, they are not the count, and they are what keeps
 // bd out of the lock. A listing under the lock that is not the last one is a
 // count taken before the pool had finished staging the state under it, so it is
 // not the decision's listing either.
@@ -736,7 +736,7 @@ func TestResolvePolecatPoolAgent(t *testing.T) {
 	}
 	// The convoy feeder defers on this prefix instead of failing the bead,
 	// and the way through it names is the pool's own config — no flag spawns
-	// past the cap (gt-4lbz). internal/daemon/convoy_sling_backpressure_test.go
+	// past the cap. internal/daemon/convoy_sling_backpressure_test.go
 	// pins the parse of this exact wording.
 	if !strings.HasPrefix(err.Error(), "sling refused:") || !strings.HasSuffix(err.Error(), "; raise polecat_pool.seats.deepseek-flash.cap to spawn") {
 		t.Errorf("refusal message must carry the deferral marker and the way through: %q", err)
@@ -748,7 +748,7 @@ func TestResolvePolecatPoolAgent(t *testing.T) {
 
 // The sling path the bug was reported on: `gt sling <bead> --agent claude-sonnet`
 // with every seat taken came back as a backpressure refusal, so the convoy
-// feeder deferred a bead that was never the pool's to place (gt-gcrk). The pool
+// feeder deferred a bead that was never the pool's to place. The pool
 // must answer nothing here — not a seat, not a refusal, not a claim.
 func TestResolvePoolAgentLeavesANonPoolRequestUntouched(t *testing.T) {
 	t.Parallel()
@@ -767,8 +767,7 @@ func TestResolvePoolAgentLeavesANonPoolRequestUntouched(t *testing.T) {
 // Every seat in the map is the pool's to admit and claim: a request for the
 // second seat's agent takes a claim counted on that agent, and a full first seat
 // neither admits it nor lends it room. The refusal for the full seat names that
-// seat's own cap, so the operator raises the number that held the sling
-// (gt-mukgk).
+// seat's own cap, so the operator raises the number that held the sling.
 func TestRouteAdmitsAndClaimsEachSeatByItsOwnCap(t *testing.T) {
 	t.Parallel()
 	w := newTestPoolTown(t, &config.PolecatPool{Seats: map[string]config.SeatConfig{
@@ -794,7 +793,7 @@ func TestRouteAdmitsAndClaimsEachSeatByItsOwnCap(t *testing.T) {
 	}
 }
 
-// The sling surface of the town's total (gt-bcpj5): live polecats on two
+// The sling surface of the town's total: live polecats on two
 // agents, each inside its own seat's cap, and the sling that would be the
 // polecat past max_total is refused. The refusal names the key that raises the
 // cap, because raising a seat's cap would not move it. A request for an agent the
@@ -831,8 +830,8 @@ func TestRouteRefusesTheTownTotal(t *testing.T) {
 	}
 }
 
-// A tmux-listing failure must not override an explicit non-pool --agent
-// (gt-67fj): the fallback that answers an unknown session count with the
+// A tmux-listing failure must not override an explicit non-pool --agent:
+// the fallback that answers an unknown session count with the
 // pool agent ran ahead of the "not the pool's seat" check, so a request
 // for claude-sonnet came back deepseek-flash whenever tmux hiccupped. The
 // request has to stand untouched here exactly as it does with a clean count
@@ -848,7 +847,7 @@ func TestResolvePoolAgentLeavesANonPoolRequestUntouchedOnListSessionsFailure(t *
 	}
 }
 
-// The same requirement against the seat-claim read path (gt-67fj): a claims
+// The same requirement against the seat-claim read path: a claims
 // directory that cannot be read must not override a non-pool --agent either.
 func TestResolvePoolAgentLeavesANonPoolRequestUntouchedOnSeatClaimReadFailure(t *testing.T) {
 	t.Parallel()
@@ -942,7 +941,7 @@ func TestPoolIsFullWhenTheCapFillsBeforeTheDecisionLock(t *testing.T) {
 // The failure path takes its count under the lock too, and gives the lock up on
 // the way out. route falls back to the pool agent when it cannot list the
 // town's sessions, and that fallback is only as good as the count it is decided
-// from — the same count, so the same lock (gt-8o35b).
+// from — the same count, so the same lock.
 func TestPoolListsUnderTheDecisionLockWhenTheListerFails(t *testing.T) {
 	t.Parallel()
 	w := newTestPoolTown(t, cappedPool(2))
@@ -961,13 +960,13 @@ func TestPoolListsUnderTheDecisionLockWhenTheListerFails(t *testing.T) {
 	w.decisionLockReleased(t)
 }
 
-// ── The occupancy read, outside the decision lock (gt-crkhv) ────────────────
+// ── The occupancy read, outside the decision lock ────────────────
 
 // seatReadBarrier holds each decision's seat-state read until every decision has
 // started one, so the reads can only finish by overlapping. A decision that
 // reaches the seat-decision lock before its own read has started is the shape
 // these tests catch — the read is inside the lock, where it serializes
-// concurrent slings (gt-crkhv). That decision opens the barrier, so a read
+// concurrent slings. That decision opens the barrier, so a read
 // waiting on it cannot wait forever, and trips the violation channel the helper
 // fails on: the failure is reported at the lock, when it happens, by neither a
 // timer nor the package timeout.
@@ -1082,7 +1081,7 @@ func (b *seatReadBarrier) reads() []polecatDispositionFunc {
 		out[i] = func(string, string) (poolSeatState, error) {
 			once.Do(func() { b.arrive(i) })
 			// A measured free seat: these tests measure where the read sits
-			// against the lock, not the dead-seat rule (gt-v5n2be).
+			// against the lock, not the dead-seat rule.
 			return deadSeatRead(true), nil
 		}
 	}
@@ -1159,7 +1158,7 @@ func townClaims(t *testing.T, town string) []poolSeatClaim {
 }
 
 // A sling reads the pool's occupancy outside the seat-decision lock, so two
-// concurrent slings read it at the same time (gt-crkhv, gt-u0zq0). The bd-backed
+// concurrent slings read it at the same time. The bd-backed
 // read is the slow half of the count; under the lock it would serialize them.
 //
 // Both reads here wait for the other to start. Read under the lock, the first
@@ -1226,7 +1225,7 @@ func (p *lockWatchingSeatReader) counts() (reads, under int, held bool) {
 	return p.reads, p.under, p.held
 }
 
-// A live sling's seat-decision lock holds no bd read (gt-crkhv): the seats'
+// A live sling's seat-decision lock holds no bd read: the seats'
 // state and the landing seats' beads are read before the lock, and the count
 // under it lists the town's sessions and carries that picture. A seat mid-landing
 // is the common case on a busy town, so the landing beads' read is on the
@@ -1246,7 +1245,7 @@ func TestSeatDecisionHoldsTheLockAcrossNoBdRead(t *testing.T) {
 	r.pool = func() *config.PolecatPool { return cappedPool(2) }
 	r.sessions = func() sessionLister { return &fakeLister{sessions: map[string]map[string]string{}} }
 	// A sessionless seat's own state is the bd-backed read this test watches
-	// fall outside the lock (gt-gg9hv.73).
+	// fall outside the lock.
 	r.disposition = func(string, string) (poolSeatState, error) {
 		reader.note()
 		return deadSeatRead(true), nil
@@ -1287,7 +1286,7 @@ func TestSeatDecisionHoldsTheLockAcrossNoBdRead(t *testing.T) {
 
 // A degraded count that has room admits the sling, and the admitted decision
 // carries the notice that the seat picture could not be read, so the route never
-// reads as a counted one (gt-crkhv).
+// reads as a counted one.
 func TestRouteNamesTheFailedSeatPictureWhenTheDegradedCountAdmits(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -1399,9 +1398,9 @@ func TestRouteCountsLiveSessionsWhenTheSeatPictureCannotBeRead(t *testing.T) {
 // session that took the seat since is a new occupant, and by the time the count
 // lists it the claim it stood on has been dropped — the gt-8o35b window one
 // layer out, where a stale release would find the seat in neither the picture
-// nor the claims (gt-crkhv). The other case is the release the pool depends on:
+// nor the claims. The other case is the release the pool depends on:
 // the same session, present when the picture was read, is the done-with-an-open-
-// MR seat that is not spending one (gt-2nft).
+// MR seat that is not spending one.
 func TestSeatDecisionCountsTheSessionTheSeatPictureDidNotRead(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -1427,7 +1426,7 @@ func TestSeatDecisionCountsTheSessionTheSeatPictureDidNotRead(t *testing.T) {
 			r.sessions = func() sessionLister { return lister }
 			// The seat's own state says done with an open MR, so the picture
 			// releases it: the read that releases it is what this test is
-			// about (gt-gg9hv.73).
+			// about.
 			r.disposition = func(string, string) (poolSeatState, error) {
 				d := polecat.WorkstateDisposition{ReuseStatus: "idle-pr-open"}
 				return poolSeatState{Disposition: d, DeadDisposition: d, DeadRead: true}, nil
@@ -1457,7 +1456,7 @@ func TestSeatDecisionCountsTheSessionTheSeatPictureDidNotRead(t *testing.T) {
 }
 
 // The occupancy read moved out of the lock; the count and the claim did not move
-// apart (gt-8o35b). Both decisions read the same empty pool before either takes
+// apart. Both decisions read the same empty pool before either takes
 // the lock, and the claim the first writes under the lock is what the second
 // counts under it, so one seat admits one sling and the other is refused.
 func TestSeatDecisionStillAtomicCountAndClaim(t *testing.T) {
@@ -1489,7 +1488,7 @@ func TestSeatDecisionStillAtomicCountAndClaim(t *testing.T) {
 	}
 }
 
-// ── Seat claims (gt-eoi9) ───────────────────────────────────────────────────
+// ── Seat claims ───────────────────────────────────────────────────
 
 // claimAgent is the pool's agent in the seat-claim tests.
 const claimAgent = "deepseek-flash"
@@ -1510,7 +1509,7 @@ func cappedPool(maxSeats int) *config.PolecatPool {
 // sessions, so each read a free seat and spawned, putting three polecats on a
 // two-seat pool (opal, shale and agate). The seat claim the first sling leaves
 // behind is what the second counts instead, and the sling past the cap is
-// refused rather than spawned (gt-jzr1).
+// refused rather than spawned.
 func TestPoolSeatClaimsHoldTheCapForConcurrentSlings(t *testing.T) {
 	t.Parallel()
 	w := newTestPoolTown(t, cappedPool(2))
@@ -1632,7 +1631,7 @@ func TestPoolSeatClaimCleanupDropsCrashedAndStaleSlingers(t *testing.T) {
 
 // A reader that does not prune (the dry run, the dispatcher's roster) must not
 // count a claim whose sling is gone or past the TTL as a taken seat, and must
-// leave the file where it found it (gt-zkqtn).
+// leave the file where it found it.
 func TestPoolClaimSessionsSkipDeadAndExpired(t *testing.T) {
 	t.Parallel()
 	poolClaims := func(sessions []poolSession) []string {
@@ -1721,7 +1720,7 @@ func TestPoolClaimSessionsSkipDeadAndExpired(t *testing.T) {
 	})
 }
 
-// ── A claim set that cannot be read (gt-t8q5) ───────────────────────────────
+// ── A claim set that cannot be read ───────────────────────────────
 
 // errSeatFSUnreadable stands in for the failure a real directory read produces
 // (permissions, I/O) — the one that is not "no directory yet".
@@ -1881,7 +1880,7 @@ func TestPoolSeatClaimReadFailureIsNamedWhenThePathIsNotADirectory(t *testing.T)
 
 // A claim set that could not be read is not a claim set that is empty: the
 // seats it holds are unknown, so the decision does not pass an unknown count
-// off as a clean one. It routes without a reservation and says so (gt-t8q5).
+// off as a clean one. It routes without a reservation and says so.
 func TestPoolSeatClaimReadFailureRoutesUnreserved(t *testing.T) {
 	t.Parallel()
 	w := newTestPoolTown(t, cappedPool(3))
@@ -1967,7 +1966,7 @@ func TestSlingSeatSpawnReleasesTheClaimOfASpawnThatFailed(t *testing.T) {
 // time. A claim that lived in one process-wide store would not survive that —
 // the second spawn's claim would overwrite the first's, and whichever dispatch
 // returned first would remove the survivor's file, leaving a seat reserved for
-// a polecat that is still spawning unreserved (gt-t8q5).
+// a polecat that is still spawning unreserved.
 func TestSeatClaimsOfConcurrentSpawnsDoNotClobberEachOther(t *testing.T) {
 	t.Parallel()
 	fsys := newFakeSeatFS()
@@ -2045,7 +2044,7 @@ func TestEachSpawnGetsItsOwnSeatClaimStore(t *testing.T) {
 // prepare, after the route has returned and the lock is back. The scope is
 // what keeps the lock's 5s wait from growing with another sling's clone; it is
 // not what bounds a sling, whose 5m kill at its own bound is answered by the
-// dispatcher's retry (gt-vaivp).
+// dispatcher's retry.
 func TestTheSeatDecisionLockIsReleasedBeforeTheSpawnsSlowWork(t *testing.T) {
 	t.Parallel()
 	w := newTestPoolTown(t, cappedPool(2))
@@ -2133,7 +2132,7 @@ func TestPeekPolecatPoolAgentReportsTheSeatRefusal(t *testing.T) {
 	}
 }
 
-// ── Admission counts the seat picture (gt-3o7zk) ────────────────────────────
+// ── Admission counts the seat picture ────────────────────────────
 
 // TestPoolAdmissionAndSeatPictureCountTheSameSeats pins the acceptance
 // criterion that a live sling and the dispatch seat picture are one count of
@@ -2141,7 +2140,7 @@ func TestPeekPolecatPoolAgentReportsTheSeatRefusal(t *testing.T) {
 // refuses exactly when the picture has no free seat. The mid-landing case is
 // the one admission missed — gt-thy6r taught the picture that a seat whose
 // polecat submitted still holds it, but poolRouter.route counted live sessions
-// alone and admitted past the cap while one was landing (gt-3o7zk).
+// alone and admitted past the cap while one was landing.
 func TestPoolAdmissionAndSeatPictureCountTheSameSeats(t *testing.T) {
 	t.Parallel()
 	pool := seatPool(claimAgent, 1)
@@ -2220,7 +2219,7 @@ func TestPoolAdmissionAndSeatPictureCountTheSameSeats(t *testing.T) {
 // TestRouteRefusesASeatMidLanding is the reported surface on its own: a live
 // `gt sling` reaching executeSling with the pool's only seat held by a polecat
 // that submitted and whose session is gone is refused with the typed
-// backpressure, not admitted (gt-3o7zk). The refusal must not claim a seat.
+// backpressure, not admitted. The refusal must not claim a seat.
 func TestRouteRefusesASeatMidLanding(t *testing.T) {
 	t.Parallel()
 	pool := seatPool(claimAgent, 1)
@@ -2319,7 +2318,7 @@ func TestSlingNeverNamesASubmittedSeat(t *testing.T) {
 // it (gt-tldj4's no-second-definition rule), and fail-closed when the read
 // cannot be made. The read is the one that survives a hand-off: gt done clears
 // the agent bead's hook_bead slot while the work bead stays assigned, so a seat
-// whose turn ended DEFERRED is visible here and nowhere in the slot (gt-bc9b6).
+// whose turn ended DEFERRED is visible here and nowhere in the slot.
 func TestPoolAssignedWorkEvidence(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -2407,7 +2406,7 @@ func TestPoolAssignedWorkEvidenceMarksSubmittedWork(t *testing.T) {
 }
 
 // TestPoolSeatWorkFacts pins the fold that decides whether a seat with no live
-// session still holds one (gt-bc9b6, gt-tldj4). The case that mattered on
+// session still holds one. The case that mattered on
 // 2026-10-12 18:31: dispatcher read 2/3 at 18:32:11 with furiosa dead and
 // gt-92qx3 still assigned, slung fr-r1h, and the restart at 18:33:43 read 4/3.
 // gt done had cleared the agent bead's hook_bead on the DEFERRED exit, so the
@@ -2510,7 +2509,7 @@ func TestPoolSeatWorkFacts(t *testing.T) {
 
 // TestPoolSeatWorkFactsDecidesSubmittedSeat pins the disposition the shared
 // classifier gives a sessionless done seat whose assignment is submitted for
-// landing (gt-580aor): SUBMITTED and counted, not NEEDS_RECOVERY.
+// landing: SUBMITTED and counted, not NEEDS_RECOVERY.
 func TestPoolSeatWorkFactsDecidesSubmittedSeat(t *testing.T) {
 	t.Parallel()
 	submitted := polecatActiveWorkEvidence{BlocksCleanup: true, CountsTowardCapacity: true, Blocker: "assigned_work=gt-held status=hooked", Submitted: true}
@@ -2554,7 +2553,7 @@ func TestPoolSeatWorkFactsDecidesSubmittedSeat(t *testing.T) {
 }
 
 // TestAgentBeadRetirePoolSeatReadIgnoresPushFailed: a bead saying push_failed
-// true still reads PushFailed false (gt-dfcky0); poolReadSeatBeads copies none.
+// true still reads PushFailed false; poolReadSeatBeads copies none.
 func TestAgentBeadRetirePoolSeatReadIgnoresPushFailed(t *testing.T) {
 	t.Parallel()
 	fields := &beads.AgentFields{PushFailed: true}
@@ -2567,8 +2566,8 @@ func TestAgentBeadRetirePoolSeatReadIgnoresPushFailed(t *testing.T) {
 	}
 }
 
-// TestPoolSeatBeadReadWorkSubmitted pins the bead half of a submitted seat
-// (gt-7215ia): workSubmitted is true only when the assigned bead carries
+// TestPoolSeatBeadReadWorkSubmitted pins the bead half of a submitted seat:
+// workSubmitted is true only when the assigned bead carries
 // gt:ready-to-land and the hook names no live work. A files-mode seat never
 // records its turn, so this read is what says its work waits to land.
 func TestPoolSeatBeadReadWorkSubmitted(t *testing.T) {
@@ -2614,7 +2613,7 @@ func TestPoolSeatBeadReadWorkSubmitted(t *testing.T) {
 }
 
 // TestPoolSubmittedSandboxSeat pins the sessionless read of a sandbox seat whose
-// assigned bead is submitted for landing (gt-mxsmuv). The live disposition and
+// assigned bead is submitted for landing. The live disposition and
 // AgentWorking match the same seat with its bead not submitted.
 func TestPoolSubmittedSandboxSeat(t *testing.T) {
 	t.Parallel()
@@ -2843,7 +2842,7 @@ func TestPoolRosterHoldsADeferredExitSeatUnderTheTownTotal(t *testing.T) {
 	}
 }
 
-// ── Seat windows on a sling (gt-y2tm3) ──────────────────────────────────────
+// ── Seat windows on a sling ──────────────────────────────────────
 
 // windowedPool is flash shut 20:00-08:00 Chicago time beside an always-open
 // sonnet seat. Flash has the more room, so a pick that ignores the window lands
@@ -2881,8 +2880,7 @@ func TestChoosePoolAgentSeatWindows(t *testing.T) {
 	sonnetFull := []poolSession{s("claude-sonnet"), s("claude-sonnet")}
 	flashFull := []poolSession{s("deepseek-flash"), s("deepseek-flash"), s("deepseek-flash")}
 	// A pinned-only seat that also keeps the window's hours: both rules take it
-	// out of an unnamed choice, and a dead-hooked polecat in it holds its room
-	// (gt-3efs0).
+	// out of an unnamed choice, and a dead-hooked polecat in it holds its room.
 	pinnedWindow := &config.PolecatPool{Timezone: "America/Chicago", Seats: map[string]config.SeatConfig{"deepseek-flash": {Cap: 3, PinnedOnly: true, Closed: "20:00-08:00"}, "claude-sonnet": {Cap: 2}}}
 	pinnedWindowOnly := &config.PolecatPool{Timezone: "America/Chicago", Seats: map[string]config.SeatConfig{"deepseek-flash": {Cap: 3, PinnedOnly: true, Closed: "20:00-08:00"}}}
 	flashCrashedFull := []poolSession{{name: "dead/gastown/ember", agent: "deepseek-flash", deadHooked: true}, s("deepseek-flash"), s("deepseek-flash")}
@@ -3038,7 +3036,7 @@ func TestRouteUnnamedSlingReadsTheRouterClock(t *testing.T) {
 
 // A seat whose leftover commits the landing already took is reusable in `gt
 // polecat list` (reason landed), so the pool must read it the same way and not
-// count it against capacity as git-unpushed (gt-wfxa2). Without the landed
+// count it against capacity as git-unpushed. Without the landed
 // head it stays an unpushed seat in both.
 func TestPoolPolecatSeatStateLandedSeatIsReusable(t *testing.T) {
 	t.Parallel()
@@ -3099,8 +3097,7 @@ func TestPoolPolecatSeatStateLandedSeatIsReusable(t *testing.T) {
 
 // A landed lookup that fails is not evidence of a landing: the seat stays
 // git-unpushed in the pool and the list, and the blocker names the failed read
-// so the reader can tell it from a bead that was read and is still open
-// (gt-0laxm).
+// so the reader can tell it from a bead that was read and is still open.
 func TestPoolPolecatSeatStateLandedLookupFailureStaysUnpushed(t *testing.T) {
 	t.Parallel()
 	seat := newLandedSeat(t, false)
@@ -3144,7 +3141,7 @@ func TestPoolPolecatSeatStateLandedLookupFailureStaysUnpushed(t *testing.T) {
 // rigs of three idle polecat directories each. The router reads them through
 // the rig batch: one bd call per rig, the assigned-work list that also answers
 // the agent beads it carries. The idle polecats hold no seat, so the count is
-// empty (gt-4efmk).
+// empty.
 func TestPoolRouterReadsSeatsThroughTheBatch(t *testing.T) {
 	t.Parallel()
 	town, db := seatBatchTown(t)
@@ -3202,7 +3199,7 @@ func TestSnapshotOccupied(t *testing.T) {
 
 	// A seat the roster read live can die before this listing: the listing drops
 	// it as dead, and the roster's live entry must still count as the
-	// dead-hooked seat its own dead read would list (gt-0axfg). A seat the
+	// dead-hooked seat its own dead read would list. A seat the
 	// roster released stays free: the roster read its bead terminal.
 	rosterAt := now
 	ember := poolSession{name: "gt-ember", agent: "deepseek-flash", rig: "gastown", polecat: "ember", created: rosterAt.Add(-time.Hour)}
@@ -3446,7 +3443,7 @@ func seatBatchRouter(town string, db *beadsfake.Fake, reads *specTickReads, list
 
 // TestPoolRouterCountsSeatHoldersThroughTheBatch is the seat picture with one
 // polecat holding its seat on a live session. The router counts it from the
-// same one assignment list per rig the idle polecats cost (gt-rcktb, gt-4efmk).
+// same one assignment list per rig the idle polecats cost.
 func TestPoolRouterCountsSeatHoldersThroughTheBatch(t *testing.T) {
 	t.Parallel()
 	town, db := seatBatchTown(t)
@@ -3471,7 +3468,7 @@ func TestPoolRouterCountsSeatHoldersThroughTheBatch(t *testing.T) {
 // TestPoolRouterSeatBatchLivesOneDecision pins how long the batch's reads hold.
 // A router answers from the reads it made, so a second occupancy read on the
 // same router does not see a hook set since. The next decision's router reads
-// the rig again and counts the polecat whose hook changed (gt-rcktb).
+// the rig again and counts the polecat whose hook changed.
 func TestPoolRouterSeatBatchLivesOneDecision(t *testing.T) {
 	t.Parallel()
 	town, db := seatBatchTown(t)
@@ -3506,7 +3503,7 @@ func TestPoolRouterSeatBatchLivesOneDecision(t *testing.T) {
 }
 
 // A bead labeled agent:<name> asks for that seat when the pool has it; every
-// other shape leaves the sling to the pool's own choice (gt-5h1r7).
+// other shape leaves the sling to the pool's own choice.
 func TestPoolPinnedAgent(t *testing.T) {
 	t.Parallel()
 	pool := &config.PolecatPool{Seats: map[string]config.SeatConfig{
@@ -3541,7 +3538,7 @@ func TestPoolPinnedAgent(t *testing.T) {
 
 // A sling that names no agent lands a labeled bead on its pinned-only seat,
 // where the same sling for an unlabeled bead skips that seat; --agent wins
-// over the label (gt-5h1r7).
+// over the label.
 func TestSlingSeatSpawnHonorsTheBeadAgentLabel(t *testing.T) {
 	t.Parallel()
 	pool := &config.PolecatPool{Seats: map[string]config.SeatConfig{
@@ -3588,7 +3585,7 @@ func TestSlingSeatSpawnHonorsTheBeadAgentLabel(t *testing.T) {
 }
 
 // poolRequestedAgent keeps --agent over the bead's label, and reads the label
-// only when a bead is slung and a reader is wired (gt-5h1r7). A label whose seat
+// only when a bead is slung and a reader is wired. A label whose seat
 // is closed refuses the request; --agent naming that same seat does not.
 func TestPoolRequestedAgent(t *testing.T) {
 	t.Parallel()
@@ -3633,7 +3630,7 @@ func TestPoolRequestedAgent(t *testing.T) {
 
 // A bead labeled agent:<seat> routes to that seat only while the seat is open:
 // inside its closed window the label refuses the sling instead of falling back
-// to another seat, as the dispatcher waits for it (gt-yc9rf). The window is
+// to another seat, as the dispatcher waits for it. The window is
 // read at the given clock, so the table names no wall time.
 func TestPoolLabelRoute(t *testing.T) {
 	t.Parallel()
@@ -3676,7 +3673,7 @@ func TestPoolLabelRoute(t *testing.T) {
 
 // poolUnseatableLabel refuses a bead whose agent: labels the pool cannot seat,
 // as the dispatcher skips it: two that disagree, or one naming no seat. It never
-// lets the bead fall back to another seat (gt-dth4g).
+// lets the bead fall back to another seat.
 func TestPoolUnseatableLabel(t *testing.T) {
 	t.Parallel()
 	pool := &config.PolecatPool{Seats: map[string]config.SeatConfig{
@@ -3728,7 +3725,7 @@ func TestPoolUnseatableLabel(t *testing.T) {
 }
 
 // A dry-run sling that names no agent previews the route its bead's agent:
-// label takes, as the live sling runs it; --agent still wins (gt-5h1r7).
+// label takes, as the live sling runs it; --agent still wins.
 func TestResolveTarget_DryRunPeeksThePoolWithTheBeadAgentLabel(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -3772,7 +3769,7 @@ func TestResolveTarget_DryRunPeeksThePoolWithTheBeadAgentLabel(t *testing.T) {
 // poolBeadAgentWith composes the label rules over the readers it is handed: the
 // bead's label picks its seat, an unseatable or closed label refuses, and a
 // bead or settings read that fails refuses rather than routing the bead
-// unlabeled (gt-chnlz).
+// unlabeled.
 func TestPoolBeadAgentWith(t *testing.T) {
 	t.Parallel()
 	pool := &config.PolecatPool{Timezone: "America/Chicago", Seats: map[string]config.SeatConfig{
@@ -3868,7 +3865,7 @@ func TestPoolBeadAgentWith(t *testing.T) {
 
 // The production wrapper reads the pool from the town's settings file: a town
 // with no settings file, or none with seats, never reads the bead, and settings
-// that cannot be parsed are an error for poolBeadAgentWith to weigh (gt-chnlz).
+// that cannot be parsed are an error for poolBeadAgentWith to weigh.
 func TestPoolBeadAgentReadsTheTownSettingsFile(t *testing.T) {
 	t.Parallel()
 	write := func(t *testing.T, contents string) string {
@@ -3918,8 +3915,7 @@ func TestPoolBeadAgentReadsTheTownSettingsFile(t *testing.T) {
 
 // A refusal stops the live spawn before the pool is asked for a seat or a
 // polecat is prepared, so nothing is claimed for a bead the sling refuses: a
-// label the pool cannot honor, and a label that cannot be read at all
-// (gt-chnlz).
+// label the pool cannot honor, and a label that cannot be read at all.
 func TestSlingSeatSpawnRefusesABeadWhoseLabelCannotBeHonored(t *testing.T) {
 	t.Parallel()
 	readErr := errors.New("bd unreachable")
@@ -3967,7 +3963,7 @@ func TestSlingSeatSpawnRefusesABeadWhoseLabelCannotBeHonored(t *testing.T) {
 
 // A dry-run sling prints a label's refusal as the live sling would raise it,
 // and does not peek the pool for a route the sling will not take: a label the
-// pool cannot honor, and a label that cannot be read at all (gt-chnlz).
+// pool cannot honor, and a label that cannot be read at all.
 func TestResolveTarget_DryRunPrintsTheBeadLabelRefusal(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

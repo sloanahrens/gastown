@@ -170,7 +170,7 @@ func TestAgentBeadRetirePoolSeatPinError(t *testing.T) {
 
 // TestPoolSeatStateSpawningInsideGraceIsWorking: a slung seat with no session
 // reads WORKING inside its spawn grace, as gt polecat list reads it, and only
-// after the grace reads the needs-recovery its hooked work earns (gt-0h27vq).
+// after the grace reads the needs-recovery its hooked work earns.
 func TestPoolSeatStateSpawningInsideGraceIsWorking(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -223,7 +223,7 @@ func TestPoolSeatStateSpawningInsideGraceIsWorking(t *testing.T) {
 // town's spawn grace reads spawning, and one slung before the grace does not.
 // The grace is dated from the intent record's sling time, the clock gt polecat
 // list reads, so the pool and the list agree on a seat whose session is not up
-// yet (gt-0h27vq). Each row slings far enough inside or outside the town
+// yet. Each row slings far enough inside or outside the town
 // default window that a few minutes of test runtime cannot move it across.
 func TestPoolSeatSpawningFromIntentRecord(t *testing.T) {
 	t.Parallel()
@@ -274,7 +274,7 @@ func TestPoolSeatSpawningFromIntentRecord(t *testing.T) {
 
 // TestPoolSeatSpawningWithoutTown: a town root that names no town builds the
 // no-grace zero value, so a seat read never dates a grace by reading a record
-// at a relative path (gt-0h27vq).
+// at a relative path.
 func TestPoolSeatSpawningWithoutTown(t *testing.T) {
 	t.Parallel()
 	if poolSeatSpawning("") != nil {
