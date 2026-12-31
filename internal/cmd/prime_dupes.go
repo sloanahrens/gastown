@@ -1,4 +1,4 @@
-// Package cmd — polecat-side pre-work duplicate check (gt-csng).
+// Package cmd — polecat-side pre-work duplicate check.
 //
 // The third detection point in the same-defect double-dispatch trilogy,
 // alongside the sling-time content dedupe (sling_duplicate.go, gt-mcq) and the

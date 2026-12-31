@@ -13,9 +13,9 @@ import (
 const directiveHeader = "## Directive: "
 
 // directivePointer is the hook's one line in place of the directive text when
-// the agent's system-prompt file carries the directives (gt-gh2jw). It names the
+// the agent's system-prompt file carries the directives. It names the
 // file's own size and sha256, the bytes the runtime uploaded, so the line is the
-// file's hash and changes with it (gt-uhzl7). It is "" when the file is not in
+// file's hash and changes with it. It is "" when the file is not in
 // use or holds no directive section, and the caller then prints the capped text.
 func directivePointer(promptPath string) string {
 	if promptPath == "" {

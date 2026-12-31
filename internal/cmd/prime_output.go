@@ -108,7 +108,7 @@ func outputRoleDirectivesCapped(ctx RoleContext, w io.Writer, explainEnabled, ca
 
 // outputRoleDirectivesWith is outputRoleDirectivesCapped with the agent's
 // system-prompt file given. In hook mode, when that file holds the directives,
-// the section is one pointer line and no directive text (gt-gh2jw).
+// the section is one pointer line and no directive text.
 func outputRoleDirectivesWith(ctx RoleContext, w io.Writer, explainEnabled, capped bool, promptPath string) {
 	role := string(ctx.Role)
 	townRoot := ctx.TownRoot

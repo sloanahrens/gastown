@@ -73,7 +73,7 @@ const (
 // combined with RoleInfo.ActorString(), it lets callers (e.g. the gt doctor
 // test-leaks check's cross-check in role_actor_test_leak_test.go) verify every
 // actor string detectActor() can emit is accounted for, instead of a
-// hand-maintained list that has to be kept in sync by hand (gt-9pn).
+// hand-maintained list that has to be kept in sync by hand.
 func AllRoles() []Role {
 	return role.All()
 }
@@ -149,7 +149,7 @@ func runPrime(cmd *cobra.Command, args []string) (retErr error) {
 // door prime opens to a bead store, the clock its retry sleeps on, and where a
 // file-mode task is printed. runPrime passes the running seat's; a test passes
 // its own so it exercises this whole path without a sandbox, a Dolt server or
-// the host's clock (gt-w1mzol).
+// the host's clock.
 func runPrimeWith(cmd *cobra.Command, deps primeSeatDeps) (retErr error) {
 	if err := validatePrimeFlags(); err != nil {
 		return err
@@ -171,7 +171,7 @@ func runPrimeWith(cmd *cobra.Command, deps primeSeatDeps) (retErr error) {
 	// Neither can be done for a directory this process does not have (a Mac path
 	// in a pod), and a check that cannot run is not a check that passed: prime
 	// refuses, naming the directory, instead of printing a context it never
-	// verified (gt-yjzepk.1).
+	// verified.
 	callerPresent, err := callercwd.Exists()
 	if err != nil {
 		return err
@@ -240,7 +240,7 @@ func runPrimeWith(cmd *cobra.Command, deps primeSeatDeps) (retErr error) {
 
 	// A crew clone falls behind origin/main quietly as other sessions land
 	// work, so the normal path prints the one line while the session still
-	// has time to act on it (gt-5dh3y). The decision that a compact resume
+	// has time to act on it. The decision that a compact resume
 	// and a dry run stay off the network lives in primeFreshnessAtStart, so
 	// this call is the only place that says when the check runs.
 	freshness, freshFailed := primeFreshnessAtStart(ctx, compactResume, primeDryRun, primeFreshRun)
@@ -261,7 +261,7 @@ func runPrimeWith(cmd *cobra.Command, deps primeSeatDeps) (retErr error) {
 
 	// P0: Fetch work context once. A file-mode seat has no route to Dolt: its
 	// work is the TASK.md the runtime archive staged, and prime prints that
-	// instead of a bead (gt-w1mzol).
+	// instead of a bead.
 	work, seatErr := primeSeatWork(ctx, deps)
 	if work.fileMode {
 		return runPrimeFileMode(deps.out, ctx, work, seatErr)
@@ -273,7 +273,7 @@ func runPrimeWith(cmd *cobra.Command, deps primeSeatDeps) (retErr error) {
 	// --append-system-prompt-file and sets GT_SYSTEM_PROMPT_FILE, and then
 	// this output omits it. Until that file exists the text is printed here.
 	// gt prime never writes this file: the host renders the final bytes once at
-	// spawn and the runtime uploads them verbatim (gt-uvwi6, gt-uhzl7).
+	// spawn and the runtime uploads them verbatim.
 	staticText, _, err := staticRoleText(ctx)
 	if err != nil {
 		return err
@@ -343,7 +343,7 @@ func runPrimeWith(cmd *cobra.Command, deps primeSeatDeps) (retErr error) {
 
 // runPrimeFileMode prints a file-mode seat's context from its TASK.md and
 // returns. The seat has no route to Dolt, so nothing here reads a bead: no hook
-// lookup, no molecule checklist read, no mail or memory injection (gt-w1mzol).
+// lookup, no molecule checklist read, no mail or memory injection.
 // seatErr is the seat-side failure that made its task unreadable — the task
 // file, or the marker that would have said where the task lives — and it is
 // returned as the run's error instead of printing a task the seat does not
@@ -546,7 +546,7 @@ func validatePrimeFlags() error {
 func resolvePrimeWorkspace() (cwd, townRoot string, err error) {
 	// prime is an identity path: it answers for the caller's seat, so it reads
 	// GT_CALLER_CWD when set. workspace.Find takes the start directory
-	// explicitly, so the generic resolver stays on os.Getwd (gt-yjzepk.1).
+	// explicitly, so the generic resolver stays on os.Getwd.
 	cwd, err = callercwd.Getwd()
 	if err != nil {
 		return "", "", fmt.Errorf("getting the caller's directory: %w", err)
@@ -597,7 +597,7 @@ func startPrimeHookSession(cwd, sessionID string, dryRun bool, signal func()) {
 	// every agent, and the last one to write it would be read back by all.
 	persistSessionID(cwd, sessionID)
 
-	// ZFC: Signal agent readiness via tmux env var (gt-sk5u).
+	// ZFC: Signal agent readiness via tmux env var.
 	// WaitForCommand polls for this instead of probing the process tree.
 	// This handles agents wrapped in shell scripts where pane_current_command
 	// remains "bash" even though the agent is running as a descendant.
@@ -680,8 +680,7 @@ func warnRoleMismatch(roleInfo RoleInfo, cwd string) {
 // setupPrimeSession handles identity locking, beads redirect, and session events.
 // Skipped entirely in dry-run mode. The lock and redirect live in the caller's
 // worktree, so a work directory this process does not have is REFUSED, never
-// skipped: an identity lock nobody took would let two sessions share an identity
-// (gt-yjzepk.1).
+// skipped: an identity lock nobody took would let two sessions share an identity.
 //
 // identityLock is the lock for ctx.WorkDir. runPrime passes lock.New there;
 // tests pass one whose staleness comes from a scripted process table, so the
@@ -779,7 +778,7 @@ func repairSessionEnv(ctx RoleContext, roleInfo RoleInfo) {
 		// Also set in the current process so this prime run uses the correct identity.
 		for k, v := range envVars {
 			if identitySet[k] {
-				//testpolicy:allow prod-no-setenv — the repaired GT_* identity must reach the gt children this run spawns (gt mail check --inject, gt escalate), which read it from the environment they inherit; a beads actor option cannot carry it (gt-0wkug)
+				//testpolicy:allow prod-no-setenv — the repaired GT_* identity must reach the gt children this run spawns (gt mail check --inject, gt escalate), which read it from the environment they inherit; a beads actor option cannot carry it
 				_ = os.Setenv(k, v)
 			}
 		}
@@ -926,7 +925,7 @@ func execPrimeExternalCommand(ctx context.Context, workDir, name string, args ..
 			fmt.Fprintf(os.Stderr, "gt prime: %v\n", err)
 			return stdout, stderr, err
 		}
-		// Keep-raw (gt-7iwy0.4.1): the argv comes from a prime template, so no
+		// Keep-raw: the argv comes from a prime template, so no
 		// typed method can name it; ConfigureCommand applies to it the same bd
 		// subprocess policy every other call gets.
 		beads.ConfigureCommand(cmd, workDir, beadsDir, mode)
@@ -1074,7 +1073,7 @@ type primeWork struct {
 // .gt/task/TASK.md (internal/session's runtimeTaskFile). The sandbox image sets
 // HOME to /sandbox, so a seat's gtDataDir is the archive's /sandbox/.gt there;
 // a host run's gtDataDir is the seat's own ~/.gt, which holds no task
-// directory, so a host run reads no sandbox path (gt-w1mzol). This is the same
+// directory, so a host run reads no sandbox path. This is the same
 // directory file-mode gt escalate reads its task from and writes its outbox to.
 func primeSeatTaskPath() string {
 	return filepath.Join(gtDataDir(), seatTaskDirName, seatTaskFile)
@@ -1101,8 +1100,7 @@ type primeSeatDeps struct {
 // A marker that is there but cannot be read leaves the mode unknown, and a
 // file-mode seat whose TASK.md is missing or unreadable has no bead to fall
 // back to: both come back as this function's error with fileMode set, so prime
-// returns the failure instead of printing a task or opening the store
-// (gt-w1mzol).
+// returns the failure instead of printing a task or opening the store.
 func primeSeatWork(ctx RoleContext, deps primeSeatDeps) (primeWork, error) {
 	taskDir := filepath.Dir(deps.taskPath)
 	files, err := taskfile.ReadFileMode(taskDir)
@@ -1161,8 +1159,8 @@ func agentWorkAttempts(ctx RoleContext) int {
 // findAgentWorkThrough is findAgentWork over injected seams: every bead store
 // is opened through open and the retry sleeps on clock. primeSeatWork passes
 // them on, so prime's one place to reach a bead store is named by its caller
-// and a test of the file-mode read can count the opens and does not sleep
-// (gt-w1mzol). Its budget is the one findAgentWork computes.
+// and a test of the file-mode read can count the opens and does not sleep.
+// Its budget is the one findAgentWork computes.
 func findAgentWorkThrough(ctx RoleContext, open func(dir string) beads.Client, clock clockwork.Clock) (*beads.Issue, error) {
 	return retryAgentWork(ctx, agentWorkAttempts(ctx), clock, func(ctx RoleContext, agentID string) (*beads.Issue, error) {
 		return findAgentWorkVia(ctx, agentID, open)
@@ -1343,7 +1341,7 @@ func outputHookedBeadDetails(w io.Writer, ctx RoleContext, hookedBead *beads.Iss
 
 // outputDependencyMergeStatus tells a starting worker what state each of its
 // bead's blocking dependencies is actually in — landed, still in the merge
-// queue, or not yet closed (gt-0r0z).
+// queue, or not yet closed.
 //
 // The failure this prevents is specific. A polecat's bead can be dispatched
 // against a main that does not yet contain its blocker's work, because the
@@ -1366,7 +1364,7 @@ func outputDependencyMergeStatus(w io.Writer, ctx RoleContext, hookedBead *beads
 // never fires for a real dispatched bead. `bd show` returns each dependency
 // as a full issue record instead, which is what the merge-status check
 // needs. A failed re-fetch falls back to the bead as given rather than
-// losing it. (gt-u6p4)
+// losing it.
 func beadWithFullDependencies(hookedBead *beads.Issue, show func(id string) (*beads.Issue, error)) *beads.Issue {
 	if hookedBead == nil || hookedBead.DependencyCount == 0 {
 		return hookedBead

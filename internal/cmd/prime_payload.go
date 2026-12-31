@@ -218,7 +218,7 @@ func staticRoleTextWarn(errOut io.Writer, ctx RoleContext) (text string, fromTem
 		text = buf.String()
 	}
 	// The operator's directives go into the same text as the template, so the
-	// system-prompt file carries them whole (gt-qwcdz). A source that cannot be
+	// system-prompt file carries them whole. A source that cannot be
 	// read fails the render: an agent must not start without a policy it was
 	// meant to have.
 	directives, err := config.ReadRoleDirectives(string(ctx.Role), ctx.TownRoot, ctx.Rig)
@@ -302,7 +302,7 @@ const primeDirectiveMaxChars = 2000
 // A nil part is skipped.
 type primeParts struct {
 	// hookError is the database-error banner, first and never dropped: a
-	// SessionStart hook's stderr does not reach the model (gt-h7ntn).
+	// SessionStart hook's stderr does not reach the model.
 	hookError  func() string
 	session    func() string
 	hookedWork func() string
@@ -382,10 +382,10 @@ func primeStepFormulaName(hookedBead *beads.Issue, explicit string) string {
 // hookQueryErrorBanner is the text that stops an agent from reading a failed
 // hook query as an empty hook (GH#2638). It goes into the prime payload on
 // stdout: the SessionStart hook delivers stdout to the model and stderr only to
-// the user (gt-h7ntn).
+// the user.
 //
 // The banner does not call the failure a database outage: the issues table can
-// answer while the query over both tables fails (gt-osaep), so the failure
+// answer while the query over both tables fails, so the failure
 // names the step in err and leaves the cause to the operator.
 func hookQueryErrorBanner(err error) string {
 	return "\n## \u26a0\ufe0f  HOOK LOOKUP FAILED \u2014 DO NOT RUN " + cli.Name() + " done \u26a0\ufe0f\n" +
@@ -400,7 +400,7 @@ func hookQueryErrorBanner(err error) string {
 
 // primeStartupDirectiveAllowed reports whether the "no work on your hook" startup
 // directive may print: not after a failed hook query, which says nothing about
-// whether work is assigned (gt-h7ntn).
+// whether work is assigned.
 func primeStartupDirectiveAllowed(hookErr error) bool {
 	return hookErr == nil
 }
