@@ -120,7 +120,7 @@ func IsDispatchType(t string) bool {
 	return false
 }
 
-// ShapeGate values (polecat_pool.shape_gate, gt-cq5gb): what the dispatcher
+// ShapeGate values (polecat_pool.shape_gate): what the dispatcher
 // does with a candidate's shape lint before it spends a seat.
 const (
 	// ShapeGateOff runs no lint: shape is not a gate.

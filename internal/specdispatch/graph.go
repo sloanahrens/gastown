@@ -86,7 +86,7 @@ func unquoteName(name string) string {
 // id, the ids it depends on directly, the names it declares under
 // "## Interfaces", the paths it creates and modifies under "## Files", and the
 // leading identifier of each acceptance test it lists. The "gt spec lint
-// --graph" command builds these from the epic's beads (bead gt-hgt9j.16).
+// --graph" command builds these from the epic's beads.
 type GraphBead struct {
 	ID             string
 	DependsOn      []string // ids of the beads it depends on, direct edges only

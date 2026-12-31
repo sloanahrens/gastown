@@ -245,7 +245,7 @@ var builtinIntegers = []string{
 // bounded forms are: a slice or array composite literal; an identifier declared in the file by := or var from one, from
 // make of a slice type, or with a written slice or array type (a parameter included); an identifier declared from an
 // integer literal (gt-20kl5n); and x.f, where the table element's field f is written as a slice, array or built-in
-// integer (countedField, gt-uq8wrt, gt-ce4kjw). A map, a named type, a channel or func type, a call result and an
+// integer (countedField). A map, a named type, a channel or func type, a call result and an
 // unresolved name stay out: a map range can produce the entries its body adds, so it may not end. It reads the parser's
 // identifier links alone (ast.Ident.Obj, no type checking).
 func addBoundedRanges(decl ast.Decl, out map[*ast.RangeStmt]bool) {

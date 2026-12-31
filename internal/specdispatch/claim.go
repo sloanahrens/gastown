@@ -142,7 +142,7 @@ type Claimant struct {
 	ID     string
 	Status string
 	// Assignee and Labels decide the in-flight half of the rule
-	// (inFlightPeerHolds, gt-d5f5q).
+	// (inFlightPeerHolds).
 	Assignee string
 	Labels   []string
 	Priority int

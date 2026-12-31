@@ -339,7 +339,7 @@ const openWispStatusWhere = "w.status IN ('open', 'hooked', 'in_progress')"
 // before appending whereCondition. Appending it straight onto the last JOIN's
 // ON clause instead is a silent no-op — a LEFT JOIN never drops a left-side
 // row over its own ON predicate — which let every wisp through as
-// "protected" and disabled all age-based reaping (gt-apam rejection).
+// "protected" and disabled all age-based reaping.
 func cleanupWispProtectedJoin(maxProtection time.Duration, cutoff time.Time) (joinClause, whereCondition string) {
 	joinClause = `LEFT JOIN (
 		SELECT issue_id FROM wisp_labels WHERE label = 'cleanup'
@@ -374,8 +374,8 @@ func cleanupWispProtectedJoin(maxProtection time.Duration, cutoff time.Time) (jo
 //
 // A dormant town (e.g. Dolt down for days) can leave a genuinely live MR
 // older than max-age, so age alone must never be sufficient to close these
-// classes (gt-4okk: reaper age-sweep closed a live MR wisp during a 5-day
-// Dolt outage, and the witness gc purged it irrecoverably two minutes later).
+// classes (reaper age-sweep closed a live MR wisp during a 5-day Dolt
+// outage, and the witness gc purged it irrecoverably two minutes later).
 //
 // The cleanup-wisp branch lapses maxProtection after the state was last
 // set. The TTL cutoff renders as a SQL literal, not a bind arg, so the
@@ -1037,9 +1037,9 @@ func staleIssueEligibilityClause(dbQualifier string) string {
 // AutoClose closes issues that have been open with no updates past
 // opts.StaleAge. Eligibility is defined by staleIssueEligibilityClause.
 //
-// Three brakes guard against a mis-parameterized sweep (gt-2qzr, where a
-// hardcoded 7d threshold closed 102 beads, including every agent bead in the
-// town): a live run may not close more than opts.MaxCloses issues and must
+// Three brakes guard against a mis-parameterized sweep (where a hardcoded
+// 7d threshold closed 102 beads, including every agent bead in the town): a
+// live run may not close more than opts.MaxCloses issues and must
 // carry the preview hash of the set a dry run produced, both hard refusals —
 // nothing is closed when they trip. A below-floor stale-age is a soft
 // refusal: nothing is closed either, but the call reports the set the

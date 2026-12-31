@@ -29,8 +29,7 @@ type Profile struct {
 	ControlPlaneHost string   // how the sandbox reaches Dolt, and Forgejo unless ForgejoHost is set; "" = host.docker.internal
 	ForgejoHost      string   // how the sandbox reaches Forgejo when it differs from Dolt; "" = ControlPlaneHost
 	// ForgejoPerSeat asks the create request to attach the seat's own
-	// forgejo-seat-<polecat> provider in place of forgejo-polecat (gt-qxgxom;
-	// the swap lands with gt-9x9wv8).
+	// forgejo-seat-<polecat> provider in place of forgejo-polecat.
 	ForgejoPerSeat bool
 	CacheVolume    string // named volume for /sandbox/.cache; "{rig}" expands; "" = none
 	Driver         string // the gateway's compute driver: DriverDocker or DriverKubernetes; "" means docker

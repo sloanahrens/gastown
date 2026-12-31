@@ -9,7 +9,7 @@ import (
 const creatorField = "creator cite"
 
 // CreatorState is what the caller read for a bead a spec cites as the creator
-// of a file (gt-pt1fb4, creator cite 1/4).
+// of a file (creator cite 1/4).
 type CreatorState string
 
 const (

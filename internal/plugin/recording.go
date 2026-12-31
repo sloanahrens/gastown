@@ -17,7 +17,7 @@ const (
 	ResultSkipped RunResult = "skipped"
 	// ResultWarning marks a run that finished and acted on its finding: the
 	// check succeeded and its signal was escalated to the operator (the
-	// compactor-dog's check-only escalation, gt-hrt9). Distinct from
+	// compactor-dog's check-only escalation). Distinct from
 	// ResultFailure — a warning escalates, it does not dispatch a dog — and
 	// from ResultSuccess, which a quiet check records.
 	ResultWarning RunResult = "warning"
@@ -258,7 +258,7 @@ func (l *RunLedger) checkWindow(window time.Duration) error {
 
 // Count returns the number of pluginName's runs within window, printed
 // receipts excluded — the same number CountRunsSince returns for the same
-// ledger and window (gt-o1z7: a printed receipt buys no cooldown).
+// ledger and window (a printed receipt buys no cooldown).
 func (l *RunLedger) Count(pluginName string, window time.Duration) (int, error) {
 	if err := l.checkWindow(window); err != nil {
 		return 0, err
@@ -282,7 +282,7 @@ func (l *RunLedger) Count(pluginName string, window time.Duration) (int, error) 
 // duration, for cooldown gate evaluation. A ResultPrinted receipt is
 // excluded: `gt plugin run` writes it for a merely-printed, not-yet-executed
 // run, and a receipt for work nobody did must not buy the plugin a cooldown
-// window (gt-o1z7, finding f53b7b837c35).
+// window (finding f53b7b837c35).
 func (r *Recorder) CountRunsSince(pluginName string, since string) (int, error) {
 	runs, err := r.GetRunsSince(pluginName, since)
 	if err != nil {

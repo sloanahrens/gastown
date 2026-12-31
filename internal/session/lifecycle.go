@@ -240,7 +240,7 @@ func StartSession(t *tmux.Tmux, cfg SessionConfig) (_ *StartResult, retErr error
 	}
 
 	// 9. (Removed) The tmux auto-respawn hook: a dead session is restarted by
-	// the daemon's supervisor, within its budget (gt-4k3fj.3, G1-06).
+	// the daemon's supervisor, within its budget (G1-06).
 
 	// 10. Accept startup dialogs (workspace trust + bypass permissions).
 	if cfg.AcceptBypass {

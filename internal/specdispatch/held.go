@@ -82,7 +82,7 @@ func isHandoffLabel(label string) bool {
 // maxNamedHeldSignals bounds the shared paths, and separately the shared
 // tests, that the hold line names, so a pair of beads describing an area
 // rather than a defect does not turn a skip line into a wall
-// (maxNamedChildren's rule, gt-z80p9).
+// (maxNamedChildren's rule).
 const maxNamedHeldSignals = 3
 
 // heldBypassPriority is the priority below which a candidate skips the

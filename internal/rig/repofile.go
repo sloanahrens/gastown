@@ -31,7 +31,7 @@ func OpenRepoFile(repoPath string) RepoFileReader { return openRepoFile(repoPath
 
 // RepoFileFor is ReadRepoFile with the production git reader, for a caller
 // outside this package that reads a rig's tracked file through a seam of its
-// own (the metrics snapshot's Env, gt-16efl).
+// own (the metrics snapshot's Env).
 func RepoFileFor(townRoot, rigName, relPath string) (RepoFile, error) {
 	return ReadRepoFile(openRepoFile, townRoot, rigName, relPath)
 }

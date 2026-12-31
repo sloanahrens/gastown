@@ -1,5 +1,5 @@
 // Package patrolscan is the deterministic half of the witness patrol, run by
-// the daemon as the patrol_scan tick (ADR 0005, gt-4k3fj.6). One tick scans one
+// the daemon as the patrol_scan tick (ADR 0005). One tick scans one
 // rig and does five things:
 //
 //   - restart: a polecat whose session is confirmed dead while it holds
@@ -144,7 +144,7 @@ const (
 	reviveCooldown = 30 * time.Minute
 	// escalationGrace is how old an answer must be before a live seat is
 	// restarted on it: the escalation close nudge reaches a host seat first
-	// (reviveAnswered, gt-r3c58b).
+	// (reviveAnswered).
 	escalationGrace = 2 * time.Minute
 )
 

@@ -12,7 +12,7 @@ import (
 )
 
 // Writer is the bd verb surface every reaper write goes through
-// (gt-fcxe9.12, ADR 0001). The reaper selects candidates with read-only SQL
+// (ADR 0001). The reaper selects candidates with read-only SQL
 // and never writes a bd table itself: bd's close and delete keep is_blocked,
 // the events journal, close metadata and bd's own Dolt commit correct, which
 // a raw UPDATE or DELETE skipped (B5-06, G1-19). Events retention is the one

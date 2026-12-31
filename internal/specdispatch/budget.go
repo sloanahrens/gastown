@@ -8,7 +8,7 @@ import (
 )
 
 // changeBudgetGrammar is the line a bead's Size section states its change
-// budget on (runaway beads 7/15, gt-xxd116). The words are matched
+// budget on (runaway beads 7/15). The words are matched
 // case-insensitively; the full stop and the "in M files" clause are optional;
 // N and M are positive integers that fit an int. The budget counts added
 // lines, tests included: of the beads that fit one attempt, the median added

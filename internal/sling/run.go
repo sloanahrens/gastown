@@ -413,7 +413,7 @@ func Run(ctx context.Context, d *Deps, opts Options) (*Result, error) {
 		// Auto-inject rig command vars as defaults (user --var flags override)
 		rigCmdVars := d.RigCommandVars(townRoot, opts.RigName)
 		// Build per-bead vars: rig defaults first, then user vars (higher priority),
-		// then spawn-derived base_branch/resume_branch (gt-a8i3: kept distinct).
+		// then spawn-derived base_branch/resume_branch (kept distinct).
 		allVars = buildFormulaVars(rigCmdVars, opts.Vars, spawnInfo.BaseBranch, opts.ResumeBranch)
 
 		// GH#gt-zqvj: Inject prior attempt context when re-dispatching an issue
@@ -556,7 +556,7 @@ func Run(ctx context.Context, d *Deps, opts Options) (*Result, error) {
 		case readErr != nil:
 			// Unknown is not free: a bead this dispatch cannot read is a bead
 			// it must not take, and refusing is a deferral rather than a
-			// dispatch that went wrong (gt-q6zoo's rule, read at the claim).
+			// dispatch that went wrong (the rule, read at the claim).
 			hold = "its fields cannot be re-read: " + strings.SplitN(readErr.Error(), "\n", 2)[0]
 		case latest == nil:
 			hold = "its fields cannot be re-read: the read returned no bead"

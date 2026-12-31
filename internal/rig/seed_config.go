@@ -14,7 +14,7 @@ type configSetter interface {
 }
 
 // seedRigDatabaseConfig writes the new rig database's config through bd,
-// never with SQL against bd's config table (gt-fcxe9.12, ADR 0001).
+// never with SQL against bd's config table (ADR 0001).
 // issue_prefix goes through setPrefix because bd refuses
 // "bd config set issue_prefix"; the custom and infra types go through
 // "bd config set". Each failure comes back as a warning naming its key.
@@ -48,7 +48,7 @@ func persistedDoltEndpoint(townRoot string) (config.DoltEndpoint, bool) {
 }
 
 // stampRigDoltEndpoint writes the town's Dolt endpoint into a new rig's
-// .beads/config.yaml through bd config set (gt-y3pgh.3, D1), so bd finds
+// .beads/config.yaml through bd config set (D1), so bd finds
 // the server from the rig's own config without gt's environment. A town
 // without an endpoint stamps nothing. Each failure comes back as a warning
 // naming its key.
