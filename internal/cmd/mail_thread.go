@@ -166,7 +166,7 @@ func runMailReply(cmd *cobra.Command, args []string) error {
 // Contract: the reply carries exactly the caller's body. The original is read
 // for threading metadata only (sender, id, thread) — its body is never
 // copied, quoted, or inherited. Anything else would let a reply on a protocol
-// thread re-emit that protocol's payload (gt-8sex).
+// thread re-emit that protocol's payload.
 func newReplyMessage(from string, original *mail.Message, subject, body string) *mail.Message {
 	return &mail.Message{
 		From:     from,

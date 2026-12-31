@@ -116,7 +116,7 @@ type AwaitSignalResult struct {
 	// awaiting the signal. await-signal runs every patrol cycle regardless of
 	// how long the previous gate took, so it is a step boundary a long-running
 	// patrol turn actually passes through — unlike the UserPromptSubmit hook,
-	// which never fires mid-turn (gt-saz7a).
+	// which never fires mid-turn.
 	Nudges []nudge.QueuedNudge `json:"nudges,omitempty"`
 }
 
@@ -209,7 +209,7 @@ func (r awaitSignalRun) run(townRoot string) error {
 		return fmt.Errorf("invalid timeout configuration: %w", err)
 	}
 
-	// Scope the subscription to this rig (gt-qwfp). Without it the town-wide
+	// Scope the subscription to this rig. Without it the town-wide
 	// feed wakes an idle rig's witness on every other rig's activity, so
 	// full patrols run back-to-back.
 	rigScope := r.eventRig(townRoot, r.rig)
@@ -247,7 +247,7 @@ func (r awaitSignalRun) run(townRoot string) error {
 	// abbreviated patrol tier needed a growing idle count to reach.
 	result.EffortLevel = "full"
 
-	// Drain nudges queued for this session (gt-saz7a). Included in the JSON
+	// Drain nudges queued for this session. Included in the JSON
 	// result so a --json caller doesn't lose them; printed as a
 	// system-reminder block below for the normal (human-readable) path.
 	result.Nudges = r.drainNudges(townRoot)
@@ -296,7 +296,7 @@ func (r awaitSignalRun) run(townRoot string) error {
 // says. Patrol agents run await-signal as one Bash tool call, and Claude Code
 // caps a tool call at 10 minutes: a longer wait is moved to the background and
 // the agent falls back to sleep-polling it. The deacon formula's 15m cap did
-// exactly that on every idle cycle (claude-9jq). Nine minutes leaves a minute
+// exactly that on every idle cycle. Nine minutes leaves a minute
 // of headroom inside the tool call.
 const awaitSignalMaxWait = 9 * time.Minute
 
@@ -420,7 +420,7 @@ func waitForActivitySignal(ctx context.Context, townRoot, rig string) (*AwaitSig
 //
 // The tail follows the path, not the descriptor: a rotation that replaces the
 // file (tmp + rename) leaves a waiter still reading the old inode, so it used
-// to sleep through every event to its timeout (claude-9jq). events.Tail
+// to sleep through every event to its timeout. events.Tail
 // reopens the new file and resumes after the last line already seen, so
 // retained history is not replayed.
 func waitForEventsFile(ctx context.Context, eventsPath, rig string) (*AwaitSignalResult, error) {
@@ -485,7 +485,7 @@ func pollTailForRig(tail *events.Tail, rig string) (*AwaitSignalResult, error) {
 // own agents emit (actor "om/witness") AND events other agents aim at it (mail
 // to "om/witness", a sling targeting "om/polecats/jasper", a spawn with
 // "rig":"om"). Cross-rig events matching neither are what kept idle rigs at
-// full effort, so they are skipped (gt-qwfp).
+// full effort, so they are skipped.
 func eventRelevantToRig(line, rig string) bool {
 	if rig == "" {
 		return true

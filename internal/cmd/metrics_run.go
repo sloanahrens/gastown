@@ -30,8 +30,7 @@ type metricsHourOptions struct {
 
 // writeCensus writes the run's bd census rows to path, the per-run file the
 // daemon folds into its census line. It is a variable so a test sees the rows
-// the command hands over without a file; production is beads.WriteCensusSink
-// (gt-unau01).
+// the command hands over without a file; production is beads.WriteCensusSink.
 var writeCensus = beads.WriteCensusSink
 
 // newMetricsRunCmd builds `gt metrics run` over the town lookup and the hour it
@@ -62,17 +61,17 @@ This is the one entry point the daemon's town-metrics plugin calls.`,
 				return err
 			}
 			hourErr := runHour(cmd.Context(), cmd.OutOrStdout(), town, metricsHourOptions{CensusPath: censusPath})
-			// A run without the flag writes nothing (gt-zqtpir): the live
+			// A run without the flag writes nothing: the live
 			// daemon calls the command that way until its wrapper passes a
 			// path, and WriteCensusSink on an empty path would first open its
 			// temp file in the working directory, then fail the rename.
 			if censusPath == "" {
 				return hourErr
 			}
-			// The census lands whatever the hour returned (gt-vy6709): the rows
+			// The census lands whatever the hour returned: the rows
 			// are the hour's own bd calls, and a failed hour's calls belong to
 			// the daemon's census as much as a good hour's. After a good hour a
-			// failed write fails the run (gt-ojdn7c). After a failed hour the
+			// failed write fails the run. After a failed hour the
 			// hour's error is the one reported, as it is when several steps
 			// fail, so the write's failure is not carried beside it.
 			writeErr := writeCensus(censusPath, beads.CensusSnapshotAndReset())
@@ -121,7 +120,7 @@ func hostMetricsHourSteps() metricsHourSteps {
 // itself. Production passes analysisOptions, metrics.OSEnv and
 // runMetricsAnalyseResult; a test passes the real options builder and a fake
 // run, so it reads the options the hourly run builds without an analysis or a
-// host environment (gt-ltx5e9).
+// host environment.
 func hourlyStepsOver(
 	optsFor func(string) metrics.AnalysisOptions,
 	envFor func(string) metrics.Env,
@@ -189,7 +188,7 @@ func runMetricsHour(ctx context.Context, out io.Writer, town string, opts metric
 // runs last, so an hour that analyses has today's extract in place for it, and it
 // runs whatever the analysis decided. An hour whose analysis extracted is also
 // refused when its footer carries a gap, after the analysis wrote the day's
-// tables and its receipt (gt-t9ll9c). Each step prints one timing line after it
+// tables and its receipt. Each step prints one timing line after it
 // runs, failed or not, so the plugin log shows how long each finished step took.
 // A step the plugin's time cap kills prints no line, so the gap after the last
 // line names it. A run that finds the lock held runs no step and prints none.
@@ -252,7 +251,7 @@ func runMetricsHourWith(ctx context.Context, out io.Writer, town string, steps m
 
 // extractGaps refuses a day whose extract footer carries a gap, so an hour that
 // could not read its sources is recorded as failed rather than as a clean run
-// that published figures it did not have (gt-t9ll9c). dayDir is empty on an hour
+// that published figures it did not have. dayDir is empty on an hour
 // whose analysis was not due: no extract ran, so there is no new footer to
 // judge. A footer the hour cannot read is an error too, never a day without
 // gaps.

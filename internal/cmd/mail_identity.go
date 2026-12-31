@@ -88,15 +88,15 @@ func localBeadsWorkDir(cwd, envBeadsDir string) (string, error) {
 // through to detectSenderFromCwd, which lands on its "overseer" default
 // because the probe's cwd is a disposable sandbox — so `gt mail check
 // --inject`, run by the probed settings' own hooks, read and ACKed the real
-// human operator's mail (gt-wyia).
+// human operator's mail.
 //
 // Step 3 exists because the town runs gt on its own behalf, not as an agent:
 // daemonGTEnv drops every identity variable and sets BD_ACTOR=daemon before
-// the daemon forks a child (gt-kyik6), and the installer does the same with
+// the daemon forks a child, and the installer does the same with
 // BD_ACTOR=installer. Without this step those children reached step 4, whose
 // "overseer" default named the human operator as the sender of mail and the
 // escalator of escalations the daemon raised — an automated alert misattributed
-// to the person it paged (gt-bw6ai). BD_ACTOR is checked after GT_POLECAT so
+// to the person it paged. BD_ACTOR is checked after GT_POLECAT so
 // the hooks live-fire probe's synthetic polecat still names it.
 func detectSender() string {
 	cwd, err := callercwd.Getwd()

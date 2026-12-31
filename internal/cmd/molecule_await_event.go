@@ -111,8 +111,7 @@ type AwaitEventResult struct {
 	// awaiting the event. await-event is the refinery/deacon patrol's wake
 	// mechanism, called every cycle regardless of how long the previous gate
 	// took — a step boundary a long-running patrol turn actually passes
-	// through, unlike the UserPromptSubmit hook, which never fires mid-turn
-	// (gt-saz7a).
+	// through, unlike the UserPromptSubmit hook, which never fires mid-turn.
 	Nudges []nudge.QueuedNudge `json:"nudges,omitempty"`
 }
 
@@ -199,7 +198,7 @@ func (r awaitEventRun) run(townRoot string) error {
 	}
 
 	// Per-rig channels are watched at events/<channel>/<rig>/ so this
-	// consumer never sees (or deletes) another rig's wake events (gt-dsj).
+	// consumer never sees (or deletes) another rig's wake events.
 	rigName := r.eventRig(townRoot, r.rig)
 	if channelevents.IsPerRig(r.channel) {
 		if rigName == "" {
@@ -264,7 +263,7 @@ func (r awaitEventRun) run(townRoot string) error {
 		result.EffortLevel = "abbreviated"
 	}
 
-	// Drain nudges queued for this session (gt-saz7a). Included in the JSON
+	// Drain nudges queued for this session. Included in the JSON
 	// result so a --json caller doesn't lose them; printed as a
 	// system-reminder block below for the normal (human-readable) path.
 	result.Nudges = r.drainNudges(townRoot)
@@ -485,7 +484,7 @@ func readPendingEventsBounded(ctx context.Context, dir string, budget time.Durat
 // readPendingEventsBoundedDone is readPendingEventsBounded with a channel that
 // is closed once the reader goroutine has returned. A caller that lets the
 // budget or ctx win the race can wait on it rather than leave the reader to
-// outlive the caller (gt-j0m29x).
+// outlive the caller.
 func readPendingEventsBoundedDone(ctx context.Context, dir string, budget time.Duration) ([]EventFile, <-chan struct{}) {
 	ch := make(chan []EventFile, 1)
 	done := make(chan struct{})

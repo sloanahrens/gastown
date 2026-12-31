@@ -90,7 +90,7 @@ func buildAgentBeadID(identity string, role Role, townRoot string) string {
 
 // resolveHookAgentBeadID reports the agent id gt hook status shows for target:
 // a polecat's from its intent record, empty when that record is absent or
-// unreadable with no bead read; every other role keeps the bead check (gt-wgfmdn).
+// unreadable with no bead read; every other role keeps the bead check.
 func resolveHookAgentBeadID(target string, role Role, townRoot, workDir string, b beads.Client) string {
 	seatRole, rig, name := parseRoleString(target)
 	agentBeadID := buildAgentBeadID(target, role, townRoot)
@@ -773,7 +773,7 @@ func outputMoleculeStatus(w io.Writer, status MoleculeStatusInfo, workspaceHints
 		}
 	}
 
-	// Git divergence warning and recent trail (gt-7w6cq)
+	// Git divergence warning and recent trail
 	workspaceHints()
 
 	// Next action hint
@@ -813,7 +813,7 @@ func showGitDivergenceWarningFor(g molStatusGit) {
 
 	// Fetch quietly to get fresh remote refs. Non-fatal if it fails (e.g.,
 	// offline, no remote), but bounded: an unreachable remote must not hang
-	// gt mol status (gt-2czgm). Every branch is refreshed, as a bare
+	// gt mol status. Every branch is refreshed, as a bare
 	// `git fetch origin` would, so both origin/<branch> and origin/main are
 	// current for the checks below.
 	_ = g.FetchRefspecWithTimeout("origin", "+refs/heads/*:refs/remotes/origin/*", git.RemoteQueryTimeout)
@@ -989,8 +989,7 @@ func runMoleculeCurrent(cmd *cobra.Command, args []string) error {
 // bead, reading the molecule and its steps through b. A read that fails reports
 // status unknown with the error: naming the molecule working or blocked would
 // report a state no read established, and blocked is how a molecule with steps
-// nobody can see gets described as waiting on dependencies that may be closed
-// (gt-abr6v).
+// nobody can see gets described as waiting on dependencies that may be closed.
 func moleculeCurrentFrom(b beads.Client, handoff *beads.Issue, target string) MoleculeCurrentInfo {
 	info := MoleculeCurrentInfo{
 		Identity: target,
