@@ -292,12 +292,13 @@ type peopleEaterState struct {
 
 // runPeopleEaterTick runs one tick. A canceled context returns before reading the
 // token or logging; an absent token says unconfigured once per absence, a token read re-arms it, and a read error is returned.
-// After the token is read, the funnel Job seam runs before the service fetch and its error is joined in.
 // A failed fetch counts one failure, raises the alerts that count owes, and returns
-// the fetch error joined with any raise and funnel Job errors. A good reading resets the failure
+// the fetch error joined with any raise error. A good reading resets the failure
 // count, raises the alerts it owes, clears the keys it did not ask for, and returns
-// the raise, clear and funnel Job errors joined; a key whose filing failed is still wanted, so
-// it stays open. When both idea seams are set, a good reading also files the week's
+// the raise and clear errors joined; a key whose filing failed is still wanted, so
+// it stays open. When the funnel Job seam is set, it runs after the token is read and
+// its error is logged as people_eater: <error> without failing the tick.
+// When both idea seams are set, a good reading also files the week's
 // ideas, and that error is joined in without raising an alert. When all three
 // proposal seams are set, a good reading then runs the proposals step with the
 // token and joins its error in. A refusal wrapping ErrUnauthorized also
@@ -312,9 +313,10 @@ func (d *Daemon) runPeopleEaterTick(ctx context.Context, st *peopleEaterState, s
 	if err != nil {
 		return fmt.Errorf("reading the token file: %w", err)
 	}
-	var funnelErr error
 	if s.funnelJob != nil {
-		funnelErr = s.funnelJob(ctx)
+		if err := s.funnelJob(ctx); err != nil {
+			d.logger.Printf("people_eater: %v", err)
+		}
 	}
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -324,14 +326,14 @@ func (d *Daemon) runPeopleEaterTick(ctx context.Context, st *peopleEaterState, s
 			d.logger.Printf("people_eater: unconfigured: no token at %s; not checking the spend", tokenFile)
 		}
 		st.unconfiguredSaid = true
-		return funnelErr
+		return nil
 	}
 	st.unconfiguredSaid = false
 	status, err := s.fetch(ctx, token)
 	if err != nil {
 		st.failures++
 		raiseErr := d.raisePeopleEaterAlerts(ctx, s.evaluate(peopleeater.Status{}, st.failures))
-		return errors.Join(err, raiseErr, funnelErr)
+		return errors.Join(err, raiseErr)
 	}
 	st.checked = true
 	st.failures = 0
@@ -366,7 +368,7 @@ func (d *Daemon) runPeopleEaterTick(ctx context.Context, st *peopleEaterState, s
 			proposalClearErr = fmt.Errorf("clearing the %s alert: %w", alertKeyPeopleEaterProposalsAuth, e)
 		}
 	}
-	return errors.Join(raiseErr, clearErr, ideaErr, proposalErr, proposalAlertErr, proposalClearErr, funnelErr)
+	return errors.Join(raiseErr, clearErr, ideaErr, proposalErr, proposalAlertErr, proposalClearErr)
 }
 
 // peopleEaterReadToken returns the trimmed token at path; an error names the path, never the token.
