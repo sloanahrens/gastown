@@ -30,7 +30,7 @@ const poolModelTable = `{"roles": {"crew": "sonnet-profile"}}
 
 // gt pool set writes polecat_pool alone: role_agents and the models table stay
 // as they were, because the seat map is the source of truth for the polecat's
-// model (gt-mukgk).
+// model.
 func TestPoolSetLeavesRoleAgentsAndTheModelTableAlone(t *testing.T) {
 	t.Parallel()
 	root := poolTestTown(t, poolRoleSettings, "")
@@ -54,7 +54,7 @@ func TestPoolSetLeavesRoleAgentsAndTheModelTableAlone(t *testing.T) {
 }
 
 // Naming a seat in both the set pairs and --remove, or giving --remove an empty
-// name, is refused before the file is read for a write (gt-mukgk).
+// name, is refused before the file is read for a write.
 func TestPoolSetRefusesContradictoryOrEmptyRemoval(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -83,7 +83,7 @@ func TestPoolSetRefusesContradictoryOrEmptyRemoval(t *testing.T) {
 }
 
 // Removing every seat is allowed: an empty map is a map with no seats, so the
-// dispatcher spawns nothing rather than falling back to anything (gt-mukgk).
+// dispatcher spawns nothing rather than falling back to anything.
 func TestPoolSetRemovesEverySeat(t *testing.T) {
 	t.Parallel()
 	root := poolTestTown(t, poolSeatMapSettings, "")
@@ -98,7 +98,7 @@ func TestPoolSetRemovesEverySeat(t *testing.T) {
 }
 
 // A cap of 0 closes a seat and keeps what else it carries, so the seat can be
-// reopened with its window and names as they were (gt-mukgk).
+// reopened with its window and names as they were.
 func TestPoolSetZeroClosesTheSeatAndKeepsItsWindowAndNames(t *testing.T) {
 	t.Parallel()
 	root := poolTestTown(t, poolSeatMapSettings, "")
@@ -122,7 +122,7 @@ func TestPoolSetZeroClosesTheSeatAndKeepsItsWindowAndNames(t *testing.T) {
 
 // A file that still holds a retired two-seat key does not load, so set refuses
 // it before writing, and the error names the replacement and the command that
-// converts the file (gt-mukgk).
+// converts the file.
 func TestPoolSetRefusesAFileCarryingRetiredKeys(t *testing.T) {
 	t.Parallel()
 	root := poolTestTown(t, `{"type":"town-settings","version":1,"polecat_pool":{"agent":"claude-opus","max_seats":3}}`, "")

@@ -39,7 +39,7 @@ func writeDirectiveFile(t *testing.T, path, text string) {
 // TestHookPointerWhenThePromptFileHoldsTheDirectives checks that with the
 // system-prompt file in use and carrying the directives, the hook prints exactly
 // one pointer line, with the size and a 12-character sha256 prefix of the file's
-// own bytes, and no directive text (gt-uhzl7).
+// own bytes, and no directive text.
 func TestHookPointerWhenThePromptFileHoldsTheDirectives(t *testing.T) {
 	t.Parallel()
 	ctx, _ := pointerTown(t)
@@ -123,8 +123,7 @@ func TestPlainPrimeKeepsTheFullTextWithAPromptFile(t *testing.T) {
 }
 
 // TestDirectivePointerTracksTheFileBytes checks that the pointer is the hash of
-// the file as it stands: rewriting the file changes the pointer to the new bytes
-// (gt-uhzl7).
+// the file as it stands: rewriting the file changes the pointer to the new bytes.
 func TestDirectivePointerTracksTheFileBytes(t *testing.T) {
 	t.Parallel()
 	file := filepath.Join(t.TempDir(), "system-prompt.md")
@@ -152,7 +151,7 @@ func TestDirectivePointerTracksTheFileBytes(t *testing.T) {
 // TestDirectivePointerRefusesEveryBrokenInput drives each early return of
 // directivePointer: an empty path, a missing file, a directory, and a file with
 // no directive section. Each must answer "" so the hook prints the capped text,
-// never a pointer to a file that does not carry the directives (gt-uhzl7).
+// never a pointer to a file that does not carry the directives.
 func TestDirectivePointerRefusesEveryBrokenInput(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()

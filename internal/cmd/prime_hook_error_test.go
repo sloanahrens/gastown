@@ -11,8 +11,7 @@ import (
 // The hook delivers a SessionStart command's STDOUT to the model and shows its
 // stderr to the user only (verified 2026-10-09 against Claude Code 2.1.296).
 // So the database-error banner must travel in the payload, first and never
-// dropped, and the "no work, run gt done" directive must not follow it
-// (gt-h7ntn, GH#2638).
+// dropped, and the "no work, run gt done" directive must not follow it.
 
 func TestHookQueryErrorBannerNamesTheErrorAndForbidsDone(t *testing.T) {
 	t.Parallel()

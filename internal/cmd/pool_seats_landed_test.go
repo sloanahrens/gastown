@@ -109,7 +109,7 @@ func TestPoolOccupancyIgnoresALandedSeat(t *testing.T) {
 // TestWithoutLandedSeatsHoldsASeatWhoseRecordCannotBeRead: a seat whose intent
 // record cannot be read is not known to be landed, so the filter holds it. The
 // hold is not silent: the record read reports the failure once, naming the seat,
-// which is also how the seat-class read reports the same record (gt-r0kwus).
+// which is also how the seat-class read reports the same record.
 func TestWithoutLandedSeatsHoldsASeatWhoseRecordCannotBeRead(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()

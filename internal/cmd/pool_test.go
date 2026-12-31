@@ -220,7 +220,7 @@ func poolTestShownSeats(t *testing.T, out string) []string {
 }
 
 // show reads the seat map from disk and prints one line per seat, then the
-// total and the keys it read (gt-mukgk). The clock is 2026-09-18 16:00 UTC, so
+// total and the keys it read. The clock is 2026-09-18 16:00 UTC, so
 // the flash seat's 20:00-08:00 Chicago window is open (11:00 there).
 func TestPoolShowPrintsEachSeatAndTheKeysRead(t *testing.T) {
 	t.Parallel()
@@ -239,7 +239,7 @@ func TestPoolShowPrintsEachSeatAndTheKeysRead(t *testing.T) {
 		t.Errorf("show does not name the keys it read:\n%s", got)
 	}
 	// This reading counts no sessionless seat, so the legend sentence does not
-	// print; a reading with one prints it under the live line (gt-6pip61).
+	// print; a reading with one prints it under the live line.
 	const noSession = "a seat with no session is a finished seat that still counts toward the cap; ending clears itself when the daemon ends its sandbox and nobody acts; waiting for the patrol to judge it means the patrol acts next; needs the overseer names a seat to run gt polecat check-recovery <rig>/<seat> on"
 	if strings.Contains(got, noSession) {
 		t.Errorf("a reading with no sessionless seat printed the no-session legend:\n%s", got)
@@ -261,7 +261,7 @@ func TestPoolShowPrintsEachSeatAndTheKeysRead(t *testing.T) {
 }
 
 // A town with no seat says so instead of printing nothing, and a seat shut by a
-// cap of 0 is listed as closed rather than left out (gt-mukgk).
+// cap of 0 is listed as closed rather than left out.
 func TestPoolShowSaysWhenThereIsNoSeatAndListsClosedSeats(t *testing.T) {
 	t.Parallel()
 	for _, settings := range []string{
@@ -286,7 +286,7 @@ func TestPoolShowSaysWhenThereIsNoSeatAndListsClosedSeats(t *testing.T) {
 }
 
 // show prints the town's total beside the seats, because it is the cap in force
-// when the seats each have room (gt-bcpj5). A key the file does not carry, and a
+// when the seats each have room. A key the file does not carry, and a
 // written 0, are both no cap.
 func TestPoolShowPrintsTheTownTotal(t *testing.T) {
 	t.Parallel()
@@ -314,7 +314,7 @@ func TestPoolShowPrintsTheTownTotal(t *testing.T) {
 
 // set-total writes polecat_pool.max_total, which the dispatcher's next tick
 // reads, and 0 removes the key: an absent max_total is no cap and a written 0
-// would say the same, so a zero is never left on the page (gt-bcpj5).
+// would say the same, so a zero is never left on the page.
 func TestPoolSetTotalSetsAndRemovesTheCap(t *testing.T) {
 	t.Parallel()
 	root := poolTestTown(t, poolTestSettings, "")
@@ -350,7 +350,7 @@ func TestPoolSetTotalSetsAndRemovesTheCap(t *testing.T) {
 
 // The total is a cap on a town rather than on a seat, so it can be set on a
 // pool that has no agent: the dispatcher holds and sling refuses at it either
-// way (gt-bcpj5). Setting it opens the section the key lives in, and removing
+// way. Setting it opens the section the key lives in, and removing
 // it on a town that has no section writes nothing to invent one.
 func TestPoolSetTotalWithoutAPoolSeat(t *testing.T) {
 	t.Parallel()
@@ -371,9 +371,9 @@ func TestPoolSetTotalWithoutAPoolSeat(t *testing.T) {
 }
 
 // The write path is the seat sets' path: a backup beside the file, keys the
-// command does not own left alone (gt-bcpj5).
+// command does not own left alone.
 // A second write inside one stamp's second keeps both copies: the earlier file
-// is the one an operator restores, and gt pool used to replace it (gt-9tx8h).
+// is the one an operator restores, and gt pool used to replace it.
 func TestPoolSetKeepsBothCopiesOfALaterWriteInTheSameSecond(t *testing.T) {
 	t.Parallel()
 	root := poolTestTown(t, poolTestSettings, "")
@@ -426,7 +426,7 @@ func TestPoolSetTotalBacksUpTheFile(t *testing.T) {
 
 // A set changes the named agents and nothing else: a seat it did not name keeps
 // its cap, and a named seat keeps the window and names a cap change does not
-// touch (gt-mukgk).
+// touch.
 func TestPoolSetChangesOnlyTheNamedAgents(t *testing.T) {
 	t.Parallel()
 	root := poolTestTown(t, poolSeatMapSettings, "")
@@ -456,7 +456,7 @@ func TestPoolSetChangesOnlyTheNamedAgents(t *testing.T) {
 }
 
 // --remove drops one seat and --total sets the town cap; neither implies the
-// other, and a total of 0 removes the key (gt-mukgk).
+// other, and a total of 0 removes the key.
 func TestPoolSetRemovesASeatAndSetsTheTotal(t *testing.T) {
 	t.Parallel()
 	root := poolTestTown(t, poolSeatMapSettings, "")
@@ -489,7 +489,7 @@ func TestPoolSetRemovesASeatAndSetsTheTotal(t *testing.T) {
 }
 
 // An invalid result writes nothing: an unknown agent is refused by the loader
-// the town starts with, and the file keeps its bytes (gt-mukgk).
+// the town starts with, and the file keeps its bytes.
 func TestPoolSetRefusesAnInvalidMapAndWritesNothing(t *testing.T) {
 	t.Parallel()
 	root := poolTestTown(t, poolSeatMapSettings, "")
@@ -527,7 +527,7 @@ func TestPoolSetRefusesToRemoveASeatThatIsNotThere(t *testing.T) {
 }
 
 // The write keeps every key gt pool does not own and a backup of the file it
-// replaces (gt-mukgk).
+// replaces.
 func TestPoolSetKeepsEveryKeyItDoesNotOwn(t *testing.T) {
 	t.Parallel()
 	root := poolTestTown(t, poolSeatMapSettings, "")
@@ -571,7 +571,7 @@ func TestParsePoolSeatCapsRefuses(t *testing.T) {
 	}
 }
 
-// gt pool set takes --total and --remove in addition to the pairs (gt-mukgk).
+// gt pool set takes --total and --remove in addition to the pairs.
 func TestPoolSetCommandTakesTheTotalAndRemoveFlags(t *testing.T) {
 	t.Parallel()
 	for _, flag := range []string{"total", "remove"} {
@@ -582,7 +582,7 @@ func TestPoolSetCommandTakesTheTotalAndRemoveFlags(t *testing.T) {
 }
 
 // show reads the seat map: live over cap, open or closed with the next
-// opening, one line per agent and the town's total (gt-mukgk).
+// opening, one line per agent and the town's total.
 func TestPoolShowSeatMapPrintsEachAgentAndTheTotal(t *testing.T) {
 	t.Parallel()
 	root := poolTestTown(t, poolSeatMapSettings, "")
@@ -613,8 +613,7 @@ func TestPoolShowSeatMapPrintsEachAgentAndTheTotal(t *testing.T) {
 	}
 }
 
-// show marks a pinned-only seat, and set changes a cap without dropping the key
-// (gt-zor86).
+// show marks a pinned-only seat, and set changes a cap without dropping the key.
 func TestPoolPinnedOnlySeatShowsAndSurvivesSet(t *testing.T) {
 	t.Parallel()
 	settings := `{
@@ -658,7 +657,7 @@ func TestPoolPinnedOnlySeatShowsAndSurvivesSet(t *testing.T) {
 
 // show prints no "files mode" suffix for a seat on a sandbox profile, whatever
 // the profile's bead_access says: every sandbox spawn is files mode now, so the
-// suffix named nothing (gt-6cpi1k).
+// suffix named nothing.
 func TestPoolShowPrintsNoFilesMode(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -694,7 +693,7 @@ func TestPoolShowPrintsNoFilesMode(t *testing.T) {
 }
 
 // A picture that could not be read is no count: show names the caps and the
-// total cap rather than inventing a zero (gt-bc9b6).
+// total cap rather than inventing a zero.
 func TestPoolShowSeatMapNamesTheCapsWithoutARoster(t *testing.T) {
 	t.Parallel()
 	root := poolTestTown(t, poolSeatMapSettings, "")
@@ -715,8 +714,7 @@ func TestPoolShowSeatMapNamesTheCapsWithoutARoster(t *testing.T) {
 
 // A file that still holds the two-seat keys beside, or instead of, a seat map
 // does not load, so show refuses it and names the replacement and the command
-// that converts it, rather than printing a table the dispatcher would not run
-// (gt-mukgk).
+// that converts it, rather than printing a table the dispatcher would not run.
 func TestPoolShowRefusesAFileCarryingRetiredKeys(t *testing.T) {
 	t.Parallel()
 	settings := `{"type":"town-settings","version":1,` +
@@ -742,7 +740,7 @@ func TestPoolShowRefusesAFileCarryingRetiredKeys(t *testing.T) {
 // states a map can be in — absent, one seat, several seats at their own caps,
 // one shut by a cap of 0 and one by its window — and each one has to come out
 // naming the agents the dispatcher spends caps on, or the picture is a second
-// opinion (gt-riazi).
+// opinion.
 func TestPoolShowListsTheSeatsTheDispatcherRuns(t *testing.T) {
 	t.Parallel()
 	towns := []struct {
@@ -809,7 +807,7 @@ func TestPoolShowNamesTheDeadHookedSeatsInTheCount(t *testing.T) {
 		t.Fatal(err)
 	}
 	for first, want := range map[string]string{
-		// The seat's dead read names its class, so the line names it too (gt-01svoq).
+		// The seat's dead read names its class, so the line names it too.
 		"deepseek-flash": "deepseek-flash 1/3 (0 live + 1 with no session (1 needs the overseer)) open",
 		"total":          "total 1/4",
 	} {
@@ -894,7 +892,7 @@ func TestPoolShowNamesEveryHeldSeatAboveTheCap(t *testing.T) {
 // TestPoolShowSaysNoSessionNotDeadHooked is gt-lroj0r's show half: the page
 // prints a seat with no session with the count's own word, "with no session",
 // in the seat line's split and in the held list under it, and the class working
-// prints as working (gt-gzaica). dead-hooked names the read, never a line the
+// prints as working. dead-hooked names the read, never a line the
 // operator reads.
 func TestPoolShowSaysNoSessionNotDeadHooked(t *testing.T) {
 	t.Parallel()
@@ -1100,7 +1098,7 @@ func TestPoolShowReadsNoSeatPictureWithoutARigRegistry(t *testing.T) {
 
 // A seat read that fails leaves the count not ok, so the dashboard's roster and
 // `gt pool show` say the seats were not read rather than showing zero seats in
-// use (gt-ly90n).
+// use.
 func TestPoolLiveForWithAFailedSeatReadIsNotOK(t *testing.T) {
 	t.Parallel()
 	root := poolTestTown(t, `{"type":"town-settings","version":1,"agents":{"deepseek-flash":{"command":"claude"}},`+
@@ -1128,7 +1126,7 @@ func TestPoolShowSaysWhatTheLiveFigureCounts(t *testing.T) {
 		t.Fatal(err)
 	}
 	const line = "live = counted seats other than those with no session; it includes seats mid-landing and sling claims, so it is not a count of running sessions"
-	// The sentence under it says who acts on a seat with no session (gt-6pip61).
+	// The sentence under it says who acts on a seat with no session.
 	const noSession = "a seat with no session is a finished seat that still counts toward the cap; ending clears itself when the daemon ends its sandbox and nobody acts; waiting for the patrol to judge it means the patrol acts next; needs the overseer names a seat to run gt polecat check-recovery <rig>/<seat> on"
 	for _, c := range []struct {
 		name string
