@@ -31,7 +31,7 @@ type Store interface {
 // which is what a submitted outbox asks for. It is separate from Store because
 // only a result that submitted a branch writes it: a store that handles an
 // outbox but cannot write the block refuses the submission through Apply's
-// error rather than dropping it (gt-qk3ppr).
+// error rather than dropping it.
 type ReadyStore interface {
 	// MarkReadyToLand appends note, a READY TO LAND block, to beadID's notes
 	// and adds the label the landing worker picks the bead by, in one write,
@@ -62,7 +62,7 @@ type Seat struct {
 // Err the read's own failure. Refusal is the host's refusal of the submission,
 // returned once origin's tip matches; the zero value holds no branch and writes
 // no block. Unchecked marks that Refusal is the unchecked-boxes refusal, so
-// Apply writes none of the result's ticks (gt-5cc67i).
+// Apply writes none of the result's ticks.
 type OriginTip struct {
 	Head      string
 	Held      bool
@@ -86,7 +86,7 @@ func (e *OriginReadError) Error() string { return e.reason.Error() }
 
 // ReadyHeldError is a ready write held because the acceptance write before it
 // failed: the bead is not marked ready to land, and a later pass makes the
-// ticks and then the label (gt-ujizn3). Bead is the bead whose ready write was
+// ticks and then the label. Bead is the bead whose ready write was
 // held, and Err the acceptance write's failure that held it.
 type ReadyHeldError struct {
 	Bead string
@@ -136,13 +136,13 @@ func submissionOnOrigin(s *Submission, origin OriginTip) error {
 // after the escalation: Apply writes the READY TO LAND block with branch, head
 // and target from the submission, Worker from seat and Submitted from the
 // seat's own stamp, using the builder gt done
-// writes its block with (gt-kepije). That block and the ready label in the one
+// writes its block with. That block and the ready label in the one
 // store write are what the landing worker finds the bead by, only when origin's
-// tip of the branch is the reported head and the host sets no refusal
-// (gt-e1sd0v, gt-k20xw2). When
+// tip of the branch is the reported head and the host sets no refusal.
+// When
 // the store refused the acceptance write, that block is held: Apply writes no
 // block and returns a *ReadyHeldError, so a later pass writes the ticks and then
-// the label (gt-9k6vnx).
+// the label.
 //
 // The writes run in that order, and every one is attempted even after an
 // earlier one failed, so one failed write neither hides the writes after it nor
@@ -162,13 +162,13 @@ func submissionOnOrigin(s *Submission, origin OriginTip) error {
 // differs from acceptance, the host's block, in checkbox marks alone; any other
 // replacement is refused: no acceptance written, no tick applied, and one
 // comment after the findings says the criteria are unchanged and a seat with a
-// wrong criterion runs gt escalate (gt-7r6ifm). r.Ticked holds zero-based
+// wrong criterion runs gt escalate. r.Ticked holds zero-based
 // indexes into it, or into acceptance when none is set; a box ticked in a
 // replacement is a tick too. An index outside beads.AcceptanceBoxes is an
-// error, and an origin marked Unchecked writes no tick (gt-5cc67i). The
+// error, and an origin marked Unchecked writes no tick. The
 // acceptance is written only when the ticks change the host's block, and a note
 // only when r.Notes is not empty; its every line is appended quoted, so none
-// starts a town block (gt-6l1adr).
+// starts a town block.
 func Apply(store Store, beadID string, seat Seat, acceptance string, r Result, origin OriginTip) error {
 	var errs []error
 	if r.Title != nil {
@@ -226,7 +226,7 @@ func Apply(store Store, beadID string, seat Seat, acceptance string, r Result, o
 	}
 	if r.Escalation != nil {
 		// Raising an empty request, or one of only whitespace, would create an
-		// escalation bead carrying no text (gt-5rmlks, gt-n91cyx).
+		// escalation bead carrying no text.
 		if strings.TrimSpace(r.Escalation.Text) == "" {
 			errs = append(errs, fmt.Errorf("outbox: escalate on %s: escalation text is empty", beadID))
 		} else if err := store.Escalate(beadID, seat.Actor, r.Escalation.Text); err != nil {
@@ -236,7 +236,7 @@ func Apply(store Store, beadID string, seat Seat, acceptance string, r Result, o
 	if r.Submission != nil {
 		// The ready block is held when the acceptance write failed: the landing
 		// worker would reject a bead with unchecked boxes, so a later pass writes
-		// the ticks and then the label (gt-9k6vnx).
+		// the ticks and then the label.
 		if acceptanceErr != nil {
 			errs = append(errs, &ReadyHeldError{Bead: beadID, Err: acceptanceErr})
 		} else if err := MarkReady(store, beadID, seat, r, origin); err != nil {
@@ -272,16 +272,16 @@ func markNeedsSplit(store Store, beadID, reason string) error {
 // branch or head git would not accept. It refuses one whose tip on origin is not
 // the reported head, or that the host's Refusal names, with a ReadyRefusal, and
 // one whose tip could not be read with an OriginReadError: only the first is
-// final (gt-e1sd0v, gt-k20xw2). The Worker line
+// final. The Worker line
 // is seat.Worker, never a value from the outbox. The block is written through
 // the store's ReadyStore: a store that cannot write it refuses the submission
 // rather than dropping it. The Gate line says a sandbox seat checked only that
 // changed Go files parse and are gofmt-formatted, running no presubmit.
 //
-// Apply calls it for its last write, unless the acceptance write failed
-// (gt-9k6vnx). A host that recorded an earlier pass as having left the write
+// Apply calls it for its last write, unless the acceptance write failed.
+// A host that recorded an earlier pass as having left the write
 // undone calls it to make just that one, with the same refusals and the same
-// block (gt-qk3ppr).
+// block.
 func MarkReady(store Store, beadID string, seat Seat, r Result, origin OriginTip) error {
 	if err := SubmissionProblem(r.Submission, r.Status); err != nil {
 		return fmt.Errorf("outbox: mark %s ready to land: %w", beadID, err)
@@ -308,7 +308,7 @@ func MarkReady(store Store, beadID string, seat Seat, r Result, origin OriginTip
 }
 
 // quoteNotes puts every line of a seat's notes under a ">" marker, so no line
-// of them starts a block the host writes and reads back (gt-6l1adr). An empty
+// of them starts a block the host writes and reads back. An empty
 // line becomes ">".
 func quoteNotes(notes string) string {
 	lines := strings.Split(notes, "\n")

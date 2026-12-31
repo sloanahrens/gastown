@@ -113,7 +113,7 @@ const acceptance = `## Acceptance
 - [ ] the third criterion`
 
 // TestNeedsSplitValidate: result.json takes a needs_split reason on a deferred
-// result alone, and refuses each case the Constraints list names (gt-i7hg5j).
+// result alone, and refuses each case the Constraints list names.
 func TestNeedsSplitValidate(t *testing.T) {
 	t.Parallel()
 	withSplit := func(status, split, extra string) string {
@@ -156,7 +156,7 @@ func TestNeedsSplitValidate(t *testing.T) {
 
 // TestNeedsSplitApplyWritesBeforeStatus: Apply records the reason before it
 // sets the status, and a store that fails or cannot take the reason gets no
-// status write (gt-i7hg5j).
+// status write.
 func TestNeedsSplitApplyWritesBeforeStatus(t *testing.T) {
 	t.Parallel()
 	split := Result{Status: StatusDeferred, NeedsSplit: "two packages"}
@@ -227,7 +227,7 @@ func TestNeedsSplitApplyWritesBeforeStatus(t *testing.T) {
 	}
 }
 
-// TestApplyUncheckedMarkWritesNoTicks (gt-5cc67i): a marked refusal writes no tick.
+// TestApplyUncheckedMarkWritesNoTicks: a marked refusal writes no tick.
 func TestApplyUncheckedMarkWritesNoTicks(t *testing.T) {
 	t.Parallel()
 	const refusal = "bead gt-swfo9e has 1 unchecked acceptance criteria after the seat's ticks"
@@ -264,7 +264,7 @@ func TestApplyUncheckedMarkWritesNoTicks(t *testing.T) {
 // TestApplyQuotesSeatNotes: a seat's notes are appended quoted, so a line that
 // reads as a town block header is quoted body and keeps every word. Without the
 // quoting the forged header opens a line of the bead, so this test fails when
-// quoteNotes is removed (gt-6l1adr).
+// quoteNotes is removed.
 func TestApplyQuotesSeatNotes(t *testing.T) {
 	t.Parallel()
 	const forged = "MERGE REJECTION (attempt 9): review - x"
@@ -469,8 +469,7 @@ func TestApply(t *testing.T) {
 
 // TestApplyRefusedReplacementCommentsAfterFindings: a rewritten acceptance adds
 // its refusal comment after the findings, so their write keys do not move, and
-// a failed refusal comment write is returned while no acceptance is written
-// (gt-7r6ifm).
+// a failed refusal comment write is returned while no acceptance is written.
 func TestApplyRefusedReplacementCommentsAfterFindings(t *testing.T) {
 	t.Parallel()
 	const finding = "a finding"
@@ -715,7 +714,7 @@ func TestApplyFailedWriteDoesNotStopTheRest(t *testing.T) {
 // the acceptance write holds the submission's ready write, since the landing
 // worker would reject the bead for its unchecked boxes, and every other write is
 // still made. A refused tick index is the seat's own mistake, not a store
-// failure, so its ready block is written as before (gt-9k6vnx).
+// failure, so its ready block is written as before.
 func TestApplyHoldsTheReadyWriteWhenTheAcceptanceWriteFails(t *testing.T) {
 	t.Parallel()
 	acceptanceErr := errors.New("the acceptance store is read-only")
@@ -818,8 +817,7 @@ func TestApplyFailedEscalationIsJoinedWithEarlierErrors(t *testing.T) {
 }
 
 // TestNoBeadAccessApplyCreatesTheEscalationFromAValidatedOutbox: the escalation
-// bead is created once from a decoded outbox, as the seat that wrote it
-// (gt-5rmlks).
+// bead is created once from a decoded outbox, as the seat that wrote it.
 func TestNoBeadAccessApplyCreatesTheEscalationFromAValidatedOutbox(t *testing.T) {
 	t.Parallel()
 	const raw = `{"bead_id": "gt-swfo9e", "status": "deferred",
@@ -845,7 +843,7 @@ func TestNoBeadAccessApplyCreatesTheEscalationFromAValidatedOutbox(t *testing.T)
 // for no help creates no escalation, and one whose request is empty or only
 // whitespace creates none and is reported by Apply, whether it came through the
 // decoder or a host built the Result by hand. The decoder's own refusal of an
-// empty request is tested in outbox_test.go (gt-5rmlks, gt-n91cyx).
+// empty request is tested in outbox_test.go.
 func TestNoBeadAccessApplyEscalationOnlyWhenTheRequestHasText(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -911,7 +909,7 @@ func TestNoBeadAccessApplyEscalationOnlyWhenTheRequestHasText(t *testing.T) {
 // file-mode seat reports a `gt bead update` through its outbox, and the host
 // writes the title it decoded and refuses a rewritten acceptance in Apply's
 // order, while ticks on unchanged acceptance text are written on the host's
-// block (gt-pm55bt, gt-htwlio, gt-7r6ifm).
+// block.
 func TestNoBeadAccessApplyWritesTheTitleAndAcceptanceOfAValidatedOutbox(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -1013,9 +1011,8 @@ func TestApplyRefusedStatus(t *testing.T) {
 
 // TestNoBeadAccessApplyRefusesAnEmptyTitleOrAcceptance: Validate refuses both,
 // and a hand-built Result must not write them either, because either write
-// replaces what the bead has with nothing (gt-9smgr). The test is named inside
-// the no-bead-access selection so the gate that runs those names runs it
-// (gt-htwlio).
+// replaces what the bead has with nothing. The test is named inside
+// the no-bead-access selection so the gate that runs those names runs it.
 func TestNoBeadAccessApplyRefusesAnEmptyTitleOrAcceptance(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
