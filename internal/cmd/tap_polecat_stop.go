@@ -51,7 +51,9 @@ If gt done already ran or there's nothing to submit, it exits silently.
 
 Exit codes:
   0 - No action needed (not a polecat, already done, or gt done succeeded)
-  1 - gt done was attempted but failed`,
+  1 - gt done was attempted but failed
+  2 - A sandbox seat parked on notes.md with no result.json: the stop is
+      blocked once, and the message says what to do (parkedSeatStop)`,
 	RunE:         runTapPolecatStop,
 	SilenceUsage: true,
 }
@@ -99,6 +101,12 @@ func runTapPolecatStop(cmd *cobra.Command, args []string) error {
 	polecatName := os.Getenv("GT_POLECAT")
 	if polecatName == "" {
 		return nil // Not a polecat session — nothing to do
+	}
+
+	// A sandbox seat that parked on notes with no result is blocked once.
+	if err := parkedSeatStop(os.Getenv, parkedSeatRootOfCwd, cmd.InOrStdin(), cmd.ErrOrStderr()); err != nil {
+		cmd.SilenceErrors = true
+		return err
 	}
 
 	sessionName := os.Getenv("GT_SESSION")
