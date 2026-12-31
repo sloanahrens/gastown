@@ -76,7 +76,7 @@ func TestStaleWrapperJudge(t *testing.T) {
 
 // TestStaleWrapperJudgeBehind pins the wrapper-source count, the range and
 // pathspecs it is asked with, and the refusal of a missing commit, an empty
-// build commit and a count error (gt-q9vv4s).
+// build commit and a count error.
 func TestStaleWrapperJudgeBehind(t *testing.T) {
 	t.Parallel()
 	const rev = "0123456789abcdef0123456789abcdef01234567"

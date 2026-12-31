@@ -21,7 +21,7 @@ import (
 	"github.com/steveyegge/gastown/internal/townhealth"
 )
 
-// Background slings (gt-5h70s): a tick plans and returns, its slings run on in
+// Background slings: a tick plans and returns, its slings run on in
 // the daemon, and the next tick does not wait for them.
 
 // slingJob is the tick report's job object for one planned sling.
@@ -185,7 +185,7 @@ func TestNextTickStartsWhileAnEarlierSlingIsStillRunning(t *testing.T) {
 
 // The daemon tells each background sling where to write its bd census: a
 // per-run file beside the tick's sink, which the daemon folds into its census
-// line (gt-3y319).
+// line.
 func TestSpecSlingIsToldItsCensusPath(t *testing.T) {
 	t.Parallel()
 	b, fake, d, _ := newBlockedSlings(t, plannedTick(slingJob("gt-a", "claude-sonnet")))
@@ -207,7 +207,7 @@ func TestSpecSlingIsToldItsCensusPath(t *testing.T) {
 
 // A daemon restarted on the same town names its sling census files apart from
 // those the daemon before it left unfolded, so a restart never overwrites rows
-// no tick has folded (gt-3y319).
+// no tick has folded.
 func TestARestartedDaemonDoesNotReuseSlingCensusFiles(t *testing.T) {
 	t.Parallel()
 	b, fake, first, _ := newBlockedSlings(t, plannedTick(slingJob("gt-a", "claude-sonnet")))
@@ -237,7 +237,7 @@ func TestARestartedDaemonDoesNotReuseSlingCensusFiles(t *testing.T) {
 
 // The sling the daemon starts names the daemon to the design/notes cache its
 // tick filled, so the child's duplicate check reads that file instead of
-// showing every pool bead itself (gt-nebs9). The owner is a flag, not a new
+// showing every pool bead itself. The owner is a flag, not a new
 // GT_ variable.
 func TestTheSlingChildIsToldTheCacheOwner(t *testing.T) {
 	t.Parallel()
@@ -259,7 +259,7 @@ func TestTheSlingChildIsToldTheCacheOwner(t *testing.T) {
 
 // The tick is handed the running sling's bead, its seat and its start, and
 // nothing else: the job's file and test lists are the sling's, and the tick
-// never reads them (gt-mx656).
+// never reads them.
 func TestTheInFlightPayloadCarriesOnlyWhatTheTickReads(t *testing.T) {
 	t.Parallel()
 	job := `{"bead":"gt-a","rig":"gastown","agent":"claude-sonnet","paths":["internal/x.go"],"tests":["TestX"],"run":{"Formula":"","Vars":null,"Actor":""}}`
@@ -294,7 +294,7 @@ func TestTheInFlightPayloadCarriesOnlyWhatTheTickReads(t *testing.T) {
 	waitSlings(t, d)
 }
 
-// The daemon runs at most max_in_flight background slings at once (gt-16pqa).
+// The daemon runs at most max_in_flight background slings at once.
 // A job past the cap waits in the queue, still counted as in flight so the next
 // tick leaves its bead and seat alone, and starts when a running sling frees
 // its slot; none is dropped.
@@ -343,9 +343,9 @@ func TestSpecDispatchCapsBackgroundSlingsInFlight(t *testing.T) {
 }
 
 // A queued background sling the daemon's shutdown never runs is reported back
-// as not started: the tick counted it as dispatched when it handed it over
-// (gt-pk2q8), and the tick's record must not keep that count. The bead stays
-// ready for the next daemon (gt-16pqa).
+// as not started: the tick counted it as dispatched when it handed it over,
+// and the tick's record must not keep that count. The bead stays
+// ready for the next daemon.
 func TestSpecDispatchShutdownReportsQueuedSling(t *testing.T) {
 	t.Parallel()
 	b, fake, d, lines := newBlockedSlings(t, plannedTick(
@@ -390,7 +390,7 @@ func TestSpecDispatchShutdownReportsQueuedSling(t *testing.T) {
 
 // A patrol block the daemon cannot read is an error, not the default cap: the
 // daemon starts no sling under a bound it could not read, and each job is fed
-// back as not started so its bead stays ready (gt-16pqa).
+// back as not started so its bead stays ready.
 func TestSpecDispatchUnreadableCapStartsNoSling(t *testing.T) {
 	t.Parallel()
 	_, fake, d, lines := newBlockedSlings(t, plannedTick(slingJob("gt-a", "claude-sonnet")))
@@ -435,7 +435,7 @@ func TestARunningBeadIsNeverSlungTwice(t *testing.T) {
 	waitSlings(t, d)
 
 	// The second tick handed over a bead it never dispatched, so its record
-	// must count the duplicate skipped (gt-pk2q8).
+	// must count the duplicate skipped.
 	recs := d.dispatchTickRecords()
 	if len(recs) != 2 {
 		t.Fatalf("tick records = %+v, want two", recs)
@@ -449,7 +449,7 @@ func TestARunningBeadIsNeverSlungTwice(t *testing.T) {
 }
 
 // The tick is told when each running sling started, so the min_spawn_gap
-// stagger holds across ticks before the sling has a session (gt-vames).
+// stagger holds across ticks before the sling has a session.
 func TestTheTickIsToldWhenEachRunningSlingStarted(t *testing.T) {
 	t.Parallel()
 	started := time.Date(2026, 10, 24, 17, 0, 0, 0, time.UTC)
@@ -477,8 +477,7 @@ func TestTheTickIsToldWhenEachRunningSlingStarted(t *testing.T) {
 }
 
 // A flight with no start time is still named, so it takes its seat, and it
-// leaves the started key out rather than stamping it 0001-01-01T00:00:00Z
-// (gt-fzcge).
+// leaves the started key out rather than stamping it 0001-01-01T00:00:00Z.
 func TestAFlightWithNoStartLeavesStartedOut(t *testing.T) {
 	t.Parallel()
 	d := &Daemon{}
@@ -541,7 +540,7 @@ func TestADeadBackgroundSlingProcessLabelsItsBead(t *testing.T) {
 	logger, lines := lineLogger()
 	d := specDispatchFake(t, fake, logger)
 	d.clock = newSlingClock()
-	// The bead is unowned, so the failure label applies (gt-nosod).
+	// The bead is unowned, so the failure label applies.
 	bd := newWorkBD(t)
 	bd.seed("gt-z", "open", time.Now())
 	d.openWorkBeads = bd.open
@@ -550,7 +549,7 @@ func TestADeadBackgroundSlingProcessLabelsItsBead(t *testing.T) {
 	waitSlings(t, d)
 
 	// The label goes on, and the retry state a kill at the bound would leave
-	// goes off: this failure is not that kill (gt-vaivp).
+	// goes off: this failure is not that kill.
 	want := []string{"bead", "update", "gt-z",
 		"--add-label", "spec-dispatch-failed",
 		"--remove-label", specdispatch.TimeoutLabel,
@@ -576,7 +575,7 @@ func TestADeadBackgroundSlingProcessLabelsItsBead(t *testing.T) {
 
 // A sling killed at its bound after it hooked the bead spawned a polecat that
 // owns the work now. The failure label would hold the bead out of the queue for
-// good, since nothing clears it if that polecat later dies (gt-nosod).
+// good, since nothing clears it if that polecat later dies.
 func TestFailSpecSlingSkipsLabelWhenBeadHooked(t *testing.T) {
 	t.Parallel()
 	fake := newFakeCLI(func(args []string) cliReply {
@@ -605,7 +604,7 @@ func TestFailSpecSlingSkipsLabelWhenBeadHooked(t *testing.T) {
 
 // A read that failed says nothing about whether the sling hooked the bead, and
 // the label is the one write nothing clears without an operator, so the bead is
-// left unlabeled (gt-nosod).
+// left unlabeled.
 func TestFailSpecSlingSkipsLabelWhenTheBeadCannotBeRead(t *testing.T) {
 	t.Parallel()
 	fake := newFakeCLI(func(args []string) cliReply {
@@ -674,7 +673,7 @@ func TestAFailedFailureWriteIsLoggedNotFatal(t *testing.T) {
 	logger, lines := lineLogger()
 	d := specDispatchFake(t, fake, logger)
 	d.clock = newSlingClock()
-	// The bead is unowned, so the failure label is attempted (gt-nosod).
+	// The bead is unowned, so the failure label is attempted.
 	bd := newWorkBD(t)
 	bd.seed("gt-z", "open", time.Now())
 	d.openWorkBeads = bd.open
@@ -875,14 +874,14 @@ func TestNoSlingStartsWhileAnUpgradeRestartIsPending(t *testing.T) {
 		t.Errorf("lines = %v, want the held sling named", lines())
 	}
 	// The tick counted the job dispatched when it handed it over; a job that
-	// never ran is the tick's skipped work, not its dispatch (gt-pk2q8).
+	// never ran is the tick's skipped work, not its dispatch.
 	for i, rec := range d.dispatchTickRecords() {
 		if rec.Dispatched != 0 || rec.Skipped != 1 {
 			t.Errorf("tick %d = %+v, want the unstarted job counted skipped", i, rec)
 		}
 	}
 	// The bead waits for the restart, not on the dispatcher, so the tick is
-	// not an idle tick that the attention rule should count (gt-pk2q8).
+	// not an idle tick that the attention rule should count.
 	if got := d.dispatchIdle.Status().Streak; got != 0 {
 		t.Errorf("idle streak = %d for a tick held by an upgrade restart, want 0: %v", got, lines())
 	}
@@ -971,7 +970,7 @@ func TestSpecSlingBeadHeldAnswersOnlyKnownStatuses(t *testing.T) {
 
 // TestPatrolGuardSpecSlingChainSurvivesAPanic: a panic in one sling ends that sling,
 // not the daemon: it is recorded under patrol:spec_sling, the slot is freed and
-// the chain takes the next queued sling (gt-op6hw6). The fake sling process
+// the chain takes the next queued sling. The fake sling process
 // panics before any I/O, so the bubble sees none.
 func TestPatrolGuardSpecSlingChainSurvivesAPanic(t *testing.T) {
 	t.Parallel()
@@ -1016,7 +1015,7 @@ func TestPatrolGuardSpecSlingChainSurvivesAPanic(t *testing.T) {
 }
 
 // TestPatrolGuardSpecSlingFailure: a panicked sling is fed to its tick as lost, its
-// bead is read once by failSpecSling, and the queued sling still runs (gt-jo0gvw).
+// bead is read once by failSpecSling, and the queued sling still runs.
 // The panic comes before any I/O, and bead reads go to a workBD, so no bd runs.
 func TestPatrolGuardSpecSlingFailure(t *testing.T) {
 	t.Parallel()

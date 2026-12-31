@@ -92,7 +92,7 @@ func TestFormatSpecDispatchReport(t *testing.T) {
 
 // An urgent bead dispatched through an overlap logs its bypass on its own line
 // and the tick line counts it, so the dashboard shows the hold the priority
-// answered (gt-iydx1).
+// answered.
 func TestFormatSpecDispatchReportLogsOverlapBypass(t *testing.T) {
 	t.Parallel()
 	out := wireOut(`{"candidates": 1,
@@ -113,7 +113,7 @@ func TestFormatSpecDispatchReportLogsOverlapBypass(t *testing.T) {
 
 // The tick line names every skipped bead with its reason after the counts, so
 // the feed says why a candidate did not dispatch instead of only how many
-// stayed ready (gt-gzav5).
+// stayed ready.
 func TestFormatSpecDispatchReportNamesSkippedBeads(t *testing.T) {
 	t.Parallel()
 	out := wireOut(`{"candidates": 4, "skipped": [
@@ -138,8 +138,7 @@ func TestFormatSpecDispatchReportNamesSkippedBeads(t *testing.T) {
 }
 
 // The skipped list is capped: at most specDispatchSkipCap beads are named and
-// the rest are counted, so one tick with a long board still logs one line
-// (gt-gzav5).
+// the rest are counted, so one tick with a long board still logs one line.
 func TestFormatSpecDispatchReportCapsSkippedBeads(t *testing.T) {
 	t.Parallel()
 	out := wireOut(`{"candidates": 8, "skipped": [
@@ -167,7 +166,7 @@ func TestFormatSpecDispatchReportCapsSkippedBeads(t *testing.T) {
 
 // A sling-stage deferral past the tick line's cap is still logged with its bead
 // and reason: the tick line names six skips and counts the rest as "+N more",
-// which said neither which bead was deferred nor why (gt-gi3f9, gt-4wcqd).
+// which said neither which bead was deferred nor why.
 func TestFormatSpecDispatchReportLogsDeferralsOutsideTheCap(t *testing.T) {
 	t.Parallel()
 	out := wireOut(`{"candidates": 8,
@@ -214,7 +213,7 @@ func TestFormatSpecDispatchReportLogsDeferralsOutsideTheCap(t *testing.T) {
 // A sling that fails after its retries reaches the daemon log as one 'failed:'
 // line naming the bead and the reason, and no 'deferred:' line: the tick line
 // carries only the count, so that line is how an operator sees what the failed
-// label is holding (gt-4wcqd).
+// label is holding.
 func TestSpecDispatchTickLogsAFailedSling(t *testing.T) {
 	t.Parallel()
 	const report = `{"candidates": 1, "failed": [
@@ -237,7 +236,7 @@ func TestSpecDispatchTickLogsAFailedSling(t *testing.T) {
 
 // A sling the daemon refuses at hand-off is not also reported as started: the
 // tick wrote its 'dispatched ... started in the background' line when it handed
-// the job over, and the daemon's refusal came after it (gt-z0ra6l).
+// the job over, and the daemon's refusal came after it.
 func TestSpecDispatchRefusedSlingIsNotLoggedDispatched(t *testing.T) {
 	t.Parallel()
 
@@ -287,7 +286,7 @@ func TestSpecDispatchRefusedSlingIsNotLoggedDispatched(t *testing.T) {
 // A dry run decides without slinging: the daemon asks the tick for --dry-run,
 // reads the beads it would sling as next, and logs neither a 'deferred:' nor a
 // 'failed:' line, because it takes those from the report's deferred and failed
-// lists and a dry run has none (gt-4wcqd).
+// lists and a dry run has none.
 func TestSpecDispatchDryRunDecidesWithoutSlinging(t *testing.T) {
 	t.Parallel()
 	const report = `{"candidates": 2,
@@ -317,7 +316,7 @@ func TestSpecDispatchDryRunDecidesWithoutSlinging(t *testing.T) {
 
 // An unshaped bead stays ready and is held again every tick, so its warning
 // lands once — naming the missing headings — and the next tick's tick line
-// still names it without a second warning (gt-gzav5).
+// still names it without a second warning.
 func TestFormatSpecDispatchReportWarnsOnceAboutUnshaped(t *testing.T) {
 	t.Parallel()
 	out := wireOut(`{"candidates": 2, "skipped": [
@@ -369,27 +368,26 @@ func TestDispatchRosterSeats(t *testing.T) {
 		{"claude-sonnet 1/2, deepseek-flash 2/2", []townhealth.DispatchSeat{{Live: 1, Cap: 2}, {Live: 2, Cap: 2}}, false},
 		{"claude-sonnet 0/1", []townhealth.DispatchSeat{{Live: 0, Cap: 1}}, false},
 		// A seat carrying the dead-hooked breakdown Picture renders still reads
-		// as its count (gt-tldj4).
+		// as its count.
 		{"claude-sonnet 1/2, deepseek-flash 3/3 (1 dead-hooked)", []townhealth.DispatchSeat{{Live: 1, Cap: 2}, {Live: 3, Cap: 3}}, false},
-		// The in-flight term Picture adds is part of the note, not a seat
-		// (gt-la4r78).
+		// The in-flight term Picture adds is part of the note, not a seat.
 		{"sbx-haiku 11/9 (8 live + 2 in flight (may double count) + 1 with no session), claude-sonnet 0/2", []townhealth.DispatchSeat{{Live: 11, Cap: 9}, {Live: 0, Cap: 2}}, false},
 		// A seat whose parts do not add up carries a note of commas inside its
-		// parentheses; it still reads as its count (gt-lwu9an).
+		// parentheses; it still reads as its count.
 		{"deepseek-flash 2/2 (counts do not add up: 0 in flight, 3 with no session, 2 counted), claude-sonnet 0/2", []townhealth.DispatchSeat{{Live: 2, Cap: 2}, {Live: 0, Cap: 2}}, false},
 		// A seat carrying two parenthetical notes, a dead-hooked count and a
-		// closed window, still reads as its count (gt-rredd).
+		// closed window, still reads as its count.
 		{"claude-haiku 1/1, deepseek-flash 1/1 (1 dead-hooked) (closed until 08:00)", []townhealth.DispatchSeat{{Live: 1, Cap: 1}, {Live: 1, Cap: 1}}, false},
 		// A comma inside a note does not split the seat it belongs to.
 		{"deepseek-flash 1/1 (closed 20:00-08:00, 1 dead-hooked)", []townhealth.DispatchSeat{{Live: 1, Cap: 1}}, false},
 		{"deepseek-flash 1/1 (closed 20:00-08:00, 1 dead-hooked), claude-sonnet 0/2 (closed until 08:00)", []townhealth.DispatchSeat{{Live: 1, Cap: 1}, {Live: 0, Cap: 2}}, false},
 		{"no seats", nil, false},
 		// The town-total segment caps the town, not a seat: a full town's
-		// roster reads as its seats only, so no free seat is counted (gt-penmy).
+		// roster reads as its seats only, so no free seat is counted.
 		{"claude-sonnet 2/2, total 2/10", []townhealth.DispatchSeat{{Live: 2, Cap: 2}}, false},
 		{"claude-sonnet 2/2, deepseek-flash 1/2, total 3/10", []townhealth.DispatchSeat{{Live: 2, Cap: 2}, {Live: 1, Cap: 2}}, false},
 		// Picture says "no seats" for none, so a lone "total" segment is a seat
-		// named total, as is one anywhere but last (gt-38gsb).
+		// named total, as is one anywhere but last.
 		{"total 2/10", []townhealth.DispatchSeat{{Live: 2, Cap: 10}}, false},
 		{"total 1/2, claude-sonnet 2/2, total 3/10", []townhealth.DispatchSeat{{Live: 1, Cap: 2}, {Live: 2, Cap: 2}}, false},
 		// A last "total" segment counting fewer live than the seats before it
@@ -410,33 +408,31 @@ func TestDispatchRosterSeats(t *testing.T) {
 		{"claude-sonnet 2/2, total x/10", nil, true},
 		// A total above its cap carries the held seats Picture appends, as a
 		// seat carries its breakdown; the note is not the count, and its commas
-		// sit inside its parentheses (gt-5y87fp).
+		// sit inside its parentheses.
 		{"claude-sonnet 9/8, total 10/8 (held: gastown/a:session, gastown/b:claim)", []townhealth.DispatchSeat{{Live: 9, Cap: 8}}, false},
 		// Only the held-seat note is stripped from a total. Any other
-		// parenthetical, or text after the note, leaves the total unreadable
-		// (gt-n2x6cl).
+		// parenthetical, or text after the note, leaves the total unreadable.
 		{"claude-sonnet 2/2, total 2/10 (extra)", nil, true},
 		{"claude-sonnet 9/8, total 10/8 (held: gastown/a:session) (extra)", nil, true},
 		{"claude-sonnet 9/8, total 10/8 (held: gastown/a:session", nil, true},
 		// The note is stripped only as Picture spells it, with its leading
 		// space and no parenthesis inside; a total sharing either edge reads
-		// unreadable (gt-3kp2t8).
+		// unreadable.
 		{"claude-sonnet 9/8, total 10/8(held: a:b)", nil, true},
 		{"claude-sonnet 9/8, total 10/8 (held: a:b)) (held: c:d)", nil, true},
 		{"claude-sonnet 9/8, total 10/8 (held: a:b) x)", nil, true},
 		// The tick appends the pool reconciliation's notes after "; ". The notes
 		// are not seats, and their commas sit outside any parentheses, so they
-		// are cut before the seats are split (gt-nsbeg9).
+		// are cut before the seats are split.
 		{"claude-sonnet 1/2; uncounted sandboxes: gt-a:WORKING, gt-b:idle-clean", []townhealth.DispatchSeat{{Live: 1, Cap: 2}}, false},
 		{"claude-sonnet 1/2, total 1/3; counted without a sandbox: gt-a:NEEDS_RECOVERY", []townhealth.DispatchSeat{{Live: 1, Cap: 2}}, false},
 		{"no seats; sandbox listing unavailable", nil, false},
 		// A roster the daemon cannot read in full must not read as a full
-		// town, so each unreadable shape is reported rather than dropped
-		// (gt-xiw7o).
+		// town, so each unreadable shape is reported rather than dropped.
 		{"", nil, true},
 		{"claude-sonnet 1/2, junk", nil, true},
 		{"claude-sonnet x/2", nil, true},
-		// A seat whose only text is notes has no count to read (gt-rredd).
+		// A seat whose only text is notes has no count to read.
 		{"(1 dead-hooked) (closed until 08:00)", nil, true},
 		{"deepseek-flash (1 dead-hooked) (closed until 08:00)", nil, true},
 	} {
@@ -448,8 +444,7 @@ func TestDispatchRosterSeats(t *testing.T) {
 }
 
 // The daemon keeps the ticker's recent decisions for townhealth's dispatch
-// field: what each tick saw, the roster it decided against, and what it slung
-// (gt-xiw7o).
+// field: what each tick saw, the roster it decided against, and what it slung.
 func TestRecordDispatchTickRecordsTheDecision(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
@@ -470,7 +465,7 @@ func TestRecordDispatchTickRecordsTheDecision(t *testing.T) {
 
 // The recorded tick carries the decisions that tell a stalled dispatcher from
 // one that turned its candidates away on purpose, and an unreadable roster
-// from a full town (gt-xiw7o).
+// from a full town.
 func TestRecordDispatchTickRecordsTheDeclines(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
@@ -493,7 +488,7 @@ func TestRecordDispatchTickRecordsTheDeclines(t *testing.T) {
 
 // The recorded tick carries the count of ready beads the spec-dispatch-failed
 // label is holding out of the queue, which the health field puts in front of
-// the operator (gt-q6zoo).
+// the operator.
 func TestRecordDispatchTickRecordsTheLabeledFailures(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
@@ -507,7 +502,7 @@ func TestRecordDispatchTickRecordsTheLabeledFailures(t *testing.T) {
 }
 
 // A tick whose roster the daemon cannot read is recorded unreadable, not as a
-// town with every seat taken (gt-xiw7o).
+// town with every seat taken.
 func TestRecordDispatchTickRecordsAnUnreadableRoster(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
@@ -521,7 +516,7 @@ func TestRecordDispatchTickRecordsAnUnreadableRoster(t *testing.T) {
 }
 
 // The history is bounded: the daemon keeps the newest dispatchTickHistory
-// ticks, which is far more than the health window can reach (gt-xiw7o).
+// ticks, which is far more than the health window can reach.
 func TestRecordDispatchTickKeepsTheNewestHistory(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
@@ -662,7 +657,7 @@ func TestTriggerSpecDispatchDefersForTheRestartCheckPending(t *testing.T) {
 // A dispatcher parked by the operator hold file starts no tick: the tick
 // would decide nothing, and its in-flight flag is a daemonWorkHolds entry, so
 // a parked tick made the daemon read as busy for the catch-up backup's quiet
-// check (gt-y6ovz).
+// check.
 func TestTriggerSpecDispatchParkedTicksNothing(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -816,7 +811,7 @@ func TestSpecDispatchSeatsUnreadableEndsTheIdleStreak(t *testing.T) {
 
 // The tick line states how many pool beads' design and notes the tick showed
 // and how many the daemon's cache answered, and how many the per-tick limit
-// left unread; a tick that kept no cache adds nothing (gt-l0vlf).
+// left unread; a tick that kept no cache adds nothing.
 func TestSpecDispatchTickLineStatesDetailReads(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -844,7 +839,7 @@ func TestSpecDispatchTickLineStatesDetailReads(t *testing.T) {
 
 // A candidate the tick skips because a blocking dependency is unresolved
 // reaches the tick line the operator reads, naming the blocker and the status
-// the read gave it (gt-ndad8).
+// the read gave it.
 func TestSpecDispatchTickLineNamesABlockedSkip(t *testing.T) {
 	t.Parallel()
 	out := `{"roster": "claude-sonnet 1/2", "candidates": 1, "dispatched": [], "refused": [], "planning": [],` +
@@ -859,7 +854,7 @@ func TestSpecDispatchTickLineNamesABlockedSkip(t *testing.T) {
 }
 
 // The tick the daemon starts names the daemon to the cache it keeps between
-// ticks, so a restarted daemon starts it empty (gt-l0vlf).
+// ticks, so a restarted daemon starts it empty.
 func TestSpecDispatchCommandNamesTheCacheOwner(t *testing.T) {
 	t.Parallel()
 	gt := newFakeCLI(nil)
@@ -880,7 +875,7 @@ func TestSpecDispatchCommandNamesTheCacheOwner(t *testing.T) {
 
 // The bound is the one-sling bound plus an allowance for each sling past the
 // first, so a tick slinging three beads gets more time than one slinging one,
-// and never a zero bound (gt-bbfpr).
+// and never a zero bound.
 func TestSpecDispatchBoundScalesWithMaxPerTick(t *testing.T) {
 	t.Parallel()
 	const timeout = 5 * time.Minute
@@ -901,7 +896,7 @@ func TestSpecDispatchBoundScalesWithMaxPerTick(t *testing.T) {
 }
 
 // The tick's bound reads max_per_tick from the patrol block the tick reads, and
-// an absent block counts as one sling (gt-bbfpr).
+// an absent block counts as one sling.
 func TestSpecDispatchMaxPerTickReadsThePatrolBlock(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -960,7 +955,7 @@ func TestSpecDispatchKilledTickBeforeAnySlingLogsNoDispatch(t *testing.T) {
 
 // killedExitError is a command a signal killed as os/exec reports one: an
 // *exec.ExitError that carries no exit code (ExitCode is -1) and the signal's
-// text (gt-17f7kl).
+// text.
 type killedExitError struct{ sig string }
 
 func (e killedExitError) Error() string { return "signal: " + e.sig }
@@ -968,7 +963,7 @@ func (e killedExitError) ExitCode() int { return -1 }
 
 // A tick a signal ended returns its signal alone: its last stderr line is the
 // warning the reading tick wrote, not the cause of the ending. A tick that
-// exited 1 keeps its stderr line, which is the cause (gt-17f7kl).
+// exited 1 keeps its stderr line, which is the cause.
 func TestSpecDispatchCommandSignalEndDoesNotAppendStderr(t *testing.T) {
 	t.Parallel()
 	const warning = "spec dispatch: Dolt server host.docker.internal is remote; rig databases are not checked on disk"
@@ -1009,7 +1004,7 @@ func TestSpecDispatchCommandSignalEndDoesNotAppendStderr(t *testing.T) {
 // The failed line names the bound when the bound is what ended the tick, and
 // says nothing of an ender it cannot know: a child killed before its bound ran
 // out (an external kill) and one that exited with a status are not named by
-// the bound (gt-17f7kl).
+// the bound.
 func TestSpecDispatchFailureLineNamesTheBoundThatEndedTheTick(t *testing.T) {
 	t.Parallel()
 	bound := specDispatchBound(specDispatchTimeout, 1)
@@ -1075,7 +1070,7 @@ func TestSpecDispatchFailureLineNamesTheBoundThatEndedTheTick(t *testing.T) {
 // A tick in flight when the daemon starts draining did not fail: the shutdown
 // ended it, so it logs the canceled line once, still logs one dispatched line
 // per sling it hooked before it stopped, keeps the failed line out, and leaves
-// the idle-streak state the failed path resets alone (gt-qd4wbi).
+// the idle-streak state the failed path resets alone.
 func TestSpecDispatchTickCancelledByShutdownIsNotAFailure(t *testing.T) {
 	t.Parallel()
 	clock := clockwork.NewFakeClockAt(time.Date(2026, 11, 23, 20, 4, 0, 0, time.UTC))
@@ -1122,9 +1117,9 @@ func TestSpecDispatchTickCancelledByShutdownIsNotAFailure(t *testing.T) {
 }
 
 // A tick whose command is cut by the daemon context's cancellation is the
-// shutdown ending it, not a failure (gt-qd4wbi): the line names the command's
+// shutdown ending it, not a failure: the line names the command's
 // own error, and the idle streak the failed path would reset stays where it
-// was (gt-3pdpjj).
+// was.
 func TestSpecDispatchTickCancelledByACancelledContextIsNotAFailure(t *testing.T) {
 	t.Parallel()
 	clock := clockwork.NewFakeClockAt(time.Date(2026, 11, 23, 20, 4, 0, 0, time.UTC))
@@ -1180,14 +1175,14 @@ func specDispatchFake(t *testing.T, fake *fakeCLI, logger *log.Logger) *Daemon {
 		patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{SpecDispatch: &SpecDispatchConfig{Enabled: boolPtr(true)}}},
 		// The pressure the tick line names is read through a seam, and a test
 		// that does not set it must not read the host's /proc: the default is a
-		// missing file, which the line reports as n/a (gt-ck5k7l).
+		// missing file, which the line reports as n/a.
 		readCPUPSI: func(string) ([]byte, error) { return nil, fs.ErrNotExist },
 	}
 }
 
 // A tick that decided something logs one 'tick took' line: the tick's length as
 // the daemon timed it, then the phases the tick reported. The fake clock moves
-// inside the tick, as a real tick takes time (gt-bqch0).
+// inside the tick, as a real tick takes time.
 func TestSpecDispatchTickLogsItsDuration(t *testing.T) {
 	t.Parallel()
 	clock := clockwork.NewFakeClockAt(time.Date(2026, 10, 21, 12, 0, 0, 0, time.UTC))
@@ -1211,7 +1206,7 @@ func TestSpecDispatchTickLogsItsDuration(t *testing.T) {
 
 // A tick whose roster cannot be read dispatches nothing, but it still ran the
 // roster phase: its 'tick took' line names that phase's time, so a slow
-// failing roster read is attributed to the roster (gt-co7sr).
+// failing roster read is attributed to the roster.
 func TestSpecDispatchRosterFailureLogsItsDuration(t *testing.T) {
 	t.Parallel()
 	clock := clockwork.NewFakeClockAt(time.Date(2026, 10, 21, 12, 0, 0, 0, time.UTC))
@@ -1249,8 +1244,8 @@ func TestSpecDispatchHeldTickLogsNoDuration(t *testing.T) {
 }
 
 // The 'tick took' line carries the bd calls each phase made, after the times
-// it already named, so a phase that is slow is also read by what it cost
-// (gt-139dp). The CPU pressure is appended after them (gt-ck5k7l).
+// it already named, so a phase that is slow is also read by what it cost.
+// The CPU pressure is appended after them.
 func TestSpecDispatchTickTookLineNamesItsPhaseCalls(t *testing.T) {
 	t.Parallel()
 	const report = `{"candidates": 3, "roster_ns": 1000000000, "board_ns": 2000000000,
@@ -1273,7 +1268,7 @@ func TestSpecDispatchTickTookLineNamesItsPhaseCalls(t *testing.T) {
 // The 'tick took' line ends with the control VM's CPU pressure the tick ran
 // under, read from the file's "some" line, or n/a when the file cannot be read
 // or parsed: load1 did not explain the tick's length, so the pressure lets the
-// next study join the two (gt-ck5k7l).
+// next study join the two.
 func TestSpecDispatchTickLogsTheControlVMCPUPSI(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
@@ -1309,7 +1304,7 @@ func TestSpecDispatchTickLogsTheControlVMCPUPSI(t *testing.T) {
 		},
 		{
 			// A percentage cannot be below zero: a negative average is a
-			// damaged file, not a pressure to print (gt-gomy4q).
+			// damaged file, not a pressure to print.
 			name: "a some line whose avg10 is negative",
 			text: "some avg10=-1.00 avg60=37.74 avg300=35.26 total=1\n",
 			want: "cpu_psi=n/a",
@@ -1331,7 +1326,7 @@ func TestSpecDispatchTickLogsTheControlVMCPUPSI(t *testing.T) {
 		},
 		{
 			// The tick takes one sample: the file is read once and its
-			// values are what the line carries (gt-gomy4q).
+			// values are what the line carries.
 			name: "a some line read once for the tick",
 			text: "some avg10=1.00 avg60=2.00 avg300=3.00 total=4\n",
 			want: "cpu_psi=1.00/2.00",
@@ -1377,7 +1372,7 @@ func TestSpecDispatchTickLogsTheControlVMCPUPSI(t *testing.T) {
 // A tick that read a roster logs the worktree probes that read paid for, beside
 // the tick's timing, zero included: a roster whose polecats hold no hook shows
 // the probe it did not run, and a tick that read no roster reports no count at
-// all (gt-gg9hv.73).
+// all.
 func TestSpecDispatchTickLogsTheProbedWorktreeCount(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
@@ -1411,7 +1406,7 @@ func TestSpecDispatchTickLogsTheProbedWorktreeCount(t *testing.T) {
 }
 
 // A tick's census file is logged once the tick returns, as the daemon's census
-// line, naming the busiest callers of the subprocess's bd reads (gt-139dp).
+// line, naming the busiest callers of the subprocess's bd reads.
 func TestSpecDispatchLogsItsCensus(t *testing.T) {
 	t.Parallel()
 	fake := newFakeCLIFor(func(c cliCall) cliReply {
@@ -1436,8 +1431,7 @@ func TestSpecDispatchLogsItsCensus(t *testing.T) {
 }
 
 // A background sling's rows are folded into the tick's census line under the
-// sling label, and its per-run file is removed so no later tick counts it again
-// (gt-3y319).
+// sling label, and its per-run file is removed so no later tick counts it again.
 func TestSpecDispatchFoldsSlingCensus(t *testing.T) {
 	t.Parallel()
 	fake := newFakeCLIFor(func(c cliCall) cliReply {
@@ -1469,7 +1463,7 @@ func TestSpecDispatchFoldsSlingCensus(t *testing.T) {
 }
 
 // A sling census file the daemon cannot read is named once and kept for the
-// next tick: dropping it would drop the calls it holds (gt-3y319).
+// next tick: dropping it would drop the calls it holds.
 func TestSpecDispatchKeepsASlingCensusItCannotRead(t *testing.T) {
 	t.Parallel()
 	fake := newFakeCLI(func([]string) cliReply {
@@ -1496,7 +1490,7 @@ func TestSpecDispatchKeepsASlingCensusItCannotRead(t *testing.T) {
 }
 
 // A sling census the daemon folds but cannot remove still counts in the line,
-// since its rows are real calls, and the failed removal is named (gt-3y319).
+// since its rows are real calls, and the failed removal is named.
 func TestSpecDispatchReportsASlingCensusItCannotRemove(t *testing.T) {
 	t.Parallel()
 	fake := newFakeCLIFor(func(c cliCall) cliReply {
@@ -1531,7 +1525,7 @@ func TestSpecDispatchReportsASlingCensusItCannotRemove(t *testing.T) {
 }
 
 // A town path the sling census glob cannot parse leaves its rows unfolded, and
-// the daemon says so once instead of passing over them (gt-3y319).
+// the daemon says so once instead of passing over them.
 func TestSpecDispatchReportsASlingCensusItCannotList(t *testing.T) {
 	t.Parallel()
 	fake := newFakeCLI(func([]string) cliReply {
@@ -1550,7 +1544,7 @@ func TestSpecDispatchReportsASlingCensusItCannotList(t *testing.T) {
 }
 
 // A census line with no sling rows keeps the shape it had before slings
-// reported: no sling label, and the tick's rows named as always (gt-3y319).
+// reported: no sling label, and the tick's rows named as always.
 func TestSpecCensusLineOmitsAnEmptySlingSection(t *testing.T) {
 	t.Parallel()
 	tickRows := []beads.CensusRow{{Verb: "show", Caller: "cmd.specRoster", Count: 3}}
@@ -1565,7 +1559,7 @@ func TestSpecCensusLineOmitsAnEmptySlingSection(t *testing.T) {
 
 // The census file is this tick's alone: rows a killed tick left behind are
 // cleared before the next one runs, so a tick that wrote nothing logs nothing
-// rather than the last one's calls (gt-139dp).
+// rather than the last one's calls.
 func TestSpecDispatchKilledTickLogsNoStaleCensus(t *testing.T) {
 	t.Parallel()
 	fake := newFakeCLI(func([]string) cliReply { return cliReply{code: 1, stderr: "signal: killed"} })
@@ -1584,8 +1578,7 @@ func TestSpecDispatchKilledTickLogsNoStaleCensus(t *testing.T) {
 }
 
 // A clean tick that leaves no census file is reported: the tick is told where
-// to write, so a missing file is a census lost, not a tick that read nothing
-// (gt-139dp).
+// to write, so a missing file is a census lost, not a tick that read nothing.
 func TestSpecDispatchReportsACensusItCannotRead(t *testing.T) {
 	t.Parallel()
 	fake := newFakeCLI(func([]string) cliReply {
@@ -1605,7 +1598,7 @@ func TestSpecDispatchReportsACensusItCannotRead(t *testing.T) {
 // A census file the daemon cannot clear costs observability and not the tick:
 // the tick still runs, and one line names the path and the clear's error and
 // marks the census unavailable, so the file's rows are not reported as this
-// tick's (gt-139dp).
+// tick's.
 func TestSpecDispatchRunsWhenTheCensusCannotBeCleared(t *testing.T) {
 	t.Parallel()
 	fake := newFakeCLI(func([]string) cliReply {
@@ -1644,7 +1637,7 @@ func TestSpecDispatchRunsWhenTheCensusCannotBeCleared(t *testing.T) {
 }
 
 // A failed tick whose census file the tick left unreadable is reported with the
-// path and the read error, not passed over in silence (gt-139dp).
+// path and the read error, not passed over in silence.
 func TestSpecDispatchReportsAFailedTicksUnreadableCensus(t *testing.T) {
 	t.Parallel()
 	fake := newFakeCLIFor(func(c cliCall) cliReply {
@@ -1727,7 +1720,7 @@ func TestParseSpecDispatchReportRequiresTheAlwaysWrittenKeys(t *testing.T) {
 
 // TestTickEffCensusFileMsLogged: the milliseconds in the tick's census file and
 // in a background sling's file reach the daemon's census line, so the sling rows
-// carry them too (gt-mru4en).
+// carry them too.
 func TestTickEffCensusFileMsLogged(t *testing.T) {
 	t.Parallel()
 	fake := newFakeCLIFor(func(c cliCall) cliReply {

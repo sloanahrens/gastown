@@ -112,7 +112,7 @@ func bubbleSubtest(body func(t *testing.T)) func(t *testing.T) {
 // A Waned Ring and the town ESTOP skip the lifecycle steps and run the rest; a
 // Valid Ring, a Ring-less town and the hold file alone run every step. The
 // hold file is the drain's own brake and must not stop the heartbeat's
-// lifecycle steps (gt-6mlik.6).
+// lifecycle steps.
 func TestStandbyHeartbeat(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 31, 12, 0, 0, 0, time.UTC)
@@ -194,7 +194,7 @@ func TestStandbyHeartbeatLogsOnceAsTheRingWanesAndRenews(t *testing.T) {
 }
 
 // The tier sweep site logs its standby once when it appears and once when it
-// lifts, over a Ring that wanes and is then renewed (gt-6mlik.6).
+// lifts, over a Ring that wanes and is then renewed.
 func TestStandbyTierSweepLogsOnceAsTheRingWanesAndRenews(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, testStandbyTierSweepLogsOnceAsTheRingWanesAndRenews)
@@ -345,7 +345,7 @@ func TestStandbyExceptions(t *testing.T) {
 }
 
 // The operator's dispatch hold file parks dispatch only: the tier sweep starts
-// its due cycle under it and logs no standby (gt-5cl4i). A waned Ring and the
+// its due cycle under it and logs no standby. A waned Ring and the
 // town ESTOP still stand it by (TestStandbyTierSweep).
 func TestTierSweepIgnoresTheDispatchHoldFile(t *testing.T) {
 	t.Parallel()
@@ -353,7 +353,7 @@ func TestTierSweepIgnoresTheDispatchHoldFile(t *testing.T) {
 }
 
 // The operator's dispatch hold file parks dispatch only: a due maintenance
-// cycle runs its archive, backup and gc under it (gt-5cl4i). A waned Ring and
+// cycle runs its archive, backup and gc under it. A waned Ring and
 // the town ESTOP still hold the cycle's gc while its backup runs
 // (TestStandbyReconcilerBackupRunsWithNoWindowConfigured,
 // TestReconcilerCycleUnderAStandbyBacksUpAndRunsNothingElse).
@@ -366,7 +366,7 @@ func TestScheduledMaintenanceIgnoresTheDispatchHoldFile(t *testing.T) {
 }
 
 // The operator's dispatch hold file parks dispatch only: no daemon background
-// job reads it (gt-5cl4i). Under it alone the heartbeat, the tier sweep and the
+// job reads it. Under it alone the heartbeat, the tier sweep and the
 // due maintenance cycle all run.
 func TestStandbyDaemonJobsIgnoreTheDispatchHoldFile(t *testing.T) {
 	t.Parallel()
@@ -458,7 +458,7 @@ func reconcilerStandbyDaemon(t *testing.T, cfg *DaemonPatrolConfig) (*Daemon, *g
 }
 
 // TestStandbyReconcilerBackupArchivesOnALocalServer: a reconciler-started
-// backup under a standby archives first on a local server too, and runs no gc (gt-il6fuf, gt-gtv2j5).
+// backup under a standby archives first on a local server too, and runs no gc.
 func TestStandbyReconcilerBackupArchivesOnALocalServer(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -486,7 +486,7 @@ func TestStandbyReconcilerBackupArchivesOnALocalServer(t *testing.T) {
 }
 
 // TestStandbyReconcilerBackupArchiveFailureEscalatesAndStillBacksUp: a relative
-// archive_dir is raised once, and the backup behind it still runs (gt-il6fuf, gt-gtv2j5).
+// archive_dir is raised once, and the backup behind it still runs.
 func TestStandbyReconcilerBackupArchiveFailureEscalatesAndStillBacksUp(t *testing.T) {
 	t.Parallel()
 	d, f, _ := reconcilerStandbyDaemon(t, archiveConfig("relative/archive")) // refused: not absolute
@@ -533,7 +533,7 @@ func TestStandbyReconcilerBackupRunsWithNoWindowConfigured(t *testing.T) {
 }
 
 // TestStandbyReconcilerBackupDiscoveryFailureIsLoggedOnce: a local discovery
-// failure runs no backup, raises no escalation, and logs the cycle-list error once (gt-jgtk0c, gt-gtv2j5).
+// failure runs no backup, raises no escalation, and logs the cycle-list error once.
 func TestStandbyReconcilerBackupDiscoveryFailureIsLoggedOnce(t *testing.T) {
 	t.Parallel()
 	d, f, logs := reconcilerStandbyDaemon(t, gcModeConfig())
@@ -555,7 +555,7 @@ func TestStandbyReconcilerBackupDiscoveryFailureIsLoggedOnce(t *testing.T) {
 
 // TestStandbyReconcilerRunningGCIsNotInterrupted: a reconciler start under a
 // standby with a gc already running returns false, leaves the flag held and
-// starts no gc and no backup, so a running cycle is not doubled (gt-yv9alf).
+// starts no gc and no backup, so a running cycle is not doubled.
 func TestStandbyReconcilerRunningGCIsNotInterrupted(t *testing.T) {
 	t.Parallel()
 	for _, c := range standbyConditions {
