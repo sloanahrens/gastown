@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -676,9 +677,11 @@ func TestRaceTrial(t *testing.T) {
 				off := &fakeTier{codes: c.codes}
 				o := raceSweep(t, off)
 				oneTagged(o.Src.(*fakeRepo))
-				o.Opts.SkipList, o.Opts.LogDir = c.skip, s.Opts.LogDir
+				o.Opts.SkipList = c.skip
 				o.Src = trialRepo{o.Src.(*fakeRepo), "# off\n", nil}
-				if l, r := o.Race(); l != line || r != red {
+				l, r := o.Race()
+				same := strings.ReplaceAll(line, s.Opts.LogDir, "") == strings.ReplaceAll(l, o.Opts.LogDir, "")
+				if !same || r != red {
 					t.Errorf("failing trial = %q, %v; trial off = %q, %v; want the same", line, red, l, r)
 				}
 			}
@@ -693,10 +696,13 @@ func TestRaceTrial(t *testing.T) {
 		repo.lists[". *_test.go"] = []string{"p/p_test.go", "q/q_test.go"}
 		repo.files["p/p_test.go"], repo.files["q/q_test.go"] = taggedTest, taggedTest
 		s.Src, s.Stderr = trialRepo{repo, on, nil}, &stderr
+		var mu sync.Mutex
 		reads := []int64{10, 20, 30, 400, 500}
 		s.Peak = func() func() (int64, error) {
+			mu.Lock()
 			v := reads[0]
 			reads = reads[1:]
+			mu.Unlock()
 			return func() (int64, error) { return v, nil }
 		}
 		if _, red := s.Race(); red {

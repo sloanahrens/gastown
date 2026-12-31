@@ -42,7 +42,7 @@ func (r *fakeRepo) LsFiles(dir, pattern string) ([]string, error) {
 func (r *fakeRepo) ReadFile(name string) ([]byte, error) {
 	text, ok := r.files[name]
 	if !ok {
-		return nil, fmt.Errorf("no such file: %s", name)
+		return nil, fmt.Errorf("%w: %s", os.ErrNotExist, name)
 	}
 	return []byte(text), nil
 }

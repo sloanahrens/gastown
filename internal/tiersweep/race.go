@@ -25,8 +25,7 @@ var raceArgs = []string{"-race", "-tags", "integration", "-run", "^TestCommandTr
 // name as a path and refuses a space or bracket (tierSweepUnitRE).
 var raceLabelRE = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 
-// raceTrialFile switches the integration-tagged race trial: its one
-// integration-tagged line turns it on, and deleting that line turns it off.
+// raceTrialFile is the file that switches the integration-tagged race trial.
 const raceTrialFile = "internal/tiersweep/race-trial.txt"
 
 // raceRun is one entry of the race tier: the packages it runs with its own go
@@ -239,10 +238,10 @@ func (s *Sweep) raceTier(runs []raceRun) (line string, red bool) {
 		runner.Label = run.label
 		runner.Pooled = run.pooled
 		if run.trial {
+			inner := runner.Peak
 			var mu sync.Mutex
 			var peak int64
-			if runner.Peak != nil {
-				inner := runner.Peak
+			if inner != nil {
 				runner.Peak = func() func() (int64, error) {
 					stop := inner()
 					return func() (int64, error) {
@@ -258,6 +257,7 @@ func (s *Sweep) raceTier(runs []raceRun) (line string, red bool) {
 			}
 			trialStart := s.Now()
 			c := runner.Tier(TierRace, ".", slotPrefix(s.Opts.Nice, s.Opts.NoSlot), run.args, run.pkgs)
+			runner.Peak = inner
 			tail := ""
 			if c.Failed != 0 {
 				tail = " failed: " + strings.Join(c.FailedNames, " ")
