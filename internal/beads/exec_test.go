@@ -79,7 +79,7 @@ func TestConfigureCommandAppliesPolicy(t *testing.T) {
 }
 
 // TestNilEnvCarriesPWD pins the contract call sites rely on: bd locates its
-// database through PWD, and os/exec supplies it only while Env is nil. (gt-sz0s)
+// database through PWD, and os/exec supplies it only while Env is nil.
 func TestNilEnvCarriesPWD(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -121,7 +121,7 @@ func hasEnvEntry(env []string, want string) bool {
 // TestContextConstructorsAreContextBound pins which constructors apply a
 // caller's context. The policy test cannot see this, and losing it silently
 // removes a call site's timeout: a bd subprocess that used to be killed by
-// cmdTimeout then runs unbounded. (gt-sz0s)
+// cmdTimeout then runs unbounded.
 func TestContextConstructorsAreContextBound(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

@@ -161,7 +161,7 @@ func ParseAgentBeadID(id string) (rig, role, name string, ok bool) {
 		return "", "", "", false
 	}
 
-	// Single part: town-level role (gt-deacon), or unknown — returned as-is
+	// Single part: town-level role, or unknown — returned as-is
 	// for backward compat.
 	if len(parts) == 1 {
 		return "", parts[0], "", true

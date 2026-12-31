@@ -17,7 +17,7 @@ import (
 )
 
 // hardenedPackages route their bd subprocesses through the policy constructors
-// because their reads drive gate decisions. (gt-sz0s)
+// because their reads drive gate decisions.
 var hardenedPackages = []string{
 	"internal/plugin",
 }
@@ -26,7 +26,7 @@ var hardenedPackages = []string{
 // ones that apply ConfigureCommand's env targeting, read-only routing and
 // detached process group. A constructor absent from this map is denied to
 // hardenedPackages, so a pass-through fails closed rather than silently widening
-// their reach. (gt-sz0s)
+// their reach.
 //
 // Empty, because no constructor applies that policy any more: the four that did
 // went with gt-7iwy0.4.12, and every builder left is an env pass-through that
