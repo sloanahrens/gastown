@@ -1,4 +1,4 @@
-// Command imagepreflight runs the images workflow's preflight (gt-gg9hv.62),
+// Command imagepreflight runs the images workflow's preflight,
 // which deploy/ci/images.workflow.yml calls: the rules it enforces and their
 // refusal tests are internal/ci/preflight's package doc. On success it appends
 // SHA= and TAG= to $GITHUB_ENV for the later steps.

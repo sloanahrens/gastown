@@ -1,4 +1,4 @@
-// Package preflight is the images workflow's first step (gt-gg9hv.62): the
+// Package preflight is the images workflow's first step: the
 // runner carries the tools the job runs, jq is the version the base image
 // ships, every digest-pinned image still has every layer its registry serves,
 // the mango pin names a source on the Forgejo host, and the green commit is a

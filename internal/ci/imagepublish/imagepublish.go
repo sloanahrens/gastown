@@ -1,6 +1,6 @@
 // Package imagepublish is the images workflow's two registry steps: push the
 // images at one green commit and publish each registry digest, then read the
-// commit label back from each of them (gt-gg9hv.62). The bd gateway image is
+// commit label back from each of them. The bd gateway image is
 // the third, optional one: a commit that built none is reported, not an error.
 // The workflow text in deploy/ci/images.workflow.yml only calls it, so every
 // refusal here is driven by a unit test through the injected runner.

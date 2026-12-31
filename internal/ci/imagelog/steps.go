@@ -10,7 +10,7 @@ import (
 // stepLine and stagedBracket match a step declaration and read its bracket:
 // "2/7" is the unnamed stage, "make-build 1/2" the stage named make-build, and
 // "[internal]" matches neither, so a bookkeeping step is no layer. With
-// verdictOf and where, they are the gt-zcpj74 parser's (gt-zcpj74).
+// verdictOf and where, they are the gt-zcpj74 parser's.
 var (
 	stepLine      = regexp.MustCompile(`^#(\d+) \[([^\]]*)\] (.*)$`)
 	stagedBracket = regexp.MustCompile(`^(?:(\S+) )?(\d+)/(\d+)$`)

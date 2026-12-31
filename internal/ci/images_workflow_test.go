@@ -309,7 +309,7 @@ func TestImagesWorkflowBuildsBothImagesAtOneCommit(t *testing.T) {
 	t.Run("mango is built into the daemon context and stamped with its pin", func(t *testing.T) {
 		t.Parallel()
 		// The Dockerfile's COPY of mango/mango and mango/mango.sha fails on a
-		// context-only stage, which leaves mango out (gt-t2jlo9). The step
+		// context-only stage, which leaves mango out. The step
 		// builds mango with a plain docker build and exports it with --output,
 		// because a bind-mounted docker run cannot see the runner's paths on an
 		// engine that runs beside the job; the Dockerfile's commands are held

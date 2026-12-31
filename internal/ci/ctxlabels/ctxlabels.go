@@ -1,5 +1,5 @@
-// Package ctxlabels reads the labels the polecat image's build prints
-// (gt-gg9hv.62): the printed listing names the green commit, the bd commit and
+// Package ctxlabels reads the labels the polecat image's build prints:
+// the printed listing names the green commit, the bd commit and
 // the Go floor the image build takes. The workflow text in
 // deploy/ci/images.workflow.yml pipes that listing through this package, so
 // the read and its refusals are driven by a unit test rather than parsed by a

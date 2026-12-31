@@ -221,7 +221,7 @@ func TestRunRefusesACommandLineWithoutTheEnvFile(t *testing.T) {
 
 // TestRunListsItsHostOverPlainHTTP holds the -host rule: the command lists its
 // -host value as a host to read over http, nothing when the flag is empty, and
-// an empty flag still refuses the Mango URL as main does (gt-ex30sp).
+// an empty flag still refuses the Mango URL as main does.
 func TestRunListsItsHostOverPlainHTTP(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
