@@ -12,7 +12,7 @@ import (
 
 // TestSessionStartTraceMarksTheWaits: the sling's "session start" phase used
 // to cover every startup wait, so a 161 s start could not be attributed to the
-// wait that held it (gt-p97r7p). A launch marks the agent-command wait, the
+// wait that held it. A launch marks the agent-command wait, the
 // startup dialogs and the runtime-ready wait as their own phases, in the order
 // they run, so the sling's later "session start" mark covers only what follows.
 func TestSessionStartTraceMarksTheWaits(t *testing.T) {

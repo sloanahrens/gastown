@@ -26,7 +26,7 @@ var seatGoFlagsLaunchCounter atomic.Int64
 // received. The seat's go_flags is resolved from the town's polecat_pool and
 // merged after the agent env's GOFLAGS, and the launch hands the result to the
 // session through tmux's -e flags; the unit tier answers that spawn with a fake
-// tmux, so the delivery is only exercised here (gt-gg9hv.42, gt-3lk11a).
+// tmux, so the delivery is only exercised here.
 func TestIntegrationLaunchCarriesTheSeatGoFlagsIntoThePane(t *testing.T) {
 	if _, err := exec.LookPath("tmux"); err != nil {
 		t.Fatalf("the integration tier needs tmux on PATH: %v", err)

@@ -213,7 +213,7 @@ func TestSummarize_OpenAttemptIsLowerBound(t *testing.T) {
 
 // TestSummarize_ClosedAndOpenSpans: a bead whose last attempt is still open
 // keeps the lower bound, and its Secs are the closed attempts' alone — the open
-// one adds no time rather than the time to now, which is not work (gt-8yk78).
+// one adds no time rather than the time to now, which is not work.
 func TestSummarize_ClosedAndOpenSpans(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -371,7 +371,7 @@ func TestEndOpen_RefusesABeadThatIsNotAPathComponent(t *testing.T) {
 // TestEndSeatOpen_ClosesTheAttemptTheSeatLeftOnItsBead: a stop knows a
 // polecat's name, not the bead it held, and must not ask Dolt — so the store
 // finds the bead in its own logs and ends the attempt there. The close is a
-// lower bound, because a resumed seat continues it (gt-8yk78).
+// lower bound, because a resumed seat continues it.
 func TestEndSeatOpen_ClosesTheAttemptTheSeatLeftOnItsBead(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -415,7 +415,7 @@ func TestEndSeatOpen_ClosesTheAttemptTheSeatLeftOnItsBead(t *testing.T) {
 // TestEndSeatOpen_ClosesOnlyTheNewestAttempt: a seat works one bead at a time,
 // so an older attempt still open on another bead is stale from an earlier turn.
 // Closing it at this stop would credit it with the time since, so it stays open
-// and only the newest attempt ends (gt-8yk78).
+// and only the newest attempt ends.
 func TestEndSeatOpen_ClosesOnlyTheNewestAttempt(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -490,8 +490,7 @@ func TestEndSeatOpen_NoOpenAttemptWritesNothing(t *testing.T) {
 // could hold the seat's newest attempt, so closing the newest attempt of the
 // logs that can be read would credit a stale one with time the seat did not
 // hold. The read failure goes back to the caller, the readable attempt stays
-// open for the landing's close, and a later stop closes it once the log reads
-// (gt-8yk78).
+// open for the landing's close, and a later stop closes it once the log reads.
 func TestEndSeatOpen_ClosesNothingWhileALogCannotBeRead(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -532,7 +531,7 @@ func TestEndSeatOpen_ClosesNothingWhileALogCannotBeRead(t *testing.T) {
 
 // TestEndSeatOpen_ReportsAStoreItCannotRead: a store path that cannot be
 // listed is a read that failed, not an absent store. It goes back to the
-// caller instead of reading as "this seat holds no attempt" (gt-8yk78).
+// caller instead of reading as "this seat holds no attempt".
 func TestEndSeatOpen_ReportsAStoreItCannotRead(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -630,7 +629,7 @@ func TestSummarize_DeadSeatCloseIsLowerBound(t *testing.T) {
 
 // TestSummarizeRepeatedStart: a seat's second start while its first attempt is
 // open closes that attempt with no time, so a later end cannot span the idle
-// gap between the two starts (gt-8r17fp).
+// gap between the two starts.
 func TestSummarizeRepeatedStart(t *testing.T) {
 	t.Parallel()
 	const bead = "gt-abc"
@@ -698,7 +697,7 @@ func TestSummarizeRepeatedStart(t *testing.T) {
 // TestSummarizeRepeatedStartFixture runs the rule over the five lines furiosa's
 // seat wrote on gt-8r17fp: its first start was never ended, so the second start
 // closes it with no time, and the end at 22:49:43 cannot span the four idle
-// days back to the start on 11-11 (a 372229-second attempt) (gt-04rwtv).
+// days back to the start on 11-11 (a 372229-second attempt).
 func TestSummarizeRepeatedStartFixture(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -1027,7 +1026,7 @@ func TestSummarize_MissingLogIsZeroAttempts(t *testing.T) {
 // whitespace and control characters are refused as a bead id that is not a path
 // component is. A close refuses only an empty seat: a log written before this
 // rule can hold an attempt under a seat with a space in it, and that attempt
-// must still be closable (gt-rm0ab).
+// must still be closable.
 func TestStartEnd_RejectASeatThatIsNotOneToken(t *testing.T) {
 	t.Parallel()
 	st := New(t.TempDir(), fixedClock{at: testEpoch})
@@ -1077,7 +1076,7 @@ func TestDefaultDir(t *testing.T) {
 
 // A log written before the whitespace rule still reads as it did: a seat with a
 // space in it is an attempt, not a corrupt line, so a tightened rule does not
-// change the totals of spans already recorded (gt-rm0ab).
+// change the totals of spans already recorded.
 func TestSummarize_ReadsALegacySeatWithAWhitespaceAsItDid(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -1101,7 +1100,7 @@ func TestSummarize_ReadsALegacySeatWithAWhitespaceAsItDid(t *testing.T) {
 
 // An attempt a log holds under a seat with a space in it can still be closed:
 // the close refuses only an empty seat, so the attempt does not stay open
-// forever behind the whitespace rule (gt-rm0ab).
+// forever behind the whitespace rule.
 func TestEndOpen_ClosesALegacySeatWithAWhitespace(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

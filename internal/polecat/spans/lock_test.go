@@ -8,7 +8,7 @@ import (
 )
 
 // The in-process mutex map holds only the logs in use: once the last holder of
-// a log's lock releases it, nothing remains for that path (gt-rm0ab).
+// a log's lock releases it, nothing remains for that path.
 func TestLockLog_ForgetsAPathOnceNoOneHoldsIt(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "gt-abc.jsonl.lock")

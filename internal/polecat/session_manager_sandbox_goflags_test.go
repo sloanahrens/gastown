@@ -76,8 +76,8 @@ func gcflagWords(goflags string) (words []string) {
 }
 
 // A sandbox seat keeps the image's compile flag whatever its seat type says: a
-// GOFLAGS that replaces the image's loses the cache key the seed shares
-// (gt-efdlfv). A tmux launch gains nothing.
+// GOFLAGS that replaces the image's loses the cache key the seed shares.
+// A tmux launch gains nothing.
 //
 //testpolicy:allow parallel — points the process-wide sandbox routing at a temp town, which another test must not see mid-run
 func TestSandboxSeatGoFlagsCarryTheImageCompileFlag(t *testing.T) {

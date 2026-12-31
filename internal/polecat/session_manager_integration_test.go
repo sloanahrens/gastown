@@ -25,8 +25,7 @@ var testSessionCounter atomic.Int64
 // reads operational.session.startup_nudge_verify_delay from
 // <townRoot>/settings/config.json with townRoot = Dir(rig.Path); left at the
 // compiled-in default the two retries sleep 25s each, and every test that
-// drives the retry loop against a live fake pane paid ~57s for nothing
-// (gt-0mbw).
+// drives the retry loop against a live fake pane paid ~57s for nothing.
 func fastStartupNudgeRig(t *testing.T) *rig.Rig {
 	t.Helper()
 	townRoot := t.TempDir()

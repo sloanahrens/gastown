@@ -96,7 +96,7 @@ func startSpanLockHolder(t *testing.T, path string) (stop func()) {
 }
 
 // The append lock is a record lock, so another process holding it makes an
-// append in this process wait until that process releases it (gt-rm0ab).
+// append in this process wait until that process releases it.
 func TestAppend_WaitsForAnotherProcessToReleaseTheLog(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
