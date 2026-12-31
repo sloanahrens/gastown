@@ -850,7 +850,7 @@ func TestReworkProgramReworkNumbersTickerExistsWhenOff(t *testing.T) {
 	d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{
 		ReworkNumbers: &agentconfig.ReworkNumbersConfig{Enabled: true},
 	}}
-	// Starting the ticker also starts the start-time check (gt-4v9xog): the step
+	// Starting the ticker also starts the start-time check: the step
 	// is faked so it reads no town, and the run is joined before the test ends.
 	read := 0
 	d.reworkNumbersStepFor = reworkProgramSource(t, &read)
@@ -1339,7 +1339,7 @@ func TestTriggerReworkNumbersRecordsTheLastRun(t *testing.T) {
 }
 
 // A panic in the pass goroutine's step ends the pass, not the daemon: it is
-// recorded as patrol:rework_numbers and the running flag resets (gt-5s29no).
+// recorded as patrol:rework_numbers and the running flag resets.
 // The step seam panics before any read, so no I/O reaches the bubble.
 func TestPatrolGuardReworkNumbersSurvivesAPanic(t *testing.T) {
 	t.Parallel()
@@ -1365,7 +1365,7 @@ func TestPatrolGuardReworkNumbersSurvivesAPanic(t *testing.T) {
 	})
 }
 
-// TestTickWhileOffT5ReworkNumbers: a tick reads the ledgers only while the patrol is on (gt-vpsiq0).
+// TestTickWhileOffT5ReworkNumbers: a tick reads the ledgers only while the patrol is on.
 func TestTickWhileOffT5ReworkNumbers(t *testing.T) {
 	t.Parallel()
 	recs, reviews := reworkProgramFigureWeek(t)

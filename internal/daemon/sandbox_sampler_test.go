@@ -142,7 +142,7 @@ func sandboxSamplerFiles(dir string) ([]string, error) {
 
 // TestSandboxSamplerDefaultsToTheRowWriter builds the sampler with no writer
 // seam, the way the patrol will, and checks the rows reach the day file
-// resourcesampler.AppendRow keeps (gt-6bmp5y).
+// resourcesampler.AppendRow keeps.
 func TestSandboxSamplerDefaultsToTheRowWriter(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 14, 9, 30, 5, 0, time.UTC)
@@ -161,7 +161,7 @@ func TestSandboxSamplerDefaultsToTheRowWriter(t *testing.T) {
 
 // TestSandboxSamplerTick is the bead's acceptance, and the refusal branches
 // beside it: one tick writes the rows its source returns, and a tick whose
-// source fails writes none and logs once (gt-6e3crf).
+// source fails writes none and logs once.
 func TestSandboxSamplerTick(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 14, 9, 30, 5, 0, time.UTC)
@@ -346,7 +346,7 @@ func (h *hangingFirstTickSource) Tick(ctx context.Context) (resourcesampler.Seat
 	}, nil
 }
 
-// TestSandboxSamplerTickEndsAtItsBound is the bead's acceptance (gt-psegop): the
+// TestSandboxSamplerTickEndsAtItsBound is the bead's acceptance: the
 // tick ends at its own bound, writes nothing it read before the bound, and the
 // next tick reads the recovered source and writes its row.
 func TestSandboxSamplerTickEndsAtItsBound(t *testing.T) {
@@ -382,7 +382,7 @@ func TestSandboxSamplerTickEndsAtItsBound(t *testing.T) {
 	}
 }
 
-// TestSandboxSamplerTickReportsItsWork: Tick is true only for a tick that read the source and wrote every row (gt-99kfhp).
+// TestSandboxSamplerTickReportsItsWork: Tick is true only for a tick that read the source and wrote every row.
 func TestSandboxSamplerTickReportsItsWork(t *testing.T) {
 	t.Parallel()
 	seats := &fakeSeatSource{tick: resourcesampler.SeatTick{Rows: []resourcesampler.Row{sandboxSeatRow("mango-toast")}}}
@@ -432,7 +432,7 @@ func (d *deadlineRecordingSource) Tick(ctx context.Context) (resourcesampler.Sea
 }
 
 // TestSandboxSamplerDefaultTimeout pins the zero timeout's default at the seam
-// the source sees: the read is bounded, and the bound is the default (gt-psegop).
+// the source sees: the read is bounded, and the bound is the default.
 func TestSandboxSamplerDefaultTimeout(t *testing.T) {
 	t.Parallel()
 	source := &deadlineRecordingSource{}
@@ -448,7 +448,7 @@ func TestSandboxSamplerDefaultTimeout(t *testing.T) {
 	}
 }
 
-// TestSandboxSamplerDefaultsOff is the patrol's registration test (gt-7d7jvn):
+// TestSandboxSamplerDefaultsOff is the patrol's registration test:
 // a town that does not name the key samples no seat, so an upgrade never
 // starts one gateway exec per live seat on its own.
 func TestSandboxSamplerDefaultsOff(t *testing.T) {
@@ -471,7 +471,7 @@ func TestSandboxSamplerDefaultsOff(t *testing.T) {
 
 // TestSandboxSamplerInterval pins the patrol's own cadence: 60 seconds unless
 // configured, and a configured value cannot make it pay for a seat read more
-// often than the floor (gt-7d7jvn).
+// often than the floor.
 func TestSandboxSamplerInterval(t *testing.T) {
 	t.Parallel()
 	if got := sandboxSamplerInterval(nil); got != 60*time.Second {
@@ -505,7 +505,7 @@ func (c *countingSeatSource) Tick(context.Context) (resourcesampler.SeatTick, er
 }
 
 // panickingSeatSource is a seat source whose read panics before any I/O, the
-// seam a sandbox_sampler panic comes through (gt-u78x2k).
+// seam a sandbox_sampler panic comes through.
 type panickingSeatSource struct{}
 
 func (panickingSeatSource) Tick(context.Context) (resourcesampler.SeatTick, error) {
@@ -513,7 +513,7 @@ func (panickingSeatSource) Tick(context.Context) (resourcesampler.SeatTick, erro
 }
 
 // A panic in the tick goroutine ends the pass, not the daemon: the guard records
-// it as patrol:sandbox_sampler and the running flag resets (gt-5s29no).
+// it as patrol:sandbox_sampler and the running flag resets.
 // synctest.Wait lets the goroutine's defers finish; the fake seam does no I/O.
 func TestPatrolGuardSandboxSamplerSurvivesAPanic(t *testing.T) {
 	t.Parallel()
@@ -564,7 +564,7 @@ func newSandboxPatrolDaemon(t *testing.T, town string, clock clockwork.Clock, co
 }
 
 // TestTriggerSandboxSamplerTicksThroughTheLiveSeams is the patrol's wiring
-// test (gt-7d7jvn): one trigger reads the seat source the seam builds for the
+// test: one trigger reads the seat source the seam builds for the
 // town at the source's per-seat bound, and the row lands in the host rows' day
 // file.
 func TestTriggerSandboxSamplerTicksThroughTheLiveSeams(t *testing.T) {
@@ -625,7 +625,7 @@ func TestTriggerSandboxSamplerOffTicksNothing(t *testing.T) {
 	noConfig.triggerSandboxSampler()
 }
 
-// TestTriggerSandboxSamplerRecordsTheLastRun: only a tick that wrote its rows records sandbox_sampler, at the clock's time (gt-ggj10w).
+// TestTriggerSandboxSamplerRecordsTheLastRun: only a tick that wrote its rows records sandbox_sampler, at the clock's time.
 func TestTriggerSandboxSamplerRecordsTheLastRun(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 15, 9, 0, 0, 0, time.UTC)
@@ -658,7 +658,7 @@ func TestTriggerSandboxSamplerRecordsTheLastRun(t *testing.T) {
 
 // TestSandboxSamplerBuildsTheGatewaySourceByDefault: with no seam set, the
 // patrol's sampler reads the source through the gateway's own openshell CLI
-// and writes beside the host rows (gt-7d7jvn).
+// and writes beside the host rows.
 func TestSandboxSamplerBuildsTheGatewaySourceByDefault(t *testing.T) {
 	t.Parallel()
 	d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(io.Discard, "", 0)}
@@ -675,7 +675,7 @@ func TestSandboxSamplerBuildsTheGatewaySourceByDefault(t *testing.T) {
 
 // TestStartSandboxSamplerTicker: the patrol gets its own ticker when it is on,
 // and none when the town does not name it. The interval it asks for is the
-// patrol's cadence — the 60 s default, or the configured value (gt-23zbmi).
+// patrol's cadence — the 60 s default, or the configured value.
 func TestStartSandboxSamplerTicker(t *testing.T) {
 	t.Parallel()
 	ticks := make(chan time.Time)
@@ -691,7 +691,7 @@ func TestStartSandboxSamplerTicker(t *testing.T) {
 	}
 
 	// The ticker exists with the patrol off, so a reload that switches it on
-	// runs from the next tick (gt-1swg7k).
+	// runs from the next tick.
 	if channel, stop := d.startSandboxSamplerTicker(); channel == nil || stop == nil {
 		t.Error("a town that does not name sandbox_sampler started no ticker")
 	}
@@ -874,7 +874,7 @@ func (r *sandboxRunDaemon) stop(t *testing.T, done <-chan error) {
 }
 
 // TestRunSandboxSamplerTickDrivesThePatrol is the Run wiring and cadence
-// acceptance (gt-23zbmi): Run asks for the patrol's ticker at the 60 s default,
+// acceptance: Run asks for the patrol's ticker at the 60 s default,
 // a tick on that ticker reads the seat source, and the row lands in the host
 // rows' day file. The census test's stubs keep the rest of startup off the
 // host.
@@ -904,8 +904,8 @@ func TestRunSandboxSamplerTickDrivesThePatrol(t *testing.T) {
 	}
 }
 
-// TestRunSandboxSamplerTickDoesNotHoldTheLoop is the finding's acceptance
-// (gt-23zbmi): a seat read that waits on the gateway holds its own goroutine,
+// TestRunSandboxSamplerTickDoesNotHoldTheLoop is the finding's acceptance:
+// a seat read that waits on the gateway holds its own goroutine,
 // so Run still reaches its shutdown while the tick is blocked. A tick run
 // inline in the select loop would leave Run inside the read.
 func TestRunSandboxSamplerTickDoesNotHoldTheLoop(t *testing.T) {
@@ -928,7 +928,7 @@ func TestRunSandboxSamplerTickDoesNotHoldTheLoop(t *testing.T) {
 // TestSandboxSamplerSkipsATickWhileOneReads is the refusal the off-loop tick
 // needs: a tick that arrives while the previous one is still reading the seats
 // is skipped and logged, never a second read of the gateway for one interval,
-// and the guard is released for the tick after it (gt-23zbmi).
+// and the guard is released for the tick after it.
 func TestSandboxSamplerSkipsATickWhileOneReads(t *testing.T) {
 	t.Parallel()
 	source := &heldSeatSource{started: make(chan struct{}, 1), release: make(chan struct{})}
@@ -1005,7 +1005,7 @@ func sandboxVMRow() resourcesampler.Row {
 
 // TestSandboxSamplerWritesTheVMRow is the bead's acceptance: the VM row goes
 // through the same writer as the seat rows, in the same day file, and the VM
-// read starts only after the seat rows are written (gt-2qe2m6).
+// read starts only after the seat rows are written.
 func TestSandboxSamplerWritesTheVMRow(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 14, 9, 30, 5, 0, time.UTC)
@@ -1039,7 +1039,7 @@ func TestSandboxSamplerWritesTheVMRow(t *testing.T) {
 
 // TestSandboxSamplerVMWritesNoRowOnFailure is the bead's acceptance: a VM read
 // that fails, or that finds no seat to read, writes no VM row and never zeros,
-// and the seat rows the tick already wrote stay (gt-2qe2m6).
+// and the seat rows the tick already wrote stay.
 func TestSandboxSamplerVMWritesNoRowOnFailure(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 14, 9, 30, 5, 0, time.UTC)
@@ -1102,8 +1102,7 @@ func TestSandboxSamplerVMWritesNoRowOnFailure(t *testing.T) {
 
 // TestSandboxSamplerVMSlowStillWritesTheSeatRows is the attempt-2 finding's
 // acceptance: the VM read has a bound of its own, so a read that hangs costs
-// the VM row and logs one line, and the seat rows the tick wrote stay
-// (gt-2qe2m6).
+// the VM row and logs one line, and the seat rows the tick wrote stay.
 func TestSandboxSamplerVMSlowStillWritesTheSeatRows(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 14, 9, 30, 5, 0, time.UTC)
@@ -1138,7 +1137,7 @@ func TestSandboxSamplerVMSlowStillWritesTheSeatRows(t *testing.T) {
 
 // TestSandboxSamplerRegistersTheVMSource is the bead's acceptance: the patrol's
 // sampler carries the gateway VM source beside the seat source, bounded by its
-// own default (gt-2qe2m6).
+// own default.
 func TestSandboxSamplerRegistersTheVMSource(t *testing.T) {
 	t.Parallel()
 	d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(io.Discard, "", 0)}
@@ -1159,7 +1158,7 @@ func TestSandboxSamplerRegistersTheVMSource(t *testing.T) {
 // TestVMReadBudgetLeavesRoomForTheNextSeat pins the production shape the
 // next-seat fallback depends on: the VM read's whole bound covers more than one
 // seat's own bound, so a first seat that hangs for all of its bound does not use
-// up the budget before the fallback tries the next seat (gt-2qe2m6).
+// up the budget before the fallback tries the next seat.
 func TestVMReadBudgetLeavesRoomForTheNextSeat(t *testing.T) {
 	t.Parallel()
 	if vmSeatAttempts < 2 {

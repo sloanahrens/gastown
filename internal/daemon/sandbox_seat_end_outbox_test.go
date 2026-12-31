@@ -28,7 +28,7 @@ import (
 
 // A seat's outbox is copied out of its sandbox before either delete step of the
 // seat end can remove that sandbox: the copy is the host's only copy of what
-// the seat wrote (gt-c6tofd).
+// the seat wrote.
 func TestNoBeadAccessSeatEndCopiesTheOutboxBeforeTheDelete(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
@@ -68,7 +68,7 @@ func TestNoBeadAccessSeatEndCopiesTheOutboxBeforeTheDelete(t *testing.T) {
 
 // A seat whose outbox cannot be copied out keeps its sandbox: the sandbox is
 // the only copy of what the seat wrote, so nothing is deleted and the reason
-// names the copy failure (gt-c6tofd).
+// names the copy failure.
 func TestNoBeadAccessSeatEndFailedCopyOutKeepsTheSeat(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
@@ -177,7 +177,7 @@ func TestNoBeadAccessSeatEndSkipsTheCopyWhenTheSandboxIsGone(t *testing.T) {
 
 // A sandbox record the host cannot read keeps the seat at the copy step: the
 // copy is not asked, the kept reason names the read failure, and no sandbox is
-// deleted on a record this step could not read (gt-c6tofd, gt-p0nzjw).
+// deleted on a record this step could not read.
 func TestNoBeadAccessSeatEndUnreadableRecordIsNotCopied(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
@@ -225,7 +225,7 @@ func TestNoBeadAccessSeatEndUnreadableRecordIsNotCopied(t *testing.T) {
 
 // A record the copy step cannot read keeps the seat there: no copy is made, no
 // deleter runs, and the reason names the record. A seat with no record at all is
-// still copied from the gateway-built record (gt-p0nzjw).
+// still copied from the gateway-built record.
 func TestCopySeatOutboxKeepsTheSeatWhenItsRecordCannotBeRead(t *testing.T) {
 	t.Parallel()
 	t.Run("unparseable record keeps the seat", func(t *testing.T) {
@@ -280,7 +280,7 @@ func (t beforeHasSessionTmux) HasSession(name string) (bool, error) {
 // A sandbox record that the copy step cannot read, and that reads again before
 // the delete step asks for it, must not delete the sandbox: the first call keeps
 // the seat before any delete, and a later call copies the outbox before it
-// deletes (gt-p0nzjw).
+// deletes.
 func TestCopySeatOutboxKeepsTheSeatWhenTheRecordReturnsBeforeTheDelete(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
@@ -443,7 +443,7 @@ func seatOutboxEscalation() string {
 }
 
 // A seat that ended with a HELP request in its outbox files it as one
-// escalation bead, raised as the seat and about its bead (gt-s4gfph).
+// escalation bead, raised as the seat and about its bead.
 func TestNoBeadAccessSeatEndFilesTheOutboxEscalation(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
@@ -489,7 +489,7 @@ func TestNoBeadAccessSeatEndFilesTheOutboxEscalation(t *testing.T) {
 
 // A seat whose escalation the store did not file keeps its sandbox: the
 // request is what the outbox exists for, and the sandbox is where a later pass
-// reads it from (gt-s4gfph).
+// reads it from.
 func TestNoBeadAccessSeatEndFailedEscalationKeepsTheSeat(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
@@ -537,8 +537,7 @@ func TestNoBeadAccessSeatEndFailedEscalationKeepsTheSeat(t *testing.T) {
 }
 
 // A seat end that runs again after a failed escalation files the escalation
-// alone: the notes and findings the earlier pass wrote are not written twice
-// (gt-s4gfph).
+// alone: the notes and findings the earlier pass wrote are not written twice.
 func TestNoBeadAccessSeatEndRetriesOnlyTheEscalation(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
@@ -588,7 +587,7 @@ func TestNoBeadAccessSeatEndRetriesOnlyTheEscalation(t *testing.T) {
 }
 
 // A seat's outbox title replaces its bead's title, the edit a file-mode
-// `gt bead update` makes with no bead to write it (gt-s4gfph).
+// `gt bead update` makes with no bead to write it.
 func TestNoBeadAccessSeatEndAppliesTheOutboxTitle(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
@@ -615,8 +614,7 @@ func TestNoBeadAccessSeatEndAppliesTheOutboxTitle(t *testing.T) {
 }
 
 // An outbox is applied once however many times the seat end runs: a pass that
-// reads the same bytes again writes no second note, finding, tick or escalation
-// (gt-s4gfph).
+// reads the same bytes again writes no second note, finding, tick or escalation.
 func TestNoBeadAccessSeatEndAppliesAnOutboxOnce(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
@@ -665,8 +663,7 @@ func TestNoBeadAccessSeatEndAppliesAnOutboxOnce(t *testing.T) {
 }
 
 // A second raise of one bead's request adds no escalation bead: one open
-// escalation stands for the request, however many passes read the outbox
-// (gt-s4gfph).
+// escalation stands for the request, however many passes read the outbox.
 func TestNoBeadAccessSeatEndDoesNotFileTheEscalationTwice(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
@@ -702,7 +699,7 @@ func TestNoBeadAccessSeatEndDoesNotFileTheEscalationTwice(t *testing.T) {
 	}
 }
 
-// A seat-end raise skips a request the poll already raised and closed, still files a different one, and fails on an unreadable record (gt-3jt9j3).
+// A seat-end raise skips a request the poll already raised and closed, still files a different one, and fails on an unreadable record.
 func TestNoBeadAccessSeatEndEscalateSkipsWhatThePollRaised(t *testing.T) {
 	t.Parallel()
 	const text = "HELP: nothing lands\n\nSeverity: high"
@@ -740,7 +737,7 @@ func TestNoBeadAccessSeatEndEscalateSkipsWhatThePollRaised(t *testing.T) {
 }
 
 // A first pass files no escalation the outbox poll already raised, and keeps
-// the seat when the poll's raised record cannot be read (gt-4bg3oc).
+// the seat when the poll's raised record cannot be read.
 func TestNoBeadAccessSeatEndSkipsAnEscalationThePollRaised(t *testing.T) {
 	t.Parallel()
 	const text = "HELP: the acceptance list names a missing file\n\nSeverity: high"
@@ -782,7 +779,7 @@ func TestNoBeadAccessSeatEndSkipsAnEscalationThePollRaised(t *testing.T) {
 	}
 }
 
-// A retry skips an escalation the poll raised, files one it did not, and keeps the seat on an unparsable record (gt-myploy).
+// A retry skips an escalation the poll raised, files one it did not, and keeps the seat on an unparsable record.
 func TestNoBeadAccessSeatEndRetrySkipsAnEscalationThePollRaised(t *testing.T) {
 	t.Parallel()
 	const text = "HELP: the acceptance list names a missing file\n\nSeverity: high"
@@ -827,7 +824,7 @@ func TestNoBeadAccessSeatEndRetrySkipsAnEscalationThePollRaised(t *testing.T) {
 
 // A seat that wrote notes but no result.json is reported: the notes are not
 // applied, since nothing names the outcome they belong to, and the copy keeps
-// them (gt-s4gfph).
+// them.
 func TestNoBeadAccessSeatEndNotesWithoutAResultAreReported(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
@@ -857,8 +854,7 @@ func TestNoBeadAccessSeatEndNotesWithoutAResultAreReported(t *testing.T) {
 }
 
 // A name a path cannot hold names no applied record: the write and the read
-// both refuse it rather than reaching outside the runtime directory
-// (gt-s4gfph).
+// both refuse it rather than reaching outside the runtime directory.
 func TestNoBeadAccessSeatEndRefusesAnUnnameableAppliedRecord(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -871,8 +867,7 @@ func TestNoBeadAccessSeatEndRefusesAnUnnameableAppliedRecord(t *testing.T) {
 }
 
 // An applied record the host cannot read applies the outbox again, and says so:
-// a repeated note is the lesser harm, a record taken as applied is not
-// (gt-s4gfph).
+// a repeated note is the lesser harm, a record taken as applied is not.
 func TestNoBeadAccessSeatEndReappliesAnUnreadableAppliedRecord(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -939,8 +934,7 @@ func TestNoBeadAccessSeatEndReappliesAnUnreadableAppliedRecord(t *testing.T) {
 }
 
 // An escalation the store cannot search for keeps the seat: the request may
-// already be filed, and a keep is the answer to a question that did not answer
-// (gt-s4gfph).
+// already be filed, and a keep is the answer to a question that did not answer.
 func TestNoBeadAccessSeatEndUnreadableEscalationLookupKeepsTheSeat(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
@@ -976,8 +970,7 @@ func TestNoBeadAccessSeatEndUnreadableEscalationLookupKeepsTheSeat(t *testing.T)
 // A seat the town has re-slung works another bead, and its sandbox, outbox and
 // intent record belong to that run. The landed bead's end leaves the outbox
 // alone: it neither copies nor applies it, so another run's result is never
-// read as the landed bead's, not even to be refused, and the seat is kept
-// (gt-wipy7q).
+// read as the landed bead's, not even to be refused, and the seat is kept.
 func TestNoBeadAccessSeatEndLeavesAMovedOnSeatsOutbox(t *testing.T) {
 	t.Parallel()
 	const movedBead = "gt-moved"
@@ -1043,7 +1036,7 @@ func seedRecordlessMovedOnSeat(t *testing.T, movedBead string) (*seatEndFake, *s
 }
 
 // A seat with no sandbox record that finished another bead moves on: the landed
-// bead's end writes nothing from its outbox (gt-2jk2py).
+// bead's end writes nothing from its outbox.
 func TestNoBeadAccessSeatEndLeavesRecordlessMovedOnSeatsOutbox(t *testing.T) {
 	t.Parallel()
 	f, _ := seedRecordlessMovedOnSeat(t, "gt-moved")
@@ -1068,7 +1061,7 @@ func TestNoBeadAccessSeatEndLeavesRecordlessMovedOnSeatsOutbox(t *testing.T) {
 }
 
 // The end of a recordless seat that works another bead says its outbox is left
-// for that run, and never that the outbox is not applied (gt-2jk2py).
+// for that run, and never that the outbox is not applied.
 func TestNoBeadAccessSeatEndLogsRecordlessMovedOnOutboxLeft(t *testing.T) {
 	t.Parallel()
 	f, logs := seedRecordlessMovedOnSeat(t, "gt-moved")
@@ -1082,8 +1075,7 @@ func TestNoBeadAccessSeatEndLogsRecordlessMovedOnOutboxLeft(t *testing.T) {
 
 // An outbox the validator refuses is reported and not applied, and it does not
 // keep the seat: the sandbox holds the same bytes, so a later pass would refuse
-// them the same way, and the copy stays on the host for an operator
-// (gt-s4gfph).
+// them the same way, and the copy stays on the host for an operator.
 func TestNoBeadAccessSeatEndRefusedOutboxIsNotApplied(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
@@ -1113,7 +1105,7 @@ func TestNoBeadAccessSeatEndRefusedOutboxIsNotApplied(t *testing.T) {
 }
 
 // An outbox the host cannot read keeps the seat: nothing is applied from a read
-// that failed, and the sandbox stays with the copy (gt-s4gfph).
+// that failed, and the sandbox stays with the copy.
 func TestNoBeadAccessSeatEndUnreadableOutboxKeepsTheSeat(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
@@ -1150,7 +1142,7 @@ func TestNoBeadAccessSeatEndUnreadableOutboxKeepsTheSeat(t *testing.T) {
 
 // A second, different HELP request about the same bead is a second ask: the
 // first request's open escalation does not stand for it, so it files its own
-// bead rather than being dropped as a repeat (gt-kj60e4).
+// bead rather than being dropped as a repeat.
 func TestNoBeadAccessSeatEndFilesASecondDistinctRequest(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
@@ -1193,8 +1185,8 @@ func TestNoBeadAccessSeatEndFilesASecondDistinctRequest(t *testing.T) {
 }
 
 // A first line longer than seatEscalationTitleMax is shortened to a title bd
-// accepts, while the whole request stays the reason and names the fingerprint
-// (gt-xpcgzb); TestNoBeadAccessSeatEndFilesTheOutboxEscalation holds a short one.
+// accepts, while the whole request stays the reason and names the fingerprint;
+// TestNoBeadAccessSeatEndFilesTheOutboxEscalation holds a short one.
 func TestNoBeadAccessSeatEndShortensALongEscalationTitle(t *testing.T) {
 	t.Parallel()
 	// The expected titles are whole runes, so a cut inside one would differ.
@@ -1221,7 +1213,7 @@ func TestNoBeadAccessSeatEndShortensALongEscalationTitle(t *testing.T) {
 }
 
 // A note its store refused keeps the seat: the bead does not carry what the seat
-// wrote, and the copy the end read is the host's only remaining one (gt-kj60e4).
+// wrote, and the copy the end read is the host's only remaining one.
 func TestNoBeadAccessSeatEndFailedNoteWriteKeepsTheSeat(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
@@ -1268,7 +1260,7 @@ func TestNoBeadAccessSeatEndFailedNoteWriteKeepsTheSeat(t *testing.T) {
 	}
 }
 
-// slungSeatEnd is a seat slung on endBead with no turn end and an outbox holding result (gt-uds0gt).
+// slungSeatEnd is a seat slung on endBead with no turn end and an outbox holding result.
 func slungSeatEnd(t *testing.T, result string) *seatEndFake {
 	t.Helper()
 	f := newSeatEndFake(t)
@@ -1279,7 +1271,7 @@ func slungSeatEnd(t *testing.T, result string) *seatEndFake {
 	return f
 }
 
-// A seat end records the ESCALATED stop of a slung seat whose outbox asks for help above LOW (gt-uds0gt).
+// A seat end records the ESCALATED stop of a slung seat whose outbox asks for help above LOW.
 func TestNoBeadAccessSeatEndRecordsEscalationStop(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, result, state, exit string }{
@@ -1297,7 +1289,7 @@ func TestNoBeadAccessSeatEndRecordsEscalationStop(t *testing.T) {
 	}
 }
 
-// A stop the record cannot take is logged with its seat, and the escalation is still filed (gt-uds0gt).
+// A stop the record cannot take is logged with its seat, and the escalation is still filed.
 func TestNoBeadAccessSeatEndStopWriteFails(t *testing.T) {
 	t.Parallel()
 	f := slungSeatEnd(t, seatOutboxEscalation())
@@ -1315,8 +1307,7 @@ func TestNoBeadAccessSeatEndStopWriteFails(t *testing.T) {
 }
 
 // A seat kept for a refused write is offered again, and the retry writes the
-// note the bead never got without repeating the finding the first pass wrote
-// (gt-kj60e4).
+// note the bead never got without repeating the finding the first pass wrote.
 func TestNoBeadAccessSeatEndRetriesOnlyTheRefusedWrite(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
@@ -1358,7 +1349,7 @@ func TestNoBeadAccessSeatEndRetriesOnlyTheRefusedWrite(t *testing.T) {
 	}
 }
 
-// A seat recorded ESCALATED on its bead keeps the bead open and files the escalation (gt-qxlclw).
+// A seat recorded ESCALATED on its bead keeps the bead open and files the escalation.
 func TestNoBeadAccessSeatEndEscalatedBeadStaysHooked(t *testing.T) {
 	t.Parallel()
 	f := slungSeatEnd(t, `{"bead_id":"`+endBead+`","status":"deferred","escalation":{"text":"HELP: a missing file\n\nSeverity: high"}}`)
@@ -1376,7 +1367,7 @@ func TestNoBeadAccessSeatEndEscalatedBeadStaysHooked(t *testing.T) {
 }
 
 // The poll reads a request the seat end filed and closed: no second escalation,
-// and the poll records the seat's stop for it (gt-b9xyqw).
+// and the poll records the seat's stop for it.
 func TestNoBeadAccessOutboxPollSkipsWhatTheSeatEndRaised(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
@@ -1411,7 +1402,7 @@ func TestNoBeadAccessOutboxPollSkipsWhatTheSeatEndRaised(t *testing.T) {
 	}
 }
 
-// With the seat end's escalation still open, the poll files no second one (gt-b9xyqw).
+// With the seat end's escalation still open, the poll files no second one.
 func TestNoBeadAccessOutboxPollSkipsAnOpenSeatEndEscalation(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
@@ -1428,7 +1419,7 @@ func TestNoBeadAccessOutboxPollSkipsAnOpenSeatEndEscalation(t *testing.T) {
 }
 
 // An unreadable raised record does not block the poll's filing: it is logged,
-// and the escalation is filed through the open-escalation check (gt-b9xyqw).
+// and the escalation is filed through the open-escalation check.
 func TestNoBeadAccessOutboxPollFilesThroughAnUnreadableRaisedRecord(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
@@ -1446,7 +1437,7 @@ func TestNoBeadAccessOutboxPollFilesThroughAnUnreadableRaisedRecord(t *testing.T
 	}
 }
 
-// A raised record the seat end cannot write is logged, and the request stays filed (gt-b9xyqw).
+// A raised record the seat end cannot write is logged, and the request stays filed.
 func TestNoBeadAccessSeatEndRaisedRecordWriteFails(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
@@ -1471,7 +1462,7 @@ func TestNoBeadAccessSeatEndRaisedRecordWriteFails(t *testing.T) {
 }
 
 // A bead stays deferred unless its seat's record reads ESCALATED for it, and an
-// unreadable record is logged with its seat (gt-qxlclw).
+// unreadable record is logged with its seat.
 func TestNoBeadAccessSeatEndStillDefers(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -1517,7 +1508,7 @@ func (c *refusedStatusClient) Update(id string, opts beads.UpdateOptions) error 
 }
 
 // A deferred outbox applied to a bead waiting to land writes no status and keeps
-// its notes (gt-1tljzf).
+// its notes.
 func TestNoBeadAccessSeatEndLeavesAReadyBeadsStatus(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
@@ -1540,7 +1531,7 @@ func TestNoBeadAccessSeatEndLeavesAReadyBeadsStatus(t *testing.T) {
 }
 
 // A deferred status the store refused is retried once the bead waits to land: the
-// retry writes no status and leaves nothing pending (gt-1tljzf).
+// retry writes no status and leaves nothing pending.
 func TestNoBeadAccessSeatEndRetryLeavesAReadyBeadsStatus(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
@@ -1570,7 +1561,7 @@ func TestNoBeadAccessSeatEndRetryLeavesAReadyBeadsStatus(t *testing.T) {
 
 // A submission applied to a seat slung for its bead marks the seat submitted, so
 // ClearLanded stops it. A record slung for another bead is not changed, and an
-// unreadable record is logged without keeping the seat (gt-fu5zg7).
+// unreadable record is logged without keeping the seat.
 func TestNoBeadAccessSeatEndMarksTheSeatSubmitted(t *testing.T) {
 	t.Parallel()
 	seat := intent.Seat{Rig: endRig, Role: constants.RolePolecat, Name: endPolecat}
@@ -1655,7 +1646,7 @@ func refusedSeatFakeAccepting(t *testing.T, closed bool, acceptance, result stri
 // TestApplySeatOutboxRefusedOpenBead); an accepted submission and a HELP stop
 // record none here, and a failed write is logged while the apply keeps its result. A pass after a failed
 // write records the turn end again, and a pass over an applied outbox whose bead
-// cannot be read keeps its result (gt-spa805).
+// cannot be read keeps its result.
 func TestApplySeatOutboxRefusedSubmission(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -1738,7 +1729,7 @@ func TestApplySeatOutboxRefusedSubmission(t *testing.T) {
 // escalation stop (TurnState stuck, ExitType ESCALATED), not a done turn, so the
 // sandbox is kept while the escalation is open. A HELP stop's record is not
 // overwritten, a bead that cannot be read records nothing, and a closed bead keeps
-// its done turn end (gt-hl294y).
+// its done turn end.
 func TestApplySeatOutboxRefusedOpenBead(t *testing.T) {
 	t.Parallel()
 	const unticked = "- [ ] the seat's box"
@@ -1825,7 +1816,7 @@ func (g originReadCount) ListRemoteRefsWithHashes(remote, prefix string) ([]git.
 // A refused submission applied whole is judged by the first pass that finds it
 // applied: that pass reads the bead and origin, records the turn end and sets
 // RefusalJudged, so later passes read nothing. A judgment that fails leaves the
-// flag unset for the next pass (gt-4bevqu).
+// flag unset for the next pass.
 func TestApplySeatOutboxRefusalJudgedOnce(t *testing.T) {
 	t.Parallel()
 	judged := func(t *testing.T, f *seatEndFake) bool {
@@ -2050,7 +2041,7 @@ func needsSplitOutbox(branch string) string {
 // TestNoBeadAccessSeatEndNeedsSplitBranchChecks: a branch of another bead or
 // shape or not on origin records no resume_branch note or rework label and logs
 // which; the needs-split label and comment are still written, and a failed
-// origin read keeps the split pending (gt-cq2r9m).
+// origin read keeps the split pending.
 func TestNoBeadAccessSeatEndNeedsSplitBranchChecks(t *testing.T) {
 	t.Parallel()
 	const seat = endRig + "/polecats/" + endPolecat

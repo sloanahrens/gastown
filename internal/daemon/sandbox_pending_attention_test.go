@@ -114,7 +114,7 @@ func sandboxPodListJSON(pods ...string) string {
 // unschedulable past a minute raises one high item that names the pod, its age
 // and the scheduler's message verbatim; a pod younger than a minute raises
 // none; a Pending pod that was scheduled and is pulling its image raises none;
-// and the item is gone once the pod runs (gt-1gtq5g).
+// and the item is gone once the pod runs.
 func TestCollectPendingSandboxPods(t *testing.T) {
 	t.Parallel()
 	f := newPendingSandboxFixture(t)
@@ -161,7 +161,7 @@ func TestCollectPendingSandboxPods(t *testing.T) {
 // TestPendingSandboxReadNamesTheSandboxNamespace: the read is the daemon's
 // kubectl call against the sandbox kubeconfig and context, in the namespace
 // the profile names, so the item is about the cluster's pods and not a guessed
-// list (gt-1gtq5g).
+// list.
 func TestPendingSandboxReadNamesTheSandboxNamespace(t *testing.T) {
 	t.Parallel()
 	f := newPendingSandboxFixture(t)
@@ -182,7 +182,7 @@ func TestPendingSandboxReadNamesTheSandboxNamespace(t *testing.T) {
 // TestPendingSandboxReadsEachProfileNamespaceOnce: every kubernetes profile's
 // namespace is read, a namespace two profiles share is read once, and a
 // docker profile contributes none. Each namespace's pod is raised from its own
-// reply (gt-1gtq5g).
+// reply.
 func TestPendingSandboxReadsEachProfileNamespaceOnce(t *testing.T) {
 	t.Parallel()
 	f := newPendingSandboxFixture(t)
@@ -232,7 +232,7 @@ func TestPendingSandboxReadsEachProfileNamespaceOnce(t *testing.T) {
 // TestPendingSandboxReadsNoPodWithoutAKubernetesProfile: a town whose profiles
 // all run the docker driver has no sandbox pod in the cluster, so the collector
 // reads nothing and raises nothing rather than reading a namespace it has no
-// reason to look in (gt-1gtq5g).
+// reason to look in.
 func TestPendingSandboxReadsNoPodWithoutAKubernetesProfile(t *testing.T) {
 	t.Parallel()
 	f := newPendingSandboxFixture(t)
@@ -254,7 +254,7 @@ func TestPendingSandboxReadsNoPodWithoutAKubernetesProfile(t *testing.T) {
 // TestPendingSandboxUntimedPodIsLoggedOnce: a Pending unschedulable pod with no
 // creation time has no age to judge, so it raises nothing and is not skipped
 // without a word: its missing time is logged once per daemon run, and the same
-// pod with a real time older than a minute raises its item (gt-1gtq5g).
+// pod with a real time older than a minute raises its item.
 func TestPendingSandboxUntimedPodIsLoggedOnce(t *testing.T) {
 	t.Parallel()
 	f := newPendingSandboxFixture(t)
@@ -297,7 +297,7 @@ func untimedSandboxPodJSON(name, message string) string {
 // TestCollectPendingSandboxPodsUntimedAgesFromFirstSeen: an unschedulable pod with no
 // usable creation time ages from the first tick that saw it unschedulable. It
 // raises nothing at zero or fifty-nine seconds, and one item at sixty-one
-// seconds that names when it was first seen (gt-1gtq5g).
+// seconds that names when it was first seen.
 func TestCollectPendingSandboxPodsUntimedAgesFromFirstSeen(t *testing.T) {
 	t.Parallel()
 	f := newPendingSandboxFixture(t)
@@ -326,7 +326,7 @@ func TestCollectPendingSandboxPodsUntimedAgesFromFirstSeen(t *testing.T) {
 
 // TestCollectPendingSandboxPodsUntimedWindowRestartsWhenPodLeaves: a pod that leaves the
 // list drops its first-seen entry, and when it returns untimed its window
-// starts again from the tick it returns on (gt-1gtq5g).
+// starts again from the tick it returns on.
 func TestCollectPendingSandboxPodsUntimedWindowRestartsWhenPodLeaves(t *testing.T) {
 	t.Parallel()
 	f := newPendingSandboxFixture(t)
@@ -364,7 +364,7 @@ func TestCollectPendingSandboxPodsUntimedWindowRestartsWhenPodLeaves(t *testing.
 
 // TestCollectPendingSandboxPodsUntimedDropsAbsentPod: after a full read the first-seen
 // map holds only pods the read listed as unschedulable and untimed, so a pod
-// that left is not kept in memory (gt-1gtq5g).
+// that left is not kept in memory.
 func TestCollectPendingSandboxPodsUntimedDropsAbsentPod(t *testing.T) {
 	t.Parallel()
 	f := newPendingSandboxFixture(t)
@@ -386,7 +386,7 @@ func TestCollectPendingSandboxPodsUntimedDropsAbsentPod(t *testing.T) {
 
 // TestPendingSandboxFailedReadKeepsFirstSeen: a read that fails keeps the
 // first-seen map as it was, so the age keeps running across the failure and
-// the item raises when the read recovers past the window (gt-1gtq5g).
+// the item raises when the read recovers past the window.
 func TestPendingSandboxFailedReadKeepsFirstSeen(t *testing.T) {
 	t.Parallel()
 	f := newPendingSandboxFixture(t)
@@ -417,7 +417,7 @@ func TestPendingSandboxFailedReadKeepsFirstSeen(t *testing.T) {
 
 // TestPendingSandboxTimedPodIgnoresFirstSeen: a pod with a usable creation time
 // ages from that time, not from the first-seen map, and an untimed pod beside
-// it does not change that (gt-1gtq5g).
+// it does not change that.
 func TestPendingSandboxTimedPodIgnoresFirstSeen(t *testing.T) {
 	t.Parallel()
 	f := newPendingSandboxFixture(t)
@@ -442,7 +442,7 @@ func TestPendingSandboxTimedPodIgnoresFirstSeen(t *testing.T) {
 
 // TestPendingSandboxUnparseableTimestampIsUntimed: a creation time that does
 // not parse is an untimed pod, not a refused list, so the other pods in the
-// reply are still read and the bad pod ages from first seen (gt-1gtq5g).
+// reply are still read and the bad pod ages from first seen.
 func TestPendingSandboxUnparseableTimestampIsUntimed(t *testing.T) {
 	t.Parallel()
 	f := newPendingSandboxFixture(t)
@@ -464,7 +464,7 @@ func TestPendingSandboxUnparseableTimestampIsUntimed(t *testing.T) {
 
 // TestPendingSandboxEmptyMessageStillRaises: an unschedulable pod whose
 // scheduler gave no message still raises its item, saying so in place of the
-// message, so the refusal is not hidden by an empty string (gt-1gtq5g).
+// message, so the refusal is not hidden by an empty string.
 func TestPendingSandboxEmptyMessageStillRaises(t *testing.T) {
 	t.Parallel()
 	f := newPendingSandboxFixture(t)
@@ -487,7 +487,7 @@ func TestPendingSandboxEmptyMessageStillRaises(t *testing.T) {
 // TestPendingSandboxCollectorSurvivesAClusterReadFailure is the bead's third
 // box. A failed read returns the error and no items, so the collector's own
 // previous items stand rather than clearing on an unanswered read; the next
-// tick reads again and raises the pod it finds (gt-1gtq5g).
+// tick reads again and raises the pod it finds.
 func TestPendingSandboxCollectorSurvivesAClusterReadFailure(t *testing.T) {
 	t.Parallel()
 	f := newPendingSandboxFixture(t)
@@ -515,7 +515,7 @@ func TestPendingSandboxCollectorSurvivesAClusterReadFailure(t *testing.T) {
 
 // TestPendingSandboxReadRefusalsAreErrors: a reply the collector cannot trust
 // fails the collection instead of reading as no pod waiting, which would clear
-// a real item (gt-1gtq5g).
+// a real item.
 func TestPendingSandboxReadRefusalsAreErrors(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -561,7 +561,7 @@ func TestPendingSandboxReadRefusalsAreErrors(t *testing.T) {
 
 // TestPendingSandboxProfilesReadFailureIsAnError: a profile read that cannot be
 // made fails the collection, so the previous tick's items stand rather than
-// clearing because the town's settings could not be read (gt-1gtq5g).
+// clearing because the town's settings could not be read.
 func TestPendingSandboxProfilesReadFailureIsAnError(t *testing.T) {
 	t.Parallel()
 	f := newPendingSandboxFixture(t)
@@ -831,7 +831,7 @@ func TestCollectPendingSandboxPodsNeverReportsItsOwnPreviousReadOutstanding(t *t
 }
 
 // TestPatrolGuardSandboxPendingAttention: a panicking pod read is recorded as
-// patrol:sandbox_pending_attention, answers its caller, and frees the namespace (gt-syj8zv).
+// patrol:sandbox_pending_attention, answers its caller, and frees the namespace.
 func TestPatrolGuardSandboxPendingAttention(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {

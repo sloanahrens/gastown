@@ -14,7 +14,7 @@ import (
 	"github.com/steveyegge/gastown/internal/session"
 )
 
-// A sandbox seat's end judges the seat from its intent record (gt-cfv8te):
+// A sandbox seat's end judges the seat from its intent record:
 // answered is polecat.AgentFieldsFromFacts with the sandbox record's branch,
 // silent is the bead's answer, and unreadable is an error that keeps the seat.
 
@@ -79,7 +79,7 @@ func TestSandboxSeatEndRecordWorking(t *testing.T) {
 }
 
 // TestSandboxSeatEndRecordWorkBead: a seat whose record names the work bead is
-// kept on it (gt-3wo8n6). The record alone answers the hook, so the seat is
+// kept on it. The record alone answers the hook, so the seat is
 // kept with no agent bead to carry one.
 func TestSandboxSeatEndRecordWorkBead(t *testing.T) {
 	t.Parallel()
@@ -93,7 +93,7 @@ func TestSandboxSeatEndRecordWorkBead(t *testing.T) {
 }
 
 // TestSandboxSeatEndRecordNoAgent: a record that names no agent is not a
-// sandbox seat, so the end keeps it as a tmux one with no keep reason (gt-42okop).
+// sandbox seat, so the end keeps it as a tmux one with no keep reason.
 func TestSandboxSeatEndRecordNoAgent(t *testing.T) {
 	t.Parallel()
 	removed, logs := runSeatEnd(t, seatEndCase{
@@ -111,7 +111,7 @@ func TestSandboxSeatEndRecordNoAgent(t *testing.T) {
 
 // TestSandboxSeatEndRecordNoSandbox: an answered record with no sandbox record
 // names no branch, so the landed seat is kept: the branch is the sandbox
-// record's alone (gt-42okop).
+// record's alone.
 func TestSandboxSeatEndRecordNoSandbox(t *testing.T) {
 	t.Parallel()
 	removed, logs := runSeatEnd(t, seatEndCase{noSandboxRecord: true,
