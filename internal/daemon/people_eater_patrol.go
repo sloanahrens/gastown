@@ -118,6 +118,7 @@ func (d *Daemon) clearPeopleEaterAlerts(ctx context.Context, raised map[string]b
 // peopleEaterTickSeams are the tick's seams; the token reaches only fetch, ideas.weekly and the proposal fetch.
 type peopleEaterTickSeams struct {
 	readToken func(path string) (token string, configured bool, err error) // an absent file is unconfigured
+	funnelJob func(ctx context.Context) error                              // unset: no funnel Job check
 	fetch     func(ctx context.Context, token string) (peopleeater.Status, error)
 	evaluate  func(cur peopleeater.Status, failures int) []string // peopleeater.Evaluate
 	ideas     ideaSeams                                           // unset: no ideas are filed
@@ -225,6 +226,7 @@ func (d *Daemon) triggerPeopleEater() {
 		var url string
 		if url, err = peopleEaterURL(cfg); err == nil {
 			s := peopleEaterSeamsOf(d.peopleEaterHTTP, url)
+			s.funnelJob = d.checkPeopleEaterFunnelJob
 			if block := peopleEaterConfig(cfg); block != nil && block.FileIdeas {
 				s = withIdeaFiling(s, d.peopleEaterHTTP, url, newBeadsIdeaFiler(d.config.TownRoot, d.bdPathOrDefault()))
 				// The idea fetch is the tick's weekly read: a good report is recorded, and an error passes through unchanged.
@@ -294,7 +296,9 @@ type peopleEaterState struct {
 // the fetch error joined with any raise error. A good reading resets the failure
 // count, raises the alerts it owes, clears the keys it did not ask for, and returns
 // the raise and clear errors joined; a key whose filing failed is still wanted, so
-// it stays open. When both idea seams are set, a good reading also files the week's
+// it stays open. When the funnel Job seam is set, it runs after the token is read and
+// its error is logged as people_eater: <error> without failing the tick.
+// When both idea seams are set, a good reading also files the week's
 // ideas, and that error is joined in without raising an alert. When all three
 // proposal seams are set, a good reading then runs the proposals step with the
 // token and joins its error in. A refusal wrapping ErrUnauthorized also
@@ -308,6 +312,11 @@ func (d *Daemon) runPeopleEaterTick(ctx context.Context, st *peopleEaterState, s
 	token, configured, err := s.readToken(tokenFile)
 	if err != nil {
 		return fmt.Errorf("reading the token file: %w", err)
+	}
+	if s.funnelJob != nil {
+		if err := s.funnelJob(ctx); err != nil {
+			d.logger.Printf("people_eater: %v", err)
+		}
 	}
 	st.mu.Lock()
 	defer st.mu.Unlock()

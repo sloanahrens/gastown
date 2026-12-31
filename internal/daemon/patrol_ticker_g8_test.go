@@ -63,7 +63,7 @@ func TestPatrolTickerReloadGroup8(t *testing.T) {
 				t.Fatal(err)
 			}
 			requests := 0
-			d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: discardLogger, notifier: notifyfake.New()}
+			d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: discardLogger, notifier: notifyfake.New(), execCmd: peopleEaterExecIdle()}
 			d.peopleEaterHTTP = &http.Client{Transport: peopleEaterTransport(func(r *http.Request) (*http.Response, error) {
 				requests++
 				return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{"month":"2026-12","committed_micros":1,"soft_micros":4,"hard_micros":8}`)), Request: r}, nil

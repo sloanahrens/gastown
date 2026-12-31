@@ -10,6 +10,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -19,6 +20,7 @@ import (
 
 	"github.com/gofrs/flock"
 	"github.com/jonboulle/clockwork"
+	updatejob "github.com/steveyegge/gastown/deploy/k8s/update-job"
 	agentconfig "github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/notify/notifyfake"
 	"github.com/steveyegge/gastown/internal/peopleeater"
@@ -928,7 +930,7 @@ func TestTriggerPeopleEaterIdeaGate(t *testing.T) {
 				t.Fatal(err)
 			}
 			weekly := 0
-			d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(io.Discard, "", 0), notifier: notifyfake.New(), ctx: context.Background()}
+			d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(io.Discard, "", 0), notifier: notifyfake.New(), ctx: context.Background(), execCmd: peopleEaterExecIdle()}
 			d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{PeopleEater: &agentconfig.PeopleEaterConfig{Enabled: true, TokenFile: token, URL: "http://people-eater.test", FileIdeas: tt.fileIdeas}}}
 			d.peopleEaterHTTP = &http.Client{Transport: peopleEaterTransport(func(r *http.Request) (*http.Response, error) {
 				body := `{"month":"2026-12"}`
@@ -1012,7 +1014,7 @@ func peopleEaterRecordTick(t *testing.T, town string, now time.Time, fileIdeas b
 	if err := os.WriteFile(token, []byte("tok-test-0000\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	d := &Daemon{config: &Config{TownRoot: town}, logger: discardLogger, notifier: notifyfake.New(), ctx: context.Background(), clock: clockwork.NewFakeClockAt(now)}
+	d := &Daemon{config: &Config{TownRoot: town}, logger: discardLogger, notifier: notifyfake.New(), ctx: context.Background(), clock: clockwork.NewFakeClockAt(now), execCmd: peopleEaterExecIdle()}
 	d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{PeopleEater: &agentconfig.PeopleEaterConfig{Enabled: true, TokenFile: token, URL: "http://people-eater.test", FileIdeas: fileIdeas}}}
 	d.peopleEaterHTTP = &http.Client{Transport: peopleEaterTransport(func(r *http.Request) (*http.Response, error) {
 		status, body := answer(r.URL.Path)
@@ -1046,7 +1048,7 @@ func TestTriggerPeopleEaterProposalGate(t *testing.T) {
 			// A bd path that does not exist makes every bead-store call fail in-process. The first
 			// such call is the filer's list, so its wrapped error in the file step's log line shows
 			// the step reached the bead store without running bd.
-			d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(&logged, "", 0), notifier: notifyfake.New(), ctx: context.Background(), bdPath: filepath.Join(t.TempDir(), "no-such-bd")}
+			d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(&logged, "", 0), notifier: notifyfake.New(), ctx: context.Background(), bdPath: filepath.Join(t.TempDir(), "no-such-bd"), execCmd: peopleEaterExecIdle()}
 			d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{PeopleEater: &agentconfig.PeopleEaterConfig{Enabled: true, TokenFile: token, URL: "http://people-eater.test", FileProposals: tt.fileProposals}}}
 			d.peopleEaterHTTP = &http.Client{Transport: peopleEaterTransport(func(r *http.Request) (*http.Response, error) {
 				body := `{"month":"2026-12","committed_micros":1,"soft_micros":4,"hard_micros":8}`
@@ -1172,6 +1174,212 @@ type peopleEaterTransport func(*http.Request) (*http.Response, error)
 // RoundTrip implements http.RoundTripper.
 func (f peopleEaterTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
+// peopleEaterExecFake answers the daemon's execCmd seam and records the command it saw.
+type peopleEaterExecFake struct {
+	calls          int
+	argv           []string
+	stdout, stderr []byte
+	err            error
+}
+
+func (f *peopleEaterExecFake) run(cmd *exec.Cmd) ([]byte, []byte, error) {
+	f.calls++
+	f.argv = cmd.Args
+	return f.stdout, f.stderr, f.err
+}
+
+// peopleEaterExecIdle answers the funnel Job list with no Jobs, for existing tick tests not about the funnel check.
+func peopleEaterExecIdle() func(*exec.Cmd) ([]byte, []byte, error) {
+	return func(*exec.Cmd) ([]byte, []byte, error) { return []byte(`{"items":[]}`), nil, nil }
+}
+
+func peopleEaterFunnelTick(t *testing.T, rec *notifyfake.Recorder, run func(*exec.Cmd) ([]byte, []byte, error), fetchErr error) (error, string) {
+	t.Helper()
+	var logged bytes.Buffer
+	d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(&logged, "", 0), notifier: rec}
+	d.execCmd = run
+	err := d.runPeopleEaterTick(t.Context(), &peopleEaterState{}, peopleEaterTickSeams{
+		readToken: func(string) (string, bool, error) { return "tok-test-0000", true, nil },
+		funnelJob: d.checkPeopleEaterFunnelJob,
+		fetch:     func(context.Context, string) (peopleeater.Status, error) { return peopleeater.Status{}, fetchErr },
+		evaluate:  peopleeater.Evaluate,
+	}, "people-eater.token")
+	return err, logged.String()
+}
+
+// TestPeopleEaterFunnelJob: the newest funnel Job's conditions raise or clear its alert, even with a failed fetch or a warning on stderr; a running Job or no funnel Job does neither; an unreadable list raises the unread alert, logs an error and echoes no output; the trigger runs the Jobs list through execCmd and records the last run when the list cannot be read.
+func TestPeopleEaterFunnelJob(t *testing.T) {
+	t.Parallel()
+	job := func(name, ts, conds string) string {
+		return fmt.Sprintf(`{"metadata":{"name":%q,"creationTimestamp":%q},"status":{"conditions":[%s]}}`, name, ts, conds)
+	}
+	list := func(items ...string) string { return `{"items":[` + strings.Join(items, ",") + `]}` }
+	const (
+		oldTS, newTS = "2026-12-21T06:00:00Z", "2026-12-28T06:00:00Z"
+		failed       = `{"type":"Failed","status":"True"}`
+		complete     = `{"type":"Complete","status":"True"}`
+		running      = `{"type":"Active","status":"True"},{"type":"Failed","status":"False"}`
+		sentinel     = "SENTINEL-KUBECTL-OUTPUT"
+		unreadText   = "the weekly funnel Job could not be read"
+	)
+	fetchErr := errors.New("service down")
+	clearErr := errors.New("the notifier refused the clear")
+	tests := []struct {
+		name        string
+		run         *peopleEaterExecFake
+		fetchErr    error
+		failClear   error  // when set, every clear is refused with this error
+		wantErr     string // fixed wording the people_eater: log line must hold
+		wantErrIs   error  // when set, the log line must hold this error's text
+		wantEsc     string // escalation fingerprint; empty means none
+		wantEscText string // substring the alert reason must hold
+		wantClears  []string
+	}{
+		{"newest Failed escalates naming the Job even when the fetch fails", &peopleEaterExecFake{stdout: []byte(list(job("people-eater-funnel-old", oldTS, complete), job("people-eater-funnel-new", newTS, failed)))}, fetchErr, nil, "", nil, alertKeyPeopleEaterFunnelJob, "people-eater-funnel-new", []string{alertKeyPeopleEaterFunnelJobUnread}},
+		{"a warning on stderr beside good JSON raises as usual", &peopleEaterExecFake{stdout: []byte(list(job("people-eater-funnel-new", newTS, failed))), stderr: []byte("Warning: kubectl deprecated a flag\n" + sentinel)}, nil, nil, "", nil, alertKeyPeopleEaterFunnelJob, "people-eater-funnel-new", []string{alertKeyPeopleEaterFunnelJobUnread}},
+		{"a newest Failed Job escalates even when every clear fails", &peopleEaterExecFake{stdout: []byte(list(job("people-eater-funnel-new", newTS, failed)))}, nil, clearErr, "clearing the funnel Job alerts", clearErr, alertKeyPeopleEaterFunnelJob, "people-eater-funnel-new", nil},
+		{"newest Complete clears and an older Failed does not raise", &peopleEaterExecFake{stdout: []byte(list(job("people-eater-funnel-old", oldTS, failed), job("people-eater-funnel-new", newTS, complete)))}, nil, nil, "", nil, "", "", []string{alertKeyPeopleEaterFunnelJob, alertKeyPeopleEaterFunnelJobUnread}},
+		{"a running Job raises nothing and leaves the funnel Job alert", &peopleEaterExecFake{stdout: []byte(list(job("people-eater-funnel-run", newTS, running)))}, nil, nil, "", nil, "", "", []string{alertKeyPeopleEaterFunnelJobUnread}},
+		{"no funnel Job clears unread and leaves the funnel Job alert", &peopleEaterExecFake{stdout: []byte(list(job("other-job", newTS, failed)))}, nil, nil, "", nil, "", "", []string{alertKeyPeopleEaterFunnelJobUnread}},
+		{"a failed command escalates unread without its output", &peopleEaterExecFake{stdout: []byte(sentinel), stderr: []byte(sentinel), err: errors.New("exec failed")}, nil, nil, "kubectl get jobs command failed", nil, alertKeyPeopleEaterFunnelJobUnread, unreadText, nil},
+		{"bad JSON escalates unread without echoing it", &peopleEaterExecFake{stdout: []byte(sentinel)}, nil, nil, "not a Job list", nil, alertKeyPeopleEaterFunnelJobUnread, unreadText, nil},
+		{"missing items escalates unread without echoing it", &peopleEaterExecFake{stdout: []byte(`{"kind":"List","note":"` + sentinel + `"}`)}, nil, nil, "has no items", nil, alertKeyPeopleEaterFunnelJobUnread, unreadText, nil},
+		{"an unreadable creationTimestamp escalates unread without echoing it", &peopleEaterExecFake{stdout: []byte(list(`{"metadata":{"name":"people-eater-funnel-x","creationTimestamp":"` + sentinel + `"}}`))}, nil, nil, "unreadable creationTimestamp", nil, alertKeyPeopleEaterFunnelJobUnread, unreadText, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			rec := notifyfake.New()
+			if tt.failClear != nil {
+				rec.Fail(notifyfake.KindClear, tt.failClear)
+			}
+			err, logged := peopleEaterFunnelTick(t, rec, tt.run.run, tt.fetchErr)
+			if tt.run.calls != 1 {
+				t.Fatalf("runner calls = %d, want 1", tt.run.calls)
+			}
+			// The funnel step never sets the tick's error. A refused clear still
+			// fails the tick through the spend alerts' own clear, as it did before.
+			wantTick := tt.fetchErr
+			if wantTick == nil {
+				wantTick = tt.failClear
+			}
+			if (wantTick != nil && !errors.Is(err, wantTick)) || (wantTick == nil && err != nil) {
+				t.Fatalf("tick error = %v, want %v (the fetch error, else the spend alerts' refused clear, else nil)", err, wantTick)
+			}
+			if tt.wantErr != "" {
+				if !strings.Contains(logged, "people_eater: ") || !strings.Contains(logged, tt.wantErr) || strings.Contains(logged, sentinel) {
+					t.Fatalf("tick log = %q, want a people_eater: line holding %q and none of kubectl's output", logged, tt.wantErr)
+				}
+			}
+			if tt.wantErrIs != nil && !strings.Contains(logged, tt.wantErrIs.Error()) {
+				t.Fatalf("tick log = %q, want it holding %v", logged, tt.wantErrIs)
+			}
+			escs := rec.Escalations()
+			if tt.wantEsc == "" {
+				if len(escs) != 0 {
+					t.Fatalf("escalations = %+v, want none", escs)
+				}
+			} else if len(escs) != 1 || escs[0].Escalation.Fingerprint != tt.wantEsc || !strings.Contains(escs[0].Escalation.Reason, tt.wantEscText) || strings.Contains(escs[0].Escalation.Reason, sentinel) {
+				t.Fatalf("escalations = %+v, want one under %s naming %q and no kubectl output", escs, tt.wantEsc, tt.wantEscText)
+			}
+			cleared := map[string]bool{}
+			for _, c := range rec.Clears() {
+				if c.Err != nil {
+					continue
+				}
+				for _, fp := range c.Fingerprints {
+					cleared[fp] = true
+				}
+			}
+			for _, key := range []string{alertKeyPeopleEaterFunnelJob, alertKeyPeopleEaterFunnelJobUnread} {
+				if cleared[key] != slices.Contains(tt.wantClears, key) {
+					t.Errorf("clear of %s = %v, want %v (clears %+v)", key, cleared[key], slices.Contains(tt.wantClears, key), rec.Clears())
+				}
+			}
+		})
+	}
+	notifyErr := errors.New("notify refused")
+	for _, tt := range []struct {
+		name, wantErr string
+		fail          notifyfake.Kind
+		stdout        string
+	}{
+		{"a failed funnel Job alert clear is logged", "clearing the funnel Job alerts", notifyfake.KindClear, `{"items":[]}`},
+		{"a failed funnel Job escalation is logged", "filing the " + alertKeyPeopleEaterFunnelJob + " alert", notifyfake.KindEscalate, list(job("people-eater-funnel-new", newTS, failed))},
+		{"a failed unread escalation is logged", "filing the " + alertKeyPeopleEaterFunnelJobUnread + " alert", notifyfake.KindEscalate, sentinel},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			rec := notifyfake.New()
+			rec.Fail(tt.fail, notifyErr)
+			run := &peopleEaterExecFake{stdout: []byte(tt.stdout)}
+			err, logged := peopleEaterFunnelTick(t, rec, run.run, nil)
+			// A refused clear also fails the tick through the spend alerts' own
+			// clear; a refused escalation touches only the funnel step, which logs.
+			tickOK := err == nil
+			if tt.fail == notifyfake.KindClear {
+				tickOK = errors.Is(err, notifyErr)
+			}
+			if run.calls != 1 || !tickOK || !strings.Contains(logged, "people_eater: ") || !strings.Contains(logged, tt.wantErr) || !strings.Contains(logged, notifyErr.Error()) || strings.Contains(logged, sentinel) {
+				t.Fatalf("runner calls = %d, tick error = %v, log = %q; want 1, a people_eater: line holding %q and %q and no kubectl output", run.calls, err, logged, tt.wantErr, notifyErr.Error())
+			}
+		})
+	}
+	t.Run("triggerPeopleEater runs the Jobs list through execCmd", func(t *testing.T) {
+		t.Parallel()
+		token := filepath.Join(t.TempDir(), "token")
+		if err := os.WriteFile(token, []byte("tok-test-0000\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		run := &peopleEaterExecFake{stdout: []byte(`{"items":[]}`)}
+		d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: discardLogger, notifier: notifyfake.New(), ctx: context.Background()}
+		d.execCmd = run.run
+		d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{PeopleEater: &agentconfig.PeopleEaterConfig{Enabled: true, TokenFile: token, URL: "http://people-eater.test"}}}
+		d.peopleEaterHTTP = &http.Client{Transport: peopleEaterTransport(func(r *http.Request) (*http.Response, error) {
+			return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{"month":"2026-12"}`)), Request: r}, nil
+		})}
+		d.triggerPeopleEater()
+		want := []string{"kubectl", "get", "jobs", "-n", updatejob.DefaultNamespace, "-o", "json"}
+		if run.calls != 1 || !slices.Equal(run.argv, want) {
+			t.Errorf("execCmd calls = %d, argv %q; want 1, %q", run.calls, run.argv, want)
+		}
+	})
+	t.Run("an unreadable list still records the people_eater last run", func(t *testing.T) {
+		t.Parallel()
+		token := filepath.Join(t.TempDir(), "token")
+		if err := os.WriteFile(token, []byte("tok-test-0000\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		townRoot := t.TempDir()
+		clock := clockwork.NewFakeClockAt(time.Date(2026, 12, 22, 18, 0, 0, 0, time.UTC))
+		var logged bytes.Buffer
+		run := &peopleEaterExecFake{stdout: []byte(sentinel)}
+		rec := notifyfake.New()
+		d := &Daemon{config: &Config{TownRoot: townRoot}, logger: log.New(&logged, "", 0), notifier: rec, ctx: context.Background(), clock: clock}
+		d.execCmd = run.run
+		d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{PeopleEater: &agentconfig.PeopleEaterConfig{Enabled: true, TokenFile: token, URL: "http://people-eater.test"}}}
+		d.peopleEaterHTTP = &http.Client{Transport: peopleEaterTransport(func(r *http.Request) (*http.Response, error) {
+			return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{"month":"2026-12"}`)), Request: r}, nil
+		})}
+		d.triggerPeopleEater()
+		runs, err := ReadPatrolLastRuns(townRoot)
+		if err != nil {
+			t.Fatalf("ReadPatrolLastRuns: %v", err)
+		}
+		at, ok := runs[peopleEaterPatrol]
+		if !ok || !at.Equal(clock.Now()) {
+			t.Fatalf("people_eater last run = %v (recorded %t), want recorded at the daemon clock's %v", at, ok, clock.Now())
+		}
+		if run.calls != 1 || !strings.Contains(logged.String(), "people_eater: ") || !strings.Contains(logged.String(), unreadText) || strings.Contains(logged.String(), sentinel) {
+			t.Errorf("execCmd calls = %d, log = %q; want 1 and a people_eater: line holding %q and no kubectl output", run.calls, logged.String(), unreadText)
+		}
+		escs := rec.Escalations()
+		if len(escs) != 1 || escs[0].Escalation.Fingerprint != alertKeyPeopleEaterFunnelJobUnread {
+			t.Errorf("escalations = %+v, want one under %s", escs, alertKeyPeopleEaterFunnelJobUnread)
+		}
+	})
+}
+
 // TestPeopleEaterTickStart: a second start while the first runs is skipped with the skip line and starts no second tick.
 func TestPeopleEaterTickStart(t *testing.T) {
 	t.Parallel()
@@ -1182,7 +1390,7 @@ func TestPeopleEaterTickStart(t *testing.T) {
 		}
 		var logged bytes.Buffer
 		entered, release := make(chan struct{}, 1), make(chan struct{})
-		d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(&logged, "", 0), notifier: notifyfake.New(), ctx: context.Background()}
+		d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(&logged, "", 0), notifier: notifyfake.New(), ctx: context.Background(), execCmd: peopleEaterExecIdle()}
 		d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{PeopleEater: &agentconfig.PeopleEaterConfig{Enabled: true, TokenFile: token, URL: "http://people-eater.test"}}}
 		d.peopleEaterHTTP = &http.Client{Transport: peopleEaterTransport(func(r *http.Request) (*http.Response, error) {
 			entered <- struct{}{}
@@ -1217,7 +1425,7 @@ func TestPatrolGuardPeopleEaterSurvivesPanic(t *testing.T) {
 		if err := os.WriteFile(token, []byte("tok-test-0000\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(io.Discard, "", 0)}
+		d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(io.Discard, "", 0), execCmd: peopleEaterExecIdle(), notifier: notifyfake.New()}
 		d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{PeopleEater: &agentconfig.PeopleEaterConfig{Enabled: true, TokenFile: token, URL: "http://people-eater.test"}}}
 		d.peopleEaterHTTP = &http.Client{Transport: peopleEaterTransport(func(*http.Request) (*http.Response, error) {
 			panic("people_eater_patrol probe boom")
@@ -1299,7 +1507,7 @@ func TestPeopleEaterTrigger(t *testing.T) {
 			t.Parallel()
 			var logged bytes.Buffer
 			fetches := 0
-			d := &Daemon{config: tt.cfg, patrolConfig: tt.patrols, logger: log.New(&logged, "", 0), notifier: notifyfake.New()}
+			d := &Daemon{config: tt.cfg, patrolConfig: tt.patrols, logger: log.New(&logged, "", 0), notifier: notifyfake.New(), execCmd: peopleEaterExecIdle()}
 			d.peopleEaterHTTP = &http.Client{Transport: peopleEaterTransport(func(r *http.Request) (*http.Response, error) {
 				fetches++
 				return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{"month":"2026-12","committed_micros":1,"soft_micros":4,"hard_micros":8}`)), Request: r}, nil
@@ -1344,7 +1552,7 @@ func TestTriggerPeopleEaterRecordsTheLastRun(t *testing.T) {
 			townRoot := t.TempDir()
 			clock := clockwork.NewFakeClockAt(time.Date(2026, 12, 22, 18, 0, 0, 0, time.UTC))
 			patrols := &DaemonPatrolConfig{Patrols: &PatrolsConfig{PeopleEater: &agentconfig.PeopleEaterConfig{Enabled: tt.enabled, TokenFile: tt.tokenFile, URL: serviceURL}}}
-			d := &Daemon{config: &Config{TownRoot: townRoot}, patrolConfig: patrols, logger: log.New(io.Discard, "", 0), notifier: notifyfake.New(), clock: clock}
+			d := &Daemon{config: &Config{TownRoot: townRoot}, patrolConfig: patrols, logger: log.New(io.Discard, "", 0), notifier: notifyfake.New(), clock: clock, execCmd: peopleEaterExecIdle()}
 			d.peopleEaterHTTP = &http.Client{Transport: peopleEaterTransport(func(r *http.Request) (*http.Response, error) {
 				return &http.Response{StatusCode: tt.status, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{"month":"2026-12","committed_micros":1,"soft_micros":4,"hard_micros":8}`)), Request: r}, nil
 			})}
@@ -1435,7 +1643,7 @@ func TestPeopleEaterBeat(t *testing.T) {
 					defer func() { _ = lock.Unlock() }()
 				}
 				served := make(chan struct{}, 4)
-				d := &Daemon{config: &Config{TownRoot: town}, logger: log.New(io.Discard, "", 0), notifier: notifyfake.New(), patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{PeopleEater: &agentconfig.PeopleEaterConfig{Enabled: true, TokenFile: token, URL: "http://people-eater.test"}}}}
+				d := &Daemon{config: &Config{TownRoot: town}, logger: log.New(io.Discard, "", 0), notifier: notifyfake.New(), patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{PeopleEater: &agentconfig.PeopleEaterConfig{Enabled: true, TokenFile: token, URL: "http://people-eater.test"}}}, execCmd: peopleEaterExecIdle()}
 				d.peopleEaterHTTP = &http.Client{Transport: peopleEaterTransport(func(r *http.Request) (*http.Response, error) {
 					served <- struct{}{}
 					return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{"month":"2026-12","committed_micros":1,"soft_micros":4,"hard_micros":8}`)), Request: r}, nil
