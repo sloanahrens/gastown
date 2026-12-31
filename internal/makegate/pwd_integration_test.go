@@ -16,7 +16,7 @@ import (
 // reached through a symlink, with PWD naming that link, the way a seat's shell
 // carries /sandbox/gt/work. Go's build cache key holds the working path, so
 // the checkout Makefile must leave such a PWD alone and seats share one cache
-// key (gt-z12wep).
+// key.
 // Mutation: make the export unconditional and the recipe prints the real path.
 func TestIntegrationMakeKeepsASymlinkedPwd(t *testing.T) {
 	_, link := linkedDir(t)
@@ -33,8 +33,7 @@ func TestIntegrationMakeKeepsASymlinkedPwd(t *testing.T) {
 // TestIntegrationMakeExportsThePhysicalPwd runs the same real make from the
 // symlinked directory with PWD naming some other directory, the stale value a
 // seat inherits when a shell moves. The export must hand children the physical
-// path, so no child runs under a PWD that is not its working directory
-// (gt-15ix74).
+// path, so no child runs under a PWD that is not its working directory.
 // Mutation: delete the export and the recipe prints the other directory.
 func TestIntegrationMakeExportsThePhysicalPwd(t *testing.T) {
 	real, link := linkedDir(t)

@@ -15,7 +15,7 @@ import (
 // test-integration's two suite commands through one tierwall run, uncached, and
 // these cases pin that mapping: the two commands reappear verbatim but for
 // -json -count=1, the flag rides after the $(INTEGRATION_GO_TEST) swap, and the
-// pipeline keeps go test's failure red under pipefail (gt-gq4gl).
+// pipeline keeps go test's failure red under pipefail.
 //
 // Every name carries the TestIntegrationWall prefix the bead's `-run` covers,
 // and every comment names the mutation that turns the test red.
@@ -52,7 +52,7 @@ func countMatchingLines(out string, re *regexp.Regexp) int {
 
 // wallUncached reports whether out carries exactly the two `go test -json
 // -count=1` commands test-integration runs: the count is what keeps the wall an
-// uncached measurement (gt-gq4gl).
+// uncached measurement.
 func wallUncached(out string) bool {
 	return countLines(out, "go test -json -count=1") == 2
 }
@@ -104,7 +104,7 @@ func TestIntegrationWallRunsTestIntegrationsTwoGoTestCommands(t *testing.T) {
 }
 
 // TestIntegrationWallIsAnUncachedRun checks "test-integration-wall is an
-// uncached run: both commands carry -count=1 (gt-gq4gl)".
+// uncached run: both commands carry -count=1".
 // Mutation: drop -count=1 from either wall suite command, and a second run on
 // unchanged source is served from the Go test cache, whose wall can sit far
 // under a cold run's.
@@ -145,7 +145,7 @@ func TestIntegrationWallCountCheckRejectsThePreGtGq4glRecipe(t *testing.T) {
 
 // TestIntegrationWallIntegrationGoTestStillSwapsTheRunner checks
 // "INTEGRATION_GO_TEST still swaps the wall's runner, and -count=1 rides after
-// it (gt-gq4gl)".
+// it".
 // Mutation: move -json -count=1 ahead of $(INTEGRATION_GO_TEST), and a CI
 // runner swap collects no JUnit-shaped output and drops the uncached flag.
 func TestIntegrationWallIntegrationGoTestStillSwapsTheRunner(t *testing.T) {
