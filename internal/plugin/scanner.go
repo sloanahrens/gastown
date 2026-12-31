@@ -368,29 +368,3 @@ func (s *Scanner) DiscoverExecWrappers() ([]*Plugin, error) {
 	}
 	return wrappers, nil
 }
-
-// GetExecWrapper returns a specific exec-wrapper plugin by name.
-// Returns an error if the plugin is not found or is not an exec-wrapper type.
-func (s *Scanner) GetExecWrapper(name string) (*Plugin, error) {
-	p, err := s.GetPlugin(name)
-	if err != nil {
-		return nil, err
-	}
-	if !p.IsExecWrapper() {
-		execType := ExecutionType("none")
-		if p.Execution != nil {
-			execType = p.Execution.Type
-		}
-		return nil, fmt.Errorf("plugin %q is not an exec-wrapper (type=%s)", name, execType)
-	}
-	return p, nil
-}
-
-// ListPluginDirs returns the directories where plugins are stored.
-func (s *Scanner) ListPluginDirs() []string {
-	dirs := []string{filepath.Join(s.townRoot, "plugins")}
-	for _, rigName := range s.rigNames {
-		dirs = append(dirs, filepath.Join(s.townRoot, rigName, "plugins"))
-	}
-	return dirs
-}

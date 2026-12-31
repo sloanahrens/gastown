@@ -423,9 +423,3 @@ func buildCommand(cfg SessionConfig, prompt string) (string, error) {
 		TownRoot:  cfg.TownRoot,
 	}, cfg.RigPath, prompt, cfg.AgentOverride)
 }
-
-// ShutdownDelay is the standard delay after session creation.
-// Some roles use this instead of the runtime's ready delay.
-func ShutdownDelay() time.Duration {
-	return constants.ShutdownNotifyDelay
-}

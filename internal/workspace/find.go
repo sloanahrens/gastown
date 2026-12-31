@@ -317,16 +317,6 @@ func GetTownName(townRoot string) (string, error) {
 	return townConfig.Name, nil
 }
 
-// GetTownNameFromCwd locates the town root from the current working directory
-// and returns the town name from its configuration.
-func GetTownNameFromCwd() (string, error) {
-	townRoot, err := FindFromCwdOrError()
-	if err != nil {
-		return "", err
-	}
-	return GetTownName(townRoot)
-}
-
 // MustGetTownName returns the town name or panics if it cannot be loaded.
 // Use sparingly - prefer GetTownName with proper error handling.
 func MustGetTownName(townRoot string) string {
