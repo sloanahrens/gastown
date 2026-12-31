@@ -956,23 +956,6 @@ func (rc *RuntimeConfig) BuildCommandWithPrompt(prompt string) string {
 	return base + " " + quoteForShell(p)
 }
 
-// BuildArgsWithPrompt returns the runtime command and args suitable for exec.
-func (rc *RuntimeConfig) BuildArgsWithPrompt(prompt string) []string {
-	resolved := normalizeRuntimeConfig(rc)
-	args := append([]string{resolved.Command}, resolved.Args...)
-
-	p := prompt
-	if p == "" {
-		p = resolved.InitialPrompt
-	}
-
-	if p != "" {
-		args = append(args, p)
-	}
-
-	return args
-}
-
 // normalizeRuntimeConfig fills unset fields from the built-in presets.
 func normalizeRuntimeConfig(rc *RuntimeConfig) *RuntimeConfig {
 	return normalizeRuntimeConfigIn(nil, rc)
