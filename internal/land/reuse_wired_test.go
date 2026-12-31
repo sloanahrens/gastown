@@ -9,7 +9,7 @@ import (
 // TestVerdictReuseLandWiredLanderReuses pins the landing a daemon-wired Lander
 // runs: the wiring gives it the review-ahead store and no reuse window, so a
 // stored approve of any age is reused. A verdict is refused when something it
-// was judged on moves, never because it is old (gt-jzke8q). A Lander that
+// was judged on moves, never because it is old. A Lander that
 // refused the record for its age would run om once, which turns the review
 // count red.
 func TestVerdictReuseLandWiredLanderReuses(t *testing.T) {
