@@ -16,7 +16,7 @@ import (
 	"github.com/steveyegge/gastown/internal/workspace"
 )
 
-// `gt sandbox logs` (gt-fldibt) prints the sandbox-source log lines a seat's
+// `gt sandbox logs` prints the sandbox-source log lines a seat's
 // gateway keeps — the supervisor and OCSF lines that reach no other gt surface.
 // The seat's sandbox record names the sandbox and the gateway it runs on, so
 // the command asks that gateway about that sandbox and prints what it answers.

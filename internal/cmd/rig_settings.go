@@ -348,7 +348,7 @@ func setNestedValue(obj interface{}, keyPath string, value interface{}) error {
 	// key in the re-marshaled settings cannot prove that: omitempty drops a key
 	// set to its zero value, so a real field set to false, 0 or "" vanishes from
 	// the output. Strict decoding names the unknown field whether or not its
-	// value survives marshaling (gt-ltv1vm).
+	// value survives marshaling.
 	validKeys := []string{
 		"type", "version",
 		"merge_queue", "landing", "theme", "namepool", "crew", "workflow",

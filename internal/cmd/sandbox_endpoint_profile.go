@@ -10,8 +10,8 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// The forgejo-polecat provider profile side of `gt sandbox endpoint`
-// (gt-ek39n): rendering the shipped profile for a gateway's endpoint, and
+// The forgejo-polecat provider profile side of `gt sandbox endpoint`:
+// rendering the shipped profile for a gateway's endpoint, and
 // judging whether the profile a gateway already holds binds that endpoint.
 
 // profileDoc is the slice of a provider profile this reads. The endpoints share

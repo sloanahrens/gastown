@@ -391,8 +391,8 @@ func runSchedulerRun(cmd *cobra.Command, args []string) error {
 	}
 
 	// Nothing needs waking: the daemon's patrol_scan tick watches the new
-	// polecat (gt-4k3fj.6). Warn when the daemon is not running, since then
-	// nothing restarts a polecat whose session dies (gt-9wv0).
+	// polecat. Warn when the daemon is not running, since then
+	// nothing restarts a polecat whose session dies.
 	for _, rig := range report.Rigs {
 		wakeRigAgents(rig)
 	}

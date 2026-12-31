@@ -153,7 +153,7 @@ type epicDispatchCandidate struct {
 // epicSlingParams builds the SlingParams for one child's immediate dispatch.
 // This is the child's first dispatch, so the content duplicate check runs: two
 // children of one epic that name the same failing tests are the pair the check
-// exists to catch, and --force is the documented override (gt-skk7).
+// exists to catch, and --force is the documented override.
 func epicSlingParams(c epicDispatchCandidate, formula string, opts epicScheduleOpts, townRoot string) SlingParams {
 	return SlingParams{
 		BeadID:        c.ID,
@@ -315,7 +315,7 @@ func getEpicChildren(epicID string) ([]epicChild, error) {
 	// if bd sql is not available (older bd versions).
 	// The edge is parent-child (issue_id=epic, target=child): "depends_on" is
 	// a column name, not a bd dependency type, and no row ever carries it, so
-	// filtering by it found no children at all (gt-nc8wn).
+	// filtering by it found no children at all.
 	childIDs, err := depListRawIDs(sqlDir, epicID, "down", "parent-child")
 	if err != nil {
 		// bd sql not supported — fall back to bd dep list.

@@ -175,20 +175,20 @@ func detectRole(cwd, townRoot string) RoleInfo {
 	}
 
 	// mayor/ is the town marker (mayor/town.json, mayor/rigs.json) and each
-	// rig keeps a clone at <rig>/mayor/rig. The mayor role is retired
-	// (gt-rwp7z), so the directory has no role; it is not a rig either.
+	// rig keeps a clone at <rig>/mayor/rig. The mayor role is retired,
+	// so the directory has no role; it is not a rig either.
 	if len(parts) >= 1 && parts[0] == "mayor" {
 		return ctx
 	}
 
-	// deacon/ held the deleted deacon, boot and dog roles (gt-4k3fj.6.1,
-	// gt-ckunw). It is not a rig and has no role.
+	// deacon/ held the deleted deacon, boot and dog roles.
+	// It is not a rig and has no role.
 	if len(parts) >= 1 && parts[0] == "deacon" {
 		return ctx
 	}
 
 	// work/ is the common work path a seat may start in, a link rather than a
-	// rig: reading it as one would fill a missing GT_RIG with "work" (gt-fc82u2).
+	// rig: reading it as one would fill a missing GT_RIG with "work".
 	if len(parts) >= 1 && parts[0] == "work" {
 		return ctx
 	}
@@ -206,7 +206,7 @@ func detectRole(cwd, townRoot string) RoleInfo {
 		return ctx
 	}
 
-	// <rig>/witness/ was the retired witness's home (gt-4k3fj.6.1): no role.
+	// <rig>/witness/ was the retired witness's home: no role.
 	if len(parts) >= 2 && parts[1] == "witness" {
 		return ctx
 	}

@@ -16,7 +16,7 @@ import (
 	"github.com/steveyegge/gastown/internal/workspace"
 )
 
-// `gt sandbox set-resources` (gt-mb54kg) changes the requests and limits of one
+// `gt sandbox set-resources` changes the requests and limits of one
 // sandbox profile the way `gt pool set` changes a seat cap: only the named
 // fields move, the whole resulting profile is validated with the loader's own
 // check before anything is written, and the file is replaced atomically with the

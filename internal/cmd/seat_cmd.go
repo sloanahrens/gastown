@@ -8,7 +8,7 @@ func init() {
 
 // seatCmd groups the commands a polecat seat runs about itself. Its first
 // subcommand, ship, posts the seat's record as one bead comment and lets the
-// sandbox exit (gt-7h8s5r).
+// sandbox exit.
 var seatCmd = &cobra.Command{
 	Use:   "seat",
 	Short: "Commands a polecat seat runs about itself",
