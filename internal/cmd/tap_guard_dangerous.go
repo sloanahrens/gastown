@@ -1245,8 +1245,7 @@ type heredocBodyCut struct {
 }
 
 // stripHeredocBodiesWithCuts is stripHeredocBodies with the cut it made at each
-// body, in order, so an offset in the stripped text maps back to the command
-// (commandOffset).
+// body, in order, so an offset in the stripped text maps back to the command.
 func stripHeredocBodiesWithCuts(command string) (string, []heredocBodyCut) {
 	var b strings.Builder
 	var cuts []heredocBodyCut
@@ -1264,19 +1263,6 @@ func stripHeredocBodiesWithCuts(command string) (string, []heredocBodyCut) {
 	}
 	b.WriteString(command[pos:])
 	return b.String(), cuts
-}
-
-// commandOffset maps an offset in the text stripHeredocBodies returned to the
-// same byte of the command. A body cut at the offset sat before that byte, so
-// the byte lies past it.
-func commandOffset(cuts []heredocBodyCut, offset int) int {
-	out := offset
-	for _, c := range cuts {
-		if c.at <= offset {
-			out += c.length
-		}
-	}
-	return out
 }
 
 // heredocPipelineRunsShell reports whether a shell invoker shares the pipeline
@@ -1539,38 +1525,6 @@ func redirectionWidth(token string) int {
 // process substitution, which the shell replaces with a file name.
 func processSubstitutionWord(word string) bool {
 	return strings.HasPrefix(word, "<(") || strings.HasPrefix(word, ">(")
-}
-
-// heredocTerminatorEnd scans command starting at bodyStart for a line
-// whose content is exactly tag (leading tabs stripped first when
-// allowIndent, matching the "<<-TAG" form) and returns the offset just
-// past that terminator line, or -1 when no such line exists.
-func heredocTerminatorEnd(command string, bodyStart int, tag string, allowIndent bool) int {
-	offset := bodyStart
-	for offset <= len(command) {
-		lineEnd := strings.IndexByte(command[offset:], '\n')
-		var line string
-		var next int
-		if lineEnd < 0 {
-			line = command[offset:]
-			next = len(command)
-		} else {
-			line = command[offset : offset+lineEnd]
-			next = offset + lineEnd + 1
-		}
-		check := line
-		if allowIndent {
-			check = strings.TrimLeft(line, "\t")
-		}
-		if check == tag {
-			return next
-		}
-		if lineEnd < 0 {
-			break
-		}
-		offset = next
-	}
-	return -1
 }
 
 // shellVarAssignPattern matches a simple "NAME=VALUE" shell variable
@@ -2165,17 +2119,6 @@ func runesAt(runes []rune) func(int) rune {
 func skipLineContinuations(runes []rune, i int) int {
 	for i+1 < len(runes) && runes[i] == '\\' && runes[i+1] == '\n' && !escapedRune(runes, i) {
 		i += 2
-	}
-	return i
-}
-
-// lineContinuationsBefore is the backward form of skipLineContinuations: it
-// returns the index just past the last rune before i that is not part of a
-// backslash-newline pair, so runes[result-1] is the rune the shell reads before
-// runes[i].
-func lineContinuationsBefore(runes []rune, i int) int {
-	for i >= 2 && runes[i-1] == '\n' && runes[i-2] == '\\' && !escapedRune(runes, i-2) {
-		i -= 2
 	}
 	return i
 }
@@ -4139,13 +4082,6 @@ func isIdleGatedSuiteStartCommand(proc guardProcess, command string) bool {
 // mention of the same three words (e.g. inside a later argument) falsely
 // exempt an actually-unwrapped invocation.
 var idleGateSlotRunPrefix = containerSuiteSlotRunTokens
-
-// isIdleGatedSuiteStartSegment judges a single shell segment (tokens
-// between shell operators), discarding the held spelling
-// (idleGateHeldSegment).
-func isIdleGatedSuiteStartSegment(tokens []string, cwd string, cwdKnown bool) bool {
-	return idleGateHeldSegment(tokens, cwd, cwdKnown) != ""
-}
 
 // idleGateHeldSegment judges a single shell segment (tokens between shell
 // operators) and returns the held invocation as it should be spelled back to
