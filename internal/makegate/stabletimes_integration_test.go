@@ -9,8 +9,8 @@ import (
 
 // TestIntegrationGateStableTimesInCI checks "gate-test runs stabletimes before the build only when
 // GITHUB_ACTIONS is true, and a failure warns and the gate goes on".
-// Mutation: drop the GITHUB_ACTIONS guard, and the false run warns; drop the warning, and the
-// failing run exits at stabletimes without going on to the cpuquota stage.
+// Mutation: drop the GITHUB_ACTIONS guard, and the false run warns; drop the warning's `||`, and
+// the failing run exits at stabletimes without going on to the errbranch stage.
 func TestIntegrationGateStableTimesInCI(t *testing.T) {
 	const warning = "gate: WARNING: could not set stable file times; the gate continues"
 	for _, tc := range []struct {
@@ -27,8 +27,8 @@ func TestIntegrationGateStableTimesInCI(t *testing.T) {
 			if got := strings.Contains(r.Stderr, warning); got != tc.wantWarn {
 				t.Fatalf("warning line present = %v, want %v\nstderr:\n%s", got, tc.wantWarn, r.Stderr)
 			}
-			if r.Code == 0 || !strings.Contains(r.Stderr, "gate: FAILED at cpuquota") {
-				t.Fatalf("gate-test exited %d and did not reach the cpuquota stage after stabletimes failed\nstderr:\n%s", r.Code, r.Stderr)
+			if r.Code == 0 || !strings.Contains(r.Stderr, "gate: FAILED at errbranch") {
+				t.Fatalf("gate-test exited %d and did not go on to the errbranch stage\nstderr:\n%s", r.Code, r.Stderr)
 			}
 		})
 	}
