@@ -189,7 +189,7 @@ func ringFirstLine(out string) string {
 }
 
 // TestRingForgeCheckQuotesTheStatusLine confirms the ring forge Check against
-// the state line gt ring status prints after a forge (gt-vry3ku).
+// the state line gt ring status prints after a forge.
 func TestRingForgeCheckQuotesTheStatusLine(t *testing.T) {
 	t.Parallel()
 	root := ringTestTown(t)
@@ -212,7 +212,7 @@ func TestRingForgeCheckQuotesTheStatusLine(t *testing.T) {
 
 // TestRingRemoveCheckQuotesTheStatusLine confirms the ring remove Check against
 // the state line gt ring status prints after a remove. That line carries the
-// reason in parentheses, so the Check names the line's start (gt-vry3ku).
+// reason in parentheses, so the Check names the line's start.
 func TestRingRemoveCheckQuotesTheStatusLine(t *testing.T) {
 	t.Parallel()
 	root := ringTestTown(t)

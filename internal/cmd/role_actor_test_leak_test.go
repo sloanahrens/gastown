@@ -62,7 +62,7 @@ func TestDetectActorOutputsToleratedByTestLeakCheck(t *testing.T) {
 // the boot role, and emitSessionEvent wrote it to .events.jsonl on every `gt
 // prime` that role ran — 97 times in one night, at the daemon's boot-spawn
 // cooldown cadence — which the "fixed" tripwire then flagged as leaks. The
-// role is retired now (gt-4k3fj.6.1), so both entries are historical
+// role is retired now, so both entries are historical
 // tolerance for the rows it already wrote, not a live construction path.
 //
 // This test only checks roles whose getAgentIdentity() output is a bare (no

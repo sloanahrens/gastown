@@ -10,8 +10,8 @@ import (
 // role_e2e_test.go used to cover through the deleted `gt role show`: the town
 // root and the kept mayor/ marker directory detect as RoleUnknown, so no
 // GT_ROLE set in either is a mismatch. A stale GT_ROLE=mayor is tolerated
-// there too — it parses to the retired role value rather than erroring
-// (gt-rwp7z). The mismatch flag still ships; gt prime reads it.
+// there too — it parses to the retired role value rather than erroring.
+// The mismatch flag still ships; gt prime reads it.
 func TestRoleMismatchTownRootIsNeutral(t *testing.T) {
 	t.Parallel()
 	townRoot := filepath.Join(t.TempDir(), "hq")
@@ -49,7 +49,7 @@ func TestRoleMismatchTownRootIsNeutral(t *testing.T) {
 	}
 }
 
-// TestRoleFromTheCommonWorkPath pins the sandbox common work path (gt-f80lq2):
+// TestRoleFromTheCommonWorkPath pins the sandbox common work path:
 // a seat starts in the link /sandbox/gt/work instead of its real worktree path,
 // and gt must resolve the same identity from both without a mismatch. gt never
 // resolves the link on disk: the cwd is a plain string, cwd detection sees one
@@ -89,8 +89,8 @@ func TestRoleFromTheCommonWorkPath(t *testing.T) {
 }
 
 // TestCommonWorkPathIncompleteEnvFallback pins the fallback that fills a missing
-// rig from cwd detection, and that the common work path fills nothing (gt-37qegv,
-// gt-fc82u2). The common path is one segment that names no rig, so a fill from it
+// rig from cwd detection, and that the common work path fills nothing.
+// The common path is one segment that names no rig, so a fill from it
 // would invent the rig "work"; a rig root is the cwd that does fill. The test
 // pins the role the env names, the polecat and the incomplete flag only.
 func TestCommonWorkPathIncompleteEnvFallback(t *testing.T) {

@@ -44,7 +44,7 @@ var schedulerTestCounter atomic.Int32
 // four at a time.
 //
 // 8 is the measured value: 126s median wall at 4 against 94s at 8, three runs
-// each and all green (gt-ik4a1.4.14).
+// each and all green.
 var schedulerTownSlots = make(chan struct{}, 8)
 
 // holdSchedulerTownSlot takes a scheduler town slot for the rest of t.
@@ -106,7 +106,7 @@ func schedulerBDInitEnv(homeDir, beadsDir string) []string {
 }
 
 // schedulerDoltEndpoint is the test Dolt server as a town endpoint: gt
-// reads the endpoint from town.json only (gt-y3pgh.3).
+// reads the endpoint from town.json only.
 func schedulerDoltEndpoint(t *testing.T) *config.DoltEndpoint {
 	t.Helper()
 	port, err := strconv.Atoi(schedulerDoltPort())
@@ -139,7 +139,7 @@ func schedulerInitArgs(prefix, port string) []string {
 
 // doltInitPortError reports why a bd init must not run: no test Dolt port is
 // set, so bd would auto-detect the town's shared server on 127.0.0.1:3307 and
-// write schema and commits to it (gt-x0dmc, gt-ykzbu).
+// write schema and commits to it.
 func doltInitPortError() error {
 	if schedulerDoltPort() == "" {
 		return errors.New("refusing bd init: none of GT_DOLT_PORT, BEADS_DOLT_SERVER_PORT or BEADS_DOLT_PORT is set, so bd would reach the shared Dolt on 127.0.0.1:3307")
@@ -448,7 +448,7 @@ func checkSchedulerCircuitBreakerExclusion(t *testing.T, hqPath, rigPath, gtBina
 
 // TestIntegrationSchedulerCreatesNoConvoy verifies that gt sling deferred
 // dispatch (max_polecats > 0) schedules the bead through its sling context and
-// creates no convoy (gt-gzhin.4).
+// creates no convoy.
 func TestIntegrationSchedulerCreatesNoConvoy(t *testing.T) {
 	t.Parallel()
 	hqPath, rigPath, gtBinary, env := setupSchedulerIntegrationTown(t)
@@ -1439,7 +1439,7 @@ func TestIntegrationSchedulerActualDispatchRoutesPollutedEnvToTargetRig(t *testi
 
 // A rig ESTOP holds a queued bead through the whole Run: nothing is spawned,
 // the sling context stays open, and the first run after the hold lifts
-// dispatches it (gt-ifijm, gt-duisv).
+// dispatches it.
 func TestIntegrationSchedulerRigHoldKeepsContextQueuedUntilReleased(t *testing.T) {
 	hqPath, rigPath, _, _ := setupSchedulerIntegrationTown(t)
 

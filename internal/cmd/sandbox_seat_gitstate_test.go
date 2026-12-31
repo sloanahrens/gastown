@@ -37,7 +37,7 @@ func sandboxSeatTown(t *testing.T) string {
 // clean (what was pushed is what survived), a running one and a gateway that
 // cannot be asked read unknown. A host seat, an unrecorded agent and a town
 // with no seat map are not sandbox seats, and the gateway is never asked about
-// them (gt-a0x2w).
+// them.
 func TestSandboxSeatProbe(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -91,7 +91,7 @@ func TestSandboxSeatProbe(t *testing.T) {
 
 // The list inventory takes a sandbox seat's git state from the sandbox probe
 // and never measures its stale host worktree, which here reports a commit that
-// only the sandbox ever pushed from (gt-a0x2w).
+// only the sandbox ever pushed from.
 func TestInventoryReadsASandboxSeatFromTheGateway(t *testing.T) {
 	t.Parallel()
 	stale := polecat.LiveGitState{Branch: "polecat/ember/gt-a+x", Source: polecat.GitStateSourceLive, UnpushedCommits: 1}
@@ -218,7 +218,7 @@ func TestPoolSeatReadsASandboxSeatFromTheGateway(t *testing.T) {
 
 // The production wiring hands the sandbox probe to the list env and to the pool
 // reads: without it every seat falls back to its host worktree and the stale
-// commits read as unpushed again (gt-a0x2w).
+// commits read as unpushed again.
 func TestSandboxSeatProbeIsWiredIntoTheListAndThePool(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()

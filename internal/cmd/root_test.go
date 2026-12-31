@@ -11,8 +11,8 @@ import (
 
 // usageProbeRoot builds a fresh root whose only pre-run is the rule's seam,
 // persistentPreRunE around a fake body, over one throwaway subcommand: a test
-// reads cobra's output without the real pre-run or its process state
-// (gt-li1y8b). bodyCalls counts the body's runs.
+// reads cobra's output without the real pre-run or its process state.
+// bodyCalls counts the body's runs.
 func usageProbeRoot(t *testing.T, setup func(*testing.T, *cobra.Command), runE func(*cobra.Command, []string) error) (root, probe *cobra.Command, out *bytes.Buffer, bodyCalls *int) {
 	t.Helper()
 	calls := 0
@@ -93,7 +93,7 @@ func TestRootSilencesUsageAfterParse(t *testing.T) {
 
 	// A typo'd subcommand is a command-line mistake too: requireSubcommand
 	// turns the usage block back on, so the parent's usage prints under the
-	// error (gt-li1y8b).
+	// error.
 	t.Run("a typo'd subcommand keeps the parent's usage", func(t *testing.T) {
 		root, parent, out, _ := usageProbeRoot(t, nil, requireSubcommand)
 		parent.AddCommand(&cobra.Command{Use: "child", Run: func(*cobra.Command, []string) {}})

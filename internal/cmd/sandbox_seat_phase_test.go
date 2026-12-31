@@ -36,7 +36,7 @@ func checkRecoveryOfListedSandboxSeat(t *testing.T, phase sandboxPhaseFunc) Reco
 
 // A sandbox the gateway lists is not necessarily running: after a VM restart it
 // can read Stopped, and check-recovery must say so rather than name a running
-// sandbox (gt-dtel4n). Only a Running or Ready phase keeps the running text; a
+// sandbox. Only a Running or Ready phase keeps the running text; a
 // phase the gateway cannot give never reads as running. Whatever the phase, the
 // unknown git state keeps the seat out of reuse and nuke.
 func TestCheckRecoveryNamesAStoppedSandbox(t *testing.T) {

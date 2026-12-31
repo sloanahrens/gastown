@@ -24,7 +24,7 @@ func corruptRigsTown(t *testing.T) string {
 
 // TestReadyFailsOnCorruptRigsJSON: gt ready must not fall back to the
 // town-only view and exit 0 when rigs.json is damaged; the unreadable
-// registry is an error (gt-52mgl).
+// registry is an error.
 func TestReadyFailsOnCorruptRigsJSON(t *testing.T) {
 	t.Parallel()
 
