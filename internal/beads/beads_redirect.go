@@ -118,9 +118,9 @@ func resolveBeadsDirWithDepth(beadsDir string, maxDepth int) string {
 
 // cleanBeadsRuntimeFiles removes redirect-local runtime files from a .beads
 // directory while preserving tracked docs and config (formulas/, README.md,
-// .gitignore, config.yaml). bd reads config through .beads/redirect (be-h0k), so
-// a tracked config.yaml next to a redirect is harmless and stays on disk
-// (gt-y3pgh.8). A metadata.json next to a redirect still binds bd to the
+// .gitignore, config.yaml). bd reads config through .beads/redirect, so
+// a tracked config.yaml next to a redirect is harmless and stays on disk.
+// A metadata.json next to a redirect still binds bd to the
 // database it names, so it is removed; gt never tracks one in a rig repo.
 // This is safe to call even if the directory doesn't exist.
 func cleanBeadsRuntimeFiles(beadsDir string) error {

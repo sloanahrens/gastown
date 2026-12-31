@@ -70,7 +70,7 @@ func (b *Beads) preloadedDetail(id string) (*Issue, bool) {
 
 // hydrateFromPreload answers hydrateMergeRequestDetails from the preloaded
 // snapshots when they cover every issue — the case whenever PreloadBeads ran,
-// which is `gt polecat list` (gt-7dctf). That one read already carries the
+// which is `gt polecat list`. That one read already carries the
 // dependency rows of every row it returned, so the `bd show --json <ids>` this
 // replaces would be re-reading data in memory.
 //

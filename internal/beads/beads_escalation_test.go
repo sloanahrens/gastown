@@ -269,7 +269,7 @@ fingerprint: escalation-fp:abc123def456`,
 	}
 }
 
-// A reason's continuation lines survive the close/ack/re-escalate rewrite (gt-bcizpl).
+// A reason's continuation lines survive the close/ack/re-escalate rewrite.
 func TestParseEscalationFieldsKeepsAMultiLineReason(t *testing.T) {
 	t.Parallel()
 	multi := "git push failed\nTo http://example.invalid/gastown.git\n ! [rejected] main -> main"
@@ -381,7 +381,7 @@ func TestFilterEscalationRecordsSkipsMailMessages(t *testing.T) {
 // invisible to bd list).
 // TestListEscalationsReturnsOpenEphemeralEscalations proves ListEscalations
 // actually surfaces an open escalation, not merely that it invokes bd with
-// the right flag. Escalations are created as ephemeral wisps (gt-fcsf),
+// the right flag. Escalations are created as ephemeral wisps,
 // which `bd list` hides unless --include-infra is passed; the stub below
 // only returns the escalation when that flag is present, so a regression
 // that drops the flag fails this test the same way it fails in production
@@ -563,7 +563,7 @@ func sameBdListArgv(got, want []string) bool {
 //     json.Unmarshal fails. The stub models that, meaning a regression that
 //     drops the injection fails here the way it would against a real bd.
 //  2. A routed call must name the town's .beads; pinned to one rig's .beads it
-//     silently hides every other rig's escalations (gt-wbxb), so the stub
+//     silently hides every other rig's escalations, so the stub
 //     records the variable and the test requires the town's directory.
 //
 // Regression test for the review of MR gt-wisp-nysy, where runWithRouting had
@@ -617,7 +617,7 @@ func TestListEscalationsAcrossRigsRetriesWithoutFlatOnOldBd(t *testing.T) {
 // TestListEscalationsRoutedAsksForEveryRow pins what the routed read asks bd
 // for, at both display entry points. bd list pages at 50 without --limit=0, so
 // the count behind `gt escalate list`, `gt status` and the dashboard silently
-// stopped at 50 open escalations past that many (gt-mm38p). Every flag is
+// stopped at 50 open escalations past that many. Every flag is
 // asserted, so no other flag's shape can restore a page.
 //
 // The want lists are sets, written with their flags in alphabetical order
@@ -657,7 +657,7 @@ func TestListEscalationsRoutedAsksForEveryRow(t *testing.T) {
 
 // TestListEscalationsAcrossRigsUncapsBdPage drives the routed read through the
 // runner seam. bd list pages at 50 without --limit=0, so the counts behind
-// `gt escalate list`, `gt status` and the dashboard stop there (gt-mm38p); the
+// `gt escalate list`, `gt status` and the dashboard stop there; the
 // stub-binary test above records the same flag, and this one holds the property
 // runnable without a subprocess — dropping --limit=0 from the list call fails
 // here.
@@ -693,7 +693,7 @@ func TestListEscalationsAcrossRigsUncapsBdPage(t *testing.T) {
 // TestListEscalationsAcrossRigsNamesTheTownBeadsDir holds gt-judxkm through the
 // caller: the routed bd list call carries BEADS_DIR naming the town's .beads, so
 // the bd gateway forwarder can place the call instead of refusing it for naming
-// no rig (gt-judxkm).
+// no rig.
 func TestListEscalationsAcrossRigsNamesTheTownBeadsDir(t *testing.T) {
 	townRoot, _ := townWithRoutes(t)
 	r := newRecorder(func(args []string) reply {
@@ -991,7 +991,7 @@ func TestListEscalationsReadFailureIsUnavailable(t *testing.T) {
 }
 
 // TestCreateEscalationBeadErrorCarriesBDAnswer: bd's stdout answer reaches the
-// error on one line cut on a rune boundary; other failures keep their text (gt-5pbhtk).
+// error on one line cut on a rune boundary; other failures keep their text.
 func TestCreateEscalationBeadErrorCarriesBDAnswer(t *testing.T) {
 	t.Parallel()
 	failWith := func(code int, stdout, stderr string) error {

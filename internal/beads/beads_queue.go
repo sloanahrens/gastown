@@ -330,7 +330,7 @@ func MatchClaimPattern(pattern, identity string) bool {
 			suffix := parts[1]
 			// The prefix and suffix can overlap ("gastown/*/x" against
 			// "gastown/x"), which passes both tests but leaves no middle
-			// segment to slice (gt-p252t).
+			// segment to slice.
 			if len(identity) >= len(prefix)+len(suffix) &&
 				strings.HasPrefix(identity, prefix) && strings.HasSuffix(identity, suffix) {
 				// Check that the middle part doesn't contain path separators

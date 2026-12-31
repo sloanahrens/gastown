@@ -15,7 +15,7 @@ var ErrGuardNotHeld = errors.New("bd update guard no longer held")
 
 // ReleaseIfAssignee returns a work bead to open with no assignee, but only
 // while it is still assigned to assignee (bd --if-assignee, atomic). It is the
-// one release write for a polecat's hooked work (gt-vm5g4, gt-7evi4): it never
+// one release write for a polecat's hooked work: it never
 // takes a bead back from an agent it was re-slung to, and it is the claim
 // transfer bd permits on an in_progress bead, where a plain assignee write is
 // fenced. released=false with a nil error means the guard no longer held.
@@ -53,8 +53,8 @@ func (b *Beads) TransferIfAssignee(id, expected, status, assignee string) (trans
 // TransferIfHeld sets a bead's status and assignee, but only while it is still
 // held by expectedAssignee in expectedStatus (bd --if-assignee and --if-status,
 // one atomic update). The status half keeps a restore from overwriting a bead
-// whose state moved under it — closed, submitted, or taken by another actor
-// (gt-moxlb). transferred=false with a nil error means a guard no longer held.
+// whose state moved under it — closed, submitted, or taken by another actor.
+// transferred=false with a nil error means a guard no longer held.
 func TransferIfHeld(c Client, id, expectedAssignee, expectedStatus, status, assignee string) (transferred bool, err error) {
 	if b, ok := c.(*Beads); ok {
 		return transferIfHeld(b, id, expectedAssignee, expectedStatus, status, assignee)
@@ -93,7 +93,7 @@ func transferIfHeld(b *Beads, id, expectedAssignee, expectedStatus, status, assi
 
 // TransferIfUnassigned sets a bead's status and assignee, but only while the
 // bead is still open and unassigned: the undo of a force re-sling's unhook,
-// which never takes a bead another actor has since hooked (gt-ct2ob).
+// which never takes a bead another actor has since hooked.
 // transferred=false with a nil error means the guard no longer held; a missing
 // bead is an error.
 func TransferIfUnassigned(c Client, id, status, assignee string) (transferred bool, err error) {
@@ -155,8 +155,7 @@ func (b *Beads) AppendNotes(id, note string) error {
 		return store.AppendNotes(id, note)
 	}
 	// A dash-leading note needs no separator: bd takes the next argument as
-	// --append-notes' value whatever it looks like, unlike a bare positional
-	// (gt-1q9nl).
+	// --append-notes' value whatever it looks like, unlike a bare positional.
 	_, err = b.run("update", id, "--append-notes", note)
 	return err
 }

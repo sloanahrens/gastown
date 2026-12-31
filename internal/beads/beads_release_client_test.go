@@ -10,7 +10,7 @@ import (
 
 // These run the force re-sling's guarded hand-back over beadsfake, the way any
 // Client runs it now that TransferIfUnassigned is a free function over
-// beads.Client (gt-ct2ob). The export is what puts them in the external test
+// beads.Client. The export is what puts them in the external test
 // package: importing the fake from package beads would be an import cycle.
 
 // TestTransferIfUnassignedOverClient covers the Client path's compare: a bead
@@ -95,7 +95,7 @@ type showFailsClient struct {
 func (c showFailsClient) Show(string) (*beads.Issue, error) { return nil, c.err }
 
 // TestTransferIfHeldOverClient covers the compare a Client that is not *Beads
-// does in two steps (gt-moxlb): the read holds off a bead whose status or
+// does in two steps: the read holds off a bead whose status or
 // assignee moved, and a failed read leaves the bead alone and surfaces the
 // error. Each declined case leaves the bead exactly as it was.
 func TestTransferIfHeldOverClient(t *testing.T) {

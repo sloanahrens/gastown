@@ -23,7 +23,7 @@ var ErrNoConfiguredDatabase = errors.New("beads directory names no Dolt database
 //
 // Refusing is what keeps bd from naming the database itself: bd's last resort
 // is its built-in default "beads", which it CREATES on whatever server the
-// environment points at (gt-170zk). A directory that names no database is also
+// environment points at. A directory that names no database is also
 // not one gt may guess for — the rig-add and install paths record the name
 // before this runs, and a guess here would mint a second database for a rig
 // that already has one.
@@ -40,7 +40,7 @@ func InitDatabaseTarget(beadsDir string) (string, error) {
 func configuredDatabase(beadsDir string) string {
 	for _, name := range []string{agentconfig.BeadsMetadataFile, "config.json"} {
 		// A file that is there but cannot be read or parsed stops the search:
-		// the legacy file is not read in its place (gt-b3ar38).
+		// the legacy file is not read in its place.
 		db, err := agentconfig.BeadsFileDatabase(filepath.Join(beadsDir, name))
 		if err == nil || !errors.Is(err, fs.ErrNotExist) {
 			return db
@@ -54,7 +54,7 @@ func configuredDatabase(beadsDir string) string {
 //
 // bd init --server writes dolt_mode=server without dolt_database, and a
 // workspace naming no database is one where every later bd open falls back to
-// the default "beads" (gt-170zk).
+// the default "beads".
 func EnsureMetadataDatabase(beadsDir, dbName string) error {
 	if beadsDir == "" {
 		return fmt.Errorf("empty beads directory")
