@@ -385,13 +385,6 @@ func (bo awaitSignalBackoff) backoffTimeout(idleCycles int) (time.Duration, erro
 	return time.ParseDuration(bo.timeout)
 }
 
-// awaitSignalBackoffCap returns the --backoff-max cap in backoff mode, or 0
-// when the wait has no cap (simple --timeout mode or no --backoff-max).
-// calculateEffectiveTimeout has already rejected an unparseable value.
-func awaitSignalBackoffCap() time.Duration {
-	return awaitSignalBackoffFromFlags().cap()
-}
-
 // cap is the backoff cap these flags set; 0 without backoff.
 func (bo awaitSignalBackoff) cap() time.Duration {
 	if bo.base == "" || bo.max == "" {

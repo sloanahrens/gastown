@@ -235,12 +235,6 @@ func doltLatencyDSN(host string, port int, database string, creds *doltserver.Co
 	return m.FormatDSN()
 }
 
-// dialBeadsLatency opens a beadsql handle as the default user, for the
-// dashboard's latency panel.
-func dialBeadsLatency(ctx context.Context, host string, port int, database string) (doltLatencyConn, error) {
-	return dialBeadsLatencyWithCredentials(ctx, host, port, database, &doltserver.Config{User: doltserver.DefaultUser})
-}
-
 // dialBeadsLatencyWithCredentials opens a beadsql handle on database at
 // host:port as creds, the town's Dolt config. Its errors name only the
 // database, from beadsql, and the driver's own dial error.

@@ -1518,10 +1518,6 @@ func (s slingStores) restoreRawWorkflowFields(beadID, townRoot, hookWorkDir stri
 	return true, nil
 }
 
-func clearRollbackRawWorkflowFields(stores slingStores, beadID, townRoot, hookWorkDir string, info *beadInfo) (bool, error) {
-	return restoreRollbackRawWorkflowFields(stores, beadID, townRoot, hookWorkDir, info, nil)
-}
-
 func restoreRollbackRawWorkflowFieldsFromCurrent(stores slingStores, beadID, townRoot, hookWorkDir string, originalInfo *beadInfo) {
 	if beadID == "" || townRoot == "" {
 		return
