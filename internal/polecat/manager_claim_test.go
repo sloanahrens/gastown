@@ -14,7 +14,7 @@ import (
 )
 
 // The manager claims the seat on the intent record at allocation, inside the
-// locks the allocation already holds (gt-wbokd1): a claim that cannot be
+// locks the allocation already holds: a claim that cannot be
 // written fails it, a held seat is refused, and a claim is only made for an
 // allocation that names both an agent and a hook bead.
 
@@ -173,7 +173,7 @@ func TestManagerClaimHeldRefusesAddAndRepair(t *testing.T) {
 }
 
 // A reuse ingests its prior turn before the claim replaces the slung bead that
-// turn's TURN END note is found through (gt-5rqwba).
+// turn's TURN END note is found through.
 func TestManagerClaimIngestsPriorTurnFirst(t *testing.T) {
 	t.Parallel()
 	mgr := seedToast(t, intent.Record{

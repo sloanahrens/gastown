@@ -11,7 +11,7 @@ import (
 	"github.com/steveyegge/gastown/internal/rig"
 )
 
-// Two seat picks on one rig must not run at once (gt-0igsxt). The test proves the
+// Two seat picks on one rig must not run at once. The test proves the
 // lock by its state, not by what a second goroutine does in time: seatPickLockFree
 // opens seat-pick.lock on a descriptor of its own, and a flock is held per open
 // file description, so while a pick holds the lock the probe is refused, and after
@@ -19,7 +19,7 @@ import (
 // kernel's contract, not this package's to test. The assertions run in one
 // goroutine, in order, with no yield and no wait deciding them; a LockSeatPick that
 // does not take the lock leaves the probe free and fails the first assertion on
-// every run, at any GOMAXPROCS (gt-jtxwd7).
+// every run, at any GOMAXPROCS.
 func TestLockSeatPickBlocksASecondHolderOnTheSameRigUntilUnlock(t *testing.T) {
 	t.Parallel()
 	rigPath := t.TempDir()
@@ -89,7 +89,7 @@ func TestLockSeatPickOnAnotherRigDoesNotWait(t *testing.T) {
 }
 
 // The seam runs once per LockSeatPick, after the lock directory exists and
-// before the flock is taken, so the lock is still free when it runs (gt-mn6lr9).
+// before the flock is taken, so the lock is still free when it runs.
 func TestLockSeatPickSeamRunsOnceBeforeTheLockIsTaken(t *testing.T) {
 	t.Parallel()
 	rigPath := t.TempDir()
@@ -117,7 +117,7 @@ func TestLockSeatPickSeamRunsOnceBeforeTheLockIsTaken(t *testing.T) {
 	}
 }
 
-// With no seam set, LockSeatPick takes the lock and releases it as before (gt-mn6lr9).
+// With no seam set, LockSeatPick takes the lock and releases it as before.
 func TestLockSeatPickSeamNilTakesTheLock(t *testing.T) {
 	t.Parallel()
 	rigPath := t.TempDir()

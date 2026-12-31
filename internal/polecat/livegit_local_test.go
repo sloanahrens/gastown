@@ -16,7 +16,7 @@ import (
 // the live probe only where this clone's view of the branch does — stricter
 // when a tracking ref is missing, looser when one outlives its remote branch,
 // which the last test here pins as the fail-open no network-free probe can
-// close (gt-dt0k).
+// close.
 
 // TestProbeLiveGitStateLocalMatchesLiveOnAPushedBranch: when the clone holds
 // the tracking ref for the branch, the local probe answers exactly what the

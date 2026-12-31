@@ -9,8 +9,7 @@ import (
 
 // TestAgentBeadRetireUnreadableSandboxFailsList: a seat whose record answers but
 // whose sandbox record cannot be read fails the listing with an error naming the
-// seat, and returns no listing. List used to skip the seat and return the rest
-// (gt-bzxl8k).
+// seat, and returns no listing. List used to skip the seat and return the rest.
 func TestAgentBeadRetireUnreadableSandboxFailsList(t *testing.T) {
 	t.Parallel()
 	mgr, _, _, _, _ := canonicalWithPolecats(t, true, "toast")

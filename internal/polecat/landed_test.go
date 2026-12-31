@@ -231,7 +231,7 @@ func TestProbeWorkLandedOnRef(t *testing.T) {
 		repo := initLandedRepo(t)
 		// Created and never committed to, so the ref sits exactly on
 		// integration and every preservation arm finds it trivially preserved.
-		// This is the fail-open the probe must not take (gt-7pec): the local
+		// This is the fail-open the probe must not take: the local
 		// branch stands in for a submitted branch, and this one submitted
 		// nothing.
 		repo.do(t, repo.g().CheckoutNewBranch(branch, "HEAD"))
@@ -314,7 +314,7 @@ func TestProbeWorkLandedOnRef(t *testing.T) {
 // refs/landed/<bead> holds, with its MR closed and RequireGitSafe set, is not
 // held by its active_mr. ApplyWorkLanded already reads that as landed, so the
 // dangling-active_mr gate must read the same verdict rather than probing branch
-// tips, which never saw the landing (gt-5bzd3).
+// tips, which never saw the landing.
 func TestActiveMRUsesSameLandedPredicate(t *testing.T) {
 	t.Parallel()
 	w, repoPath, head, db := landedSeatRig(t)

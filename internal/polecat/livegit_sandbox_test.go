@@ -96,7 +96,7 @@ func judgeGoneIn(w *world, worktreePath, rigRoot, pushedBranch string) LiveGitSt
 	return sandboxSeatHostGitState(w.opener(), SandboxSeatGitState("", false, nil, "sb"), worktreePath, rigRoot, pushedBranch)
 }
 
-// hostHeadAtAnotherOriginBranch is the rictus/gt-4hzvlj shape (gt-dah9j9): the
+// hostHeadAtAnotherOriginBranch is the rictus/gt-4hzvlj shape: the
 // host worktree stands at the head of origin's pushed branch, while the
 // recorded branch's origin tip is a different commit.
 func hostHeadAtAnotherOriginBranch(t *testing.T) (*world, string, string, string) {
@@ -109,7 +109,7 @@ func hostHeadAtAnotherOriginBranch(t *testing.T) (*world, string, string, string
 
 // A gone sandbox seat whose host worktree HEAD is the head of an origin branch
 // holds no unpushed work: origin already has those commits, so a resume or nuke
-// is not blocked (gt-dah9j9). A HEAD no origin branch holds, a failed origin
+// is not blocked. A HEAD no origin branch holds, a failed origin
 // listing, an unreadable HEAD, and a dirty worktree each still block.
 func TestSandboxSeatGoneHeadOnAnOriginBranch(t *testing.T) {
 	t.Parallel()
@@ -175,8 +175,7 @@ func TestSandboxSeatGoneHeadOnAnOriginBranch(t *testing.T) {
 
 // A gone sandbox seat is judged from its host worktree: commits whose patches
 // are already on the pushed branch are not unique work, a unique commit is
-// counted, and every way the comparison can fail is unknown rather than clean
-// (gt-zgoo3).
+// counted, and every way the comparison can fail is unknown rather than clean.
 func TestSandboxSeatGitStateGoneSandboxJudgesTheHostWorktree(t *testing.T) {
 	t.Parallel()
 
@@ -302,7 +301,7 @@ func TestSandboxSeatGitStateGoneSandboxJudgesTheHostWorktree(t *testing.T) {
 		t.Parallel()
 		w, dir, branch := sandboxHostRepo(t)
 		// The branch is gone from origin too: nothing origin holds is this
-		// commit, so the fallback to the default branch counts it (gt-dah9j9).
+		// commit, so the fallback to the default branch counts it.
 		w.DeleteRef(t, filepath.Join(filepath.Dir(dir), "origin"), "refs/heads/"+branch)
 		w.DeleteRef(t, dir, "refs/remotes/origin/"+branch)
 		st := judgeGone(w, dir, branch)
@@ -392,7 +391,7 @@ func TestSandboxSeatGitStateGoneSandboxJudgesTheHostWorktree(t *testing.T) {
 }
 
 // A shared ref whose commit another origin branch heads holds no unpushed work,
-// as the worktree HEAD does (gt-r93j9i). A commit no origin branch heads, or a
+// as the worktree HEAD does. A commit no origin branch heads, or a
 // listing origin cannot give, keeps the count.
 func TestSandboxSeatSharedRefOnAnOriginBranch(t *testing.T) {
 	t.Parallel()
@@ -451,7 +450,7 @@ func TestSandboxSeatSharedRefOnAnOriginBranch(t *testing.T) {
 // the second copy of the seat's work. A rig with no .repo.git, whether it has
 // neither repo or only a legacy mayor/rig clone, cannot prove that copy is
 // clean, so the seat is unknown, never clean, through both readers that open
-// the shared repository: a present host worktree and a gone one (gt-3lvcjz.4).
+// the shared repository: a present host worktree and a gone one.
 func TestLiveGitRigWithNoSharedRepoIsUnknownForASandboxSeat(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -557,8 +556,7 @@ func sharedRepoRig(t *testing.T) (*world, string, string) {
 // branch — or no ref at all — reads clean, and a comparison that cannot run is
 // unknown. A seat that recorded no branch is judged by every generated branch
 // the repository holds under its name, so its unpushed work cannot go unlooked
-// for; without this, unpushed commits outlive the worktree that held them
-// (gt-zgoo3).
+// for; without this, unpushed commits outlive the worktree that held them.
 func TestSandboxSeatGoneSeatMissingWorktreeJudgesTheSharedRepo(t *testing.T) {
 	t.Parallel()
 

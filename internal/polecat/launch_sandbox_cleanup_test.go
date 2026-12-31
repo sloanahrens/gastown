@@ -94,7 +94,7 @@ func launchTown(t *testing.T) (town, rigPath, workDir string, w *world) {
 
 // A launch that fails after the sandbox backend's Prepare made a sandbox and
 // its registry record must drop both. The record counts as a live session, so
-// leaving it makes the seat look occupied and strands the sandbox (gt-8a1ql).
+// leaving it makes the seat look occupied and strands the sandbox.
 //
 //testpolicy:allow parallel — points the process-wide sandbox routing at a temp town, which another test must not see mid-run
 func TestLaunchCleansUpSandboxWhenTheSessionIsNotCreated(t *testing.T) {
@@ -269,7 +269,7 @@ func (c recordingCreateTmux) NewSessionWithCommandAndEnv(_, _, _ string, _ map[s
 
 // The sandbox session's tmux environment names no host path: the agent
 // command's own env overrides GIT_CEILING_DIRECTORIES, but later panes and
-// exec'd commands read the session environment (gt-b3qkh).
+// exec'd commands read the session environment.
 //
 //testpolicy:allow parallel — points the process-wide sandbox routing at a temp town, which another test must not see mid-run
 func TestLaunchSandboxSessionEnvNamesNoHostTownRoot(t *testing.T) {
