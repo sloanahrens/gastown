@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/land"
@@ -106,16 +107,16 @@ func (w *Worker) flushBatch(ctx context.Context, rep *Report) {
 }
 
 // markActive reports beadID through Active when set and returns the function
-// that clears it. An id already reported is not reported again, so a landing
-// started while the bead's own processing holds it folds into that window.
+// that clears it. A mark made while beadID is already active owns nothing: it
+// reports nothing and its function does nothing, so only the call that
+// reported the id clears it and a landing started while the bead's own
+// processing holds it folds into that window.
 func (w *Worker) markActive(beadID string) func() {
-	if w.Active == nil {
+	if w.Active == nil || w.activeBead == beadID {
 		return func() {}
 	}
-	if w.activeBead != beadID {
-		w.activeBead = beadID
-		w.Active(beadID)
-	}
+	w.activeBead = beadID
+	w.Active(beadID)
 	ended := false
 	return func() {
 		if ended || w.activeBead != beadID {
