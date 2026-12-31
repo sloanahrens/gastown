@@ -169,16 +169,6 @@ var newPolecatWorkReleaserFn = func(stores slingStores, townRoot, hookWorkDir st
 	return bdPolecatWorkReleaser{townRoot: townRoot, hookWorkDir: hookWorkDir, stores: stores}
 }
 
-// restoreOriginalHoldIfWorkSurvives is the sling-rollback side of the
-// work-survival rule: when the bead this polecat holds carries work that
-// survives on a branch (for example a failed --branch resume sling), or when
-// survival cannot be verified, the bead goes back to its pre-sling holder
-// (guarded on this polecat still holding it) instead of being released to a
-// fresh re-dispatch from main. Reports whether the bead was handled here.
-func restoreOriginalHoldIfWorkSurvives(r polecatWorkReleaser, townRoot, agentID, beadID string, orig *beadHold) (bool, error) {
-	return restoreOriginalHoldIfWorkSurvivesWith(r, survivingWorkForBeadFn, townRoot, agentID, beadID, orig)
-}
-
 // restoreOriginalHoldIfWorkSurvivesWith takes the surviving-work lookup.
 //
 // A restore that fails reports handled=false with the error, so the caller

@@ -55,11 +55,6 @@ func windowStartIn(now time.Time, hours int, loc *time.Location) time.Time {
 	return localHourIn(now, loc).Add(-time.Duration(hours-1) * time.Hour)
 }
 
-// trendWindowStart is the oldest moment the 24 hourly buckets cover.
-func trendWindowStart(now time.Time) time.Time {
-	return windowStart(now, trendHours)
-}
-
 // buildTrend folds the landings, the landing worker's stage lines and
 // rejections, and the host's load samples into the last 24 hours. It is pure:
 // a record outside the window is not counted, an empty hour is present with
