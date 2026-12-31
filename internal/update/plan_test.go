@@ -474,7 +474,7 @@ func TestPlanPodTarget(t *testing.T) {
 // pod's daemon finishes its landing step and starts nothing new when it is
 // stopped, so neither step runs and no dispatch hold is taken. The Job's run
 // took the hold and stopped the whole town from dispatching while it waited on
-// 8 working seats (gt-quowam).
+// 8 working seats.
 func TestPlanPodTargetSkipsDrainAndLift(t *testing.T) {
 	t.Parallel()
 	const installed = "1111111111111111111111111111111111111111"
@@ -622,7 +622,7 @@ func TestPlanSameCommitDifferentCommitsStillInstall(t *testing.T) {
 // TestPodTargetInstallsTheImagesFileCommit: a pod target installs the commit its
 // images file records, not main's tip. Main keeps moving while the pair for one
 // green commit is rolled, and the digest install refuses a file whose commit is
-// not the run's target; the Job's run failed on exactly that (gt-h36j1y).
+// not the run's target; the Job's run failed on exactly that.
 func TestPodTargetInstallsTheImagesFileCommit(t *testing.T) {
 	t.Parallel()
 	const installed = "0e8ccc35add1623ed0e08e3a9d72e3d1f535ce49"

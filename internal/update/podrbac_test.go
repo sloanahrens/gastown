@@ -18,8 +18,8 @@ import (
 // and held to testdata/pod-update-reads.golden, which lists one line per distinct
 // call as `verb resource` in the gt namespace. The gt-update Role must grant every
 // golden line and nothing else, and its Deployment rule is bound to the four
-// Deployments the roll may move (gt-360i18, gt-mmr0vo). The gt-update-launch Role grants
-// the daemon's Job verbs and nothing else (gt-1qnr01).
+// Deployments the roll may move. The gt-update-launch Role grants
+// the daemon's Job verbs and nothing else.
 const (
 	podRBACManifest   = "../../deploy/k8s/update-rbac.yaml"
 	podReadsGolden    = "testdata/pod-update-reads.golden"
@@ -848,7 +848,7 @@ const podRBACGatewayName = "bd-gateway"
 // the existence get in Apply and the running pair's gateway image read in RunningPair,
 // the strategic patch, and the rollout status wait's get, list and watch. Each is a
 // golden line, and the deployments rule must grant each while binding the gateway by
-// name, or the first step of the roll is refused as forbidden (gt-mmr0vo).
+// name, or the first step of the roll is refused as forbidden.
 var podRBACGatewayVerbs = []string{"get", "list", "watch", "patch"}
 
 // TestPodUpdateRBACGatewayReadsAreInCoveredSet holds the Role to the gateway step:
@@ -1006,7 +1006,7 @@ func TestPodUpdateLaunchRBAC(t *testing.T) {
 
 // podRBACLaunchReaches are the three reaches the launch Role's comment must state, in
 // the words the comment uses. A Job's pod spec is chosen by its creator, so the daemon
-// reaches each of them through a Job (gt-1qnr01).
+// reaches each of them through a Job.
 var podRBACLaunchReaches = []string{
 	"run a pod as the gt-update ServiceAccount",
 	"mount any Secret in gt",
@@ -1014,7 +1014,7 @@ var podRBACLaunchReaches = []string{
 }
 
 // podRBACRestrictionClaim is the wording the header must not use: it says the daemon
-// cannot read or patch, which a Job it creates makes false (gt-1qnr01).
+// cannot read or patch, which a Job it creates makes false.
 const podRBACRestrictionClaim = "cannot read or patch"
 
 // podRBACHeaderText returns the manifest's leading comment block as one line of words:

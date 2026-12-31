@@ -62,7 +62,7 @@ func pruneRecheckRefusal(e PruneEntry, err error) error {
 // prunePinnedDigests maps each digest a pair names to the reason that keeps it,
 // the installed pair winning a digest both pairs name. A ledger pair is a
 // pullable reference, repo@sha256:<hex>, while a tag's digest is sha256:<hex>,
-// so the digest after the last '@' is what pins a tag (gt-ikt4il).
+// so the digest after the last '@' is what pins a tag.
 func prunePinnedDigests(installed, previous ImagePair) map[string]string {
 	pinned := map[string]string{}
 	for _, p := range []struct {

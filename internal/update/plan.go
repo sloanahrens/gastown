@@ -39,7 +39,7 @@ type PlanOptions struct {
 
 // podMaintenanceReason is the maintenance step's reason for a pod target: the
 // daemon runs the due maintenance cycle itself, over SQL, before it launches a
-// roll (gt-tiwems), so the roll has none left to do.
+// roll, so the roll has none left to do.
 const podMaintenanceReason = "the daemon ran its due maintenance before launching this roll"
 
 // hostMaintenanceReason is the maintenance step's reason for every other
@@ -48,8 +48,8 @@ const podMaintenanceReason = "the daemon ran its due maintenance before launchin
 const hostMaintenanceReason = "the daemon's reconciler runs maintenance; gt update starts none"
 
 // podDrainReason is the drain and lift steps' reason for a pod target: a pod's
-// daemon finishes its landing step and starts nothing new when it is stopped
-// (gt-99ys4n), so the run takes no dispatch hold and has nothing to drain or
+// daemon finishes its landing step and starts nothing new when it is stopped,
+// so the run takes no dispatch hold and has nothing to drain or
 // lift.
 const podDrainReason = "the daemon runs as a pod: it drains itself on stop"
 

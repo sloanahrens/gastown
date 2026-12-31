@@ -111,8 +111,7 @@ func PlanPrune(in PruneInput) (PrunePlan, error) {
 	}
 	// ImagePair documents Bd as empty for a town with no bd gateway and for a
 	// record written before the gateway existed. With that digest unknown, no
-	// bd tag can be ruled out as the running gateway, so every bd tag is kept
-	// (gt-s3v3ij).
+	// bd tag can be ruled out as the running gateway, so every bd tag is kept.
 	bdUnknown := in.Installed.Bd == ""
 
 	pinned := map[string]string{}
@@ -150,7 +149,7 @@ func PlanPrune(in PruneInput) (PrunePlan, error) {
 			reason := keepReason(image, t, rank, in.KeepNewest, pinned, in.Green, bdUnknown)
 			// A running workload takes the tag it names off the delete list,
 			// outranking the green refs and the newest-tags rule, but not the
-			// pairs install itself holds (gt-xhkc7n).
+			// pairs install itself holds.
 			if _, isPinned := pinned[t.Digest]; !isPinned {
 				if kind, ok := in.Live[t.Digest]; ok {
 					reason = "run by " + kind

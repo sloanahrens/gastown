@@ -7,8 +7,7 @@ import (
 
 // TestPlanPodReasonIsTrue pins a pod target's maintenance step: the daemon ran
 // the due cycle itself before it launched the roll, so the step carries that
-// reason, not the false claim that a pod's Dolt maintenance belongs to the host
-// (gt-lpjac3).
+// reason, not the false claim that a pod's Dolt maintenance belongs to the host.
 func TestPlanPodReasonIsTrue(t *testing.T) {
 	t.Parallel()
 	const installed = "1111111111111111111111111111111111111111"
