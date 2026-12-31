@@ -77,8 +77,8 @@ func budgetFor(row censusCopyRow) float64 {
 
 // TestCensusBudgetsAreTheBaseline: the shipped table names the baseline's
 // callers, in its order, at the budget the censusCallerBudgets comment derives
-// from each one (gt-gojo0), except a re-based row, which carries the rate
-// testdata/census-rebase-20261101.txt records (gt-1rub5). A table that only
+// from each one, except a re-based row, which carries the rate
+// testdata/census-rebase-20261101.txt records. A table that only
 // counted sixteen rows would pass while naming the wrong sixteen or holding a
 // budget the baseline never allowed.
 func TestCensusBudgetsAreTheBaseline(t *testing.T) {
@@ -140,8 +140,7 @@ func TestCensusBudgetsNeverFallBelowTheBaseline(t *testing.T) {
 // TestCensusBudgetScanRowIsTheMeasuredScan: the re-based scan row stands on the
 // census windows recorded verbatim in testdata/census-recorded-20261101.txt, not
 // on a number typed beside it: every recorded window shows the scan at one
-// count, the override file carries that count, and the shipped budget equals it
-// (gt-1rub5).
+// count, the override file carries that count, and the shipped budget equals it.
 func TestCensusBudgetScanRowIsTheMeasuredScan(t *testing.T) {
 	t.Parallel()
 	const caller = "schedulerrun.listAllSlingContextRecords"
@@ -204,7 +203,7 @@ func recordedCallerCounts(t *testing.T, path, caller string) []int {
 
 // TestCensusRebaseRowsOnlyRise: an override is for a rate a later census
 // measured ABOVE the baseline budget; one at or below it is an edit that cuts a
-// budget past the shrink-only guard, so it fails here (gt-1rub5).
+// budget past the shrink-only guard, so it fails here.
 func TestCensusRebaseRowsOnlyRise(t *testing.T) {
 	t.Parallel()
 	baselineBudget := map[string]float64{}
@@ -273,7 +272,7 @@ func TestCensusBudgetsReturnACopy(t *testing.T) {
 
 // TestCensusWrapperReadsCoverEveryWrapperRow: the census no longer names the
 // retry wrapper, so a wrapper budget row with no read counting against it is
-// dead data the gate can never apply (gt-krmal).
+// dead data the gate can never apply.
 func TestCensusWrapperReadsCoverEveryWrapperRow(t *testing.T) {
 	t.Parallel()
 	budgeted := map[string]bool{}

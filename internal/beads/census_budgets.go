@@ -1,7 +1,7 @@
 package beads
 
 // CensusBudget is one row of the census gate's data: how many bd calls per
-// minute a caller may average before the check fails (gt-gojo0).
+// minute a caller may average before the check fails.
 type CensusBudget struct {
 	Caller         string
 	CallsPerMinute float64
@@ -9,7 +9,7 @@ type CensusBudget struct {
 
 // censusCallerBudgets is the census gate's data: the callers the census ranked
 // highest in its 60-window baseline and each one's allowed average calls per
-// minute (gt-gojo0). It is data rather than code on purpose: raising a budget
+// minute. It is data rather than code on purpose: raising a budget
 // is an edit here that om reviews.
 //
 // A caller a hot-path bead cuts is budgeted at its baseline rate, so the gate
@@ -21,7 +21,7 @@ type CensusBudget struct {
 // cutting bead, and the test that reads testdata/census-baseline-20261030.txt
 // pins both rules. A row a later census measured above its baseline rate is an
 // explicit override: it carries the measured rate, and the test that reads
-// testdata/census-rebase-20261101.txt pins it (gt-1rub5).
+// testdata/census-rebase-20261101.txt pins it.
 //
 // Rows are in baseline order. The first nine carry the rate the baseline
 // recorded for that caller, or the re-based rate above (a cut caller's row is
@@ -33,8 +33,8 @@ type CensusBudget struct {
 // testdata/census-baseline-20261030.txt.
 //
 // The landworker.RetryBeads.* rows name a wrapper the census no longer reports:
-// it looks through that wrapper and names the landing step that decided to read
-// (gt-krmal). censusWrapperReads lists the reads each row still counts, so the
+// it looks through that wrapper and names the landing step that decided to read.
+// censusWrapperReads lists the reads each row still counts, so the
 // gate sums them and compares the sum with the rate measured under the wrapper
 // name. A census window lists only its busiest rows, so that sum is a floor: a
 // window whose listed rows account for fewer calls than its total leaves these
@@ -45,43 +45,40 @@ var censusCallerBudgets = []CensusBudget{
 	// metrics sample.
 	{Caller: "metrics.queueLandingColumn", CallsPerMinute: 12.70},
 	// Baseline 685 calls, 11.4 a minute: the landing worker re-reading every
-	// held bead each pass (gt-r9pj9). Summed through censusWrapperReads
-	// (gt-krmal).
+	// held bead each pass. Summed through censusWrapperReads.
 	{Caller: "landworker.RetryBeads.Show", CallsPerMinute: 11.40},
 	// Baseline 462 calls, 7.7 a minute: each rig's identity bead, once a
-	// minute (gt-z0dcj).
+	// minute.
 	{Caller: "daemon.(*Daemon).showRigBead", CallsPerMinute: 7.70},
 	// Baseline 414 calls, 6.9 a minute: the per-rig poll of ready-to-land,
-	// which stays. Summed through censusWrapperReads
-	// (gt-krmal).
+	// which stays. Summed through censusWrapperReads.
 	{Caller: "landworker.RetryBeads.List", CallsPerMinute: 8.63},
-	// Re-based above its baseline rate (gt-1rub5): the scan reads each of the
+	// Re-based above its baseline rate: the scan reads each of the
 	// town's 14 databases once a minute, after gt-s0xpe. See the override
 	// paragraph above the table.
 	{Caller: "schedulerrun.listAllSlingContextRecords", CallsPerMinute: 14.00},
-	// Baseline 198 calls, 3.3 a minute: the held beads' children (gt-r9pj9).
-	// Summed through censusWrapperReads (gt-krmal).
+	// Baseline 198 calls, 3.3 a minute: the held beads' children.
+	// Summed through censusWrapperReads.
 	{Caller: "landworker.RetryBeads.Children", CallsPerMinute: 3.30},
-	// Baseline 128 calls, 2.1 a minute: the held beads' comments (gt-r9pj9).
-	// Summed through censusWrapperReads (gt-krmal).
+	// Baseline 128 calls, 2.1 a minute: the held beads' comments.
+	// Summed through censusWrapperReads.
 	{Caller: "landworker.RetryBeads.Comments", CallsPerMinute: 2.10},
 	// Baseline 84 calls, 1.4 a minute: one plugin-run list per plugin per
-	// tick (gt-3bqfy).
+	// tick.
 	{Caller: "plugin.(*Recorder).queryRuns", CallsPerMinute: 1.40},
 	// Baseline 60 calls, 1.0 a minute: the refusal annotation posted again
-	// each pass (gt-r9pj9). Summed through censusWrapperReads (gt-krmal).
+	// each pass. Summed through censusWrapperReads.
 	{Caller: "landworker.RetryBeads.AddComment", CallsPerMinute: 1.00},
 	// The ready note each landing writes, one call per landed bead. Summed
-	// through censusWrapperReads (gt-krmal).
+	// through censusWrapperReads.
 	{Caller: "landworker.RetryBeads.AppendNotes", CallsPerMinute: 1.25},
 	// The label write a landing makes, and the rework label's removal. Summed
-	// through censusWrapperReads (gt-krmal).
+	// through censusWrapperReads.
 	{Caller: "landworker.RetryBeads.Update", CallsPerMinute: 1.25},
-	// The close that ends a landing. Summed through censusWrapperReads
-	// (gt-krmal).
+	// The close that ends a landing. Summed through censusWrapperReads.
 	{Caller: "landworker.RetryBeads.CloseWithReason", CallsPerMinute: 1.25},
 	// A revert bead, created when a landing is reverted rather than landed.
-	// Summed through censusWrapperReads (gt-krmal).
+	// Summed through censusWrapperReads.
 	{Caller: "landworker.RetryBeads.Create", CallsPerMinute: 1.25},
 	// A scheduled sling's own run beads, one list per entry per pass.
 	{Caller: "daemon.(*execScheduledSlingRunner).listBeads", CallsPerMinute: 1.25},
@@ -100,7 +97,7 @@ type CensusRead struct {
 
 // censusWrapperReads maps each retry-wrapper budget row to the census reads it
 // counts. The census looks through landworker.RetryBeads and names the landing
-// step that decided to read (gt-krmal), so a row's measured rate is the sum of
+// step that decided to read, so a row's measured rate is the sum of
 // these reads and the gate folds them together. The entries are the call sites
 // of the wrapped store in internal/landworker and internal/land; a read no row
 // names stays unbudgeted, so a new call site is visible rather than absorbed.

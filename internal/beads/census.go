@@ -10,7 +10,7 @@ import (
 
 // The census counts the bd subprocesses this package starts, by verb and by
 // the caller that asked for one, because that call volume is what Dolt pays
-// for (gt-y3bzk); gt-7h3vm logs it.
+// for; gt-7h3vm logs it.
 const (
 	// censusModulePath is the prefix the compiler gives every frame name in
 	// this module, so trimming it names the caller independently of the
@@ -166,12 +166,12 @@ func censusCaller() string {
 // that forward a call to the store beneath them, choosing only how to retry it
 // and never whether the call is made. The census names the function that
 // decided to read, so it skips these frames the way it skips this package's own
-// seam (gt-krmal). Each prefix includes the module path, matching the frame
+// seam. Each prefix includes the module path, matching the frame
 // names the compiler writes.
 var censusWrapperFrames = []string{
 	// landworker.RetryBeads retries a serialization failure and forwards every
 	// other call unchanged, so every landing worker read named the wrapper
-	// instead of the step that asked for it (gt-krmal).
+	// instead of the step that asked for it.
 	censusModulePath + "/internal/landworker.RetryBeads.",
 	// The same wrapper's methods when declared on the pointer, which the frame
 	// name spells differently.

@@ -259,7 +259,7 @@ func TestParseCensusLineReadsWhatTheLoggerWrites(t *testing.T) {
 	}
 
 	// The renderer omits the suffix at zero milliseconds, so /0ms is a row it
-	// never writes, but the parser accepts the form on purpose (gt-c7zgft).
+	// never writes, but the parser accepts the form on purpose.
 	zero, ok := ParseCensusLine("2026/10/30 12:36:00 bd census: total=3 window=60s top: list@x=3/0ms")
 	if !ok {
 		t.Fatal("parser rejected a zero-ms row")
@@ -276,7 +276,7 @@ func TestParseCensusLineReadsWhatTheLoggerWrites(t *testing.T) {
 // truncated one, and a record whose own fields disagree with its rows are
 // refusals rather than rates built on a number the daemon never wrote. The
 // rows are a sample of the window's calls, so a row sum above the record's
-// total means the line was torn (gt-gojo0).
+// total means the line was torn.
 func TestParseCensusLineRejectsWhatItCannotTrust(t *testing.T) {
 	t.Parallel()
 	for _, line := range []string{
@@ -299,7 +299,7 @@ func TestParseCensusLineRejectsWhatItCannotTrust(t *testing.T) {
 
 // TestParseCensusLineKeepsTheCallsItsRowsDoNot: a record's total counts calls
 // its eight rows leave out, so a row sum at the total parses and both numbers
-// survive for a reader that wants them (gt-gojo0).
+// survive for a reader that wants them.
 func TestParseCensusLineKeepsTheCallsItsRowsDoNot(t *testing.T) {
 	t.Parallel()
 	window, ok := ParseCensusLine("2026/10/30 12:36:00 bd census: total=9 window=60s top: list@a=4 show@b=3 create@c=2")
@@ -325,8 +325,8 @@ func TestCensusLogStopsOnCancelAndChannelClose(t *testing.T) {
 }
 
 // A panic in one census window is logged and the loop goes on: the window after
-// it logs its census line, and the function returns when the channel closes
-// (gt-ctdh54). A logf that panics on the recovery's own log call is swallowed,
+// it logs its census line, and the function returns when the channel closes.
+// A logf that panics on the recovery's own log call is swallowed,
 // and the calls a panicked window lost are not counted again in the next one.
 func TestStartCensusLogSurvivesAPanic(t *testing.T) {
 	// No t.Parallel: resetCensus swaps the process-wide census counters, which
@@ -396,7 +396,7 @@ func TestStartCensusLogSurvivesAPanic(t *testing.T) {
 }
 
 // The census sink carries a process's rows to the process that logs them, as
-// the row text the log line uses, and reads back what it wrote (gt-139dp).
+// the row text the log line uses, and reads back what it wrote.
 func TestCensusSinkRoundTripsItsRows(t *testing.T) {
 	t.Parallel()
 	// A directory of its own that does not exist yet: the sink makes it.
@@ -421,7 +421,7 @@ func TestCensusSinkRoundTripsItsRows(t *testing.T) {
 }
 
 // A row the reader cannot parse fails the read: a dropped row is a call count
-// the daemon never sees (gt-139dp).
+// the daemon never sees.
 func TestCensusSinkFailsOnARowItCannotRead(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "spec_census.txt")
@@ -438,7 +438,7 @@ func TestCensusSinkFailsOnARowItCannotRead(t *testing.T) {
 
 // A sink whose directory the writer cannot make, or whose file it cannot open,
 // is an error: the tick that could not write its census says so rather than
-// reading as no calls (gt-139dp).
+// reading as no calls.
 func TestWriteCensusSinkFailsOnAPathItCannotWrite(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -467,8 +467,7 @@ func TestWriteCensusSinkFailsOnAPathItCannotWrite(t *testing.T) {
 }
 
 // A reader racing the writer reads one whole snapshot or the other, never a
-// line torn in half: the sink writes a temp file and renames it over the census
-// (gt-139dp).
+// line torn in half: the sink writes a temp file and renames it over the census.
 func TestCensusSinkReplacesTheFileWhole(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "spec_census.txt")
@@ -527,7 +526,7 @@ func TestCensusSinkReplacesTheFileWhole(t *testing.T) {
 }
 
 // The top-rows text names the busiest censusLogRows and nothing of an empty
-// census (gt-139dp).
+// census.
 func TestCensusTopRowsCapsItsRows(t *testing.T) {
 	t.Parallel()
 	if got := CensusTopRows(nil); got != "" {
@@ -547,7 +546,7 @@ func TestCensusTopRowsCapsItsRows(t *testing.T) {
 }
 
 // TestTickEffCensusTopRowsMs: a timed row prints its count then its
-// milliseconds, an untimed row its count alone, and the count stays first (gt-j8xjex).
+// milliseconds, an untimed row its count alone, and the count stays first.
 func TestTickEffCensusTopRowsMs(t *testing.T) {
 	t.Parallel()
 	rows := []CensusRow{
@@ -573,7 +572,7 @@ func TestTickEffCensusTopRowsMs(t *testing.T) {
 // TestTickEffCensusFileMs: the sink line carries a row's milliseconds as
 // "count/<ms>ms" after the count, a row with none stays "count", a file an
 // older tick wrote (no milliseconds) reads as Ms 0, and a milliseconds field
-// that is not a whole non-negative number fails the read (gt-mru4en).
+// that is not a whole non-negative number fails the read.
 func TestTickEffCensusFileMs(t *testing.T) {
 	t.Parallel()
 	t.Run("rows with milliseconds are written and read back", func(t *testing.T) {

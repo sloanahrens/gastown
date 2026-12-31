@@ -231,7 +231,7 @@ func TestCensusCallerFromFrames(t *testing.T) {
 
 // TestCensusCallerSkipsWrapperFrames checks the caller walk looks through the
 // landing worker's retry wrapper to name the function that decided to read,
-// and keeps the wrapper's name when no frame above it can name one (gt-krmal).
+// and keeps the wrapper's name when no frame above it can name one.
 func TestCensusCallerSkipsWrapperFrames(t *testing.T) {
 	t.Parallel()
 	seam := censusPkgPath + ".(*Beads).run"
