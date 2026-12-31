@@ -46,7 +46,7 @@ func holdSlotClaim(t *testing.T, townRoot string, i int, role string, settled bo
 // unwrapped-container probe once another slot is held. A slot whose holder is
 // still in its acquisition probe is not a holder yet — it may release — and
 // treating it as one is how two simultaneous acquirors each skipped the probe
-// and let an unwrapped suite run beside them (gt-u0zq0).
+// and let an unwrapped suite run beside them.
 func TestPool_UnwrappedCheckNotSkippedForAMidClaimHolder(t *testing.T) {
 	t.Parallel()
 	tg := newTestGate(t)
@@ -94,7 +94,7 @@ func TestPool_UnwrappedCheckSkippedForASettledHolder(t *testing.T) {
 // owner's pid, and pids come back around. An owner file naming a dead holder's
 // pid keeps a full-suite holder (and a running gate) on the books until the
 // reaper runs, unless the holder's process start token is compared with the
-// token of the process at that pid now (gt-u0zq0).
+// token of the process at that pid now.
 func TestOwnerGoneWhenThePIDWasReused(t *testing.T) {
 	t.Parallel()
 	tg := newTestGate(t)

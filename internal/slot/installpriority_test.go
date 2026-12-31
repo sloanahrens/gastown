@@ -19,7 +19,7 @@ func installPriorityPool() Pool {
 }
 
 // writePendingInstall records the pending-install marker the daemon writes
-// while an install it concluded is due is in flight (gt-vc34c).
+// while an install it concluded is due is in flight.
 func writePendingInstall(t *testing.T, tg *testGate, town string) installpending.Store {
 	t.Helper()
 	store := installpending.StoreIn(filepath.Join(town, "daemon", installpending.FileName))
@@ -31,7 +31,7 @@ func writePendingInstall(t *testing.T, tg *testGate, town string) installpending
 
 // TestInstallPriority_PostLandYieldsToAPendingInstall: while an install is in
 // flight, a post-landing suite does not walk the slots at all — it waits, even
-// with every slot free — and goes the moment the marker clears (gt-t135z).
+// with every slot free — and goes the moment the marker clears.
 func TestInstallPriority_PostLandYieldsToAPendingInstall(t *testing.T) {
 	t.Parallel()
 	tg := newTestGate(t)
@@ -83,7 +83,7 @@ func TestInstallPriority_PostLandYieldsToAPendingInstall(t *testing.T) {
 }
 
 // TestInstallPriority_LandingIsNeverHeldBack: the merge gate is not in the
-// post-landing class, so a live marker does not delay a landing (gt-t135z).
+// post-landing class, so a live marker does not delay a landing.
 func TestInstallPriority_LandingIsNeverHeldBack(t *testing.T) {
 	t.Parallel()
 	tg := newTestGate(t)
@@ -103,7 +103,7 @@ func TestInstallPriority_LandingIsNeverHeldBack(t *testing.T) {
 
 // TestInstallPriority_InstallHoldingASlotEndsTheWait: once the install's build
 // holds a slot, its reservation is in place, so post-landing work stops waiting
-// on a build that may run long (gt-t135z).
+// on a build that may run long.
 func TestInstallPriority_InstallHoldingASlotEndsTheWait(t *testing.T) {
 	t.Parallel()
 	tg := newTestGate(t)
@@ -126,8 +126,7 @@ func TestInstallPriority_InstallHoldingASlotEndsTheWait(t *testing.T) {
 
 // TestInstallPriority_BoundedByMaxInstallYield: a marker no cycle clears parks
 // a post-landing suite for at most MaxInstallYield; after that it competes for
-// a slot as before, so a stuck install cannot starve the red-main detector
-// (gt-t135z).
+// a slot as before, so a stuck install cannot starve the red-main detector.
 func TestInstallPriority_BoundedByMaxInstallYield(t *testing.T) {
 	t.Parallel()
 	tg := newTestGate(t)
@@ -154,8 +153,7 @@ func TestInstallPriority_BoundedByMaxInstallYield(t *testing.T) {
 
 // TestInstallPriority_UnreadableMarkerIsAnInstallInFlight: a marker that cannot
 // be read is not read as none — a caller that cannot tell must not start a
-// suite beside an install — and its diagnosis reaches the pane once per wait
-// (gt-t135z).
+// suite beside an install — and its diagnosis reaches the pane once per wait.
 func TestInstallPriority_UnreadableMarkerIsAnInstallInFlight(t *testing.T) {
 	t.Parallel()
 	tg := newTestGate(t)
@@ -214,7 +212,7 @@ func TestInstallPriority_DefaultCapApplies(t *testing.T) {
 // TestInstallPriority_InstallYieldIsTheCapApplied: InstallYield is the value the
 // post-landing acquisition is bounded by and the value the install job's
 // starvation alarm fires at, so it must be the configured cap when one is set
-// and the default when it is not (gt-pa4tg).
+// and the default when it is not.
 func TestInstallPriority_InstallYieldIsTheCapApplied(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -239,7 +237,7 @@ func TestInstallPriority_InstallYieldIsTheCapApplied(t *testing.T) {
 // pool the town runs is built, and it has no field for MaxInstallYield, so the
 // cap the install job reads is the default in every configuration the town can
 // express. The day a settings knob reaches this field, this test fails and the
-// alarm must be taught to follow it before the two can disagree (gt-pa4tg).
+// alarm must be taught to follow it before the two can disagree.
 func TestPoolFromConfig_InstallYieldStaysAtTheDefault(t *testing.T) {
 	t.Parallel()
 	slots, reserved, fullSuites := 4, 1, 2

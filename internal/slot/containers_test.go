@@ -107,7 +107,7 @@ func TestParseDockerLabels(t *testing.T) {
 	}
 }
 
-// TestClassify is the rule the whole staleness verdict turns on (gt-ul1k):
+// TestClassify is the rule the whole staleness verdict turns on:
 // only a container that could still belong to a running suite blocks the gate.
 func TestClassify(t *testing.T) {
 	t.Parallel()
@@ -225,8 +225,8 @@ func TestClassify(t *testing.T) {
 
 // TestClassifyLeakedPairClearsByAge pins both ends of the session bound: a
 // session's container and reaper keep each other live past the container
-// window (gt-2gjwu), but not forever — past four windows every member of the
-// pair is debris, so a leaked session still clears by age (gt-xppn7).
+// window, but not forever — past four windows every member of the
+// pair is debris, so a leaked session still clears by age.
 func TestClassifyLeakedPairClearsByAge(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 9, 21, 17, 0, 0, 0, time.UTC)
@@ -257,7 +257,7 @@ func TestClassifyLeakedPairClearsByAge(t *testing.T) {
 }
 
 // TestLogDebris pins the requirement that a grant made on debris leaves the
-// evidence behind: the container, the age verdict, and the labels (gt-ul1k).
+// evidence behind: the container, the age verdict, and the labels.
 func TestLogDebris(t *testing.T) {
 	t.Parallel()
 	buf := &strings.Builder{}

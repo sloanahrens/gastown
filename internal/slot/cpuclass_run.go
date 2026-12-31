@@ -20,7 +20,7 @@ const defaultCPUClassNice = 10
 // CPUClassParallel is how many packages a CPU-class build compiles or tests at
 // once, the go tool's -p. Go sizes -p from the host's core count, so one crew
 // build legitimately starts 24 compile processes; two is what a shared host can
-// afford beside its neighbors (gt-669dma).
+// afford beside its neighbors.
 const CPUClassParallel = 2
 
 // cpuClassPFlag is the GOFLAGS entry the CPU class adds, built from
@@ -217,7 +217,7 @@ func runCPUExec(req CPUExecRequest) (int, error) {
 		Stderr: req.Stderr,
 	}
 
-	// Same forwarding as `gt slot run` (gt-1j5rj): a wrapper killed by a signal
+	// Same forwarding as `gt slot run`: a wrapper killed by a signal
 	// must take the build with it, or the kernel drops the slot's flock while
 	// the build keeps loading the host.
 	sigCh := make(chan os.Signal, 1)

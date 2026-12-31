@@ -18,8 +18,8 @@ import (
 // readers as a slot hold (gt slot status, the dashboard's Gate panel)
 // without occupying a pool slot or counting toward
 // Acquire's admission. AcquireMarker's refusal of a second same-named holder
-// is the point — two reviews of one diff must not both bill the backend
-// (gt-97cm). Crash safety and the owner file's display-only role are the
+// is the point — two reviews of one diff must not both bill the backend.
+// Crash safety and the owner file's display-only role are the
 // package doc's (see slot.go); nothing here differs.
 
 // markerFilePrefix is the LockDir filename stem separating a marker's files
@@ -129,7 +129,7 @@ const markerAcquireRetryInterval = 2 * time.Millisecond
 // markerAcquireRetryWindow instead of failing on the first contended attempt.
 // The stable variant is what lets Release unlink a file it still holds: an
 // attempt that opened that file starts over from a fresh open rather than
-// accepting a lock on the inode the unlink left nameless (gt-xtfnq).
+// accepting a lock on the inode the unlink left nameless.
 func acquireMarkerFlock(clock clockwork.Clock, path string) (unlock func(), err error) {
 	deadline := clock.Now().Add(markerAcquireRetryWindow)
 	for {
@@ -144,7 +144,7 @@ func acquireMarkerFlock(clock clockwork.Clock, path string) (unlock func(), err 
 // AcquireMarker takes the named marker for role, or reports a *MarkerHeldError
 // when a live holder already has it. It never touches the pool: the refusal
 // is the point, since a second review of the same work must not start and
-// bill the backend twice (gt-97cm).
+// bill the backend twice.
 func AcquireMarker(townRoot, name, role string) (*MarkerHandle, error) {
 	return NewGate().AcquireMarker(townRoot, name, role)
 }
@@ -182,7 +182,7 @@ func (g *Gate) AcquireMarker(townRoot, name, role string) (*MarkerHandle, error)
 // names (lock.FlockTryAcquireStable): an opener whose open landed before this
 // unlink holds a descriptor on an inode with no name left, and trusting the
 // flock it took after h.unlock would let it and a fresh open of the same path
-// both take the marker (gt-xtfnq). liveMarkers does the same sweep for a marker
+// both take the marker. liveMarkers does the same sweep for a marker
 // released by a killed process, which never runs this method at all.
 func (h *MarkerHandle) Release() error {
 	if h.released {
@@ -227,8 +227,7 @@ func liveMarkers(townRoot string) []markerRecord {
 	for _, slug := range slugs {
 		// The stable variant keeps the probe off an inode a concurrent Release
 		// has already unlinked; taking that for the free inode a dead holder
-		// left would sweep a live marker out from under its new holder
-		// (gt-xtfnq).
+		// left would sweep a live marker out from under its new holder.
 		unlock, err := lock.FlockTryAcquireStable(MarkerLockPath(townRoot, slug))
 		switch {
 		case errors.Is(err, lock.ErrFlockHeld):
