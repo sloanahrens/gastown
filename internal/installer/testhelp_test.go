@@ -15,7 +15,7 @@ var testNow = time.Date(2026, 10, 26, 19, 20, 36, 0, time.UTC)
 // testRun is a run whose seams answer as a clean checkout on main at head
 // "abc123", with nothing installed, the real filesystem under temporary
 // directories, and escalations recorded instead of run. A case sets only the
-// seam it is about (gt-tpg0p.10).
+// seam it is about.
 type testRun struct {
 	*Run
 	out    strings.Builder
@@ -79,7 +79,7 @@ func newTestRun(t *testing.T) *testRun {
 		Files: Files{Exists: func(string) bool { return true }},
 		Bin:   Binary{Commit: func(string, string) string { return "" }},
 		// Signing material under the temporary root, so a run that reaches the
-		// signing step reads nothing of the host's (gt-tpg0p.11).
+		// signing step reads nothing of the host's.
 		Signing: Signing{Dir: filepath.Join(root, "signing"), Identity: "gastown-dev-unattended", Timeout: "30"},
 		Found:   func(string) bool { return false },
 	}
