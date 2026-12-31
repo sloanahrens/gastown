@@ -1,8 +1,10 @@
 package daemon
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"log"
 	"os/exec"
 	"runtime"
 	"slices"
@@ -158,6 +160,25 @@ func runPoolBounded(t *testing.T, row string, n, limit int, read func(i int)) {
 	}
 }
 
+// lockedLogWriter is a log writer a test reads while the pass is still writing
+// to it: Write and String both hold the lock.
+type lockedLogWriter struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (w *lockedLogWriter) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.b.Write(p)
+}
+
+func (w *lockedLogWriter) String() string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.b.String()
+}
+
 // A pass reads its seats through the pool before it judges any: with 12 seats whose gate
 // reads block until released, 4 reads are in flight and no seat has been judged yet
 // (gt-5ngy14). Every wait is bounded, so a pass that reads one seat at a time fails here
@@ -172,8 +193,6 @@ func TestOverrunPassSeatLoopPooled(t *testing.T) {
 	f := newOverrunFake(defaultOverrunGuardNudgeAfter+time.Minute, seats...)
 	s := f.seams()
 	var inFlight, maxInFlight atomic.Int32
-	var judgedMu sync.Mutex
-	var judged []string
 	started := make(chan struct{}, seatCount)
 	release := make(chan struct{})
 	var releaseOnce sync.Once
@@ -192,16 +211,9 @@ func TestOverrunPassSeatLoopPooled(t *testing.T) {
 		inFlight.Add(-1)
 		return false, nil
 	}
-	nudged := s.nudged
-	s.nudged = func(seat overrunSeat, at time.Time) {
-		judgedMu.Lock()
-		judged = append(judged, seat.Bead)
-		judgedMu.Unlock()
-		if nudged != nil {
-			nudged(seat, at)
-		}
-	}
 	d, _ := newOverrunDaemon(t, false)
+	w := &lockedLogWriter{}
+	d.logger = log.New(w, "", 0)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -216,10 +228,7 @@ func TestOverrunPassSeatLoopPooled(t *testing.T) {
 			t.Fatalf("fewer than %d seat reads in flight within %s: the seats are read one at a time", overrunReadPoolSize, workspaceHangGuard)
 		}
 	}
-	judgedMu.Lock()
-	early := len(judged)
-	judgedMu.Unlock()
-	if early != 0 {
+	if early := len(overrunMarks(w.String())); early != 0 {
 		t.Errorf("%d seats judged while reads were still in flight, want none", early)
 	}
 	releaseAll()
@@ -228,14 +237,11 @@ func TestOverrunPassSeatLoopPooled(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatalf("the pass did not finish within %s", workspaceHangGuard)
 	}
-	judgedMu.Lock()
-	order := slices.Clone(judged)
-	judgedMu.Unlock()
 	var want []string
 	for _, seat := range seats {
-		want = append(want, seat.Bead)
+		want = append(want, seat.Rig+"/"+seat.Polecat)
 	}
-	if !slices.Equal(order, want) {
+	if order := overrunMarks(w.String()); !slices.Equal(order, want) {
 		t.Errorf("seats judged in order %v, want the seat order %v", order, want)
 	}
 	if m := maxInFlight.Load(); m != overrunReadPoolSize {
