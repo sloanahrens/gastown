@@ -61,7 +61,7 @@ func sourceRepo(t *testing.T, name string) string {
 
 // A mayor clone git refuses leaves a rig, not a rolled-back directory: the
 // rig's repository is the shared bare .repo.git, and git agrees that is a
-// repository without a working tree (gt-jmqc5). The fork and the upstream the
+// repository without a working tree. The fork and the upstream the
 // clone would have carried are on .repo.git, where AddRig configures them
 // before it makes any clone.
 func TestIntegrationAddRigWithoutAMayorClone(t *testing.T) {
@@ -101,7 +101,7 @@ func TestIntegrationAddRigWithoutAMayorClone(t *testing.T) {
 
 // A repo that tracks .beads/ adds without a mayor clone: its beads files are
 // read from the bare repo at the default branch with real git, and the rig
-// adopts them into <rig>/.beads (gt-3lvcjz.16).
+// adopts them into <rig>/.beads.
 func TestIntegrationAddRigAdoptsTrackedBeadsWithoutAMayorClone(t *testing.T) {
 	m, root, _ := realGitManager(t)
 	m.git = mayorCloneRefused{m.git}

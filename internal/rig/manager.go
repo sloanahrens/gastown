@@ -98,7 +98,7 @@ func convertToSSH(httpsURL string) string {
 
 // RigConfig is the rig-level configuration (config.json at rig root). It is
 // an alias of config.RigConfig so <rig>/config.json has one type and one
-// loader (gt-y3pgh.2.5); callers may keep using rig.RigConfig.
+// loader; callers may keep using rig.RigConfig.
 type RigConfig = config.RigConfig
 
 // BeadsConfig is the rig's beads configuration. It is an alias of
@@ -510,13 +510,13 @@ func (m *Manager) AddRig(opts AddRigOptions) (*Rig, error) {
 
 	// A source repo that tracks .beads/ hands its database to the rig here: the
 	// files are read at the default branch from the bare repo and written into
-	// <rig>/.beads, so the add needs no mayor clone for them (gt-3lvcjz.16). A
+	// <rig>/.beads, so the add needs no mayor clone for them. A
 	// read that fails for any reason but "not at ref" fails the add, since an
 	// unreadable repository cannot be told from one that tracks no beads.
 	//
 	// Only config.yaml and metadata.json are copied, so a redirect is never
 	// written or carried into <rig>/.beads. The old one-time removal of a tracked
-	// redirect is gone for that reason. The doctor (gt-3lvcjz.19) owns warning on
+	// redirect is gone for that reason. The doctor owns warning on
 	// a legacy redirect.
 	tracked, err := adoptTrackedBeads(bareGit, defaultBranch, constants.RigBeadsWritePath(rigPath))
 	if err != nil {
@@ -527,7 +527,7 @@ func (m *Manager) AddRig(opts AddRigOptions) (*Rig, error) {
 	// the default branch. The rig's repository is the shared .repo.git, so a
 	// clone the remote refuses leaves the rig standing — the add no longer rolls
 	// the whole rig back over a directory nothing reads — unless the rig needs a
-	// working tree (mayorCloneNeeded), where the refusal stays fatal (gt-jmqc5).
+	// working tree (mayorCloneNeeded), where the refusal stays fatal.
 	mayorRigPath := filepath.Join(rigPath, "mayor", "rig")
 	mayorCloned, cloneErr := m.createMayorClone(mayorRigPath, bareRepoPath, defaultBranch, opts)
 	if cloneErr != nil {
@@ -569,7 +569,7 @@ func (m *Manager) AddRig(opts AddRigOptions) (*Rig, error) {
 		// the bare repo, so it gets its own .git/info/exclude that nothing else
 		// writes to. Without this call the mayor clone is unprotected: .beads/
 		// shows up untracked in `git status` and is one `git clean -fd` away from
-		// deleting the beads credential key (gt-ylpg). Every other agent clone
+		// deleting the beads credential key. Every other agent clone
 		// (polecat, witness, crew, refinery) already gets this via
 		// EnsureLocalExcludePatterns at provisioning time; the mayor clone was
 		// the one path that skipped it.
@@ -595,7 +595,7 @@ func (m *Manager) AddRig(opts AddRigOptions) (*Rig, error) {
 			// value, which detection replaces here. AppendRoute rewrites the
 			// path of an existing prefix rather than refusing it, so adopting
 			// a prefix another rig routes leaves that rig's beads unreachable
-			// by prefix (gt-jj3n3).
+			// by prefix.
 			if err := beads.CheckPrefixAvailable(m.townRoot, sourcePrefix+"-", opts.Name); err != nil {
 				return nil, fmt.Errorf("prefix collision (prefix %q detected in the source repo): %w", sourcePrefix, err)
 			}
@@ -625,7 +625,7 @@ func (m *Manager) AddRig(opts AddRigOptions) (*Rig, error) {
 			// server instead of auto-starting its own on a random port, which
 			// causes "database not found" errors (GH #2405). The clone is
 			// the user's repo: bd's editor-agent setup would leave .agents/,
-			// .codex/ and .cursor/ untracked in it (gt-22hdp.40). If the
+			// .codex/ and .cursor/ untracked in it. If the
 			// cloned repo's config.yaml has sync.remote, bd init blocks
 			// waiting for interactive confirmation (stdin is /dev/null here),
 			// so the reinit flags bypass that safety check (GH #3873).
@@ -664,7 +664,7 @@ func (m *Manager) AddRig(opts AddRigOptions) (*Rig, error) {
 	// Full context is injected ephemerally by `gt prime` at session start.
 
 	// A tracked source repo's adopted .beads needs its metadata.json before
-	// InitRig picks its folder (gt-tcxp3f).
+	// InitRig picks its folder.
 	if err := claimRootBeads(m.metadataWriterFor(), m.townRoot, rigPath, opts.Name); err != nil {
 		return nil, fmt.Errorf("claiming the rig's beads directory: %w", err)
 	}
@@ -673,7 +673,7 @@ func (m *Manager) AddRig(opts AddRigOptions) (*Rig, error) {
 	// InitBeads runs bd init --server which writes metadata.json, but the actual
 	// database in .dolt-data/ must exist first for bd config commands to work.
 	// A rig whose route names the tracker backend has no database to create
-	// here: InitRig makes none and rig add says why (gt-p85pw.102).
+	// here: InitRig makes none and rig add says why.
 	if !opts.SkipDoltCheck {
 		if _, err := exec.LookPath("dolt"); err == nil {
 			result, err := doltserver.InitRig(m.townRoot, opts.Name)
@@ -685,7 +685,7 @@ func (m *Manager) AddRig(opts AddRigOptions) (*Rig, error) {
 		}
 	}
 
-	// Refuse before the route is registered (gt-p0qdlp).
+	// Refuse before the route is registered.
 	if m.gatewayGrant != nil || !opts.SkipDoltCheck {
 		if err := m.CheckGatewayGrant(opts.Name); err != nil {
 			return nil, err
@@ -695,7 +695,7 @@ func (m *Manager) AddRig(opts AddRigOptions) (*Rig, error) {
 	// Initialize beads at rig level BEFORE creating worktrees.
 	// This ensures rig/.beads exists so worktree redirects can point to it.
 	// For a tracked source repo InitBeads finds the adopted files in <rig>/.beads
-	// and writes no redirect (gt-3lvcjz.16).
+	// and writes no redirect.
 	fmt.Printf("  Initializing beads database...\n")
 	if err := m.InitBeads(rigPath, opts.BeadsPrefix, opts.Name); err != nil {
 		return nil, fmt.Errorf("initializing beads: %w", err)
@@ -855,7 +855,7 @@ Use crew for your own workspace. Polecats are for batch work dispatch.
 		},
 	}
 
-	// Post-init identity verification (gas-tc4): verify metadata.json points
+	// Post-init identity verification: verify metadata.json points
 	// to the correct database. This catches identity mismatches caused by bd init
 	// writing the wrong database name, before the rig is considered ready.
 	if err := m.VerifyRigIdentity(rigPath, opts.Name, opts.BeadsPrefix); err != nil {
@@ -866,7 +866,7 @@ Use crew for your own workspace. Polecats are for batch work dispatch.
 	}
 
 	// The registry records the database metadata.json now names: gastown
-	// reads it from the registry, bd from metadata.json (gt-y3pgh.11).
+	// reads it from the registry, bd from metadata.json.
 	if db, _ := config.RigMetadataDatabase(m.townRoot, opts.Name); db != "" {
 		entry.DoltDatabase = db
 	}
@@ -880,7 +880,7 @@ Use crew for your own workspace. Polecats are for batch work dispatch.
 	//
 	// Only this rig's entry is written: the clone and bd init above run for
 	// minutes, and a whole-snapshot save reverts whatever another gt process
-	// registered or parked in that window (gt-4iobv).
+	// registered or parked in that window.
 	rigsPath := filepath.Join(m.townRoot, "mayor", "rigs.json")
 	if err := config.SetRigEntry(rigsPath, opts.Name, entry); err != nil {
 		return nil, fmt.Errorf("registering rig in rigs.json: %w", err)
@@ -934,7 +934,7 @@ func mayorCloneNeeded(opts AddRigOptions) string {
 // any. A file the repo does not track is not written. A bare repo has no working
 // tree to look in, so the files are read at the ref, where git's ErrNotAtRef is
 // the answer for a path that is not there. Any other read error fails the adopt
-// before anything is written: it is not read as "not tracked" (gt-3lvcjz.16).
+// before anything is written: it is not read as "not tracked".
 //
 // The copy is per-town state in dir, not a checkout of the repo's .beads/: later
 // steps of AddRig rewrite it.
@@ -1041,11 +1041,11 @@ func removeRigPathIfOwned(rigPath, expectedStamp string) {
 
 // VerifyRigIdentity checks that metadata.json points to the correct Dolt database
 // for this rig. This catches identity mismatches early — before polecats are spawned
-// and get stuck in retry loops. (gas-tc4)
+// and get stuck in retry loops.
 //
 // A matching database name alone is not proof of health: metadata.json can name
 // the rig database while the actual data lives in a prefix-derived orphan and
-// the named database is uninitialized (gt-79g). When prefix is non-empty, the
+// the named database is uninitialized. When prefix is non-empty, the
 // check therefore also round-trips through bd — the same read path agents use —
 // and requires the database to report the expected issue_prefix.
 func (m *Manager) VerifyRigIdentity(rigPath, rigName, prefix string) error {
@@ -1093,7 +1093,7 @@ func (m *Manager) VerifyRigIdentity(rigPath, rigName, prefix string) error {
 // serves beads reads: `bd config get issue_prefix` must succeed and return the
 // expected prefix. The database name is deliberately NOT overridden via env —
 // bd resolves it from metadata.json exactly as agents will, so a wrong or
-// uninitialized target fails here instead of at first polecat spawn. (gt-79g)
+// uninitialized target fails here instead of at first polecat spawn.
 func (m *Manager) verifyBeadsRoundTrip(rigPath, resolvedBeadsDir, rigName, prefix string) error {
 	if prefix == "" {
 		return nil // No expected prefix to verify against
@@ -1115,14 +1115,14 @@ func (m *Manager) verifyBeadsRoundTrip(rigPath, resolvedBeadsDir, rigName, prefi
 
 // saveRigConfig writes the rig configuration to config.json through the one
 // writer for town config files, so a rig config.json that does not decode
-// strictly is never replaced by what gt built from defaults (gt-y3pgh.2.5).
+// strictly is never replaced by what gt built from defaults.
 func (m *Manager) saveRigConfig(rigPath string, cfg *RigConfig) error {
 	return config.SaveRigConfig(filepath.Join(rigPath, "config.json"), cfg)
 }
 
 // LoadRigConfig reads the rig configuration from config.json. It delegates to
 // config.LoadRigConfig so there is one loader for <rig>/config.json: decoding
-// is strict and validation runs (gt-y3pgh.2.5). A file that does not exist
+// is strict and validation runs. A file that does not exist
 // keeps returning the read error rather than config.ErrNotFound, which is how
 // callers have always told "no config" apart from "bad config".
 func LoadRigConfig(rigPath string) (*RigConfig, error) {
@@ -1141,7 +1141,7 @@ func LoadRigConfig(rigPath string) (*RigConfig, error) {
 // of its own, telling a rig that has no config file apart from one whose
 // config file does not decode: the first yields (nil, nil) and callers fall
 // back silently, as they always have, while the second yields (nil, err) so a
-// typo'd key cannot read as "this rig is unconfigured" (gt-w8dw5).
+// typo'd key cannot read as "this rig is unconfigured".
 func LoadRigConfigIfPresent(rigPath string) (*RigConfig, error) {
 	cfg, err := LoadRigConfig(rigPath)
 	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, config.ErrNotFound) {
@@ -1157,7 +1157,7 @@ var rigConfigWarnedPaths sync.Map
 
 // WarnRigConfigOnce reports, once per rig directory, that config.json exists
 // but did not load — for callers that can only fall back, not return the
-// error (gt-w8dw5).
+// error.
 func WarnRigConfigOnce(rigPath string, err error) {
 	if err == nil {
 		return
@@ -1171,7 +1171,7 @@ func WarnRigConfigOnce(rigPath string, err error) {
 
 // RigConfigWarned reports whether WarnRigConfigOnce has reported rigPath, so
 // tests can assert an unparseable config.json is reported rather than dropped
-// silently (gt-w8dw5).
+// silently.
 func RigConfigWarned(rigPath string) bool {
 	_, ok := rigConfigWarnedPaths.Load(rigPath)
 	return ok
@@ -1184,7 +1184,7 @@ var repoForgejoWarnedPaths sync.Map
 
 // WarnRepoForgejoIgnored reports, once per repo settings path, that a
 // merge_queue.forgejo block in the repo-committed tier was ignored because the
-// block is operator-only (gt-fn9e6.14).
+// block is operator-only.
 func WarnRepoForgejoIgnored(path string) {
 	if _, dup := repoForgejoWarnedPaths.LoadOrStore(path, struct{}{}); dup {
 		return
@@ -1194,7 +1194,7 @@ func WarnRepoForgejoIgnored(path string) {
 
 // RepoForgejoIgnoredWarned reports whether WarnRepoForgejoIgnored has reported
 // path, so tests can assert the ignored block is reported rather than dropped
-// silently (gt-fn9e6.14).
+// silently.
 func RepoForgejoIgnoredWarned(path string) bool {
 	_, ok := repoForgejoWarnedPaths.Load(path)
 	return ok
@@ -1214,7 +1214,7 @@ func RepoForgejoIgnoredWarned(path string) bool {
 // sites were still reading settings/config.json alone).
 //
 // The repo tier's merge_queue.forgejo block is operator-only and is stripped
-// before the merge (gt-fn9e6.14); every other field keeps its tier.
+// before the merge; every other field keeps its tier.
 //
 // Returns nil if no merge-queue config exists at any tier.
 func ResolveMergeQueueConfig(townRoot, rigName string) *config.MergeQueueConfig {
@@ -1235,7 +1235,7 @@ func ResolveMergeQueueConfigIn(open RepoFileOpener, townRoot, rigName string) *c
 // carry: a caller that must not act on a resolution missing a tier — the
 // landing remote, gt-yj6g1 — reads it and fails closed. A tier that read and
 // did not parse carries no error, being the one dropped tier whose failure buys
-// no safety (gt-mvbbe).
+// no safety.
 func resolveMergeQueueConfigIn(open RepoFileOpener, townRoot, rigName string) (*config.MergeQueueConfig, error) {
 	if townRoot == "" || rigName == "" {
 		return nil, nil
@@ -1262,8 +1262,8 @@ func resolveMergeQueueConfigIn(open RepoFileOpener, townRoot, rigName string) (*
 		repoFileReadable(rigName)
 		if repoSettings != nil {
 			// Strip the Forgejo block: a landed commit must not choose where a
-			// bot token is sent or which login the landing creator check trusts
-			// (gt-fn9e6.14). Every other merge_queue field keeps its precedence.
+			// bot token is sent or which login the landing creator check trusts.
+			// Every other merge_queue field keeps its precedence.
 			var repoForgejo bool
 			repoMQ, repoForgejo = config.StripRepoForgejo(repoSettings.MergeQueue)
 			if repoForgejo {
@@ -1274,11 +1274,11 @@ func resolveMergeQueueConfigIn(open RepoFileOpener, townRoot, rigName string) (*
 		// Either failure drops the tier and is reported, never resolved from
 		// the stale mayor/rig copy it exists to stop trusting. Only an
 		// unreadable tier goes to the caller, so the landing remote fails
-		// closed on it (gt-yj6g1). A malformed one does not: the landing remote
+		// closed on it. A malformed one does not: the landing remote
 		// reads only merge_queue.forgejo, which StripRepoForgejo removes from
-		// every repo tier whether or not it parses (gt-fn9e6.14), so dropping
+		// every repo tier whether or not it parses, so dropping
 		// the tier cannot change the remote, and failing closed would stop the
-		// worker that has to land the repairing commit (gt-mvbbe).
+		// worker that has to land the repairing commit.
 		WarnRepoFileUnreadable(rigName, err)
 		var malformed *malformedRepoSettingsError
 		if !errors.As(err, &malformed) {
@@ -1300,7 +1300,7 @@ func resolveMergeQueueConfigIn(open RepoFileOpener, townRoot, rigName string) (*
 // settings, and the rig-local settings/config.json override. A caller that
 // reads the town through a seam of its own (the metrics snapshot's Env) passes
 // the tiers it could read and nil for one it could not, so the precedence
-// still lives here rather than in a second merge (gt-egiv).
+// still lives here rather than in a second merge.
 func ResolveMergeQueueConfigTiers(rigRoot, repo, local *config.MergeQueueConfig) *config.MergeQueueConfig {
 	return config.MergeSettingsCommand(config.MergeSettingsCommand(rigRoot, repo), local)
 }
@@ -1308,7 +1308,7 @@ func ResolveMergeQueueConfigTiers(rigRoot, repo, local *config.MergeQueueConfig)
 // malformedRepoSettingsError is a repo-committed .gastown/settings.json the
 // run read but could not parse as JSON. It is the read that fails closed, not
 // the parse: the caller of resolveMergeQueueConfigIn tells the two apart to
-// keep the landing remote resolving on this one (gt-mvbbe).
+// keep the landing remote resolving on this one.
 type malformedRepoSettingsError struct {
 	rigName string
 	source  string
@@ -1342,12 +1342,11 @@ func repoTierSettings(open RepoFileOpener, townRoot, rigName string) (settings *
 // (merge_queue.forgejo) from the tiers ResolveMergeQueueConfig reads — the rig
 // root config.json floor, the repo-committed .gastown/settings.json, and the
 // rig-local settings/config.json override — with the block itself
-// operator-only: a repo-committed .gastown/settings.json never chooses it
-// (gt-fn9e6.14).
+// operator-only: a repo-committed .gastown/settings.json never chooses it.
 //
 // It is a reader beside ResolveMergeQueueConfig, not a second precedence: it
 // delegates, so the merge stays in config.MergeSettingsCommand and the two
-// resolvers can never disagree about which tier won (gt-fn9e6.3). The repo
+// resolvers can never disagree about which tier won. The repo
 // tier is read even though it cannot carry the block, so a landed one is
 // reported rather than passed over in silence (WarnRepoForgejoIgnored).
 //
@@ -1369,9 +1368,9 @@ func ResolveForgejoConfigIn(open RepoFileOpener, townRoot, rigName string) *conf
 // resolveForgejoConfigIn is ResolveForgejoConfigIn plus the error of a
 // repo-committed tier the run could not read: no block at any tier and a block
 // missing because its tier was unreadable both return nil, and only the caller
-// that is choosing a host can act on the difference (gt-yj6g1). The tier
+// that is choosing a host can act on the difference. The tier
 // dropped for a parse error is the readable-and-unusable case, which returns
-// nil with no error (gt-mvbbe).
+// nil with no error.
 func resolveForgejoConfigIn(open RepoFileOpener, townRoot, rigName string) (*config.ForgejoConfig, error) {
 	mq, err := resolveMergeQueueConfigIn(open, townRoot, rigName)
 	if mq == nil {
@@ -1383,15 +1382,14 @@ func resolveForgejoConfigIn(open RepoFileOpener, townRoot, rigName string) (*con
 // ResolveForgejoConfigWithError is ResolveForgejoConfigIn that returns, rather
 // than drops, the error of a settings tier this run could not read, so a caller
 // acting on the absence of a block can tell a rig that names no Forgejo from one
-// whose setting it could not read (gt-gg9hv.36).
+// whose setting it could not read.
 //
 // It reports the repo-tier error resolveForgejoConfigIn carries, and the
 // rig-root config.json floor and the rig-local settings/config.json override
 // when either exists but cannot be read or parsed: a block one of them may have
 // carried is unknown, never absent. A tier that is not there is absence and no
 // error. A repo tier that read but did not parse stays the absence
-// resolveForgejoConfigIn makes it, because that tier can never carry the block
-// (gt-mvbbe).
+// resolveForgejoConfigIn makes it, because that tier can never carry the block.
 func ResolveForgejoConfigWithError(open RepoFileOpener, townRoot, rigName string) (*config.ForgejoConfig, error) {
 	fc, err := resolveForgejoConfigIn(open, townRoot, rigName)
 	if err != nil {
@@ -1437,8 +1435,8 @@ type LandingRemotes interface {
 
 // ResolveLandingRemote resolves the git remote name a rig's landing path — gt
 // done's branch push — should use, read from the rig's Forgejo settings
-// (merge_queue.forgejo.remote_url) instead of assuming origin
-// (gt-fn9e6.9). It opens the rig's bare repository itself; ResolveLandingRemoteIn
+// (merge_queue.forgejo.remote_url) instead of assuming origin.
+// It opens the rig's bare repository itself; ResolveLandingRemoteIn
 // is the same resolution over a caller-supplied git seam.
 func ResolveLandingRemote(townRoot, rigName string) (string, error) {
 	return ResolveLandingRemoteIn(git.NewGit(filepath.Join(townRoot, rigName, ".repo.git")), townRoot, rigName)
@@ -1451,7 +1449,7 @@ func ResolveLandingRemote(townRoot, rigName string) (string, error) {
 // URL or attaches a separately named remote. A configured URL no remote carries
 // is an error: landing through origin would push to the wrong host and wait on
 // a verdict that never comes, so the rig lands through its Forgejo remote or not
-// at all (gt-fn9e6.18).
+// at all.
 func ResolveLandingRemoteIn(repo LandingRemotes, townRoot, rigName string) (string, error) {
 	return ResolveLandingRemoteWith(openRepoFile, repo, townRoot, rigName)
 }
@@ -1461,16 +1459,14 @@ func ResolveLandingRemoteIn(repo LandingRemotes, townRoot, rigName string) (stri
 // git reads the block through its own git seam rather than this process's
 // (docs/testing.md, "Seams for external tools"). A repo tier this run cannot
 // read is an error naming the rig, never origin; a tier that read and did not
-// parse resolves to origin like any other tier that names no other remote
-// (gt-mvbbe).
+// parse resolves to origin like any other tier that names no other remote.
 func ResolveLandingRemoteWith(open RepoFileOpener, repo LandingRemotes, townRoot, rigName string) (string, error) {
 	fc, err := resolveForgejoConfigIn(open, townRoot, rigName)
 	if err != nil {
 		// A repo-committed block this run cannot read may name another host, so
 		// origin is not the answer either: landing through it would push
 		// candidates where the block said not to and wait on a verdict that
-		// never comes. The rig lands through its Forgejo remote or not at all
-		// (gt-fn9e6.18, gt-yj6g1).
+		// never comes. The rig lands through its Forgejo remote or not at all.
 		return "", fmt.Errorf("rig %s: %w", rigName, err)
 	}
 	if fc == nil || strings.TrimSpace(fc.RemoteURL) == "" {
@@ -1531,8 +1527,8 @@ func landingRemoteForURL(remotes []string, urls map[string]string, want string) 
 
 // warnDeprecatedRigConfigKeys detects merge_queue.target_branch in rig root
 // config.json, a key gt mq submit / gt done have never read — they resolve
-// targets from default_branch instead. Strict decoding rejects it too
-// (gt-y3pgh.2.5); the warning runs first so the operator learns the
+// targets from default_branch instead. Strict decoding rejects it too;
+// the warning runs first so the operator learns the
 // replacement alongside the parse error, not just that the file is unreadable.
 func warnDeprecatedRigConfigKeys(data []byte, path string) {
 	var raw map[string]json.RawMessage
@@ -1561,7 +1557,7 @@ func warnDeprecatedRigConfigKeys(data []byte, path string) {
 //
 // On entry the orphan is freshly created by bd init and contains only schema
 // tables, so it is safe to force-drop — except for a candidate in protected,
-// where the new prefix names a live database by coincidence (gt-1h1ea).
+// where the new prefix names a live database by coincidence.
 //
 // Returns an error only if at least one orphan candidate exists on disk and
 // cannot be removed — callers in AddRig treat that as fatal so the user is not
@@ -1601,7 +1597,7 @@ func dropRigOrphanDBs(dolt doltDatabases, prefix, rigName string, protected map[
 // bdRefused reports whether err is a bd call that bd itself answered with a
 // non-zero exit status. A call that never ran (bd missing, the fork failed) or
 // one a signal killed has no exit status, so its answer is unknown and the
-// caller must not read the store's state as its refusal (gt-adxi4m).
+// caller must not read the store's state as its refusal.
 func bdRefused(err error) bool {
 	var cliErr *beads.CLIError
 	var coded interface{ ExitCode() int }
@@ -1625,7 +1621,7 @@ func (m *Manager) InitBeads(rigPath, prefix, rigName string) error {
 
 	// The rig's beads live at <rig>/.beads, whether its source repo tracks
 	// .beads/ or not: no redirect is written, and nothing is created under
-	// mayor/rig (gt-3lvcjz.17).
+	// mayor/rig.
 	beadsDir := filepath.Join(rigPath, ".beads")
 	if err := os.MkdirAll(beadsDir, 0755); err != nil {
 		return err
@@ -1641,7 +1637,7 @@ func (m *Manager) InitBeads(rigPath, prefix, rigName string) error {
 	// on the town's port rather than one bd auto-starts (GH #2405). --force
 	// ensures bd 1.0+ persists issue_prefix on existing server-side DBs. A
 	// rig directory is the user's repo too: bd's editor-agent setup would
-	// leave .agents/, .codex/ and .cursor/ untracked in it (gt-22hdp.40).
+	// leave .agents/, .codex/ and .cursor/ untracked in it.
 	bd := m.bdIn(rigPath, filteredEnv)
 	bdInitErr := bd.InitDatabase(beads.InitOptions{
 		Prefix:     prefix,
@@ -1675,7 +1671,7 @@ func (m *Manager) InitBeads(rigPath, prefix, rigName string) error {
 		// reads back as ours is already-set, and any other refusal is a failure. Only a
 		// refusal bd answered can be read that way: a call the deadline killed, a bd that
 		// never started or a failed fork gave no answer, so the stored value cannot excuse
-		// it and the error is surfaced (gt-adxi4m).
+		// it and the error is surfaced.
 		if prefixErr := bd.SetIssuePrefix(prefix); prefixErr != nil {
 			if !bdRefused(prefixErr) {
 				return fmt.Errorf("bd rename-prefix --config-only failed: %w", beads.Summarize(prefixErr))
@@ -1908,7 +1904,7 @@ func bdSubprocessEnv(base []string, beadsDir, database string) []string {
 
 // bdInitServerPort is bd init's --server-port for the town's endpoint. A
 // town without an endpoint passes none (0): bd then uses the endpoint
-// variables its environment carries (gt-y3pgh.3).
+// variables its environment carries.
 func bdInitServerPort(townRoot string) int {
 	if port := config.ResolveDoltPort(townRoot); port > 0 {
 		return port
@@ -2096,7 +2092,7 @@ func (m *Manager) RegisterRig(opts RegisterRigOptions) (*RegisterRigResult, erro
 
 	// Try to load existing config.json. A file that does not decode is
 	// reported once and treated as absent, so adoption still proceeds with
-	// the values the caller passed (gt-8xk9k).
+	// the values the caller passed.
 	existingConfig, cfgErr := LoadRigConfigIfPresent(rigPath)
 	if cfgErr != nil {
 		WarnRigConfigOnce(rigPath, cfgErr)
@@ -2229,8 +2225,7 @@ func (m *Manager) RegisterRig(opts RegisterRigOptions) (*RegisterRigResult, erro
 			Prefix: result.BeadsPrefix,
 		},
 	}
-	// The adopted rig's existing database, from its bd metadata.json
-	// (gt-y3pgh.11).
+	// The adopted rig's existing database, from its bd metadata.json.
 	if db, _ := config.RigMetadataDatabase(m.townRoot, opts.Name); db != "" {
 		entry := m.config.Rigs[opts.Name]
 		entry.DoltDatabase = db
