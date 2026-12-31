@@ -26,13 +26,13 @@ type ScrubResult struct {
 	Beads []string
 	// Oversize counts the lines whose raw bytes pass the scrub's byte bound. A
 	// decodable one that is within the bound once trimmed still takes the claim
-	// walk and the raw scan, and Rows counts it not (gt-upvhqj); any other is
+	// walk and the raw scan, and Rows counts it not; any other is
 	// only raw-scanned.
 	Oversize int
 	// Skipped and SkippedBeads report the decodable rows the scrub cannot
 	// rewrite, because a flagged word of a claim is not in the raw line (a
 	// claim JSON escaped a byte of): each is kept byte for byte and listed by
-	// safeBeadID of its bead, or "line N" when it has none (gt-btleae).
+	// safeBeadID of its bead, or "line N" when it has none.
 	Skipped      int
 	SkippedBeads []string
 }
@@ -41,7 +41,7 @@ type ScrubResult struct {
 // it runs scrubClaim's walk over each row's finding_text
 // claim and counts each flagged word in the raw line. A line past the bound on
 // its raw bytes is counted in Oversize: a decodable one padded within the bound
-// still has its claims walked and its other token runs scanned (gt-upvhqj), and
+// still has its claims walked and its other token runs scanned, and
 // any other is only raw-scanned. The result carries each changed row's bead id
 // and never a claim's text, and every error names the file only. The log is
 // opened for reading alone.
@@ -73,7 +73,7 @@ func (f *ReviewsFile) scrub(apply bool) (ScrubResult, error) {
 	var res ScrubResult
 	var kept [][]byte
 	// A line the scrub cannot decode, or one past the bound, is scanned over its
-	// raw bytes: a token run in it is replaced too (gt-9h1asy), and only that run
+	// raw bytes: a token run in it is replaced too, and only that run
 	// changes a byte.
 	keepRaw := func(line, term []byte) {
 		out, words := scrubRawBytes(line)
@@ -85,7 +85,7 @@ func (f *ReviewsFile) scrub(apply bool) (ScrubResult, error) {
 	}
 	// recordSkipped counts a row the scrub cannot rewrite and lists it by its
 	// bead's safe id, or "line N" when it has none; both scan paths share the
-	// one label rule (gt-btleae).
+	// one label rule.
 	recordSkipped := func(lineNo int, rec ReviewRecord) {
 		label := fmt.Sprintf("line %d", lineNo)
 		if rec.BeadID != "" {
@@ -102,7 +102,7 @@ func (f *ReviewsFile) scrub(apply bool) (ScrubResult, error) {
 			// A record padded past the bound but within it once trimmed still
 			// holds claims: walk them, then raw-scan what the walk leaves, so a
 			// token of a claim and one beside it are both replaced. A row the walk
-			// cannot finish is skipped and not raw-scanned (gt-upvhqj).
+			// cannot finish is skipped and not raw-scanned.
 			if len(bytes.TrimSpace(line)) <= limit && isJSONObject(line) {
 				var rec ReviewRecord
 				if json.Unmarshal(line, &rec) == nil {
@@ -213,7 +213,7 @@ func scanScrubLines(r io.Reader, fn func(line, term []byte)) error {
 // redactedWord, keeping every other byte, and reports how many it replaced. It
 // is scrubClaim's offset scan over the whole line, with no input cut: tokenEnd
 // tries a run of at most maxTokenRun bytes only where a prefix starts, so the
-// scan stays linear in the line (gt-9h1asy).
+// scan stays linear in the line.
 func scrubRawBytes(line []byte) ([]byte, int) {
 	s := string(line)
 	var out []byte
@@ -236,8 +236,8 @@ func scrubRawBytes(line []byte) ([]byte, int) {
 
 // safeBeadID is the only way a bead id enters a ScrubResult: the log's bead
 // field is whatever a row held, so a token-shaped id is reported as the marker
-// like a claim's token is. Beads, SkippedBeads (gt-btleae) and the apply's
-// report (gt-9h1asy) call it, so no id is printed raw (gt-6r1l6k).
+// like a claim's token is. Beads, SkippedBeads and the apply's
+// report call it, so no id is printed raw.
 func safeBeadID(id string) string { return scrubClaim(id) }
 
 // isJSONObject reports whether line opens as a JSON object: a record is an
@@ -254,8 +254,7 @@ func isJSONObject(line []byte) bool {
 // only plain copy sat inside a longer word already replaced). The output must
 // then decode, and no claim of it may still hold a flagged word: a claim with an
 // escaped copy keeps it after the plain copy is replaced, and that is one
-// missing word too (gt-dbjxrb). The caller skips a row with a missing word
-// (gt-btleae).
+// missing word too. The caller skips a row with a missing word.
 func scrubRawLine(line []byte, rec ReviewRecord) ([]byte, int, int) {
 	seen := make(map[string]bool)
 	var words []string

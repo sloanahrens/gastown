@@ -18,15 +18,15 @@ import (
 // bead's acceptance text, --context-file when it carries the accepted-risk
 // record, --bead-file when it carries the work-item file, --policy-file when it
 // carries the town-policy block, and --rounds-file when it carries the rounds
-// ledger, and --followup when in.FollowUp is true (gt-iaum4k). Whether the
+// ledger, and --followup when in.FollowUp is true. Whether the
 // installed om takes a flag is a run-time question its help probe answers, so a
 // run whose probe refuses --threshold, --round, --criteria-file, --context-file,
 // --bead-file, --policy-file, --rounds-file or --followup carries fewer flags
 // (an om without --followup runs a follow-up review without it), and
 // Verdict.Flags records the set it ran with. Any
 // mismatch against the list a stored review ran with is a reuse miss, not a
-// near match: the key's InputDigest covers these flags
-// (gt-0lys4u), and ReuseMiss compares every key field for equality, so a flag
+// near match: the key's InputDigest covers these flags,
+// and ReuseMiss compares every key field for equality, so a flag
 // over-claimed here costs a review and never reuses a stale verdict.
 func ExpectedReviewFlags(in ReviewInput, bar float64) []string {
 	flags := []string{"-C", "--base", "--head", "--out"}
@@ -67,14 +67,13 @@ func ExpectedReviewFlags(in ReviewInput, bar float64) []string {
 // reviewDigestExcluded names the ReviewInput fields the input digest leaves
 // out: the checkout and the range om runs in, the repository a caller reads om's
 // config from, and the log sink are not given to om on its command line, so a
-// verdict made in one checkout or at one base stays reusable in another
-// (gt-0cdbz6).
+// verdict made in one checkout or at one base stays reusable in another.
 var reviewDigestExcluded = []string{"Dir", "Base", "Head", "Repo", "Logf"}
 
 // ReviewInputDigest is the sha256 of one review's inputs as om is given them:
 // the exported ReviewInput fields reviewDigestExcluded does not name, the flag
 // names, the .om.json text read at base, the context_file text it names and the
-// target branch (gt-0cdbz6).
+// target branch.
 func ReviewInputDigest(in ReviewInput, flags []string, omRepoConfig, contextFile, target string) (string, error) {
 	return reviewDigestOf(in, map[string]any{
 		"flags":        flags,
@@ -88,12 +87,12 @@ func ReviewInputDigest(in ReviewInput, flags []string, omRepoConfig, contextFile
 // reviewDigestExcluded, with extra's entries added, as canonical JSON: the
 // object's keys are sorted and PriorFindings is encoded as its JSON, so equal
 // inputs always digest equal. It takes any value so a test can digest a struct
-// with a field ReviewInput does not have (gt-0cdbz6). A value that is not a
+// with a field ReviewInput does not have. A value that is not a
 // struct, an extra name that is also a field, and a field JSON cannot encode
 // are errors, never a partial digest. A field that is a func, interface or chan
 // is refused for the same reason: JSON cannot hash its identity, so a nil
 // interface would encode as null and a field added later would be silently
-// ignored (gt-wtt1b8).
+// ignored.
 func reviewDigestOf(v any, extra map[string]any) (string, error) {
 	rv := reflect.ValueOf(v)
 	if rv.Kind() != reflect.Struct {

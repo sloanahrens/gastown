@@ -27,17 +27,17 @@ const (
 	// maxReviewLineBytes bounds one line of the review log, for the reader and
 	// the writer both. A reader skips a longer line rather than failing the
 	// read: one line past the bound would otherwise stop a reader for its rig
-	// for good, since every later read would fail on the same line (gt-3arxj).
+	// for good, since every later read would fail on the same line.
 	maxReviewLineBytes = 1 << 20
 
 	// maxRecordedClaimBytes bounds the claim text one finding keeps on a review
 	// line. om's claim is what a follow-up bead is filed from and is short in
 	// practice; a runaway one is cut so a line of many findings still fits
-	// maxReviewLineBytes (gt-3arxj).
+	// maxReviewLineBytes.
 	maxRecordedClaimBytes = 8 << 10
 
 	// maxCompactLineBytes is the longest line the scrub examines. A longer line
-	// is only raw-scanned (gt-3arxj).
+	// is only raw-scanned.
 	maxCompactLineBytes = 16 << 20
 )
 
@@ -47,56 +47,52 @@ const truncatedClaim = "…[truncated]"
 
 // reviewsMu serializes this process's writes to the review log: the daemon
 // gives the log to one landing worker per rig, and a scrub beside another rig's
-// append would replace the file under it and lose the line (gt-3arxj, gt-9h1asy).
+// append would replace the file under it and lose the line.
 var reviewsMu sync.Mutex
 
 // ReviewRecord is one om verdict the landing worker reached: the line the
 // dashboard's rework table counts. It is one line per verdict that judged the
 // tree (approve or request_changes); a review that errored, was skipped or was
-// waived by the overseer judged nothing and has no line (gt-mctxx).
+// waived by the overseer judged nothing and has no line.
 type ReviewRecord struct {
 	BeadID string `json:"bead"`
 	Rig    string `json:"rig"`
 	// Attempt is the rework attempt the verdict belongs to: the review
 	// rejections the bead already carries, plus one. A verdict the landing
 	// refuses stops at MaxReworkAttempts with the block it writes, so a reader
-	// matching a refusal to its MERGE REJECTION block by number finds it
-	// (gt-k10bq).
+	// matching a refusal to its MERGE REJECTION block by number finds it.
 	Attempt int `json:"attempt"`
 	// Head is the full 40-hex commit the verdict judged: the merge candidate om
 	// was handed. It is never the commit the landing makes on the target, which
 	// a squash turns into a different sha, so without this the judged tree
-	// cannot be recovered from the record (gt-lh22v). A reader joins a round on
+	// cannot be recovered from the record. A reader joins a round on
 	// (bead, attempt); lines written before the field carry none.
 	Head    string  `json:"head,omitempty"`
 	Score   float64 `json:"score"`
 	Verdict string  `json:"verdict"`
 	// Rejected says the landing refused the work on this verdict, whatever the
 	// verdict says: an approval whose findings findingsRejection turned away
-	// reads approve above and is still a rejection (gt-vu18r). Lines written
+	// reads approve above and is still a rejection. Lines written
 	// before the field carry none, and read as the verdict alone. A
 	// request_changes verdict is a rejection too, with or without the flag.
 	Rejected bool `json:"rejected,omitempty"`
 	// Agent is the agent the polecat's seat ran on, so a reader can count a
 	// seat's rejections beside its landings. A crew review has no seat and
-	// records none, and lines written before the field carry none
-	// (gt-mukgk.6).
+	// records none, and lines written before the field carry none.
 	Agent string `json:"agent,omitempty"`
 	// Branch is the branch the reviewed work was submitted on — the author's,
 	// not the merge candidate — so the review's seat is on the line rather
-	// than in the work bead's notes, which a rework and a hand edit rewrite
-	// (gt-b9j3o.16).
+	// than in the work bead's notes, which a rework and a hand edit rewrite.
 	Branch string `json:"branch,omitempty"`
 	// AuthorKind is the kind of seat that wrote Branch: polecat, crew,
 	// overseer or unknown (authorkind.Kind). Lines written before the field
 	// carry none, and a reader attributes them from the bead's notes as it did
-	// before (gt-b9j3o.14, gt-b9j3o.16).
+	// before.
 	AuthorKind string `json:"author_kind,omitempty"`
 	// PromptSHA is the stored prompt the author seat ran: the sha256 the spawn
 	// stamped on the work bead (promptstamp.Format). It is written only when
 	// the bead carries that seat's stamp — a crew landing, an older bead and a
-	// spawn that stored no prompt carry no field rather than an empty one
-	// (gt-js6di, gt-b9j3o.16).
+	// spawn that stored no prompt carry no field rather than an empty one.
 	PromptSHA string `json:"prompt_sha,omitempty"`
 	// Findings is how many findings the verdict carried, whatever their
 	// severity.
@@ -106,9 +102,9 @@ type ReviewRecord struct {
 	// the code it is about; the log is the private landings tree (0600, no
 	// symlink), and the claim is cut at maxRecordedClaimBytes so one runaway
 	// finding cannot make the line unreadable. A count-only line written before
-	// the field carries none, and still reads (gt-3arxj).
+	// the field carries none, and still reads.
 	FindingText []ReviewFindingText `json:"finding_text,omitempty"`
-	// Queue is set on an old queue line; verdict-counting readers skip it (gt-3arxj, gt-ls7r1o).
+	// Queue is set on an old queue line; verdict-counting readers skip it.
 	Queue *FollowupQueue `json:"followup_queue,omitempty"`
 	// Bar is the review threshold in the reviewed tree's .om.json, 0 when the
 	// tree names none.
@@ -116,7 +112,7 @@ type ReviewRecord struct {
 	At  time.Time `json:"at"`
 }
 
-// ReviewFindingText is one om finding as the review log keeps it (gt-3arxj).
+// ReviewFindingText is one om finding as the review log keeps it.
 type ReviewFindingText struct {
 	ID       string `json:"id,omitempty"`
 	Severity string `json:"severity,omitempty"`
@@ -124,21 +120,21 @@ type ReviewFindingText struct {
 	Line     int    `json:"line,omitempty"`
 	Title    string `json:"title,omitempty"`
 	// Claim is om's own account of the finding, which no other field of the
-	// record carries (gt-3arxj).
+	// record carries.
 	Claim string `json:"claim,omitempty"`
-	// Class is the finding's class as om gave it; a record logged before om carried one reads back without (gt-617dce).
+	// Class is the finding's class as om gave it; a record logged before om carried one reads back without.
 	Class string `json:"class,omitempty"`
 }
 
 // IsQueueLine reports whether raw is a bookkeeping line rather than a verdict:
 // an old queue line (followup_queue) or an old skips line
-// (followup_skips), kept readable after their writers were deleted (gt-ls7r1o, gt-wjcj00).
+// (followup_skips), kept readable after their writers were deleted.
 // Every reader decides here, so none drifts.
 //
 // A null payload names neither line: it carries no findings, and the readers
 // that decode the record read it the same way. The loaders therefore report such
 // a line as one they could not use rather than skipping it uncounted, so a
-// hand-edited marker is never silently a review (gt-3arxj).
+// hand-edited marker is never silently a review.
 func IsQueueLine(raw []byte) bool {
 	var line struct {
 		Queue *json.RawMessage `json:"followup_queue"`
@@ -165,7 +161,7 @@ func reviewFindingTexts(findings []Finding) []ReviewFindingText {
 
 // boundedClaim cuts claim text to maxRecordedClaimBytes on a rune boundary and
 // marks the cut, so a finding keeps as much of om's account as a line can hold
-// and says when it kept only some (gt-3arxj).
+// and says when it kept only some.
 func boundedClaim(s string) string {
 	if len(s) <= maxRecordedClaimBytes {
 		return s
@@ -185,8 +181,8 @@ const redactedWord = "<redacted>"
 
 // scrubClaim replaces every token-shaped run in a finding's text with
 // redactedWord and keeps every other byte: om's title, path and claim quote the
-// reviewed code, and a credential in one must not reach the review log
-// (gt-uxbi5y, gt-kwx3vs). It decides no boundaries by word: at each letter or
+// reviewed code, and a credential in one must not reach the review log.
+// It decides no boundaries by word: at each letter or
 // digit not glued to one before it (or starting a distinctive prefix, glued or
 // not), it takes the run of token bytes that starts there and asks the rule,
 // which is anchored at the start of what it is given, so a token in backticks,
@@ -230,8 +226,7 @@ const scrubInputBound = 2 * maxRecordedClaimBytes
 const maxTokenRun = 512
 
 // ScrubText is the town's content scrub for text a caller records or shows: it
-// is scrubClaim, so the review log and every other reader share one rule
-// (gt-v90ftl).
+// is scrubClaim, so the review log and every other reader share one rule.
 func ScrubText(s string) string { return scrubClaim(s) }
 
 // cutAtRune is s cut to at most n bytes on a rune boundary.
@@ -375,7 +370,7 @@ func isAlnum(c byte) bool {
 	return c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
 }
 
-// FollowupQueue is an old queue line's payload, kept so old lines still read (gt-3arxj, gt-ls7r1o).
+// FollowupQueue is an old queue line's payload, kept so old lines still read.
 type FollowupQueue struct {
 	// Landed is the commit the held landing merged.
 	Landed string `json:"landed,omitempty"`
@@ -436,8 +431,7 @@ func (f *ReviewsFile) Append(rec ReviewRecord) error {
 func ScanReviewLines(r io.Reader, fn func(line []byte)) (tooLong int, err error) {
 	// A line past the cap is skipped and counted rather than returned as an
 	// error: the same read would fail on every later one, so one bad line would
-	// stop a rig's reader for good, and the lines around it are still the log
-	// (gt-3arxj).
+	// stop a rig's reader for good, and the lines around it are still the log.
 	br := bufio.NewReaderSize(r, 64*1024)
 	buf := make([]byte, 0, 64*1024)
 	over := false
@@ -479,8 +473,7 @@ func ScanReviewLines(r io.Reader, fn func(line []byte)) (tooLong int, err error)
 // does not exist yet is no records, and a torn or unparsable line is skipped,
 // as the landings file's readers do: the lines around it are still the log. A
 // queue line is not a verdict and is left out, so a reader joining a bead's
-// first record joins its verdict rather than the feed's bookkeeping
-// (gt-3arxj).
+// first record joins its verdict rather than the feed's bookkeeping.
 func (f *ReviewsFile) Since(t time.Time) ([]ReviewRecord, error) {
 	fh, err := os.Open(f.Path)
 	if errors.Is(err, os.ErrNotExist) {

@@ -264,7 +264,7 @@ func keyDigest(t *testing.T, in ReviewInput) string {
 // config's digest and the digest of the input om is given. A base that moves
 // to a later commit touching none of the diff's paths leaves the patch-id
 // alone: that equality is why a stored review is matched by the patch-id rather
-// than the head (gt-pdusl8).
+// than the head.
 func TestVerdictReuseKeyGitFacts(t *testing.T) {
 	t.Parallel()
 	f, l, wt := keyFixture(t)
@@ -370,7 +370,7 @@ func TestVerdictReuseKeyConfigUnreadable(t *testing.T) {
 
 // TestVerdictReuseKeyOMJSONUnreadable: a key that cannot read om's .om.json
 // at the base, or the context_file it names, is an error, which the caller
-// treats as a miss: never a key with an empty or partial digest (gt-5u2pmc).
+// treats as a miss: never a key with an empty or partial digest.
 func TestVerdictReuseKeyOMJSONUnreadable(t *testing.T) {
 	t.Parallel()
 	const (
@@ -441,7 +441,7 @@ func TestVerdictReuseKeyOMJSONUnreadable(t *testing.T) {
 
 // TestVerdictReuseKeyBarUnreadable: a key that cannot read the review bar at
 // the base is an error, which the caller treats as a miss: never a key with
-// an empty or partial digest (gt-5u2pmc).
+// an empty or partial digest.
 func TestVerdictReuseKeyBarUnreadable(t *testing.T) {
 	t.Parallel()
 	readRefused := errors.New("read refused")
@@ -489,7 +489,7 @@ func TestVerdictReuseKeyBarUnreadable(t *testing.T) {
 
 // TestVerdictReuseKeyDigestFails: a key whose input digest cannot be computed
 // is an error, which the caller treats as a miss: never a key with an empty
-// InputDigest (gt-5u2pmc).
+// InputDigest.
 func TestVerdictReuseKeyDigestFails(t *testing.T) {
 	t.Parallel()
 	f, l, wt := keyFixture(t)
@@ -531,7 +531,7 @@ func TestVerdictReuseKeyNoProbe(t *testing.T) {
 // TestVerdictReuseKeyStable: two keys built from the same inputs are the same
 // key, with a non-empty input digest. A key that changes between calls could
 // never match a stored review, and a key with no digest would match one whose
-// input om was given has changed (gt-0lys4u).
+// input om was given has changed.
 func TestVerdictReuseKeyStable(t *testing.T) {
 	t.Parallel()
 	f, l, wt := keyFixture(t)
@@ -566,7 +566,7 @@ func TestVerdictReuseKeyStable(t *testing.T) {
 // an input om is given changes, and nothing else in the key does: the review
 // round, the .om.json text with the bar it sets, and the context_file text. A
 // digest that ignored one of these would reuse a verdict for an input om never
-// judged (gt-0lys4u).
+// judged.
 func TestVerdictReuseKeyDigestFollowsInputs(t *testing.T) {
 	t.Parallel()
 	const (
@@ -630,7 +630,7 @@ func TestVerdictReuseKeyDigestFollowsInputs(t *testing.T) {
 // rounds ledger changes the key's input digest, and nothing else in the key.
 // An ahead review writes nothing to the ledger, so the text it read is the one
 // the landing reads back; a round added between them is a real change to what
-// om is given and must force a fresh review (gt-kalg0s).
+// om is given and must force a fresh review.
 func TestVerdictReuseKeyChangesWithTheRounds(t *testing.T) {
 	t.Parallel()
 	f, l, wt := keyFixture(t)
@@ -665,7 +665,7 @@ func TestVerdictReuseKeyChangesWithTheRounds(t *testing.T) {
 // TestVerdictReuseKeyChangesWithOMJSON: changing the threshold in the .om.json
 // at base changes the key's input digest, and the change is the bar's text
 // rather than the diff: the merge's patch-id is the same. The bar is part of the
-// key only through the text om is given (gt-kalg0s).
+// key only through the text om is given.
 func TestVerdictReuseKeyChangesWithOMJSON(t *testing.T) {
 	t.Parallel()
 	f, l, wt := keyFixture(t)
@@ -698,8 +698,7 @@ func TestVerdictReuseKeyChangesWithOMJSON(t *testing.T) {
 // TestVerdictReuseKeyOMConfigRefused: a key that cannot read the bar or the two
 // texts om is given is an error, which the caller treats as a miss, and never a
 // key built from empty texts: an unreadable, absent or invalid .om.json, a
-// context_file the base does not have, and no repository to read from
-// (gt-0lys4u).
+// context_file the base does not have, and no repository to read from.
 func TestVerdictReuseKeyOMConfigRefused(t *testing.T) {
 	t.Parallel()
 	readRefused := errors.New("read refused")

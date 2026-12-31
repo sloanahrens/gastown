@@ -17,7 +17,7 @@ import (
 )
 
 // The reviews log is the file the dashboard's rework table reads: one line per
-// om verdict that judged a tree, appended by the landing worker (gt-mctxx).
+// om verdict that judged a tree, appended by the landing worker.
 
 func reviewsFileIn(t *testing.T) *ReviewsFile {
 	t.Helper()
@@ -58,7 +58,7 @@ func TestReviewsFileAppendAndSince(t *testing.T) {
 
 // TestIsQueueLine: the one decision on what a queue line is. A payload names
 // one, whether or not it carries findings; a null payload names none, which is
-// what every reader that decodes the record already assumed (gt-3arxj).
+// what every reader that decodes the record already assumed.
 func TestIsQueueLine(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -109,7 +109,7 @@ func TestReviewsFileSurvivesATornLine(t *testing.T) {
 }
 
 // TestReviewsFileSkipsOldBookkeepingLines: a log holding an old followup_queue
-// or followup_skips line still reads its verdicts around it (gt-3arxj, gt-ls7r1o, gt-wjcj00).
+// or followup_skips line still reads its verdicts around it.
 func TestReviewsFileSkipsOldBookkeepingLines(t *testing.T) {
 	t.Parallel()
 	f := reviewsFileIn(t)
@@ -197,7 +197,7 @@ func TestLandLogsEachOMVerdict(t *testing.T) {
 	}
 }
 
-// A landing record keeps each finding's class through the review log (gt-617dce).
+// A landing record keeps each finding's class through the review log.
 func TestReviewLogKeepsTheClass(t *testing.T) {
 	t.Parallel()
 	f := barFixture(t, "0.8")
@@ -287,7 +287,7 @@ func TestLandLogsNothingForAReviewThatJudgedNothingAndSurvivesALogFailure(t *tes
 
 // An approval whose findings the landing refuses is a rejection, and the line
 // says so: om's own verdict stays approve, and Rejected is what the rework
-// table counts (gt-vu18r). An approval the findings let through is not marked.
+// table counts. An approval the findings let through is not marked.
 func TestLogReviewRecordsFindingsRejection(t *testing.T) {
 	t.Parallel()
 	f := barFixture(t, "0.8")
@@ -323,7 +323,7 @@ func TestLogReviewRecordsFindingsRejection(t *testing.T) {
 // seedReviewRejections appends n review rejection blocks of earlier heads to
 // the fixture's bead, so the landing that follows is round n+1: past the
 // ceiling once n reaches MaxReworkAttempts. The heads differ from the work's,
-// so the blocks are history and not an unfinished pass (gt-zqqcr).
+// so the blocks are history and not an unfinished pass.
 func seedReviewRejections(t *testing.T, f *landFixture, n int) {
 	t.Helper()
 	for attempt := 1; attempt <= n; attempt++ {
@@ -340,7 +340,7 @@ func seedReviewRejections(t *testing.T, f *landFixture, n int) {
 
 // TestLogReviewAttemptMatchesTheBlockAtTheCeiling is gt-k10bq: a refused round
 // above MaxReworkAttempts is recorded under the attempt its MERGE REJECTION
-// block carries. The block's header stops at the ceiling (gt-ern0y), so a line
+// block carries. The block's header stops at the ceiling, so a line
 // that kept counting named an attempt no block has, so a reader matching a
 // refusal to its block by number (RejectionForAttempt) read the refusal as
 // unreadable and skipped it. Both shapes of refusal count: om's own
@@ -433,7 +433,7 @@ func (f *landFixture) cutBranch(branch string) {
 
 // What the review log says about the author is on its line: the branch the
 // work came in on and the kind of seat that wrote it, so the per-kind view
-// reads no bead's notes (gt-b9j3o.16).
+// reads no bead's notes.
 func TestLandRecordsTheAuthorsBranchAndKind(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, branch, wantKind string }{
@@ -475,7 +475,7 @@ func TestLandRecordsTheAuthorsBranchAndKind(t *testing.T) {
 
 // The prompt the author seat ran is on the review's line when the spawn
 // stamped it on the work bead, and left out entirely when it did not: an empty
-// prompt_sha would read as a prompt nobody stored (gt-b9j3o.16). The stamps
+// prompt_sha would read as a prompt nobody stored. The stamps
 // are built with the spawn's own rule (promptstamp) and posted in the order a
 // bead's store keeps them, oldest first, so the last one a rework respawn
 // posted is the one the record names.
@@ -531,7 +531,7 @@ func TestLandRecordsThePromptStampWhenTheBeadCarriesOne(t *testing.T) {
 // A bead whose comments cannot be read is reviewed without the prompt stamp:
 // the record carries no prompt_sha rather than failing the landing, and the
 // log names the read that failed so the empty field is not read as a bead with
-// no stamp (gt-b9j3o.16).
+// no stamp.
 func TestLandRecordsNoPromptWhenTheBeadsCommentsCannotBeRead(t *testing.T) {
 	t.Parallel()
 	f := barFixture(t, "0.8")
@@ -564,7 +564,7 @@ func TestLandRecordsNoPromptWhenTheBeadsCommentsCannotBeRead(t *testing.T) {
 
 // A record line written before branch, author_kind and prompt_sha parses as
 // the record it was: the fields stay empty rather than making the line
-// unreadable or its author unknown-shaped (gt-b9j3o.16).
+// unreadable or its author unknown-shaped.
 func TestReviewRecordReadsALineFromBeforeTheAuthorFields(t *testing.T) {
 	t.Parallel()
 	f := reviewsFileIn(t)
@@ -590,7 +590,7 @@ func TestReviewRecordReadsALineFromBeforeTheAuthorFields(t *testing.T) {
 
 // TestReviewRecordCarriesTheHead: the line names the commit the verdict judged
 // — the merge candidate the om stage was handed — not the sha the target ends
-// on after the landing squashes it (gt-lh22v).
+// on after the landing squashes it.
 func TestReviewRecordCarriesTheHead(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -618,7 +618,7 @@ func TestReviewRecordCarriesTheHead(t *testing.T) {
 
 // TestReviewRecordWithoutHeadStillParses: a line written before the head field
 // carries none, and both readers of the log read it as they read any other
-// record rather than skipping it (gt-lh22v).
+// record rather than skipping it.
 func TestReviewRecordWithoutHeadStillParses(t *testing.T) {
 	t.Parallel()
 	f := reviewsFileIn(t)
@@ -647,8 +647,7 @@ func TestReviewRecordWithoutHeadStillParses(t *testing.T) {
 }
 
 // A verdict whose judged head is empty still writes its reviews line, and the
-// landing log says the line carries no head; a line with a head says nothing
-// (gt-6c9o7).
+// landing log says the line carries no head; a line with a head says nothing.
 func TestLogReviewWarnsWhenTheJudgedHeadIsEmpty(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

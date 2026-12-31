@@ -42,8 +42,7 @@ func TestVerdictReuseExpectedFlagsAlways(t *testing.T) {
 // omHelpWithEveryFlag is the help of an om that takes every flag a review can
 // carry: with it, an optional input that reaches the review is never dropped
 // for a missing help line, so a failure in the matching test is
-// ExpectedReviewFlags drifting from the argv rather than the help probe
-// (gt-xb19qs).
+// ExpectedReviewFlags drifting from the argv rather than the help probe.
 const omHelpWithEveryFlag = `Usage:
   om review [flags]
 
@@ -67,7 +66,7 @@ Flags:
 // nothing optional is run through OMReviewer with a fake om that captures argv,
 // and ExpectedReviewFlags(in, 0) must equal that argv's flags. A flag it claims
 // that the argv lacks, or an argv flag it omits, makes every ahead review look
-// degraded and throws the stored verdict away (gt-xb19qs).
+// degraded and throws the stored verdict away.
 func TestVerdictReuseExpectedFlagsMatchArgvMinimal(t *testing.T) {
 	t.Parallel()
 	op := &config.OperatorConfig{}
@@ -95,7 +94,7 @@ func TestVerdictReuseExpectedFlagsMatchArgvMinimal(t *testing.T) {
 // inputs a landing varies: the full input, then the same input with the prior
 // findings, the bar and the round each cleared. A flag ExpectedReviewFlags
 // claims that the argv lacks, or an argv flag it omits, makes an ahead review
-// look degraded and throws the stored verdict away (gt-ya9uw8).
+// look degraded and throws the stored verdict away.
 func TestVerdictReuseExpectedFlagsMatchArgv(t *testing.T) {
 	t.Parallel()
 	op := &config.OperatorConfig{}
@@ -256,7 +255,7 @@ func TestVerdictReuseExpectedFlagsCriteriaContext(t *testing.T) {
 // TestVerdictReuseExpectedFlagsPriorFindings pins --prior-findings: the flag is
 // present when the input carries the previous round's findings and absent when
 // only the other conditional inputs are set, so a condition gated on the wrong
-// field fails its rows (gt-qsi4qi).
+// field fails its rows.
 func TestVerdictReuseExpectedFlagsPriorFindings(t *testing.T) {
 	t.Parallel()
 	op := &config.OperatorConfig{}
@@ -306,7 +305,7 @@ func TestVerdictReuseExpectedFlagsPriorFindings(t *testing.T) {
 // gates the argv: the work-item text, the town-policy block and the rounds
 // ledger. Each row that has one of the texts and not the others fails if the
 // condition reads the wrong field, and a row without a text fails if its flag
-// is added unconditionally (gt-dfjiob).
+// is added unconditionally.
 func TestVerdictReuseExpectedFlagsBeadPolicyRounds(t *testing.T) {
 	t.Parallel()
 	op := &config.OperatorConfig{}
@@ -389,7 +388,7 @@ func digest(t *testing.T, d reviewDigestInputs) string {
 // TestVerdictReuseDigestChangesWithEachInput: each exported field, the flags,
 // both om config texts and the target change the digest when set alone, so a
 // digest that leaves one out would let a verdict made under the other value be
-// reused (gt-0cdbz6).
+// reused.
 func TestVerdictReuseDigestChangesWithEachInput(t *testing.T) {
 	t.Parallel()
 	op := &config.OperatorConfig{}
@@ -438,7 +437,7 @@ func TestVerdictReuseDigestChangesWithEachInput(t *testing.T) {
 
 // TestVerdictReuseDigestIgnoresDirBaseHead: the checkout, the range and the
 // repository om's config is read from are not given to om, so they leave the
-// digest unchanged and two calls on one input agree (gt-0cdbz6).
+// digest unchanged and two calls on one input agree.
 func TestVerdictReuseDigestIgnoresDirBaseHead(t *testing.T) {
 	t.Parallel()
 	op := &config.OperatorConfig{}
@@ -477,7 +476,7 @@ func TestVerdictReuseDigestIgnoresDirBaseHead(t *testing.T) {
 
 // TestVerdictReuseDigestRefusesBadInput: every input reviewDigestOf cannot hash
 // as a whole returns an error and no digest, so it never reads as a value a
-// stored verdict could be matched against (gt-0cdbz6).
+// stored verdict could be matched against.
 func TestVerdictReuseDigestRefusesBadInput(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -508,8 +507,7 @@ func TestVerdictReuseDigestRefusesBadInput(t *testing.T) {
 // TestVerdictReuseDigestRefusesUnknownKind: a field the digest cannot hash by
 // value, outside reviewDigestExcluded, returns an error and no digest. Without
 // the refusal a nil interface encodes as null and a func or chan field can be
-// skipped, so a field added later would be silently left out of the digest
-// (gt-wtt1b8).
+// skipped, so a field added later would be silently left out of the digest.
 func TestVerdictReuseDigestRefusesUnknownKind(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -536,13 +534,13 @@ func TestVerdictReuseDigestRefusesUnknownKind(t *testing.T) {
 }
 
 // omHelpWithEveryFlagAndFollowup is omHelpWithEveryFlag plus --followup: the help
-// of an om that takes the follow-up flag too (gt-iaum4k).
+// of an om that takes the follow-up flag too.
 const omHelpWithEveryFlagAndFollowup = omHelpWithEveryFlag + "  --followup              the diff is a follow-up fix\n"
 
 // TestVerdictReuseExpectedFlagsFollowup pins --followup in ExpectedReviewFlags to
 // the argv a review is run with: the flag is expected exactly when the bead is a
 // follow-up fix, and the expected set equals the flags of the argv and of the
-// verdict, with the bar and round set or cleared (gt-iaum4k).
+// verdict, with the bar and round set or cleared.
 func TestVerdictReuseExpectedFlagsFollowup(t *testing.T) {
 	t.Parallel()
 	op := &config.OperatorConfig{}
@@ -597,7 +595,7 @@ func TestVerdictReuseExpectedFlagsFollowup(t *testing.T) {
 // TestVerdictReuseDigestCoversEveryField is the guard on ReviewInput: every
 // exported field outside reviewDigestExcluded changes the digest when it is
 // cleared, so a field added later is digested, refused or fails this test, never
-// silently left out (gt-wtt1b8). The base sets every such field, so clearing one
+// silently left out. The base sets every such field, so clearing one
 // changes its JSON.
 func TestVerdictReuseDigestCoversEveryField(t *testing.T) {
 	t.Parallel()
