@@ -3,7 +3,7 @@ package daemon
 import "sync/atomic"
 
 // sweepOrOwe runs a between-pass sweep under the patrol_scan flag. A held flag
-// sets owed and logs the deferral, so runOwedSweep runs it on release (gt-fcc1d9).
+// sets owed and logs the deferral, so runOwedSweep runs it on release.
 // owed is cleared before run starts, so a sweep owed during run is kept.
 func sweepOrOwe(flag, owed *atomic.Bool, run func(), logf func(string, ...any)) {
 	if runUnderPatrolScanFlag(flag, func() {
@@ -17,7 +17,7 @@ func sweepOrOwe(flag, owed *atomic.Bool, run func(), logf func(string, ...any)) 
 }
 
 // runOwedSweep calls sweep once when owed is set, clearing it first; otherwise
-// it does nothing (gt-fcc1d9).
+// it does nothing.
 func runOwedSweep(owed *atomic.Bool, sweep func()) {
 	if owed.CompareAndSwap(true, false) {
 		sweep()

@@ -45,7 +45,7 @@ const (
 
 	// nukeRefusedExitCode is `gt polecat nuke`'s safety-refusal status. It
 	// repeats internal/cmd's NukeRefusedExitCode because internal/cmd imports
-	// this package, so the daemon cannot read the constant (gt-vuiii).
+	// this package, so the daemon cannot read the constant.
 	nukeRefusedExitCode = 3
 )
 
@@ -111,7 +111,7 @@ func (h *patrolScanHost) Recovery(rig, polecat string) (patrolscan.Recovery, err
 // recoveryBatch runs the rig's bulk check-recovery once per tick and caches
 // it: the reap pass asks for a verdict on every seat that has no session and
 // no live work, so one sweep must answer them all rather than one bd-heavy
-// exec per seat (gt-b839).
+// exec per seat.
 func (h *patrolScanHost) recoveryBatch(rig string) (reapBatch, error) {
 	if b, ok := h.reapBatches[rig]; ok {
 		return b, b.err
@@ -207,8 +207,7 @@ func (h *patrolScanHost) runRecoveryBatchWithin(rig string, polecats int, bound 
 // and its error is the answer.
 //
 // Done is read before Err: a clock-driven context's Err blocks until its Done
-// closes, so a deadline that has not passed has to be read off the channel
-// (gt-fbf5n).
+// closes, so a deadline that has not passed has to be read off the channel.
 func killedByDeadline(ctx context.Context, err error) bool {
 	select {
 	case <-ctx.Done():
@@ -360,9 +359,9 @@ func exitCodeOf(err error) int {
 // IdleSince is the later of the seat's record write time (its facts' UpdatedAt)
 // and its hooked work bead's close (its last update when never closed); a
 // parked seat also counts its park time. The hooked work bead comes from the
-// seat's record alone (reapHookFromFacts), never the agent bead (gt-q23arx),
+// seat's record alone (reapHookFromFacts), never the agent bead,
 // and the clock starts from the record's last write, not the agent bead the
-// town deleted (gt-a58nn4). An unreadable input is an error; a seat with no
+// town deleted. An unreadable input is an error; a seat with no
 // readable input is the zero time, which the pure pass reads as not eligible.
 func (h *patrolScanHost) IdleSince(rig, polecat string) (time.Time, error) {
 	if !h.reapCoversRig(rig) {
@@ -407,7 +406,7 @@ func (h *patrolScanHost) IdleSince(rig, polecat string) (time.Time, error) {
 
 // reapHookFromFacts answers the seat's hooked work bead from the record's facts:
 // the work bead State reads, else the bead the last turn ran on. It takes no
-// agent bead, and a silent record with neither answers none (gt-q23arx).
+// agent bead, and a silent record with neither answers none.
 func reapHookFromFacts(facts seatfacts.Facts) string {
 	_, work, _ := seatfacts.State(facts)
 	if work != "" {

@@ -12,12 +12,12 @@ import (
 )
 
 // Dead-holder recovery: the git and bd half of returning a gone polecat's
-// work bead to the ready queue (gt-gzhin.2). The decision — which bead, in
+// work bead to the ready queue. The decision — which bead, in
 // what order, and everything that makes it fail closed — is patrolscan's;
 // this file only answers "which branch?" and performs the two guarded writes.
 //
 // The branch lookup is the deleted convoy feeder's origin listing, ported
-// rather than called (gt-gzhin.6): this tick is the one dead-holder path for
+// rather than called: this tick is the one dead-holder path for
 // every bead. Unlike the feeder it keeps no per-rig cache — one tick scans one
 // rig once, and a rig whose holders are all alive asks nothing.
 
@@ -52,7 +52,7 @@ func (h *patrolScanHost) SurvivingBranch(rig, beadID string) (string, error) {
 }
 
 // RecordResumeBranch implements patrolscan.Env: bd appends the line to the
-// bead's notes, which is where the spec dispatcher reads it back (gt-gzhin.3).
+// bead's notes, which is where the spec dispatcher reads it back.
 func (h *patrolScanHost) RecordResumeBranch(rig, beadID, branch string) error {
 	b := h.recoveryBeads()
 	if err := b.AppendNotes(beadID, patrolscan.ResumeBranchNote(branch)); err != nil {
@@ -63,8 +63,7 @@ func (h *patrolScanHost) RecordResumeBranch(rig, beadID, branch string) error {
 
 // Reopen implements patrolscan.Env: bd's --if-assignee guard releases the bead
 // only while the dead holder still owns it, so the write is the "once" and a
-// bead re-slung to a live polecat in the meantime is left to that polecat
-// (gt-vm5g4).
+// bead re-slung to a live polecat in the meantime is left to that polecat.
 func (h *patrolScanHost) Reopen(rig, beadID, assignee string) (bool, error) {
 	reopened, err := h.recoveryBeads().ReleaseIfAssignee(beadID, assignee)
 	if err != nil {
@@ -76,7 +75,7 @@ func (h *patrolScanHost) Reopen(rig, beadID, assignee string) (bool, error) {
 // DeferBlocked implements patrolscan.Env: it defers a bead whose seat cannot
 // proceed on it. The status transfer is bd's --if-assignee guard and runs
 // first, so a bead another actor took since the tick's read is left to that
-// actor (gt-otb5m3). The note is appended only after the transfer landed: a
+// actor. The note is appended only after the transfer landed: a
 // bead we did not defer never carries the note, and a refused status write
 // leaves no note claiming a deferral that did not happen. A note write that
 // fails after the deferral returns the observed deferred result with the

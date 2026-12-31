@@ -8,7 +8,7 @@ import (
 )
 
 // sandboxDeadSamples returns the consecutive dead samples of the record's
-// seat. A dead sample lifts the record grace (gt-svowzx); a record that cannot
+// seat. A dead sample lifts the record grace; a record that cannot
 // be read answers 0, which keeps the grace.
 func (h *patrolScanHost) sandboxDeadSamples(rec session.SandboxRecord) int {
 	read, err := intent.Read(h.town(), supervisor.IntentSeat(supervisor.SeatFor(rec.Rig, constants.RolePolecat, rec.Polecat)))

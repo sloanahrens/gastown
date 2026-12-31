@@ -5,8 +5,8 @@ import (
 )
 
 // youngSeatEnded reports whether a young sandbox record's seat has ended, so the
-// record walk may judge it inside sandboxRecordGrace instead of skipping it
-// (gt-yv3ny4). It answers true only when the sandbox's ended marker is set: an
+// record walk may judge it inside sandboxRecordGrace instead of skipping it.
+// It answers true only when the sandbox's ended marker is set: an
 // unset marker and a marker the gateway cannot answer both answer false, so an
 // unknown answer never lifts the grace, and the error is logged naming it.
 func (h *patrolScanHost) youngSeatEnded(name string, rec session.SandboxRecord) bool {

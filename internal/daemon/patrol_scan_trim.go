@@ -9,7 +9,7 @@ import (
 	"github.com/steveyegge/gastown/internal/rig"
 )
 
-// The directory-cap trim (gt-xlazq). The trigger counts a rig's polecat
+// The directory-cap trim. The trigger counts a rig's polecat
 // directories where a sling's admission counts live seats: admission must not be
 // wedged by a leftover directory, and this trim is what removes it. Both read
 // the same cap number (rig.EffectivePolecatDirCap).
@@ -61,8 +61,8 @@ func (h *patrolScanHost) polecatDirCapFor(rigName string) (int, error) {
 // polecatDirCapFor reads rigName's polecat directory cap from the town at
 // townRoot the way a sling's admission check does: the rig's max_polecats
 // setting, floored at rig.MinPolecatDirsPerRig. The rig is built from the
-// registry the way the spawn path builds it, so the two read the same layers
-// (gt-1kbi); rigBeads is its reader of the rig identity bead, nil for a client
+// registry the way the spawn path builds it, so the two read the same layers;
+// rigBeads is its reader of the rig identity bead, nil for a client
 // rooted at the rig, so a unit test passes one that starts no bd.
 func polecatDirCapFor(townRoot, rigName string, rigBeads beads.Client) (int, error) {
 	rigsConfig, err := agentconfig.LoadRigsConfig(filepath.Join(townRoot, "mayor", "rigs.json"))
