@@ -9,7 +9,7 @@ import (
 
 // commandGroupViolations reports each command under c that names a GroupID its
 // parent never declares with AddGroup. It takes the tree so a fixture with a
-// known violation drives the report, not only production (gt-e88y9c).
+// known violation drives the report, not only production.
 func commandGroupViolations(c *cobra.Command) []string {
 	var out []string
 	var walk func(c *cobra.Command)
@@ -28,7 +28,7 @@ func commandGroupViolations(c *cobra.Command) []string {
 
 // TestEveryCommandGroupIDIsDeclaredByItsParent: cobra panics for every command
 // when one names a GroupID its parent never declared with AddGroup, and the
-// unit tier missed that because nothing walked the tree (gt-e88y9c).
+// unit tier missed that because nothing walked the tree.
 func TestEveryCommandGroupIDIsDeclaredByItsParent(t *testing.T) {
 	t.Parallel()
 	for _, v := range commandGroupViolations(rootCmd) {

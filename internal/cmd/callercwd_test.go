@@ -309,7 +309,7 @@ func TestHookWorktreeIntegrityResolvesLinks(t *testing.T) {
 // other side: a link the guard cannot resolve is a FAILURE that names the
 // directory, never a pass. It shares the TestHookWorktreeIntegrityResolvesLinks
 // prefix, so one `-run TestHookWorktreeIntegrityResolvesLinks` filter selects
-// both sides; gt-hn1hgh's gate ran only the other one (gt-xz2m75).
+// both sides; gt-hn1hgh's gate ran only the other one.
 func TestHookWorktreeIntegrityResolvesLinksFailsClosedOnADanglingLink(t *testing.T) {
 	t.Parallel()
 	dir := resolvedTempDir(t)
@@ -545,7 +545,7 @@ func TestHookIntegrityReadsTheProcessDirectory(t *testing.T) {
 }
 
 // TestCallerCwdReachesTheConvertedCommands pins the commands whose directory
-// read moved behind internal/callercwd (gt-yjzepk.2): prime, handoff, mail
+// read moved behind internal/callercwd: prime, handoff, mail
 // identity and hooks install. With GT_CALLER_CWD unset each acts on this
 // process's directory, as before the seam; with it set each acts on the
 // caller's directory instead. The handoff read runs through a handoffStateSource

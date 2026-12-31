@@ -48,7 +48,7 @@ func TestSchedulerSlingParamsCarriesRawReviewOnlyContext(t *testing.T) {
 // --ignore-blockers must survive the queue. A queued bead is dispatched by the
 // engine, which refuses a blocked bead unless the flag reaches it, so an
 // override dropped here would turn the operator's sling into a failed
-// dispatch later (gt-e3hl2).
+// dispatch later.
 func TestSchedulerSlingParamsCarriesTheBlockersOverride(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()

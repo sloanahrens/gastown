@@ -16,7 +16,7 @@ import (
 // test, so `go env` resolves cgo flags only from what the test sets via
 // t.Setenv — not from the developer's real go env file, which this
 // package's TestMain (testutil.HermeticMain) pins into GOENV for the whole
-// binary run so a real gt build keeps working (gt-mjll). Without this,
+// binary run so a real gt build keeps working. Without this,
 // t.Setenv("CGO_CPPFLAGS", "") cannot clear a value: cmd/go treats an empty
 // variable as unset and falls back to the file.
 func withCleanGoEnv(t *testing.T) {

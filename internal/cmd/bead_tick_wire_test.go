@@ -18,7 +18,7 @@ var errNoBeadAccess = errors.New("bead access in a file-mode seat")
 
 // tickWireStore fails the test on any bead read or write. A file-mode tick reaches
 // the outbox alone, so each call it records is a bead access the verb must not
-// make (gt-jee6se).
+// make.
 type tickWireStore struct {
 	beads.Client
 	t *testing.T
@@ -46,7 +46,7 @@ func (s *tickWireStore) AddComment(id, text string) error {
 
 // A file-mode tick records its box in the outbox result and reads no bead: the
 // tickWireStore fails the test if tick calls Show, Update, AppendNotes or
-// AddComment, which tick did before it routed a seat to the outbox (gt-jee6se).
+// AddComment, which tick did before it routed a seat to the outbox.
 func TestNoBeadAccessTickVerbWritesTheOutbox(t *testing.T) {
 	t.Parallel()
 	v, _, out, _, root := tickSeat(t, "first box", "second box")
@@ -65,7 +65,7 @@ func TestNoBeadAccessTickVerbWritesTheOutbox(t *testing.T) {
 
 // A file-mode tick in a seat whose TASK.md names no bead, or cannot be read,
 // refuses with the outbox refusal and writes nothing, as the note verb does. Each
-// row is one refusal branch of fileOutbox or taskBeadID (gt-jee6se).
+// row is one refusal branch of fileOutbox or taskBeadID.
 func TestNoBeadAccessTickVerbRefusesAnUnreadableSeat(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct {

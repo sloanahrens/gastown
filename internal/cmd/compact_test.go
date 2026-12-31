@@ -273,7 +273,7 @@ func (c *recordingListClient) List(opts beads.ListOptions) ([]*beads.Issue, erro
 
 // listWisps must reach the wisp plane, which bd's default list view omits:
 // a seeded wisp comes back, a durable issue does not, and a closed wisp
-// survives the status filter (gt-ekep1).
+// survives the status filter.
 func TestListWispsReadsTheWispPlane(t *testing.T) {
 	t.Parallel()
 	db := beadsfake.New()
@@ -307,7 +307,7 @@ func ids(issues []*beads.Issue) []string {
 }
 
 // A priority the caller never set must not narrow the read: -1 is
-// ListOptions' no-filter value, and 0 would keep only P0 wisps (gt-ekep1).
+// ListOptions' no-filter value, and 0 would keep only P0 wisps.
 func TestListWispsLeavesPriorityUnfiltered(t *testing.T) {
 	t.Parallel()
 	db := beadsfake.New()

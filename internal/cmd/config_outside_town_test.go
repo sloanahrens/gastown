@@ -13,7 +13,7 @@ import (
 // The cwd config environment must resolve the town through the GT_TOWN_ROOT
 // aware lookup. workspace.FindFromCwd returns an empty root with no error
 // outside a town, which made `gt config set` write the relative path
-// settings/config.json under the cwd and report success (gt-da3uh). The
+// settings/config.json under the cwd and report success. The
 // GT_TOWN_ROOT fallback itself is covered by workspace.TestFindFromCwdOrError.
 func TestCwdConfigCmdEnvFindsTownThroughGTTownRoot(t *testing.T) {
 	t.Parallel()
