@@ -14,7 +14,7 @@ import (
 // expose the reader, and the test policy forbids swapping a package seam, so
 // the choice is read from the function body itself. A hub that calls
 // openTailBeads or newTailBeads directly, with any bound, fails here; the
-// bound itself is TestDashboardTitleCacheHoldsAFullPage's (gt-bjhc3r).
+// bound itself is TestDashboardTitleCacheHoldsAFullPage's.
 func TestDashboardHubReadsTitlesThroughOpenDashboardBeads(t *testing.T) {
 	t.Parallel()
 	fset := token.NewFileSet()
@@ -55,7 +55,7 @@ func TestDashboardHubReadsTitlesThroughOpenDashboardBeads(t *testing.T) {
 // TestDashboardHubWiresTheDeepSeekRowsReadToResolveSpend guards the spend
 // source's production wiring at its call site: newDashboardHub hands resolveSpend
 // the dashboard beads handle's costSamples read, so the COST pane reads the
-// town's deepseek_balance rows before any file (gt-u3fp8i). The hub's spend
+// town's deepseek_balance rows before any file. The hub's spend
 // closure is not reachable from a unit test without the real environment, which
 // the unit tier forbids, so the argument is read from the function body, as
 // TestDashboardHubReadsTitlesThroughOpenDashboardBeads reads the reader choice.

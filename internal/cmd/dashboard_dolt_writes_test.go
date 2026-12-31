@@ -40,7 +40,7 @@ func TestDoltWriteDeltasLandInTheBucketsByActor(t *testing.T) {
 
 // TestDoltWritesSectionRanksTheSixBusiestActors: the section lists the six
 // busiest actors by writes per minute over the last two ten-minute buckets,
-// counted over the minutes the dashboard has watched inside them (gt-tiwtir).
+// counted over the minutes the dashboard has watched inside them.
 func TestDoltWritesSectionRanksTheSixBusiestActors(t *testing.T) {
 	t.Parallel()
 	at := func(h, m int) time.Time { return time.Date(2026, 11, 22, h, m, 0, 0, time.UTC) }
@@ -99,7 +99,7 @@ func TestDoltWritesSectionRanksTheSixBusiestActors(t *testing.T) {
 // TestDoltWritesFromGatewayStats drives the section through the adapter over the
 // gateway's stats: each actor's cumulative writes become its counts, an answer
 // with no actors is an error, an empty map is a gateway that wrote nothing, and
-// a failed call is returned as it came (gt-r94yc3).
+// a failed call is returned as it came.
 func TestDoltWritesFromGatewayStats(t *testing.T) {
 	t.Parallel()
 	at := func(m int) time.Time { return time.Date(2026, 12, 1, 12, m, 0, 0, time.UTC) }
@@ -167,7 +167,7 @@ func TestDoltWritesFromGatewayStats(t *testing.T) {
 
 // TestDoltWritesSectionReadsTheGateway: the section's registered read is built
 // over the gateway pusher, so with no gateway configured its error is the
-// pusher's own (gt-r94yc3).
+// pusher's own.
 func TestDoltWritesSectionReadsTheGateway(t *testing.T) {
 	t.Parallel()
 	read := newDoltWritesReader(func(string) string { return "" })
@@ -178,7 +178,7 @@ func TestDoltWritesSectionReadsTheGateway(t *testing.T) {
 
 // TestDoltWritesSectionCarriesTheHourAndThePeak: the writes of the six newest
 // buckets, every actor together, are the hour, and the largest bucket of the 24
-// hours is the peak (gt-tq82en).
+// hours is the peak.
 func TestDoltWritesSectionCarriesTheHourAndThePeak(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 22, 12, 5, 0, 0, time.UTC)
@@ -231,8 +231,8 @@ func TestDoltWritesSectionCarriesTheHourAndThePeak(t *testing.T) {
 
 // TestDoltWritesSectionLeavesOutActorsTheAnswerLacks: an answer with no per-actor
 // counts (nil) draws no actor rows and says so in the Note, an answer whose actors
-// wrote nothing (empty) does not, and a later answer with actors counts as usual
-// (gt-usakr9). A stats error is the section's error (the failed-read row of
+// wrote nothing (empty) does not, and a later answer with actors counts as usual.
+// A stats error is the section's error (the failed-read row of
 // TestDoltWritesSectionRanksTheSixBusiestActors).
 func TestDoltWritesSectionLeavesOutActorsTheAnswerLacks(t *testing.T) {
 	t.Parallel()

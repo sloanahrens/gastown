@@ -15,7 +15,7 @@ import (
 
 // The town's seat settings name the sandbox agents; settings that cannot be
 // read are an error the caller turns into an unknown row, never an empty answer
-// that reads every seat as a host seat (gt-43k7c).
+// that reads every seat as a host seat.
 func TestDashSandboxSeatAgents(t *testing.T) {
 	t.Parallel()
 
@@ -59,7 +59,7 @@ func TestDashSandboxSeatAgents(t *testing.T) {
 
 // A seat is sampled once the patrol has recorded its liveness. No record yet is
 // the starting case; a record that exists but cannot be read must not leave the
-// seat reading "starting" forever (gt-43k7c).
+// seat reading "starting" forever.
 func TestDashSandboxSampled(t *testing.T) {
 	t.Parallel()
 	write := func(t *testing.T, town, body string) {

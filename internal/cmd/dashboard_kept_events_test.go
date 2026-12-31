@@ -10,7 +10,7 @@ import (
 
 // TestDashboardKeptEvents reads the alerts the town's dashboard events file
 // holds, and none for a file that is not there: the hub opens with the feed the
-// daemon kept instead of watching it arrive as news (gt-mw3olm).
+// daemon kept instead of watching it arrive as news.
 func TestDashboardKeptEvents(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)

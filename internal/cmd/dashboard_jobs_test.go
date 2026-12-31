@@ -14,7 +14,7 @@ import (
 
 // The dashboard's jobs source is configured with the command gt jobs --json on
 // the five-minute cadence the hub polls it on, as the Jev spend source beside
-// it has its command (gt-qvi28g).
+// it has its command.
 func TestDashboardJobsCommand(t *testing.T) {
 	t.Parallel()
 
@@ -35,7 +35,7 @@ func TestDashboardJobsCommand(t *testing.T) {
 	}
 
 	// A command that fails or prints anything but the list reads as nil, the
-	// failed read the hub keeps the last good list over (gt-16wpss).
+	// failed read the hub keeps the last good list over.
 	for name, run := range map[string]func(context.Context, []string) ([]byte, error){
 		"exits non-zero": fakeJevRun(`[{"name":"dolt_gc","state":"ok","outcome":"ok"}]`, errors.New("exit status 3"), nil), // a good list with a failed exit is still a failed read
 		"prints text":    fakeJevRun("gt: unknown command", nil, nil),

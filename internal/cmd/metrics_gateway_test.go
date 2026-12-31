@@ -25,7 +25,7 @@ func forwarderHost(forwarder bool) (lookPath func(string) (string, error), stat 
 // TestMetricsBdGatewayRefusesTheForwarderWithoutAGateway pins the host's gateway
 // check: the extract refuses when the bd on PATH is the forwarder and its gateway
 // or token file is unset, and it needs nothing from a bd that is not the forwarder,
-// from no bd at all, or refuses when the bd lookup itself fails (gt-g8oimf).
+// from no bd at all, or refuses when the bd lookup itself fails.
 func TestMetricsBdGatewayRefusesTheForwarderWithoutAGateway(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

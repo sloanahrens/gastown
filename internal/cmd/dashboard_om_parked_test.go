@@ -7,7 +7,7 @@ import (
 
 // A parked landing logs no [land] line: the worker logs "<rig>: <bead>:
 // <stage> failed, PARKED until ...", whose stage may hold spaces. That line
-// must end the bead's merge and drop its running row (gt-h6s60z). The lines go
+// must end the bead's merge and drop its running row. The lines go
 // through scanLog, so the prefilter is exercised too.
 func TestScanLogEndsAMergeAtThePark(t *testing.T) {
 	t.Parallel()

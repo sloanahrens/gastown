@@ -11,7 +11,7 @@ import (
 // TestDashboardTrendEstimateDayStats: a landing day's median actual over
 // estimated minutes and its within-25-percent share, with a bound-flagged
 // landing counted in N but not measured, and a four-landing day carrying N
-// alone (gt-mp1rh0).
+// alone.
 func TestDashboardTrendEstimateDayStats(t *testing.T) {
 	t.Parallel()
 	loc := time.FixedZone("test", -5*60*60)
@@ -59,7 +59,7 @@ func TestDashboardTrendEstimateDayStats(t *testing.T) {
 // TestDashboardTrendEstimateDayEmpty: a landing with no usable sp: estimate is
 // skipped and counted in its day's skipped total rather than dropped, a day
 // with no judged landing still appears with that count, and a window with no
-// landings carries an empty list, never a nil field (gt-9sh1bl).
+// landings carries an empty list, never a nil field.
 func TestDashboardTrendEstimateDayEmpty(t *testing.T) {
 	t.Parallel()
 	loc := time.FixedZone("test", -5*60*60)
@@ -97,7 +97,7 @@ func TestDashboardTrendEstimateDayEmpty(t *testing.T) {
 
 // TestDashboardTrendEstimateDayEvenAndBounds: an even count of measured ratios
 // has the median of its two middle values, and a bound-flagged landing, either
-// bound, counts in N and not in the ratios it would otherwise shift (gt-j3wle4).
+// bound, counts in N and not in the ratios it would otherwise shift.
 func TestDashboardTrendEstimateDayEvenAndBounds(t *testing.T) {
 	t.Parallel()
 	loc := time.FixedZone("test", -5*60*60)

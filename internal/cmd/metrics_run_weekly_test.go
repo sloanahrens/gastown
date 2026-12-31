@@ -40,7 +40,7 @@ func TestMetricsHourWeeklyRefusesAnUnreadablePatrolConfig(t *testing.T) {
 
 // TestWeeklyAutoAdoptClosureReadsTheConfigLazily: the weekly closure hands the metrics package a
 // reader of story_points.auto_adopt instead of reading the patrol config itself, so a config that
-// cannot be read leaves an hour whose week is not due green and unread (gt-xv5fsp). The laziness
+// cannot be read leaves an hour whose week is not due green and unread. The laziness
 // itself, the reader called only after the week guard, is the metrics package's own row
 // (TestWeeklyAutoAdoptConfigIsReadOnlyWhenDue, gt-7ccgst).
 func TestWeeklyAutoAdoptClosureReadsTheConfigLazily(t *testing.T) {
@@ -78,7 +78,7 @@ func TestWeeklyAutoAdoptClosureReadsTheConfigLazily(t *testing.T) {
 // reader that answers the patrol config's key: off for a config that sets it off, on for one
 // that sets it on. The due-week adoption by the rank rule with the key off is
 // TestWeeklyAutoAdoptConfigOffPathIsUnchanged in internal/metrics, which holds the town fixture
-// that run needs (gt-xv5fsp).
+// that run needs.
 func TestWeeklyClosureReaderFollowsTheKey(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -114,7 +114,7 @@ func TestWeeklyClosureReaderFollowsTheKey(t *testing.T) {
 
 // TestWeeklyAutoAdoptReaderAnswersTheConfigsKey: the reader the closure hands the metrics package
 // answers on for a patrol config that sets story_points.auto_adopt, off for an absent config, an
-// absent block and a key left out, and an error for a config that does not parse (gt-xv5fsp).
+// absent block and a key left out, and an error for a config that does not parse.
 func TestWeeklyAutoAdoptReaderAnswersTheConfigsKey(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

@@ -13,7 +13,7 @@ import (
 // gateway check: gt-xzo9xr makes an extract with BdGateway unset refuse to run,
 // so a constructor that leaves the field nil builds an extract that cannot run.
 // Each subtest reads BdGateway off the constructor's own value and fails when
-// it is nil, so deleting one assignment turns only that subtest red (gt-ax2nui).
+// it is nil, so deleting one assignment turns only that subtest red.
 func TestMetricsGatewayWired(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()

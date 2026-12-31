@@ -23,7 +23,7 @@ func writeRigForgejo(t *testing.T, townRoot, rig, remoteURL string) {
 // The pane's repo list is every rig cut over to Forgejo, not the repos the
 // viewer's token happens to see. Reading the token's own list is what let a rig
 // the viewer cannot read go missing with nothing on the pane to say so: the
-// dashboard never even asked for it (gt-faml5).
+// dashboard never even asked for it.
 func TestRigForgejoReposIsEveryCutOverRig(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -67,7 +67,7 @@ func (l *logRecorder) logf(format string, args ...any) {
 
 // The Forgejo and deploys panes read the API root the rigs' Forgejo remote
 // names, the same root the daemon derives, not the built-in loopback root that
-// is the pod's own address in the control cluster (gt-6qc3nw.1).
+// is the pod's own address in the control cluster.
 func TestDashboardForgejoBaseFromRigRemote(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

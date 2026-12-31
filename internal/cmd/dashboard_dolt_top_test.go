@@ -226,7 +226,7 @@ func TestDoltTopSectionOneIdleConnection(t *testing.T) {
 
 // An open error reaches the page as the section's Err naming the address the
 // panel dialed, and neither a DSN nor a credential a driver error quotes
-// reaches it (gt-kdwc1e).
+// reaches it.
 func TestDoltTopSectionOpenErrorNamesTheAddressAndHoldsNoCredential(t *testing.T) {
 	t.Parallel()
 

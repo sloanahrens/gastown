@@ -300,7 +300,7 @@ func TestRunBdDailyFailureIsTheStepsFailure(t *testing.T) {
 
 // A collection that carries no columns — every source a stub's empty map, a
 // source's nil, or an empty placement — must not print an unqualified success
-// receipt (gt-pmovc).
+// receipt.
 func TestMetricsSnapshotReceiptSaysWhenNothingWasCollected(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

@@ -69,7 +69,7 @@ func TestSystemUpdatesNowSupplyJoinsRollsFromHistory(t *testing.T) {
 
 // A partial roll carries the step it did not pass, so the pane can say why it
 // is not ok. A roll that ended any other way, or a partial one whose steps name
-// no miss, carries none and the pane falls back to the outcome word (gt-c8yqh9).
+// no miss, carries none and the pane falls back to the outcome word.
 func TestSystemUpdatesRollNamesTheStepAPartialRollMissed(t *testing.T) {
 	t.Parallel()
 
@@ -175,7 +175,7 @@ func TestSystemUpdatesNowSupplyFlagsAnUnreadableSweepLog(t *testing.T) {
 }
 
 // The post-land and images runs of a swept commit fill that row's Runs, so the
-// pane's stage chips have what they draw (gt-nhdxkq).
+// pane's stage chips have what they draw.
 func TestSystemUpdatesPipelineJoinsRunsForASweptCommit(t *testing.T) {
 	t.Parallel()
 
@@ -201,7 +201,7 @@ func TestSystemUpdatesPipelineJoinsRunsForASweptCommit(t *testing.T) {
 }
 
 // A nil pipeline read leaves every row without runs, the section a town with no
-// viewer client draws today (gt-nhdxkq).
+// viewer client draws today.
 func TestSystemUpdatesPipelineNilLeavesRowsWithoutRuns(t *testing.T) {
 	t.Parallel()
 
@@ -216,7 +216,7 @@ func TestSystemUpdatesPipelineNilLeavesRowsWithoutRuns(t *testing.T) {
 
 // The pipeline read is throttled: a build inside the window answers the previous
 // result without the read's Forgejo calls, a nil one included, and the first
-// build at the caller's window reads again (gt-066cn5).
+// build at the caller's window reads again.
 func TestSystemUpdatesPipelineThrottle(t *testing.T) {
 	t.Parallel()
 

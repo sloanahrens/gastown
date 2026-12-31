@@ -66,7 +66,7 @@ func TestDashboardTailOptionsReadsNoEventsJournal(t *testing.T) {
 // file, a daemon log and the watch feed, the hub's feed shows the lines of all
 // three, merged by time. The landings source is first in the source order, so
 // a feed that did not sort would show its line first. The watch line is
-// written to the attention feed the dashboard follows (gt-d9djvn).
+// written to the attention feed the dashboard follows.
 func TestDashboardTailOptionsFeedMergesTheThreeSourcesByTime(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -113,7 +113,7 @@ func TestDashboardTailOptionsFeedMergesTheThreeSourcesByTime(t *testing.T) {
 
 // TestDashboardTailSourcesLeaveOutWatchAlerts is this bead's two rows: the
 // dashboard's list follows the daemon's attention feed alone, and gt tail's
-// list still holds the monitors' stale alerts file (gt-d9djvn).
+// list still holds the monitors' stale alerts file.
 func TestDashboardTailSourcesLeaveOutWatchAlerts(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()

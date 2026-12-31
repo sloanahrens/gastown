@@ -11,8 +11,7 @@ import (
 // readRigOMJSON against a real rig layout: a bare .repo.git whose origin/master
 // holds .om.json and whose origin/main holds a different one. The unit tests
 // pin the branch and remote rule through a fake; this pins that the production
-// wrapper opens the rig's .repo.git and reads the tip through real git
-// (gt-8yk8n).
+// wrapper opens the rig's .repo.git and reads the tip through real git.
 func TestIntegrationReadRigOMJSONReadsTheConfiguredBranchOfTheBareRepo(t *testing.T) {
 	t.Parallel()
 	town := omRigTown(t, omRigCfg("master", ""))

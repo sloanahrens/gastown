@@ -56,7 +56,7 @@ func rowsOf(rows ...beads.Sample) costSamplesRead {
 // status line records now rather than an older copy, and the why-log names the
 // rows as the source that answered. The read reaches back the weekly window the
 // meter folds, and asks for this package's own row cap rather than leaving the
-// count to the store (gt-u9dsir).
+// count to the store.
 func TestClaudePlanReadPrefersTheCostRows(t *testing.T) {
 	t.Parallel()
 
@@ -93,7 +93,7 @@ func TestClaudePlanReadPrefersTheCostRows(t *testing.T) {
 }
 
 // TestClaudePlanReadFileWinsWhenItIsNewer: a row left behind does not hold the
-// meter, so the newer file answers and the why-log names it (gt-26om4h).
+// meter, so the newer file answers and the why-log names it.
 func TestClaudePlanReadFileWinsWhenItIsNewer(t *testing.T) {
 	t.Parallel()
 
@@ -111,7 +111,7 @@ func TestClaudePlanReadFileWinsWhenItIsNewer(t *testing.T) {
 
 // TestClaudePlanReadRowsAnswerWhenTheFileTimeFails: a file whose newest sample
 // cannot be read is a failed read, not a town without one, so the poll names it
-// and the rows answer (gt-26om4h).
+// and the rows answer.
 func TestClaudePlanReadRowsAnswerWhenTheFileTimeFails(t *testing.T) {
 	t.Parallel()
 
@@ -133,7 +133,7 @@ func TestClaudePlanReadRowsAnswerWhenTheFileTimeFails(t *testing.T) {
 // row the series file answers, and the why-log names the file it read, so a
 // town that has not started recording rows still draws its meter. The line
 // carries no unusable-row reason, so a town with no row and one whose rows are
-// all unusable read differently in the log (gt-u9dsir).
+// all unusable read differently in the log.
 func TestClaudePlanReadFallsBackToTheSeriesFile(t *testing.T) {
 	t.Parallel()
 
@@ -199,7 +199,7 @@ func TestClaudePlanReadFallsBackWhenTheRowsFail(t *testing.T) {
 // many rows as it asked for has dropped whatever came before them, and the
 // window's start is the first thing that falls off, so the poll refuses that
 // series and answers from the file with the reason logged rather than fold a
-// partial week as the whole one (gt-u9dsir).
+// partial week as the whole one.
 func TestClaudePlanReadRefusesAFullRowCap(t *testing.T) {
 	t.Parallel()
 
@@ -222,7 +222,7 @@ func TestClaudePlanReadRefusesAFullRowCap(t *testing.T) {
 
 // TestClaudePlanReadAcceptsAReadJustUnderTheCap: one row under the cap is not a
 // full cap, so the rows answer and the file is left alone; the refusal is the
-// filled cap itself, not a read of any size (gt-u9dsir).
+// filled cap itself, not a read of any size.
 func TestClaudePlanReadAcceptsAReadJustUnderTheCap(t *testing.T) {
 	t.Parallel()
 
@@ -257,7 +257,7 @@ func fullClaudePlanRows(n int) []beads.Sample {
 // so it never folds as a week at 0%; with a complete row beside it the rows
 // still answer, and with none the file does. Either way the why-log names the
 // rows it could not use, so a fallback over unusable rows is not the same line
-// as a town with no rows (gt-u9dsir).
+// as a town with no rows.
 func TestClaudePlanReadSkipsPartialRows(t *testing.T) {
 	t.Parallel()
 
@@ -383,12 +383,12 @@ func writeClaudePlanSampleAt(t *testing.T, path string, now time.Time, sevenDay 
 // The plan line's API-equivalent dollars are what the town's own Claude tokens
 // would have cost on the API. They come off the usage scan's records, read by
 // the panel's own reader - so this exercises the reader the command builds, not
-// a second one assembled to match it (gt-d8sem).
+// a second one assembled to match it.
 func TestDashboardClaudePlanReaderCarriesTheAPIEquivalentDollars(t *testing.T) {
 	t.Parallel()
 
 	root := t.TempDir()
-	// Mid-month, so the record an hour back stays inside the UTC month rollup (gt-lllti).
+	// Mid-month, so the record an hour back stays inside the UTC month rollup.
 	now := time.Date(2026, time.October, 15, 12, 0, 0, 0, time.UTC)
 	writeClaudePlanSeries(t, root, now)
 
@@ -483,7 +483,7 @@ func TestDashboardClaudePlanRenewalDayFlag(t *testing.T) {
 // are drawn from the same single read of the file the meter is: a town whose
 // status line has written a sample reads it, and one whose file is not there yet
 // is no sample rather than a failed read, so the charts say the status line has
-// written nothing instead of that the series broke (gt-yxx98).
+// written nothing instead of that the series broke.
 func TestDashboardClaudePlanReaderHandsTheSamplesToTheCharts(t *testing.T) {
 	t.Parallel()
 

@@ -155,7 +155,7 @@ func TestDashboardBirdActivityUnparsedTimeAnswersFalse(t *testing.T) {
 
 // A failed read is logged once per distinct error text, not once per refresh:
 // the same outage after the cache lapses, or seen through another bird, adds no
-// line while a different text adds one (gt-78y67n).
+// line while a different text adds one.
 func TestDashboardBirdActivityLogsOnce(t *testing.T) {
 	t.Parallel()
 	text := "connection refused"
@@ -187,8 +187,7 @@ func TestDashboardBirdActivityLogsOnce(t *testing.T) {
 	}
 }
 
-// A failure text is fresh when it differs from the last one fresh was given
-// (gt-pll1zh).
+// A failure text is fresh when it differs from the last one fresh was given.
 func TestLastTextReportsOnlyNewText(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -217,7 +216,7 @@ func TestLastTextReportsOnlyNewText(t *testing.T) {
 
 // The hub the command builds puts each bird's last activity on its row. dunlin's
 // handoff bead was updated two hours ago, so its row carries that time; rictus
-// has no handoff bead, so its row carries none (gt-o5bifr). The fake store
+// has no handoff bead, so its row carries none. The fake store
 // reaches the hub through the seam's tailOptions, the same beads reader the
 // birds' activity closure reads at each call.
 func TestDashboardBirdsCarryLastActive(t *testing.T) {

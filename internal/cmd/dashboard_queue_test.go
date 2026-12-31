@@ -83,7 +83,7 @@ func TestQueueReadMergesStoresAndOrdersByPriority(t *testing.T) {
 
 // A bead waiting to land is aged from its last update rather than from when it
 // was filed: the label write gt done makes is normally the bead's last write, so
-// the Landings pane reads that as the moment the wait started (gt-zc45r).
+// the Landings pane reads that as the moment the wait started.
 func TestQueueRowCarriesTheBeadsLastUpdate(t *testing.T) {
 	t.Parallel()
 	st := &fakeQueueStore{landing: []*beads.Issue{{
@@ -110,7 +110,7 @@ func TestQueueRowCarriesTheBeadsLastUpdate(t *testing.T) {
 
 // A bead waiting to land carries the polecat time its seat already logged: the
 // seat finished before the bead was queued, so the spans log reads the way a
-// rejected row's does (the whole attempt, asOf zero) (gt-du2p9d).
+// rejected row's does (the whole attempt, asOf zero).
 func TestDashboardQueuedRowPolecatSecs(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -140,8 +140,7 @@ func TestDashboardQueuedRowPolecatSecs(t *testing.T) {
 
 // A waiting row keeps the lower-bound mark the spans reading gives it, so a
 // total that may understate the time reads "at least": the mark comes from the
-// reader's third return, and a reading that is the real time leaves it off
-// (gt-v1a0zo).
+// reader's third return, and a reading that is the real time leaves it off.
 func TestDashboardQueuedRowPolecatLowerBound(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
@@ -206,8 +205,7 @@ func TestDashboardQueuedRowPolecatLowerBound(t *testing.T) {
 // A spans log that exists but cannot be read is the one case where the mark
 // matters most and the time is absent: PolecatTime answers (0, nil, true), so a
 // loop that sets the mark only when it has seconds drops it. The failing input
-// is built through the real reader, with a span store whose every read fails
-// (gt-v1a0zo).
+// is built through the real reader, with a span store whose every read fails.
 func TestDashboardQueuedRowUnreadableSpansLog(t *testing.T) {
 	t.Parallel()
 	f := &land.LandingsFile{Spans: &unreadableQueueSpans{err: errors.New("permission denied")}}
@@ -245,7 +243,7 @@ func (u *unreadableQueueSpans) EndOpen(string, string, spans.Reason, time.Time) 
 // ready-to-land list's own rows: st.List with land.LabelReadyToLand runs
 // `bd list --flat --json`, whose rows carry the issue's notes when it has any
 // (an absent notes field is an empty one, which counts 0), so no per-row read
-// is added (gt-vg3rjz).
+// is added.
 func TestDashboardQueuedRowRejectCountFromNotes(t *testing.T) {
 	t.Parallel()
 	two := land.FormatRejectionNote(land.RejectionNote{Attempt: 1, Kind: string(land.RejectReview), Reason: "fix the guard", Branch: "polecat/x/gt-queued"}) +
@@ -277,7 +275,7 @@ func TestDashboardQueuedRowRejectCountFromNotes(t *testing.T) {
 // A queued row's count reads the notes with the rejection parser, not by
 // looking for the marker text: a reason that quotes a cut-off
 // "MERGE REJECTION (attempt" mid-line, with junk bytes around it, is content
-// and leaves the row built at 0 (gt-vg3rjz).
+// and leaves the row built at 0.
 func TestDashboardQueuedRowRejectCountGarbledNotes(t *testing.T) {
 	t.Parallel()
 	garbled := "work in progress\nsee reason: MERGE REJECTION (attempt\n\xff\xfe junk \x80"
@@ -308,7 +306,7 @@ func TestQueueReadNamesAnUnreadableStore(t *testing.T) {
 }
 
 // The blocked list renders every blocked bead, whether or not its id names a
-// wisp (gt-bpnyfb): the leaked step wisp classification is a read artifact and
+// wisp: the leaked step wisp classification is a read artifact and
 // is gone, so nothing on the list is dropped for it.
 func TestStepWispRetireTheBlockedListKeepsEveryBlockedBead(t *testing.T) {
 	t.Parallel()
@@ -333,7 +331,7 @@ func TestStepWispRetireTheBlockedListKeepsEveryBlockedBead(t *testing.T) {
 	}
 }
 
-// The queue sends no leaked/work split (gt-bpnyfb): the removed line's fields
+// The queue sends no leaked/work split: the removed line's fields
 // and the row's wisp verdict are off the wire.
 func TestStepWispRetireTheQueueSendsNoWispSplit(t *testing.T) {
 	t.Parallel()
@@ -364,7 +362,7 @@ func TestStepWispRetireTheQueueSendsNoWispSplit(t *testing.T) {
 
 // A blocked step of a molecule a seat is running is the checklist alongside
 // that seat, so it stays off the blocked list; every other blocked bead is
-// listed (gt-bpnyfb).
+// listed.
 func TestStepWispRetireOnlyLiveStepsLeaveTheList(t *testing.T) {
 	t.Parallel()
 	st := &fakeQueueStore{
@@ -436,7 +434,7 @@ func TestQueueNamesAStoreWhoseHeldBeadsFailToRead(t *testing.T) {
 }
 
 // The blocked total is counted over the whole list, not the capped rows the
-// page is handed (gt-bpnyfb).
+// page is handed.
 func TestStepWispRetireBlockedTotalCountsPastTheRowCap(t *testing.T) {
 	t.Parallel()
 	var blocked []*beads.Issue
@@ -454,7 +452,7 @@ func TestStepWispRetireBlockedTotalCountsPastTheRowCap(t *testing.T) {
 }
 
 // The deferred count is taken over the whole blocked list, before the rows are
-// capped, so a bead the page cannot see is still counted (gt-bxt1y9).
+// capped, so a bead the page cannot see is still counted.
 func TestQueueCountsDeferredBlockedBeadsPastTheRowCap(t *testing.T) {
 	t.Parallel()
 	var many []*beads.Issue
@@ -643,7 +641,7 @@ func TestQueueHoldsBeadsAssignedToSomeone(t *testing.T) {
 
 // The page links a bead id written in the overseer's report, and it can only do
 // that from the queue's payload: the reader hands it each store's beads prefix
-// beside the store's name (gt-7005n).
+// beside the store's name.
 func TestQueueCarriesTheStoresPrefixes(t *testing.T) {
 	t.Parallel()
 
@@ -671,7 +669,7 @@ func TestQueueCarriesTheStoresPrefixes(t *testing.T) {
 // storePrefixes reads the town's routes file, where every rig's prefix is
 // recorded, and names the town store hq — the prefix its own ids carry — so a
 // report's "hq-…" opens too. A prefix naming a store the reader does not carry
-// is left out, since a link to it could only fail (gt-7005n).
+// is left out, since a link to it could only fail.
 func TestStorePrefixesReadsTheTownRoutes(t *testing.T) {
 	t.Parallel()
 
@@ -709,8 +707,8 @@ func TestStorePrefixesReadsTheTownRoutes(t *testing.T) {
 // only thing that can change it.
 const dashesShape = "## Goal\n\ng\n\n## Constraints\n\nc\n\n## Out of scope\n\no\n\n## Gate\n\nmake gate\n\n## Size\n\none worker, one landing\n\n## Acceptance\n\n- [ ] done\n"
 
-// The dispatcher's own last verdict outranks a shape read off the bead's text
-// (gt-ckncx): a bead that lints clean and that the last tick skipped is not
+// The dispatcher's own last verdict outranks a shape read off the bead's text:
+// a bead that lints clean and that the last tick skipped is not
 // dispatchable, and the row carries the tick's reason, when the run began and
 // for how many ticks.
 func TestDashQueueOverlaysTheDispatchersSkippedVerdict(t *testing.T) {
@@ -749,7 +747,7 @@ func TestDashQueueOverlaysTheDispatchersSkippedVerdict(t *testing.T) {
 // is still not slung. The fixture's ready list is the dashboard's ReadyAll,
 // which carries the split label; the tick's ready query does not, which
 // TestDashQueueSplitLabelIsOnTheDashboardReadOnly pins. The row says skipped
-// with the route's reason, so the page can say why no seat takes it (gt-4yq0js).
+// with the route's reason, so the page can say why no seat takes it.
 func TestDashQueueShowsASplitHeldBeadSkippedWithTheTickReason(t *testing.T) {
 	t.Parallel()
 	since := time.Date(2026, 11, 15, 1, 0, 0, 0, time.UTC)
@@ -776,7 +774,7 @@ func TestDashQueueShowsASplitHeldBeadSkippedWithTheTickReason(t *testing.T) {
 // The fixture above puts a split bead on the dashboard's ready list. That is
 // where production has it: the dashboard reads ReadyAll, which excludes only
 // the bookkeeping labels, while the tick's ready query also excludes the split
-// label, so the tick reads the bead from the split list instead (gt-4yq0js).
+// label, so the tick reads the bead from the split list instead.
 func TestDashQueueSplitLabelIsOnTheDashboardReadOnly(t *testing.T) {
 	t.Parallel()
 	if !slices.Contains(specReadyOptions().ExcludeLabels, specdispatch.SplitLabel) {
@@ -830,7 +828,7 @@ func TestDashQueueKeepsAHeldOrParkedShapeWithTheVerdict(t *testing.T) {
 
 // A planning verdict fills the row's skip fields and changes no shape: the bead
 // lints clean, so it stays "ok" with the dispatcher's reason beside it, and the
-// page can say why the dispatcher will not take it yet (gt-ckncx).
+// page can say why the dispatcher will not take it yet.
 func TestDashQueueFillsThePlanningVerdictWithoutChangingTheShape(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 10, 29, 12, 0, 0, 0, time.UTC)
@@ -857,7 +855,7 @@ func TestDashQueueFillsThePlanningVerdictWithoutChangingTheShape(t *testing.T) {
 // A dispatcher that is held or stopped stops writing, so its last tick's
 // verdicts read as current would be a claim nothing backs: older than the
 // window, the ledger changes no shape and fills no field, and the queue says
-// the verdicts are old instead (gt-ckncx).
+// the verdicts are old instead.
 func TestDashQueueIgnoresAnOldVerdictLedger(t *testing.T) {
 	t.Parallel()
 	saved := time.Date(2026, 10, 29, 12, 0, 0, 0, time.UTC)
@@ -883,7 +881,7 @@ func TestDashQueueIgnoresAnOldVerdictLedger(t *testing.T) {
 // A ledger with no tick in it sets neither verdict field, so the page can tell
 // "no verdict yet" from a fresh one; a ledger this read cannot load overlays
 // nothing and is marked stale, so the page never offers the lint's shape as the
-// dispatcher's truth on the strength of a record it could not read (gt-ckncx).
+// dispatcher's truth on the strength of a record it could not read.
 func TestDashQueueIgnoresAVerdictLedgerItCannotRead(t *testing.T) {
 	t.Parallel()
 	st := &fakeQueueStore{ready: []*beads.Issue{{ID: "gt-1", Title: "shaped", Type: "task", Description: dashesShape}}}

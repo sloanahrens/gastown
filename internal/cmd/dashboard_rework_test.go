@@ -73,7 +73,7 @@ func TestReworkReaderNamesAnUnreadableLog(t *testing.T) {
 }
 
 // A bounced approval the worker logs with Rejected reaches the table as a
-// rejection, not a first-try landing (gt-vu18r).
+// rejection, not a first-try landing.
 func TestReworkReaderCountsAFindingsBounce(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -118,7 +118,7 @@ func TestReworkPanelAndAgentCountersAgreeOnAPreFieldApproval(t *testing.T) {
 
 // A verdict logged twice for one attempt is one attempt: the rework panel keeps
 // the later line, and the agent counters must read the bead's attempts the same
-// way, so a retried verdict is not counted as a second rejection (gt-23yyj).
+// way, so a retried verdict is not counted as a second rejection.
 func TestReworkPanelAndAgentCountersAgreeOnARetriedVerdict(t *testing.T) {
 	t.Parallel()
 
@@ -160,7 +160,7 @@ func reworkStageLine(bead string, at time.Time, stages string) string {
 // reviews carry their three lines and not one line three times. A verdict whose
 // line named no om stage (the review did not run) and one whose line is missing
 // from the log both reach the table with no duration, and the bar's mean is over
-// the landed beads it has one for (gt-uiiml).
+// the landed beads it has one for.
 func TestReworkReaderTimesEachReviewFromItsStagesLine(t *testing.T) {
 	t.Parallel()
 

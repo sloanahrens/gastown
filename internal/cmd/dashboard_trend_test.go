@@ -102,7 +102,7 @@ func TestBuildTrendCountsAUTCInstantInItsLocalHour(t *testing.T) {
 // A repeated fall-back hour is two instants an hour apart in UTC that read the
 // same wall clock. The trend and the velocity series must split them the same
 // way: each occurrence is its own bucket, and every velocity hour holds the
-// same landings in the trend (gt-0czgpt). The zone is America/Chicago, whose
+// same landings in the trend. The zone is America/Chicago, whose
 // clocks went back on 2026-11-01 at 02:00 CDT, so 01:00 to 01:59 repeats.
 func TestTrendBucketsMatchVelocityAcrossAFallBack(t *testing.T) {
 	t.Parallel()
@@ -154,7 +154,7 @@ func TestTrendBucketsMatchVelocityAcrossAFallBack(t *testing.T) {
 
 // The last-hour figure is the rolling 60 minutes up to now, not the clock hour
 // the buckets cut: a landing 59 minutes back is in, one 61 minutes back and one
-// still ahead of now are out (gt-n89i71).
+// still ahead of now are out.
 func TestBuildTrendLandedLastHour(t *testing.T) {
 	t.Parallel()
 
@@ -483,7 +483,7 @@ func TestBuildRecentLandingsJoinsStagesAndOrdersNewestFirst(t *testing.T) {
 // A landing that reused a stored review carries its cost beside the reused
 // mark, landed or rejected; one whose om ran carries the time and not the mark.
 // The stage lines go through the reader's own parse, so the suffix that sets
-// the mark is the one the log writes (gt-i99dm3).
+// the mark is the one the log writes.
 func TestLandingRowOMReused(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 26, 18, 0, 0, 0, time.Local)
@@ -552,7 +552,7 @@ func TestLandingRowOMReused(t *testing.T) {
 
 // Every landing in the window, up to the table's row bound, is a row, newest
 // first, so the pane can scroll all of them; a title is looked up only for the
-// first recentTitleRows of them, since each lookup can be a bd read (gt-1kttu).
+// first recentTitleRows of them, since each lookup can be a bd read.
 func TestBuildRecentLandingsKeepsEveryRowAndAsksTitlesOnlyForTheFirstTen(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 3, 18, 0, 0, 0, time.UTC)
@@ -574,8 +574,7 @@ func TestBuildRecentLandingsKeepsEveryRowAndAsksTitlesOnlyForTheFirstTen(t *test
 }
 
 // A landed row carries the agent and priority its landing record holds, and a
-// record written without them leaves both absent from the row and the JSON
-// (gt-tnml1k).
+// record written without them leaves both absent from the row and the JSON.
 func TestBuildRecentLandingsCarriesAgentAndPriority(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 3, 18, 0, 0, 0, time.UTC)
@@ -712,8 +711,8 @@ func TestRecentLandingsFillTitlesOverPolls(t *testing.T) {
 
 // TestDashboardTitleCacheHoldsAFullPage: the dashboard's reader is bounded at
 // least at recentLandingRows, so the titles of a full page all fit and the fill
-// can settle. A reader bounded lower evicts titles the page still shows
-// (gt-bjhc3r). TestDashboardHubReadsTitlesThroughOpenDashboardBeads guards
+// can settle. A reader bounded lower evicts titles the page still shows.
+// TestDashboardHubReadsTitlesThroughOpenDashboardBeads guards
 // that newDashboardHub builds this reader and no other.
 func TestDashboardTitleCacheHoldsAFullPage(t *testing.T) {
 	t.Parallel()
@@ -727,7 +726,7 @@ func TestDashboardTitleCacheHoldsAFullPage(t *testing.T) {
 // at the dashboard's production bound. Each bead is read once, and every row is
 // titled once the fill has had the polls it needs at recentExtraTitleLookups a
 // poll. A reader bounded below the page evicts the titles it fetched and never
-// settles (gt-bjhc3r).
+// settles.
 func TestRecentLandingsConvergeOnFullPage(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 3, 18, 0, 0, 0, time.UTC)
@@ -834,7 +833,7 @@ func TestBuildRecentLandingsFillsShipTime(t *testing.T) {
 // ship definition: gastown's restart time reads as dispatched-to-deployed, an
 // app rig's staging time as dispatched-to-staging-deployed, an app landing
 // whose staging run failed carries the run's state, and a rig with no ship
-// definition (devops) shows a dash and is never pending (gt-lqqjj).
+// definition (devops) shows a dash and is never pending.
 func TestBuildRecentLandingsShipCellPerRig(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 3, 18, 0, 0, 0, time.UTC)
@@ -901,7 +900,7 @@ func TestPolecatOfBranch(t *testing.T) {
 // A landing on the reserved ops branch ("crew/ops/<bead>") was pushed by the
 // operator and submitted through the town path, not built by an agent called
 // ops: the Landings By and Polecat cells name the actor of the bead's newest
-// "Submitted for landing" comment (gt-6ua0sn).
+// "Submitted for landing" comment.
 func TestLandingRowsOpsBranchNamesItsSubmitter(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 6, 18, 0, 0, 0, time.UTC)
@@ -949,7 +948,7 @@ func TestLandingRowsOpsBranchNamesItsSubmitter(t *testing.T) {
 }
 
 // An ops branch whose submission names no readable actor reads "operator":
-// never the empty string, and never the branch's own "ops" (gt-6ua0sn).
+// never the empty string, and never the branch's own "ops".
 func TestLandingRowsOpsBranchWithoutASubmitterReadsOperator(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 6, 18, 0, 0, 0, time.UTC)
@@ -977,7 +976,7 @@ func TestLandingRowsOpsBranchWithoutASubmitterReadsOperator(t *testing.T) {
 
 // An ops branch whose comments cannot be read reads the page's unreadable
 // mark, never "operator": a failed read must not claim the operator submitted
-// the landing (gt-f1fc2f).
+// the landing.
 func TestLandingRowsOpsBranchWithUnreadableCommentsReadsUnknown(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 6, 18, 0, 0, 0, time.UTC)
@@ -999,7 +998,7 @@ func TestLandingRowsOpsBranchWithUnreadableCommentsReadsUnknown(t *testing.T) {
 }
 
 // Every branch but the reserved ops one keeps the builder it names today, and
-// the bead is not read for its submitter (gt-6ua0sn).
+// the bead is not read for its submitter.
 func TestLandingRowsOtherBranchesKeepTheirBuilder(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 6, 18, 0, 0, 0, time.UTC)
@@ -1030,8 +1029,7 @@ func TestLandingRowsOtherBranchesKeepTheirBuilder(t *testing.T) {
 }
 
 // A rejected landing on the ops branch is named from the same rule: the
-// submission log names the branch, and the bead names who submitted it
-// (gt-6ua0sn).
+// submission log names the branch, and the bead names who submitted it.
 func TestLandingRowsOpsRejectedRowNamesItsSubmitter(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 6, 18, 0, 0, 0, time.UTC)
@@ -1058,7 +1056,7 @@ func TestLandingRowsOpsRejectedRowNamesItsSubmitter(t *testing.T) {
 // submitted it: the one on its last submitted branch, "polecat/<name>/..." or
 // "crew/<name>/...". A bead whose submission names no branch, and one with no
 // submission at all, draws the dash — never a model name, which is not a
-// submitter (gt-gclus).
+// submitter.
 func TestBuildRecentLandingsNamesARejectedRowFromItsBranch(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 26, 20, 30, 0, 0, time.UTC)
@@ -1104,8 +1102,7 @@ func TestBuildRecentLandingsNamesARejectedRowFromItsBranch(t *testing.T) {
 // A rejection reassigns the bead, so by the time the row is drawn the bead's
 // holder is a different polecat: the running row the caller built names the new
 // holder (mica), and the rejected row still names the agent on the last
-// submitted branch (agate). Reading the bead instead would name the wrong one
-// (gt-gclus).
+// submitted branch (agate). Reading the bead instead would name the wrong one.
 func TestAReassignedBeadsRejectedRowStillNamesItsSubmitter(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 26, 20, 30, 0, 0, time.UTC)
@@ -1147,7 +1144,7 @@ func TestAReassignedBeadsRejectedRowStillNamesItsSubmitter(t *testing.T) {
 }
 
 // A rejection line names no rig, and a bead with no landed record has no landed
-// record to name one, so the row takes its rig from the bead's prefix (gt-a64mi).
+// record to name one, so the row takes its rig from the bead's prefix.
 // Without it the row falls back to gastown and the crew and submitter lookups
 // ask the wrong rig, so a beads-rig crew landing draws a blank By.
 func TestBuildRecentLandingsRejectedRowOfAnUnlandedBeadTakesItsRigFromThePrefix(t *testing.T) {
@@ -1192,7 +1189,7 @@ func TestBuildRecentLandingsRejectedRowOfAnUnlandedBeadTakesItsRigFromThePrefix(
 
 // When the bead has a landed record, its rig is the landed record's, and the
 // prefix is not consulted for the row. The prefix here names the wrong rig, so a
-// row that took the prefix first would draw gastown (gt-a64mi).
+// row that took the prefix first would draw gastown.
 func TestBuildRecentLandingsLandedRigOutranksThePrefix(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 5, 14, 0, 0, 0, time.UTC)
@@ -1219,7 +1216,7 @@ func TestBuildRecentLandingsLandedRigOutranksThePrefix(t *testing.T) {
 
 // A prefix no route claims answers "", and the row keeps the gastown fallback it
 // had before the prefix lookup existed: the same row, field for field, as a
-// caller that passes no prefix lookup (gt-a64mi).
+// caller that passes no prefix lookup.
 func TestBuildRecentLandingsUnknownPrefixKeepsTodaysRow(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 5, 14, 0, 0, 0, time.UTC)
@@ -1244,7 +1241,7 @@ func TestBuildRecentLandingsUnknownPrefixKeepsTodaysRow(t *testing.T) {
 // hand-built stub. This drives that lookup over a real routes.jsonl: a rejected
 // row of a never-landed bead takes the rig the table routes its prefix to, and
 // the crew and submitter lookups are asked for that rig. It fails if landingRig
-// stops reading the table, leaving the row on the gastown fallback (gt-a64mi).
+// stops reading the table, leaving the row on the gastown fallback.
 func TestBuildRecentLandingsRigComesFromTheProductionRoutesFile(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -1288,7 +1285,7 @@ func TestBuildRecentLandingsRigComesFromTheProductionRoutesFile(t *testing.T) {
 // A landed row's By is unchanged: it keeps the polecat or crew member its own
 // landing record's branch names, and takes no name from the submission log,
 // which may name an earlier submission of the bead. A landed record with no
-// branch stays a dash (gt-gclus).
+// branch stays a dash.
 func TestBuildRecentLandingsLeavesALandedRowsByAlone(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 26, 20, 30, 0, 0, time.UTC)
@@ -1317,7 +1314,7 @@ func TestBuildRecentLandingsLeavesALandedRowsByAlone(t *testing.T) {
 // the path the landing worker writes it to. The beads are never read, so no
 // reassignment can change what a row says. The om review log is not a source:
 // its agent field is the model the seat ran on, which the By column must not
-// show as the submitter (gt-gclus).
+// show as the submitter.
 func TestDashSubmittersReadsTheSubmissionLog(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -1358,7 +1355,7 @@ func TestDashSubmittersReadsTheSubmissionLog(t *testing.T) {
 	}
 	// The same records say which landings a crew session built: heron's branch
 	// is a crew branch, mica's a polecat's, and a bead the log never saw has
-	// neither (gt-kmp7c).
+	// neither.
 	crew := submitters.crewLookup()
 	for bead, want := range map[string]bool{
 		"gt-rejected": true,
@@ -1373,7 +1370,7 @@ func TestDashSubmittersReadsTheSubmissionLog(t *testing.T) {
 
 // The lookup follows the log: once a bead is resubmitted the row names the
 // newest submitter, so a cached lookup that ignored the file's growth would
-// keep showing the old name (gt-gclus).
+// keep showing the old name.
 func TestDashSubmittersRereadsWhenTheLogGrows(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -1421,7 +1418,7 @@ func writeUnreadableSubmissionLog(t *testing.T, path string) string {
 
 // A submission log that cannot be read is reported, not dropped, and names
 // "?": a dash would claim the submitter is unknown, and an unreadable log does
-// not know that (gt-gclus, gt-72xqp).
+// not know that.
 func TestDashSubmittersReportsAnUnreadableLog(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -1436,7 +1433,7 @@ func TestDashSubmittersReportsAnUnreadableLog(t *testing.T) {
 		t.Errorf("By = %q with an unreadable log, want \"?\"", got)
 	}
 	// The records that would say a landing was a crew's are unreadable too, so
-	// the row draws a dash rather than claiming a crew built it (gt-kmp7c).
+	// the row draws a dash rather than claiming a crew built it.
 	if submitters.crewLookup()("gastown", "gt-rework") {
 		t.Errorf("crew = true with an unreadable log, want false")
 	}
@@ -1451,7 +1448,7 @@ func TestDashSubmittersReportsAnUnreadableLog(t *testing.T) {
 // A log that stays unreadable is reported once, not on every poll: the page
 // asks for the lookup on each publish, and the same failure again says nothing
 // new. A failure that moved, a log that becomes readable, and a failure after
-// a good read are all news (gt-72xqp).
+// a good read are all news.
 func TestDashSubmittersReportsAPersistentFailureOnce(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -1508,8 +1505,7 @@ func TestDashSubmittersReportsAPersistentFailureOnce(t *testing.T) {
 
 // A read that failed is not remembered: the next poll reads the log again even
 // though the file did not move, so a log that becomes readable on the same
-// stamp is picked up instead of reading "?" until something writes it
-// (gt-gclus).
+// stamp is picked up instead of reading "?" until something writes it.
 func TestDashSubmittersRetriesAFailedRead(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -1609,7 +1605,7 @@ func TestRunningLandingsDropOutOfWindow(t *testing.T) {
 // finished landings only, so a busy day cannot hide a landing in flight. The
 // cap keeps the newest finished rows; the limit here is the test's own, and
 // what production passes is pinned by
-// TestBuildRecentLandingsBoundsTheTableAtTheProductionCap (gt-1j1bf).
+// TestBuildRecentLandingsBoundsTheTableAtTheProductionCap.
 func TestBuildRecentLandingsPutsRunningRowsOnTopUncapped(t *testing.T) {
 	const capRows = 10
 	t.Parallel()
@@ -1640,7 +1636,7 @@ func TestBuildRecentLandingsPutsRunningRowsOnTopUncapped(t *testing.T) {
 // TestBuildRecentLandingsBoundsTheTableAtTheProductionCap pins the row bound
 // production passes: a non-positive value would bound nothing, and a day with
 // more rows than the cap keeps the newest ones rather than growing the table
-// with the log (gt-1j1bf).
+// with the log.
 func TestBuildRecentLandingsBoundsTheTableAtTheProductionCap(t *testing.T) {
 	t.Parallel()
 	if recentLandingRows <= 0 {
@@ -1724,7 +1720,7 @@ func TestPolecatOfAssignee(t *testing.T) {
 // it, with the attempts that make it up and the bound the record marks, lower
 // or — for a time read from the bead's dispatch — upper; a record with no time
 // of its own (a crew landing, or one written before the reading existed)
-// carries none, so the page draws a dash (gt-90wi1, gt-v7ptp).
+// carries none, so the page draws a dash.
 func TestBuildRecentLandingsCarriesThePolecatTime(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 26, 14, 0, 0, 0, time.UTC)
@@ -1762,7 +1758,7 @@ func TestBuildRecentLandingsCarriesThePolecatTime(t *testing.T) {
 		t.Errorf("timed row attempts = %+v, want %+v", got, want)
 	}
 	// A time read from the bead's dispatch reaches the row marked an upper
-	// bound, not downgraded to a floor or dropped (gt-v7ptp).
+	// bound, not downgraded to a floor or dropped.
 	if r := byBead["gt-upper"]; r.PolecatSecs == nil || *r.PolecatSecs != 1200 || !r.PolecatUpperBound || r.PolecatLowerBound {
 		t.Errorf("upper row polecat time = %v upper %v lower %v, want 1200 and an upper bound", r.PolecatSecs, r.PolecatUpperBound, r.PolecatLowerBound)
 	}
@@ -1782,7 +1778,7 @@ func TestBuildRecentLandingsCarriesThePolecatTime(t *testing.T) {
 // A rejected row carries the polecat time its bead's spans log reads the way a
 // landed record reads it, and a bead with no reading keeps a dash. The reader
 // answers a running row's question with a different total, so a rejected row
-// that took that reading would show it instead (gt-kmp7c).
+// that took that reading would show it instead.
 func TestBuildRecentLandingsReadsARejectedRowsPolecatTime(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 26, 14, 0, 0, 0, time.UTC)
@@ -1817,7 +1813,7 @@ func TestBuildRecentLandingsReadsARejectedRowsPolecatTime(t *testing.T) {
 // A running row carries the time its bead's seats have spent so far, with the
 // lower-bound mark: the landing has not ended, so the total is a floor. The
 // reader counts a hooked seat from its start to the as-of time, so the row's
-// total says which time the row was read at (gt-kmp7c).
+// total says which time the row was read at.
 func TestBuildRecentLandingsReadsARunningRowsTimeSoFar(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 26, 14, 0, 0, 0, time.UTC)
@@ -1845,7 +1841,7 @@ func TestBuildRecentLandingsReadsARunningRowsTimeSoFar(t *testing.T) {
 }
 
 // A landing built on a crew session's branch is marked crew, and a polecat's
-// landing is not: the page reads crew in place of a dash for the first (gt-kmp7c).
+// landing is not: the page reads crew in place of a dash for the first.
 func TestBuildRecentLandingsMarksACrewBranchRow(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 26, 14, 0, 0, 0, time.UTC)
@@ -1880,7 +1876,7 @@ func TestBuildRecentLandingsMarksACrewBranchRow(t *testing.T) {
 // "bird", so a builder that named the branch's first path element would draw a
 // crew called "crew" instead. A running row keeps the polecat holding the
 // bead in Polecat, but its agent still comes from the branch, which names
-// none (gt-830fd, gt-3m5pj).
+// none.
 func TestBuildRecentLandingsMarksANoAgentCrewBranchRow(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 26, 14, 0, 0, 0, time.UTC)
@@ -1921,7 +1917,7 @@ func (c spanTestClock) Now() time.Time { return c.at }
 // The polecat-time reader the dashboard builds reads the spans log of the town
 // it was handed — the landing worker's own store — so a rejected row and a
 // landed record read one source. A seat still hooked adds no time to a landed
-// reading, and its time so far once the row is read as of now (gt-kmp7c).
+// reading, and its time so far once the row is read as of now.
 func TestSpanPolecatTimesReadsTheTownsSpansLog(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -1957,7 +1953,7 @@ func TestSpanPolecatTimesReadsTheTownsSpansLog(t *testing.T) {
 
 // The reader keeps a bead's summary only while its log is unchanged: a seat
 // still hooked ends its attempt, and the next read shows the closed time rather
-// than the reading the earlier poll kept (gt-kmp7c).
+// than the reading the earlier poll kept.
 func TestSpanPolecatTimesRereadsALogThatMoved(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -1985,8 +1981,7 @@ func TestSpanPolecatTimesRereadsALogThatMoved(t *testing.T) {
 // Landings table asks for every rejected row's time on each publish, and a
 // rejected bead's log never changes again, so going back to the disk each time
 // would spend it on an answer that cannot have changed. The log here keeps its
-// size and time and names a different seat, which only a fresh read would show
-// (gt-kmp7c).
+// size and time and names a different seat, which only a fresh read would show.
 func TestSpanPolecatTimesAnswersAnUnchangedLogFromTheLastRead(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -2024,7 +2019,7 @@ func TestSpanPolecatTimesAnswersAnUnchangedLogFromTheLastRead(t *testing.T) {
 // A log the store cannot read leaves the bead's time unknown rather than zero:
 // the reader marks the total a lower bound, as the landing record does for the
 // same log, so the row shows a floor instead of a dash that claims no seat ever
-// worked the bead (gt-kmp7c).
+// worked the bead.
 func TestSpanPolecatTimesReportsAnUnreadableLog(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -2042,7 +2037,7 @@ func TestSpanPolecatTimesReportsAnUnreadableLog(t *testing.T) {
 // A row with no record of its own — one the worker is still landing, and one it
 // rejected — takes crew from the submission lookup: its branch is not in the
 // landings file yet, so without the lookup the Polecat cell would draw a dash
-// for a crew build rather than saying crew (gt-kmp7c).
+// for a crew build rather than saying crew.
 func TestBuildRecentLandingsMarksARejectedOrRunningCrewRow(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 26, 14, 0, 0, 0, time.UTC)
@@ -2075,7 +2070,7 @@ func TestBuildRecentLandingsMarksARejectedOrRunningCrewRow(t *testing.T) {
 	}
 	// A crew row without a branch of its own takes the branch's agent from the
 	// submission log, so the By cell names the crew member and not the bead's
-	// assignee; a polecat row takes none (gt-830fd).
+	// assignee; a polecat row takes none.
 	for bead, want := range map[string]string{"gt-running": "overseer", "gt-rejected": "overseer", "gt-running-pc": ""} {
 		if got := byBead[bead].CrewAgent; got != want {
 			t.Errorf("%s CrewAgent = %q, want %q", bead, got, want)
@@ -2182,7 +2177,7 @@ func rejectedFieldsFor(t *testing.T, answers map[string]rejectedBeadFields, err 
 
 // TestDashboardRejectedRowShowsTheBeadsModelPriorityAndPoints: a rejection with
 // no landed record draws the model, the P-pill and the points estimate its bead
-// carries, which today it does not (gt-4ppnp3).
+// carries, which today it does not.
 func TestDashboardRejectedRowShowsTheBeadsModelPriorityAndPoints(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 18, 18, 0, 0, 0, time.UTC)
@@ -2211,8 +2206,7 @@ func TestDashboardRejectedRowShowsTheBeadsModelPriorityAndPoints(t *testing.T) {
 }
 
 // TestDashboardRejectedRowFieldsStayEmptyWhenTheReadFails: a read that errors,
-// or that finds no bead, leaves the row as it was and never blocks it
-// (gt-4ppnp3).
+// or that finds no bead, leaves the row as it was and never blocks it.
 func TestDashboardRejectedRowFieldsStayEmptyWhenTheReadFails(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 18, 18, 0, 0, 0, time.UTC)
@@ -2246,7 +2240,7 @@ func TestDashboardRejectedRowFieldsStayEmptyWhenTheReadFails(t *testing.T) {
 
 // TestDashboardRejectedRowTakesTheLandedRecordsFields: a rejection whose bead
 // landed earlier takes the record's fields and asks the bead reader for
-// nothing (gt-4ppnp3).
+// nothing.
 func TestDashboardRejectedRowTakesTheLandedRecordsFields(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 18, 18, 0, 0, 0, time.UTC)
@@ -2277,7 +2271,7 @@ func TestDashboardRejectedRowTakesTheLandedRecordsFields(t *testing.T) {
 }
 
 // TestDashboardRejectedRowFieldsReadOnlyTheKeptRows: the batch read covers the
-// rows the table keeps after its bound, not the day's rejections (gt-4ppnp3).
+// rows the table keeps after its bound, not the day's rejections.
 func TestDashboardRejectedRowFieldsReadOnlyTheKeptRows(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 18, 18, 0, 0, 0, time.UTC)
@@ -2303,7 +2297,7 @@ func TestDashboardRejectedRowFieldsReadOnlyTheKeptRows(t *testing.T) {
 // TestDashboardRejectCountRejectedRows: a rejected row carries how often its
 // bead was refused by the row's own time, counted over every record the reader
 // handed in, so a bead first refused before the day the table draws still
-// reads 2 on its second refusal (gt-qyc95m).
+// reads 2 on its second refusal.
 func TestDashboardRejectCountRejectedRows(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 18, 18, 0, 0, 0, time.UTC)
@@ -2331,7 +2325,7 @@ func TestDashboardRejectCountRejectedRows(t *testing.T) {
 
 // TestDashboardRejectCountLandedRow: a landed row carries the refusals before
 // its landing, 0 on a first try, and a refusal after the landing is not rework
-// the landing took (gt-qyc95m).
+// the landing took.
 func TestDashboardRejectCountLandedRow(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 18, 18, 0, 0, 0, time.UTC)
@@ -2360,7 +2354,7 @@ func TestDashboardRejectCountLandedRow(t *testing.T) {
 
 // TestDashboardRejectCountUnreadableRecords: a rejection read that returns no
 // records, and a bead read that fails, both leave the row built — never an
-// error — with the count the records it did get carry (gt-qyc95m).
+// error — with the count the records it did get carry.
 func TestDashboardRejectCountUnreadableRecords(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 18, 18, 0, 0, 0, time.UTC)
@@ -2403,7 +2397,7 @@ func TestDashboardRejectCountUnreadableRecords(t *testing.T) {
 // TestDashboardRejectCountRunningRowCountsAllRecords: a running row says how
 // often its bead was refused over every record the reader handed in, so a bead
 // refused 25 hours ago and merging again still reads 2 on the row the operator
-// watches; the day the table draws does not bound that count (gt-6eb4qk).
+// watches; the day the table draws does not bound that count.
 func TestDashboardRejectCountRunningRowCountsAllRecords(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 18, 18, 0, 0, 0, time.UTC)
@@ -2432,7 +2426,7 @@ func TestDashboardRejectCountRunningRowCountsAllRecords(t *testing.T) {
 
 // TestDashboardRejectCountRunningRowNoRecords: a rejection log that read
 // nothing leaves the running row built, with a count of 0 — the row is never
-// dropped for want of records (gt-6eb4qk).
+// dropped for want of records.
 func TestDashboardRejectCountRunningRowNoRecords(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 18, 18, 0, 0, 0, time.UTC)

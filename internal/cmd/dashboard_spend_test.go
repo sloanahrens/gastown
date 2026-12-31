@@ -28,7 +28,7 @@ func writeSpendTool(t *testing.T, home string) string {
 
 // The in-cluster signal sends the spend read to the balance ledger alone. The
 // Mac's tool is mounted into the pod and cannot run there, so it is never run,
-// even though it is present (gt-30pmxi).
+// even though it is present.
 func TestResolveSpendInClusterReadsTheLedgerAndNeverRunsTheTool(t *testing.T) {
 	t.Parallel()
 	home := t.TempDir()
@@ -148,8 +148,7 @@ func TestResolveSpendOnAMacWithoutTheLedgerKeepsAFailedToolUnavailable(t *testin
 }
 
 // The Cost panel's ledger read carries the malformed lines it skipped, and a
-// ledger that cannot be read is an empty read rather than a day of zeros
-// (gt-59v3x).
+// ledger that cannot be read is an empty read rather than a day of zeros.
 func TestDashboardSpendHoursFromCarriesTheSkippedLines(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "balance.log")
