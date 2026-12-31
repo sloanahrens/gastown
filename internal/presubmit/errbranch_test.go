@@ -334,7 +334,7 @@ func TestUntestedErrorBranchesLeavesNestedModulesOut(t *testing.T) {
 }
 
 // TestUntestedErrorBranchesReportsExcludedFiles: an unjudged return in a file the build constraints
-// exclude is reported as excluded and is not unjudged, so it does not fail (gt-b9j3o.5).
+// exclude is reported as excluded and is not unjudged, so it does not fail.
 func TestUntestedErrorBranchesReportsExcludedFiles(t *testing.T) {
 	t.Parallel()
 	diff := addDiff("root_darwin.go", 3, `	return err`)

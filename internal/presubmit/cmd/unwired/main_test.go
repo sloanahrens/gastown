@@ -57,7 +57,7 @@ func cannedFiles(files map[string]string) func(string) ([]byte, error) {
 }
 
 // TestUnwiredRun judges the command's exit code and report for a finding, a wired export, a branch
-// that adds nothing to judge, and each way it cannot judge the branch (gt-46ezdn).
+// that adds nothing to judge, and each way it cannot judge the branch.
 func TestUnwiredRun(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

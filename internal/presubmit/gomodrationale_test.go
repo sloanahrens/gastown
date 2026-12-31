@@ -7,7 +7,7 @@ import (
 
 // TestMissingRationales judges the rule: a commit changing a go.mod or go.sum
 // file needs a rationale line after its subject, and a commit changing neither
-// is not judged at all (gt-b9j3o.6).
+// is not judged at all.
 func TestMissingRationales(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -101,7 +101,7 @@ func TestMissingRationales(t *testing.T) {
 
 // TestMissingRationalesCountsEveryCommit: one unexplained module change among
 // commits that are explained or touch no module file fails on its own, and the
-// count says how many commits were judged (gt-b9j3o.6).
+// count says how many commits were judged.
 func TestMissingRationalesCountsEveryCommit(t *testing.T) {
 	t.Parallel()
 	res := MissingRationales([]Commit{

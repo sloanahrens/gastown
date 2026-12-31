@@ -10,7 +10,7 @@ import (
 )
 
 // declsTouching returns the sorted, de-duplicated names of the top-level
-// declarations in src whose span holds one of lines (gt-roeu23).
+// declarations in src whose span holds one of lines.
 //
 // A function, method, type, var or const is named by its identifier; a method
 // is named by its method name, not its receiver. The span runs from a
@@ -56,7 +56,7 @@ func specNames(spec ast.Spec) []string {
 		names := make([]string, 0, len(s.Names))
 		for _, id := range s.Names {
 			if id.Name == "_" {
-				// The blank identifier declares no name a caller can find (gt-whjd81).
+				// The blank identifier declares no name a caller can find.
 				continue
 			}
 			names = append(names, id.Name)

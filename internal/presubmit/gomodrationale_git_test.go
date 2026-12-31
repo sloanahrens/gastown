@@ -51,7 +51,7 @@ func (f *gitFake) runner(args []string) ([]byte, error) {
 
 // TestReadCommitsReadsACommitAndThePathsItChanges: the reader asks git log for
 // the branch's commits and each commit's diff against its parent, and fills the
-// commit from the answers (gt-b9j3o.6).
+// commit from the answers.
 func TestReadCommitsReadsACommitAndThePathsItChanges(t *testing.T) {
 	t.Parallel()
 	f := newGitFake(t, map[string]gitReply{
@@ -130,7 +130,7 @@ func TestReadCommitsJudgesAMergeAgainstEveryParent(t *testing.T) {
 
 // TestReadCommitsReadsARootCommit: a commit with no parent is diffed with
 // --root, so the commit that first adds a go.mod is judged rather than read as
-// changing nothing (gt-b9j3o.6).
+// changing nothing.
 func TestReadCommitsReadsARootCommit(t *testing.T) {
 	t.Parallel()
 	f := newGitFake(t, map[string]gitReply{
@@ -190,7 +190,7 @@ func TestReadCommitsKeepsABaseRefAnOperand(t *testing.T) {
 }
 
 // TestReadCommitsOnABranchWithNoCommits: an empty range reads as no commits,
-// not as an error, so the command can report that it judged none (gt-b9j3o.6).
+// not as an error, so the command can report that it judged none.
 func TestReadCommitsOnABranchWithNoCommits(t *testing.T) {
 	t.Parallel()
 	f := newGitFake(t, map[string]gitReply{logCmd: {out: ""}})

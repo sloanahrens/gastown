@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-// IntegrationRefsNote says what the check cannot see (gt-9p2wh7).
+// IntegrationRefsNote says what the check cannot see.
 const IntegrationRefsNote = "a tagged test in another directory is not checked"
 
 // IntegrationRef is a changed declaration a tagged test in its directory names.
@@ -23,7 +23,7 @@ type IntegrationRefsResult struct {
 }
 
 // IntegrationRefs lists the changed declarations an integration-tagged test in the
-// same directory names (gt-9p2wh7); the gate compiles that test but never runs it.
+// same directory names; the gate compiles that test but never runs it.
 func IntegrationRefs(run Runner, base string) (IntegrationRefsResult, error) {
 	res := IntegrationRefsResult{Note: IntegrationRefsNote}
 	decls, err := ChangedDecls(run, base)

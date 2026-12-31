@@ -154,7 +154,7 @@ func TestPgtestDirsMissingReportsEachDirectory(t *testing.T) {
 // TestEverySweepOnlyIntegrationDirIsListed: a root-module directory whose
 // integration-tagged test file imports pgtest must be in
 // sweepOnlyIntegrationDirs, or post-land runs its tests without PostgreSQL and
-// goes red (gt-d78lda). The nested tracker module is run by the sweep and is
+// goes red. The nested tracker module is run by the sweep and is
 // not read here.
 func TestEverySweepOnlyIntegrationDirIsListed(t *testing.T) {
 	t.Parallel()

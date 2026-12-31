@@ -12,7 +12,7 @@ import (
 var landedActionResult = map[string]string{"pass": "PASS", "skip": "SKIP", "fail": "FAIL"}
 
 // LandedEvents returns each selected top-level test's outcome from one package's
-// go test -json stream, in the selected order (gt-ru4pkn). A test with no pass, skip
+// go test -json stream, in the selected order. A test with no pass, skip
 // or fail event, or with a fail event anywhere, is FAIL. An unreadable stream is an
 // error, and every selected test is FAIL beside it.
 func LandedEvents(stream io.Reader, pkgDir string, selected []string) ([]LandedOutcome, error) {

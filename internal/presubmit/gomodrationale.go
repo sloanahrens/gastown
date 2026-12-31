@@ -120,8 +120,8 @@ func changedPaths(run Runner, c Commit) ([]string, error) {
 // diffTreeArgs is the diff-tree command that lists the paths between two trees;
 // with one revision it lists a root commit's own paths. -z writes each path as
 // it is, never octal-quoted, so a module file under a non-ASCII directory keeps
-// its base name (gt-b9j3o.6). --end-of-options keeps a ref that begins with a
-// dash an operand rather than an option (gt-b9j3o.6).
+// its base name. --end-of-options keeps a ref that begins with a
+// dash an operand rather than an option.
 func diffTreeArgs(revs ...string) []string {
 	args := []string{"diff-tree", "-r", "--no-commit-id", "--name-only", "-z"}
 	if len(revs) == 1 {
