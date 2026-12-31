@@ -6,7 +6,7 @@ import (
 )
 
 // TestSchedulerStoreUnreadableRegistered pins the kind, its rule, the flags and
-// the owner row of a store the scheduler skipped (gt-janll6).
+// the owner row of a store the scheduler skipped.
 func TestSchedulerStoreUnreadableRegistered(t *testing.T) {
 	t.Parallel()
 
@@ -30,8 +30,7 @@ func TestSchedulerStoreUnreadableRegistered(t *testing.T) {
 }
 
 // TestSchedulerStoreItems is the one-item-per-skipped-store mapping: no store
-// raises none, and two raise two items whose keys name their directories
-// (gt-janll6).
+// raises none, and two raise two items whose keys name their directories.
 func TestSchedulerStoreItems(t *testing.T) {
 	t.Parallel()
 

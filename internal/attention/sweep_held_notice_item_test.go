@@ -8,7 +8,7 @@ import (
 )
 
 // TestSweepHoldNotice pins the medium item for a sweep hold: its summary names
-// the owner, reason and end time, or the read error (gt-pp9070).
+// the owner, reason and end time, or the read error.
 func TestSweepHoldNotice(t *testing.T) {
 	t.Parallel()
 

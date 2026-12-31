@@ -6,7 +6,7 @@ import (
 )
 
 // TestTownStateOmittedItems pins one medium item per file outside .runtime/usage/,
-// keyed by name; a usage name and no list raise nothing (gt-hxe7ua).
+// keyed by name; a usage name and no list raise nothing.
 func TestTownStateOmittedItems(t *testing.T) {
 	t.Parallel()
 	one := func(name string) []Item {
@@ -46,7 +46,7 @@ func TestTownStateOmittedItems(t *testing.T) {
 }
 
 // TestTownStateOmittedKindIsRegistered pins the rule's flags to the forgejo
-// backup's and its owner to the overseer (gt-hxe7ua).
+// backup's and its owner to the overseer.
 func TestTownStateOmittedKindIsRegistered(t *testing.T) {
 	t.Parallel()
 	f, ok := Flags(RuleTownStateOmitted)

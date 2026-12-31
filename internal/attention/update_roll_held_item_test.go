@@ -7,7 +7,7 @@ import (
 )
 
 // TestUpdateRollHeldItem pins the medium item for an update roll the maintenance
-// flag holds too long: its summary names the holder, step and age (gt-kyhgkv).
+// flag holds too long: its summary names the holder, step and age.
 func TestUpdateRollHeldItem(t *testing.T) {
 	t.Parallel()
 
@@ -32,7 +32,7 @@ func TestUpdateRollHeldItem(t *testing.T) {
 }
 
 // TestUpdateRollHeldKindWakesTheOverseer: the kind is listed, its item maps to a
-// rule that wakes, and the overseer owns that rule (gt-kyhgkv).
+// rule that wakes, and the overseer owns that rule.
 func TestUpdateRollHeldKindWakesTheOverseer(t *testing.T) {
 	t.Parallel()
 

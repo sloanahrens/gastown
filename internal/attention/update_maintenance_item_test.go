@@ -4,8 +4,7 @@ import "testing"
 
 // TestUpdateMaintenanceItem pins the item the roll raises when the maintenance
 // it runs first does not finish: none for an empty outcome or done, and one
-// info item per other outcome, keyed by that outcome and naming it
-// (gt-1mqpcb).
+// info item per other outcome, keyed by that outcome and naming it.
 func TestUpdateMaintenanceItem(t *testing.T) {
 	t.Parallel()
 

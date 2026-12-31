@@ -4,7 +4,7 @@ import "testing"
 
 // TestSandboxSeatKeptItemRaisesTheWakingRule: a kept sandbox seat past its
 // window resolves to sandbox.seat_kept, which wakes the overseer. A rule that
-// fell to ask would leave a seat holding its slot with no wake (gt-l38v7r).
+// fell to ask would leave a seat holding its slot with no wake.
 func TestSandboxSeatKeptItemRaisesTheWakingRule(t *testing.T) {
 	t.Parallel()
 	it := Item{Kind: KindSandboxSeatKept, Key: "sandbox-seat-kept:gastown/furiosa"}

@@ -4,7 +4,7 @@ import "testing"
 
 // TestSandboxPendingItemRaisesTheWakingRule: a sandbox pod the scheduler cannot
 // place resolves to sandbox.pending, which wakes the overseer. A rule that fell
-// to ask would leave the seat's agent unstarted with no wake (gt-1gtq5g).
+// to ask would leave the seat's agent unstarted with no wake.
 func TestSandboxPendingItemRaisesTheWakingRule(t *testing.T) {
 	t.Parallel()
 	it := Item{Kind: KindSandboxPending, Key: "sandbox-pending:default/default--gt-nux"}
@@ -29,7 +29,7 @@ func TestSandboxPendingItemIsTheOverseersToAct(t *testing.T) {
 }
 
 // TestSandboxPendingIsAKind: the kind is in the full set a reader must know, so
-// a queue row of it is not an unknown kind (gt-1gtq5g).
+// a queue row of it is not an unknown kind.
 func TestSandboxPendingIsAKind(t *testing.T) {
 	t.Parallel()
 	found := false

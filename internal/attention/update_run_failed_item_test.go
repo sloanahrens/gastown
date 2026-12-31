@@ -5,7 +5,7 @@ import "testing"
 // TestUpdateRunFailedItem pins the item an update run that ended failed or
 // aborted raises: one medium item keyed by the commit, naming the commit, the
 // outcome, the step and the detail, and saying the next run clears it; an empty
-// argument reads as unknown rather than hiding it (gt-7xuvfi).
+// argument reads as unknown rather than hiding it.
 func TestUpdateRunFailedItem(t *testing.T) {
 	t.Parallel()
 
