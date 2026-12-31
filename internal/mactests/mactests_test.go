@@ -417,17 +417,19 @@ func TestCheckout(t *testing.T) {
 
 const runSHA = "0123456789abcdef0123456789abcdef01234567"
 
-// fakeRunner scripts Run's processes: git fails gitFail, env answers goEnv, test prints a pass stream (failTest fails its first name; silent returns nothing and an error).
+// fakeRunner scripts Run's processes: git fails gitFail, env answers goEnv, test prints a pass stream; failTest fails its first name, silent returns nothing and an error, passNonZero exits non-zero with every name passing, and dropFirst exits non-zero with the first name's line left out.
 type fakeRunner struct {
-	gitFail  string
-	goEnv    string
-	goEnvErr error
-	failTest bool
-	silent   bool
-	gitCalls int
-	envCalls int
-	goTests  [][]string
-	goEnvs   [][]string
+	gitFail     string
+	goEnv       string
+	goEnvErr    error
+	failTest    bool
+	silent      bool
+	passNonZero bool
+	dropFirst   bool
+	gitCalls    int
+	envCalls    int
+	goTests     [][]string
+	goEnvs      [][]string
 }
 
 func (f *fakeRunner) run(_ context.Context, dir string, env []string, name string, args ...string) ([]byte, error) {
@@ -444,13 +446,16 @@ func (f *fakeRunner) run(_ context.Context, dir string, env []string, name strin
 		pattern, pkg := args[len(args)-2], args[len(args)-1]
 		var b strings.Builder
 		for i, n := range strings.Split(strings.TrimSuffix(strings.TrimPrefix(pattern, "^("), ")$"), "|") {
+			if f.dropFirst && i == 0 {
+				continue
+			}
 			action := "pass"
 			if f.failTest && i == 0 {
 				action = "fail"
 			}
 			b.WriteString(`{"Action":"` + action + `","Package":"example.com/m/` + strings.TrimPrefix(pkg, "./") + `","Test":"` + n + `"}` + "\n")
 		}
-		if f.failTest {
+		if f.failTest || f.passNonZero || f.dropFirst {
 			return []byte(b.String()), errGitFailed
 		}
 		return []byte(b.String()), nil
@@ -514,8 +519,8 @@ func TestRunGoTestCalls(t *testing.T) {
 	}
 	repo := filepath.Join(dir, "repo")
 	wantArgs := [][]string{
-		{repo, "go", "test", "-json", "-count=1", "-p", "1", "-tags", "integration", "-run", "^(TestAlpha|TestOne)$", "./internal/a"},
-		{repo, "go", "test", "-json", "-count=1", "-p", "1", "-tags", "integration", "-run", "^(TestTwo)$", "./internal/b"},
+		{repo, "/goroot/bin/go", "test", "-json", "-count=1", "-p", "1", "-tags", "integration", "-run", "^(TestAlpha|TestOne)$", "./internal/a"},
+		{repo, "/goroot/bin/go", "test", "-json", "-count=1", "-p", "1", "-tags", "integration", "-run", "^(TestTwo)$", "./internal/b"},
 	}
 	if f.envCalls != 1 || len(f.goTests) != len(wantArgs) {
 		t.Fatalf("go env calls = %d, go test calls = %d; want 1 and %d", f.envCalls, len(f.goTests), len(wantArgs))
@@ -558,6 +563,10 @@ func TestRunCases(t *testing.T) {
 		{"failed checkout writes an error record", mod, list, nil, "", fakeRunner{gitFail: "checkout"}, runSHA[:7], bin, "mactests: checkout", false},
 		{"failing test writes a fail result and removes scratch", mod, list, nil, "", fakeRunner{failTest: true, goEnv: goEnvOK}, runSHA[:7], bin, "", false},
 		{"go test start failure writes an error record", mod, list, nil, "", fakeRunner{silent: true, goEnv: goEnvOK}, runSHA[:7], bin, "mactests: go test", false},
+		{"all pass with a non-zero exit writes an error record", mod, list, nil, "", fakeRunner{passNonZero: true, goEnv: goEnvOK}, runSHA[:7], bin, "no listed test failed", false},
+		{"missing name with a non-zero exit writes an error record", mod, "run internal/a TestAlpha\nrun internal/a TestBeta\n", nil, "", fakeRunner{dropFirst: true, goEnv: goEnvOK}, runSHA[:7], bin, "no listed test failed", false},
+		{"held-only list writes an error record", mod, "held internal/a TestHeld held\n", nil, "", fakeRunner{goEnv: goEnvOK}, runSHA[:7], bin, "no run entry", false},
+		{"relative go binary writes an error record", mod, list, nil, "", fakeRunner{}, runSHA[:7], "go", "not an absolute path", false},
 		{"go env failure writes an error record", mod, list, nil, "", fakeRunner{goEnvErr: errGitFailed}, runSHA[:7], bin, "mactests: go env", false},
 		{"short go env output writes an error record", mod, list, nil, "", fakeRunner{goEnv: "cache\nmodcache\n"}, runSHA[:7], bin, "go env", false},
 		{"empty go env value writes an error record", mod, list, nil, "", fakeRunner{goEnv: "cache\n\nmodcache"}, runSHA[:7], bin, "go env", false},
@@ -565,7 +574,7 @@ func TestRunCases(t *testing.T) {
 		{"bad list writes an error record", mod, "skip internal/a TestX\n", nil, "", fakeRunner{}, runSHA[:7], bin, "test list", false},
 		{"missing go.mod writes an error record", "", list, nil, "", fakeRunner{}, runSHA[:7], bin, "reading go.mod", false},
 		{"go.mod without module writes an error record", "go 1.26\n", list, nil, "", fakeRunner{}, runSHA[:7], bin, "no module line", false},
-		{"env failure writes an error record", mod, list, nil, "", fakeRunner{goEnv: goEnvOK}, runSHA[:7], "\x00", "linking go", false},
+		{"env failure writes an error record", mod, list, nil, "", fakeRunner{goEnv: goEnvOK}, runSHA[:7], "/\x00", "linking go", false},
 		{"empty commit does not match the record", mod, list, &Record{Commit: runSHA, Started: at, Finished: at}, "", fakeRunner{}, "", bin, "commit", false},
 		{"record with error reruns", mod, list, &Record{Commit: runSHA, Started: at, Finished: at, Error: "old"}, "", fakeRunner{gitFail: "checkout"}, runSHA[:7], bin, "mactests: checkout", false},
 		{"record for another commit reruns", mod, list, &Record{Commit: strings.Repeat("f", 40), Started: at, Finished: at}, "", fakeRunner{gitFail: "checkout"}, runSHA[:7], bin, "mactests: checkout", false},

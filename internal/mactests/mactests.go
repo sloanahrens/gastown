@@ -17,6 +17,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -343,6 +344,9 @@ func Run(ctx context.Context, commit, repoURL, dir, listFile, goBin string, run 
 		return finish(err)
 	}
 	rec.Commit = sha
+	if !filepath.IsAbs(goBin) {
+		return finish(fmt.Errorf("mactests: go binary %q is not an absolute path", goBin))
+	}
 	if listFile == "" {
 		listFile = filepath.Join(repo, "internal/mactests/list.txt")
 	}
@@ -377,15 +381,18 @@ func Run(ctx context.Context, commit, repoURL, dir, listFile, goBin string, run 
 		if len(names) == 0 {
 			continue
 		}
-		out, runErr := run(ctx, repo, env, "go", "test", "-json", "-count=1", "-p", "1", "-tags", "integration", "-run", "^("+strings.Join(names, "|")+")$", "./"+p.Dir)
+		out, runErr := run(ctx, repo, env, goBin, "test", "-json", "-count=1", "-p", "1", "-tags", "integration", "-run", "^("+strings.Join(names, "|")+")$", "./"+p.Dir)
 		res, jerr := Judge(module+"/"+p.Dir, names, bytes.NewReader(out))
-		if jerr == nil && runErr != nil && len(bytes.TrimSpace(out)) == 0 {
-			jerr = runErr
+		if jerr == nil && runErr != nil && !slices.ContainsFunc(res, func(r Result) bool { return r.Result == "fail" }) {
+			jerr = fmt.Errorf("exited non-zero and no listed test failed: %w", runErr)
 		}
 		if jerr != nil {
 			return finish(fmt.Errorf("mactests: go test %s: %w", p.Dir, jerr))
 		}
 		rec.Results = append(rec.Results, res...)
+	}
+	if len(rec.Results) == 0 {
+		return finish(fmt.Errorf("mactests: no run entry in %s", listFile))
 	}
 	return finish(nil)
 }
