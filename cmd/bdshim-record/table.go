@@ -8,7 +8,7 @@ import (
 
 // fixturePrefix is the issue prefix every copy's database is initialized with, the one the fixture
 // file's bead ids carry. It is the normalizer's too, so a golden and the answer normalized against
-// it tell a minted id from fixture text the same way (gt-p85pw.118).
+// it tell a minted id from fixture text the same way.
 const fixturePrefix = golden.FixturePrefix
 
 // The beads the fixture database must hold, since the table's rows name them. bd is asked for each
@@ -106,8 +106,8 @@ func Table() []Row {
 		{Verb: "create", Flags: []string{"--title", "fixture-created", "--type", "task", "--priority", "3", "--json"}, Mutates: true},
 		{Verb: "update", Flags: []string{"--status", "in_progress"}, Operands: []string{fixtureID}, Mutates: true},
 		{Verb: "close", Flags: []string{"--reason", "fixture-close"}, Operands: []string{fixtureID}, Mutates: true},
-		// bd closes past a blocker with --force; the shim does not answer the flag
-		// (gt-jbetd), so the differential test pins that difference.
+		// bd closes past a blocker with --force; the shim does not answer the flag,
+		// so the differential test pins that difference.
 		{Verb: "close", Flags: []string{"--force", "--reason", "fixture-close"}, Operands: []string{fixtureID}, Mutates: true},
 		{Verb: "comments add", Operands: []string{fixtureID, "fixture-comment"}, Mutates: true},
 		{Verb: "reopen", Operands: []string{fixtureID}, Mutates: true},

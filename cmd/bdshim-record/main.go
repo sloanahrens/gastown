@@ -1,7 +1,7 @@
 // Command bdshim-record runs the real bd for every row of the golden table against a fixture
 // database, and writes one golden per row: <verb>-<flags>.json holds bd's stdout and
 // <verb>-<flags>.exit holds its exit code. The bd shim is tested against these, so it answers the
-// way bd really does (gt-p85pw.87).
+// way bd really does.
 //
 //	bdshim-record -fixture <JSONL file of beads> [-bd-image gastown-polecat:dev] [-bd /usr/local/bin/bd] [-dolt-host host.docker.internal] [-out cmd/bdshim/testdata/golden] [-scratch scratch] [-check]
 //	bdshim-record -flags [-bd-image gastown-polecat:dev] [-bd /usr/local/bin/bd] [-dolt-host host.docker.internal] [-out internal/bdshim/testdata/bd-flags.txt] [-check]
@@ -9,11 +9,11 @@
 // With -flags it records the value flags bd's help documents for each command, which the shim's
 // tables are checked against, instead of the golden rows. Every help call of that walk runs in a
 // scratch workspace the guard makes under -scratch and removes once the walk ends, since bd mail
-// --help needs a store to print (gt-ufil6n).
+// --help needs a store to print.
 //
 // Every bd call runs in a throwaway container: docker run --rm, with the directory it works in
 // mounted at /work and nothing else, so bd finds no beads workspace above it however the
-// environment is set (gt-p85pw.117). -bd-image names the image and -bd the bd binary's path inside
+// environment is set. -bd-image names the image and -bd the bd binary's path inside
 // it; their defaults are gastown-polecat:dev, the image deploy/polecat/Dockerfile builds, and
 // /usr/local/bin/bd, where that image puts bd. The container reaches the throwaway Dolt server on
 // -dolt-host, host.docker.internal by default, since 127.0.0.1 inside it is the container itself.
@@ -40,12 +40,12 @@
 // workspace it made must be on disk in the scratch. That workspace exists for the check alone: its
 // database is dropped and its directory removed as soon as the guard passes. A scratch behind a
 // symlink is refused, and so is a recorder whose working directory is a workspace root itself; one
-// that merely sits under a workspace passes, since work lives under the town (gt-p85pw.116).
+// that merely sits under a workspace passes, since work lives under the town.
 //
 // The environment must name a throwaway Dolt server, and the recorder refuses one that names the
 // town's: the town's port, a host that is not this machine, or no port at all, which leaves bd with
 // its own default, the town's server. The scratch's database is made on the server that names, and
-// one made on the town's server is cruft no cleanup owns (gt-p85pw.115).
+// one made on the town's server is cruft no cleanup owns.
 package main
 
 import (
@@ -96,14 +96,13 @@ func runIn(getwd func() (string, error), child func(options) childBD, args []str
 	}
 	// An empty -scratch names no directory, and joining it to the working directory would name
 	// that directory itself, so it is refused here as the directory the run cannot make. Both modes
-	// run bd in the scratch, the flags walk included (gt-ufil6n).
+	// run bd in the scratch, the flags walk included.
 	if opts.scratch == "" {
 		fmt.Fprintf(stderr, "bdshim-record: make scratch directory %q: name a directory, not an empty path\n", opts.scratch)
 		return 1
 	}
 	// docker mounts the scratch by its host path, which must be absolute, so every copy and the
-	// guard name it from the working directory, never a relative path docker would read as one
-	// (gt-p85pw.117).
+	// guard name it from the working directory, never a relative path docker would read as one.
 	abs, err := absolutePath(getwd, opts.scratch)
 	if err != nil {
 		fmt.Fprintf(stderr, "bdshim-record: %v\n", err)

@@ -17,12 +17,12 @@ import (
 
 // workDir is where a child's directory is mounted in its container, and the working directory bd
 // runs in there. Only that directory is mounted, so bd's walk up from its working directory finds
-// no beads workspace above it (gt-p85pw.117).
+// no beads workspace above it.
 const workDir = "/work"
 
 // doltEnvPrefix is the family of the recording environment's names bd reads to reach its Dolt
 // server. Those names and the recorder's pinned identity are the only ones a child inside the
-// container gets, so no BEADS_DIR or other host value can steer a run (gt-p85pw.117).
+// container gets, so no BEADS_DIR or other host value can steer a run.
 const doltEnvPrefix = "BEADS_DOLT_"
 
 // doltHostVar is the name bd reads the Dolt server's host from.
@@ -30,12 +30,12 @@ const doltHostVar = doltEnvPrefix + "SERVER_HOST"
 
 // storeSelectors are the names of a store that is not the workspace the recorder made. They are
 // dropped from a child's environment rather than passed in: a copy's own .beads metadata names its
-// database, so a selector from the operator's shell would aim a run at another one (gt-p85pw.92).
+// database, so a selector from the operator's shell would aim a run at another one.
 var storeSelectors = []string{"BEADS_DOLT_SERVER_DATABASE"}
 
 // pinnedIdentity is the environment every child gets, so the actor and the git identity bd records
 // are the recorder's own rather than the operator's: a golden's owner and created_by then read the
-// same on every machine (gt-p85pw.103).
+// same on every machine.
 var pinnedIdentity = [][2]string{
 	{"BEADS_ACTOR", "bdshim-record"},
 	{"BD_ACTOR", "bdshim-record"},
@@ -48,7 +48,7 @@ var pinnedIdentity = [][2]string{
 // testServerOptIn is the one name besides the pinned identity the recorder adds to a child's
 // environment: bd refuses to make a database on a server it cannot vouch for unless
 // BEADS_TEST_SERVER=1 is set, and a recording's scratch database is made on a throwaway server by
-// design (gt-czb3c). The value is the recorder's own constant, never the operator's, so an
+// design. The value is the recorder's own constant, never the operator's, so an
 // operator's BEADS_TEST_SERVER never decides whether a container call may create its database.
 var testServerOptIn = [2]string{"BEADS_TEST_SERVER", "1"}
 
@@ -58,12 +58,12 @@ const dockerBin = "docker"
 // dockerRunner runs one docker command, with env as the docker client's environment, and returns
 // what the command wrote to stdout and its exit code. A non-zero exit is a result the run keeps; an
 // error means docker never ran to an exit. main wires it to the docker binary; a unit test injects a
-// fake, since a unit test may not start a process (gt-p85pw.117).
+// fake, since a unit test may not start a process.
 type dockerRunner func(env []string, argv []string) (stdout []byte, exit int, err error)
 
 // container is the throwaway container every bd child runs in: docker run --rm, with the child's
 // directory mounted at workDir and nothing else, so the town's workspace cannot be reached from
-// inside it however the environment is set (gt-p85pw.117).
+// inside it however the environment is set.
 type container struct {
 	image    string       // the image a child runs in
 	bin      string       // the bd binary's path inside that image
@@ -95,7 +95,7 @@ func execChild(opts options) childBD {
 }
 
 // errDockerTimedOut is what a docker command that ran past runLimit returns. Killing the docker client
-// does not stop the container it started, so the caller removes that container by name (gt-p85pw.117).
+// does not stop the container it started, so the caller removes that container by name.
 var errDockerTimedOut = fmt.Errorf("docker ran past %s", runLimit)
 
 // execDocker runs one docker command, bounded by runLimit so a hung docker fails the recording
@@ -120,8 +120,7 @@ func execDocker(env []string, argv []string) ([]byte, int, error) {
 
 // dockerClientEnv returns the environment the docker client runs with: the recorder's own, with
 // every name env sets replaced by env's value. docker reads a `-e NAME` value from the client's
-// environment, so an endpoint value or a secret stays out of the argv another process can read
-// (gt-p85pw.117).
+// environment, so an endpoint value or a secret stays out of the argv another process can read.
 func dockerClientEnv(base, env []string) []string {
 	kept := make([]string, 0, len(base)+len(env))
 	for _, entry := range base {
@@ -153,7 +152,7 @@ func (c container) where(dir string, env []string) (string, error) {
 // call runs one bd call in a new container named for this call. A call that runs past runLimit has
 // its docker client killed, which leaves the container running against dir, so the container is
 // removed by the name the call gave it. The removal's own failure is joined to the timeout, so a
-// container that may still be writing is never reported as cleaned up (gt-p85pw.117).
+// container that may still be writing is never reported as cleaned up.
 func (c container) call(dir string, env, args []string) ([]byte, int, error) {
 	name := containerName()
 	stdout, exit, err := c.docker(env, c.args(dir, env, name, args))
@@ -171,7 +170,7 @@ func (c container) call(dir string, env, args []string) ([]byte, int, error) {
 }
 
 // containerName returns a random name for one call's container, so the removal after a timeout names
-// that call's container and not another's (gt-p85pw.117).
+// that call's container and not another's.
 func containerName() string {
 	return "bdshim-record-" + strings.ToLower(rand.Text())
 }
@@ -179,7 +178,7 @@ func containerName() string {
 // args returns the docker arguments one bd call is: run --rm under name, dir mounted at workDir and
 // nothing else, the working directory there, one -e per name in env, then the image, the bd binary and
 // the call. Each -e names a variable and carries no value: docker reads the value from the client's
-// environment, where the runner puts it, so a secret never appears in the argv (gt-p85pw.117). A
+// environment, where the runner puts it, so a secret never appears in the argv. A
 // call with no directory (the help walk names none) mounts nothing and keeps the image's own working
 // directory.
 func (c container) args(dir string, env []string, name string, args []string) []string {
@@ -197,7 +196,7 @@ func (c container) args(dir string, env []string, name string, args []string) []
 
 // env returns the environment a child inside the container gets: the recording environment's
 // endpoint names, before the host is mapped to the name the container reaches this machine on, and
-// the recorder's pinned identity (gt-p85pw.103, gt-p85pw.117).
+// the recorder's pinned identity.
 func (c container) env(string) []string {
 	env := endpointEnv(c.base)
 	for _, pinned := range pinnedIdentity {
@@ -207,7 +206,7 @@ func (c container) env(string) []string {
 }
 
 // endpointEnv returns the BEADS_DOLT_* names of base that name a server and no store selector: the
-// only inherited environment that crosses into the container (gt-p85pw.92, gt-p85pw.117).
+// only inherited environment that crosses into the container.
 func endpointEnv(base []string) []string {
 	env := make([]string, 0, len(base))
 	for _, entry := range base {
@@ -222,9 +221,9 @@ func endpointEnv(base []string) []string {
 // containerEnv returns the endpoint env a child inside the container gets: a loopback host replaced
 // by doltHost, since 127.0.0.1 inside the container is the container itself, doltHost named when the
 // recording names no host at all, and bd's opt-in to a database on a server it cannot vouch for,
-// which is the throwaway server every recording runs against (gt-p85pw.117, gt-czb3c). The opt-in is
+// which is the throwaway server every recording runs against. The opt-in is
 // added here, after refuseTownServer has read the environment (container.env), so the refusal sees
-// exactly what it saw before (gt-czb3c).
+// exactly what it saw before.
 func containerEnv(env []string, doltHost string) []string {
 	mapped := make([]string, 0, len(env)+2)
 	named := false
@@ -247,7 +246,7 @@ func containerEnv(env []string, doltHost string) []string {
 // bdVersionLineRE matches the fields of a `bd version` line the container's bd must share with the
 // host's: the release, the build id, the commit and the schema level. A build from a checkout
 // stamps its branch before the commit ("master@688ff7d249e9") and a cross-compiled build of the
-// same commit does not, so the branch is matched and not compared (gt-p85pw.117).
+// same commit does not, so the branch is matched and not compared.
 var bdVersionLineRE = regexp.MustCompile(`\bbd version (\S+) \(([^:\s)]+):\s*(?:([^@\s)]+)@)?([^)\s]+)\)\s+schema<=(\d+)`)
 
 // bdBuild is the part of a `bd version` line two bds must share for one golden to describe both.
@@ -278,7 +277,7 @@ func (b bdBuild) String() string {
 }
 
 // hostVersion returns the version line of the bd on PATH: the build the container's bd must be for
-// the goldens to describe the fork bd the shim targets (gt-p85pw.117).
+// the goldens to describe the fork bd the shim targets.
 func hostVersion() ([]byte, error) {
 	return execHost("bd", []string{"version"})
 }
@@ -310,7 +309,7 @@ func hostResult(stdout []byte, runErr error, timedOut bool) ([]byte, error) {
 }
 
 // proveBDBuild refuses a container whose bd is not the build the host's bd is: a golden recorded
-// from another build answers differently from the bd the shim is checked against (gt-p85pw.117).
+// from another build answers differently from the bd the shim is checked against.
 // Both calls read only, so a refusal here writes nothing.
 func proveBDBuild(child childBD) error {
 	line, err := child.HostVersion()
