@@ -18,7 +18,7 @@ import (
 )
 
 // refusalCreateClient is the bead client of a town whose create errors: every
-// read is the fixture's own, and an escalation bead cannot be filed (gt-ezxl3r).
+// read is the fixture's own, and an escalation bead cannot be filed.
 type refusalCreateClient struct {
 	beads.Client
 	err error
@@ -28,7 +28,7 @@ func (c refusalCreateClient) Create(beads.CreateOptions) (*beads.Issue, error) {
 	return nil, c.err
 }
 
-// TestEscalateSeatRefusal (gt-ezxl3r): a host refusal raises one escalation from
+// TestEscalateSeatRefusal: a host refusal raises one escalation from
 // the actor carrying its text, origin's own refusal (no text) raises none, and an
 // escalation the bead client cannot file returns the create's error.
 func TestEscalateSeatRefusal(t *testing.T) {
@@ -72,7 +72,7 @@ func TestEscalateSeatRefusal(t *testing.T) {
 }
 
 // refusalCommentClient is the bead client whose comment read or write fails;
-// every other call is the fixture's own (gt-yb4nf2).
+// every other call is the fixture's own.
 type refusalCommentClient struct {
 	beads.Client
 	readErr, writeErr error
@@ -86,7 +86,7 @@ func (c refusalCommentClient) AddCommentAs(string, string, string) error {
 	return c.writeErr
 }
 
-// TestSeatRefusalComment (gt-yb4nf2): an unchecked refusal comments the
+// TestSeatRefusalComment: an unchecked refusal comments the
 // submission head, the read-and-build sentence and each box still unticked on
 // the bead with its tick command, once for one text. The same refusal with a
 // new submitted_at adds none, another refusal adds no comment, a bead with
@@ -114,7 +114,7 @@ func TestSeatRefusalComment(t *testing.T) {
 	fake := func(t *testing.T) (*seatEndFake, *beads.Issue) {
 		return fakeWith(t, boxes)
 	}
-	// Only the unchecked-boxes comments count: a hand-back also notes the bead (gt-ynp95h).
+	// Only the unchecked-boxes comments count: a hand-back also notes the bead.
 	comments := func(t *testing.T, f *seatEndFake) []beads.Comment {
 		t.Helper()
 		got, err := f.agentDB.Comments(endBead)
@@ -189,7 +189,7 @@ func TestSeatRefusalComment(t *testing.T) {
 }
 
 // handBackNoticeClient refuses the comment that notes a hand-back, every other
-// call answering as the store does (gt-ynp95h).
+// call answering as the store does.
 type handBackNoticeClient struct {
 	beads.Client
 	err error
@@ -202,7 +202,7 @@ func (c handBackNoticeClient) AddCommentAs(id, actor, text string) error {
 	return c.Client.AddCommentAs(id, actor, text)
 }
 
-// TestSeatHandBack (gt-ynp95h): an unchecked refusal of boxes the bead still holds
+// TestSeatHandBack: an unchecked refusal of boxes the bead still holds
 // unticked is handed back once, not escalated: the first hand-back leaves its
 // escalation closed and notes the bead; the same submission judged again files
 // nothing; a later submission opens one; another refusal and a seat HELP stay
@@ -260,7 +260,7 @@ func TestSeatHandBack(t *testing.T) {
 		require.Zero(t, open)
 		require.Equal(t, 1, closed)
 	})
-	// laterLine is the log line a later submission's escalation leaves (gt-hwszml).
+	// laterLine is the log line a later submission's escalation leaves.
 	laterLine := "seat hand-back: " + endBead + ": 1 unchecked box(es) again, escalated and not handed back\n"
 	t.Run("a later submission's refusal opens an escalation and leaves the first closed", func(t *testing.T) {
 		t.Parallel()

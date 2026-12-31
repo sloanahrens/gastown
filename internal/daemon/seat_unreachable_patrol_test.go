@@ -70,7 +70,7 @@ func seatUnreachableQueue(t *testing.T, d *Daemon) []attention.Item {
 // TestSeatUnreachableRaisesAfterFiveMinutes drives the polecat-health pass over
 // one seat whose session check keeps failing: under five minutes it raises
 // nothing, and at five it queues seat-unreachable:myr/mycat naming the bead the
-// seat holds and the error its check returned (gt-q6hafz).
+// seat holds and the error its check returned.
 func TestSeatUnreachableRaisesAfterFiveMinutes(t *testing.T) {
 	t.Parallel()
 	d, tm, clk := unreachableSeatTown(t, hookedWorkBD(t, "gt-p4aqut", time.Hour))
@@ -113,7 +113,7 @@ func TestSeatUnreachableRaisesAfterFiveMinutes(t *testing.T) {
 
 // TestSeatUnreachableKeepsItsItemWhenTheSeatListCouldNotBeRead: a pass whose rig
 // seat list cannot be read says nothing about the seats it did not list, so a
-// running item neither clears nor moves (gt-q6hafz).
+// running item neither clears nor moves.
 func TestSeatUnreachableKeepsItsItemWhenTheSeatListCouldNotBeRead(t *testing.T) {
 	t.Parallel()
 	d, tm, clk := unreachableSeatTown(t, hookedWorkBD(t, "gt-p4aqut", time.Hour))
@@ -142,7 +142,7 @@ func TestSeatUnreachableKeepsItsItemWhenTheSeatListCouldNotBeRead(t *testing.T) 
 // TestSeatUnreachableKeepsItsItemThroughASkippedPass: a seat the pass lists but
 // leaves before its session check (its intent record says held) has no read for
 // that tick, and no read answered for it, so the item it already raised keeps
-// running from the same first failure rather than clearing (gt-q6hafz).
+// running from the same first failure rather than clearing.
 func TestSeatUnreachableKeepsItsItemThroughASkippedPass(t *testing.T) {
 	t.Parallel()
 	gone := errors.New("sandbox pod myr-mycat is gone")
@@ -170,7 +170,7 @@ func TestSeatUnreachableKeepsItsItemThroughASkippedPass(t *testing.T) {
 
 // TestSeatUnreachableClearsItsItemWhenTheSeatAnswersAgain: a seat whose item ran
 // through skipped passes clears on the first session check that answers, so the
-// carried item is no news rather than a latch (gt-q6hafz).
+// carried item is no news rather than a latch.
 func TestSeatUnreachableClearsItsItemWhenTheSeatAnswersAgain(t *testing.T) {
 	t.Parallel()
 	d, tm, clk := unreachableSeatTown(t, hookedWorkBD(t, "gt-p4aqut", time.Hour))
@@ -200,7 +200,7 @@ func TestSeatUnreachableClearsItsItemWhenTheSeatAnswersAgain(t *testing.T) {
 
 // TestSeatUnreachableRaisesNothingForASeatPausedFromTheStart: a seat skipped on
 // every pass that never answered has no outage to carry, so it raises nothing;
-// a paused seat is not an unreachable one (gt-q6hafz).
+// a paused seat is not an unreachable one.
 func TestSeatUnreachableRaisesNothingForASeatPausedFromTheStart(t *testing.T) {
 	t.Parallel()
 	d, tm, clk := unreachableSeatTown(t, hookedWorkBD(t, "gt-p4aqut", time.Hour))
@@ -218,7 +218,7 @@ func TestSeatUnreachableRaisesNothingForASeatPausedFromTheStart(t *testing.T) {
 
 // TestSeatUnreachableClearsItsItemWhenTheSeatIsGone: a seat that leaves the
 // rig's seat list is released, and its item clears on that pass, so the carried
-// outage does not outlive the seat (gt-q6hafz).
+// outage does not outlive the seat.
 func TestSeatUnreachableClearsItsItemWhenTheSeatIsGone(t *testing.T) {
 	t.Parallel()
 	d, tm, clk := unreachableSeatTown(t, hookedWorkBD(t, "gt-p4aqut", time.Hour))
@@ -238,7 +238,7 @@ func TestSeatUnreachableClearsItsItemWhenTheSeatIsGone(t *testing.T) {
 
 // TestSeatUnreachableClearsWhenThePatrolIsOff: the items are the polecat-health
 // pass's, so a patched-off pass raises none and the queue clears them rather
-// than holding a seat the daemon no longer checks (gt-q6hafz).
+// than holding a seat the daemon no longer checks.
 func TestSeatUnreachableClearsWhenThePatrolIsOff(t *testing.T) {
 	t.Parallel()
 	d, tm, clk := unreachableSeatTown(t, hookedWorkBD(t, "gt-p4aqut", time.Hour))
@@ -257,7 +257,7 @@ func TestSeatUnreachableClearsWhenThePatrolIsOff(t *testing.T) {
 // the seat-unreachable collector tick by tick: an unreadable session raises the
 // item at five minutes, a pass whose seat list cannot be read leaves the item
 // where it is, and the first session check that answers clears it and starts the
-// five minutes over for the next outage (gt-aqmkcj).
+// five minutes over for the next outage.
 func TestSeatUnreachableOneGoodReadClearsTheItem(t *testing.T) {
 	t.Parallel()
 	gone := errors.New("sandbox pod myr-mycat is gone")
@@ -320,7 +320,7 @@ func TestSeatUnreachableOneGoodReadClearsTheItem(t *testing.T) {
 // TestSeatUnreachableRaisesWithoutABeadItCouldNotRead: a seat whose work-bead
 // read fails is still named for its unreadable session, with no bead read
 // rather than a guessed one, so a bead read that cannot answer does not silence
-// the alarm (gt-q6hafz).
+// the alarm.
 func TestSeatUnreachableRaisesWithoutABeadItCouldNotRead(t *testing.T) {
 	t.Parallel()
 	bd := hookedWorkBD(t, "gt-p4aqut", time.Hour)
@@ -341,7 +341,7 @@ func TestSeatUnreachableRaisesWithoutABeadItCouldNotRead(t *testing.T) {
 // TestSeatUnreachableRaisesNothingWithoutAHookedBead drives the polecat-health
 // pass over a seat that holds no hooked bead through ten minutes of failing
 // session checks: a failing read for such a seat is no read at all, so nothing
-// rests on it and no answer names it (gt-b0y45y). Only a failing check reaches
+// rests on it and no answer names it. Only a failing check reaches
 // that unhooked release; an alive or dead answer releases the seat on its own
 // path, which TestSeatUnreachableClearsItsItemWhenTheSeatIsEmptied drives.
 func TestSeatUnreachableRaisesNothingWithoutAHookedBead(t *testing.T) {
@@ -369,7 +369,7 @@ func TestSeatUnreachableRaisesNothingWithoutAHookedBead(t *testing.T) {
 // TestSeatUnreachableClearsItsItemWhenTheSeatIsEmptied: a seat that held a bead
 // and went unreadable is named at five minutes; once that bead is released the
 // seat's next answer releases it from the tracker, so the item clears on that
-// tick (gt-b0y45y). The answers reach that release by different paths: only a
+// tick. The answers reach that release by different paths: only a
 // check that keeps failing reaches the unhooked branch, while an alive or dead
 // answer releases the seat on its own path and names no bead.
 func TestSeatUnreachableClearsItsItemWhenTheSeatIsEmptied(t *testing.T) {
@@ -415,7 +415,7 @@ func TestSeatUnreachableClearsItsItemWhenTheSeatIsEmptied(t *testing.T) {
 // TestSeatUnreachableNamesASeatWhoseRecordHoldsItsWorkBead: the intent
 // record's work bead is what names a seat even when the store answers no
 // assignment for it, so a recorded seat is not released by a store that holds
-// nothing (gt-b0y45y).
+// nothing.
 func TestSeatUnreachableNamesASeatWhoseRecordHoldsItsWorkBead(t *testing.T) {
 	t.Parallel()
 	d, tm, clk := unreachableSeatTown(t, newWorkBD(t))

@@ -31,7 +31,7 @@ func shutdownTestDaemon(t *testing.T) *Daemon {
 		// unmeasured reading writes no history line under the temporary town.
 		loadSample: func(context.Context) *float64 { return nil },
 		// The claude-weeks heartbeat step reads an empty fake store, never the
-		// town database: a test that runs the real steps writes nothing (gt-xj0cmy).
+		// town database: a test that runs the real steps writes nothing.
 		openCostSampleBeads: func() beads.Client { return beadsfake.New() },
 	}
 }
@@ -58,7 +58,7 @@ func shuttingDownTestManager(t *testing.T, daemon *Daemon, starts *atomic.Int32)
 // A SIGTERM'd daemon must cancel its context before it stops Dolt: every
 // background worker stops on d.ctx.Done(), and the ones that bring Dolt up
 // themselves (compactor dog, scheduled slings) would otherwise keep starting
-// passes against a server that is going down (gt-govth).
+// passes against a server that is going down.
 func TestShutdownCancelsContextBeforeStoppingDolt(t *testing.T) {
 	t.Parallel()
 	d := shutdownTestDaemon(t)
@@ -153,7 +153,7 @@ func TestEnsureDoltServerUpStartsNoDoltAfterShutdown(t *testing.T) {
 		d.cancel() // what shutdown() does first
 
 		// The skip is reported, not returned as success: callers that need
-		// the server cannot tell "up" from "left alone" otherwise (gt-84o0a).
+		// the server cannot tell "up" from "left alone" otherwise.
 		if err := d.ensureDoltServerUp(); !errors.Is(err, errDoltBringUpSkipped) {
 			t.Fatalf("ensureDoltServerUp = %v, want errDoltBringUpSkipped", err)
 		}
@@ -164,8 +164,7 @@ func TestEnsureDoltServerUpStartsNoDoltAfterShutdown(t *testing.T) {
 }
 
 // The compactor dog does not run its SQL cycle, or record a run, when the Dolt
-// bring-up was skipped for shutdown; the same daemon before shutdown runs it
-// (gt-84o0a).
+// bring-up was skipped for shutdown; the same daemon before shutdown runs it.
 func TestCompactorDogSkipsItsCycleWhenDoltBringUpIsSkipped(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -214,7 +213,7 @@ func holdShutdownLock(t *testing.T, townRoot string) {
 // A daemon started while `gt down` holds shutdown.lock has a live context, so
 // the context check alone lets its startup catch-ups bring Dolt up in a town
 // being torn down. The bring-up honors the lock, and the compactor catch-up that
-// calls it runs no cycle and starts no server (gt-t4j0m).
+// calls it runs no cycle and starts no server.
 func TestStartupCatchUpHonorsShutdownLock(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

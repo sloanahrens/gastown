@@ -14,7 +14,7 @@ import (
 
 // A SIGTERM during a landing step waits for that step to finish, and starts no
 // new landing pass while it waits: the pass in flight is the one the drain waits
-// on, and a pass asked for during the drain is refused (gt-99ys4n).
+// on, and a pass asked for during the drain is refused.
 func TestShutdownDrainWaitsForTheLandingStepAndStartsNothingNew(t *testing.T) {
 	t.Parallel()
 	d, _ := signalTestDaemon(t)
@@ -234,7 +234,7 @@ func TestShutdownDrainRunLoopSigtermWaitsForThePass(t *testing.T) {
 
 // The seam runs after the drain has read the in-flight counts. A pass that ends
 // inside the seam is therefore one the drain saw and waited for: the drain logs
-// that the pass finished, and never that no pass was in flight (gt-uwwd2u).
+// that the pass finished, and never that no pass was in flight.
 func TestShutdownDrainSeamRunsAfterTheInFlightReads(t *testing.T) {
 	t.Parallel()
 	d, logs := signalTestDaemon(t)
@@ -282,7 +282,7 @@ func testShutdownDrainTierSweepStartsNoCycle(t *testing.T) {
 // A SIGTERM with a sling in flight waits for that sling within the drain's bound,
 // and starts none that was queued behind it: the sling in flight finishes and is
 // counted, and the one waiting for its slot is reported back as not started, so
-// the drain never runs a sling the cut would kill (gt-d4jrdc).
+// the drain never runs a sling the cut would kill.
 func TestShutdownDrainWaitsForASlingAndStartsNoQueuedOne(t *testing.T) {
 	t.Parallel()
 	b, fake, d, lines := newBlockedSlings(t, plannedTick(

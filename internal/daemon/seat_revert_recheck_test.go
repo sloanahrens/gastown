@@ -9,7 +9,7 @@ import (
 	"github.com/steveyegge/gastown/internal/revertwaiver"
 )
 
-// TestSeatRevertRecheck (gt-5iig45): each row is one case. The answer is "" only
+// TestSeatRevertRecheck: each row is one case. The answer is "" only
 // when nothing reverted or the labeled bead names every reverted path.
 func TestSeatRevertRecheck(t *testing.T) {
 	t.Parallel()
@@ -63,7 +63,7 @@ func (f *fakeSeatRevertGit) IsAncestor(ancestor, descendant string) (bool, error
 	return f.onTarget[ancestor], nil
 }
 
-// TestSeatRevertRecheckRevertNote (gt-nsdfjq): the Note reaches the log and the refusal is unchanged.
+// TestSeatRevertRecheckRevertNote: the Note reaches the log and the refusal is unchanged.
 func TestSeatRevertRecheckRevertNote(t *testing.T) {
 	t.Parallel()
 	const target = "refs/remotes/origin/main"
@@ -82,7 +82,7 @@ func TestSeatRevertRecheckRevertNote(t *testing.T) {
 	}
 }
 
-// TestSeatRevertRecheckRelanded (gt-dkufgx): a revert naming the labeled bead and
+// TestSeatRevertRecheckRelanded: a revert naming the labeled bead and
 // on the target is re-landed; every other reverted entry is kept and judged.
 func TestSeatRevertRecheckRelanded(t *testing.T) {
 	t.Parallel()

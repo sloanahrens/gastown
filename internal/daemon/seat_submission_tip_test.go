@@ -7,7 +7,7 @@ import (
 	"github.com/steveyegge/gastown/internal/outbox"
 )
 
-// TestSeatTipIsSubmitted (gt-ng62lt): the answer is true only for a valid done
+// TestSeatTipIsSubmitted: the answer is true only for a valid done
 // submission whose held tip starts at the reported head; every other condition
 // is one false row.
 func TestSeatTipIsSubmitted(t *testing.T) {

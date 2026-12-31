@@ -24,7 +24,7 @@ func (g *followupDiffGit) DiffNumstat(base, head string) (string, error) {
 	return g.numstat, g.numstatErr
 }
 
-// TestFollowupBudgetSeatSubmission (gt-teuqaf): the daemon refuses a follow-up bead's seat submission over the diff budget or whose diff read fails, reads no diff for a bead without the label, and passes a submission within the budget.
+// TestFollowupBudgetSeatSubmission: the daemon refuses a follow-up bead's seat submission over the diff budget or whose diff read fails, reads no diff for a bead without the label, and passes a submission within the budget.
 func TestFollowupBudgetSeatSubmission(t *testing.T) {
 	t.Parallel()
 	const branch = "polecat/keeper/gt-teuqaf+x1"
@@ -84,7 +84,7 @@ func seatOriginFixture(t *testing.T) (daemonGit, string, string) {
 	return g.(daemonGit), headOf(t, g), clean
 }
 
-// TestSeatSubmissionOrigin (gt-kgj101): only a tip that shows the submission is rechecked for reverts; any other tip is answered as submissionOrigin found it.
+// TestSeatSubmissionOrigin: only a tip that shows the submission is rechecked for reverts; any other tip is answered as submissionOrigin found it.
 func TestSeatSubmissionOrigin(t *testing.T) {
 	t.Parallel()
 	const branch, other = "polecat/slit/gt-kgj101+x1", "fedcba9876543210fedcba9876543210fedcba98"
@@ -127,7 +127,7 @@ func TestSeatSubmissionOrigin(t *testing.T) {
 	}
 }
 
-// TestSeatSubmissionOriginClosedBead (gt-brruj8): a closed bead refuses its seat's submission without the fetch, while an open bead, a failed origin read and a deferred result keep the answer submissionOrigin found.
+// TestSeatSubmissionOriginClosedBead: a closed bead refuses its seat's submission without the fetch, while an open bead, a failed origin read and a deferred result keep the answer submissionOrigin found.
 func TestSeatSubmissionOriginClosedBead(t *testing.T) {
 	t.Parallel()
 	const branch = "polecat/slit/gt-brruj8+x1"
@@ -172,7 +172,7 @@ func TestSeatSubmissionOriginClosedBead(t *testing.T) {
 	}
 }
 
-// TestSeatSubmissionOriginUncheckedBoxes (gt-cg4ly6): a submission whose bead still has an unchecked box after the seat's ticks is refused before the fetch, naming the count and the boxes; a closed bead keeps its own message, a fully ticked submission and a result with no submission are not refused.
+// TestSeatSubmissionOriginUncheckedBoxes: a submission whose bead still has an unchecked box after the seat's ticks is refused before the fetch, naming the count and the boxes; a closed bead keeps its own message, a fully ticked submission and a result with no submission are not refused.
 func TestSeatSubmissionOriginUncheckedBoxes(t *testing.T) {
 	t.Parallel()
 	const branch, oneBox = "polecat/furiosa/gt-cg4ly6+x1", "- [ ] Run the gate"
@@ -215,7 +215,7 @@ func TestSeatSubmissionOriginUncheckedBoxes(t *testing.T) {
 	}
 }
 
-// TestUncheckedMark (gt-5cc67i): only the unchecked-boxes refusal is marked.
+// TestUncheckedMark: only the unchecked-boxes refusal is marked.
 func TestUncheckedMark(t *testing.T) {
 	t.Parallel()
 	const branch, oneBox = "polecat/furiosa/gt-5cc67i+x1", "- [ ] Run the gate"
@@ -246,7 +246,7 @@ func TestUncheckedMark(t *testing.T) {
 	}
 }
 
-// TestSeatSubmissionOriginUnchangedHead (gt-2308ik): a rework bead whose rejection names the submitted head is refused before the fetch, while a moved head and a rejection the diff did not cause pass to the fetch as before.
+// TestSeatSubmissionOriginUnchangedHead: a rework bead whose rejection names the submitted head is refused before the fetch, while a moved head and a rejection the diff did not cause pass to the fetch as before.
 func TestSeatSubmissionOriginUnchangedHead(t *testing.T) {
 	t.Parallel()
 	const branch = "polecat/slit/gt-2308ik+x1"
@@ -287,7 +287,7 @@ func TestSeatSubmissionOriginUnchangedHead(t *testing.T) {
 	}
 }
 
-// TestUnderRigGitLock (gt-h6epz6): a rig with a lock stored runs fn inside it, a rig with none runs fn directly, and fn's error comes back unchanged.
+// TestUnderRigGitLock: a rig with a lock stored runs fn inside it, a rig with none runs fn directly, and fn's error comes back unchanged.
 func TestUnderRigGitLock(t *testing.T) {
 	t.Parallel()
 	fnErr := errors.New("fetch refused")

@@ -17,7 +17,7 @@ func (unreadableRetryClient) Show(string) (*beads.Issue, error) {
 	return nil, errors.New("dolt unavailable")
 }
 
-// TestSeatRetryRefused (gt-21con4): a retry pass of a kept submission rechecks
+// TestSeatRetryRefused: a retry pass of a kept submission rechecks
 // the branch for reverted work. A refusal gets no READY TO LAND block and one
 // escalation from the seat's address; a failed escalation or bead read keeps
 // the seat with the ready step pending.
@@ -53,8 +53,7 @@ func TestSeatRetryRefused(t *testing.T) {
 
 			// The retry is the pass that meets the reverting branch: the first
 			// pass met a store that refused its ready write with origin
-			// confirming the submission, so the first pass raises no refusal
-			// (gt-t1ymbo).
+			// confirming the submission, so the first pass raises no refusal.
 			f.origin.mergeBaseErr = errors.New("no merge base")
 			f.host.openRecoveryBeads = func([]string) beads.Client { return tt.retry(f) }
 			require.Equal(t, tt.wantReason, f.host.applySeatOutbox(endRig, endPolecat, endBead))
