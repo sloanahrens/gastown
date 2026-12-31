@@ -44,6 +44,7 @@ func TestSessionStartTraceMarksTheWaits(t *testing.T) {
 		WorkDir:          workDir,
 		RuntimeConfigDir: t.TempDir(),
 		Agent:            "trace-seat",
+		Backend:          session.NewTmuxBackend(nil),
 		Trace:            trace,
 	})
 	if err != nil {

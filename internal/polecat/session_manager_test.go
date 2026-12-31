@@ -172,6 +172,26 @@ func TestStartPolecatNotFound(t *testing.T) {
 	}
 }
 
+// A polecat session never defaults to the host, so a start that names no
+// backend is refused before anything launches.
+func TestStartRefusesNoBackend(t *testing.T) {
+	t.Parallel()
+	rigPath := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(rigPath, "polecats", "Toast"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	m := &SessionManager{tmux: newFakeSessionTmux(), rig: &rig.Rig{Name: "test-rig", Path: rigPath}, gits: newWorld().opener()}
+	launched := false
+	m.launchFn = func(string, string, SessionStartOptions) error { launched = true; return nil }
+
+	if err := m.Start("Toast", SessionStartOptions{}); !errors.Is(err, ErrNoBackend) {
+		t.Fatalf("Start = %v, want ErrNoBackend", err)
+	}
+	if launched {
+		t.Error("a start with no backend launched a session")
+	}
+}
+
 func TestIsRunningNoSession(t *testing.T) {
 	t.Parallel()
 
@@ -2101,12 +2121,12 @@ func TestStartDropsAStaleSandboxRecordBeforeLaunching(t *testing.T) {
 		wantAtLaunc bool // the record still exists when launch runs
 		wantAsked   int
 	}{
-		{"host_start_gateway_says_gone_drops_it", true, gone, SessionStartOptions{}, false, 1},
+		{"host_start_gateway_says_gone_drops_it", true, gone, SessionStartOptions{Backend: session.NewTmuxBackend(nil)}, false, 1},
 		{"tmux_backend_start_drops_it_too", true, gone, SessionStartOptions{Backend: session.NewTmuxBackend(nil)}, false, 1},
-		{"live_sandbox_keeps_its_record", true, live, SessionStartOptions{}, true, 1},
-		{"unreachable_gateway_keeps_it_and_start_proceeds", true, unreachable, SessionStartOptions{}, true, 1},
+		{"live_sandbox_keeps_its_record", true, live, SessionStartOptions{Backend: session.NewTmuxBackend(nil)}, true, 1},
+		{"unreachable_gateway_keeps_it_and_start_proceeds", true, unreachable, SessionStartOptions{Backend: session.NewTmuxBackend(nil)}, true, 1},
 		{"sandbox_start_keeps_its_record_and_asks_nothing", true, gone, SessionStartOptions{Backend: sandboxNamedBackend{}}, true, 0},
-		{"no_record_asks_nothing", false, gone, SessionStartOptions{}, false, 0},
+		{"no_record_asks_nothing", false, gone, SessionStartOptions{Backend: session.NewTmuxBackend(nil)}, false, 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -2142,7 +2162,7 @@ func TestStartProceedsWhenTheSandboxRegistryCannotBeRead(t *testing.T) {
 	}
 	launched := false
 	s.m.launchFn = func(string, string, SessionStartOptions) error { launched = true; return nil }
-	if err := s.m.Start("Toast", SessionStartOptions{}); err != nil || !launched {
+	if err := s.m.Start("Toast", SessionStartOptions{Backend: session.NewTmuxBackend(nil)}); err != nil || !launched {
 		t.Fatalf("Start = %v, launched = %v; want it to proceed past an unreadable record", err, launched)
 	}
 }

@@ -34,7 +34,7 @@ func TestStartOverDeadSessionGoesThroughRespawnHook(t *testing.T) {
 		return errHookRefused
 	}})
 
-	if err := m.Start("Toast", SessionStartOptions{}); !errors.Is(err, errHookRefused) {
+	if err := m.Start("Toast", SessionStartOptions{Backend: session.NewTmuxBackend(nil)}); !errors.Is(err, errHookRefused) {
 		t.Fatalf("Start = %v, want the hook's refusal", err)
 	}
 	if gotName != "Toast" || gotReason != "polecat start: replace a session whose agent exited" {
@@ -64,7 +64,7 @@ func TestStartOverLiveSessionSkipsRespawnHook(t *testing.T) {
 		t.Error("Respawn hook called for a live session")
 		return nil
 	}})
-	if err := m.Start("Toast", SessionStartOptions{}); !errors.Is(err, ErrSessionRunning) {
+	if err := m.Start("Toast", SessionStartOptions{Backend: session.NewTmuxBackend(nil)}); !errors.Is(err, ErrSessionRunning) {
 		t.Fatalf("Start = %v, want ErrSessionRunning", err)
 	}
 }
