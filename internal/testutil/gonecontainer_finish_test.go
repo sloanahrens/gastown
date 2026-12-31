@@ -10,7 +10,7 @@ import (
 )
 
 // TestReportContainerAtFinish: a failing run names its exit code, the shared
-// container's end and its log tail; a passing run writes nothing (gt-5bbmmm).
+// container's end and its log tail; a passing run writes nothing.
 func TestReportContainerAtFinish(t *testing.T) {
 	t.Parallel()
 	finished := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
@@ -71,7 +71,7 @@ func TestReportContainerAtFinishNoContainerAndReadFailure(t *testing.T) {
 }
 
 // exitedContainer is a shared container that exited with code 137 and was
-// OOM-killed, with a log tail of its last line (gt-5bbmmm).
+// OOM-killed, with a log tail of its last line.
 func exitedContainer() (containerState, containerLog) {
 	finished := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
 	state := func(context.Context) (string, int, bool, time.Time, error) {
@@ -86,7 +86,7 @@ const exitedDetail = "status exited, exit code 137, OOM-killed, finished 2026-12
 
 // TestFinishReportsTheContainerEnd: Finish takes the shared container's reads
 // through the host seam and writes the end it names, after the exit code is
-// final (gt-5bbmmm). Without a container it writes nothing about the container.
+// final. Without a container it writes nothing about the container.
 func TestFinishReportsTheContainerEnd(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -119,7 +119,7 @@ func TestFinishReportsTheContainerEnd(t *testing.T) {
 
 // TestFinishReadsTheContainerBeforeTerminating: the container's state is read
 // while it still exists, so the report names its end after terminateDolt has
-// removed it (gt-5bbmmm).
+// removed it.
 func TestFinishReadsTheContainerBeforeTerminating(t *testing.T) {
 	t.Parallel()
 	f := newFakeHarness(t)
@@ -148,7 +148,7 @@ func TestFinishReadsTheContainerBeforeTerminating(t *testing.T) {
 
 // TestFinishReportsWhenTerminationTurnsTheCodeNonZero: a passing run whose
 // container fails to terminate exits 1, and the report still names that
-// exit code and the container's end (gt-5bbmmm).
+// exit code and the container's end.
 func TestFinishReportsWhenTerminationTurnsTheCodeNonZero(t *testing.T) {
 	t.Parallel()
 	f := newFakeHarness(t)

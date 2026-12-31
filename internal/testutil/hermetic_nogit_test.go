@@ -10,7 +10,7 @@ import (
 
 // failOnRefusedGit turns any recorded refusal into a failed run, however the
 // tests themselves came out: production code that tolerates a git error
-// swallows the refusal, so the log is the only evidence (gt-et9zp).
+// swallows the refusal, so the log is the only evidence.
 func TestFailOnRefusedGit(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

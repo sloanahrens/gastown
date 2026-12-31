@@ -1,5 +1,5 @@
 // Package modroot finds the module root from the working directory, so a test
-// reading the checkout works under go test -trimpath (gt-sb5rhu).
+// reading the checkout works under go test -trimpath.
 package modroot
 
 import (

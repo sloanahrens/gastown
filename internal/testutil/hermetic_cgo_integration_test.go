@@ -102,7 +102,7 @@ func TestIntegrationPreserveGoEnvPinsGoEnvPastHomeRedirect(t *testing.T) {
 
 	// The flags themselves must stay out of the process environment: a
 	// caller like buildGTBinary's brew fallback only runs when
-	// CGO_CPPFLAGS/CGO_LDFLAGS are unset (gt-mjll).
+	// CGO_CPPFLAGS/CGO_LDFLAGS are unset.
 	for _, v := range []string{"CGO_CPPFLAGS", "CGO_CXXFLAGS", "CGO_LDFLAGS"} {
 		if got := os.Getenv(v); got != "" {
 			t.Errorf("%s in the process environment after preserveGoEnv = %q, want unset", v, got)

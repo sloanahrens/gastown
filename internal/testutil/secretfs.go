@@ -12,7 +12,7 @@ import (
 // rather than performed. A test that renders through it can prove the secrets
 // code asked only for metadata and read no file, and can inject a metadata
 // failure for one name. The one fake serves both internal/templates and
-// internal/cmd (gt-gg9hv.66).
+// internal/cmd.
 type SecretFSProbe struct {
 	// FailName is the base name whose metadata call fails; "" fails none, so
 	// the config directory's own Stat still succeeds.
