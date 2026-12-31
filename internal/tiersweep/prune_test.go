@@ -572,7 +572,8 @@ func TestPruneFailureIsNotAVerdict(t *testing.T) {
 	t.Parallel()
 	// race is the progress lines of the race tier's two packages, in run order.
 	const race = "tier-sweep: race ./internal/cmd~integration-walk ...\n" +
-		"tier-sweep: race ./r~all-packages ...\n"
+		"tier-sweep: race ./r~all-packages ...\n" +
+		"tier-sweep: race: 0 test(s) skipped in all\n"
 	cases := []struct {
 		name  string
 		setup func(r *rig)
