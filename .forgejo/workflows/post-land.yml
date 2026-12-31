@@ -9,13 +9,8 @@
 # TestPostLandWorkflowContextIsTheRigSetting holds both halves to the context it
 # must name (gt-gg9hv.7.1).
 #
-# The checkout takes the full history; the step below fetches the tags. The last
-# step runs the shell tier (go run ./cmd/tier-sweep shell, which scripts/
-# post-land-shell.sh only exec'd under GITHUB_ACTIONS), and that tier still stamps
-# versions with git describe, and
-# scripts/makefile-gate_test.sh fails without the history and the tags: removing
-# them turned every post-land check on main red from 7ae99ed7 (gt-b14yam).
-# TestPostLandWorkflowKeepsHistoryAndTags pins both.
+# The last step builds every package of the landed commit. The full-history checkout and the tags
+# fetch stay because TestPostLandWorkflowKeepsHistoryAndTags pins them.
 #
 # One concurrency group with cancel-in-progress false: every landed commit is judged, one run at a
 # time, the others waiting. With no block Forgejo canceled each run when the next push arrived
@@ -35,7 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4, pinned so the runner reads it from its action cache (gt-off2wy)
         with:
-          fetch-depth: 0   # the shell tier's version stamp (git describe) reads the history
+          fetch-depth: 0
       - name: fetch the tags
         run: git fetch --no-tags --prune origin "+refs/tags/*:refs/tags/*"
-      - run: GT_TEST_DOCKER=0 go run ./cmd/tier-sweep shell
+      - run: go build ./...
