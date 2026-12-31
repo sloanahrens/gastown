@@ -29,6 +29,9 @@ type ActionRun struct {
 	// has not ended (verified against 16.0.5's swagger: Duration is Go's
 	// time.Duration, which marshals as a nanosecond count).
 	Duration int64 `json:"duration"`
+	// TriggerEvent is what started the run: "schedule" for a scheduled run,
+	// whose Event still reads "push".
+	TriggerEvent string `json:"trigger_event"`
 }
 
 // ActionRunJob is one job of a run; its ID addresses the job's log.
