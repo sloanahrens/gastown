@@ -7,6 +7,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -601,6 +602,82 @@ func TestSamplesIn(t *testing.T) {
 			}
 		}
 	})
+}
+
+// TestSpendHoursRowsFirst: the deepseek_balance rows answer while a usable row
+// is in the window; the ledger answers with no usable row or a failed or capped
+// read, which is logged and never answered as the cluster's absence.
+func TestSpendHoursRowsFirst(t *testing.T) {
+	t.Parallel()
+	at := func(h, m int) time.Time { return time.Date(2026, 11, 10, h, m, 0, 0, time.Local) }
+	now := at(9, 30)
+	ledgerRead := dashboard.SpendRead{Hours: []dashboard.SpendHour{{Start: at(8, 0), Spent: 2.5, Samples: 3}}}
+	reasonRead := dashboard.SpendRead{Reason: dashboard.NotInClusterReason}
+	usable := []beads.Sample{deepSeekBalanceRow(at(9, 10), 39.25, ""), deepSeekBalanceRow(at(8, 40), 40.00, "")}
+	nilTotals := []beads.Sample{{Kind: beads.SampleKindDeepSeekBalance, At: at(8, 30)}}
+	capRows := make([]beads.Sample, deepSeekRowScanLimit)
+	for i := range capRows {
+		capRows[i] = deepSeekBalanceRow(at(9, 0), 40, "")
+	}
+	readErr := errors.New("bd sample list: connection refused")
+	errLog := "reading the deepseek_balance rows: " + readErr.Error()
+
+	tests := []struct {
+		name       string
+		rows       []beads.Sample
+		err        error
+		ledger     dashboard.SpendRead
+		want       dashboard.SpendRead
+		wantLog    string
+		wantRows   int
+		wantLedger int
+	}{
+		{"nil rows gives the ledger read", nil, nil, ledgerRead, ledgerRead, "", 0, 1},
+		{"two rows give the newest hour's fall", usable, nil, ledgerRead, dashboard.SpendRead{}, "", 1, 0},
+		{"nil totals give the ledger read", nilTotals, nil, ledgerRead, ledgerRead, "", 1, 1},
+		{"failed read with reason ledger gives zero read", nil, readErr, reasonRead, dashboard.SpendRead{}, errLog, 1, 1},
+		{"failed read with ledger hours gives those hours", nil, readErr, ledgerRead, ledgerRead, errLog, 1, 1},
+		{"cap-sized read behaves as failed", capRows, nil, reasonRead, dashboard.SpendRead{}, "the deepseek_balance rows filled the read cap", 1, 1},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			calls, ledgerCalls := 0, 0
+			rows := costSamplesRead(nil)
+			if tc.wantRows > 0 {
+				rows = func(kind string, since time.Time, limit int) ([]beads.Sample, error) {
+					calls++
+					if kind != beads.SampleKindDeepSeekBalance || !since.Equal(now.Add(-26*time.Hour)) || limit != deepSeekRowScanLimit {
+						t.Errorf("rows read (%q, %v, %d), want %s since now-26h with limit %d", kind, since, limit, beads.SampleKindDeepSeekBalance, deepSeekRowScanLimit)
+					}
+					return tc.rows, tc.err
+				}
+			}
+			ledger := func() dashboard.SpendRead { ledgerCalls++; return tc.ledger }
+			var logged []string
+			whyLog := newDashWhyLog(func(format string, args ...any) { logged = append(logged, fmt.Sprintf(format, args...)) })
+			got := spendHoursRowsFirst(rows, ledger, func() time.Time { return now }, whyLog)()
+			if calls != tc.wantRows || ledgerCalls != tc.wantLedger {
+				t.Errorf("rows read %d times, ledger %d times, want %d and %d", calls, ledgerCalls, tc.wantRows, tc.wantLedger)
+			}
+			if tc.wantLedger == 0 {
+				if len(got.Hours) == 0 {
+					t.Fatal("got no hours, want the fall in the newest hour")
+				}
+				if last := got.Hours[len(got.Hours)-1]; math.Abs(last.Spent-0.75) > 1e-9 || last.Samples != 1 {
+					t.Errorf("newest hour = %+v, want 0.75 spent over 1 sample", last)
+				}
+			} else if !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("read = %+v, want %+v", got, tc.want)
+			}
+			if tc.wantLog == "" && len(logged) != 0 {
+				t.Errorf("logged %q, want nothing", logged)
+			}
+			if tc.wantLog != "" && (len(logged) != 1 || logged[0] != "spend hours read failed: "+tc.wantLog) {
+				t.Errorf("logged %q, want the failure %q", logged, tc.wantLog)
+			}
+		})
+	}
 }
 
 // TestDeepSeekSpendReportIsStampedInTheReadersZone: rows from samplesIn are

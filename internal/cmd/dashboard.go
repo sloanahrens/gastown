@@ -590,7 +590,7 @@ func newDashboardHub(townRoot string, cutoff time.Time, loc *time.Location, spen
 		Disk:           func() *dashboard.Disk { return dashboard.ReadDisk(dashboardRuntimeDir(townRoot), time.Now()) },
 		Spend:          spend,
 		SpendReason:    spendReason,
-		SpendHours:     dashboardSpendHours(),
+		SpendHours:     spendHoursRowsFirst(beadReads.costSamples, dashboardSpendHours(), time.Now, whyLog),
 		JevSpend:       dashboardJevSpend(jevSpendArgv),
 		Jobs:           dashboardJobs(jobsArgv(), execSpend),
 		JobsEvery:      jobsEvery,

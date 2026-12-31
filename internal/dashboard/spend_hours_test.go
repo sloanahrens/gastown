@@ -21,6 +21,34 @@ not a ledger row
 2026-10-25T16:05:00 balance=77.50 granted=0.00 topped=77.50
 `
 
+// TestSpendHoursOf: a fall counts in the later point's hour, a rise adds no
+// spend, and an hour with no point has no samples.
+func TestSpendHoursOf(t *testing.T) {
+	t.Parallel()
+	at := func(h, m int) time.Time { return time.Date(2026, 10, 25, h, m, 0, 0, time.Local) }
+	now := at(16, 30)
+	hours := SpendHoursOf([]BalancePoint{
+		{At: at(13, 10), Balance: 80}, {At: at(14, 20), Balance: 79}, {At: at(14, 50), Balance: 80},
+	}, now)
+	if len(hours) != spendHours {
+		t.Fatalf("got %d hours, want %d", len(hours), spendHours)
+	}
+	for _, tc := range []struct {
+		hour    int
+		spent   float64
+		samples int
+	}{
+		{13, 0, 1},
+		{14, 1.00, 2}, // 80.00 -> 79.00 is spend; 79.00 -> 80.00 is a rise
+		{15, 0, 0},    // no point: a gap, not zero spend
+	} {
+		h := hours[spendHours-1-(now.Hour()-tc.hour)]
+		if math.Abs(h.Spent-tc.spent) > 1e-9 || h.Samples != tc.samples {
+			t.Errorf("%02d:00 = spent %.2f over %d samples, want spent %.2f over %d", tc.hour, h.Spent, h.Samples, tc.spent, tc.samples)
+		}
+	}
+}
+
 func TestReadSpendHoursCountsTheFallOfTheBalancePerHour(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "balance.log")
