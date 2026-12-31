@@ -47,7 +47,7 @@ const hitDiff = "diff --git a/pkg/a.go b/pkg/a.go\n--- a/pkg/a.go\n+++ b/pkg/a.g
 
 // TestRunReportsTheCountsOnANoHitRun: a branch with no Go change and no tagged
 // test exits 0 and still prints the summary, so an empty run reads as judged
-// nothing rather than as silence (gt-rkuj52).
+// nothing rather than as silence.
 func TestRunReportsTheCountsOnANoHitRun(t *testing.T) {
 	t.Parallel()
 	git := &fakeGit{}
@@ -89,7 +89,7 @@ func TestRunCountsAHitAndStillExitsZero(t *testing.T) {
 
 // TestRunListsOneLinePerTaggedFile: two names in one file and one in another
 // print one line per file, grouped by Test in the order the library returns
-// them, then the closing lines (gt-qcojg9).
+// them, then the closing lines.
 func TestRunListsOneLinePerTaggedFile(t *testing.T) {
 	t.Parallel()
 	git := &fakeGit{

@@ -7,16 +7,16 @@ import (
 )
 
 // IntegrationTagged reports whether src is Go source that only compiles with
-// the integration build tag set (gt-x8h50e).
+// the integration build tag set.
 //
 // The integration vet compiles tagged tests without running them, so a check
-// that lists those files must not count a file that builds without the tag
-// (gt-9p2wh7). A //go:build line that does not parse counts as tagged, so the
+// that lists those files must not count a file that builds without the tag.
+// A //go:build line that does not parse counts as tagged, so the
 // list errs toward listing a file.
 //
 // A source is tagged when its //go:build expression is false under every
 // setting of the other tags while integration is off, and true under at least
-// one setting with integration on (gt-qj4axh). It tries every setting of the
+// one setting with integration on. It tries every setting of the
 // tags the expression names, walking constraint.TagExpr, NotExpr, AndExpr and
 // OrExpr.
 func IntegrationTagged(src []byte) bool {

@@ -22,8 +22,7 @@ type ChangedDeclsResult struct {
 }
 
 // ChangedDecls reports the top-level declarations the Go files of base...HEAD
-// add, modify or delete, grouped by the directory each file is in (gt-k2mjzs,
-// gt-ezad81).
+// add, modify or delete, grouped by the directory each file is in.
 //
 // A line the branch adds names the declaration whose span holds it, judged on
 // the file as it is at HEAD (declsTouching). A line the branch removes names the

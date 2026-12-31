@@ -14,12 +14,12 @@ import (
 
 func TestMain(m *testing.M) { os.Exit(unittier.Main(m)) }
 
-// hookRepoFS is a repository holding the integration test the .githooks/ rule requires (gt-osz2aa).
+// hookRepoFS is a repository holding the integration test the .githooks/ rule requires.
 var hookRepoFS = fstest.MapFS{
 	"internal/makegate/prepush_integration_test.go": {Data: []byte("//go:build integration\n\npackage makegate\n\nfunc TestIntegrationPrePush(t *testing.T) {}\n")},
 }
 
-// TestRun drives run for no hook change, a changed hook file, a failed diff, a failed test run and bad flags (gt-jezdsr).
+// TestRun drives run for no hook change, a changed hook file, a failed diff, a failed test run and bad flags.
 func TestRun(t *testing.T) {
 	t.Parallel()
 	const changed, goArgs = "M\t.githooks/pre-push\n", "test -tags integration -count=1 -run ^TestIntegrationPrePush ./internal/makegate"
@@ -52,7 +52,7 @@ func TestRun(t *testing.T) {
 	}
 }
 
-// TestRunRefusesUnmatchedHookPattern drives run for a changed hook file whose rule matches a test, matches none, and no hook change at all (gt-osz2aa).
+// TestRunRefusesUnmatchedHookPattern drives run for a changed hook file whose rule matches a test, matches none, and no hook change at all.
 func TestRunRefusesUnmatchedHookPattern(t *testing.T) {
 	t.Parallel()
 	const changed = "M\t.githooks/pre-push\n"

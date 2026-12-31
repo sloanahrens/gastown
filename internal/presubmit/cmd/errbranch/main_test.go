@@ -21,7 +21,7 @@ func TestMain(m *testing.M) {
 }
 
 // TestReportNamesEachFindingAndFailsOnIt: a run with findings prints each one and returns an error;
-// a run with none returns nil. Either way the counts of what was judged are printed (gt-b9j3o.5).
+// a run with none returns nil. Either way the counts of what was judged are printed.
 func TestReportNamesEachFindingAndFailsOnIt(t *testing.T) {
 	t.Parallel()
 	var out bytes.Buffer
@@ -45,7 +45,7 @@ func TestReportNamesEachFindingAndFailsOnIt(t *testing.T) {
 }
 
 // TestModulePathRefusesAFailedListing: when go list -m fails, the check refuses rather than
-// judging against an empty module path (gt-b9j3o.5).
+// judging against an empty module path.
 func TestModulePathRefusesAFailedListing(t *testing.T) {
 	t.Parallel()
 	boom := errors.New("no go.mod")
@@ -58,7 +58,7 @@ func TestModulePathRefusesAFailedListing(t *testing.T) {
 }
 
 // TestReportFailsWhenNothingWasJudged: added error returns the profile names no file of are a
-// check that judged nothing, which must fail, not read as a clean branch (gt-b9j3o.5).
+// check that judged nothing, which must fail, not read as a clean branch.
 func TestReportFailsWhenNothingWasJudged(t *testing.T) {
 	t.Parallel()
 	var out bytes.Buffer
@@ -106,7 +106,7 @@ func TestNestedModuleIn(t *testing.T) {
 
 // TestBuildExcludedInFollowsTheTargetPlatform: a file the target platform's constraints exclude is
 // reported as excluded, a file it builds is not, and the host's own GOOS does not matter: the
-// context is given (gt-b9j3o.5).
+// context is given.
 func TestBuildExcludedInFollowsTheTargetPlatform(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -172,7 +172,7 @@ func judgeStream(t *testing.T, stream string, profile io.Reader, excluded func(s
 
 // TestStreamJudgesOnlyPassedPackages: a return in a package that passed is judged; one in a failed
 // package is filed in NotPassed, not judged, and not excluded, since its build constraints did not drop
-// it. A cached pass counts; a test-level pass under a failed package does not (gt-8l5kom, gt-htpqhx).
+// it. A cached pass counts; a test-level pass under a failed package does not.
 func TestStreamJudgesOnlyPassedPackages(t *testing.T) {
 	t.Parallel()
 	a := presubmit.Finding{Path: "a/x.go", Line: 4, Text: "return err"}
@@ -200,7 +200,7 @@ func TestStreamJudgesOnlyPassedPackages(t *testing.T) {
 }
 
 // TestJudgeNamesWhyAReturnWasNotJudged: a return in a failed package is NotPassed, not excluded by build
-// constraints, unless its file is excluded there (gt-htpqhx).
+// constraints, unless its file is excluded there.
 func TestJudgeNamesWhyAReturnWasNotJudged(t *testing.T) {
 	t.Parallel()
 	a := presubmit.Finding{Path: "a/x.go", Line: 4, Text: "return err"}
@@ -253,7 +253,7 @@ func TestJudgeNamesWhyAReturnWasNotJudged(t *testing.T) {
 	}
 
 	// A diff that cannot be read is an error from judge, with no result: the check refuses rather than
-	// judging a branch it could not read (gt-htpqhx).
+	// judging a branch it could not read.
 	res, err := judge(iotest.ErrReader(boom), strings.NewReader(streamCover), "m", "", nil, none)
 	if !errors.Is(err, boom) || !reflect.DeepEqual(res, presubmit.Result{}) {
 		t.Errorf("judge over an unreadable diff = %+v, %v; want the zero result and the reader's error", res, err)
@@ -261,7 +261,7 @@ func TestJudgeNamesWhyAReturnWasNotJudged(t *testing.T) {
 }
 
 // TestStreamRefusesWhatItCannotRead: a missing stream, one that is not JSON or holds no events, and a
-// profile that cannot be read are errors, never a branch judged as all passed or none passed (gt-8l5kom).
+// profile that cannot be read are errors, never a branch judged as all passed or none passed.
 func TestStreamRefusesWhatItCannotRead(t *testing.T) {
 	t.Parallel()
 	none := func(string) bool { return false }

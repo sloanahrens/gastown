@@ -1,4 +1,4 @@
-// Command redbase runs the red-on-base check of the landing gate (gt-qzox4o). The gate runs it in
+// Command redbase runs the red-on-base check of the landing gate. The gate runs it in
 // the checkout of the branch being landed: it judges the tests the branch adds or changes against
 // the merge base, and exits with the code presubmit.RedBaseExit returns. All decisions live in
 // internal/presubmit; this file only wires the real operations into it.
@@ -27,7 +27,7 @@ func main() {
 	os.Exit(presubmit.RedBaseExit(os.Args[1:], os.Stdout, os.Stderr, presubmit.RedBaseStableDir(os.TempDir(), os.Getuid(), redBaseStableFS{lstat: os.Lstat}), os.RemoveAll, check))
 }
 
-// redBaseStableFS is the real filesystem RedBaseStableDir uses (gt-nh8o4f).
+// redBaseStableFS is the real filesystem RedBaseStableDir uses.
 type redBaseStableFS struct {
 	lstat func(string) (os.FileInfo, error) // os.Lstat in production; a test injects a fake
 }

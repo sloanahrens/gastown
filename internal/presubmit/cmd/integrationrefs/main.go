@@ -1,5 +1,5 @@
 // Command integrationrefs reports which integration-tagged test files in the
-// changed directories name a declaration the branch changed (gt-9p2wh7). The
+// changed directories name a declaration the branch changed. The
 // gate compiles those tests but never runs them, so the check is information:
 // it prints one summary line on every run, so a run that judged nothing reads as
 // that rather than as silence, then each tagged file with the names it uses and

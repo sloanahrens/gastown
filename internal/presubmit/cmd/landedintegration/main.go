@@ -1,4 +1,4 @@
-// Command landedintegration runs the changed integration tests of a landing (gt-w0lu62). Run as
+// Command landedintegration runs the changed integration tests of a landing. Run as
 // "landedintegration -base HEAD^1" in the checkout of the landed change, it asks internal/presubmit
 // which integration tests base...HEAD changed, runs them, and exits with the code
 // presubmit.RunLandedIntegration returns. All decisions live in internal/presubmit; this file only
