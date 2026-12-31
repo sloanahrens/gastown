@@ -5,14 +5,14 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/atomicfile"
 	"github.com/steveyegge/gastown/internal/constants"
 )
 
-// personHoldsPath records when the daemon first saw each person hold, so a
-// hold ages from when it began, not from when its bead was created.
+// personHoldsPath records when the daemon first saw each hold, not when its bead was created.
 func personHoldsPath(townRoot string) string {
 	return filepath.Join(constants.TownRuntimePath(townRoot), "person-holds.json")
 }
@@ -27,51 +27,73 @@ type personHoldAge struct {
 	unknown bool
 }
 
-// reconcilePersonHolds ages each hold from person-holds.json: new holds get
-// s.now, stale entries are dropped, unknown holds are recorded as "" where the
-// file can be written. A bad file leaves every hold unknown, logged once per
-// tick naming the file; a failed write leaves holds without an entry unknown.
+// reconcilePersonHolds ages each hold from person-holds.json: a new hold gets
+// s.now, stale entries are dropped, unknown holds are recorded as "". A bad
+// file leaves every hold unknown, logged once per tick naming the file. A
+// failed write keeps the first-seen time on the daemon until a write records
+// it; on the first read an existing file's missing entry is unknown too.
 func (s *healthSources) reconcilePersonHolds(holds []personHold) map[string]personHoldAge {
 	ages := make(map[string]personHoldAge, len(holds))
+	if s.d == nil {
+		for _, h := range holds {
+			ages[h.key] = personHoldAge{unknown: true}
+		}
+		return ages
+	}
 	path := personHoldsPath(s.townRoot())
 	data, err := os.ReadFile(path)
 	first := !s.d.personHoldsRead
 	s.d.personHoldsRead = true
 	body, bad, firstMissing := decodePersonHolds(data, err, first)
 	next := make(map[string]string, len(holds))
-	var added []string
+	pending := make(map[string]time.Time, len(holds))
+	var kept, added []string
 	for _, h := range holds {
+		if at, ok := s.d.personHoldKept[h.key]; ok {
+			// Kept from a failed write; the zero time stays unknown until cleared.
+			pending[h.key], ages[h.key], next[h.key] = at, personHoldAge{unknown: true}, ""
+			if !at.IsZero() {
+				next[h.key] = at.Format(time.RFC3339)
+				kept = append(kept, h.key)
+			}
+			continue
+		}
 		raw, ok := body[h.key]
 		t, perr := time.Parse(time.RFC3339, raw)
 		switch {
-		case bad != "" || (ok && (raw == "" || perr != nil || t.IsZero())):
-			ages[h.key] = personHoldAge{unknown: true}
-			next[h.key] = ""
+		case bad != "" || (ok && (raw == "" || perr != nil || t.IsZero())) || (!ok && first && !firstMissing):
+			ages[h.key], next[h.key], pending[h.key] = personHoldAge{unknown: true}, "", time.Time{}
 		case ok:
-			ages[h.key] = personHoldAge{at: t}
-			next[h.key] = raw
+			ages[h.key], next[h.key] = personHoldAge{at: t}, raw
 		default:
-			ages[h.key] = personHoldAge{at: s.now}
-			next[h.key] = s.now.Format(time.RFC3339)
+			ages[h.key], next[h.key] = personHoldAge{at: s.now}, s.now.Format(time.RFC3339)
 			added = append(added, h.key)
 		}
 	}
 	var writeErr error
-	if bad != "" || firstMissing || !samePersonHolds(body, next) {
-		writeErr = atomicfile.EnsureDirAndWriteJSON(path, next)
+	if bad != "" || firstMissing || !reflect.DeepEqual(body, next) {
+		write := s.d.writePersonHolds
+		if write == nil {
+			write = atomicfile.EnsureDirAndWriteJSON
+		}
+		writeErr = write(path, next)
 	}
 	if writeErr != nil {
 		for _, key := range added {
-			ages[key] = personHoldAge{unknown: true}
+			ages[key], pending[key] = personHoldAge{unknown: true}, s.now
+		}
+		s.d.personHoldKept = pending
+	} else {
+		s.d.personHoldKept = nil
+		for _, key := range kept {
+			ages[key] = personHoldAge{at: pending[key]}
 		}
 	}
 	s.logPersonHolds(path, bad, writeErr, ages)
 	return ages
 }
 
-// decodePersonHolds reads the body. A missing file is empty only on the
-// process's first read, the tick after a roll; on any later read, and for a
-// non-object body such as null, it is bad so the hold stays unknown.
+// decodePersonHolds reads the body; a missing file is empty only on the first read.
 func decodePersonHolds(data []byte, err error, first bool) (map[string]string, string, bool) {
 	if errors.Is(err, os.ErrNotExist) {
 		if first {
@@ -85,27 +107,13 @@ func decodePersonHolds(data []byte, err error, first bool) (map[string]string, s
 	f := map[string]string{}
 	if jerr := json.Unmarshal(data, &f); jerr != nil {
 		return nil, jerr.Error(), false
-	}
-	if f == nil {
+	} else if f == nil {
 		return nil, "not a JSON object", false
 	}
 	return f, "", false
 }
 
-func samePersonHolds(a, b map[string]string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for k, v := range a {
-		if bv, ok := b[k]; !ok || bv != v {
-			return false
-		}
-	}
-	return true
-}
-
-// logPersonHolds writes one line per tick naming the file when it is bad or a
-// hold's age is unknown.
+// logPersonHolds writes one line per tick naming the file when it is bad or a hold's age is unknown.
 func (s *healthSources) logPersonHolds(path, bad string, writeErr error, ages map[string]personHoldAge) {
 	if s.d == nil || s.d.logger == nil {
 		return

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -61,8 +62,7 @@ func waitByLabel(t *testing.T, got []townhealth.PersonWait, label string) townhe
 	return townhealth.PersonWait{}
 }
 
-// personHoldTown is a one-rig town with one open bead created four hours
-// before now under label, so an age from CreatedAt differs from first seen.
+// personHoldTown is a one-rig town with one open bead created four hours before now under label.
 func personHoldTown(t *testing.T, now time.Time, label, bead string) (*Daemon, *labelBeads) {
 	t.Helper()
 	d, bd := healthTown(t, now)
@@ -70,6 +70,12 @@ func personHoldTown(t *testing.T, now time.Time, label, bead string) (*Daemon, *
 		label: {{ID: bead, Status: "open", CreatedAt: now.Add(-4 * time.Hour).Format(time.RFC3339)}},
 	}
 	return d, bd
+}
+
+// newPersonHoldDaemon is a second daemon process over the same town with fresh heartbeat state.
+func newPersonHoldDaemon(d *Daemon) *Daemon {
+	return &Daemon{config: d.config, logger: d.logger, clock: d.clock,
+		openWorkBeads: d.openWorkBeads, patrolConfig: d.patrolConfig, townHealthSources: d.townHealthSources}
 }
 
 func writePersonHoldText(t *testing.T, townRoot, text string) {
@@ -147,8 +153,7 @@ func TestNeedsHumanReadsOnceForEachRig(t *testing.T) {
 	}
 }
 
-// A person hold ages from the tick the daemon first saw it held, not from its
-// bead's creation; a bad file fails toward showing the hold with zero Oldest.
+// A person hold ages from the tick the daemon first saw it held; a bad file fails toward zero Oldest.
 func TestPersonHoldAgesFromFirstSeen(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
@@ -160,6 +165,12 @@ func TestPersonHoldAgesFromFirstSeen(t *testing.T) {
 		}
 		return waitByLabel(t, got, townhealth.FieldNeedsOverseer)
 	}
+	noHolds := func(bd *labelBeads) { bd.issuesByLabel = map[string][]*beads.Issue{} }
+	addHold := func(bd *labelBeads) {
+		bd.issuesByLabel[land.LabelNeedsOverseer] = []*beads.Issue{{ID: "gt-a", Status: "open", CreatedAt: now.Add(-4 * time.Hour).Format(time.RFC3339)}}
+	}
+	failWrite := func(string, any) error { return errors.New("write failed") }
+	const key = "needs-overseer/gastown/gt-a"
 
 	t.Run("first seen now keeps across sources, drops on clear and survives a failed read", func(t *testing.T) {
 		t.Parallel()
@@ -218,21 +229,67 @@ func TestPersonHoldAgesFromFirstSeen(t *testing.T) {
 		})
 	}
 
-	t.Run("a file that cannot be written reads unknown on this tick and the next", func(t *testing.T) {
+	t.Run("a failed write reads unknown until a write succeeds, which records the first tick's time", func(t *testing.T) {
+		t.Parallel()
+		d, bd := personHoldTown(t, now, land.LabelNeedsOverseer, "gt-a")
+		noHolds(bd)
+		check(t, d, now)
+		addHold(bd)
+		first := now.Add(time.Minute)
+		d.writePersonHolds = failWrite
+		for i, at := range []time.Time{first, first.Add(time.Minute)} {
+			if w := check(t, d, at); !w.Oldest.IsZero() {
+				t.Errorf("tick %d: oldest = %v, want zero while the write fails", i, w.Oldest)
+			}
+		}
+		d.writePersonHolds = nil
+		if w := check(t, d, first.Add(2*time.Minute)); !w.Oldest.Equal(first) {
+			t.Errorf("oldest = %v, want the first tick's time %v", w.Oldest, first)
+		}
+		if got := readPersonHoldsFile(t, d.config.TownRoot); got[key] != first.Format(time.RFC3339) {
+			t.Errorf("file = %v, want the kept time %s", got, first.Format(time.RFC3339))
+		}
+	})
+
+	t.Run("a failed write then a new Daemon reads unknown", func(t *testing.T) {
+		t.Parallel()
+		d, bd := personHoldTown(t, now, land.LabelNeedsOverseer, "gt-a")
+		noHolds(bd)
+		check(t, d, now)
+		addHold(bd)
+		d.writePersonHolds = failWrite
+		if w := check(t, d, now.Add(time.Minute)); !w.Oldest.IsZero() {
+			t.Fatalf("oldest = %v, want zero while the write fails", w.Oldest)
+		}
+		d2 := newPersonHoldDaemon(d)
+		if w := check(t, d2, now.Add(2*time.Minute)); !w.Oldest.IsZero() {
+			t.Errorf("a new Daemon oldest = %v, want zero for a file lacking the entry", w.Oldest)
+		}
+	})
+
+	t.Run("a new Daemon with no file reads s.now", func(t *testing.T) {
+		t.Parallel()
+		d, _ := personHoldTown(t, now, land.LabelNeedsOverseer, "gt-a")
+		if w := check(t, d, now); !w.Oldest.Equal(now) {
+			t.Errorf("oldest = %v, want s.now %v", w.Oldest, now)
+		}
+	})
+
+	t.Run("a new Daemon with a file lacking the entry reads zero, also after a failed write", func(t *testing.T) {
 		t.Parallel()
 		d, _ := personHoldTown(t, now, land.LabelNeedsOverseer, "gt-a")
 		writePersonHoldText(t, d.config.TownRoot, "{}")
-		dir := filepath.Dir(personHoldsPath(d.config.TownRoot))
-		//testpolicy:allow no-exec-files — the target is a directory: a read-only directory needs its search bit
-		if err := os.Chmod(dir, 0o555); err != nil {
-			t.Fatal(err)
-		}
-		//testpolicy:allow no-exec-files — restores the fixture directory's write bit for cleanup
-		t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+		d.writePersonHolds = failWrite
 		for i, at := range []time.Time{now, now.Add(time.Minute)} {
-			if w := check(t, d, at); !w.Oldest.IsZero() {
-				t.Errorf("tick %d: oldest = %v, want zero when writing the entry fails", i, w.Oldest)
+			if i == 1 {
+				d.writePersonHolds = nil
 			}
+			if w := check(t, d, at); !w.Oldest.IsZero() {
+				t.Errorf("tick %d: oldest = %v, want zero for a hold lacking an entry", i, w.Oldest)
+			}
+		}
+		if got := readPersonHoldsFile(t, d.config.TownRoot); got[key] != "" {
+			t.Errorf("file = %v, want the hold recorded as \"\"", got)
 		}
 	})
 

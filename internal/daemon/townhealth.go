@@ -901,13 +901,10 @@ func (s *healthSources) NeedsHuman(ctx context.Context) ([]townhealth.PersonWait
 	ages := s.reconcilePersonHolds(holds)
 	unknown := map[string]bool{}
 	for _, h := range holds {
-		a := ages[h.key]
-		w := waits[h.field]
+		a, w := ages[h.key], waits[h.field]
 		if a.unknown {
 			unknown[h.field] = true
-			continue
-		}
-		if w.Oldest.IsZero() || a.at.Before(w.Oldest) {
+		} else if w.Oldest.IsZero() || a.at.Before(w.Oldest) {
 			w.Oldest = a.at
 		}
 	}
