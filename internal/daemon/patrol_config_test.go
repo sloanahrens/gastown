@@ -19,7 +19,7 @@ func TestLoadPatrolConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Write test config. The mayor key is retired (gt-rwp7z.3): it stays in
+	// Write test config. The mayor key is retired: it stays in
 	// the file to pin that a stale daemon.json still loads.
 	configJSON := `{
 		"type": "daemon-patrol-config",
@@ -140,7 +140,7 @@ func TestLoadDisabledPatrolsFromTownSettings(t *testing.T) {
 
 // TestLoadDisabledPatrolsFromTownSettings_UnknownKeyIsReported pins the
 // fail-closed read: a key the town settings type does not declare is not
-// silently read as a town with nothing disabled (gt-y3pgh.2.7).
+// silently read as a town with nothing disabled.
 func TestLoadDisabledPatrolsFromTownSettings_UnknownKeyIsReported(t *testing.T) {
 	t.Parallel()
 	tmpDir := t.TempDir()
@@ -225,7 +225,7 @@ func TestIsPatrolActive(t *testing.T) {
 // The dolt_remotes patrol is gone (ADR 0002). Strict decoding keeps the
 // key only as opaque retired data (json.RawMessage), so it has no patrol
 // type, no Enabled switch, and nothing can turn a Dolt remote push back on
-// from daemon.json (gt-y3pgh.1).
+// from daemon.json.
 func TestPatrolsConfig_DoltRemotesKeyIsOpaqueRetiredData(t *testing.T) {
 	t.Parallel()
 	typ := reflect.TypeOf(PatrolsConfig{})
@@ -257,8 +257,7 @@ func TestLoadPatrolConfig_IgnoresLegacyDoltRemotesKey(t *testing.T) {
 
 // TestPatrolConfigSource_FollowsTheDaemonSectionToItsHost: on the two-file
 // layout the daemon's patrols live in settings/config.json under "daemon", and
-// the startup line must name that file, not the retired mayor/daemon.json
-// (gt-y3pgh.12).
+// the startup line must name that file, not the retired mayor/daemon.json.
 func TestPatrolConfigSource_FollowsTheDaemonSectionToItsHost(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -313,7 +312,7 @@ func TestShutdownBudget_HasNoRemotePushStep(t *testing.T) {
 }
 
 // TestRetiredRolePatrolKeysAreInert pins the daemon half of the retired
-// patrol keys (gt-rwp7z.3): a daemon.json that still carries a patrols.mayor
+// patrol keys: a daemon.json that still carries a patrols.mayor
 // or patrols.mayor_dispatch block decodes, and the block toggles nothing. The
 // config package's own test covers the strict decode; this covers the
 // behaviour a stale file gets from the running daemon.

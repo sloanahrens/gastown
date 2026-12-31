@@ -32,7 +32,7 @@ func passDaemon(t *testing.T) *Daemon {
 
 // TestOverrunPassStartMarker: a pass reads as running from its start until its
 // completion record clears the mark, so a health read can tell a pass in flight
-// from one that is merely overdue (gt-46l6ct).
+// from one that is merely overdue.
 func TestOverrunPassStartMarker(t *testing.T) {
 	t.Parallel()
 
@@ -99,7 +99,7 @@ func TestOverrunPassStartMarker(t *testing.T) {
 // runningSinceFromFile is the file-backed read the health tick performs:
 // healthSources.Ticks reads the whole record once and asks runningSinceOf. The
 // start-marker test below reads through those same two seams, so removing the
-// single-call wrapper another bead deletes (gt-jcdmm7) leaves the test intact.
+// single-call wrapper another bead deletes leaves the test intact.
 // A missing record reads as no pass running, as that wrapper did.
 func runningSinceFromFile(townRoot, patrol string, daemonStarted time.Time) (time.Time, error) {
 	state, err := readPatrolLastRunFile(townRoot)
@@ -115,7 +115,7 @@ func runningSinceFromFile(townRoot, patrol string, daemonStarted time.Time) (tim
 // TestOverrunPassStartMarkerFile: a pass persists its start to
 // patrol_last_run.json while it runs, and its completion removes the entry. A
 // start older than the daemon's own start reads as not running, so a pass a
-// dead daemon left behind is not shown as in flight (gt-v9ynaw).
+// dead daemon left behind is not shown as in flight.
 func TestOverrunPassStartMarkerFile(t *testing.T) {
 	t.Parallel()
 
@@ -242,7 +242,7 @@ func TestOverrunPassStartMarkerFile(t *testing.T) {
 }
 
 // TestOverrunPassTicksFillRunningSince: Ticks carries the overrun_guard pass
-// start while it runs, and zero for other patrols and after it ends (gt-6yyt2j).
+// start while it runs, and zero for other patrols and after it ends.
 func TestOverrunPassTicksFillRunningSince(t *testing.T) {
 	t.Parallel()
 	read := func(t *testing.T, d *Daemon) map[string]time.Time {
@@ -280,8 +280,7 @@ func TestOverrunPassTicksFillRunningSince(t *testing.T) {
 
 // TestOverrunPassTicksWithoutDaemonStart: an unknown daemon start blanks no
 // tick. Only a marker in flight needs the start to be told from a stale one, so
-// only a pass in flight reads UNKNOWN, and only for that patrol (gt-6yyt2j,
-// gt-gg176y).
+// only a pass in flight reads UNKNOWN, and only for that patrol.
 func TestOverrunPassTicksWithoutDaemonStart(t *testing.T) {
 	t.Parallel()
 
@@ -424,7 +423,7 @@ func TestOverrunPassTicksWithoutDaemonStart(t *testing.T) {
 // TestOverrunPassReadSeat: a pass's three per-seat reads come back from one
 // function (overrunReadSeat), each answer and each error in its own field, made
 // in order for the seat it was given, with the escalation wait read only
-// outside a gate (gt-872lkl).
+// outside a gate.
 func TestOverrunPassReadSeat(t *testing.T) {
 	t.Parallel()
 	answered := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
@@ -485,7 +484,7 @@ func TestOverrunPassReadSeat(t *testing.T) {
 // TestOverrunPassSeatLoopReads: the seat loop makes the three per-seat reads
 // through overrunReadSeat, in order, only for a seat whose overrun state it
 // could read. A seat whose state cannot be read is skipped before any per-seat
-// read, so it is never judged on a partial read (gt-872lkl).
+// read, so it is never judged on a partial read.
 func TestOverrunPassSeatLoopReads(t *testing.T) {
 	t.Parallel()
 	d, buf := newOverrunDaemon(t, false)
@@ -534,7 +533,7 @@ func TestOverrunPassSeatLoopReads(t *testing.T) {
 // for an unreadable overrun state makes no per-seat read, so it cannot use up
 // the pass's one escalation-read log line. The unreadable seat comes first and
 // a later judged seat's escalation read fails: the pass still logs that
-// failure, naming the judged seat's bead (gt-tkoixy).
+// failure, naming the judged seat's bead.
 func TestOverrunPassSeatLoopUnreadableStateKeepsTheEscalationLog(t *testing.T) {
 	t.Parallel()
 	d, buf := newOverrunDaemon(t, false)
@@ -580,7 +579,7 @@ func TestOverrunPassSeatLoopUnreadableStateKeepsTheEscalationLog(t *testing.T) {
 // TestOverrunPassStats: a pass times each seat's three reads on its own clock
 // and, when it ends, tells passDone how many seats it read, the wall time it
 // took, the seat whose reads took longest with each read's time, and how many
-// reads failed. A dry run is reported too (gt-m0c0im).
+// reads failed. A dry run is reported too.
 func TestOverrunPassStats(t *testing.T) {
 	t.Parallel()
 
@@ -610,7 +609,7 @@ func TestOverrunPassStats(t *testing.T) {
 		var got passStats
 		calls := 0
 		s := f.seams()
-		// The fake clock is shared, so the reads run one at a time (gt-5ngy14).
+		// The fake clock is shared, so the reads run one at a time.
 		s.readPoolSize = 1
 		s.passDone = func(stats passStats) { calls++; got = stats }
 		d.runOverrunGuard(s)
@@ -696,7 +695,7 @@ func TestOverrunPassStats(t *testing.T) {
 		f.gateRunning = func(overrunSeat) (bool, error) { f.now = f.now.Add(time.Second); return false, nil }
 		var got passStats
 		s := f.seams()
-		s.readPoolSize = 1 // the fake clock is shared (gt-5ngy14)
+		s.readPoolSize = 1 // the fake clock is shared
 		s.passDone = func(stats passStats) { got = stats }
 		d.runOverrunGuard(s)
 		if got.seats != 2 || got.slowest.bead != first.Bead {
@@ -746,7 +745,7 @@ func TestOverrunPassStats(t *testing.T) {
 }
 
 // TestOverrunPassStatsNoSeats: a pass with no working seats still ends with a
-// report: 0 seats, no slowest seat and no failed reads (gt-m0c0im).
+// report: 0 seats, no slowest seat and no failed reads.
 func TestOverrunPassStatsNoSeats(t *testing.T) {
 	t.Parallel()
 	d, _ := newOverrunDaemon(t, false)
@@ -774,7 +773,7 @@ func TestOverrunPassStatsNoSeats(t *testing.T) {
 
 // TestOverrunPassLine: the production passDone hook logs one line per pass: its
 // seat count and wall time, the slowest seat with its exempt reads, and the
-// reads that failed. A pass that read no seat has no slowest seat (gt-0r6j2r).
+// reads that failed. A pass that read no seat has no slowest seat.
 func TestOverrunPassLine(t *testing.T) {
 	t.Parallel()
 	// The slowest seat's three reads: 1 s answering, 7 s in its gate and 1 s
@@ -804,7 +803,7 @@ func TestOverrunPassLine(t *testing.T) {
 }
 
 // TestOverrunPassReadDeadline: a per-seat read past its 8 s deadline fails for that
-// seat only, and the other seats are judged as usual (gt-jhthh0). That covers a read
+// seat only, and the other seats are judged as usual. That covers a read
 // whose clock reading ran past the deadline, and one still running at it, which must
 // not hold the pass.
 func TestOverrunPassReadDeadline(t *testing.T) {
@@ -873,7 +872,7 @@ func TestOverrunPassReadDeadline(t *testing.T) {
 }
 
 // TestOverrunPassReadDeadlineRows pins the three parts of the per-seat read
-// deadline the guard documents (gt-kduatg): the escalation-waiting read is
+// deadline the guard documents: the escalation-waiting read is
 // bounded by the same hand-fired timer as the other two, a read's panic reaches
 // the pass's caller instead of being swallowed, and the deadline itself is the
 // 8 seconds the guard names, not any value the test reads back.
@@ -959,7 +958,7 @@ func TestOverrunPassReadDeadlineRows(t *testing.T) {
 }
 
 // TestOverrunPassJudgesInSeatOrder: a pass whose six gate reads finish last
-// seat first still nudges and logs in seat order, as a serial pass did (gt-n742vz).
+// seat first still nudges and logs in seat order, as a serial pass did.
 func TestOverrunPassJudgesInSeatOrder(t *testing.T) {
 	t.Parallel()
 	d, buf := newOverrunDaemon(t, false)
@@ -1003,8 +1002,8 @@ func TestOverrunPassJudgesInSeatOrder(t *testing.T) {
 }
 
 // TestOverrunPassBudgetStops: a pass starts no seat read once its budget (the interval less
-// a margin: 50 s) has passed on the pass clock, and logs how many seats it did not reach
-// (gt-gn4roo). Each seat's two timed reads advance the fake clock 6 s each, under the read
+// a margin: 50 s) has passed on the pass clock, and logs how many seats it did not reach.
+// Each seat's two timed reads advance the fake clock 6 s each, under the read
 // deadline, so a seat costs 12 s: the reads that begin at 0, 12, 24, 36 and 48 s run, the
 // rest do not. The reads run one at a time (readPoolSize 1) because the clock is shared.
 func TestOverrunPassBudgetStops(t *testing.T) {
@@ -1043,7 +1042,7 @@ func TestOverrunPassBudgetStops(t *testing.T) {
 // advance the fake clock 5 s each, 10 s a seat, so against the 60 s interval less its 10 s
 // margin (50 s) the reads would begin at 0, 10, 20, 30, 40 and 50 s: five run, not six. The
 // seats are slung past the nudge threshold, so a seat the loop judged would be marked; the 15
-// the budget left unread are not (gt-5ke9ft).
+// the budget left unread are not.
 func TestOverrunPassBudgetEdges(t *testing.T) {
 	t.Parallel()
 	const (
@@ -1151,7 +1150,7 @@ func TestOverrunPassBudgetResumes(t *testing.T) {
 // TestOverrunPassBudgetResumesWithoutTheCursorSeat: the cursor bead can leave the seat list
 // between passes (the seat submitted, was parked, or its bead closed). The pass then starts
 // its reads at the first seat and replaces the stale cursor with the seat it left unread, so
-// the pass after it starts there, not at the cursor that is now back in the list (gt-cvqypo).
+// the pass after it starts there, not at the cursor that is now back in the list.
 // The reads run one at a time (readPoolSize 1) because each advances the shared fake clock.
 func TestOverrunPassBudgetResumesWithoutTheCursorSeat(t *testing.T) {
 	t.Parallel()

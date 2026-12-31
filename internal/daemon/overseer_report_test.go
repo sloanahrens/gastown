@@ -607,7 +607,7 @@ func TestOverseerReportStaysUnderSixtyLines(t *testing.T) {
 
 // A bead with a sling in flight is that sling's, not the next tick's: the LEFT
 // dry run runs with the same in-flight set the real tick does, so the bead is
-// not listed as next and its seat is not counted free (gt-nosod).
+// not listed as next and its seat is not counted free.
 func TestOverseerReportLeftPassesInFlight(t *testing.T) {
 	t.Parallel()
 	var args []string
@@ -642,7 +642,7 @@ func TestOverseerReportLeftPassesInFlight(t *testing.T) {
 
 // A set of running slings that cannot be written down fails the LEFT read; a
 // dry run without --in-flight would list the running bead as next and count
-// its seat free, the reading the flag exists to prevent (gt-nosod).
+// its seat free, the reading the flag exists to prevent.
 func TestOverseerReportLeftFailsWhenTheInFlightSetCannotBeWritten(t *testing.T) {
 	t.Parallel()
 	fake := newFakeCLI(func([]string) cliReply {
@@ -914,9 +914,9 @@ func TestPatrolGuardOverseerReportSurvivesAPanic(t *testing.T) {
 // The report's seat rows are dated from the bead's dispatch clock, the one the
 // overrun guard judges: a bead a seat handed to a second seat is dated from its
 // first sling, not from the sling that reached the seat holding it, and a seat
-// holding no bead has no row (gt-tzbtf). The fixture stamps a seat actor
+// holding no bead has no row. The fixture stamps a seat actor
 // because a sling by a seat is a handoff; a sling by a hand actor starts a new
-// run (gt-m14shr).
+// run.
 func TestOverseerSeatWorkDatesTheBeadsDispatch(t *testing.T) {
 	t.Parallel()
 	d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(io.Discard, "", 0)}
@@ -1101,7 +1101,7 @@ func TestOverseerReportStaleCrewOptionReachesTheSeam(t *testing.T) {
 
 // A run publishes the daily.json and daily.html the dashboard's Reports panel
 // reads, and the reader shows the overseer's row as fresh with the digest's
-// open questions in it (gt-ag7u0c).
+// open questions in it.
 func TestOverseerReportWritesTheDailyFilesTheDashboardReads(t *testing.T) {
 	t.Parallel()
 	w := newOverseerWorld(t, "2026-10-14T20:17:33Z")
@@ -1157,8 +1157,7 @@ func TestOverseerReportWritesTheDailyFilesTheDashboardReads(t *testing.T) {
 
 // A digest line is bead text, and the daily page is the one place it becomes
 // HTML: a script tag, an ampersand and a quote in the text reach daily.html in
-// their escaped forms, so a bead title shows as text and no tag from it runs
-// (gt-0ah143).
+// their escaped forms, so a bead title shows as text and no tag from it runs.
 func TestOverseerReportDailyPageEscapesTheDigestText(t *testing.T) {
 	t.Parallel()
 	text := "OPEN QUESTIONS\n  <script>alert(\"hq-q1 & gt-hold1\")</script>\n"

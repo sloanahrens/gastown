@@ -27,7 +27,7 @@ func slungRecordAnswer(t *testing.T, rec intent.Record, recErr error, updated *t
 	return r.slungAt(seat)
 }
 
-// A recorded sling time with no dispatch event answers that time (gt-22fvid).
+// A recorded sling time with no dispatch event answers that time.
 func TestOverrunSlungRecordRecord(t *testing.T) {
 	t.Parallel()
 	slung := time.Date(2026, 11, 30, 9, 0, 0, 0, time.UTC)
@@ -37,7 +37,7 @@ func TestOverrunSlungRecordRecord(t *testing.T) {
 	}
 }
 
-// A silent record keeps the agent bead's update time (gt-22fvid).
+// A silent record keeps the agent bead's update time.
 func TestOverrunSlungRecordSilent(t *testing.T) {
 	t.Parallel()
 	updated := time.Date(2026, 11, 30, 10, 0, 0, 0, time.UTC)
@@ -47,7 +47,7 @@ func TestOverrunSlungRecordSilent(t *testing.T) {
 	}
 }
 
-// An unreadable record answers no time, never the agent bead's (gt-22fvid).
+// An unreadable record answers no time, never the agent bead's.
 func TestOverrunSlungRecordUnreadable(t *testing.T) {
 	t.Parallel()
 	updated := time.Date(2026, 11, 30, 10, 0, 0, 0, time.UTC)

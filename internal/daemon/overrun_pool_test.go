@@ -19,8 +19,8 @@ import (
 	"github.com/steveyegge/gastown/internal/slot"
 )
 
-// The pool never has more than its limit of reads in flight and runs each job once
-// (gt-2w32ve). Fake reads block on a channel the test releases: no sleep, no timer.
+// The pool never has more than its limit of reads in flight and runs each job once.
+// Fake reads block on a channel the test releases: no sleep, no timer.
 func TestOverrunPassBoundedReads(t *testing.T) {
 	t.Parallel()
 	const jobs = 12
@@ -80,7 +80,7 @@ func TestOverrunPassBoundedReads(t *testing.T) {
 }
 
 // A read that panics is re-raised in the caller once every read has returned, so the
-// caller's recover sees it and no read is left running (gt-lxzghd).
+// caller's recover sees it and no read is left running.
 func TestOverrunPassPanicReachesTheCaller(t *testing.T) {
 	t.Parallel()
 	const jobs = 8
@@ -108,7 +108,7 @@ func TestOverrunPassPanicReachesTheCaller(t *testing.T) {
 	}
 }
 
-// The pool's edges (gt-fc1n18): a limit below one runs one read at a time, no reads call
+// The pool's edges: a limit below one runs one read at a time, no reads call
 // nothing, and a limit of one starts the reads in index order.
 func TestOverrunPassEdges(t *testing.T) {
 	t.Parallel()
@@ -140,7 +140,7 @@ func TestOverrunPassEdges(t *testing.T) {
 
 // runPoolBounded runs overrunReadPool in a goroutine and waits for it for the hang guard,
 // so a pool that never returns or that panics fails the row with a message naming it,
-// instead of ending the package (gt-fc1n18). Every row of the edge test goes through it.
+// instead of ending the package. Every row of the edge test goes through it.
 func runPoolBounded(t *testing.T, row string, n, limit int, read func(i int)) {
 	t.Helper()
 	done := make(chan any, 1)
@@ -180,8 +180,8 @@ func (w *lockedLogWriter) String() string {
 }
 
 // A pass reads its seats through the pool before it judges any: with 12 seats whose gate
-// reads block until released, 4 reads are in flight and no seat has been judged yet
-// (gt-5ngy14). Every wait is bounded, so a pass that reads one seat at a time fails here
+// reads block until released, 4 reads are in flight and no seat has been judged yet.
+// Every wait is bounded, so a pass that reads one seat at a time fails here
 // instead of hanging.
 func TestOverrunPassSeatLoopPooled(t *testing.T) {
 	t.Parallel()
@@ -277,7 +277,7 @@ func (b *readBarrier) wait(t *testing.T, what string) {
 }
 
 // The production readers behind the seams keep per-cycle caches, and the seats of a pass
-// are read on overrunReadPoolSize goroutines (gt-5ngy14). Twelve seats of ONE rig, read
+// are read on overrunReadPoolSize goroutines. Twelve seats of ONE rig, read
 // with the default pool through the real reader types, must (a) fetch each town-wide or
 // per-rig read exactly once (slots, process table, pane list, the rig's gate pairs and
 // escalations) and (b) read each seat's own session registry entry concurrently with the

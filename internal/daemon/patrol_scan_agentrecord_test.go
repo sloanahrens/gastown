@@ -119,7 +119,7 @@ func recordFromIntentHost(t *testing.T, rig, name string, facts seatfacts.Facts)
 // intent-record facts can build the record with that record and reads no agent
 // bead. A silent record answers the empty record with a nil error and reads no
 // bead either: the agent beads are deleted town-wide, so the record is the
-// source of truth and an empty State is unknown (gt-a58nn4).
+// source of truth and an empty State is unknown.
 func TestAgentBeadRetireRecordFromIntent(t *testing.T) {
 	t.Parallel()
 	const rig, name = "retire", "record-from-intent"
