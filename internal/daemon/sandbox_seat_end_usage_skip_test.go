@@ -16,7 +16,7 @@ import (
 
 // TestSeatEndUsageSkipLeavesAWrittenRecord: a work record already on disk is
 // left alone, a missing one is written, and an unreadable one is logged and
-// written again (gt-2a2m56).
+// written again.
 func TestSeatEndUsageSkipLeavesAWrittenRecord(t *testing.T) {
 	t.Parallel()
 	start := time.Date(2026, 11, 10, 10, 0, 0, 0, time.UTC)

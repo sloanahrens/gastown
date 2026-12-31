@@ -30,7 +30,7 @@ func seatOutboxSubmission() string {
 // TestNoBeadAccessSeatEndReadyBlockNeedsTheOriginTip: the block is written only
 // when origin's tip of the branch, read from the rig's bare repo, is the reported
 // head. Origin's own answer is reported and never asked again; a failed read
-// keeps the seat and is retried (gt-e1sd0v).
+// keeps the seat and is retried.
 func TestNoBeadAccessSeatEndReadyBlockNeedsTheOriginTip(t *testing.T) {
 	t.Parallel()
 	const otherHead = "fedcba9876543210fedcba9876543210fedcba98"
@@ -91,7 +91,7 @@ func TestNoBeadAccessSeatEndReadyBlockNeedsTheOriginTip(t *testing.T) {
 }
 
 // TestNoBeadAccessSeatEndAsksNoGitAboutABadBranch: a branch git would refuse
-// never reaches the origin read (gt-e1sd0v).
+// never reaches the origin read.
 func TestNoBeadAccessSeatEndAsksNoGitAboutABadBranch(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
@@ -106,7 +106,7 @@ func TestNoBeadAccessSeatEndAsksNoGitAboutABadBranch(t *testing.T) {
 
 // A seat's outbox says what it pushed, and the host the seat could not reach
 // writes the READY TO LAND block and the ready label on the bead, so the
-// landing worker finds it (gt-qk3ppr).
+// landing worker finds it.
 func TestNoBeadAccessSeatEndWritesTheReadyBlockFromTheOutbox(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
@@ -136,8 +136,7 @@ func TestNoBeadAccessSeatEndWritesTheReadyBlockFromTheOutbox(t *testing.T) {
 }
 
 // A submission brings a new head, so it faces om again: the rework and
-// overseer-review labels are removed with the block, as gt done removes them
-// (gt-g8t3m).
+// overseer-review labels are removed with the block, as gt done removes them.
 func TestNoBeadAccessSeatEndReadyBlockRetiresTheReviewLabels(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
@@ -182,7 +181,7 @@ func (c dropReadyLabelClient) Update(id string, opts beads.UpdateOptions) error 
 
 // A ready write the store reported but did not persist keeps the seat: the
 // block is written, the label is not known to be, and a submission nothing
-// picks up is the failure the seat waits on (gt-qk3ppr).
+// picks up is the failure the seat waits on.
 func TestNoBeadAccessSeatEndKeepsTheSeatForAReadyLabelThatDidNotPersist(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
@@ -231,7 +230,7 @@ func (c *unreadableReadyBeadClient) Show(id string) (*beads.Issue, error) {
 
 // A bead the store writes and then cannot read back keeps the seat: the label
 // is not known to be there, so the submission is not taken as applied and a
-// later pass makes the write again (gt-qk3ppr).
+// later pass makes the write again.
 func TestNoBeadAccessSeatEndKeepsTheSeatForAReadyWriteItCannotReadBack(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
@@ -273,7 +272,7 @@ func (c readyRefusingClient) Update(id string, opts beads.UpdateOptions) error {
 
 // A ready write the store refused is reported with the outbox's other failures,
 // leaves the bead unlabelled, and keeps the seat: a submission recorded as
-// applied but never marked ready is one nothing lands (gt-qk3ppr).
+// applied but never marked ready is one nothing lands.
 func TestNoBeadAccessSeatEndKeepsTheSeatForARefusedReadyWrite(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
@@ -335,7 +334,7 @@ func (c *failOnceReadyReadClient) Show(id string) (*beads.Issue, error) {
 
 // A seat kept because its ready write could not be read back is offered again,
 // and the retry it drives writes no second block: the bead carries one READY TO
-// LAND block for the submission and the label it was missing (gt-qk3ppr).
+// LAND block for the submission and the label it was missing.
 func TestNoBeadAccessSeatEndReadyRetryAppendsOneBlock(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
@@ -384,7 +383,7 @@ func (c *refusedOnceReadyClient) Update(id string, opts beads.UpdateOptions) err
 
 // A seat kept because the store refused the ready write is offered again, and
 // the retry it drives writes the block and the label the bead never got: the
-// submission is not dropped with the seat (gt-qk3ppr).
+// submission is not dropped with the seat.
 func TestNoBeadAccessSeatEndReadyRetryWritesARefusedBlock(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
@@ -451,8 +450,7 @@ func (c *orderedWritesClient) Update(id string, opts beads.UpdateOptions) error 
 
 // A retry that finds both the ticks and the ready label unwritten writes the
 // ticks first: the landing worker reads the bead when the label lands, and a
-// label on a bead with unchecked criteria sends good work back as a rework
-// (gt-owflby).
+// label on a bead with unchecked criteria sends good work back as a rework.
 func TestNoBeadAccessSeatEndRetryWritesTheTicksBeforeTheReadyBlock(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
@@ -460,7 +458,7 @@ func TestNoBeadAccessSeatEndRetryWritesTheTicksBeforeTheReadyBlock(t *testing.T)
 	result := strings.Replace(seatOutboxSubmission(), `"status":"done",`, `"status":"done","ticked_boxes":[0],`, 1)
 	writeSeatOutbox(t, f.town, result, "")
 	// The ready write is never refused here: the first pass holds it behind the
-	// refused acceptance write and does not make it (gt-9k6vnx), so the retry
+	// refused acceptance write and does not make it, so the retry
 	// makes both, and the order is what this case checks.
 	client := &orderedWritesClient{Client: f.agentDB, refused: map[string]bool{"ready": true}}
 	f.host.openRecoveryBeads = func([]string) beads.Client { return client }
@@ -524,7 +522,7 @@ func (c *refusedAcceptanceClient) Update(id string, opts beads.UpdateOptions) er
 // A first pass whose acceptance write the store refused holds the ready label
 // with the ticks unwritten, and keeps the seat: the landing worker rejects a bead
 // with unchecked boxes. The next pass writes the ticks, then the label. A retry
-// whose acceptance write is refused again writes no label (gt-9k6vnx).
+// whose acceptance write is refused again writes no label.
 func TestNoBeadAccessSeatEndFirstPassHoldsTheLabelWhenTheTicksFail(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -614,7 +612,7 @@ func (c *failedNoteClient) Update(id string, opts beads.UpdateOptions) error {
 
 // A pending write that is not the acceptance does not hold the ready step: the
 // retry makes the label after the failed note, and returns the note's reason so
-// the seat is kept for the note alone (gt-owflby).
+// the seat is kept for the note alone.
 func TestNoBeadAccessSeatEndRetryWritesTheReadyBlockForAFailedNote(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
@@ -675,7 +673,7 @@ func (c *noteThenUnreadableBeadClient) Show(id string) (*beads.Issue, error) {
 }
 
 // A retry that makes its pending note and then cannot read the bead for the
-// ready step records no pending note, so the note is on the bead once (gt-owflby).
+// ready step records no pending note, so the note is on the bead once.
 func TestNoBeadAccessSeatEndRetryRecordsTheNoteBeforeAFailedReadyStep(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
@@ -730,7 +728,7 @@ func (c *unreadableBeforeReadyClient) Show(id string) (*beads.Issue, error) {
 
 // A bead the store cannot read before the ready write gets no block: the store
 // refuses rather than appending a block it could not check, and the seat is
-// kept for a later pass to make the write (gt-qk3ppr).
+// kept for a later pass to make the write.
 func TestNoBeadAccessSeatEndKeepsTheSeatForABeadItCannotReadBeforeTheReadyWrite(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
@@ -760,7 +758,7 @@ func TestNoBeadAccessSeatEndKeepsTheSeatForABeadItCannotReadBeforeTheReadyWrite(
 // A bead whose last block is this submission's, whatever stamp it carries, is
 // not given a second one: the retry writes the label, not another block. A bead
 // whose last block names another head is a different submission and gets this
-// one (gt-qk3ppr).
+// one.
 func TestNoBeadAccessSeatEndReadyWriteAddsOneBlockPerSubmission(t *testing.T) {
 	t.Parallel()
 	submitted := land.Work{
@@ -823,7 +821,7 @@ func TestNoBeadAccessSeatEndReadyWriteAddsOneBlockPerSubmission(t *testing.T) {
 
 // A note the store cannot read as a READY TO LAND block is refused with nothing
 // written: a block it cannot check against the bead's own is one it must not
-// append (gt-qk3ppr).
+// append.
 func TestNoBeadAccessSeatEndRefusesAReadyNoteItCannotRead(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
@@ -946,7 +944,7 @@ func TestSeatReadyStampUnwritableStampKeepsTheLabel(t *testing.T) {
 	}
 }
 
-// TestFirstPassReadyErr (gt-ujizn3): the first pass reads the store's own ready
+// TestFirstPassReadyErr: the first pass reads the store's own ready
 // failure first, then origin's failed read, then a ready write held because the
 // acceptance write failed; with none of them the ready step has no error.
 func TestFirstPassReadyErr(t *testing.T) {

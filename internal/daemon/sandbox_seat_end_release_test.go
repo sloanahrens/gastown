@@ -60,8 +60,7 @@ func setStatus(t *testing.T, f *seatEndFake, status beads.IssueStatus) {
 // A deferred result releases its bead to open with no assignee and keeps the
 // seat's note, whether the seat held the bead or nobody did. A bead another
 // actor held when the host first read it, or took since, keeps that actor's
-// status and assignee. A HELP escalation keeps the deferred status (gt-xz5oi2,
-// gt-qxlclw, gt-6v3mix).
+// status and assignee. A HELP escalation keeps the deferred status.
 func TestNoBeadAccessSeatEndReleasesADeferredBead(t *testing.T) {
 	t.Parallel()
 	const (
@@ -80,20 +79,20 @@ func TestNoBeadAccessSeatEndReleasesADeferredBead(t *testing.T) {
 			setStatus(t, f, beads.StatusDeferred)
 		}},
 		{"another holder", deferred, other, seat, string(beads.StatusOpen), other, nil},
-		// Red on base: the first read sees the other actor, so the release clears its claim and opens the bead (gt-6v3mix).
+		// Red on base: the first read sees the other actor, so the release clears its claim and opens the bead.
 		{"another holder at first read", deferred, other, other, string(beads.StatusInProgress), other, func(t *testing.T, f *seatEndFake) {
 			setStatus(t, f, beads.StatusInProgress)
 		}},
-		// The seat read does not read ESCALATED for the bead, so the deferred result reaches the status write (gt-qxlclw).
+		// The seat read does not read ESCALATED for the bead, so the deferred result reaches the status write.
 		{"with an escalation", escalated, seat, seat, string(beads.StatusDeferred), seat, func(t *testing.T, f *seatEndFake) {
 			writeJSONFile(t, intent.Seat{Rig: endRig, Role: constants.RolePolecat, Name: endPolecat}.Path(f.town),
 				intent.Record{SlungBead: endBead, TurnState: string(beads.AgentStateStuck), ExitType: done.ExitDeferred, LastWorkBead: endBead})
 		}},
-		// Red on base: the deferred result releases the closed bead to open (gt-90mm19).
+		// Red on base: the deferred result releases the closed bead to open.
 		{"a closed bead, deferred result", deferred, seat, seat, string(beads.StatusClosed), seat, func(t *testing.T, f *seatEndFake) {
 			setStatus(t, f, beads.StatusClosed)
 		}},
-		// Red on base: the escalation's deferred status is written over the closed bead (gt-90mm19).
+		// Red on base: the escalation's deferred status is written over the closed bead.
 		{"a closed bead, escalated result", escalated, seat, seat, string(beads.StatusClosed), seat, func(t *testing.T, f *seatEndFake) {
 			setStatus(t, f, beads.StatusClosed)
 		}},
@@ -120,7 +119,7 @@ func TestNoBeadAccessSeatEndReleasesADeferredBead(t *testing.T) {
 }
 
 // A release the store refused is kept as the pending status write, and the
-// later pass makes it (gt-xz5oi2).
+// later pass makes it.
 func TestNoBeadAccessSeatEndRetriesAFailedRelease(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
@@ -150,7 +149,7 @@ func TestNoBeadAccessSeatEndRetriesAFailedRelease(t *testing.T) {
 }
 
 // The retry releases on the holder the first pass read, so a bead another actor
-// claimed between the passes keeps that actor's claim (gt-xz5oi2).
+// claimed between the passes keeps that actor's claim.
 func TestNoBeadAccessSeatEndRetryKeepsALaterClaim(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
@@ -178,7 +177,7 @@ func TestNoBeadAccessSeatEndRetryKeepsALaterClaim(t *testing.T) {
 	}
 }
 
-// staleReadClient answers its first Show and fails the reads after it (gt-mo86jg).
+// staleReadClient answers its first Show and fails the reads after it.
 type staleReadClient struct {
 	beads.Client
 	reads int
@@ -192,7 +191,7 @@ func (c *staleReadClient) Show(id string) (*beads.Issue, error) {
 	return c.Client.Show(id)
 }
 
-// A retry's status write reads the bead first: a failed read keeps it pending (gt-mo86jg).
+// A retry's status write reads the bead first: a failed read keeps it pending.
 func TestNoBeadAccessSeatEndRetryReadsTheBeadAtItsStatusWrite(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
@@ -228,7 +227,7 @@ func TestNoBeadAccessSeatEndRetryReadsTheBeadAtItsStatusWrite(t *testing.T) {
 	}
 }
 
-// closeOnReadClient closes its bead after the first Show answers (gt-5239w7).
+// closeOnReadClient closes its bead after the first Show answers.
 type closeOnReadClient struct {
 	beads.Client
 	beadID string
@@ -246,7 +245,7 @@ func (c *closeOnReadClient) Show(id string) (*beads.Issue, error) {
 }
 
 // A bead closed during the first pass, after its opening read and before its
-// status write, stays closed with its assignee (gt-5239w7).
+// status write, stays closed with its assignee.
 func TestNoBeadAccessSeatEndKeepsABeadClosedMidPass(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
@@ -267,7 +266,7 @@ func TestNoBeadAccessSeatEndKeepsABeadClosedMidPass(t *testing.T) {
 	}
 }
 
-// A follow-up seat's escalation that needs no change, its result, and its molecule (gt-wdbas4).
+// A follow-up seat's escalation that needs no change, its result, and its molecule.
 const (
 	noChangeText   = "NO CHANGE NEEDED this bead: the fix is on main\n\nSeverity: low"
 	noChangeResult = `{"bead_id":"` + endBead + `","status":"deferred","escalation":{"text":"NO CHANGE NEEDED this bead: the fix is on main\n\nSeverity: low"}}`
@@ -346,7 +345,7 @@ func attachMolecule(t *testing.T, f *seatEndFake) {
 
 // A follow-up seat that needs no change closes its bead with its NO CHANGE NEEDED
 // escalation as the reason, and ends its molecule. Without the label, or with
-// another escalation, the bead keeps its status (gt-wdbas4, gt-yrohw3).
+// another escalation, the bead keeps its status.
 func TestNoBeadAccessSeatEndClosesANoChangeFollowup(t *testing.T) {
 	t.Parallel()
 	const helpResult = `{"bead_id":"` + endBead + `","status":"deferred","escalation":{"text":"HELP: a missing file\n\nSeverity: low"}}`
@@ -400,7 +399,7 @@ func TestNoBeadAccessSeatEndClosesANoChangeFollowup(t *testing.T) {
 }
 
 // A refused close stays pending with its reason on the record, and the retry
-// closes the bead with that reason (gt-wdbas4).
+// closes the bead with that reason.
 func TestNoBeadAccessSeatEndRetriesAFailedNoChangeClose(t *testing.T) {
 	t.Parallel()
 	const want = "no-changes: " + noChangeText
@@ -426,7 +425,7 @@ func TestNoBeadAccessSeatEndRetriesAFailedNoChangeClose(t *testing.T) {
 	}
 }
 
-// A retry that finds another actor holding the bead writes nothing and logs one line naming the holder (gt-r6beu6).
+// A retry that finds another actor holding the bead writes nothing and logs one line naming the holder.
 func TestNoBeadAccessSeatEndRetryKeepsAnotherHoldersNoChangeBead(t *testing.T) {
 	t.Parallel()
 	f := slungSeatEnd(t, noChangeResult)

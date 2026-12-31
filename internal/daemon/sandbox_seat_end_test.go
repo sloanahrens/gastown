@@ -109,7 +109,7 @@ func newSeatEndFakeOn(t *testing.T, town string) *seatEndFake {
 	f.origin = &pushStubGit{originRefs: []git.RemoteRef{{Name: "refs/heads/" + endBranch, Hash: endSubmittedHead}}}
 	d.openGitFn = func(string) daemonGit { return f.origin }
 	// The work-bead reader a stale-hook clear reaches is the fixture's own, so a
-	// seat end reads only fake beads and never the real bd client (gt-nayme0).
+	// seat end reads only fake beads and never the real bd client.
 	d.openWorkBeads = func([]string, time.Duration) workBeadReader { return f.agentDB }
 	f.host = &patrolScanHost{
 		d:                 d,
@@ -130,7 +130,7 @@ func newSeatEndFakeOn(t *testing.T, town string) *seatEndFake {
 		},
 		// The unit tier has no gateway to copy an outbox out of: a seat's outbox
 		// copy succeeds with nothing, and a test that needs a copy, or a copy
-		// that fails, sets its own seam (gt-c6tofd).
+		// that fails, sets its own seam.
 		sandboxOutboxCopy: func(string, session.SandboxRecord) error { return nil },
 		// The ended marker is not set unless a test says so: a held sandbox the
 		// seat end asks about must never reach the real gateway exec.
@@ -222,8 +222,8 @@ func writeSeatRecordFor(t *testing.T, town, rig, name string, f beads.AgentField
 			return
 		}
 	case string(beads.AgentStateDone), string(beads.AgentStateStuck), string(beads.AgentStateAwaitingGate):
-		// A turn end's hook goes to the record as its work bead, with the state
-		// (gt-42okop); seatrecord.Write below writes both. A finished turn also
+		// A turn end's hook goes to the record as its work bead, with the state;
+		// seatrecord.Write below writes both. A finished turn also
 		// keeps the bead it ended on as the last work bead, as gt done records
 		// it, so the seat end can tell which bead the seat last worked.
 		if f.LastSourceIssue == "" {
@@ -337,7 +337,7 @@ func seedRecordWorkBead(t *testing.T, town, workBead string) {
 
 // seedRecordWorkBeadFor records workBead as the work bead the named seat's
 // intent record names: the record alone answers the seat's hook, so a test that
-// once seeded the agent bead's hook seeds the record instead (gt-3wo8n6).
+// once seeded the agent bead's hook seeds the record instead.
 func seedRecordWorkBeadFor(t *testing.T, town, name, workBead string) {
 	t.Helper()
 	seat := intent.Seat{Rig: endRig, Role: constants.RolePolecat, Name: name}
@@ -543,7 +543,7 @@ func TestEndFinishedSandboxSeat(t *testing.T) {
 		{
 			// The sandbox record names no branch, so the landed branch stands in
 			// because the intent record names the landed bead as its last work
-			// bead (gt-42okop).
+			// bead.
 			name: "an errored sandbox with no record is deleted by its seat's gateway and the seat goes", exists: true, phase: "Error",
 			noRecord: true, fields: func(f *beads.AgentFields) { f.LastSourceIssue = endBead },
 			landing: finished, desired: intent.DesiredStop,
@@ -552,7 +552,7 @@ func TestEndFinishedSandboxSeat(t *testing.T) {
 		{
 			// The intent record names another bead, so no landed branch stands in
 			// for the missing sandbox record: the seat moved on, and is kept with
-			// the reason the moved-on patrol drops by (gt-42okop).
+			// the reason the moved-on patrol drops by.
 			name: "an errored sandbox with no record whose intent record names another bead keeps the seat as moved on", exists: true, phase: "Error",
 			noRecord: true, fields: func(f *beads.AgentFields) { f.LastSourceIssue = "gt-other1" },
 			landing: finished, desired: intent.DesiredStop,
@@ -621,7 +621,7 @@ func TestEndFinishedSandboxSeat(t *testing.T) {
 		{
 			// A takeover: the agent bead's branch names the bead that landed
 			// through another branch, so the seat's own work never landed and
-			// its keep still records (gt-qrzhot).
+			// its keep still records.
 			name:           "a takeover keeps it and records the keep",
 			fields:         func(f *beads.AgentFields) { f.Branch = "polecat/agate/gt-n4xq8+x2" },
 			landing:        finished,
@@ -632,7 +632,7 @@ func TestEndFinishedSandboxSeat(t *testing.T) {
 		{
 			// The seat was slung to another bead before this landing's end ran,
 			// so its keep can never be satisfied: the record an earlier pass
-			// left goes and this pass leaves none (gt-qrzhot).
+			// left goes and this pass leaves none.
 			name:           "a branch naming another bead keeps it and drops the record of an earlier pass",
 			fields:         func(f *beads.AgentFields) { f.Branch = "polecat/agate/gt-other+x1" },
 			landing:        finished,
@@ -644,8 +644,7 @@ func TestEndFinishedSandboxSeat(t *testing.T) {
 		},
 		{
 			// The clear of a moved-on seat whose record cannot be removed keeps
-			// the record and says so, rather than claiming none is kept
-			// (gt-qrzhot).
+			// the record and says so, rather than claiming none is kept.
 			name:           "a moved-on seat whose kept record cannot be removed logs that it stays",
 			fields:         func(f *beads.AgentFields) { f.Branch = "polecat/agate/gt-other+x1" },
 			landing:        finished,
@@ -768,7 +767,7 @@ func TestEndFinishedSandboxSeat(t *testing.T) {
 	}
 }
 
-// TestEndFinishedSandboxSeatRecordsALandedFileSeatsTurn: a file-mode gt done returns before done.Run, so the landing records its turn end (gt-a58nn4).
+// TestEndFinishedSandboxSeatRecordsALandedFileSeatsTurn: a file-mode gt done returns before done.Run, so the landing records its turn end.
 func TestEndFinishedSandboxSeatRecordsALandedFileSeatsTurn(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -824,7 +823,7 @@ func TestEndFinishedSandboxSeatRecordsALandedFileSeatsTurn(t *testing.T) {
 }
 
 // A landed seat whose gateway still holds its sandbox, with the ended marker
-// set, is ended at the landing (gt-0vb2fy). The seat end is the one the
+// set, is ended at the landing. The seat end is the one the
 // after-landing hook runs. It calls the record deleter once with the seat's
 // record, drops the record, and removes the host directories, in that one call
 // and with no patrol pass.
@@ -878,7 +877,7 @@ func TestSeatEndAtLandingDeletesTheSandboxWhenTheMarkerIsSet(t *testing.T) {
 
 // Every answer short of a set marker, and every failure on the way, leaves the
 // held sandbox and its record in place for the patrol. The seat is kept with the
-// reason that condition produced, and the landing is not failed (gt-0vb2fy).
+// reason that condition produced, and the landing is not failed.
 func TestSeatEndAtLandingLeavesTheSandboxToThePatrolOtherwise(t *testing.T) {
 	t.Parallel()
 	landed := sandboxSeatLanding{BeadID: endBead, Branch: endBranch, Landed: true}
@@ -1038,7 +1037,7 @@ func TestSeatEndAtLandingLeavesTheSandboxToThePatrolOtherwise(t *testing.T) {
 
 // A sandbox the landing deleted whose record cannot be dropped keeps the seat:
 // the record is the patrol's only handle on the sandbox, so the seat stays kept
-// until the patrol removes it (gt-0vb2fy).
+// until the patrol removes it.
 func TestSeatEndAtLandingKeepsTheSeatWhenItsRecordCannotBeRemoved(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
@@ -1388,7 +1387,7 @@ func landingRecord(t *testing.T, head, branch string) *land.LandingsFile {
 
 // A takeover lands crew/overseer/<bead>, so the landing's Worker is the crew
 // actor and not a seat. The bead the takeover built names the seat that must
-// be offered the end, and the crew actor is never named as one (gt-m1qf31).
+// be offered the end, and the crew actor is never named as one.
 func TestTakeoverSeatEndEndsTheBeadsSeatNotTheCrewActor(t *testing.T) {
 	t.Parallel()
 	const head = "0123456789abcdef"
@@ -1422,8 +1421,7 @@ func TestTakeoverSeatEndEndsTheBeadsSeatNotTheCrewActor(t *testing.T) {
 // A crew submission that claims a polecat's bead writes the seat it took the
 // bead from as a holder note, so the landed bead names that seat even though
 // its assignee is now the crew actor. The seat is offered the end with the
-// branch its agent bead records, just as the assignee would have been
-// (gt-oiu5f7).
+// branch its agent bead records, just as the assignee would have been.
 func TestTakeoverSeatEndOffersTheHolderNoteSeat(t *testing.T) {
 	t.Parallel()
 	const head = "0123456789abcdef"
@@ -1466,7 +1464,7 @@ func TestTakeoverSeatEndOffersTheHolderNoteSeat(t *testing.T) {
 // seat it points at is offered the end only when that address is this rig's
 // and its agent bead still names the landed bead: another rig's note names no
 // seat here, and a re-hooked or unreadable agent bead is refused with the
-// reason it gave (gt-bpwn45).
+// reason it gave.
 func TestTakeoverSeatEndDoesNotOfferAnUnfitHolder(t *testing.T) {
 	t.Parallel()
 	const head = "0123456789abcdef"
@@ -1529,7 +1527,7 @@ func TestTakeoverSeatEndDoesNotOfferAnUnfitHolder(t *testing.T) {
 // behind, so an assignee-only name is also the seat that built the landed bead
 // when the hook is empty and the last source issue is the bead. Any other
 // empty-hook record names no seat of this bead, and the line says which fact
-// refused it (gt-xb20n9).
+// refused it.
 func TestTakeoverSeatEndOffersASeatWhoseHookWasCleared(t *testing.T) {
 	t.Parallel()
 	const head = "0123456789abcdef"
@@ -1542,7 +1540,7 @@ func TestTakeoverSeatEndOffersASeatWhoseHookWasCleared(t *testing.T) {
 		wantLog     string
 		notDone     bool
 		// recordWorkBead seeds the work bead the seat's record names, so a row
-		// can test a hook the record still holds (gt-3wo8n6).
+		// can test a hook the record still holds.
 		recordWorkBead string
 	}{
 		{"a done seat with an empty hook is offered", beads.AgentFields{
@@ -1597,7 +1595,7 @@ func TestTakeoverSeatEndOffersASeatWhoseHookWasCleared(t *testing.T) {
 
 // An assignee-only seat is resolved from its agent bead, and only while that
 // bead still hooks the landed bead: a seat re-slung to other work has a branch
-// that is not this bead's work, so it is not offered the end (gt-m1qf31).
+// that is not this bead's work, so it is not offered the end.
 func TestTakeoverSeatEndDoesNotOfferASeatOnOtherWork(t *testing.T) {
 	t.Parallel()
 	const head = "0123456789abcdef"
@@ -1616,7 +1614,7 @@ func TestTakeoverSeatEndDoesNotOfferASeatOnOtherWork(t *testing.T) {
 }
 
 // A landing with no bead cannot name a seat: the resolution ends nothing and
-// says so once, instead of reading a bead it was never given (gt-m1qf31).
+// says so once, instead of reading a bead it was never given.
 func TestTakeoverSeatEndWithoutABeadOffersNothing(t *testing.T) {
 	t.Parallel()
 	var logs strings.Builder
@@ -1645,7 +1643,7 @@ func TestTakeoverSeatEndWithoutABeadOffersNothing(t *testing.T) {
 
 // An assignee-only seat whose intent record or sandbox record cannot show its
 // own branch is not offered, and the line says which read or which fact refused
-// it (gt-m1qf31).
+// it.
 func TestTakeoverSeatEndDoesNotOfferWhatItsSeatCannotShow(t *testing.T) {
 	t.Parallel()
 	const head = "0123456789abcdef"
@@ -1692,7 +1690,7 @@ func TestTakeoverSeatEndDoesNotOfferWhatItsSeatCannotShow(t *testing.T) {
 
 // Every polecat branch a rework's READY TO LAND blocks name is a seat the
 // landing built on, and a name that is not one path segment is skipped. A bead
-// that names no seat ends nothing and says so once (gt-m1qf31).
+// that names no seat ends nothing and says so once.
 func TestTakeoverSeatEndOffersEveryNoteSeat(t *testing.T) {
 	t.Parallel()
 	const branch = "crew/overseer/" + endBead
@@ -1737,7 +1735,7 @@ func TestTakeoverSeatEndOffersEveryNoteSeat(t *testing.T) {
 }
 
 // A polecat's own landing ends that seat as before, without reading the bead,
-// and no line names the crew actor as a polecat (gt-m1qf31).
+// and no line names the crew actor as a polecat.
 func TestTakeoverSeatEndLeavesAPolecatLandingUnchanged(t *testing.T) {
 	t.Parallel()
 	const head = "0123456789abcdef"
@@ -1773,7 +1771,7 @@ func TestTakeoverSeatEndLeavesAPolecatLandingUnchanged(t *testing.T) {
 
 // A takeover's seats are ended only on facts the end can read: a bead or
 // landing record it cannot read, and a bead that names no seat, end nothing and
-// say why in one line (gt-m1qf31).
+// say why in one line.
 func TestTakeoverSeatEndEndsNothingItCannotProve(t *testing.T) {
 	t.Parallel()
 	const branch = "crew/overseer/" + endBead
@@ -1822,7 +1820,7 @@ func TestTakeoverSeatEndEndsNothingItCannotProve(t *testing.T) {
 
 // landingSeats tells its caller which refusal it gave: a bead that names no
 // polecat seat is its own error type, so a bead read that failed is never read
-// as a bead with no seat (gt-6h7gft).
+// as a bead with no seat.
 func TestLandingSeatsTellsNoSeatFromAFailedRead(t *testing.T) {
 	t.Parallel()
 	const noSeatText = `its assignee "town/crew/owl", its READY TO LAND blocks and its holder notes name no polecat seat`
@@ -1856,7 +1854,7 @@ func TestLandingSeatsTellsNoSeatFromAFailedRead(t *testing.T) {
 
 // The branch-mismatch keep reason has one named prefix: keepReason builds it
 // from seatWorksKeepPrefix rather than a copy of the text, and the text stays
-// what the kept records already hold (gt-3ynei5).
+// what the kept records already hold.
 func TestKeepReasonBranchMismatchUsesTheSeatWorksPrefix(t *testing.T) {
 	t.Parallel()
 	end := sandboxSeatEnd{
@@ -1982,8 +1980,7 @@ func TestSandboxSeatEnderDefaultPathEndsTheSeat(t *testing.T) {
 // it has left, and the end must take it through the real keepReason to the
 // removal of its host directories - whether the agent bead reached "done" or
 // its sandbox reports its ended marker, which the end reads itself. The other
-// facts keepReason and the end read still keep a seat that is not finished
-// (gt-xb20n9).
+// facts keepReason and the end read still keep a seat that is not finished.
 func TestTakeoverSeatEndEndsADoneSeatWithNoReadyBlock(t *testing.T) {
 	t.Parallel()
 	const head = "0123456789abcdef"
@@ -2125,8 +2122,7 @@ func TestTakeoverSeatEndEndsADoneSeatWithNoReadyBlock(t *testing.T) {
 // keepReason must keep it - hook_bead is still set - leaving its host
 // directories where they are and the sandbox that holds the only copy of its
 // outbox undeleted. The control row is the same seat clean and done with its
-// hook cleared by gt done: the same landing offers it and the end removes it
-// (gt-1a1vbu).
+// hook cleared by gt done: the same landing offers it and the end removes it.
 func TestTakeoverSeatEndKeepsAReusedSeat(t *testing.T) {
 	t.Parallel()
 	const head = "0123456789abcdef"
@@ -2139,7 +2135,7 @@ func TestTakeoverSeatEndKeepsAReusedSeat(t *testing.T) {
 		wantLog  string
 		// wantCopied is how often the seat's outbox is copied out before the
 		// end decides: a moved-on seat's outbox belongs to its new run and is
-		// left alone (gt-wipy7q).
+		// left alone.
 		wantCopied int
 		// recordWorkBead seeds the work bead the seat's intent record names, so
 		// the end's hook keep comes from the record, as it does for a re-slung
@@ -2156,7 +2152,7 @@ func TestTakeoverSeatEndKeepsAReusedSeat(t *testing.T) {
 			recordWorkBead: "gt-other1",
 			wantLog:        "kept: hook_bead=gt-other1 is still set",
 			// Its outbox belongs to the run that works gt-other1, so this
-			// landing neither copies nor applies it (gt-wipy7q).
+			// landing neither copies nor applies it.
 			wantCopied: 0,
 		},
 		{
@@ -2247,7 +2243,7 @@ func TestTakeoverSeatEndKeepsAReusedSeat(t *testing.T) {
 // holds uncommitted or unpushed work. The landing offers it through the bead's
 // assignee, and the real keepReason must keep it with the cleanup_status
 // reason, leaving its host directories - the only host copy of that work -
-// where they are (gt-123qat).
+// where they are.
 func TestTakeoverSeatEndKeepsAnUncommittedOrUnpushedDoneSeat(t *testing.T) {
 	t.Parallel()
 	const head = "0123456789abcdef"
@@ -2310,7 +2306,7 @@ func TestTakeoverSeatEndKeepsAnUncommittedOrUnpushedDoneSeat(t *testing.T) {
 }
 
 // A landed, clean seat whose agent bead says push_failed is removed: the seat
-// end no longer reads that field (gt-rko6l6).
+// end no longer reads that field.
 func TestAgentBeadRetireSeatEndIgnoresPushFailed(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
@@ -2390,7 +2386,7 @@ func TestLandingWorkerAfterLandedEndsTheSeat(t *testing.T) {
 // The landing worker's after-rejection hook is the production path to a
 // rejected seat's end: the hook the rig's worker is built with starts the
 // daemon's rejected-sandbox end with the rig, the worker and the branch, off
-// the landing's goroutine (gt-az86rc).
+// the landing's goroutine.
 func TestLandingWorkerAfterRejectedEndsTheSeatsSandbox(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()

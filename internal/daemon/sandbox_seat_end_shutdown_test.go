@@ -10,7 +10,7 @@ import (
 
 // TestSeatEndShutdownSaysSo: a gateway ask the daemon's shutdown canceled says
 // so in its keep reason, apart from a gateway that cannot be asked; both keep
-// the seat and record the gateway keep (gt-ad1uh5).
+// the seat and record the gateway keep.
 func TestSeatEndShutdownSaysSo(t *testing.T) {
 	t.Parallel()
 	const askErr = "openshell sandbox get: signal: killed"

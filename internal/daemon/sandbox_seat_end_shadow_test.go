@@ -57,8 +57,7 @@ func (f *seatEndFake) brokenRecord() {
 
 // A record the end cannot read keeps the seat with the read's own failure,
 // however many passes offer the end: the decision never falls back to the
-// agent bead's hook, whose work the unreadable record may contradict
-// (gt-2u8gsj).
+// agent bead's hook, whose work the unreadable record may contradict.
 func TestAgentBeadRetireSeatEndKeepsUnreadableRecord(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
@@ -78,7 +77,7 @@ func TestAgentBeadRetireSeatEndKeepsUnreadableRecord(t *testing.T) {
 	}
 }
 
-// The seat end decides on the intent record's work bead alone (gt-3wo8n6): a
+// The seat end decides on the intent record's work bead alone: a
 // silent record answers no hook, whatever the agent bead names. It compares the
 // record against no hook: gt-04kuto removed that line.
 func TestAgentBeadRetireSeatEndFollowsRecordWorkBead(t *testing.T) {
@@ -137,8 +136,7 @@ func TestAgentBeadRetireSeatEndFollowsRecordWorkBead(t *testing.T) {
 				t.Errorf("the log does not name the decision %q:\n%s", tt.wantLine, logs.String())
 			}
 			// The end decides on the record alone, so even the row whose
-			// record and hook disagree logs no comparison between them
-			// (gt-04kuto).
+			// record and hook disagree logs no comparison between them.
 			if got := strings.Count(logs.String(), "agentbead_shadow:"); got != 0 {
 				t.Errorf("logged %d agentbead_shadow line(s), want none:\n%s", got, logs.String())
 			}
@@ -148,7 +146,7 @@ func TestAgentBeadRetireSeatEndFollowsRecordWorkBead(t *testing.T) {
 
 // A record the end cannot read keeps the seat with the read's own failure: the
 // helper's error is never a fallback to the agent bead's hook, whose work the
-// unreadable record may contradict (gt-2u8gsj).
+// unreadable record may contradict.
 func TestAgentBeadRetireSeatEndWorkBeadUnreadable(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)

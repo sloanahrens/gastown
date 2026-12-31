@@ -11,7 +11,7 @@ import (
 
 // TestSandboxSeatsOfBead: the polecats holding the bead, sorted and once each;
 // no seat for another rig, bead, empty bead or unsafe name; an unreadable record
-// is skipped; a missing registry names none; an unlistable one is an error (gt-vmaxkv).
+// is skipped; a missing registry names none; an unlistable one is an error.
 func TestSandboxSeatsOfBead(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
