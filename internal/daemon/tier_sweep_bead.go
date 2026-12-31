@@ -854,9 +854,9 @@ func tierSweepReportsBlock(red tierSweepUnitRed) string {
 // excerpt is capped at tierSweepFailureLines lines and says how many it cut. A
 // unit whose logs name no test and no finding says why, so the bead never leaves
 // a red package without a reason. The no-test-name line is left out
-// for the shell tier, whose logs are not a go test stream, and for a unit a
-// finding already explains. A unit that is the sweep's own reason, not a package
-// or script, has no unit log, so an integration or race bead quotes it.
+// for a tier other than integration and race, and for a unit a finding already
+// explains. A unit that is the sweep's own reason, not a package or script, has
+// no unit log, so an integration or race bead quotes it.
 func tierSweepFailuresBlock(tier, unit string, red tierSweepUnitRed) string {
 	if red.Mixed {
 		return "This unit ran both tagged and untagged in this tier, so its failures are not one run's: read the tier log for them."

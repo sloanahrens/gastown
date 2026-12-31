@@ -203,9 +203,12 @@ func TestGreenRefPushedOnlyForAFullyGreenCycle(t *testing.T) {
 		t.Parallel()
 		fx := newGreenRefFixture(t, now)
 		sha := fx.commit(t, "main")
+		// Integration is RED and race is GREEN, so the stage's exit 1 is judged
+		// by its own RED line: the cycle is red, not partial.
 		fx.rec.result = func(tierSweepStage) tierSweepStageResult {
 			return tierSweepStageResult{
-				output:   "tier-sweep: shell RED passed=1 failed=1 skipped=0 failed: TestRed (logs /tmp/tier-sweep.x)\n",
+				output: "tier-sweep: integration RED passed=1 failed=1 skipped=0 failed: TestRed (logs /tmp/tier-sweep.x)\n" +
+					"tier-sweep: race GREEN passed=3 failed=0 skipped=0 (logs /tmp/tier-sweep.x)\n",
 				exitCode: 1, ran: true,
 			}
 		}
@@ -219,14 +222,8 @@ func TestGreenRefPushedOnlyForAFullyGreenCycle(t *testing.T) {
 		t.Parallel()
 		fx := newGreenRefFixture(t, now)
 		sha := fx.commit(t, "main")
-		fx.rec.result = func(st tierSweepStage) tierSweepStageResult {
-			if st.slot {
-				return tierSweepStageResult{err: errors.New("slot busy")}
-			}
-			return tierSweepStageResult{
-				output:   "tier-sweep: shell GREEN passed=3 failed=0 skipped=0 (logs /tmp/tier-sweep.x)\n",
-				exitCode: 0, ran: true,
-			}
+		fx.rec.result = func(tierSweepStage) tierSweepStageResult {
+			return tierSweepStageResult{err: errors.New("slot busy")}
 		}
 		fx.runCycle(t, sha)
 		if len(fx.git.pushes) != 0 {
@@ -238,19 +235,13 @@ func TestGreenRefPushedOnlyForAFullyGreenCycle(t *testing.T) {
 		t.Parallel()
 		fx := newGreenRefFixture(t, now)
 		sha := fx.commit(t, "main")
-		// The shell tier is green, and the integration stage is cut off after
-		// it began but before race printed: race is starved, so the cycle is
-		// partial and covers no green at this tip.
-		fx.rec.result = func(st tierSweepStage) tierSweepStageResult {
-			if st.slot {
-				return tierSweepStageResult{
-					output:   "tier-sweep: integration ./internal/cmd ...\n",
-					exitCode: -1, timedOut: true, ran: true,
-				}
-			}
+		// The integration stage is cut off after it began but before race
+		// printed: race is starved, so the cycle is partial and covers no green
+		// at this tip.
+		fx.rec.result = func(tierSweepStage) tierSweepStageResult {
 			return tierSweepStageResult{
-				output:   "tier-sweep: shell GREEN passed=3 failed=0 skipped=0 (logs /tmp/tier-sweep.x)\n",
-				exitCode: 0, ran: true,
+				output:   "tier-sweep: integration ./internal/cmd ...\n",
+				exitCode: -1, timedOut: true, ran: true,
 			}
 		}
 		fx.runCycle(t, sha)

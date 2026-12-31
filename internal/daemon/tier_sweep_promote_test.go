@@ -469,8 +469,8 @@ func TestRunTierSweep_AnOddHourGreenCyclePromotesItsCommit(t *testing.T) {
 		t.Fatal("runTierSweep deferred; want a verdict")
 	}
 
-	if len(rec.stages) != 2 {
-		t.Fatalf("stages = %v, want shell then integration on an odd hour", rec.stages)
+	if len(rec.stages) != 1 {
+		t.Fatalf("stages = %v, want the integration and race stage on an odd hour", rec.stages)
 	}
 	if len(repo.pushes) != 1 || repo.pushes[0] != sha+":"+promote.MainRef {
 		t.Errorf("pushes = %v, want the swept commit pushed to main", repo.pushes)

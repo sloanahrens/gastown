@@ -78,8 +78,8 @@ func tierSweepBeadSpec(opts beads.CreateOptions) specdispatch.Spec {
 // lintTierSweepBeadAgainst lints the bead against tmpl, the template the
 // dispatcher would read for the operator's configured path. It stays LintShape:
 // LintWith also checks the Constraints paths against the target branch, and a
-// shell bead names the red script there, which needs a rig's repo the sweep's
-// text is not written against here (gt-7t1im).
+// bead naming a path there needs a rig's repo the sweep's text is not written
+// against here (gt-7t1im).
 func lintTierSweepBeadAgainst(opts beads.CreateOptions, tmpl specdispatch.Template) specdispatch.LintVerdict {
 	return specdispatch.LintShape(tierSweepBeadSpec(opts), tmpl)
 }
@@ -796,7 +796,7 @@ func TestTierSweepBead_ListsEachFailingPackagesTests(t *testing.T) {
 // without a reason. A unit whose log is not on disk says that instead. A unit a
 // slowcheck finding explains names no test and needs no such line (gt-1comao).
 // A unit that is the sweep's own reason, not a package or script, has no unit
-// log, so an integration or race bead quotes it (gt-2oyrcq); the shell tier keeps its text.
+// log, so an integration or race bead quotes it (gt-2oyrcq).
 func TestTierSweepBead_SaysWhyAUnitNamesNoTest(t *testing.T) {
 	t.Parallel()
 	const pkg = "./internal/alpha"
@@ -837,11 +837,6 @@ func TestTierSweepBead_SaysWhyAUnitNamesNoTest(t *testing.T) {
 			unit:   reason,
 			want:   "no test names: the sweep named no failing unit; its reason is: " + reason,
 			absent: "the unit's log could not be read",
-		},
-		{
-			name: "a reason on the shell tier",
-			tier: "shell",
-			unit: reason,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1499,35 +1494,6 @@ func TestTierSweepBead_MissingLogFallsBack(t *testing.T) {
 				t.Errorf("acceptance = %q, want no other unit's test", opts.Acceptance)
 			}
 		})
-	}
-}
-
-// A red shell unit files the proof item: the box names the unit the sweep saw
-// red and carries no command, since a seat cannot run the shell suite here.
-func TestTierSweepBead_ShellTierFilesTheProofItem(t *testing.T) {
-	t.Parallel()
-	d, _, bd, _ := newTierSweepDaemon(t, atHour(time.Now(), 15), "gastown")
-	d.tierSweepSeams.beads = func(string) tierSweepBeadStore { return bd }
-
-	red := map[string]tierSweepTierResult{
-		"shell": {Verdict: tierSweepRed, Passed: 5, Failed: 1, FailedNames: []string{"scripts/test-makefile.sh"}, Command: tierSweepStages("gastown")[0].command()},
-	}
-	d.tierSweepRecordBeads("gastown", "abc1234", red)
-
-	if len(bd.created) != 1 {
-		t.Fatalf("created = %+v, want one bead", bd.created)
-	}
-	opts := bd.created[0]
-	if v := lintTierSweepBead(opts); !v.Clean() {
-		t.Fatalf("the shell bead is unshaped: %s\ndescription:\n%s", v.ShapeNote(), opts.Description)
-	}
-	if want := "- [ ] The diff fixes what the shell sweep saw red in scripts/test-makefile.sh."; !strings.Contains(opts.Acceptance, want) {
-		t.Errorf("acceptance = %q, want it to carry %q", opts.Acceptance, want)
-	}
-	for _, command := range []string{"go run", "GT_TEST_DOCKER=", "gt slot run"} {
-		if strings.Contains(opts.Acceptance, command) {
-			t.Errorf("acceptance = %q, want no command (%q) in the proof item", opts.Acceptance, command)
-		}
 	}
 }
 

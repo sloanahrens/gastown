@@ -21,7 +21,7 @@ func freshWireDaemon(t *testing.T, now time.Time, tip, recorded string) (*Daemon
 	d.tierSweepSeams.worktree = func(context.Context, string, string, string) (func(), error) { return func() {}, nil }
 	state := tierSweepState{LastRun: now.Add(-time.Hour), LastSHA: recorded, LastGreenSHA: "green0", RedCycles: 3,
 		Tiers: map[string]tierSweepTierResult{
-			"shell": {Verdict: tierSweepRed, Failed: 1, FailedNames: []string{"TestRed"}, SHA: recorded},
+			"integration": {Verdict: tierSweepRed, Failed: 1, FailedNames: []string{"TestRed"}, SHA: recorded},
 		}}
 	if err := writeTierSweepState(d.config.TownRoot, "gastown", state); err != nil {
 		t.Fatal(err)
@@ -32,15 +32,15 @@ func freshWireDaemon(t *testing.T, now time.Time, tip, recorded string) (*Daemon
 	return d, rec, logs.String
 }
 
-// freshWireRun runs one cycle, checks both stage copies carry want, and checks
+// freshWireRun runs one cycle, checks the stage copy carries want, and checks
 // the cycle logs line once.
 func freshWireRun(t *testing.T, d *Daemon, rec *tierSweepRunRecorder, want time.Time, line string, logText func() string) {
 	t.Helper()
 	if !d.runTierSweep() {
 		t.Fatal("runTierSweep deferred; want a verdict")
 	}
-	if len(rec.stages) != 2 {
-		t.Fatalf("stages = %+v, want shell then integration", rec.stages)
+	if len(rec.stages) != 1 {
+		t.Fatalf("stages = %+v, want the integration and race stage", rec.stages)
 	}
 	for _, st := range rec.stages {
 		if !st.freshAfter.Equal(want) {
@@ -104,7 +104,7 @@ func TestTierSweepFreshWireRedCounts(t *testing.T) {
 	}
 	freshWireRun(t, d, rec, lastRun, freshWireLine(lastRun.Format(time.RFC3339), false), logText)
 	got := tierSweepTestState(t, d, "gastown")
-	if got.LastSHA != freshWireSHA || got.Tiers["shell"].Verdict != tierSweepRed || got.LastGreenSHA != "green0" {
+	if got.LastSHA != freshWireSHA || got.Tiers["integration"].Verdict != tierSweepRed || got.LastGreenSHA != "green0" {
 		t.Errorf("record = %+v, want the tip %s still red with no green", got, freshWireSHA)
 	}
 	if got.RedCycles != 4 {
