@@ -214,6 +214,7 @@ func imagesContainer(v Values) Container {
 		// `gt update images` finds the town from its working directory.
 		WorkingDir:   k8sdaemon.TownRootPath,
 		Env:          containerEnv(v),
+		Resources:    &k8sdaemon.ContainerResources{Requests: map[string]string{"cpu": "500m", "memory": "512Mi"}},
 		VolumeMounts: mounts(v),
 	}
 }
@@ -237,6 +238,7 @@ func updateContainer(v Values) Container {
 		Args:         args,
 		WorkingDir:   k8sdaemon.TownRootPath,
 		Env:          containerEnv(v),
+		Resources:    &k8sdaemon.ContainerResources{Requests: map[string]string{"cpu": "500m", "memory": "512Mi"}},
 		VolumeMounts: mounts(v),
 	}
 }
@@ -375,6 +377,9 @@ type Container struct {
 	WorkingDir   string        `yaml:"workingDir"`
 	Env          []EnvVar      `yaml:"env"`
 	VolumeMounts []VolumeMount `yaml:"volumeMounts"`
+	// Resources is the scheduler request both containers carry: 500m CPU and
+	// 512Mi memory, with no limit, so a roll is not BestEffort.
+	Resources *k8sdaemon.ContainerResources `yaml:"resources,omitempty"`
 }
 
 // The daemon renderer's pod types, aliased rather than copied so its exported
