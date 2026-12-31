@@ -9,7 +9,7 @@ import (
 	"github.com/steveyegge/gastown/internal/doltserver"
 )
 
-// DoltCommitRateCheck is the commits-per-day meter (gt-8z769.4): it warns
+// DoltCommitRateCheck is the commits-per-day meter: it warns
 // when any database made more Dolt commits in the last 24 hours than
 // operational.dolt.commits_per_day_warn allows (default 500, the D3 target).
 // History growth is commits, not garbage, so this is the number the beads

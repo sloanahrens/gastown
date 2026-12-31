@@ -64,7 +64,7 @@ type containerCheck struct {
 // containerChecks builds the two daemon checks with the container reading
 // wired to read. DaemonCheck also gets a running seam that fails the test: in
 // a container town it may not read a pid, and the container branch runs
-// before the seam is reached (gt-qpeei.20).
+// before the seam is reached.
 func containerChecks(t *testing.T, read func(string) containerDaemonReading) []containerCheck {
 	t.Helper()
 	pidRead := func(string) (bool, int, error) {
@@ -168,7 +168,7 @@ func TestDaemonChecks_ContainerFailsWhenNotHealthy(t *testing.T) {
 // A check with no seam runs the production reading, and a container town that
 // names no container of its own is unknown there before any docker command:
 // the production wiring is exercised, and reading through it starts no host
-// process (gt-qpeei.20).
+// process.
 func TestDaemonCheck_ContainerWithoutItsOwnContainerIsUnknown(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()

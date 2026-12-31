@@ -14,7 +14,7 @@ import (
 )
 
 // DoltStrayServersCheck detects the Dolt servers and port files a beads
-// workspace started for itself, outside the town's own server (gt-4js4f).
+// workspace started for itself, outside the town's own server.
 //
 // The orphan scan reports such a server too, as "unexpected" after 60s; what it
 // cannot say is which workspace owns the server, or that the port file beside
@@ -22,7 +22,7 @@ import (
 //
 // Read-only: it reports, and leaves the port file in place. Remediation is
 // `kill <pid>` for a stray server — a pid, never a pattern, which could match
-// another session's server (gt-gyw5w).
+// another session's server.
 type DoltStrayServersCheck struct {
 	BaseCheck
 

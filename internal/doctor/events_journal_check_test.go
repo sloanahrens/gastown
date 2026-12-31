@@ -31,7 +31,7 @@ func eventsJournalTown(t *testing.T, rigs ...string) (town string, dirs map[stri
 // TestEventsJournalCheck: a town with one store on, one off and one never set
 // warns and names the on store and the two off stores in the details; a town
 // with none on passes. bd is asked with gastown's own override removed and
-// BEADS_DIR pinned to the store (gt-7iwy0.7).
+// BEADS_DIR pinned to the store.
 func TestEventsJournalCheck(t *testing.T) {
 	t.Parallel()
 	town, dirs := eventsJournalTown(t, "alpha", "beta")

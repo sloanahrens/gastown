@@ -305,7 +305,7 @@ func TestReport_Print_SkippedSection(t *testing.T) {
 		t.Error("Output should contain summary with skipped count")
 	}
 	// A skipped check has not proven the workspace healthy, so the report
-	// must not claim everything passed (gt-whvu).
+	// must not claim everything passed.
 	if bytes.Contains(buf.Bytes(), []byte("All checks passed")) {
 		t.Errorf("Output should not claim all checks passed when a check was skipped, got: %s", output)
 	}
@@ -666,7 +666,7 @@ func TestFixableCheck(t *testing.T) {
 // TestPrintSummaryOnly_FixFailedDetailsAlwaysVisible verifies that "Fix
 // failed:" details print even WITHOUT --verbose. Fix errors that only render
 // under --verbose make a doctor repair look like a silent no-op and hide the
-// real error (gt-8po).
+// real error.
 func TestPrintSummaryOnly_FixFailedDetailsAlwaysVisible(t *testing.T) {
 	t.Parallel()
 	r := NewReport()
@@ -710,7 +710,7 @@ func TestPrintSummaryOnly_FixFailedDetailsAlwaysVisible(t *testing.T) {
 
 // TestPrintSummaryOnly_VerboseDetailsLabeledByCheck verifies that --verbose
 // prints each check's details under that check's name instead of one
-// unlabeled block after the SKIPPED list (gt-l2alj).
+// unlabeled block after the SKIPPED list.
 func TestPrintSummaryOnly_VerboseDetailsLabeledByCheck(t *testing.T) {
 	t.Parallel()
 	r := NewReport()
