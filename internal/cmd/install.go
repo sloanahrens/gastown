@@ -1096,19 +1096,3 @@ func ensureCustomTypes(beadsPath string) error {
 	}
 	return nil
 }
-
-func ensureBeadsCustomTypes(workDir string, types []string) error {
-	if len(types) == 0 {
-		return nil
-	}
-
-	for _, cfg := range []struct{ key, value string }{
-		{"types.custom", strings.Join(types, ",")},
-		{"types.infra", constants.BeadsInfraTypes},
-	} {
-		if err := beads.NewPlain(workDir, nil).ConfigSet(cfg.key, cfg.value); err != nil {
-			return fmt.Errorf("bd config set %s failed: %s", cfg.key, bdErrOutput(err))
-		}
-	}
-	return nil
-}

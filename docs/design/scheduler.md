@@ -432,7 +432,7 @@ An epic and the scheduler are complementary but distinct mechanisms: the epic gr
 | `internal/scheduler/capacity/state.go` | `SchedulerState` persistence |
 | `internal/beads/beads_sling_context.go` | Sling context CRUD (create, find, list, close, update) |
 | `internal/cmd/sling.go` | CLI entry, config-driven routing |
-| `internal/cmd/sling_schedule.go` | `scheduleBead()`, `shouldDeferDispatch()`, `isScheduled()` |
+| `internal/cmd/sling_schedule.go` | `scheduleBead()`, `shouldDeferDispatch()` |
 | `internal/cmd/scheduler.go` | `gt scheduler` command tree |
 | `internal/cmd/scheduler_epic.go` | Epic schedule/sling handlers |
 | `internal/schedulerrun/` | The queue and dispatch pass: `Run()`, context assessment, validation |

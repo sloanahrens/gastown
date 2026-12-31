@@ -901,12 +901,6 @@ func shouldRenderMemories(role string) bool {
 	return strings.EqualFold(role, string(RoleCrew))
 }
 
-// runPrimeExternalCommand runs one external tool as a subprocess, bounded by
-// primeExternalToolTimeout on the wall clock.
-func runPrimeExternalCommand(workDir, name string, args ...string) (bytes.Buffer, bytes.Buffer, error) {
-	return primeTools{}.command(workDir, name, args...)
-}
-
 // execPrimeExternalCommand is the real primeRunFunc. When ctx ends, the tool
 // is killed and Wait gives an escaped descendant holding an output pipe
 // primeExternalToolWaitDelay before returning, so prime abandons the tool
@@ -956,15 +950,6 @@ var memoryTypeLabels = map[string]string{
 	"project":   "Project Context",
 	"reference": "Reference Links",
 	"general":   "General",
-}
-
-// runMemoryInject loads memories from beads kv and outputs an index of them
-// during prime. Memories are grouped by type and ordered by priority (feedback
-// first). Only previews are rendered — the values themselves are several
-// paragraphs each, and paging them in on demand via `bd kv get <key>` keeps
-// the section from dominating the prime payload.
-func runMemoryInject(workDir string) {
-	primeTools{}.memoryIndex(workDir)
 }
 
 func (p primeTools) memoryIndex(workDir string) {
