@@ -2033,6 +2033,148 @@ func TestSpecDispatchSizeOkRework(t *testing.T) {
 	})
 }
 
+// TestSpecDispatchReworkWaiver: an over-limit rework whose kept branch adds
+// under 400 lines is waived automatically, and the dispatcher slings it onto
+// that branch only while the branch is on origin. The same bead with the branch
+// gone is held for splitting, while an under-limit rework whose branch is gone
+// is slung fresh. Over the split trigger an under-limit rework resumes its kept
+// branch when it is on origin and is held for splitting when it is gone.
+func TestSpecDispatchReworkWaiver(t *testing.T) {
+	t.Parallel()
+	const branch = "polecat/mica/gt-a+mu1"
+	rejection := func(added int) string {
+		return land.FormatRejectionNote(land.RejectionNote{Attempt: 1, Branch: branch, Reason: "gate refused", AddedLines: added})
+	}
+	waivedRework := func(added int, estimate string) specdispatch.Spec {
+		s := cleanSpec("gt-a", 1, "2026-09-29T10:00:00Z")
+		s.Labels = []string{land.LabelRework, estimate, "sp-rung:all"}
+		s.Notes = rejection(added)
+		s.KeptBranchAdded = added
+		return s
+	}
+	overLimit := func(added int) specdispatch.Spec { return waivedRework(added, "sp-minutes:40") }
+	underLimit := func(added int) specdispatch.Spec { return waivedRework(added, "sp-minutes:5") }
+	envOver := func(f *fakeSpecTown) specDispatchEnv {
+		env := f.env()
+		env.StoryPointLintOver = 11
+		return env
+	}
+	autoWaived := func(s specdispatch.Spec) bool {
+		return specdispatch.AutoWaived(s, specdispatch.Sections(s.Description)["size"], envOver(newFakeSpecTown()).lintOptionsFor("gastown"))
+	}
+	if !autoWaived(overLimit(300)) || autoWaived(underLimit(100)) {
+		t.Fatalf("AutoWaived = %t for overLimit(300), %t for underLimit(100), want true and false", autoWaived(overLimit(300)), autoWaived(underLimit(100)))
+	}
+	splitEnv := func(f *fakeSpecTown) specDispatchEnv {
+		env := envOver(f)
+		env.After = neverTimer
+		env.StoryPointSplitOver = 11
+		env.StoryPointEstimate = func(context.Context, string) (specEstimateOutcome, error) {
+			return splitOutcome("estimated", 13, 20, "all", ""), nil
+		}
+		return env
+	}
+
+	t.Run("an over-limit rework whose kept branch is on origin resumes it", func(t *testing.T) {
+		t.Parallel()
+		f := newFakeSpecTown(overLimit(300))
+		f.originBranches["gastown/"+branch] = true
+
+		r := runSpecDispatchCycle(envOver(f))
+		if got := strings.Join(f.slungResume, "|"); got != branch {
+			t.Fatalf("slung %v resume %q, want the kept branch %q", f.slung, got, branch)
+		}
+		if len(r.Dispatched) != 1 || !strings.Contains(r.Dispatched[0].Line, "resumed "+branch) {
+			t.Fatalf("dispatched = %+v, want the line to name the resumed branch", r.Dispatched)
+		}
+	})
+
+	t.Run("an over-limit rework whose kept branch is gone is held for splitting", func(t *testing.T) {
+		t.Parallel()
+		f := newFakeSpecTown(overLimit(300))
+
+		r := runSpecDispatchCycle(envOver(f))
+		if len(f.slung) != 0 {
+			t.Fatalf("slung %v, want none: the waived rework has no kept branch", f.slung)
+		}
+		if len(r.Skipped) != 1 || !strings.Contains(r.Skipped[0].Line, "must be split") {
+			t.Fatalf("skipped = %+v, want the must-split line", r.Skipped)
+		}
+	})
+
+	t.Run("an under-limit rework whose kept branch is gone is slung fresh", func(t *testing.T) {
+		t.Parallel()
+		f := newFakeSpecTown(underLimit(100))
+
+		r := runSpecDispatchCycle(envOver(f))
+		if len(f.slung) != 1 || f.slungResume[0] != "" {
+			t.Fatalf("slung %v resume %v, want a fresh sling: the branch is gone", f.slung, f.slungResume)
+		}
+		if len(r.Dispatched) != 1 || !strings.Contains(r.Dispatched[0].Line, "resume branch "+branch+" gone") {
+			t.Fatalf("dispatched = %+v, want the line to name the gone branch", r.Dispatched)
+		}
+	})
+
+	t.Run("the automatic waiver writes no split label and no split note", func(t *testing.T) {
+		t.Parallel()
+		f := newFakeSpecTown(overLimit(300))
+		f.originBranches["gastown/"+branch] = true
+		env := splitEnv(f)
+		r := runSpecDispatchCycle(env)
+
+		if len(f.slung) != 1 || f.slungResume[0] != branch {
+			t.Fatalf("slung %v resume %v, want the waived rework resumed on %q", f.slung, f.slungResume, branch)
+		}
+		if len(splitHoldLines(r.Skipped)) != 0 {
+			t.Fatalf("skipped = %+v, want no split hold", r.Skipped)
+		}
+		if slices.Contains(f.labels["gt-a"], specdispatch.SplitLabel) || len(splitNotes(f, "gt-a")) != 0 {
+			t.Fatalf("labels = %v, notes = %q, want no split label or note", f.labels["gt-a"], splitNotes(f, "gt-a"))
+		}
+		if got := splitSlungLabels(f, "gt-a"); !slices.Equal(got, []string{"sp-slung:size-ok"}) {
+			t.Fatalf("sp-slung labels = %q, want exactly [sp-slung:size-ok]", got)
+		}
+	})
+
+	t.Run("a rework ReworkWaived passes but AutoWaived does not resumes its kept branch over the split trigger", func(t *testing.T) {
+		t.Parallel()
+		f := newFakeSpecTown(underLimit(100))
+		f.originBranches["gastown/"+branch] = true
+		env := splitEnv(f)
+		r := runSpecDispatchCycle(env)
+
+		if len(f.slung) != 1 || f.slungResume[0] != branch {
+			t.Fatalf("slung %v resume %v, want the rework resumed on %q", f.slung, f.slungResume, branch)
+		}
+		if got := splitSlungLabels(f, "gt-a"); !slices.Equal(got, []string{"sp-slung:size-ok"}) {
+			t.Fatalf("sp-slung labels = %q, want exactly [sp-slung:size-ok]", got)
+		}
+		if slices.Contains(f.labels["gt-a"], specdispatch.SplitLabel) || len(splitHoldLines(r.Skipped)) != 0 {
+			t.Fatalf("labels = %v skipped = %+v, want no split label or hold", f.labels["gt-a"], r.Skipped)
+		}
+	})
+
+	t.Run("a rework ReworkWaived passes but AutoWaived does not is held when its kept branch is gone", func(t *testing.T) {
+		t.Parallel()
+		f := newFakeSpecTown(underLimit(100))
+		env := splitEnv(f)
+		r := runSpecDispatchCycle(env)
+
+		if len(f.slung) != 0 {
+			t.Fatalf("slung %v, want none: the gone-branch rework is held for splitting", f.slung)
+		}
+		if len(r.Skipped) != 1 || !strings.Contains(r.Skipped[0].Line, "held for splitting") {
+			t.Fatalf("skipped = %+v, want the split hold line", r.Skipped)
+		}
+		if !slices.Contains(f.labels["gt-a"], specdispatch.SplitLabel) {
+			t.Fatalf("labels = %v, want %s written", f.labels["gt-a"], specdispatch.SplitLabel)
+		}
+		if got := splitSlungLabels(f, "gt-a"); len(got) != 0 {
+			t.Fatalf("sp-slung labels = %q, want none", got)
+		}
+	})
+}
+
 // TestSpecDispatchHoldsACandidateWhenOriginCannotBeChecked: a resume branch
 // that cannot be verified is unknown, not gone, so the bead is left for the
 // next tick instead of being handed to a polecat starting from main.
