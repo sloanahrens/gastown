@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// The seat-refill policy keys on polecat_pool (gt-y3pgh.12): absent means the
+// The seat-refill policy keys on polecat_pool: absent means the
 // value the plugin dispatched on before the keys existed, a value in the file
 // wins, and Validate refuses what the plugin cannot act on.
 func TestPolecatPool_SeatRefillPolicy(t *testing.T) {
@@ -84,7 +84,7 @@ func TestPolecatPool_SeatRefillPolicy(t *testing.T) {
 	})
 }
 
-// max_total is the cap beside the per-agent ones (gt-bcpj5): it bounds live
+// max_total is the cap beside the per-agent ones: it bounds live
 // polecats across every seat, an absent key and a written 0 both read as a town
 // with no total cap, and a file that names it loads it and keeps it.
 func TestPolecatPool_MaxTotal(t *testing.T) {
@@ -128,7 +128,7 @@ func TestPolecatPool_MaxTotal(t *testing.T) {
 	}
 }
 
-// cpus is the sandbox CPU count the seat sizing divides (gt-3ueid): the pool
+// cpus is the sandbox CPU count the seat sizing divides: the pool
 // block decodes it under strict decoding, a key beside it the pool does not
 // name is refused, and a written value below 1 is refused with the key named
 // rather than sizing a seat from nothing.

@@ -8,7 +8,7 @@ import (
 
 // TestLoadOperatorConfig: the operator identities come from the town settings
 // file's operator.names, and a file or section that is not there is nothing
-// configured rather than an error (gt-ywuip).
+// configured rather than an error.
 func TestLoadOperatorConfig(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -74,7 +74,7 @@ func TestLoadOperatorConfig(t *testing.T) {
 
 // TestLoadOperatorConfigReportsAnUnparseableFile: a settings file that is there
 // and does not parse is an error, so the caller fails closed instead of reading
-// it as "no operator identities" (gt-ywuip).
+// it as "no operator identities".
 func TestLoadOperatorConfigReportsAnUnparseableFile(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -91,7 +91,7 @@ func TestLoadOperatorConfigReportsAnUnparseableFile(t *testing.T) {
 
 // TestOperatorConfigMatches: a name is matched exactly after the author and the
 // name are trimmed, case-sensitively, and neither an empty author nor an empty
-// name matches anything (gt-ywuip).
+// name matches anything.
 func TestOperatorConfigMatches(t *testing.T) {
 	t.Parallel()
 	op := &OperatorConfig{Names: []string{"Ada Operator", "  ada-operator  ", ""}}

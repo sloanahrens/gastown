@@ -8,7 +8,7 @@ import (
 
 // TestReconcilerConfigDefaults: an absent block and an empty one read the
 // design's defaults — shadow on, a five-minute pass, a two-hour grace and the
-// four freshness limits the duties shipped with (gt-709ssw).
+// four freshness limits the duties shipped with.
 func TestReconcilerConfigDefaults(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
@@ -46,7 +46,7 @@ func TestReconcilerConfigDefaults(t *testing.T) {
 // TestReconcilerConfigRefusesBadValues: a value the block cannot use is refused
 // rather than clamped, and each error names the entry to fix. These rows belong
 // to gt-a4jff0 (part b); they land here because the presubmit refuses an added
-// error branch that no test drives (gt-709ssw). A Value such as 100d does not
+// error branch that no test drives. A Value such as 100d does not
 // parse as a Go duration, so the ceiling row uses 1000h to reach the range
 // branch.
 func TestReconcilerConfigRefusesBadValues(t *testing.T) {

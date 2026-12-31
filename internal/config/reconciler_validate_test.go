@@ -8,7 +8,7 @@ import (
 // TestReconcilerValidate: ValidateDaemonPatrolConfig refuses a present
 // reconciler block whose interval or grace the patrol's parsers refuse, naming
 // the settings key the operator edits, and accepts an absent block, unset keys
-// and the bounds (gt-tf650y). The refusal rows leave Enabled unset: a present
+// and the bounds. The refusal rows leave Enabled unset: a present
 // block is refused whether or not the patrol is on.
 func TestReconcilerValidate(t *testing.T) {
 	t.Parallel()
@@ -77,8 +77,8 @@ func TestReconcilerValidate(t *testing.T) {
 
 // TestReconcilerValidateLimits: ValidateDaemonPatrolConfig refuses a present
 // reconciler block whose limit for any of the four duties the patrol grades is
-// out of range, naming that duty's settings key, and accepts the defaults
-// (gt-vh4noj). The refusal rows leave Enabled unset: a present block is refused
+// out of range, naming that duty's settings key, and accepts the defaults.
+// The refusal rows leave Enabled unset: a present block is refused
 // whether or not the patrol is on.
 func TestReconcilerValidateLimits(t *testing.T) {
 	t.Parallel()

@@ -228,7 +228,7 @@ func TestLoadOperationalConfig_WithConfig(t *testing.T) {
 	}
 }
 
-// The health notify command is the operator's pager (gt-s3rec.3), so it has
+// The health notify command is the operator's pager, so it has
 // to survive the strict decode of settings/config.json and come back through
 // the one accessor the daemon reads.
 func TestLoadOperationalConfig_HealthNotifyCommand(t *testing.T) {
@@ -466,7 +466,7 @@ func TestPressureThresholds_JSON(t *testing.T) {
 }
 
 // TestContainerGateThresholds_YieldDefaults: yielding to a running gate is on
-// by default (gt-22hdp.29), with a 30-minute cap.
+// by default, with a 30-minute cap.
 func TestContainerGateThresholds_YieldDefaults(t *testing.T) {
 	t.Parallel()
 
@@ -537,7 +537,7 @@ func TestDoltThresholds_CommitsPerDayWarn(t *testing.T) {
 	}
 }
 
-// TestDoltThresholds_ServerTunables: the seven server tunables (gt-y3pgh.2.3)
+// TestDoltThresholds_ServerTunables: the seven server tunables
 // decode from operational.dolt and their accessors report value and presence.
 // A negative wait_timeout resolves to 0 (the override is disabled); an
 // explicitly empty time_zone stays present; an empty user or log_level is
@@ -619,7 +619,7 @@ func TestDoltThresholds_ServerTunables(t *testing.T) {
 // TestDoltLogLevelSetting_Validates: only the levels Dolt's config.yaml accepts
 // are returned, lowercased; a typo, surrounding whitespace, a newline, a colon
 // or a ${...} reference is unset, so a value that would make Dolt reject or
-// mis-parse the file never reaches it (gt-it0zt).
+// mis-parse the file never reaches it.
 func TestDoltLogLevelSetting_Validates(t *testing.T) {
 	t.Parallel()
 

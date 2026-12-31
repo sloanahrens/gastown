@@ -101,7 +101,7 @@ func TestLoadOrCreateTownSettingsBrokenFileIsAParseError(t *testing.T) {
 
 // TestLoadOrCreateTownSettingsLeavesAnAbsentFileAbsent: the name says create,
 // the function only reads, so a reader does not seed settings/config.json for
-// a town that never configured one (gt-1g7tg).
+// a town that never configured one.
 func TestLoadOrCreateTownSettingsLeavesAnAbsentFileAbsent(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

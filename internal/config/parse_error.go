@@ -48,7 +48,7 @@ func (e *ParseError) Is(target error) bool { return target == ErrUnparseable }
 
 func (e *ParseError) Unwrap() error { return e.Err }
 
-// DecodeJSONFile is the one parser for town config files (gt-y3pgh.1). It
+// DecodeJSONFile is the one parser for town config files. It
 // decodes data (read from path) into v strictly: one JSON value, and every
 // object key declared by v's type. Any failure is a *ParseError naming the
 // file, the offset turned into a line and column, and for unknown keys every

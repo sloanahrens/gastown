@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// The two-seat keys the seat map replaced (gt-mukgk). A file that still holds
+// The two-seat keys the seat map replaced. A file that still holds
 // one does not load: the dispatcher would otherwise read config that looks
 // authoritative and does nothing. The error names the replacement and says to
 // run gt pool migrate, which converts the file.

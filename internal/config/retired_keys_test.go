@@ -14,7 +14,7 @@ func settingsWith(members string) []byte {
 }
 
 // Every retired seat key fails the load with a message that names what replaced
-// it and says to run gt pool migrate, whichever file holds it (gt-mukgk).
+// it and says to run gt pool migrate, whichever file holds it.
 func TestRetiredSeatKeysFailToLoad(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -144,7 +144,7 @@ func TestLoadOrCreateTownSettingsRefusesARetiredKey(t *testing.T) {
 }
 
 // A seat cap below zero is refused at load by Validate, so a hand-edited file
-// cannot read as a closed seat by accident (gt-71dgi).
+// cannot read as a closed seat by accident.
 func TestPolecatPoolValidateRejectsNegativeSeatCap(t *testing.T) {
 	t.Parallel()
 	err := (&PolecatPool{Seats: map[string]SeatConfig{"deepseek-flash": {Cap: -1}}}).Validate()

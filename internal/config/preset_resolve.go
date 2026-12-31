@@ -13,7 +13,7 @@ import (
 // rig (LoadAgentRegistryFor). ok=false means no agent of that name is
 // configured: callers must treat that as an unknown harness, never as
 // Claude. A configured agent always resolves, to Claude when its command is
-// a wrapper (claude-9a8).
+// a wrapper.
 func ResolveAgentPreset(name, townRoot, rigPath string) (*AgentPresetInfo, bool) {
 	if name == "" {
 		return nil, false

@@ -13,7 +13,7 @@ import (
 
 // overseerDetectTimeout bounds each identity detection command. Detection runs
 // inside read-only paths (gt status reaches it through LoadOrDetectOverseer),
-// so a wedged git or gh must not hang the caller (gt-ptysu).
+// so a wedged git or gh must not hang the caller.
 const overseerDetectTimeout = 5 * time.Second
 
 // runOverseerDetection runs one identity detection command in dir, cut off at
@@ -120,7 +120,7 @@ func validateOverseerConfig(c *OverseerConfig) error {
 //
 // A config file that is there and does not parse stops detection: gt install
 // saves what this returns, so detecting over it would replace a hand-edited
-// identity (gt-ptysu).
+// identity.
 func DetectOverseer(townRoot string) (*OverseerConfig, error) {
 	configPath := OverseerConfigPath(townRoot)
 
@@ -240,7 +240,7 @@ func detectFromEnvironment() *OverseerConfig {
 // LoadOrDetectOverseer loads existing config or detects and saves a new one.
 // A config file that exists and does not parse is returned as an error and
 // left alone: detection would overwrite a hand-edited identity with whatever
-// git or gh reports, from a call gt status makes (gt-ptysu).
+// git or gh reports, from a call gt status makes.
 func LoadOrDetectOverseer(townRoot string) (*OverseerConfig, error) {
 	configPath := OverseerConfigPath(townRoot)
 

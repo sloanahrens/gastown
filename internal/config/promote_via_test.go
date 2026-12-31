@@ -10,7 +10,7 @@ import (
 
 // TestForgejoPromoteVia: merge_queue.forgejo.promote_via loads from a rig's
 // settings, a rig-local value overrides the tier below it, and a value this
-// binary does not implement is refused with the key named (gt-182zb).
+// binary does not implement is refused with the key named.
 func TestForgejoPromoteVia(t *testing.T) {
 	t.Parallel()
 
