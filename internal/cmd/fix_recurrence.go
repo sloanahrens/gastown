@@ -18,9 +18,9 @@ import (
 )
 
 // fix_recurrence.go is `gt fix-recurrence scan`: the first step of the
-// fix-recurrence signal (gt-1cf7l5). It reads the rig's beads once, asks the
+// fix-recurrence signal. It reads the rig's beads once, asks the
 // package for the edges their prose proposes, and prints them; --apply runs the
-// idempotent writes the package plans instead (gt-x9b94p).
+// idempotent writes the package plans instead.
 
 // fixRecurrenceListArgs is the scan's one read: every bead in the rig, closed
 // beads and the infrastructure beads a citation can name included, with no

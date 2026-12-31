@@ -19,10 +19,10 @@ import (
 // plugins and patrols need the Mac's toolchain, its Docker Desktop engine, its
 // launchd or its files. The audit in internal/config classifies every one the
 // town has, so the container's daemon.container_off can be checked for a name
-// the audit does not know (gt-1oz0t); the settings validator reads the same
-// table (gt-yjzepk.4). The host-side and needs-a-seam names are
+// the audit does not know; the settings validator reads the same
+// table. The host-side and needs-a-seam names are
 // daemon.container_off in the container's settings; the host agent runs the
-// host-side ones on the host (gt-w9nux).
+// host-side ones on the host.
 
 type (
 	stepClass  = config.DaemonStepClass

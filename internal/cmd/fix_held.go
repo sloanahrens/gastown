@@ -13,10 +13,10 @@ import (
 	"github.com/steveyegge/gastown/internal/fixrecurrence"
 )
 
-// fix_held.go is the fix-recurrence signal's rate (gt-t9vnda): it reads the
+// fix_held.go is the fix-recurrence signal's rate: it reads the
 // rig's beads once, the way `gt fix-recurrence scan` does, and hands
 // fixrecurrence.Report the bugs the window closed and the claims the store
-// already carries against them. `gt fix-held` prints that result (gt-tiaczu).
+// already carries against them. `gt fix-held` prints that result.
 
 // The labels Plan writes on a citing bead when it records a recurrence or a
 // same-class claim (internal/fixrecurrence/plan.go). Each names a claim from
