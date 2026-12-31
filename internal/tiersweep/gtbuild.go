@@ -20,12 +20,12 @@ const gtBinName = "gt"
 
 // gtBinDirName is the directory under a runner's work tree that holds the
 // sweep's gt binary: the runner deletes the tree when the run ends, so the
-// binary goes with it (gt-pnzx3m).
+// binary goes with it.
 const gtBinDirName = "gt-bin"
 
 // gtBinTempPattern names the temporary directory a host sweep builds its gt
 // binary in. A host sweep has no work tree to put it in, so it removes the
-// directory itself once the integration tier has run (gt-pnzx3m).
+// directory itself once the integration tier has run.
 const gtBinTempPattern = "tier-sweep-gt."
 
 // buildLogName is the file the build's output is kept in, in the log directory,
@@ -35,7 +35,7 @@ const buildLogName = "gt-build.log"
 // buildTimeout bounds the sweep's one go build. Warm it links in about 8 s,
 // and the sweep has every package still ahead of it: a build that has not
 // finished in buildTimeout is stuck on something the sweep will not wait out,
-// and the packages behind it are what the run is for (gt-2daks).
+// and the packages behind it are what the run is for.
 const buildTimeout = 10 * time.Minute
 
 // buildKilledCode is what a build buildTimeout stopped reports. It is the
@@ -82,7 +82,7 @@ var ProcessBuildExec BuildExec = func(dir string, env []string, argv []string, o
 // cleanup that removes the directory holding it. The directory is under the
 // runner's work tree when it gave one, and a temporary directory otherwise,
 // because the binary is 66 MB and the daemon keeps each run's log directory:
-// the binary is never one of the logs (gt-pnzx3m).
+// the binary is never one of the logs.
 //
 // A failed build returns "": the sweep carries on with TIER_SWEEP_GT_BIN unset,
 // so each package builds its own copy the way it did before this binary
@@ -157,7 +157,7 @@ func (s *Sweep) gtBinDir() (string, error) {
 // gtBinCleanup returns the call that removes the directory the gt binary was
 // built in, once the packages that use the binary have run. A removal that
 // fails is one stderr line and changes no verdict, as the log directory's own
-// removal is (gt-xk9my).
+// removal is.
 func (s *Sweep) gtBinCleanup(dir string) func() {
 	return func() {
 		removeAll := s.RemoveAll

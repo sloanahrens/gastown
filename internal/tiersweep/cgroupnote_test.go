@@ -7,7 +7,7 @@ import (
 )
 
 // TestSweepCgroupNote pins the once-per-sweep line: only a print spends it,
-// and a nil error or writer stays silent (gt-3wb27k).
+// and a nil error or writer stays silent.
 func TestSweepCgroupNote(t *testing.T) {
 	t.Parallel()
 	first := errors.New("first failure")
