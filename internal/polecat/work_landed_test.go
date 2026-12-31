@@ -11,7 +11,7 @@ import (
 )
 
 // The bead is the seat's hook while it has one, and the bead its branch name
-// encodes once the hook is cleared (gt-jol0i).
+// encodes once the hook is cleared.
 func TestSeatBeadID(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

@@ -13,7 +13,7 @@ import (
 // gateway is asked once and its answer becomes a line: a gateway that holds the
 // sandbox is named with its phase as not removed because the seat record is
 // silent; one that cannot answer is named with its error and the gateways after
-// it are still asked; not found adds no line (gt-xo4p78).
+// it are still asked; not found adds no line.
 func TestUnnamedSandboxLines(t *testing.T) {
 	t.Parallel()
 	const name = "gt-abacus"

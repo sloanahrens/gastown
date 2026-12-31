@@ -16,7 +16,7 @@ import (
 // TestNewWorkSurvivalUsesTheRemoteQueryTimeout.
 // An https origin that stalls must not hang the predicate: over http git
 // forks git-remote-http, and the bounded remote calls kill that helper along
-// with git, so the answer comes back "unknown" near the bound (gt-vm5g4).
+// with git, so the answer comes back "unknown" near the bound.
 func TestIntegrationSurvivingWorkStallingHTTPOriginIsUnknownAndBounded(t *testing.T) {
 	for _, k := range []string{"http_proxy", "HTTP_PROXY", "https_proxy", "HTTPS_PROXY", "all_proxy", "ALL_PROXY"} {
 		t.Setenv(k, "")
