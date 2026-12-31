@@ -10,7 +10,7 @@ import (
 
 // TestPackageTestNamesListsEveryPackage: the names of two packages come back in package then
 // file order, each file read through openDir from its package's Dir, with the environment
-// environ returns; the only command run is go list (gt-icmj4w).
+// environ returns; the only command run is go list.
 func TestPackageTestNamesListsEveryPackage(t *testing.T) {
 	t.Parallel()
 	const out = `{"ImportPath":"x/a","Dir":"/w/a","TestGoFiles":["a_test.go"],"XTestGoFiles":["a_x_test.go"]}
@@ -53,7 +53,7 @@ func TestPackageTestNamesListsEveryPackage(t *testing.T) {
 
 // TestPackageTestNamesRefusesAFailedStep: a go list that fails, a package go list cannot load,
 // a test file that cannot be read and one that does not parse each return an error and no
-// names, so a partial listing is never read as a package with no tests (gt-icmj4w).
+// names, so a partial listing is never read as a package with no tests.
 func TestPackageTestNamesRefusesAFailedStep(t *testing.T) {
 	t.Parallel()
 	const listed = `{"ImportPath":"x/a","Dir":"/w/a","TestGoFiles":["a_test.go"]}
@@ -83,7 +83,7 @@ func TestPackageTestNamesRefusesAFailedStep(t *testing.T) {
 }
 
 // TestStaticGateListerSelectsByPattern: the pattern keeps the names it selects, in package then
-// file order, and go list runs with the Gate line's tags and packages (gt-002qkd).
+// file order, and go list runs with the Gate line's tags and packages.
 func TestStaticGateListerSelectsByPattern(t *testing.T) {
 	t.Parallel()
 	const out = `{"ImportPath":"x/a","Dir":"/w/a","TestGoFiles":["a_test.go"]}
@@ -123,7 +123,7 @@ func TestStaticGateListerSelectsByPattern(t *testing.T) {
 }
 
 // TestStaticGateListerListsANameOnceInAStableOrder: a name two packages declare is listed once, at
-// its first position, the same on every run (gt-002qkd).
+// its first position, the same on every run.
 func TestStaticGateListerListsANameOnceInAStableOrder(t *testing.T) {
 	t.Parallel()
 	const out = `{"ImportPath":"x/a","Dir":"/w/a","TestGoFiles":["a_test.go"]}
@@ -151,7 +151,7 @@ func TestStaticGateListerListsANameOnceInAStableOrder(t *testing.T) {
 }
 
 // TestStaticGateListerErrors: a go list that fails, an unreadable test file and a -run pattern
-// that does not compile each end the call with its error and no names (gt-002qkd).
+// that does not compile each end the call with its error and no names.
 func TestStaticGateListerErrors(t *testing.T) {
 	t.Parallel()
 	errList := errors.New("list failed")

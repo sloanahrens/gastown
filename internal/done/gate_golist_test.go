@@ -23,7 +23,7 @@ func fakeGoList(out string, err error, argv *[]string) gateListCommand {
 }
 
 // TestGoListTestFilesArgvAndDecode: the argv is the go list line, with -tags only when the
-// Gate line names tags; each package's files are TestGoFiles then XTestGoFiles with its Dir (gt-y9uww1).
+// Gate line names tags; each package's files are TestGoFiles then XTestGoFiles with its Dir.
 func TestGoListTestFilesArgvAndDecode(t *testing.T) {
 	t.Parallel()
 	const flags = "-json=ImportPath,Dir,TestGoFiles,XTestGoFiles,Error"
@@ -57,7 +57,7 @@ func TestGoListTestFilesArgvAndDecode(t *testing.T) {
 
 // TestGoListTestFilesPackageError: a package go list could not load carries an Error and no
 // files; it is refused by name, the first such package wins, and no listing comes back, so
-// a missing package is never read as a package with no tests (gt-ehy53r).
+// a missing package is never read as a package with no tests.
 func TestGoListTestFilesPackageError(t *testing.T) {
 	t.Parallel()
 	const out = `{"ImportPath":"x/a","Dir":"/w/a","TestGoFiles":["a_test.go"]}
@@ -80,7 +80,7 @@ func TestGoListTestFilesPackageError(t *testing.T) {
 }
 
 // TestGoListTestFilesRefusesABadRun: a go list that fails, or prints output that does not
-// decode, returns an error and no listing, so a partial answer is never read as clean (gt-y9uww1).
+// decode, returns an error and no listing, so a partial answer is never read as clean.
 func TestGoListTestFilesRefusesABadRun(t *testing.T) {
 	t.Parallel()
 	tests := map[string]gateListCommand{

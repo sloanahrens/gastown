@@ -21,7 +21,7 @@ func (c failingUpdateClient) Update(string, beads.UpdateOptions) error { return 
 
 // TestReadyLabelWriteTouchesStamp: a submission touches the rig's ready stamp
 // once the label write is verified, so an idle worker lists the board on its
-// next pass rather than waiting for its ceiling (gt-flo7a). A label write that
+// next pass rather than waiting for its ceiling. A label write that
 // failed leaves no stamp: there is nothing on the board to list.
 func TestReadyLabelWriteTouchesStamp(t *testing.T) {
 	t.Parallel()
