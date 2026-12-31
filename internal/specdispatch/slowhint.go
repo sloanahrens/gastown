@@ -3,7 +3,7 @@ package specdispatch
 import "regexp"
 
 // SlowTextHint reports whether a bead's text talks about slow or timed-out
-// tests, the trigger for showing the town's prior records on slow tests (dv-fg6o).
+// tests, the trigger for showing the town's prior records on slow tests.
 func SlowTextHint(text string) bool {
 	return slowTextRe.MatchString(text)
 }

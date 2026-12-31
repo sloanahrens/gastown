@@ -20,8 +20,7 @@ func pinnedDocTree(files ...string) *TargetTree {
 }
 
 // A bead whose Constraints edit a pinned Go file and do not name the document
-// earns one WARN line naming the document, the file and the test to add
-// (gt-g3axjd.1).
+// earns one WARN line naming the document, the file and the test to add.
 func TestPinnedDocWarnsForAnEditedPinnedFile(t *testing.T) {
 	t.Parallel()
 	const file = "internal/daemon/tier_sweep.go"
@@ -37,7 +36,7 @@ func TestPinnedDocWarnsForAnEditedPinnedFile(t *testing.T) {
 }
 
 // A bead that names the document, or says the cited lines do not move, gets no
-// warning (gt-g3axjd.1).
+// warning.
 func TestPinnedDocQuietWhenTheDocumentIsNamedOrLinesStay(t *testing.T) {
 	t.Parallel()
 	const file = "internal/daemon/tier_sweep.go"
@@ -59,7 +58,7 @@ func TestPinnedDocQuietWhenTheDocumentIsNamedOrLinesStay(t *testing.T) {
 }
 
 // A reference-only path, a path no document pins, a nil tree, an error tree and
-// an empty pinned set each get no warning (gt-g3axjd.1).
+// an empty pinned set each get no warning.
 func TestPinnedDocQuietForReadOnlyUnpinnedAndNoTree(t *testing.T) {
 	t.Parallel()
 	const file = "internal/daemon/tier_sweep.go"
@@ -87,7 +86,7 @@ func TestPinnedDocQuietForReadOnlyUnpinnedAndNoTree(t *testing.T) {
 }
 
 // The warning is advice: the lint's route is the same with it and without it,
-// and the one line is added to the warnings the lint reports (gt-g3axjd.1).
+// and the one line is added to the warnings the lint reports.
 func TestPinnedDocLeavesTheRouteAlone(t *testing.T) {
 	t.Parallel()
 	const file = "internal/daemon/tier_sweep.go"

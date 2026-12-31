@@ -30,7 +30,7 @@ const goodAcceptance = `- [ ] one
 - [ ] three`
 
 // goodSpec is a plain work bead: no spec label, type task. The shape is the
-// whole gate (gt-mmsr2), so it must lint clean as it stands.
+// whole gate, so it must lint clean as it stands.
 func goodSpec() Spec {
 	return Spec{
 		ID:          "gt-good",
@@ -65,7 +65,7 @@ func sizedSpec(size string, labels ...string) Spec {
 }
 
 // A bead for the overseer is not polecat work, so its Size may say one
-// overseer session instead of one worker (gt-hgt9j.13).
+// overseer session instead of one worker.
 func TestOwnerSessionAcceptsOverseerOnlyBead(t *testing.T) {
 	t.Parallel()
 	s := sizedSpec("One overseer session of about an hour.", "overseer-only")
@@ -74,7 +74,7 @@ func TestOwnerSessionAcceptsOverseerOnlyBead(t *testing.T) {
 	}
 }
 
-// The operator wording is accepted the same way (gt-hgt9j.13).
+// The operator wording is accepted the same way.
 func TestOwnerSessionAcceptsOperatorOnlyBead(t *testing.T) {
 	t.Parallel()
 	s := sizedSpec("one operator session", "operator-only")
@@ -84,7 +84,7 @@ func TestOwnerSessionAcceptsOperatorOnlyBead(t *testing.T) {
 }
 
 // The wording alone buys nothing: an ordinary bead keeps the one-worker rule
-// and is refused on size (gt-hgt9j.13).
+// and is refused on size.
 func TestOwnerSessionRefusesOrdinaryBead(t *testing.T) {
 	t.Parallel()
 	s := sizedSpec("One overseer session of about an hour.")
@@ -95,7 +95,7 @@ func TestOwnerSessionRefusesOrdinaryBead(t *testing.T) {
 }
 
 // Spec.HasLabel trims and folds, so a label written with padding and capitals
-// counts (gt-hgt9j.13).
+// counts.
 func TestOwnerSessionLabelMatchIgnoresCaseAndSpace(t *testing.T) {
 	t.Parallel()
 	s := sizedSpec("One overseer session of about an hour.", " Overseer-Only ")
@@ -105,7 +105,7 @@ func TestOwnerSessionLabelMatchIgnoresCaseAndSpace(t *testing.T) {
 }
 
 // The owner wording relaxes the Size rule alone: an overseer-only bead missing
-// its Gate section is still refused (gt-hgt9j.13).
+// its Gate section is still refused.
 func TestOwnerSessionStillChecksSections(t *testing.T) {
 	t.Parallel()
 	s := sizedSpec("One overseer session of about an hour.", "overseer-only")
@@ -202,7 +202,7 @@ func TestLintNamesEveryMissingField(t *testing.T) {
 }
 
 // Shape is property of the bead, not its type: every work-bead type lints the
-// same, and neither the type nor a missing spec label is a refusal (gt-mmsr2).
+// same, and neither the type nor a missing spec label is a refusal.
 func TestLintChecksEveryWorkBeadType(t *testing.T) {
 	t.Parallel()
 	for _, typ := range []string{"task", "bug", "feature", "", "TASK"} {
@@ -354,7 +354,7 @@ func TestLintListsEveryRefusalInOrder(t *testing.T) {
 }
 
 // ShapeNote is the comment a warn-mode shape gate leaves on a bead: every
-// refusal, or the planning route, in seat-refill's own text (gt-cq5gb).
+// refusal, or the planning route, in seat-refill's own text.
 func TestVerdictShapeNote(t *testing.T) {
 	t.Parallel()
 	if got := (LintVerdict{Route: RouteDispatch}).ShapeNote(); got != "" {
@@ -379,8 +379,7 @@ func TestVerdictShapeNote(t *testing.T) {
 
 // UnshapedReason is the dispatcher's hold reason for a refused bead: every
 // failed field, in check order, after the "unshaped:" prefix. A clean or
-// planning verdict has none — the planner's route is not an unshaped hold
-// (gt-f8ppx).
+// planning verdict has none — the planner's route is not an unshaped hold.
 func TestVerdictUnshapedReason(t *testing.T) {
 	t.Parallel()
 	if got := (LintVerdict{Route: RouteDispatch}).UnshapedReason(); got != "" {
@@ -415,7 +414,7 @@ func TestLintAcceptanceFallsBackToDescriptionSection(t *testing.T) {
 }
 
 // A bead carrying both an acceptance field and a description acceptance
-// section lints clean when the two list the same criteria (gt-hgt9j.2).
+// section lints clean when the two list the same criteria.
 func TestAcceptanceAgreeIdenticalPasses(t *testing.T) {
 	t.Parallel()
 	s := goodSpec()
@@ -426,7 +425,7 @@ func TestAcceptanceAgreeIdenticalPasses(t *testing.T) {
 }
 
 // The box state is not part of a criterion: a section whose item is checked
-// agrees with a field whose same item is not (gt-hgt9j.2).
+// agrees with a field whose same item is not.
 func TestAcceptanceAgreeIgnoresBoxState(t *testing.T) {
 	t.Parallel()
 	s := goodSpec()
@@ -437,7 +436,7 @@ func TestAcceptanceAgreeIgnoresBoxState(t *testing.T) {
 }
 
 // One reworded criterion is a refusal that names acceptance and the item, so
-// the filer can fix the side the polecat is not held to (gt-hgt9j.2).
+// the filer can fix the side the polecat is not held to.
 func TestAcceptanceAgreeRefusesDifferentText(t *testing.T) {
 	t.Parallel()
 	s := goodSpec()
@@ -452,7 +451,7 @@ func TestAcceptanceAgreeRefusesDifferentText(t *testing.T) {
 }
 
 // A field with one item more than the section is a refusal naming the extra
-// item, not a silent count mismatch (gt-hgt9j.2).
+// item, not a silent count mismatch.
 func TestAcceptanceAgreeRefusesDifferentCount(t *testing.T) {
 	t.Parallel()
 	s := goodSpec()
@@ -468,7 +467,7 @@ func TestAcceptanceAgreeRefusesDifferentCount(t *testing.T) {
 }
 
 // One side alone is the bead's whole acceptance list, not a second copy: the
-// check needs both to have anything to compare (gt-hgt9j.2).
+// check needs both to have anything to compare.
 func TestAcceptanceAgreeNeedsBoth(t *testing.T) {
 	t.Parallel()
 	fieldOnly := goodSpec()
@@ -484,8 +483,7 @@ func TestAcceptanceAgreeNeedsBoth(t *testing.T) {
 }
 
 // The list marker is not part of a criterion: the same text written with a
-// bullet, an asterisk, a number or a checkbox agrees with any other spelling
-// (gt-hgt9j.2).
+// bullet, an asterisk, a number or a checkbox agrees with any other spelling.
 func TestAcceptanceAgreeIgnoresBulletStyle(t *testing.T) {
 	t.Parallel()
 	spellings := []struct {
@@ -530,7 +528,7 @@ func TestCountAcceptance(t *testing.T) {
 
 // A "## " line inside a fenced code block is an example, not a heading: the
 // section it would open is not a section, and the fence stays in the body of
-// the section that holds it (gt-2czgm).
+// the section that holds it.
 func TestSectionsIgnoresHeadingsInsideACodeFence(t *testing.T) {
 	t.Parallel()
 	markdown := "## Goal\nthe real goal\n\n```markdown\n## Not A Section\n```\n\n## Size\none worker\n"
@@ -548,7 +546,7 @@ func TestSectionsIgnoresHeadingsInsideACodeFence(t *testing.T) {
 
 // A "## " line indented four spaces or by a tab is an indented code example,
 // not a heading: it stays in the enclosing section, so the section's text is
-// not cut short (gt-xmkll3).
+// not cut short.
 func TestSectionsIndentedHeadingLine(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -586,7 +584,7 @@ func TestSectionsIndentedHeadingLine(t *testing.T) {
 
 // Fenced example bullets and nested bullets are not acceptance criteria: only
 // top-level list items count, or a fenced example inflates the item count
-// toward the planner route (gt-2czgm).
+// toward the planner route.
 func TestCountAcceptanceIgnoresFencedAndNestedItems(t *testing.T) {
 	t.Parallel()
 	cases := map[string]int{
@@ -603,7 +601,7 @@ func TestCountAcceptanceIgnoresFencedAndNestedItems(t *testing.T) {
 }
 
 // When both "## Acceptance" and "## Acceptance notes" exist, the exact heading
-// wins — the choice must not depend on map iteration order (gt-2czgm).
+// wins — the choice must not depend on map iteration order.
 func TestAcceptanceTextPrefersTheExactSection(t *testing.T) {
 	t.Parallel()
 	sections := map[string]string{
@@ -623,7 +621,7 @@ func TestAcceptanceTextPrefersTheExactSection(t *testing.T) {
 
 // hasAcceptanceSection reads an acceptance heading the way beads.AcceptanceSectionKey
 // does, so the skeleton does not add a second one. "accepted" is not an
-// acceptance heading: the prefix is the whole word (gt-a4ay1).
+// acceptance heading: the prefix is the whole word.
 func TestTemplateAcceptanceSectionFollowsTheSharedRule(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -687,7 +685,7 @@ func TestLoadTemplateFileWinsAndFallsBack(t *testing.T) {
 
 // The refusal skeleton lists the sections the lint will require, each with a
 // hint, and ends with the re-lint command: the file's sections when a template
-// file is present, the built-in list when it is absent (gt-ngtev).
+// file is present, the built-in list when it is absent.
 func TestTemplateSkeleton(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -760,7 +758,7 @@ func TestTemplateSkeleton(t *testing.T) {
 }
 
 // otherRigSpec is goodSpec as a bead of the gastown rig in a town whose rigs
-// are rigs, with its Constraints body replaced by constraints (gt-qotsst).
+// are rigs, with its Constraints body replaced by constraints.
 func otherRigSpec(constraints string, rigs ...string) Spec {
 	s := goodSpec()
 	s.Rig = "gastown"
@@ -945,7 +943,7 @@ func gateCoversSpec(constraints, gate string, files ...string) Spec {
 // test for a package the Constraints edit earns one advisory line naming the
 // package, and the bead still dispatches. A Gate that runs the package, one
 // with no go test line, and a bead whose Constraints name no editable Go path
-// get no warning (gt-ll05i5).
+// get no warning.
 func TestSpecLintGateCovers(t *testing.T) {
 	t.Parallel()
 	const twoPackages = "Edit internal/daemon/a.go and internal/bdgateway/b.go."

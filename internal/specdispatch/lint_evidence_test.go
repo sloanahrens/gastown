@@ -122,7 +122,7 @@ func TestSpecLintEvidenceFence(t *testing.T) {
 // A bead created before EvidenceRequiredFrom is grandfathered: the rule did not
 // exist when it was filed, so it is not refused. A bead created at or after the
 // cutoff is checked, and so is a bead whose CreatedAt is empty or unparseable
-// (both parse to the zero time, which is not before the cutoff) (gt-qhrsa4).
+// (both parse to the zero time, which is not before the cutoff).
 func TestSpecLintEvidenceGrandfather(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -177,7 +177,7 @@ func TestSpecLintEvidenceSection(t *testing.T) {
 // The rule is wired into the lint, not only the pure function: a new bead whose
 // acceptance claims a zero result on a fixture path and shows no Evidence
 // section is refused with the "## Evidence" field, and the same bead with a
-// fenced Evidence block is clean (gt-1adj4k).
+// fenced Evidence block is clean.
 func TestSpecLintEvidenceThroughLint(t *testing.T) {
 	t.Parallel()
 	const box = "zero findings on internal/x/testdata/ok.yaml"
