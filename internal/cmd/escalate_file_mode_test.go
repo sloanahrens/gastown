@@ -135,7 +135,7 @@ func TestNoBeadAccessFileModeEscalateWritesTheOutboxRequest(t *testing.T) {
 // TestNoBeadAccessFileModeEscalatePushesTheBranch: a file-mode escalation pushes
 // the seat's branch once, before result.json is written, and carries the line the
 // push answers after the reason, so the host knows the sandbox may hold the only
-// copy of the commits (gt-acdlvm). A dry run pushes nothing and writes nothing,
+// copy of the commits. A dry run pushes nothing and writes nothing,
 // and a seat with no push function writes the request as before.
 func TestNoBeadAccessFileModeEscalatePushesTheBranch(t *testing.T) {
 	t.Parallel()
@@ -243,7 +243,7 @@ func TestNoBeadAccessFileModeEscalatePushesTheBranch(t *testing.T) {
 
 // TestNoBeadAccessFileModeEscalatePushesTheUnreadableBranch: the directory the
 // push would run in cannot be resolved, so the request is still written and
-// carries the unread line (gt-acdlvm).
+// carries the unread line.
 //
 //testpolicy:allow parallel — GT_CALLER_CWD is the input under test, which t.Setenv shares with the whole process
 func TestNoBeadAccessFileModeEscalatePushesTheUnreadableBranch(t *testing.T) {
@@ -307,10 +307,10 @@ func TestNoBeadAccessFileModeEscalateKeepsTheSeatsEarlierResult(t *testing.T) {
 // TestNoBeadAccessFileModeEscalateKeepsTheSeatsUpdate: the result.json a
 // file-mode update wrote carries a title and an acceptance block, and writing
 // the escalation's request over it must keep them, or the host applies the
-// request and loses the update (gt-pm55bt). The result is the one the update's
+// request and loses the update. The result is the one the update's
 // own path writes, not a hand-written copy of it, so a drift between the two
 // commands' encoders shows up here; the test is untagged, so it runs in the
-// unit tier as well as under the integration tag (gt-1xcanb).
+// unit tier as well as under the integration tag.
 func TestNoBeadAccessFileModeEscalateKeepsTheSeatsUpdate(t *testing.T) {
 	t.Parallel()
 	root := newNoteSeat(t, "gt-abc1")
@@ -368,7 +368,7 @@ func TestNoBeadAccessFileModeEscalateRefusesAnInvalidSeverity(t *testing.T) {
 
 // TestNoBeadAccessFileModeEscalateAppendsASecondRequest: a later blocker is
 // appended after "Further request:" to the request the outbox carries, so one
-// escalation reaches the host with both texts (gt-0a77cl).
+// escalation reaches the host with both texts.
 func TestNoBeadAccessFileModeEscalateAppendsASecondRequest(t *testing.T) {
 	t.Parallel()
 	seat := newFileModeSeat(t, fileModeTask)
@@ -393,7 +393,7 @@ func TestNoBeadAccessFileModeEscalateAppendsASecondRequest(t *testing.T) {
 // TestNoBeadAccessFileModeEscalateRepeatIsANoOp: the first request twice, and a
 // request twice after it was appended, each leave result.json as it was and
 // still print the success lines; a third, different request appends after the
-// second (gt-0a77cl).
+// second.
 func TestNoBeadAccessFileModeEscalateRepeatIsANoOp(t *testing.T) {
 	t.Parallel()
 	seat := newFileModeSeat(t, fileModeTask)
@@ -429,7 +429,7 @@ func TestNoBeadAccessFileModeEscalateRepeatIsANoOp(t *testing.T) {
 
 // TestNoBeadAccessFileModeEscalateRefusesAnOverCapSecondRequest: an appended
 // combination past result.json's cap is refused by the validator, and the first
-// request stays as it was (gt-0a77cl).
+// request stays as it was.
 func TestNoBeadAccessFileModeEscalateRefusesAnOverCapSecondRequest(t *testing.T) {
 	t.Parallel()
 	seat := newFileModeSeat(t, fileModeTask)
@@ -550,8 +550,7 @@ func TestNoBeadAccessFileModeEscalateRefusesAnUnreadableSeat(t *testing.T) {
 
 // TestNoBeadAccessFileModeEscalateRefusesAnUnreadableMarker: a MODE marker that
 // is there but cannot be read stops the command instead of reading as dolt
-// mode, whose path opens the bead store, a door the seat may not have
-// (gt-w1mzol, gt-cobce7).
+// mode, whose path opens the bead store, a door the seat may not have.
 func TestNoBeadAccessFileModeEscalateRefusesAnUnreadableMarker(t *testing.T) {
 	t.Parallel()
 	seat := newFileModeSeat(t, fileModeTask)

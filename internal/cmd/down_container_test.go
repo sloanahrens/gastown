@@ -12,7 +12,7 @@ import (
 
 // containerDownServices is gt down's town services for a container town whose
 // supervisor is ctl. The pid path is poison: a container town's daemon is
-// stopped through the supervisor, never by a pid (gt-qpeei.20).
+// stopped through the supervisor, never by a pid.
 func containerDownServices(t *testing.T, ctl *daemonControl) downServices {
 	t.Helper()
 	return downServices{
@@ -151,7 +151,7 @@ func TestStopTownServices_UnreadableSettingsWithComposeFileStopNothing(t *testin
 }
 
 // A container town whose stop settings are incomplete stops nothing: acting on
-// the defaults would reach the live container (gt-ix1kz).
+// the defaults would reach the live container.
 func TestStopTownServices_ContainerTownUnsetSettingsStopNothing(t *testing.T) {
 	t.Parallel()
 	town := downTestTown(t, "")

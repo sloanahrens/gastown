@@ -13,7 +13,7 @@ import (
 )
 
 // TestIntegrationFormulaCook renders every shipped formula through the real bd
-// cook the way prime does (gt-fd2cu.1): each one cooks with no warning, a
+// cook the way prime does: each one cooks with no warning, a
 // workflow renders a bounded checklist, and the town overlay applies.
 func TestIntegrationFormulaCook(t *testing.T) {
 	town := t.TempDir()
