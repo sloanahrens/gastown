@@ -9,7 +9,7 @@ import (
 	"github.com/steveyegge/gastown/internal/testutil"
 )
 
-// TestMain runs land's unit tier under the hermetic harness (gt-lwi), like
+// TestMain runs land's unit tier under the hermetic harness, like
 // every package whose tests could reach bd: they use beadsfake and gitfake
 // only. WithoutGit puts a refusing git first on PATH
 // (internal/testpolicy/gitfree.txt). The integration tier's TestMain is in

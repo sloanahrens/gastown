@@ -3,8 +3,7 @@ package land
 import "testing"
 
 // A submission is the human's only when its actor is the whole identity the
-// town records for them: an agent whose name merely contains it is an agent
-// (gt-2ge3z).
+// town records for them: an agent whose name merely contains it is an agent.
 func TestIsHumanActor(t *testing.T) {
 	t.Parallel()
 	const human = "Test Operator"

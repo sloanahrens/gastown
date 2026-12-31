@@ -18,7 +18,7 @@ import (
 // real git: the clone, the throwaway worktree, the merge, the lease push and
 // the read-back.
 //
-// The integration tag selects this tier, so a run must carry it (gt-sjwr7a):
+// The integration tag selects this tier, so a run must carry it:
 //
 //	go test -tags integration ./internal/land -run TestIntegrationLandTrackedHookMerge -count=1
 
@@ -196,7 +196,7 @@ func TestIntegrationLandUnionMergesTwoAppends(t *testing.T) {
 // pushes it, returning the new main tip: the local hooks a landing must not
 // run. The beads rig tracks these (bd hooks) and, in a pod, bd is the gtwrap
 // wrapper that refuses a call with no BEADS_DIR, so a merge that runs one ends
-// "Not committing merge" and fails the landing (gt-sjwr7a, be-4sgb).
+// "Not committing merge" and fails the landing.
 func trackedHooksOnMain(t *testing.T, f *landFixture) string {
 	t.Helper()
 	seed := filepath.Join(filepath.Dir(f.origin), "seed")
@@ -222,8 +222,7 @@ func trackedHooksOnMain(t *testing.T, f *landFixture) string {
 // target's local hooks off, so a hook the repository tracks cannot fail it.
 // The worktree is cut from main, whose tree carries the tracked .githooks and
 // whose clone points core.hooksPath at them; prepare-commit-msg exits 1, so a
-// merge that ran it would end "Not committing merge" and never move the target
-// (gt-sjwr7a, be-4sgb).
+// merge that ran it would end "Not committing merge" and never move the target.
 func TestIntegrationLandTrackedHookMerge(t *testing.T) {
 	t.Parallel()
 
@@ -248,8 +247,7 @@ func TestIntegrationLandTrackedHookMerge(t *testing.T) {
 // clone points core.hooksPath at them, and the range carries an auto-save
 // commit, so mergeWork squashes and commits on the target's tree; a
 // prepare-commit-msg or pre-commit the repository tracks exits 1, so a squash
-// that ran one would fail the landing and never move the target (gt-sjwr7a,
-// be-4sgb).
+// that ran one would fail the landing and never move the target.
 func TestIntegrationLandTrackedHookSquash(t *testing.T) {
 	t.Parallel()
 
@@ -278,7 +276,7 @@ func TestIntegrationLandTrackedHookSquash(t *testing.T) {
 // .githooks, the lander's clone points core.hooksPath at them, and the revert is
 // cut in a throwaway worktree of the landed commit, the way the landing worker
 // cuts it; the tracked prepare-commit-msg exits 1, so a revert that ran it would
-// fail and leave no revert commit (gt-ha8jsc, gt-sjwr7a).
+// fail and leave no revert commit.
 func TestIntegrationLandTrackedHookRevert(t *testing.T) {
 	t.Parallel()
 
@@ -317,7 +315,7 @@ func TestIntegrationLandTrackedHookRevert(t *testing.T) {
 // TestIntegrationRevertPushesPastTrackedPrePush: the landing worker's revert
 // branch is pushed through land.RevertGit, so that push runs with the target's
 // hooks off, a push's pre-push included, and it lands in a rig whose tracked
-// pre-push can never succeed in the pod (gt-gd5egc). A plain handle's push of
+// pre-push can never succeed in the pod. A plain handle's push of
 // the same shape is refused by that hook first, and the control requires the
 // hook's own refusal text, so a revert push that is green did not get there by
 // never running the hook.
@@ -350,7 +348,7 @@ func TestIntegrationLandMergesGatesPushesAndRecords(t *testing.T) {
 
 // TestIntegrationRecordCarriesPriorityAndLandingRecord runs the priority and
 // estimate record over real git, where the landing merges and pushes for real
-// before the record is written (gt-nxn93f).
+// before the record is written.
 func TestIntegrationRecordCarriesPriorityAndLandingRecord(t *testing.T) {
 	t.Parallel()
 	recordCarriesPriorityAndEstimate(t, newRealLandFixture(t))
@@ -359,7 +357,7 @@ func TestIntegrationRecordCarriesPriorityAndLandingRecord(t *testing.T) {
 // TestIntegrationLandRecoversUnrecordedSquashLanding: the squash recovery over
 // real git, where the patch a landing wrote and the patch of the head it
 // merged are two diffs git patch-id has to agree on for the landing to be
-// finished rather than landed a second time (gt-064oh).
+// finished rather than landed a second time.
 func TestIntegrationLandRecoversUnrecordedSquashLanding(t *testing.T) {
 	t.Parallel()
 	f := newRealLandFixture(t)
@@ -371,7 +369,7 @@ func TestIntegrationLandRecoversUnrecordedSquashLanding(t *testing.T) {
 // same recovery over real git, where the merge base git reads and the two
 // patch ids git patch-id has to agree on are its own — and the landing's base
 // is ahead of the head's fork point, so the head's own change is not the diff
-// between the two tips (gt-064oh).
+// between the two tips.
 func TestIntegrationLandRecoversUnrecordedSquashLandingForkedBeforeItsBase(t *testing.T) {
 	t.Parallel()
 	f := newRealLandFixture(t)
@@ -389,7 +387,7 @@ func TestIntegrationLandConflictIsARejectionWithFiles(t *testing.T) {
 
 // TestIntegrationLandPastADeadLandingsWorktree: a landing that died before its
 // cleanup leaves a registered git worktree at WorkRoot/wt. Every landing
-// checks out at that one path (gt-2ycne.2), so the next must clear it, through
+// checks out at that one path, so the next must clear it, through
 // real git, which refuses to add a worktree where one is registered.
 func TestIntegrationLandPastADeadLandingsWorktree(t *testing.T) {
 	t.Parallel()
@@ -409,8 +407,7 @@ func TestIntegrationLandPastADeadLandingsWorktree(t *testing.T) {
 // TestIntegrationLandCommitIdentity: a real land's merge commit is committed by the landing
 // (gt-landing, its own address) and authored by the head's seat, whatever the
 // clone's git config and the process's GIT_* environment say. The ambient
-// identity an inherited environment carries does not reach the commit
-// (gt-dc4y3, gt-vuv2n).
+// identity an inherited environment carries does not reach the commit.
 func TestIntegrationLandCommitIdentity(t *testing.T) {
 	t.Setenv("GIT_AUTHOR_NAME", "Ambient Author")
 	t.Setenv("GIT_AUTHOR_EMAIL", "ambient@example.com")
@@ -433,7 +430,7 @@ func TestIntegrationLandCommitIdentity(t *testing.T) {
 
 // TestIntegrationHeadAuthorFailsClosed: the head's author is read from the head
 // commit through real git, and a head that cannot be read is an error, never a
-// fallback to git config (gt-vuv2n).
+// fallback to git config.
 func TestIntegrationHeadAuthorFailsClosed(t *testing.T) {
 	f := newRealLandFixture(t)
 	l := f.lander()
@@ -460,7 +457,7 @@ func TestIntegrationHeadAuthorFailsClosed(t *testing.T) {
 // new main tip and points the lander's clone (and the worktrees cut from it)
 // at .githooks. The rigs track their hooks there — the beads rig's pre-push
 // chains `bd hooks run pre-push` — and in a pod bd refuses a call with no
-// BEADS_DIR (gt-xg33gs, be-4sgb).
+// BEADS_DIR.
 func prePushHookOnMain(t *testing.T, f *landFixture, body string) string {
 	t.Helper()
 	seed := filepath.Join(filepath.Dir(f.origin), "seed")
@@ -505,7 +502,7 @@ func pushCandidate(t *testing.T, l *Lander, f *landFixture, branch string) error
 // TestIntegrationLandCandidatePushesPastTrackedPrePush: the landing's
 // candidate push runs with the repository's hooks off, so a tracked pre-push
 // that refuses every push cannot fail a landing, which in a pod must land a
-// rig whose pre-push runs `bd hooks run` (gt-5nmfx4). The second subtest is
+// rig whose pre-push runs `bd hooks run`. The second subtest is
 // the fence's control: the same push through a generic WithoutLocalHooks
 // handle still runs that hook and fails, so the first case passes because the
 // landing handle asks for hook-free calls, not because the hook never ran.
@@ -531,7 +528,7 @@ func TestIntegrationLandCandidatePushesPastTrackedPrePush(t *testing.T) {
 // TestIntegrationLandLandedRefPushesPastTrackedPrePush: the landed-ref push
 // runs with the repository's hooks off, so a tracked pre-push that refuses
 // every push cannot keep refs/landed/<bead> off the remote, and a pod lands a
-// rig whose pre-push runs `bd hooks run` (gt-m0eiwk). The second subtest is the
+// rig whose pre-push runs `bd hooks run`. The second subtest is the
 // fence's control: the same push through a generic WithoutLocalHooks handle
 // still runs that hook and fails, so the first case passes because the handle
 // the landed-ref push runs through asks for hook-free calls, not because the
@@ -595,7 +592,7 @@ func recordedBeadsDir(t *testing.T, g Repo, record, url string) string {
 
 // TestIntegrationLandHandlesCarryTheBeadsDir: the candidate and read handles
 // still export the rig's BEADS_DIR to the git process, though their calls run
-// hook-free so no hook reads it (gt-xg33gs, gt-5nmfx4, gt-m0eiwk). Each
+// hook-free so no hook reads it. Each
 // control records none with no BeadsDir, so the configured case is not passing
 // on an inherited variable.
 func TestIntegrationLandHandlesCarryTheBeadsDir(t *testing.T) {

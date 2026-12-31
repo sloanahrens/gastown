@@ -45,7 +45,7 @@ func treeScanningRegistryFailure(lines []string) string {
 // tree holds a test that scans the source tree and is neither a treeWideGuards
 // entry nor a line of internal/land/testdata/unregistered-scanners.txt, so the
 // next scanner like TestImageRegistryBaseNotPrependedInSource cannot land
-// unregistered (gt-yboxur). The fixture rows pin the failure text and the
+// unregistered. The fixture rows pin the failure text and the
 // refusals the gate takes on an input it cannot read.
 func TestEveryTreeScanningTestIsRegistered(t *testing.T) {
 	t.Parallel()

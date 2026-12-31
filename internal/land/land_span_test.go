@@ -18,7 +18,7 @@ import (
 // attempt through the sling on the host but runs gt done in the sandbox's own
 // town, so the end it writes there is deleted with the sandbox. The landing
 // writes that end from the submission the seat recorded, so the record carries
-// the seat's seconds instead of a dash (gt-8yk78).
+// the seat's seconds instead of a dash.
 func TestLandWritesTheEndASandboxedSeatCouldNot(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -33,7 +33,7 @@ func TestLandWritesTheEndASandboxedSeatCouldNot(t *testing.T) {
 	l.Landings.Spans = store
 	l.Reviewer = SkipReviewer{}
 	// The landing happens after the seat submitted: that time bounds the end
-	// the landing writes on the seat's behalf (gt-8yk78).
+	// the landing writes on the seat's behalf.
 	l.Now = func() time.Time { return spanEpoch.Add(4 * time.Minute) }
 	if _, err := l.Land(context.Background(), f.work); err != nil {
 		t.Fatalf("Land: %v", err)
@@ -64,7 +64,7 @@ func TestLandWritesTheEndASandboxedSeatCouldNot(t *testing.T) {
 
 // TestLandClosesNothingForASeatThatEndedItsOwnAttempt: a host seat's gt done
 // already ended the attempt, so the landing writes no second end and the
-// record reads the same seconds (gt-liseq).
+// record reads the same seconds.
 func TestLandClosesNothingForASeatThatEndedItsOwnAttempt(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -108,7 +108,7 @@ func TestLandClosesNothingForASeatThatEndedItsOwnAttempt(t *testing.T) {
 // TestLandClosesTheSeatTheBranchNamesNotTheNotesWorkerLine: the ready note's
 // worker line is the seat's own word, and a seat must not be able to end
 // another seat's attempt. The seat is read from the branch the landing fetched
-// and verified, so the note naming nux closes nothing of nux's (gt-8yk78).
+// and verified, so the note naming nux closes nothing of nux's.
 func TestLandClosesTheSeatTheBranchNamesNotTheNotesWorkerLine(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -162,7 +162,7 @@ func TestLandClosesTheSeatTheBranchNamesNotTheNotesWorkerLine(t *testing.T) {
 // TestLandLeavesTheAttemptOpenWithoutAFirstSightRecord: a submission stamp is
 // not evidence the seat worked the time it claims, and the host has no record
 // that it ever saw the submission. The landing writes no end, so the record
-// keeps the lower bound rather than the seat's word for its hours (gt-8yk78).
+// keeps the lower bound rather than the seat's word for its hours.
 func TestLandLeavesTheAttemptOpenWithoutAFirstSightRecord(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -253,7 +253,7 @@ func refusedFixture(t *testing.T) (*landFixture, *spans.Store) {
 // author, so the submission it answers was the seat's turn end, and the attempt
 // its gt done left open is ended at the submission the host first saw. The
 // Landings pane reads a rejected row the way it reads a landed one, so the row
-// carries the seat's seconds instead of a dash (gt-fhjdh).
+// carries the seat's seconds instead of a dash.
 func TestRefusedLandingEndsTheSeatsAttempt(t *testing.T) {
 	t.Parallel()
 	f, store := refusedFixture(t)
@@ -269,7 +269,7 @@ func TestRefusedLandingEndsTheSeatsAttempt(t *testing.T) {
 	f.assertRejected(t, err, RejectGate, LabelRework)
 
 	// The reading the pane gives a rejected row: zero asOf, a landed record's
-	// own reading (gt-kmp7c).
+	// own reading.
 	secs, attempts, lower := l.Landings.PolecatTime("gt-abc", time.Time{})
 	if secs != 180 || lower {
 		t.Errorf("rejected row reads %v secs (lower bound %v), want the seat's 180 and no bound", secs, lower)
@@ -289,7 +289,7 @@ func TestRefusedLandingEndsTheSeatsAttempt(t *testing.T) {
 // TestRefusedLandingLeavesTheAttemptOpenWithoutAFirstSight: a refusal is not a
 // turn end when the host holds no record of seeing the submission, and an end
 // nothing vouches for is not written. The attempt stays open and the pane reads
-// it as a lower bound, for every kind of refusal (gt-fhjdh).
+// it as a lower bound, for every kind of refusal.
 func TestRefusedLandingLeavesTheAttemptOpenWithoutAFirstSight(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -364,7 +364,7 @@ func TestRefusedLandingLeavesTheAttemptOpenWithoutAFirstSight(t *testing.T) {
 
 // TestRefusedLandingLeavesTheAttemptOpenWhenTheFirstSightCannotBeRead: an
 // unreadable first-sight log is not a sighting, so the refusal writes no end
-// and the attempt stays open (gt-fhjdh).
+// and the attempt stays open.
 func TestRefusedLandingLeavesTheAttemptOpenWhenTheFirstSightCannotBeRead(t *testing.T) {
 	t.Parallel()
 	f, store := refusedFixture(t)
@@ -393,7 +393,7 @@ func TestRefusedLandingLeavesTheAttemptOpenWhenTheFirstSightCannotBeRead(t *test
 // TestRefusedLandingLeavesTheAttemptOpenWhenTheBeadChangedHands: the bead was
 // taken by someone else while the landing ran, so the refusal is noted and the
 // bead left as it is. Whoever holds it now may keep working, so the attempt
-// stays open rather than ending a turn that has not ended (gt-fhjdh).
+// stays open rather than ending a turn that has not ended.
 func TestRefusedLandingLeavesTheAttemptOpenWhenTheBeadChangedHands(t *testing.T) {
 	t.Parallel()
 	f, store := refusedFixture(t)
@@ -429,7 +429,7 @@ func TestRefusedLandingLeavesTheAttemptOpenWhenTheBeadChangedHands(t *testing.T)
 // minutes after the seat submitted does not credit the seat those ten minutes.
 // The attempt ends at the submission the host first saw, and the re-sling that
 // answers the refusal opens a second attempt, so the reading carries the first
-// attempt's seconds and a floor over the second (gt-fhjdh).
+// attempt's seconds and a floor over the second.
 func TestRefusedLandingEndsTheAttemptAtTheSubmissionNotTheRefusal(t *testing.T) {
 	t.Parallel()
 	f, store := refusedFixture(t)
@@ -473,7 +473,7 @@ func TestRefusedLandingEndsTheAttemptAtTheSubmissionNotTheRefusal(t *testing.T) 
 
 // TestRefusedLandingLeavesACrewsOrBirdsAttemptAlone: a crew branch has no seat
 // and a bird keeps the bead it claimed, so neither refusal ends an attempt. The
-// span log is left byte for byte as it was (gt-fhjdh).
+// span log is left byte for byte as it was.
 func TestRefusedLandingLeavesACrewsOrBirdsAttemptAlone(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -520,7 +520,7 @@ func TestRefusedLandingLeavesACrewsOrBirdsAttemptAlone(t *testing.T) {
 // TestRefusedLandingLeavesTheAttemptOpenWhenTheWorkerLineDisagrees: the ready
 // note's worker line is the seat's own word, and a seat may not name the
 // attempt its refusal ends. A line naming another polecat than the verified
-// branch matches closes nothing (gt-fhjdh).
+// branch matches closes nothing.
 func TestRefusedLandingLeavesTheAttemptOpenWhenTheWorkerLineDisagrees(t *testing.T) {
 	t.Parallel()
 	f, store := refusedFixture(t)
@@ -551,7 +551,7 @@ func TestRefusedLandingLeavesTheAttemptOpenWhenTheWorkerLineDisagrees(t *testing
 // landing times the record from the bead's sling in the event log to the
 // submission it trusts, marked an upper bound rather than left a dash: the
 // sling precedes the seat's session, so the interval may overstate its time but
-// cannot understate it (gt-v7ptp).
+// cannot understate it.
 func TestLandFloorsTheTimeASeatWithNoSpanStartLeft(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)

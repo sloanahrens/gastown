@@ -8,7 +8,7 @@ import (
 // The handle Lander.open builds bounds every call that sets no deadline of its
 // own, the worktree add, remove and prune among them, at the two minute
 // default. Without it a hung git would hold gitMu, the lock every landing and
-// ahead review share, for ever (gt-c36zsm).
+// ahead review share, for ever.
 func TestGitMuTimeoutDefault(t *testing.T) {
 	t.Parallel()
 	l := &Lander{}

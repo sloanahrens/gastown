@@ -7,7 +7,7 @@ import (
 )
 
 // ImporterSelection is the direct importers presubmit adds to the packages a
-// branch changed (gt-cwkzxk).
+// branch changed.
 type ImporterSelection struct {
 	// Add holds the importers presubmit tests: repo-relative directories, sorted.
 	Add []string
@@ -24,8 +24,7 @@ type LeftOut struct {
 // heavyImporters are the direct importers presubmit leaves out of its test run
 // because they are too slow to run in full: SelectImporters reports a match in
 // LeftOut, and presubmit prints it with this reason so the missed tests get run
-// narrowed with -run. An entry needs a measured full-run time and the reason
-// (gt-cfc6wh).
+// narrowed with -run. An entry needs a measured full-run time and the reason.
 var heavyImporters = map[string]string{}
 
 // SelectImporters returns the direct importers of the changed package
