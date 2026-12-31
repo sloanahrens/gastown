@@ -232,7 +232,7 @@ func TestIntegrationPruneLocalPolecatBranchBacklogKeepsTheReposOwnHeadBranch(t *
 // precondition the delete runs under now that it is `git update-ref -d` rather
 // than `git branch -d`: the branch is removed only while it still points at
 // the commit the caller judged, so one that moved in between is refused
-// instead of losing commits nobody checked (gt-fz90j).
+// instead of losing commits nobody checked.
 func TestIntegrationRealLocalPruneRepoDeletesOnlyTheTipItWasGiven(t *testing.T) {
 	t.Parallel()
 	tmp := t.TempDir()
@@ -276,7 +276,7 @@ func TestIntegrationRealLocalPruneRepoDeletesOnlyTheTipItWasGiven(t *testing.T) 
 // by an origin/main that has since advanced still loses its merged polecat
 // branches. The ancestry check is against origin/<default>, and the delete has
 // to agree with it — `git branch -d` compares against that local main instead,
-// refuses, and leaves the backlog the sweep was run to clear (gt-fz90j).
+// refuses, and leaves the backlog the sweep was run to clear.
 func TestIntegrationPruneLocalPolecatBranchBacklogDeletesWhenLocalMainLags(t *testing.T) {
 	t.Parallel()
 	tmp := t.TempDir()

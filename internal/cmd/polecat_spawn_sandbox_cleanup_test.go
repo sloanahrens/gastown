@@ -14,7 +14,7 @@ import (
 
 // A sandboxed session that died during startup takes its sandbox and registry
 // record with it: the supervisor's cleanup only kills the session, and a record
-// left behind makes the seat look occupied (gt-2awr8).
+// left behind makes the seat look occupied.
 func TestStartupDeathCleanupDeletesTheSandboxAndItsRecord(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()

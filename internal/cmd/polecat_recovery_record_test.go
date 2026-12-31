@@ -13,7 +13,7 @@ import (
 )
 
 // TestPolecatRecoveryRecord: a seat recorded only in its intent record is
-// judged with the record's cleanup status and work bead (gt-y45njq).
+// judged with the record's cleanup status and work bead.
 func TestPolecatRecoveryRecord(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -42,7 +42,7 @@ func TestPolecatRecoveryRecord(t *testing.T) {
 }
 
 // TestPolecatRecoveryRecordUnreadable: an unreadable intent record blocks the
-// seat instead of reading as safe to nuke (gt-y45njq).
+// seat instead of reading as safe to nuke.
 func TestPolecatRecoveryRecordUnreadable(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -62,7 +62,7 @@ func TestPolecatRecoveryRecordUnreadable(t *testing.T) {
 // TestAgentBeadRetireRecoveryFullPinSilent: with no agent bead and an intent
 // record that answers nothing, the full check has no seat fields and probes the
 // worktree, so dropping the agent bead read leaves a silent-record seat judged
-// by git as it is today (gt-4wqqpw).
+// by git as it is today.
 func TestAgentBeadRetireRecoveryFullPinSilent(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -88,7 +88,7 @@ func TestAgentBeadRetireRecoveryFullPinSilent(t *testing.T) {
 
 // TestAgentBeadRetireRecoveryFullPinRecord: a seat with no agent bead, whose
 // intent record answers the facts its agent bead held, gets the workstate
-// verdict those facts name, with no agent bead read (gt-grblcq).
+// verdict those facts name, with no agent bead read.
 func TestAgentBeadRetireRecoveryFullPinRecord(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
