@@ -306,7 +306,7 @@ func TestUnpackWritesFilesAndSymlinks(t *testing.T) {
 }
 
 // A link that stays inside the seed through ".." is a link Unpack writes: the
-// refusal is for targets that leave the seed, not for every ".." (gt-eu4u0).
+// refusal is for targets that leave the seed, not for every "..".
 func TestUnpackWritesARelativeSymlinkThatStaysInside(t *testing.T) {
 	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "rig")
@@ -325,7 +325,7 @@ func TestUnpackWritesARelativeSymlinkThatStaysInside(t *testing.T) {
 
 // A link that names an absolute path, or one whose ".." climbs past the seed,
 // points outside wherever the seed is unpacked, so Unpack refuses it: the seed
-// sits under the repository and must stay there (gt-eu4u0).
+// sits under the repository and must stay there.
 func TestUnpackRefusesASymlinkOutOfTheSeed(t *testing.T) {
 	t.Parallel()
 	for _, linkname := range []string{"/etc", "../outside", "a/../../outside"} {
@@ -382,7 +382,7 @@ func TestUnpackWritesALinkRoutingThroughAnotherLinkInsideTheSeed(t *testing.T) {
 // An absolute target is resolved against the host, not the seed, so one written
 // as the seed's own path followed by ".." points outside it while its text
 // still starts with the root: Unpack resolves the path instead of comparing its
-// prefix (gt-eu4u0).
+// prefix.
 func TestUnpackRefusesAnAbsoluteSymlinkThatClimbsBackOutOfTheSeed(t *testing.T) {
 	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "rig")
@@ -399,7 +399,7 @@ func TestUnpackRefusesAnAbsoluteSymlinkThatClimbsBackOutOfTheSeed(t *testing.T) 
 
 // The seed must unpack the same tree wherever it is built, so an absolute
 // target is refused even when it names a path under dir: the target is a path
-// on the host, not one in the seed (gt-eu4u0).
+// on the host, not one in the seed.
 func TestUnpackRefusesAnAbsoluteSymlinkIntoTheSeed(t *testing.T) {
 	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "rig")
@@ -418,7 +418,7 @@ func TestUnpackRefusesAnAbsoluteSymlinkIntoTheSeed(t *testing.T) {
 
 // A link that routes through a regular file reaches nothing that could be a
 // link, so Unpack writes the dangling link git holds instead of failing the
-// seed with a stat error (gt-eu4u0).
+// seed with a stat error.
 func TestUnpackWritesALinkRoutingThroughARegularFile(t *testing.T) {
 	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "rig")

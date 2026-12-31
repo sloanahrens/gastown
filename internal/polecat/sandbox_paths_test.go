@@ -276,7 +276,7 @@ func launchSandboxPaths(t *testing.T, backend func(town string) session.Backend)
 }
 
 // A sandbox backend may give every seat's worktree one link path and put the
-// real worktree path in GT_POLECAT_PATH (gt-f80lq2). The link path does not end
+// real worktree path in GT_POLECAT_PATH. The link path does not end
 // in the worktree's tail, so the sandbox town root comes from GT_POLECAT_PATH
 // and the session still starts in the prepared work dir.
 //

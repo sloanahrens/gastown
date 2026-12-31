@@ -3,7 +3,7 @@ package polecat
 import "testing"
 
 // TestReworkResumeAllowed pins the fence around the workstate exemption a
-// rework resume takes (gt-lid6d): only a named resume branch, checked out on
+// rework resume takes: only a named resume branch, checked out on
 // the seat, which is not working and holds no other bead.
 func TestReworkResumeAllowed(t *testing.T) {
 	t.Parallel()

@@ -273,7 +273,7 @@ func TestGuardNamesAPinThatIsNotInItsBareRepo(t *testing.T) {
 		t.Fatal("Guard on a pin the bare repo lacks = nil, want an error")
 	}
 	// The whole sentence is pinned: it names the .repo.git path the pin was
-	// read from (gt-gg9hv.33).
+	// read from.
 	want := fmt.Sprintf("pin-drift guard: rig devops pin %s is not readable in the .repo.git bare repo %s, so it cannot be compared with main %s (no answer for %q): fetch or fix that repository, then rerun",
 		short(pinSHA), dir, short(mainSHA), dir+" ls-tree -r --name-only "+pinSHA)
 	if got := err.Error(); got != want {

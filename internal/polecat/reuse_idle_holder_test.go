@@ -49,7 +49,7 @@ func TestReuseIdlePolecat_ResumesBranchHeldByIdleUnreapedPolecat(t *testing.T) {
 	if reused.ClonePath != alpha.ClonePath {
 		t.Errorf("reused %s, want alpha's worktree %s", reused.ClonePath, alpha.ClonePath)
 	}
-	// alpha works on a branch of its own at the resumed tip (gt-4ozhi8).
+	// alpha works on a branch of its own at the resumed tip.
 	if reused.Branch == heldBranch || !strings.HasPrefix(reused.Branch, "polecat/alpha/") {
 		t.Errorf("reused branch = %q, want a branch under polecat/alpha/", reused.Branch)
 	}

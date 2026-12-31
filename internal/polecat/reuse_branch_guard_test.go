@@ -128,7 +128,7 @@ func TestReuseIdlePolecat_RefusesBranchHeldByAnotherWorktree(t *testing.T) {
 	w.SetRef(t, mayorRig, "refs/remotes/origin/"+heldBranch, mainSHA)
 	w.switchTo(t, beta.ClonePath, heldBranch)
 	// Uncommitted edits make beta live work. A clean idle holder is released
-	// instead of refused (gt-l9td).
+	// instead of refused.
 	dirtyWorktree(t, beta.ClonePath)
 
 	alphaBefore := w.branch(t, alpha.ClonePath)
@@ -216,7 +216,7 @@ func TestHeldByOtherWorktree_FailsClosedOnUnreadableList(t *testing.T) {
 
 // TestHeldByOtherWorktree_MessageNamesHolderAndReleaseCommand pins the two
 // facts a caller needs to act on the refusal instead of reporting it: the
-// worktree that holds the branch, and the command that frees it (gt-g3dgx).
+// worktree that holds the branch, and the command that frees it.
 func TestHeldByOtherWorktree_MessageNamesHolderAndReleaseCommand(t *testing.T) {
 	t.Parallel()
 	_, mayorRig, _, added, w := canonicalWithPolecats(t, false, "alpha")
@@ -233,7 +233,7 @@ func TestHeldByOtherWorktree_MessageNamesHolderAndReleaseCommand(t *testing.T) {
 	// Both paths are read through a symlink, the logical path a caller may hold
 	// where git reports the physical one (macOS /var vs /private/var). The
 	// refusal must compare equal to that path however it spells it, so a raw
-	// string comparison against it would be wrong here (gt-s9oxo).
+	// string comparison against it would be wrong here.
 	logical := symlinkedAlias(t, holder)
 	if named := holderFromRefusal(t, err.Error()); !sameWorktreePath(named, logical) {
 		t.Errorf("refusal names holder %q, want the worktree holding the branch %q", named, logical)
@@ -284,7 +284,7 @@ func TestReuseIdlePolecat_IgnoresPrunableHolder(t *testing.T) {
 	}
 	// The stale registration is pruned, not just ignored: git 2.50 refuses the
 	// checkout above while it exists, and 2.42 does not, so this is the
-	// assertion that holds the fix on either version (gt-22hdp.39).
+	// assertion that holds the fix on either version.
 	list, err := w.repo(mayorRig).WorktreeList()
 	if err != nil {
 		t.Fatal(err)
@@ -344,7 +344,7 @@ func unquoteShellArg(arg string) string {
 
 // TestReleasePathFromRefusal_UndoesTheShellQuoting pins that the extracted path
 // is the worktree path itself, bare or shell-quoted, so it can be compared like
-// the holder name next to it (gt-s9oxo).
+// the holder name next to it.
 func TestReleasePathFromRefusal_UndoesTheShellQuoting(t *testing.T) {
 	t.Parallel()
 
@@ -381,7 +381,7 @@ func (r resetFailingRepo) ResetHard(string) error {
 
 // TestReuseIdlePolecat_RefusesWhenTheResetFails: the resumed seat's own branch
 // is cut at HEAD, so a reset the reuse cannot confirm is a refusal — never an
-// own branch off a tip the resume did not name (gt-4ozhi8).
+// own branch off a tip the resume did not name.
 func TestReuseIdlePolecat_RefusesWhenTheResetFails(t *testing.T) {
 	t.Parallel()
 	mgr, mayorRig, _, _, w := canonicalWithPolecats(t, false, "alpha")
@@ -404,7 +404,7 @@ func TestReuseIdlePolecat_RefusesWhenTheResetFails(t *testing.T) {
 }
 
 // An own branch the reuse cannot create fails it, naming both branches; the
-// resume ref is untouched (gt-4ozhi8).
+// resume ref is untouched.
 func TestReuseIdlePolecat_OwnBranchFailureNamesBothBranches(t *testing.T) {
 	t.Parallel()
 	mgr, mayorRig, _, _, w := canonicalWithPolecats(t, false, "alpha")
