@@ -12,8 +12,7 @@ import (
 
 // readSeatWaiver reads a file-mode seat's deletes-by-spec claim from its task
 // directory: a present file is the claim with its text, a missing one claims
-// nothing, and any other read error refuses rather than reading as no waiver
-// (gt-btubsc, gt-dc8qe3).
+// nothing, and any other read error refuses rather than reading as no waiver.
 func readSeatWaiver(taskDir string) (revertWaiver, error) {
 	path := filepath.Join(taskDir, taskfile.WaiverFile)
 	data, err := os.ReadFile(path)

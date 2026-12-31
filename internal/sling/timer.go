@@ -14,7 +14,7 @@ const StepPrefix = "[sling] step "
 
 // Timer prints one line per dispatch step so a slow dispatch can be attributed
 // to admission, allocation, worktree creation, the hook write, or session
-// start (gt-llg8). Measured 2026-09-19: a sling took 11m15s from sling to tmux
+// start. Measured 2026-09-19: a sling took 11m15s from sling to tmux
 // session with nothing on the path timed.
 //
 // A nil *Timer is a no-op, so callers on the spawn path never guard it.
@@ -61,7 +61,7 @@ func (t *Timer) Steps() func(name string) {
 
 // stageTimer names the stages of one dispatch on the caller's step sink, so a
 // sink that times from its own last mark accounts for the whole run instead of
-// only the steps inside a sandbox (gt-7nctk). A stage is named when it ends,
+// only the steps inside a sandbox. A stage is named when it ends,
 // which is what its interval since the previous mark measures. A nil sink
 // times nothing, so a caller that wants no timing keeps today's silence.
 type stageTimer struct {

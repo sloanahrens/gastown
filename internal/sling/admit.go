@@ -11,7 +11,7 @@ import (
 // Refusal is the error text a sling of beadID gets when Admit found blockers:
 // it names each one and the override that dispatches the bead anyway. Every
 // dispatch path refuses with this text, so the operator sees the same message
-// whether the sling was direct, queued or batched (gt-e3hl2).
+// whether the sling was direct, queued or batched.
 func Refusal(beadID string, blockers []string) string {
 	return fmt.Sprintf("%s %s is blocked by unresolved dependencies:\n  - %s\nClose the blockers first, or pass --ignore-blockers to dispatch it anyway",
 		dispatch.SlingRefusalMarker, beadID, strings.Join(blockers, "\n  - "))
@@ -23,7 +23,7 @@ func Refusal(beadID string, blockers []string) string {
 //
 // The list is one bd show's dependencies. An empty or nil list reads as no
 // blockers, so a caller whose read failed refuses the dispatch itself instead
-// of asking Admit about the list it does not have (gt-o70a9).
+// of asking Admit about the list it does not have.
 func Admit(blockers []beads.IssueDep) []string {
 	var reasons []string
 	seen := make(map[string]bool, len(blockers))
@@ -43,13 +43,13 @@ func Admit(blockers []beads.IssueDep) []string {
 func refusal(dep beads.IssueDep) string {
 	// An unread relation refuses: beads reads an empty relation as
 	// non-blocking, and a dispatch that agreed would sling work over an edge
-	// the read never classified (gt-o70a9).
+	// the read never classified.
 	if strings.TrimSpace(dep.DependencyType) == "" {
 		return fmt.Sprintf("%s (%s, dependency type unread)", blockerLabel(dep), edgeStatus(dep))
 	}
 	// Asked one edge at a time, because the list form — UnresolvedBlockerIDs —
 	// drops an unresolved edge whose id will not extract, and that is exactly
-	// the edge to refuse. HasUnresolvedBlockers counts it (gt-o70a9).
+	// the edge to refuse. HasUnresolvedBlockers counts it.
 	if !beads.HasUnresolvedBlockers(&beads.Issue{Dependencies: []beads.IssueDep{dep}}) {
 		return ""
 	}
@@ -68,7 +68,7 @@ func blockerLabel(dep beads.IssueDep) string {
 
 // edgeStatus is the status the caller's read reported for the edge, or a
 // stand-in when it reported none. Admit echoes the status; beads decides what
-// it resolves (gt-o70a9).
+// it resolves.
 func edgeStatus(dep beads.IssueDep) string {
 	if status := strings.TrimSpace(dep.Status); status != "" {
 		return status

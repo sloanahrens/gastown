@@ -11,7 +11,7 @@
 // Admit is the admission step: it names the blockers that keep a bead off bd's
 // ready board. The resolution rule stays in internal/beads, where
 // UnresolvedBlockerIDs counts a deferred blocker as unresolved, so a bead
-// waiting on a deferred blocker is refused (gt-o70a9).
+// waiting on a deferred blocker is refused.
 package sling
 
 import (
@@ -26,8 +26,7 @@ import (
 //
 // IgnoreBlockers is the only way past the admission check, and Force is not:
 // the automated redispatch paths pass --force for the other guards they need,
-// so a guard --force opened would be one none of them is actually held by
-// (gt-e3hl2).
+// so a guard --force opened would be one none of them is actually held by.
 type Options struct {
 	// What to sling
 	BeadID      string // Base bead
@@ -52,7 +51,7 @@ type Options struct {
 	// BlockerOverrideActor is who the --ignore-blockers comment names. A queued
 	// sling is dispatched by the daemon, which is not the operator who passed
 	// the flag, so the actor is carried from the sling that queued the bead to
-	// the dispatch that runs it (gt-e3hl2). Empty leaves it to the Actor dep.
+	// the dispatch that runs it. Empty leaves it to the Actor dep.
 	BlockerOverrideActor string
 
 	// Execution behavior (set by caller, not a flag)
@@ -63,7 +62,7 @@ type Options struct {
 	BeadsDir         string
 
 	// Steps times the dispatch's stages, and is handed to the spawn path for its
-	// own (gt-llg8, gt-7nctk). Nil is no timer: the engine names nothing and the
+	// own. Nil is no timer: the engine names nothing and the
 	// spawn falls back to this process's timer, which is what a hand-run
 	// `gt sling` wants. The spec dispatcher passes its sling trace, so every
 	// stage of a tick's sling lands on the line that tick logs.
@@ -72,18 +71,18 @@ type Options struct {
 	// Deliberate marks a hand dispatch, which clears the bead's respawn count
 	// instead of spending it. Only the cobra layer sets it (slingDeliberate in
 	// internal/cmd); every in-process dispatcher (spec, capacity queue, epic)
-	// leaves it false and so spends the budget (gt-jogkx).
+	// leaves it false and so spends the budget.
 	Deliberate bool
 
-	// SkipDuplicateCheck disables the pre-dispatch content duplicate check
-	// (gt-mcq). No production dispatcher sets it: spec, epic and capacity-queue
-	// dispatch are each a bead's first dispatch and run the check (gt-skk7,
-	// gt-eisp2). Tests that target a later guard set it to reach that guard.
+	// SkipDuplicateCheck disables the pre-dispatch content duplicate check.
+	// No production dispatcher sets it: spec, epic and capacity-queue
+	// dispatch are each a bead's first dispatch and run the check.
+	// Tests that target a later guard set it to reach that guard.
 	SkipDuplicateCheck bool
 
 	// AdmitOverlap lets the sling proceed past a content overlap the check
 	// would refuse: a shared test against work in flight, or against unstarted
-	// work the dispatcher would sling first (gt-e1ufo). Only the spec
+	// work the dispatcher would sling first. Only the spec
 	// dispatcher sets it, because its tick slings every ready bead it reaches
 	// and an overlap is no reason to leave one unslung. The check still runs,
 	// so the shared files and closed duplicates it finds still print as a
@@ -114,11 +113,10 @@ type Bead struct {
 	Dependencies []beads.IssueDep `json:"dependencies,omitempty"`
 	IssueType    string           `json:"issue_type,omitempty"`
 	// Acceptance is the acceptance field bd keeps beside the description, which
-	// the shape lint reads when the description carries no section of its own
-	// (gt-mknmb).
+	// the shape lint reads when the description carries no section of its own.
 	Acceptance string `json:"acceptance_criteria,omitempty"`
 	// Priority and CreatedAt are the bead's dispatch-order keys, read so the
-	// content-overlap guard can rank an unstarted peer against it (gt-nlkba).
+	// content-overlap guard can rank an unstarted peer against it.
 	Priority  int    `json:"priority"`
 	CreatedAt string `json:"created_at,omitempty"`
 }

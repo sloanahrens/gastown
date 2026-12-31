@@ -46,7 +46,7 @@ func extractFormulaVar(formulaVars, key string) string {
 
 // resolveMRTarget refuses a self-targeted submission: a resolved target equal
 // to the branch being submitted merges as a no-op and the post-merge cleanup
-// deletes the only copy of the work (gt-a8i3).
+// deletes the only copy of the work.
 //
 // Falls back to defaultBranch when target == branch. Returns an error only
 // if the fallback ALSO equals branch (defaultBranch itself is somehow the

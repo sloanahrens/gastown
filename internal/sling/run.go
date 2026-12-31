@@ -47,12 +47,12 @@ func Run(ctx context.Context, d *Deps, opts Options) (*Result, error) {
 	// this function makes is started here, so this is the boundary that
 	// guarantees the claim cannot outlive the dispatch — the batch and
 	// scheduler callers keep the process alive afterwards, where a leaked
-	// claim would hold its seat for the pool's claim TTL (gt-t8q5).
+	// claim would hold its seat for the pool's claim TTL.
 	defer func() { d.ReleaseSeat(result.SpawnInfo) }()
 	// Every stage below ends with st.end(), and the deferred end names the stage
 	// a dispatch stopped in, so a sink that times from its own last mark — the
 	// spec dispatcher's sling trace — accounts for the whole dispatch and not
-	// only the steps inside the sandbox (gt-7nctk).
+	// only the steps inside the sandbox.
 	st := newStageTimer(opts.Steps)
 	defer st.end()
 
@@ -71,8 +71,7 @@ func Run(ctx context.Context, d *Deps, opts Options) (*Result, error) {
 	// The operator identities the reservation reads (operator.names). Settings
 	// that cannot be read refuse the dispatch rather than dispatch without
 	// them: an unreadable setting leaves the operator's bead possibly
-	// unreserved, and taking it is what the guard exists to prevent
-	// (gt-ywuip).
+	// unreserved, and taking it is what the guard exists to prevent.
 	op, err := config.LoadOperatorConfig(townRoot)
 	if err != nil {
 		result.ErrMsg = "the town settings could not be read"
@@ -101,8 +100,7 @@ func Run(ctx context.Context, d *Deps, opts Options) (*Result, error) {
 		return result, err
 	}
 
-	// 0. Refuse an e-stopped, parked or docked rig before dispatching
-	// (gt-4k3fj.4, gt-4owfd.1, gt-11y).
+	// 0. Refuse an e-stopped, parked or docked rig before dispatching.
 	if opts.RigName != "" {
 		if label, err := Blocked(townRoot, opts.RigName, d.RingHold, d.EstopOn, d.RigParked); err != nil {
 			result.ErrMsg = label
@@ -124,7 +122,7 @@ func Run(ctx context.Context, d *Deps, opts Options) (*Result, error) {
 		return result, fmt.Errorf("bead %s is %s (work already completed)", opts.BeadID, info.Status)
 	}
 
-	// Guard against slinging beads with flag-like titles (gt-e0kx5). These are
+	// Guard against slinging beads with flag-like titles. These are
 	// garbage beads created by flag-parsing bugs; slinging one causes dispatch
 	// loops where polecats bounce the work back.
 	if beads.IsFlagLikeTitle(info.Title) {
@@ -133,7 +131,7 @@ func Run(ctx context.Context, d *Deps, opts Options) (*Result, error) {
 			opts.BeadID, info.Title)
 	}
 
-	// Guard against re-dispatching work submitted for landing (gt-v4ssj.2). Its
+	// Guard against re-dispatching work submitted for landing. Its
 	// session ended on purpose in gt done and its assignee is dead by design,
 	// which the dead-agent auto-force below would read as abandoned work. The
 	// landing worker owns it until it lands or is handed back.
@@ -156,16 +154,16 @@ func Run(ctx context.Context, d *Deps, opts Options) (*Result, error) {
 	// A crew holder in hooked or in_progress is refused below by beadHolder,
 	// which names the holder and carries dispatch.SlingRefusalMarker so an
 	// automatic dispatcher defers the bead instead of counting a failed
-	// dispatch (gt-mc3c6v).
+	// dispatch.
 	crewHeld := isCrewAssignee(info.Assignee) && (info.Status == "hooked" || info.Status == "in_progress")
 	if (info.Status == "pinned" || info.Status == "hooked" || info.Status == "in_progress") && !opts.Force && !crewHeld {
-		// Auto-force when hooked/in_progress agent's session is confirmed dead (gt-npzy, GH#1380).
+		// Auto-force when hooked/in_progress agent's session is confirmed dead.
 		// Mirrors the dead-agent detection in the single-sling CLI path so that
 		// programmatic dispatch also handles stale hooks from nuked polecats.
 		if (info.Status == "hooked" || info.Status == "in_progress") && info.Assignee != "" && !isCrewAssignee(info.Assignee) && d.AgentDead(info.Assignee) {
 			// A dead holder does not mean dead work: refuse when the work
 			// survives on a branch or survival cannot be verified, exactly as
-			// the CLI path does (gt-3qfp, gt-vm5g4). Scheduler callers read the
+			// the CLI path does. Scheduler callers read the
 			// refusal as a deferral.
 			if opts.ResumeBranch == "" {
 				if err := d.SurvivingWorkGuard(townRoot, opts.BeadID, info.Assignee); err != nil {
@@ -182,7 +180,7 @@ func Run(ctx context.Context, d *Deps, opts Options) (*Result, error) {
 		}
 	}
 
-	// Guard against slinging deferred beads (gt-1326mw).
+	// Guard against slinging deferred beads.
 	// Uses explicitForce (not opts.Force) so dead-agent auto-force doesn't
 	// accidentally bypass the deferred gate.
 	if IsDeferredBead(info) && !explicitForce {
@@ -190,7 +188,7 @@ func Run(ctx context.Context, d *Deps, opts Options) (*Result, error) {
 		return result, fmt.Errorf("bead %s is deferred (use --force to override)", opts.BeadID)
 	}
 
-	// Guard against dispatching a bead the human operator owns (gt-21pl0).
+	// Guard against dispatching a bead the human operator owns.
 	// Mirrors the guard in the single-sling CLI path so the batch and queue
 	// callers refuse one too, and read the refusal as a deferral rather than a
 	// failed dispatch.
@@ -200,9 +198,9 @@ func Run(ctx context.Context, d *Deps, opts Options) (*Result, error) {
 			dispatch.SlingRefusalMarker, opts.BeadID, reason)
 	}
 
-	// An open bead someone already holds is not a ready bead (gt-e6sx6g): a dead
+	// An open bead someone already holds is not a ready bead: a dead
 	// polecat's open bead is reclaimable, any other holder needs --force. A crew
-	// holder is refused in every status (gt-ecoe7i).
+	// holder is refused in every status.
 	if !explicitForce {
 		if holder := beadHolder(info.Status, info.Assignee, d.AgentDead); holder != "" {
 			result.ErrMsg = "held by " + holder
@@ -214,7 +212,7 @@ func Run(ctx context.Context, d *Deps, opts Options) (*Result, error) {
 	st.end()
 
 	st.begin("duplicate check")
-	// Content duplicate check (gt-mcq): refuse a bead whose named tests and
+	// Content duplicate check: refuse a bead whose named tests and
 	// files already appear on open or recently-closed work in this rig. Placed
 	// after the already-hooked guard so an idempotent re-sling of the same bead
 	// is not reported as a duplicate of itself, and skipped under --force, which
@@ -256,13 +254,13 @@ func Run(ctx context.Context, d *Deps, opts Options) (*Result, error) {
 		}
 	}
 
-	// Blocked-work admission (gt-e3hl2): a bead whose blocking edges are still
+	// Blocked-work admission: a bead whose blocking edges are still
 	// open is one bd's ready board never offered, so dispatching it spends a
 	// seat on work something else has to finish first. The check sits beside
 	// the duplicate guard and ahead of every side effect a dispatch has — the
 	// target's rig check above is a read, and the spawn below is not — and
 	// --force does not open it, because the automated redispatch paths pass
-	// --force for the guards they need (gt-1326mw, gt-21pl0). The override is
+	// --force for the guards they need. The override is
 	// --ignore-blockers, which dispatches and leaves the comment naming the
 	// actor and the blockers it went over.
 	//
@@ -291,7 +289,7 @@ func Run(ctx context.Context, d *Deps, opts Options) (*Result, error) {
 	//
 	// A caller that named a formula keeps it; one that did not gets the target
 	// rig's default, which is what `gt sling` has always applied to a polecat
-	// target. Only --hook-raw-bead asks for the bare bead (gt-4lor).
+	// target. Only --hook-raw-bead asks for the bare bead.
 	if opts.FormulaName == "" && !opts.HookRawBead && d.DefaultFormula != nil {
 		opts.FormulaName = d.DefaultFormula(townRoot, opts.RigName)
 	}
@@ -317,8 +315,7 @@ func Run(ctx context.Context, d *Deps, opts Options) (*Result, error) {
 				}
 			} else {
 				// Name the molecules for the dispatcher's log: this refusal is
-				// the only record of a sling the safe-to-burn gate held back
-				// (gt-mddzp).
+				// the only record of a sling the safe-to-burn gate held back.
 				listed := strings.Join(existingMolecules, ", ")
 				result.ErrMsg = fmt.Sprintf("has existing molecule(s): %s", listed)
 				return result, fmt.Errorf("bead %s has existing molecule(s): %s (use --force)", opts.BeadID, listed)
@@ -361,7 +358,7 @@ func Run(ctx context.Context, d *Deps, opts Options) (*Result, error) {
 	spawnInfo.OriginalHold = &Hold{Status: info.Status, Assignee: info.Assignee}
 	// The spawn is over on its success path too: the size of the polecat and the
 	// seat it claimed are its own stages, which it reported, and what is left of
-	// it ends here rather than running into the formula's time (gt-7nctk).
+	// it ends here rather than running into the formula's time.
 	st.end()
 
 	targetAgent := spawnInfo.AgentID()
@@ -492,7 +489,7 @@ func Run(ctx context.Context, d *Deps, opts Options) (*Result, error) {
 	if assigneeLockErr != nil {
 		// The formula is instantiated and bonded by now, so this undoes it as
 		// well as the spawn: a wisp this dispatch created and did not commit
-		// must not block the next attempt (gt-7evi4).
+		// must not block the next attempt.
 		rollbackSpawnedPolecat(beadToHook, "Assignee lock failed")
 		result.ErrMsg = "assignee lock failed"
 		return result, fmt.Errorf("serializing hook write for %s: %w", targetAgent, assigneeLockErr)
@@ -501,7 +498,7 @@ func Run(ctx context.Context, d *Deps, opts Options) (*Result, error) {
 	// A seat the pool hands out again keeps the worktree, and with it the
 	// branch an earlier sling made for a different bead: hooking here would put
 	// this bead's hook on that work, whose branch the other bead's landing then
-	// deletes (gt-u9fqky). Read the branch at the claim, as the last look at the
+	// deletes. Read the branch at the claim, as the last look at the
 	// seat before the hook write, and give the spawn back when it names another
 	// bead — unless the sling is deliberately resuming it. The error carries
 	// dispatch.SlingRefusalMarker, so an automatic dispatcher defers the bead
@@ -510,7 +507,7 @@ func Run(ctx context.Context, d *Deps, opts Options) (*Result, error) {
 		// A branch the dispatch cannot judge is not hooked past: that would
 		// switch the guard off for as long as the read keeps failing. The spawn
 		// is given back and the bead deferred, and the dispatcher asks again
-		// next tick (gt-5wkraj). The read error stays out of the message, since
+		// next tick. The read error stays out of the message, since
 		// a git read's output can carry more than the branch.
 		fmt.Fprintf(d.out(), "  %s the worktree branch of seat %s could not be read: %v\n", style.Dim.Render("Warning:"), targetAgent, branchErr)
 		rollbackSpawnedPolecat(beadToHook, "Seat worktree branch unreadable")
@@ -530,8 +527,7 @@ func Run(ctx context.Context, d *Deps, opts Options) (*Result, error) {
 		hookFields = nil
 		if err := d.StoreFields(townRoot, beadToHook, fieldUpdates); err != nil {
 			// The dispatch never reached a hookable bead, so there is nothing
-			// for a later dispatch to pick up and everything to unwind
-			// (gt-7evi4).
+			// for a later dispatch to pick up and everything to unwind.
 			rollbackSpawnedPolecat(beadToHook, RawMetadataRollbackReason)
 			result.ErrMsg = "raw sling metadata failed"
 			return result, fmt.Errorf("storing raw sling metadata before hook: %w", err)
@@ -542,8 +538,8 @@ func Run(ctx context.Context, d *Deps, opts Options) (*Result, error) {
 	// operator parking one for themselves, a ruling added to its notes — would be
 	// taken anyway, and the hook write below would overwrite the label that
 	// carries it. Read the bead again now, under the assignee lock and with
-	// nothing left but the hook write, and give it back rather than take it
-	// (gt-0k7kb). The error carries dispatch.SlingRefusalMarker, so an
+	// nothing left but the hook write, and give it back rather than take it.
+	// The error carries dispatch.SlingRefusalMarker, so an
 	// automatic dispatcher defers the bead and asks again next tick instead of
 	// counting a failed dispatch.
 	//
@@ -572,8 +568,8 @@ func Run(ctx context.Context, d *Deps, opts Options) (*Result, error) {
 			// same --force. A hooked or pinned status is deliberately not
 			// re-read for a polecat holder: those are the re-slings that
 			// --force, and a dead holder, are allowed to make.
-			// An open bead held by someone else is a hold too (gt-e6sx6g), and a
-			// crew holder is a hold in every status (gt-ecoe7i).
+			// An open bead held by someone else is a hold too, and a
+			// crew holder is a hold in every status.
 			hold = beadHolder(latest.Status, latest.Assignee, d.AgentDead)
 			if hold == "" {
 				hold = dispatch.SlingHoldFields(latest.Labels, latest.Assignee, latest.Design, latest.Notes, op)
@@ -595,7 +591,7 @@ func Run(ctx context.Context, d *Deps, opts Options) (*Result, error) {
 	// The hook write below replaces the base bead's assignee (beadToHook is the
 	// wisp when a formula applies). Record the outgoing value on the base bead
 	// first: assignee keeps only the last writer, so afterwards the previous
-	// polecat's branch is unreachable from the bead (gt-zd7c).
+	// polecat's branch is unreachable from the bead.
 	requester := opts.CallerContext
 	if requester == "" {
 		requester = d.Requester()
@@ -635,14 +631,14 @@ func Run(ctx context.Context, d *Deps, opts Options) (*Result, error) {
 	// 7. Log the dispatch event, once the session is running. The overrun guard
 	// dates a bead's run from its earliest sling event, so one written before a
 	// session that then failed to start would be inherited by the next sling of
-	// the bead and stop that polecat for time it never ran (gt-i6recg).
+	// the bead and stop that polecat for time it never ran.
 	_ = d.LogFeed(events.TypeSling, actor, events.SlingPayload(beadToHook, targetAgent))
 	// The sandbox's own phases were reported from inside the start, so this
-	// names what is left of it — the runtime wait and the pane read (gt-7nctk).
+	// names what is left of it — the runtime wait and the pane read.
 	st.end()
 	_ = pane
 	// The attempt starts now, not at the sling call: the work is the session's
-	// time on the bead, and the spawn before it is dispatch overhead (gt-liseq).
+	// time on the bead, and the spawn before it is dispatch overhead.
 	if d.SpanStart != nil {
 		seat := spawnInfo.RigName + "/" + spawnInfo.PolecatName
 		if err := d.SpanStart(townRoot, beadToHook, seat); err != nil {
@@ -653,7 +649,7 @@ func Run(ctx context.Context, d *Deps, opts Options) (*Result, error) {
 	// The dispatch is committed once the session that runs the hook is up: no
 	// path below unwinds it. Only now is the pool note written, so later
 	// dispatches in this process still see the bead as hooked while a dispatch
-	// that rolls back leaves no note behind (gt-fvak3).
+	// that rolls back leaves no note behind.
 	d.NoteDispatched(townRoot, dupCandidate)
 
 	result.Success = true
@@ -663,7 +659,7 @@ func Run(ctx context.Context, d *Deps, opts Options) (*Result, error) {
 // overrideActor is who an --ignore-blockers comment names: the operator who
 // passed the flag when the dispatch carries one — a queued sling does, because
 // the daemon that runs the queue is not the operator — else the caller's Actor
-// dep (gt-e3hl2).
+// dep.
 func overrideActor(d *Deps, opts Options) string {
 	if actor := strings.TrimSpace(opts.BlockerOverrideActor); actor != "" {
 		return actor
@@ -685,7 +681,7 @@ func canceled(ctx context.Context) error {
 
 // worktreeBranchReadAttempts bounds the reads of a seat's branch before the
 // dispatch refuses. A read that fails once and answers on the next try is
-// judged by its answer; one that keeps failing is refused (gt-5wkraj).
+// judged by its answer; one that keeps failing is refused.
 const worktreeBranchReadAttempts = 3
 
 // readWorktreeBranch reads the branch of the worktree at dir, up to
@@ -705,8 +701,7 @@ func readWorktreeBranch(read func(dir string) (string, error), dir string) (stri
 // branchBead is the bead a polecat branch names: the <bead> of
 // polecat/<seat>/<bead>+<mutation>, and "" for a branch of any other shape. It
 // reads the same shape landworker's beadForBranch parses, so the hook guard
-// and the landing worker agree on which branch carries which bead's work
-// (gt-u9fqky).
+// and the landing worker agree on which branch carries which bead's work.
 func branchBead(branch string) string {
 	rest, ok := strings.CutPrefix(branch, "polecat/")
 	if !ok {
@@ -753,7 +748,7 @@ func buildFormulaVars(rigCmdVars, userVars []string, spawnBaseBranch, resumeBran
 // IsDeferredBead reports whether a bead's status is "deferred", the only
 // source of deferral: bd defer, the file-mode outbox apply and the patrol's
 // DeferBlocked all set it, so a description that mentions the deferral phrase
-// no longer refuses the bead (gt-1326mw).
+// no longer refuses the bead.
 func IsDeferredBead(info *Bead) bool {
 	return info.Status == "deferred"
 }
@@ -762,7 +757,7 @@ func IsDeferredBead(info *Bead) bool {
 // crew holder in any status, or any assignee on an open bead. It is "" when the
 // bead has no assignee, is neither open nor crew-held, or belongs to a dead
 // polecat. Only a polecat address is asked of agentDead; a crew address never
-// is (gt-e6sx6g, gt-ecoe7i).
+// is.
 func beadHolder(status, assignee string, agentDead func(string) bool) string {
 	assignee = strings.TrimSpace(assignee)
 	if assignee == "" {
@@ -789,14 +784,13 @@ func isCrewAssignee(assignee string) bool {
 
 // RawMetadataRollbackReason marks the rollback of a dispatch that failed
 // storing the raw workflow metadata a hook-less bead needs: the dispatch never
-// reached a hookable bead, so the rollback is the only state left to unwind
-// (gt-7evi4).
+// reached a hookable bead, so the rollback is the only state left to unwind.
 const RawMetadataRollbackReason = "Raw sling metadata failed"
 
 // ErrRigUnavailable is the sentinel for a rig an e-stop, park or dock refuses a
 // dispatch to (errors.Is). These refusals carry no dispatch refusal marker —
 // the rig, not the bead, is the reason — so this is how a caller tells them
-// apart from a failed sling when deciding whether to print help (gt-fudap). A
+// apart from a failed sling when deciding whether to print help. A
 // caller across a subprocess boundary reads their text instead
 // (dispatch.SlingRefusalLine).
 var ErrRigUnavailable = errors.New("rig unavailable for dispatch")
@@ -819,7 +813,7 @@ const RigStatusUnverified = "unverified"
 // names the reason, "" when the Ring does not hold). It returns a short label
 // naming the state, and the refusal to hand back. The Ring holds the town, not
 // the rig, so its refusal carries its own label: "e-stop" would send the
-// operator to thaw a rig, which clears nothing here (gt-j6sur).
+// operator to thaw a rig, which clears nothing here.
 func Blocked(townRoot, rigName string, ringHold func(townRoot string) string, estopOn func(townRoot, rigName string) (bool, error), parked func(townRoot, rigName string) (bool, string)) (string, error) {
 	if reason := ringHold(townRoot); reason != "" {
 		return "ring hold", &rigUnavailableError{msg: fmt.Sprintf(dispatch.RigUnavailableMarker+"rig %q: %s\nRenew the Ring with: gt ring renew", rigName, reason)}

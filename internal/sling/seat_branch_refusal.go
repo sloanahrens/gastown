@@ -12,7 +12,7 @@ var ErrSeatBranchRefused = errors.New("the seat's worktree branch refused the ho
 // seatBranchRefusal carries a seat-branch refusal's text unchanged and matches
 // ErrSeatBranchRefused, so a caller can tell it apart from the other refusals a
 // dispatch raises after the spawn: the sling give-back hands the respawn count
-// back for a refused seat and not for a held bead (gt-znvgef).
+// back for a refused seat and not for a held bead.
 type seatBranchRefusal struct {
 	text string
 }
