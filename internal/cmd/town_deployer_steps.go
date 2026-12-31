@@ -33,8 +33,7 @@ const (
 
 // applyCredentialWarn is how long before its not-after time the gt-deployer-apply
 // certificate counts as near expiry. The check refuses an expired or unreadable
-// certificate and warns, in a successful answer, of one that is near expiry
-// (gt-fo061b, gt-4lmpxs).
+// certificate and warns, in a successful answer, of one that is near expiry.
 const applyCredentialWarn = 7 * 24 * time.Hour
 
 // realSteps is deployerinbox.Steps over the real plan, apply and rollback code:
@@ -78,16 +77,16 @@ type realSteps struct {
 
 // The assertion makes a renamed NotUndone fail the build: Handle answers a
 // rollback from this reporter, so a missing method would turn the answer
-// silent (gt-i2snag).
+// silent.
 var _ deployerinbox.NotUndoneReporter = (*realSteps)(nil)
 
-// The assertion fails a renamed DaemonHoldSetter: Handle would refuse requests that carry a hold (gt-cgh7wf).
+// The assertion fails a renamed DaemonHoldSetter: Handle would refuse requests that carry a hold.
 var _ deployerinbox.DaemonHoldSetter = (*realSteps)(nil)
 
 // checkApplyCredential refuses when the gt-deployer-apply certificate is expired
 // or cannot be read, naming the credential and its not-after time so the answer
-// tells the overseer to reissue it (gt-fo061b). An unreadable credential names
-// the failed check, with at most a file's base name (gt-vkhz2d). A gt-sbx run
+// tells the overseer to reissue it. An unreadable credential names
+// the failed check, with at most a file's base name. A gt-sbx run
 // is checked the same way: its apply kubeconfig is the same field. Only a fresh
 // or near-expiry state passes; StateUnknown never does. Every error is a
 // deployerinbox.CredentialError, which Handle answers as refused; the
@@ -130,7 +129,7 @@ func (s *realSteps) checkApplyCredential() error {
 }
 
 // applyKubeconfigReadReason names why the apply kubeconfig could not be opened
-// as a fixed phrase, never the os error text, which holds the path (gt-vkhz2d).
+// as a fixed phrase, never the os error text, which holds the path.
 func applyKubeconfigReadReason(err error) string {
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
@@ -144,7 +143,7 @@ func applyKubeconfigReadReason(err error) string {
 
 // Warning is the near-expiry phrase checkApplyCredential stores and the daemon
 // restart phrase Plan stores under the operator's landing hold, joined by "; ";
-// the near-expiry phrase is recomputed at every credential check (gt-4lmpxs, gt-cgh7wf).
+// the near-expiry phrase is recomputed at every credential check.
 func (s *realSteps) Warning() string {
 	var parts []string
 	for _, part := range []string{s.warning, s.daemonWarning} {
@@ -246,7 +245,7 @@ func (s *realSteps) Plan(ctx context.Context, name string) (clusterapproval.Plan
 	return plan, nil
 }
 
-// ReadPlan reads the plan named name as it is on disk, rendering and deleting nothing (gt-7ucfl2).
+// ReadPlan reads the plan named name as it is on disk, rendering and deleting nothing.
 func (s *realSteps) ReadPlan(_ context.Context, name string) (clusterapproval.Plan, error) {
 	s.daemonWarning = ""
 	dir, err := s.planDir(name)

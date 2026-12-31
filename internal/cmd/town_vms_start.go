@@ -18,7 +18,7 @@ import (
 
 // townVMsStartBound bounds each command the start runs. A Colima start that
 // hangs ends the step with an error the report records, instead of holding the
-// launchd job forever (gt-czoguq).
+// launchd job forever.
 const townVMsStartBound = 10 * time.Minute
 
 var townVmsCmd = &cobra.Command{
@@ -123,7 +123,7 @@ func runTownVMsStart(cmd *cobra.Command, env townVMsStartEnv, flagHome string, d
 
 // printTownVMsStartOrder prints one line per step of vmstart.StartPlan(), in
 // the order Start runs them, then the pods step ScalePods runs last, so a
-// printed order cannot disagree with the run the dry run previews (gt-sp84je).
+// printed order cannot disagree with the run the dry run previews.
 func printTownVMsStartOrder(out io.Writer) error {
 	for _, step := range vmstart.StartPlan() {
 		if _, err := fmt.Fprintln(out, step.Name); err != nil {

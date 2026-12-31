@@ -25,7 +25,7 @@ const podExecStderrBuffer = 8192
 // productionPodExec is the real podExec: it runs argv with exec.CommandContext,
 // stdin set from the bytes, and returns what the child printed on stdout, kept
 // apart from stderr, and its exit status. A cluster-client argv outside a pod
-// carries the control cluster's context first (gt-uixpds). Stderr is never parsed and never mixed
+// carries the control cluster's context first. Stderr is never parsed and never mixed
 // into the reply: update.RunFunc returns both combined, and a kubectl warning
 // there would corrupt the one-word replies of the landing-hold scripts. It is
 // kept apart, and only its last podExecStderrTail bytes, scrubbed, reach an error.
@@ -47,7 +47,7 @@ func productionPodExec(ctx context.Context, argv []string, stdin []byte) ([]byte
 }
 
 // podExecCommand is the command productionPodExec would run for argv: a
-// cluster-client argv is pinned through runnerKubeContextArgs (gt-uixpds), and an
+// cluster-client argv is pinned through runnerKubeContextArgs, and an
 // empty argv is refused. It builds no process, so a test starts none.
 func podExecCommand(getenv func(string) string, argv []string) ([]string, error) {
 	if len(argv) == 0 {
@@ -59,7 +59,7 @@ func podExecCommand(getenv func(string) string, argv []string) ([]string, error)
 // collectPodExec points cmd's stdout at its own buffer and stderr at a tailWriter,
 // runs the child through run, and only then reads both: taking the bytes as the
 // arguments to podExecOutcome before run gives an empty reply with the right
-// status (gt-czrolh). It splits from productionPodExec so the read order is
+// status. It splits from productionPodExec so the read order is
 // pinned by a unit row that starts no process.
 func collectPodExec(ctx context.Context, cmd *exec.Cmd, name string, run func(*exec.Cmd) error) ([]byte, int, error) {
 	var stdout bytes.Buffer

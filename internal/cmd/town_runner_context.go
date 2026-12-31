@@ -12,7 +12,7 @@ const runnerKubeClient = "kubectl"
 
 // runnerKubeContextArgs is the argument list a cluster-client call runs with.
 // Outside a pod a kubectl call names runnerRollKubeContext first, so a current
-// context that reaches another cluster cannot receive the change (gt-33ye8p).
+// context that reaches another cluster cannot receive the change.
 // Inside a pod the pod's service account has no named context, so the list is
 // unchanged; so is another command's, which is not the client.
 //

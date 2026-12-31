@@ -17,11 +17,11 @@ import (
 
 // engineReadWait bounds one read of the runner's engine: a kubectl exec under
 // the roll's deadline-less signal context, which would otherwise hold the
-// landing hold open (gt-wvicts).
+// landing hold open.
 const engineReadWait = 30 * time.Second
 
 // capacityReadWait bounds the sweep preflight's one cluster listing, which runs
-// under the same deadline-less signal context (gt-q6sarm).
+// under the same deadline-less signal context.
 const capacityReadWait = 30 * time.Second
 
 // sweepPreflightSeam is the seam a runnerApplier carries for the tier sweep's
@@ -31,8 +31,8 @@ type sweepPreflightSeam = func() *sweeprunner.Preflight
 
 // Verify checks the live runner against its render: each label whose image has
 // no registry host must be held by the engine, and a label on a registry host
-// is not checked (gt-wvicts). It then checks that the tier sweep Job still fits
-// beside the control plane's requests (gt-q6sarm).
+// is not checked. It then checks that the tier sweep Job still fits
+// beside the control plane's requests.
 func (a runnerApplier) Verify(ctx context.Context) ([]string, error) {
 	if a.kubectl == nil {
 		return nil, errors.New("no cluster client is wired, so the runner's images cannot be checked")
@@ -72,7 +72,7 @@ func (a runnerApplier) Verify(ctx context.Context) ([]string, error) {
 // seam and judges its listing with the preflight's own Read, so the Job's amount
 // and tolerations come from the sweep plan and are never copied here. A decline
 // is an error carrying the report's own line. A check that did not answer is an
-// error too, never a pass (gt-q6sarm).
+// error too, never a pass.
 func (a runnerApplier) checkSweepCapacity(ctx context.Context) (string, error) {
 	if a.sweepPreflight == nil {
 		return "", errors.New("the sweep capacity preflight is not wired, so the roll cannot check that the tier sweep Job fits beside the control plane")
@@ -114,7 +114,7 @@ func (a runnerApplier) checkSweepCapacity(ctx context.Context) (string, error) {
 
 // withoutSweepPods drops the tier sweep's pods from the node listing, so Verify
 // judges the next sweep Job's room rather than the running one's. A listing it
-// cannot parse is an error, never a pass (gt-furw1j).
+// cannot parse is an error, never a pass.
 func withoutSweepPods(stdout []byte) ([]byte, error) {
 	var listing struct {
 		Items []json.RawMessage `json:"items"`
@@ -240,7 +240,7 @@ func (e runnerEngineSidecar) execEngine(ctx context.Context, kubectl update.RunF
 // checkImage answers for one label. An image on a registry host is pulled on
 // demand, so it is skipped and never reported missing; the engine is not asked
 // about it. An image with no registry host can come only from the engine, so
-// the engine must hold it (gt-wvicts).
+// the engine must hold it.
 func (e runnerEngineSidecar) checkImage(ctx context.Context, kubectl update.RunFunc, label, image string) (string, error) {
 	if host := imageRegistryHost(image); host != "" {
 		return fmt.Sprintf("label %s: image %s is pulled on demand from %s, not checked", label, image, host), nil

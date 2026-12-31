@@ -17,7 +17,7 @@ import (
 	"github.com/steveyegge/gastown/internal/deployerinbox"
 )
 
-// reportApplyRenewal keeps a failed renewal on one line and discards the write error so the run continues (gt-kl7e3q).
+// reportApplyRenewal keeps a failed renewal on one line and discards the write error so the run continues.
 func reportApplyRenewal(out io.Writer, err error) {
 	if err != nil {
 		_, _ = fmt.Fprintln(out, "deployer: apply certificate renewal failed: "+oneLine(err.Error()))
@@ -191,7 +191,7 @@ type townDeployerServeEnv struct {
 	recordStat  func(string) (fs.FileInfo, error)
 	writeRecord func(string, []byte) error
 	// renew renews the apply certificate once, before the inbox is read; nil means no renewal. Its
-	// result is reported by reportApplyRenewal and never changes what the run answers (gt-kvr0ao).
+	// result is reported by reportApplyRenewal and never changes what the run answers.
 	renew func(ctx context.Context, out io.Writer) error
 }
 
@@ -293,7 +293,7 @@ func runTownDeployerServeIn(ctx context.Context, env townDeployerServeEnv) error
 	if err := deployerinbox.WriteAnswer(deployerinbox.OSAnswerFS{}, env.answers, answer); err != nil {
 		return fmt.Errorf("writing the answer to the request %s: %w", req.ID, err)
 	}
-	// The answer file is world readable, so the step's error goes to the runner's log (gt-8ghj5q).
+	// The answer file is world readable, so the step's error goes to the runner's log.
 	// The line is printed before the record: a failed record write leaves the request in the
 	// inbox, and the next run records it as already answered and runs no step.
 	if answer.Err != nil {

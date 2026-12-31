@@ -213,10 +213,10 @@ func runTownDeployerSnapshotIn(env townDeployerSnapshotEnv) error {
 			filepath.Join(townRoot, imagevalues.PathIn("gastown")), err)
 	}
 	// The Mac's copy must match the daemon pod's, the live one: a plan from a
-	// stale copy would roll the town back to older images (gt-t6sb8j).
+	// stale copy would roll the town back to older images.
 	imagesPath := filepath.Join(townRoot, imagevalues.PathIn("gastown"))
 	// A roll between plans and applies the images out from under the plan, so a
-	// gt-update pod still Pending or Running refuses before any write (gt-l6nlxq).
+	// gt-update pod still Pending or Running refuses before any write.
 	podList, err := env.podList(context.Background(), kubeconfig)
 	if err != nil {
 		return fmt.Errorf("gt town deployer snapshot: listing the pods in namespace gt: %w", err)

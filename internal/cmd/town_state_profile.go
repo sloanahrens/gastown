@@ -19,7 +19,7 @@ import (
 
 // podEnv is the variable Kubernetes sets in every pod. The profile rewrites a
 // town's settings, so it runs only inside a pod: on the Mac it would rewrite
-// the live town (gt-gvr05p).
+// the live town.
 const podEnv = "KUBERNETES_SERVICE_HOST"
 
 // rehearsalBackupSuffix is appended to the daemon patrol file's path for the
@@ -143,8 +143,7 @@ func runTownStateProfileIn(env townStateProfileEnv) error {
 	// The daemon loads its patrols from daemon.PatrolConfigFile: the settings/config.json
 	// section that stands in for it when the town carries one, else the file
 	// itself: mayor/daemon.json on the five-file layout, whose top level is the
-	// daemon object. Profiling any other file leaves the patrols running
-	// (gt-gvr05p).
+	// daemon object. Profiling any other file leaves the patrols running.
 	patrolFile := daemon.PatrolConfigFile(env.town)
 	path, err := config.PatrolWritePath(patrolFile)
 	if err != nil {
@@ -185,7 +184,7 @@ func runTownStateProfileIn(env townStateProfileEnv) error {
 const rehearsalWrittenPrefix = "rehearsal profile written to "
 
 // retiredPatrolKeys are the patrol keys the daemon ignores: the refinery was
-// deleted (gt-v4ssj.6) and the schema says to remove its key from the file. The
+// deleted and the schema says to remove its key from the file. The
 // profile neither adds them nor reads them back. IsPatrolEnabled answers true for
 // a key it does not handle, so reading back a profiled file that lacks one would
 // report it still on.
