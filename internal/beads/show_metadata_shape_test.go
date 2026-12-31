@@ -5,7 +5,7 @@ import (
 )
 
 // TestShowMultipleReadsMetadataInAnyJSONShape pins ShowMultiple's read of a
-// metadata column in each shape bd can print (gt-euvnd): an object, a JSON
+// metadata column in each shape bd can print: an object, a JSON
 // string, absent, and null on a dependency. It covers the issue and its
 // dependencies.
 func TestShowMultipleReadsMetadataInAnyJSONShape(t *testing.T) {

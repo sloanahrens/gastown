@@ -108,7 +108,7 @@ func TestReadyForMolReadsBDsMolEnvelope(t *testing.T) {
 // a real bd prints for a live molecule, where the root is one of the ready
 // steps beside the step that is actually next. A walker that keeps the root
 // takes it for a second ready step and continues to the molecule itself
-// instead of the next step (gt-mejma).
+// instead of the next step.
 func TestReadyForMolDropsTheMoleculeRoot(t *testing.T) {
 	t.Parallel()
 	data := molEnvelope(molStepJSON("gt-mol-1"), molStepJSON("gt-step-1"))

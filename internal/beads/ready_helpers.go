@@ -6,7 +6,7 @@ import "fmt"
 // name one entry point whatever store it holds. Both still run bd's own
 // `ready` query for a *Beads, which is the only way to get bd's blocking
 // semantics (blocked_issues_cache, transitive propagation, conditional
-// blocks) and the exclude flags ReadyDispatchable travels with (gt-0q80).
+// blocks) and the exclude flags ReadyDispatchable travels with.
 
 // ReadyDispatchable returns the ready issues that are dispatchable work: a
 // *Beads asks bd for them with the bookkeeping families excluded server-side,
