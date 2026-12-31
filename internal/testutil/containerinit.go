@@ -50,7 +50,7 @@ func classifyContainerInit(b *beads.Beads, err error) containerInitOutcome {
 // the caller opted in to the container tests (GT_TEST_DOCKER=1), so a container
 // that went away is lost coverage, not an absence of evidence to skip on — and
 // a blanket skip leaves the suite green while hiding exactly the regressions it
-// exists to catch (gt-cbtl).
+// exists to catch.
 func FailContainerInit(t *testing.T, b *beads.Beads, err error) {
 	t.Helper()
 	state, logTail := dockerContainerReads(doltCtr)
@@ -62,8 +62,8 @@ func FailContainerInit(t *testing.T, b *beads.Beads, err error) {
 const goneContainerReadTimeout = 15 * time.Second
 
 // failContainerInit is FailContainerInit with the gone-container reads passed
-// in (gt-z0l8xi). A gone container records v as the verdict before it fails, so
-// every later init fails at once with that first cause (gt-knhj2h).
+// in. A gone container records v as the verdict before it fails, so
+// every later init fails at once with that first cause.
 func failContainerInit(t testing.TB, v *doltVerdict, b *beads.Beads, err error, state containerState, logTail containerLog) {
 	t.Helper()
 	// A real Fatalf never returns; one that does must not classify or read a

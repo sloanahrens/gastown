@@ -6,7 +6,7 @@ import (
 )
 
 // doltPoolTimes is the pool's own timing record: build, lease-wait and reset
-// totals, kept under the pool's mutex by the pool that counts them (gt-s2lpi9).
+// totals, kept under the pool's mutex by the pool that counts them.
 type doltPoolTimes struct {
 	built, waited, reset time.Duration
 	resets               int

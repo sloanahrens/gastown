@@ -85,7 +85,7 @@ func TestDatabasesAdded(t *testing.T) {
 
 // scratchEnv points bd and gt at the container and opts in to the databases a
 // test's bd init creates there; without the opt-in bd refuses the init on a
-// populated server (be-d4v).
+// populated server.
 func TestScratchEnvPointsAtThePortAndOptsInToNewDatabases(t *testing.T) {
 	t.Parallel()
 	env := scratchEnv("4455")
