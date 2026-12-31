@@ -44,9 +44,6 @@ var jevGuardedCommands = []struct {
 	{"spend", []string{"--usd-per-billion-tokens", "3", "--json"}, func(findTown func() (string, error), getenv func(string) string) *cobra.Command {
 		return newJevSpendCmd(jevSpendDeps{findTownRoot: findTown, getenv: getenv})
 	}},
-	{"requests", nil, func(findTown func() (string, error), getenv func(string) string) *cobra.Command {
-		return newJevRequestsCmd(jevRequestsDeps{findTownRoot: findTown, getenv: getenv})
-	}},
 }
 
 // jevPatrolWriters is every gt jev subcommand that writes the logs instead of
@@ -341,23 +338,11 @@ func TestJevCommandsRunUnchangedInsideThePod(t *testing.T) {
 
 		assert.Contains(t, out.String(), "triage")
 	})
-
-	t.Run("requests", func(t *testing.T) {
-		town := jevPodTestTown(t)
-		var out bytes.Buffer
-		cmd := newJevRequestsCmd(jevRequestsDeps{findTownRoot: townFinder(town), getenv: inPodEnv()})
-		cmd.SetOut(&out)
-		cmd.SetErr(io.Discard)
-
-		require.NoError(t, cmd.Execute())
-
-		assert.Contains(t, out.String(), "no requests logged yet")
-	})
 }
 
 // TestJevRefusalKeepsJSONStdoutEmptyAndExitsOne holds the --json contract: the
 // refusal is a plain error with exit status 1, and no JSON document reaches
-// stdout. requests has no --json flag, so it is driven plain.
+// stdout.
 func TestJevRefusalKeepsJSONStdoutEmptyAndExitsOne(t *testing.T) {
 	t.Parallel()
 
