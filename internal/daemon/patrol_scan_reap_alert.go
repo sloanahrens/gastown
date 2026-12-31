@@ -28,8 +28,8 @@ import (
 // and the old one is cleared so it cannot outlive what it described (design
 // Q6, gt-wnmwt).
 //
-// Two pieces of state make that survive a daemon that restarts every few hours
-// (gt-g49yk): a throttle, so a persistent blocker costs one write per report
+// Two pieces of state make that survive a daemon that restarts every few hours:
+// a throttle, so a persistent blocker costs one write per report
 // window instead of one per two-minute tick, kept in the persisted patrolscan
 // Ledger under its own key prefix; and the set of open alerts, persisted in
 // reapAlertStorePath so a restarted daemon can clear an alert whose condition
@@ -38,7 +38,7 @@ import (
 //
 // Both pieces of state record a delivery, not an attempt: a raise or clear that
 // gt escalate dropped leaves them untouched, so the next tick retries it
-// instead of the throttle window suppressing it (gt-s3u9a).
+// instead of the throttle window suppressing it.
 
 const (
 	// reapAlertSource labels every escalation this pass raises.
@@ -219,7 +219,7 @@ func (d *Daemon) reapAlertsIfEnabled(rig string, r patrolscan.Report, ledger pat
 // reports delivery. A raise gt escalate dropped is therefore raised again next
 // tick instead of being suppressed for the window, and a dropped clear leaves
 // its key in place to be cleared again — the two hazards the delivery-aware
-// sink exists for (gt-s3u9a).
+// sink exists for.
 //
 // It runs inline, inside the tick: escalateAlertErr retries on failure, so a
 // blocked backlog costs wall-clock, but the tick is single-flight and the

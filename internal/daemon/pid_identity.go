@@ -15,7 +15,7 @@ import (
 // Pid files outlive their processes and macOS reuses PIDs; ports are held by
 // forwarders (Docker Desktop's com.docker.backend holds every published
 // container port). Before signaling such a PID we check its command line is
-// the process we mean to stop, and refuse otherwise (gt-p7zy0).
+// the process we mean to stop, and refuse otherwise.
 
 // processInfo reads a live process's argv (nil if unreadable) and working
 // directory ("" if unreadable). hostProcesses is ps(1) via doltserver, the
@@ -47,7 +47,7 @@ func isGTDaemonArgs(args []string) bool {
 // launch path (spawnDaemonProcess, the launchd plist and systemd unit's
 // WorkingDirectory, doctor's fix) starts the daemon in townRoot, and
 // `gt daemon run` finds its workspace from there. Without this a reused PID
-// that is another town's daemon would be signaled (gt-l9s6f).
+// that is another town's daemon would be signaled.
 //
 // On Windows there is no ps(1); the daemon.lock flock is the guard there, as
 // it was before this check existed.

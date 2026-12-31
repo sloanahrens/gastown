@@ -7,7 +7,7 @@ import (
 )
 
 // peopleEaterFlight admits one people_eater tick at a time; the daemon's stop
-// waits on it, bounded (gt-1s9tey). It starts no goroutine.
+// waits on it, bounded. It starts no goroutine.
 type peopleEaterFlight struct {
 	running atomic.Bool
 	mu      sync.Mutex

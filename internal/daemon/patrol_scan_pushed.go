@@ -8,7 +8,7 @@ import (
 	"github.com/steveyegge/gastown/internal/git"
 )
 
-// PushedSinceSling implements patrolscan.Env (gt-hgb91h): origin's head for the
+// PushedSinceSling implements patrolscan.Env: origin's head for the
 // seat's work branch when that head was committed after the bead's sling clock
 // began, "" when the branch is not on origin or its head predates the sling, and
 // an error when the read cannot answer.
@@ -23,7 +23,7 @@ func (h *patrolScanHost) PushedSinceSling(rig, name string) (string, error) {
 }
 
 // pushedSinceSling is PushedSinceSling's read with the branch kept, so a caller
-// that names the push reads the branch and the head from one handle (gt-t4wvy4).
+// that names the push reads the branch and the head from one handle.
 func (h *patrolScanHost) pushedSinceSling(rig, name string) (branch, sha string, err error) {
 	bead, err := h.seatWorkBead(rig, name)
 	if err != nil {

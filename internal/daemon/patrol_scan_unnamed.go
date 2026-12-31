@@ -14,7 +14,7 @@ const unnamedEscalationKeyPrefix = "seat-escalated-unnamed:"
 // carries: the seat's last words, where gt done's refusals and the seat's own account sit.
 const unnamedEscalationNotesTail = 300
 
-// FileUnnamedEscalation implements patrolscan.UnnamedEscalationFiler (gt-7046im): it raises the
+// FileUnnamedEscalation implements patrolscan.UnnamedEscalationFiler: it raises the
 // escalation a seat should have filed when it stopped on ESCALATED, naming the seat, the bead, the
 // work it pushed and what to do. A delivery error is returned wrapped with the seat and the bead;
 // the tick reports it in the seat's detail, and the next tick calls again while the failure stands
@@ -28,7 +28,7 @@ func (h *patrolScanHost) FileUnnamedEscalation(rig, name, bead string) error {
 	return nil
 }
 
-// unnamedPushed names the work this run pushed (gt-t4wvy4): the head
+// unnamedPushed names the work this run pushed: the head
 // PushedSinceSling answers, the branch the seat's worktree names, "no pushed
 // branch" when origin holds nothing newer than the sling, and the failure of
 // either read named in place of the clause, because the filing still goes out.

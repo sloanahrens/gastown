@@ -10,17 +10,17 @@ import (
 	"github.com/steveyegge/gastown/internal/session"
 )
 
-// podOOMKey names a kill by its session and the created_at of its record (gt-locdrl).
+// podOOMKey names a kill by its session and the created_at of its record.
 type podOOMKey struct {
 	session   string
 	createdAt int64
 }
 
 // podOOMReadsPerHost bounds the seat pod reads one patrol host allows; a host is
-// built per tick, so this bounds one tick (gt-bn9vu8).
+// built per tick, so this bounds one tick.
 const podOOMReadsPerHost = 3
 
-// allowPodOOMRead reports whether this host may read one more seat pod (gt-bn9vu8).
+// allowPodOOMRead reports whether this host may read one more seat pod.
 func (h *patrolScanHost) allowPodOOMRead() bool {
 	h.podOOMReads++
 	return h.podOOMReads <= podOOMReadsPerHost
@@ -28,8 +28,8 @@ func (h *patrolScanHost) allowPodOOMRead() bool {
 
 // recordPodOOM writes the seat's end row when session's sandbox pod was
 // OOM-killed, and reports whether it wrote one. A gone pod writes and logs
-// nothing; a failed read or refused row logs once with the sandbox name (gt-g6dpyl).
-// A written row is logged and remembered by kill, so a later call reads no pod (gt-locdrl).
+// nothing; a failed read or refused row logs once with the sandbox name.
+// A written row is logged and remembered by kill, so a later call reads no pod.
 func (h *patrolScanHost) recordPodOOM(sessionName string, rec session.SandboxRecord) bool {
 	key := podOOMKey{session: sessionName, createdAt: rec.CreatedAt.UnixNano()}
 	if h.d.podOOMRead[key] {

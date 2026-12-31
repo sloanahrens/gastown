@@ -13,7 +13,7 @@ import (
 // the stale-hook clear. A record holding no hook has nothing to clear, and a
 // seat inside its spawn grace is still mid-dispatch: gt sling writes the seat
 // claim before it hooks the work bead, so between the two the work bead reads
-// as handed back (gt-glpyp7).
+// as handed back.
 //
 // A spawning record with no update timestamp is refused as well. SpawnGrace
 // reads a zero time as "grace over", but nothing dates the spawn and the sling

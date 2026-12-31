@@ -7,7 +7,7 @@ import (
 )
 
 // patrolsSwitchedOn returns the sorted json names of the patrols that old has
-// off and now has on, so a reload can say their ticker waits for a restart (gt-gs13jw).
+// off and now has on, so a reload can say their ticker waits for a restart.
 func patrolsSwitchedOn(old, now *DaemonPatrolConfig) []string {
 	var switched []string
 	t := reflect.TypeOf(PatrolsConfig{})

@@ -6,7 +6,7 @@ import (
 
 // probeErrorStopped reports whether a sandbox whose session probe errored is
 // Stopped at its gateway, so the record walk can let it go instead of keeping it
-// for ever (gt-zqxlmu). A gateway that cannot answer is not proof of Stopped: the
+// for ever. A gateway that cannot answer is not proof of Stopped: the
 // read's error reads as false, and the call still spends its one ask.
 func (h *patrolScanHost) probeErrorStopped(rec session.SandboxRecord) bool {
 	h.asks.spend()

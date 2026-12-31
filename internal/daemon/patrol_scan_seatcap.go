@@ -11,7 +11,7 @@ import (
 	"github.com/steveyegge/gastown/internal/polecat"
 )
 
-// The pool's seat cap for a crash restart (gt-02tcp).
+// The pool's seat cap for a crash restart.
 //
 // patrol_scan restarts a dead polecat holding work, which raises a live
 // session: a restart spends a seat exactly as a sling does, so this file reads
@@ -22,7 +22,7 @@ import (
 // agent the polecat will launch on (polecat_pool.seats.<agent>.cap) and the
 // town's total across every seat (polecat_pool.max_total). The seat's closed
 // window holds the restart as it holds a sling: a crash inside the window
-// spends no seat (gt-her01).
+// spends no seat.
 
 // seatCap implements patrolscan's seat-cap read over the town's settings and
 // its live sessions, for a restart of rig/name. A pool with neither cap set
@@ -31,7 +31,7 @@ import (
 // The census leaves out rig/name's own session. A polecat whose agent died but
 // whose session stayed up (liveness ReasonAgentGone) is restarted in that
 // session, so the restart adds no live polecat; counting it would hold a full
-// pool's own crashed seat on itself, every tick (gt-zwiww). A seat whose
+// pool's own crashed seat on itself, every tick. A seat whose
 // session is gone has nothing to leave out, and its restart still answers to
 // the cap.
 func (h *patrolScanHost) seatCap(rig, name string) (patrolscan.SeatCap, error) {
@@ -74,7 +74,7 @@ func (h *patrolScanHost) seatCap(rig, name string) (patrolscan.SeatCap, error) {
 				return patrolscan.SeatCap{Live: byAgent[agent], Closed: true, Key: key}, nil
 			}
 			// The seat's closed window holds the restart exactly as it holds a
-			// sling (gt-her01). The window is read through the loader's own
+			// sling. The window is read through the loader's own
 			// helper, so a restart and a sling cannot disagree about what the
 			// window means. A window that cannot be read is an error, not an
 			// open seat: the restart waits to be told, rather than spending a
@@ -129,8 +129,8 @@ func (h *patrolScanHost) seatLiveAgent(rig, name, sessionAgent string, pool *age
 	return pool.UnrecordedAgent(), nil
 }
 
-// seatLanded reports whether rig/name's submitted work is recorded as landed
-// (gt-jhz3t0). An unreadable intent record or landing log is an error, not a
+// seatLanded reports whether rig/name's submitted work is recorded as landed.
+// An unreadable intent record or landing log is an error, not a
 // seat read as free or held: the census cannot tell, so the restart waits.
 func (h *patrolScanHost) seatLanded(rig, name string) (bool, error) {
 	rec, err := intent.Read(h.town(), intent.Seat{Rig: rig, Role: constants.RolePolecat, Name: name})
@@ -158,7 +158,7 @@ func (h *patrolScanHost) recordedAgent(rig, name string) (string, error) {
 // them, so a witness, refinery or crew session on the same server holds no
 // seat and is not counted. Each is counted on the agent its seat was spawned on
 // (seatLiveAgent), which is what every seat cap is stated per; those that
-// record none are listed in the log once per tick (gt-mukgk).
+// record none are listed in the log once per tick.
 //
 // This is the live half of the pool's picture and not all of it: the pool also
 // counts the seats a crashed polecat still holds (DeadHooked), the seats
@@ -193,7 +193,7 @@ func (h *patrolScanHost) livePolecatCensus(skipRole string, pool *agentconfig.Po
 			return nil, 0, err
 		}
 		if landed {
-			continue // the seat's submitted work is recorded as landed: it holds no seat (gt-jhz3t0)
+			continue // the seat's submitted work is recorded as landed: it holds no seat
 		}
 		agent, err := h.seatLiveAgent(rig, polecatName, sessionAgent, pool)
 		if err != nil {

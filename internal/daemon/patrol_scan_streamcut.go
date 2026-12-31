@@ -11,7 +11,7 @@ import (
 
 var _ patrolscan.StreamCutDater = (*patrolScanHost)(nil)
 
-// StreamCut implements patrolscan.StreamCutter (gt-jpmj3s): whether the seat's
+// StreamCut implements patrolscan.StreamCutter: whether the seat's
 // newest transcript ends in a model stream the harness cut short. A sandbox
 // seat's record names its session, and the sandbox backend reads the tail there.
 // A host seat has no sandbox record and answers false with no error, since its
@@ -29,7 +29,7 @@ func (h *patrolScanHost) StreamCut(rig, name string) (bool, error) {
 	return cut, nil
 }
 
-// StreamCutAt implements patrolscan.StreamCutDater (gt-btfc3p): StreamCut that
+// StreamCutAt implements patrolscan.StreamCutDater: StreamCut that
 // also answers when the cut record was written. It reads the seat through the
 // same lookup as StreamCut, so the two never disagree about whether a seat is
 // cut. A host seat answers (false, zero time, nil), and a failed read is an
