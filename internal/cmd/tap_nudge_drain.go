@@ -12,7 +12,7 @@ import (
 )
 
 // tap_nudge_drain.go implements `gt tap nudge-drain`: a PostToolUse hook that
-// hands a running polecat the nudges queued for its session (gt-drwph).
+// hands a running polecat the nudges queued for its session.
 //
 // The overrun guard queues its "write a split proposal" nudge rather than
 // waiting for an idle prompt (waiting overran the daemon's 30s context and

@@ -100,8 +100,7 @@ func endSandboxSessionIfDone(e sandboxSessionEnd, getenv func(string) string, to
 
 // finalStuckExit reports whether f is the record gt done writes for a final
 // DEFERRED or ESCALATED exit. The work bead stays hooked for the resume, so the
-// daemon never deletes the sandbox; ending the session is what frees the seat
-// (gt-e0pq6).
+// daemon never deletes the sandbox; ending the session is what frees the seat.
 func finalStuckExit(f *beads.AgentFields) bool {
 	return f.AgentState == string(beads.AgentStateStuck) && (f.ExitType == "DEFERRED" || f.ExitType == "ESCALATED")
 }
@@ -133,7 +132,7 @@ func readSeatAgentFields(townRoot, rig, polecatName string) (*beads.AgentFields,
 
 // seatFieldsFromRecord answers the polecat's fields from its intent record when
 // it answers, else from the agent bead with its read error. A finished seat's
-// answer carries no hook bead: its record names its submitted work (gt-92wsly).
+// answer carries no hook bead: its record names its submitted work.
 func seatFieldsFromRecord(townRoot, rig, polecatName string, beadFields *beads.AgentFields, beadErr error) (*beads.AgentFields, error) {
 	// The record's facts say whether it answers; when they do not, the bead's
 	// fields and its read error are the answer.

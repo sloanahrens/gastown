@@ -40,8 +40,7 @@ type tapHandler struct {
 	event       string
 	// conditions lists the "if" command-pattern(s) that route to this
 	// handler. The actual Claude Code matcher is always the bare tool name
-	// (e.g. "Bash") — a pattern here is never a valid matcher value
-	// (gt-5ihs).
+	// (e.g. "Bash") — a pattern here is never a valid matcher value.
 	conditions  []string
 	implemented bool
 }

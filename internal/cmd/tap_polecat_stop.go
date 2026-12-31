@@ -21,7 +21,7 @@ import (
 // have landed before polecat-stop-check treats the polecat as still
 // mid-workflow rather than abandoned. Claude Code's Stop event fires at the
 // end of every assistant turn, not only when a session actually ends
-// (gt-couv) — a turn that ends because the agent kicked off a background
+// — a turn that ends because the agent kicked off a background
 // verification step (build/lint/test) looks identical, from this command's
 // point of view, to an idle polecat that forgot to call gt done. A polecat
 // that just committed is overwhelmingly likely to still be running its
@@ -81,8 +81,8 @@ func polecatStopFinished(hb *polecat.SessionHeartbeat, endSandboxSession func() 
 
 // polecatStopSandboxEnd is the Stop hook's sandbox end as polecatStopFinished
 // receives it. It is the seam the non-sandbox path is tested through: a host
-// session returns false at the backend check before the agent bead is read
-// (gt-uiztg), and a kill that cannot be scheduled returns false so the
+// session returns false at the backend check before the agent bead is read,
+// and a kill that cannot be scheduled returns false so the
 // heartbeat decides.
 func polecatStopSandboxEnd(e sandboxSessionEnd, getenv func(string) string, townRoot, rig, polecatName, sessionName string) func() bool {
 	return func() bool {
@@ -158,8 +158,8 @@ func runTapPolecatStop(cmd *cobra.Command, args []string) error {
 		return nil // Can't check, or no work to submit — don't block session stop
 	}
 
-	// This Stop event may just mark a turn boundary, not a real session end
-	// (gt-couv): the polecat can still be legitimately waiting on a
+	// This Stop event may just mark a turn boundary, not a real session end:
+	// the polecat can still be legitimately waiting on a
 	// background verification step. Two independent turn-end signals veto
 	// the auto-run in that case; either one is enough to hold off.
 	busy, busyReason, readErr := polecatStopVerificationRunning(townRoot, rigName, polecatName, sessionName)
@@ -290,7 +290,7 @@ func polecatStopSuite(reads polecat.SuiteReads, townRoot, rigName, polecatName, 
 //
 // Only the flock half of the pool is read (StatusPoolLocksOnly): this runs at
 // every turn boundary and the full StatusPool's `docker ps` was a subprocess per
-// turn whose output was never read (gt-a8kx).
+// turn whose output was never read.
 type stopCheckReads struct {
 	townRoot string
 }
@@ -298,7 +298,7 @@ type stopCheckReads struct {
 // PanePIDs lists the pane pids of every pane in the polecat's session.
 // Session-wide rather than just its first window (GetPanePID): a split session
 // can hold the suite in another pane, and a suite this misses reads as "not
-// working" — the direction that lets the auto gt done fire (gt-78n0).
+// working" — the direction that lets the auto gt done fire.
 func (r stopCheckReads) PanePIDs(sessionName string) ([]int, error) {
 	out, err := tmux.BuildCommand("list-panes", "-a", "-F", "#{session_name}\t#{pane_pid}").Output()
 	if err != nil {
@@ -321,7 +321,7 @@ func (r stopCheckReads) ProcessTable() ([]polecat.Proc, error) {
 	return polecat.ParseProcessTable(string(out)), nil
 }
 
-// Slots is the town's container-gate pool, flock picture only (gt-a8kx).
+// Slots is the town's container-gate pool, flock picture only.
 func (r stopCheckReads) Slots() (slot.Report, error) {
 	return slot.StatusPoolLocksOnly(r.townRoot, containerGatePool(r.townRoot))
 }
@@ -368,8 +368,8 @@ var stopCheckShellNames = map[string]bool{
 // including the ones inside quotes. Claude Code runs a background Bash command
 // through a wrapper whose argv ends in `eval 'gt slot run --role … -- make
 // test' < /dev/null`, so the invocation arrives as one quoted argument and a
-// plain tokenization of the wrapper sees it as a single opaque token
-// (gt-78n0). Expansion is limited to arguments a shell would execute — eval's
+// plain tokenization of the wrapper sees it as a single opaque token.
+// Expansion is limited to arguments a shell would execute — eval's
 // body, a shell's -c — so a phrase that merely mentions a gate stays data.
 //
 // This is the Stop guard's own read of an argv; the overrun guard reads
@@ -393,8 +393,8 @@ func stopCheckShellTokens(argv string) []string {
 	return stopCheckFlatten(shellTokenize, argv)
 }
 
-// stopCheckRead reads one command line through two readings: parsedTokens
-// (gt-crn9gu), then shellTokenize, joined by a ";" token. Neither reading is a
+// stopCheckRead reads one command line through two readings: parsedTokens,
+// then shellTokenize, joined by a ";" token. Neither reading is a
 // subset of the other: parsedTokens decodes an ANSI-C escape and keeps a
 // redirection's target apart, while shellTokenize keeps a here-document body, a
 // substitution's blanks and a for header's words, which parsedTokens drops. The
@@ -407,7 +407,7 @@ func stopCheckShellTokens(argv string) []string {
 //
 // An argv parsedTokens cannot read has no reading to allow on: the text split
 // can miss a gate the command runs. It reduces to stopCheckUnreadable alone, and
-// the guard blocks it (gt-bowsdz).
+// the guard blocks it.
 func stopCheckRead(argv string) []string {
 	tokens, readable := parsedTokens(argv)
 	if !readable {
@@ -462,7 +462,7 @@ func stopCheckExecutesArgument(tokens []string, i int) bool {
 
 // stopCheckSuites are the invocations that mean this polecat is still
 // mid-workflow, in match order: a backgrounded gt done still running in the
-// pane (gt-h3zjo), then the rig's configured gates, then the bare verification
+// pane, then the rig's configured gates, then the bare verification
 // commands.
 func stopCheckSuites(townRoot, rigName string) []polecat.Invocation {
 	return stopCheckMatchingSuites(stopCheckGateInvocations(townRoot, rigName))
@@ -482,7 +482,7 @@ const stopCheckUnreadable = "\x00unreadable"
 // A backgrounded gt done clears the slot, pane-child, and grace-period checks
 // the moment its own gate finishes (GT_TEST_DOCKER=0 holds no slot) while the
 // process itself is still running — the next Stop event then races it with a
-// second gt done (gt-h3zjo). Its own submission is the pending work this check
+// second gt done. Its own submission is the pending work this check
 // would otherwise resubmit.
 func stopCheckMatchingSuites(gates []polecat.Invocation) []polecat.Invocation {
 	suites := []polecat.Invocation{{Program: "gt", Target: "done"}}

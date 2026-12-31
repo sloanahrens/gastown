@@ -113,7 +113,7 @@ var (
 	// sandboxSecretsCredentialPathRe matches a one-liner payload naming a credential file,
 	// the tracker token file among them by its path or by the variable that names it.
 	// The tracker path is a whole name, so a name that merely starts or ends with
-	// .tracker/token, as .tracker/tokenizer does, is not this file (gt-brsfk).
+	// .tracker/token, as .tracker/tokenizer does, is not this file.
 	sandboxSecretsCredentialPathRe = regexp.MustCompile(`\.claude\.json|\.netrc|git-credentials|(?:^|[^\w.])\.tracker/token(?:[^\w.]|$)|TRACKER_TOKEN_FILE`)
 )
 
@@ -342,7 +342,7 @@ func sandboxSecretsReasonWith(command string, read sandboxSecretsReader) string 
 // so an argument is judged by the assignments before it.
 //
 // A command is refused whole when the parser cannot read it, or cannot place
-// one of its heredoc bodies, at every depth (gt-a7jzr5): a payload the walk
+// one of its heredoc bodies, at every depth: a payload the walk
 // derives is a command the shell runs, so text no parser reads cannot be
 // checked for a secret. The payloads are cut from the command whole, so a
 // substitution that holds a heredoc is judged with its body
@@ -398,7 +398,7 @@ func sandboxSecretsWalkWith(command string, depth int, inherited map[string]bool
 				payloads = append(payloads, argv[1+idx])
 			}
 			// A here-string feeds the shell's stdin, which it runs as a script
-			// the way it runs a pipe's text: bash <<< printenv (gt-ma5e6).
+			// the way it runs a pipe's text: bash <<< printenv.
 			// A -c string keeps that stdin for a shell it runs, so the text is judged
 			// even when -c is present: bash -c bash <<< printenv.
 			if texts, _ := sandboxSecretsParsedHereStrings(parsed[i], ansiHereStrings); len(texts) > 0 {
@@ -425,7 +425,7 @@ func sandboxSecretsWalkWith(command string, depth int, inherited map[string]bool
 				payloads = append(payloads, fed)
 			}
 			// A here-string reaches the same stdin, so its text is judged as a
-			// script too: source /dev/stdin <<< printenv (gt-ma5e6).
+			// script too: source /dev/stdin <<< printenv.
 			if texts, _ := sandboxSecretsParsedHereStrings(parsed[i], ansiHereStrings); len(texts) > 0 {
 				payloads = append(payloads, texts...)
 			}
@@ -433,7 +433,7 @@ func sandboxSecretsWalkWith(command string, depth int, inherited map[string]bool
 	}
 	// The parsed script places every heredoc: a body is data unless its reader
 	// line runs a shell, a source builtin or a script interpreter, in which case
-	// the body is judged as the code it is (gt-ohe8n, gt-1cvqj).
+	// the body is judged as the code it is.
 	if sandboxSecretsHeredocRefsSecret(command) {
 		return "an unquoted heredoc expands a secret variable", false
 	}
@@ -499,7 +499,7 @@ func sandboxSecretsWalkWith(command string, depth int, inherited map[string]bool
 		}
 		// A payload is a command the shell runs, so its environ path is read the way the
 		// top-level command's is: bash -c 'cat /pro""c/1/environ' and a substitution with
-		// a quote split in the path (gt-kr4tcn) join to the path once the shell reads them.
+		// a quote split in the path join to the path once the shell reads them.
 		if sandboxSecretsProcEnvironRe.MatchString(sandboxSecretsReadableText(payload, read)) {
 			return "it reads a process's environment block", false
 		}
@@ -702,7 +702,7 @@ var sandboxSecretsBodyPassers = map[string]bool{"cat": true, "tee": true}
 // judged as (sandboxSecretsSubstitutionTexts, or sandboxSecretsHeaderTexts for a header)
 // is parsed again, so an operator written
 // inside double quotes, which starts no heredoc for the outer line, is the heredoc the
-// substitution runs (gt-ynkew). A text whose delimiter never closes is a syntax error,
+// substitution runs. A text whose delimiter never closes is a syntax error,
 // so nothing runs and nothing is judged. The delimiter line is kept at the end of the
 // returned text, as the shell's reading of the body ran to it.
 func sandboxSecretsParsedSubstitutionHeredocs(command string, script shellparse.Script) []string {
@@ -1373,13 +1373,13 @@ type sandboxSecretsReader func(command string) []string
 // gt-crn9gu. shellTokenize is the fallback for a command shellparse cannot read
 // and for a command sandboxSecretsParsedUnsafe names. The parsed reading is never
 // less strict than shellTokenize because the grammar's word-dropping constructs
-// all route to shellTokenize (gt-p0y85u), not because the sampled commands agree;
+// all route to shellTokenize, not because the sampled commands agree;
 // TestSandboxSecretsGrammarShapesRouteToText pins each construct in every position.
 // shellTokenize is the reading gt-crn9gu retires; it stays only until the last
 // guard moves off it.
 //
 // Two spellings gt-vf3529 left out of its scope are refused today, and
-// TestSandboxSecretsQuotedEnvironSpellings pins both (gt-kr4tcn), so this reader
+// TestSandboxSecretsQuotedEnvironSpellings pins both, so this reader
 // does not own them:
 //
 //	bash -c 'cat /pro""c/1/environ'
@@ -1424,7 +1424,7 @@ func sandboxSecretsParsedUnsafe(command string) bool {
 // command substitution ($( or a backquote, sandboxSecretsRunsSubstitution) or a
 // process substitution (<( or >(, which bash runs from a file descriptor).
 // parsedTokens keeps each of these as one raw word, so a path the shell builds
-// inside one is not a path the parsed reading can see (gt-p0y85u). The check
+// inside one is not a path the parsed reading can see. The check
 // reads the text, so a substitution inside single quotes also routes to
 // shellTokenize: that costs the parsed reading, not strictness.
 func sandboxSecretsHasSubstitution(command string) bool {
@@ -1602,7 +1602,7 @@ func sandboxSecretsSegmentTokens(command string, seg shellparse.Segment) []strin
 // its own: "X=$(echo 1) export" cut at the ")" would leave a blank head, read the
 // prefix as a declaration argument, and allow a listing. So each substitution the
 // segment holds is masked out of the head and out of each assignment before the
-// cut (gt-oqcbqh).
+// cut.
 func sandboxSecretsAssignSplit(command string, seg shellparse.Segment) (prefix, args []shellparse.Word) {
 	if len(seg.Words) == 0 || !sandboxSecretsDeclarationBuiltins[strings.ToLower(filepath.Base(seg.Words[0].Text))] {
 		return seg.Assigns, nil
@@ -1697,7 +1697,7 @@ func sandboxSecretsANSICBody(raw string) (string, bool) {
 		return "", false
 	}
 	// bash deletes a backslash-newline between the "$" and the quote before it
-	// reads the quote (gt-javvg, gt-vviaz).
+	// reads the quote.
 	quote := skipLineContinuationBytes(raw, 1)
 	if quote+1 >= len(raw) || raw[quote] != '\'' || raw[len(raw)-1] != '\'' {
 		return "", false
@@ -1739,7 +1739,7 @@ func sandboxSecretsPipeOutput(argv []string, fed string, seg shellparse.Segment,
 // Only that form has its escapes decoded: bash <<< $'x\nprintenv' hands the
 // shell two lines, while bash <<< 'x\nprintenv' hands it one word with a
 // backslash in it, so decoding every here-string blocks the single word the
-// shell reports as a missing command (gt-9q6sf, gt-3yhp0). The parsed
+// shell reports as a missing command. The parsed
 // redirections say which "<<<" is a here-string (a quoted or commented one is
 // not). The word is read from its source text with its escapes undecoded
 // (sandboxSecretsANSICBody), the spelling the token line carries for it.
@@ -1771,8 +1771,8 @@ func sandboxSecretsANSICHereStrings(command string) map[string]bool {
 // stdin feeds it, and the words of seg those here-strings take (consumed, by index
 // into seg.Words). It reads the parsed redirections and words: a here-string's text is
 // its target and the run of words after it up to the next redirection, joined as the
-// shell word-splits an unquoted body, and its first word is read on its own too
-// (gt-norvx). A here-string on a descriptor other than stdin takes its words and feeds
+// shell word-splits an unquoted body, and its first word is read on its own too.
+// A here-string on a descriptor other than stdin takes its words and feeds
 // nothing. A here-string written before the command word takes its target alone: the
 // command's arguments follow the command word, not the redirection. ansi holds the
 // ANSI-C here-string texts whose escapes are decoded (sandboxSecretsANSICHereStrings,
@@ -1849,9 +1849,9 @@ func sandboxSecretsDecodeHereString(text string, ansi map[string]bool) string {
 // segment feeds as the command's stdin, and false when none does. The here-string
 // replaces what a pipe feeds, so cat <<< printenv | bash runs printenv. A cat that
 // names a file, or sends its stdout to one, leaves the pipe nothing (a lone "-" still
-// reads stdin); tee reads stdin whatever files it writes (gt-enim5). A stderr
+// reads stdin); tee reads stdin whatever files it writes. A stderr
 // redirection, or a stdout redirection to /dev/null, does not change what the pipe
-// gets (gt-z81tpi).
+// gets.
 func sandboxSecretsHereStringInput(argv []string, seg shellparse.Segment, ansi map[string]bool) (string, bool) {
 	texts, consumed := sandboxSecretsParsedHereStrings(seg, ansi)
 	if len(texts) == 0 {
@@ -1878,7 +1878,7 @@ func sandboxSecretsHereStringInput(argv []string, seg shellparse.Segment, ansi m
 // sandboxSecretsNotAFile holds the targets a stdout redirection may name without
 // sending the output to a file: /dev/null discards it, and the aliases name the
 // command's own stdout, stderr or the terminal, so the output reaches the pipe,
-// stderr or the screen and never a file the shell reads back (gt-z81tpi).
+// stderr or the screen and never a file the shell reads back.
 var sandboxSecretsNotAFile = map[string]bool{
 	"/dev/null":       true,
 	"/dev/stdout":     true,
@@ -1895,7 +1895,7 @@ var sandboxSecretsNotAFile = map[string]bool{
 // is not one: a stderr redirection ("2>/dev/null", "2>&1"), a stdin redirection, a
 // stdout redirection to a not-a-file target, and a descriptor duplication (">&2").
 // A duplication sends stdout to stderr, so the pipe gets nothing, yet the guard
-// still refuses it; that errs toward refusal (gt-z81tpi).
+// still refuses it; that errs toward refusal.
 func sandboxSecretsRedirectsStdoutToFile(seg shellparse.Segment, r shellparse.Redirection) bool {
 	switch r.Op {
 	case "&>", "&>>":
@@ -1916,7 +1916,7 @@ func sandboxSecretsRedirectsStdoutToFile(seg shellparse.Segment, r shellparse.Re
 // command runs with no input, or "" when that stage writes none the guard follows.
 // A command the parser cannot read is returned as it stands: the walk refuses an
 // unreadable payload at every depth, where judging lenient tokens of it could
-// allow a line that prints the environment (gt-krdodf).
+// allow a line that prints the environment.
 func sandboxSecretsStdoutText(command string) string {
 	script, err := shellparse.Parse(command)
 	if err != nil {
@@ -1977,7 +1977,7 @@ func sandboxSecretsHasAssignment(args []string) bool {
 
 // sandboxSecretsIsSecretFile reports whether the word names a file that holds
 // credentials or account data: ~/.claude.json, a dotenv file, ~/.netrc,
-// ~/.git-credentials or the tracker seat's token (gt-6t83w).
+// ~/.git-credentials or the tracker seat's token.
 func sandboxSecretsIsSecretFile(word string) bool {
 	return sandboxSecretsIsClaudeJSONPath(word) || sandboxSecretsIsCredentialFile(word) ||
 		sandboxSecretsIsTrackerTokenFile(word)
@@ -2006,7 +2006,7 @@ func sandboxSecretsIsTrackerTokenFile(word string) bool {
 // of it, such as ${TRACKER_TOKEN_FILE}, ${TRACKER_TOKEN_FILE:?},
 // ${TRACKER_TOKEN_FILE:-/sandbox/.tracker/token} or ${TRACKER_TOKEN_FILE%.*}.
 // A substitution derives the path from the same file, so reading it reads the
-// token (gt-brsfk). Text that continues the name, as $TRACKER_TOKEN_FILE.bak or
+// token. Text that continues the name, as $TRACKER_TOKEN_FILE.bak or
 // ${TRACKER_TOKEN_FILE_2}, and a length or an indirection of it,
 // ${#TRACKER_TOKEN_FILE} and ${!TRACKER_TOKEN_FILE}, name another value.
 func sandboxSecretsExpandsTrackerTokenFile(word string) bool {

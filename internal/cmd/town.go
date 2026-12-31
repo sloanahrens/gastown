@@ -14,8 +14,8 @@ import (
 	"github.com/steveyegge/gastown/internal/workspace"
 )
 
-// townCmd reuses a name the D7 cleanup deleted (gt-638go.6): the split needs a
-// town-level verify surface, and this is the name for it (gt-gg9hv.67).
+// townCmd reuses a name the D7 cleanup deleted: the split needs a
+// town-level verify surface, and this is the name for it.
 var townCmd = &cobra.Command{
 	Use:     "town",
 	GroupID: GroupDiag,
