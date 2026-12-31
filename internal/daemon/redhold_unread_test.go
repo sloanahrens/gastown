@@ -11,8 +11,7 @@ import (
 // TestRedHoldKeepUnread pins which previous reasons survive an unreadable sweep
 // record: the unread rig's sweep reasons, a town-scope one only when gastown's
 // record is unread, and images-failed; a readable rig's reason and the kinds read
-// by other sources are dropped, and a reason next holds is left as next has it
-// (gt-26daaj).
+// by other sources are dropped, and a reason next holds is left as next has it.
 func TestRedHoldKeepUnread(t *testing.T) {
 	t.Parallel()
 	since := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)

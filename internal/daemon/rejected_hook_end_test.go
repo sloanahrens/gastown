@@ -9,7 +9,7 @@ import (
 )
 
 // TestEndHeldSandboxWithRejectedBead pins a seat hooked to the bead a rejected
-// landing left it on (gt-hcccy1): that hook does not keep the sandbox, so the
+// landing left it on: that hook does not keep the sandbox, so the
 // outbox is copied and the sandbox deleted. A failed copy keeps it with no delete.
 // An applied outbox would show as a second copy before the delete.
 func TestEndHeldSandboxWithRejectedBead(t *testing.T) {

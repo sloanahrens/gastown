@@ -24,8 +24,8 @@ func seedPolecatDir(t *testing.T, town, rig, name string) {
 }
 
 // TestClosedBeadKeep judges a cleanup status keep on a closed bead: a seat
-// moved on or gone drops it, and every other record keeps (gt-ba6cy2). A keep
-// the seat still counts as there logs its reason once (gt-uvppo3).
+// moved on or gone drops it, and every other record keeps. A keep
+// the seat still counts as there logs its reason once.
 func TestClosedBeadKeep(t *testing.T) {
 	t.Parallel()
 	const ev = "bead " + movedOnLandedBead + " is closed, kept since 2026-11-12T15:57:28Z"

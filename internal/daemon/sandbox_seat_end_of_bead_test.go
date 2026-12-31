@@ -12,7 +12,7 @@ import (
 )
 
 // seedSandboxRecordSeat writes the sandbox record naming workBead, the record
-// sandboxSeatsOfBead reads a bead's seats from (gt-bf8bb2).
+// sandboxSeatsOfBead reads a bead's seats from.
 func seedSandboxRecordSeat(t *testing.T, town, name, workBead, branch string) {
 	t.Helper()
 	if err := session.WriteSandboxRecord(town, session.SandboxRecord{
@@ -27,7 +27,7 @@ func seedSandboxRecordSeat(t *testing.T, town, name, workBead, branch string) {
 // only through its sandbox record is offered the end with its own branch, once
 // with the block's branch when both name it. A registry that cannot be listed
 // says so and still offers the bead's seats; a bead and registry that name no
-// seat end nothing and keep the no-seat line (gt-bf8bb2).
+// seat end nothing and keep the no-seat line.
 func TestTakeoverSeatEndOffersTheSandboxRecordSeats(t *testing.T) {
 	t.Parallel()
 	const head = "0123456789abcdef"

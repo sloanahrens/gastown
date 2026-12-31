@@ -1049,7 +1049,7 @@ func TestRigStatusOnPanicRecordsUnderRigEscalations(t *testing.T) {
 
 // TestPatrolGuardRigEscalations: a panic in one queued escalation is recorded as
 // patrol:rig_escalations and logged, the next queued escalation still runs, and
-// the drained queue entry is deleted so a later escalation starts a worker (gt-ztphl3).
+// the drained queue entry is deleted so a later escalation starts a worker.
 func TestPatrolGuardRigEscalations(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {

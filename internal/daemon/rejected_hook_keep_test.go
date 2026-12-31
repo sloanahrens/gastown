@@ -2,8 +2,8 @@ package daemon
 
 import "testing"
 
-// TestRejectedSeatHookKeeps pins which hooks keep a rejected seat's sandbox
-// (gt-hcccy1): only a hook naming the rejected bead does not keep it.
+// TestRejectedSeatHookKeeps pins which hooks keep a rejected seat's sandbox:
+// only a hook naming the rejected bead does not keep it.
 func TestRejectedSeatHookKeeps(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

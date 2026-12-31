@@ -8,8 +8,8 @@ import (
 )
 
 // TestRejectedHookStale pins which hooked beads a landing rejection left
-// behind (gt-x9mfd1): open, unassigned, rework-labeled beads, and beads closed
-// through the no-changes route whatever their assignee (gt-isz1lu).
+// behind: open, unassigned, rework-labeled beads, and beads closed
+// through the no-changes route whatever their assignee.
 func TestRejectedHookStale(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

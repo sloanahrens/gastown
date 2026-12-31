@@ -20,7 +20,7 @@ import (
 
 // The end a rejection runs deletes the rejected branch's held sandbox: the
 // outbox is copied out first, then the record deleter removes it, and the end
-// answers "" (gt-5fld0g).
+// answers "".
 func TestRejectedBranchEndDeletesTheSeatsSandbox(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
@@ -41,7 +41,7 @@ func TestRejectedBranchEndDeletesTheSeatsSandbox(t *testing.T) {
 }
 
 // A rejected seat still hooked to the rejected bead is not kept by the hook
-// rule: the outbox is copied and the sandbox deleted (gt-8vko7e).
+// rule: the outbox is copied and the sandbox deleted.
 func TestRejectedEndDropsASeatThatHooksTheRejectedBead(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
@@ -63,7 +63,7 @@ func TestRejectedEndDropsASeatThatHooksTheRejectedBead(t *testing.T) {
 	}
 }
 
-// The rejection's end keeps a seat hooked to another bead and one whose intent record cannot be read, answering each row's reason and deleting nothing (gt-hcccy1).
+// The rejection's end keeps a seat hooked to another bead and one whose intent record cannot be read, answering each row's reason and deleting nothing.
 func TestRejectedEndKeepsOtherHooks(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -105,7 +105,7 @@ func TestRejectedEndKeepsOtherHooks(t *testing.T) {
 
 // The end a rejection runs keeps a sandbox whose record does not name the
 // rejected branch, and one whose ended marker is not set: each refusal answers a
-// reason of its own, and neither the copy nor the deleter runs (gt-5fld0g).
+// reason of its own, and neither the copy nor the deleter runs.
 func TestRejectedBranchEndKeepsTheSandbox(t *testing.T) {
 	t.Parallel()
 	const (
@@ -151,8 +151,7 @@ func TestRejectedBranchEndKeepsTheSandbox(t *testing.T) {
 
 // The seat a rejected work belongs to is the Worker's own name, and no seat at
 // all for a crew branch, an empty or blank Worker, or a name no sandbox seat may
-// hold: a rejection never deletes a sandbox that is not the rejected seat's
-// (gt-q9hdm3).
+// hold: a rejection never deletes a sandbox that is not the rejected seat's.
 func TestRejectedSandboxSeatNamesThePolecat(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -180,7 +179,7 @@ func TestRejectedSandboxSeatNamesThePolecat(t *testing.T) {
 	}
 }
 
-// A rejected seat with no live session answers its readable record; a seat with no record answers false, and neither logs (gt-a6dc64).
+// A rejected seat with no live session answers its readable record; a seat with no record answers false, and neither logs.
 func TestRejectedSeatRecordAnswersTheSeatsRecord(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
@@ -236,8 +235,7 @@ func TestRejectedSeatRecordKeepsTheSeatForThePatrol(t *testing.T) {
 // A rejected seat whose session has ended and whose held sandbox's ended
 // marker is set has that sandbox deleted at the rejection, with its record:
 // the record is younger than sandboxRecordGrace, so it is the rejection, not
-// the patrol, that ends it, and the log says the delete happened there
-// (gt-l6ekgh).
+// the patrol, that ends it, and the log says the delete happened there.
 func TestRejectedSeatSandboxIsDeletedWhenItsSeatHasEnded(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
@@ -270,7 +268,7 @@ func TestRejectedSeatSandboxIsDeletedWhenItsSeatHasEnded(t *testing.T) {
 // A rejected seat keeps its held sandbox for the patrol when its record names
 // another branch or its session is still live: no deleter runs, the record
 // stays, and the log names the seat. A branch mismatch also names both branches,
-// so an operator can see the sandbox is a later seat's (gt-l6ekgh).
+// so an operator can see the sandbox is a later seat's.
 func TestRejectedSeatSandboxIsKeptForThePatrol(t *testing.T) {
 	t.Parallel()
 	const otherBranch = "polecat/agate/gt-other+x1"
@@ -324,7 +322,7 @@ func TestRejectedSeatSandboxIsKeptForThePatrol(t *testing.T) {
 // A rejected polecat's seat end runs off the landing's goroutine through the
 // seat-end accounting: the seam is called once with the rig, the worker, the
 // branch and the rejected bead, while a crew branch and a stopping daemon start
-// nothing (gt-i1hxzr, gt-8vko7e).
+// nothing.
 func TestStartRejectedSandboxEndNamesTheSeat(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -353,7 +351,7 @@ func TestStartRejectedSandboxEndNamesTheSeat(t *testing.T) {
 }
 
 // With no seam the rejected end runs sandboxSeatEndHost().endRejectedSeatSandbox:
-// a rejected seat with no sandbox record finishes and nothing panics (gt-i1hxzr).
+// a rejected seat with no sandbox record finishes and nothing panics.
 func TestRejectedSandboxEndDefaultsToTheSeatEndHost(t *testing.T) {
 	t.Parallel()
 	f := newSeatEndFake(t)
@@ -381,7 +379,7 @@ func rejectedClaimedSeat(t *testing.T, assignee string) *seatEndFake {
 
 // After the rejection end deletes the sandbox, a seat whose work bead is open
 // and unassigned gives up its claim, and the reap's own `claim on <bead>
-// released` is the only line the clear adds (gt-nayme0).
+// released` is the only line the clear adds.
 func TestRejectedEndClearsTheSeatsClaim(t *testing.T) {
 	t.Parallel()
 	f := rejectedClaimedSeat(t, "")
@@ -401,7 +399,7 @@ func TestRejectedEndClearsTheSeatsClaim(t *testing.T) {
 }
 
 // A clear that fails after the delete logs one line naming the seat; the
-// failure changes nothing else (gt-nayme0).
+// failure changes nothing else.
 func TestRejectedEndLogsAFailedClear(t *testing.T) {
 	t.Parallel()
 	f := rejectedClaimedSeat(t, "")
@@ -422,7 +420,7 @@ func TestRejectedEndLogsAFailedClear(t *testing.T) {
 	}
 }
 
-// The claim stays unless the delete, the unassigned bead and the gateway's absence all hold (gt-nayme0).
+// The claim stays unless the delete, the unassigned bead and the gateway's absence all hold.
 func TestRejectedEndKeepsTheClaim(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -451,7 +449,7 @@ func TestRejectedEndKeepsTheClaim(t *testing.T) {
 
 // A rejected end records clean for a deleted sandbox and nothing for a kept one;
 // a recorded status stays, and a record that cannot be read or written logs one
-// line and leaves the record as it was (gt-e60dy6).
+// line and leaves the record as it was.
 func TestRejectedEndRecordsCleanCleanup(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -517,7 +515,7 @@ func TestRejectedEndRecordsCleanCleanup(t *testing.T) {
 
 // A rejected seat with no sandbox record is freed only when its intent record
 // still hooks the rejected bead: that seat loses its claim and records clean;
-// every other answer changes nothing (gt-3omogk).
+// every other answer changes nothing.
 func TestRejectedEndWithoutASandboxRecord(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
