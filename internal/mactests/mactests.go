@@ -3,6 +3,7 @@
 package mactests
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -296,4 +297,118 @@ func Checkout(ctx context.Context, dir, repoURL, commit string, run Runner) (str
 		return sha, nil
 	}
 	return "", fmt.Errorf("mactests: rev-parse HEAD in %s printed no full sha", repo)
+}
+
+// EnvRunner runs one process in dir with exactly env (nil inherits the caller's
+// environment), returning its stdout; an error means it did not start or exited non-zero.
+type EnvRunner func(ctx context.Context, dir string, env []string, name string, args ...string) ([]byte, error)
+
+// Run checks out commit into dir/repo, runs each listed package's tests in the
+// scratch environment, writes the record to dir/latest.json and reports whether
+// every run entry passed; a matching latest.json makes it run nothing, a failure
+// after the start writes a record with error set, and the scratch directory is
+// removed either way.
+func Run(ctx context.Context, commit, repoURL, dir, listFile, goBin string, run EnvRunner) (bool, error) {
+	latest := filepath.Join(dir, "latest.json")
+	raw, rerr := os.ReadFile(latest)
+	var old Record
+	if rerr == nil {
+		rerr = json.Unmarshal(raw, &old)
+	}
+	if rerr != nil && !errors.Is(rerr, fs.ErrNotExist) {
+		return false, fmt.Errorf("mactests: reading record %s: %w", latest, rerr)
+	}
+	if rerr == nil && old.Error == "" && commit != "" && strings.HasPrefix(old.Commit, commit) {
+		return allPass(old.Results), nil
+	}
+	rec := Record{Started: time.Now().UTC()}
+	scratch := filepath.Join(dir, "scratch")
+	os.RemoveAll(scratch)
+	finish := func(err error) (bool, error) {
+		os.RemoveAll(scratch)
+		rec.Finished = time.Now().UTC()
+		if err != nil {
+			rec.Results, rec.Error = nil, err.Error()
+		}
+		if werr := WriteRecord(latest, rec); werr != nil {
+			err = errors.Join(err, fmt.Errorf("mactests: writing record: %w", werr))
+		}
+		return err == nil && allPass(rec.Results), err
+	}
+	repo := filepath.Join(dir, "repo")
+	sha, err := Checkout(ctx, dir, repoURL, commit, func(ctx context.Context, d, name string, args ...string) ([]byte, error) {
+		return run(ctx, d, nil, name, args...)
+	})
+	if err != nil {
+		return finish(err)
+	}
+	rec.Commit = sha
+	if listFile == "" {
+		listFile = filepath.Join(repo, "internal/mactests/list.txt")
+	}
+	data, lerr := os.ReadFile(listFile)
+	var pkgs []Package
+	if lerr == nil {
+		pkgs, lerr = Parse(string(data))
+	}
+	if lerr != nil {
+		return finish(fmt.Errorf("mactests: reading test list %s: %w", listFile, lerr))
+	}
+	module, err := goModule(repo)
+	if err != nil {
+		return finish(err)
+	}
+	out, gerr := run(ctx, repo, nil, goBin, "env", "GOCACHE", "GOMODCACHE", "GOENV")
+	vals := strings.Split(strings.TrimSpace(string(out)), "\n")
+	if gerr != nil || len(vals) != 3 || vals[0] == "" || vals[1] == "" || vals[2] == "" {
+		return finish(fmt.Errorf("mactests: go env: err %v, %d values", gerr, len(vals)))
+	}
+	env, err := Env(scratch, goBin, vals[0], vals[1], vals[2])
+	if err != nil {
+		return finish(err)
+	}
+	for _, p := range pkgs {
+		var names []string
+		for _, e := range p.Entries {
+			if e.Held == "" {
+				names = append(names, e.Name)
+			}
+		}
+		if len(names) == 0 {
+			continue
+		}
+		out, runErr := run(ctx, repo, env, "go", "test", "-json", "-count=1", "-p", "1", "-tags", "integration", "-run", "^("+strings.Join(names, "|")+")$", "./"+p.Dir)
+		res, jerr := Judge(module+"/"+p.Dir, names, bytes.NewReader(out))
+		if jerr == nil && runErr != nil && len(bytes.TrimSpace(out)) == 0 {
+			jerr = runErr
+		}
+		if jerr != nil {
+			return finish(fmt.Errorf("mactests: go test %s: %w", p.Dir, jerr))
+		}
+		rec.Results = append(rec.Results, res...)
+	}
+	return finish(nil)
+}
+
+func allPass(results []Result) bool {
+	for _, r := range results {
+		if r.Result != "pass" {
+			return false
+		}
+	}
+	return true
+}
+
+func goModule(repo string) (string, error) {
+	path := filepath.Join(repo, "go.mod")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", fmt.Errorf("mactests: reading go.mod: %w", err)
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		if f := strings.Fields(line); len(f) > 1 && f[0] == "module" {
+			return f[1], nil
+		}
+	}
+	return "", fmt.Errorf("mactests: %s has no module line", path)
 }
