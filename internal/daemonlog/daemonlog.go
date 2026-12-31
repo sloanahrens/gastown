@@ -3,7 +3,7 @@
 // hour report reads a window of it; both parse a line and find its backups
 // here, so they cannot disagree on either.
 //
-// The live log holds three clock regions (gt-gg9hv.44): the Mac daemon's local
+// The live log holds three clock regions: the Mac daemon's local
 // stamps, the container's UTC stamps from an image with no zone database, and
 // local stamps again once the image carried tzdata. Parser tracks which region
 // it is in, so a reader that sees the region changes dates each line by its

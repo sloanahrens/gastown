@@ -416,7 +416,7 @@ func claudeCostProvider(now time.Time, _ json.RawMessage, plan *ClaudePlan, char
 	perHour := func(pacePerDay float64) float64 {
 		return pacePerDay / 24 / claudePlanLimitPct * plan.WeeklyValueUSD
 	}
-	// Under six hours the pace is not measured yet: no per-hour figure (gt-45bddc).
+	// Under six hours the pace is not measured yet: no per-hour figure.
 	paceLine := "plan pace last 24h " + money(perHour(plan.PacePerDay24h)) + "/h, approximate"
 	if plan.PaceTooYoung {
 		paceLine = "plan pace: under 6h of this week measured"

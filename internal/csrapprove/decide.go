@@ -38,7 +38,7 @@ type Decision struct {
 
 // Decide returns the approver's decision on r.
 func Decide(r Request) Decision {
-	// Only these two identities renew themselves (hq-ens1z); the approver
+	// Only these two identities renew themselves; the approver
 	// never denies a request it does not own.
 	if r.Name != string(deployercred.IdentityApply) && r.Name != string(deployercred.IdentityOps) {
 		return Decision{ActionSkip, "not a renewable identity name"}

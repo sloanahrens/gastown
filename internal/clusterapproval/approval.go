@@ -1,7 +1,7 @@
 // Package clusterapproval holds the wire formats of a deployer cluster apply:
 // the plan, the approval record the broker writes and the proposal the
 // operator approves, so the broker, the runner and the apply share one
-// definition (gt-esk22l). It reads no file and opens no network.
+// definition. It reads no file and opens no network.
 package clusterapproval
 
 import (
@@ -33,7 +33,7 @@ const ActApplyPlan = "apply-plan"
 // proposalIDChars is how much of the proposal's SHA-256 its id carries.
 const proposalIDChars = 12
 
-// recordKeys is the exact key set the broker writes (gt-esk22l).
+// recordKeys is the exact key set the broker writes.
 var recordKeys = map[string]bool{
 	"act":         true,
 	"cluster":     true,
@@ -102,7 +102,7 @@ func ParseRecord(data []byte) (Record, error) {
 	}
 	// encoding/json matches a struct's keys case-insensitively and keeps the
 	// last of duplicate keys, so the parser reads the object token by token
-	// and compares each key exactly (gt-esk22l).
+	// and compares each key exactly.
 	values := make(map[string]json.RawMessage, len(recordKeys))
 	for {
 		tok, err := dec.Token()
@@ -141,7 +141,7 @@ func ParseRecord(data []byte) (Record, error) {
 	}
 	// The act is compared to the only act the system knows and refused with a
 	// text that does not echo it, so free text from a record never reaches an
-	// error (gt-s4w952).
+	// error.
 	if act != ActApplyPlan {
 		return Record{}, errors.New("clusterapproval: the record's act is not a known act")
 	}

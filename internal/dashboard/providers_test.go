@@ -354,7 +354,7 @@ func TestCostProvidersClaudeFigures(t *testing.T) {
 }
 
 // A window under six hours draws no per-hour figure, and the row says so in
-// place of the last day's pace (gt-45bddc).
+// place of the last day's pace.
 func TestClaudeRowSaysThePaceIsTooYoung(t *testing.T) {
 	t.Parallel()
 

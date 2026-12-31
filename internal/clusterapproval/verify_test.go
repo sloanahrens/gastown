@@ -271,7 +271,7 @@ func TestClusterApprovalVerifyRollback(t *testing.T) {
 // TestClusterApprovalLongWindow pins the deliberate split between the two
 // windows: ParseRecord accepts a six-hour window (up to MaxValidity), and Verify
 // judges only the record's own ExpiresAt, so that record authorizes an apply
-// until it expires and not after (gt-vr6mst).
+// until it expires and not after.
 func TestClusterApprovalLongWindow(t *testing.T) {
 	t.Parallel()
 	approved := time.Date(2026, 11, 18, 12, 0, 0, 0, time.UTC)

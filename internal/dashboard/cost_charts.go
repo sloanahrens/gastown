@@ -233,7 +233,7 @@ func buildDailyChart(builders []costSeriesBuilder, now time.Time, perDay map[str
 		daily := plan.WeeklyValueUSD / costDailyDays
 		chart.Limit = &CostLine{Value: daily, Label: "weekly limit " + money(daily) + "/day"}
 		aria += ". Weekly limit " + money(daily) + " a day"
-		// Too young to pace, the projection is only the percentage: no reset figure (gt-45bddc).
+		// Too young to pace, the projection is only the percentage: no reset figure.
 		if !plan.PaceTooYoung {
 			pct := pctText(plan.ProjectedPctAtReset)
 			chart.Limit.Label += " · reset at " + pct
