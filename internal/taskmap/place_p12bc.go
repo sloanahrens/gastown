@@ -1,6 +1,6 @@
 package taskmap
 
-// Placements for batch P12, half B part 3 (gt-235do8): the two gt ring verbs
+// Placements for batch P12, half B part 3: the two gt ring verbs
 // that extend and read the lease, beside the forge and remove verbs
 // place_p12bb.go places, and the container-gate slot, gt slot with reap.
 //

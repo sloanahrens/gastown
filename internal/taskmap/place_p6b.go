@@ -1,6 +1,6 @@
 package taskmap
 
-// Placements for batch P6 piece B (gt-1y0yf5): the formula create, list and
+// Placements for batch P6 piece B: the formula create, list and
 // overlay commands, all five in dispatch because each one shapes the work
 // instructions a town hands its agents (writing a formula, finding one,
 // customizing a step at prime time). Overlay list and edit read files a human

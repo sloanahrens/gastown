@@ -1,6 +1,6 @@
 package taskmap
 
-// Placements for batch P5, part 3 (gt-ydx5es): gt polecat list through
+// Placements for batch P5, part 3: gt polecat list through
 // gt polecat nuke. List shows the polecats in a rig, and nuke destroys one
 // finished polecat. Both sit in seats beside the session commands from parts
 // 1 and 2.
