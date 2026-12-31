@@ -12,9 +12,9 @@ import (
 	"time"
 )
 
-// TestPatrolsKeepsScheduledSlingsAsRaw: the scheduled_slings patrol is retired
-// (hq-snx5p), but the key stays declared as raw JSON so a file that still
-// holds the block loads and keeps its bytes on rewrite (gt-6fe9ix).
+// TestPatrolsKeepsScheduledSlingsAsRaw: the scheduled_slings patrol is retired,
+// but the key stays declared as raw JSON so a file that still
+// holds the block loads and keeps its bytes on rewrite.
 func TestPatrolsKeepsScheduledSlingsAsRaw(t *testing.T) {
 	t.Parallel()
 	const block = `{"enabled":true,"entries":[{"name":"deep-review","rig":"gastown","formula":"mol-deep-review","interval":"soon","dispatch":"spec","agent":"claude-opus"}]}`
@@ -64,8 +64,7 @@ func TestDaemonPatrolConfigIsTheDaemonsSchema(t *testing.T) {
 
 // The dolt_server knobs are durations written as strings, like their siblings
 // in this file. They used to be time.Duration fields, which rejected "5s"
-// outright under strict decoding and read a bare number as nanoseconds
-// (gt-gqftr).
+// outright under strict decoding and read a bare number as nanoseconds.
 func TestDoltServerConfig_DurationStrings(t *testing.T) {
 	t.Parallel()
 	body := `{"patrols":{"dolt_server":{"enabled":true,"restart_delay":"7s",` +
@@ -103,8 +102,7 @@ func TestDoltServerConfig_DurationStrings(t *testing.T) {
 }
 
 // auto_restart is read only when the key is present: absent means the manager
-// restarts the server, and false leaves a crashed server down for the operator
-// (gt-gqftr).
+// restarts the server, and false leaves a crashed server down for the operator.
 func TestDoltServerConfig_AutoRestartKey(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
@@ -209,7 +207,7 @@ func TestDaemonPatrolConfigRejectsUnknownPatrolKeys(t *testing.T) {
 	}
 }
 
-// restart_tracker is retired (gt-gqftr): nothing reads it, but a daemon.json
+// restart_tracker is retired: nothing reads it, but a daemon.json
 // that still carries the block must keep loading rather than stop the daemon,
 // and the block survives a rewrite verbatim.
 func TestDaemonPatrolConfigDecodesRetiredRestartTracker(t *testing.T) {
@@ -226,7 +224,7 @@ func TestDaemonPatrolConfigDecodesRetiredRestartTracker(t *testing.T) {
 	}
 }
 
-// attention.jev_triage is retired (gt-3ey5j): the triage it switched on was
+// attention.jev_triage is retired: the triage it switched on was
 // replaced by the attention battery, so a daemon.json that still carries the
 // block must keep loading, and the block survives a rewrite verbatim.
 func TestDaemonPatrolConfigDecodesRetiredAttentionJevTriage(t *testing.T) {
@@ -246,7 +244,7 @@ func TestDaemonPatrolConfigDecodesRetiredAttentionJevTriage(t *testing.T) {
 // A dolt_server duration that is malformed or not positive reads as the
 // default, like the worktree_cleanup durations: a zero restart_delay would
 // restart with no backoff at all, and an unset knob must not differ from a bad
-// one per caller (gt-gqftr).
+// one per caller.
 func TestDoltServerConfig_BadDurationReadsAsDefault(t *testing.T) {
 	t.Parallel()
 	knobs := []struct {
@@ -278,7 +276,7 @@ func TestDoltServerConfig_BadDurationReadsAsDefault(t *testing.T) {
 	}
 }
 
-// The witness, deacon and patrol_watchdog keys are retired (gt-4k3fj.6.1):
+// The witness, deacon and patrol_watchdog keys are retired:
 // the live mayor/daemon.json still carries them, so they must decode under
 // strict decoding, whatever they hold, and survive a rewrite verbatim.
 func TestDaemonPatrolConfigDecodesRetiredRoleKeys(t *testing.T) {
@@ -306,8 +304,8 @@ func TestDaemonPatrolConfigDecodesRetiredRoleKeys(t *testing.T) {
 	}
 }
 
-// patrols.mayor and patrols.mayor_dispatch are retired with the mayor role
-// (gt-rwp7z.3): a daemon.json (or the "daemon" section of settings/config.json)
+// patrols.mayor and patrols.mayor_dispatch are retired with the mayor role:
+// a daemon.json (or the "daemon" section of settings/config.json)
 // that still carries them is tolerated — it decodes without error, the keys
 // have no effect, and a rewrite keeps them verbatim.
 func TestDaemonPatrolConfigDecodesRetiredMayorKeys(t *testing.T) {
@@ -334,7 +332,7 @@ func TestDaemonPatrolConfigDecodesRetiredMayorKeys(t *testing.T) {
 }
 
 // patrols.steward and patrols.steward_plan are retired with the steward job
-// runner (gt-4rizh): the live town's settings/config.json still carries a
+// runner: the live town's settings/config.json still carries a
 // daemon.patrols.steward block, so it must decode without an error and without
 // a warning, have no effect, and survive a rewrite verbatim.
 func TestDaemonPatrolConfigDecodesRetiredStewardKeys(t *testing.T) {
@@ -372,8 +370,8 @@ func TestDaemonPatrolConfigDecodesRetiredStewardKeys(t *testing.T) {
 	}
 }
 
-// hookless_agent and max_hookless are retired with the hookless seat class
-// (gt-4k3fj.8.7): a spec_dispatch block that still carries them decodes and
+// hookless_agent and max_hookless are retired with the hookless seat class:
+// a spec_dispatch block that still carries them decodes and
 // keeps them on a rewrite.
 func TestDaemonPatrolConfigDecodesRetiredHooklessKeys(t *testing.T) {
 	t.Parallel()
@@ -391,7 +389,7 @@ func TestDaemonPatrolConfigDecodesRetiredHooklessKeys(t *testing.T) {
 	}
 }
 
-// events_prune (gt-ori5j) decodes strictly with its own fields, and a
+// events_prune decodes strictly with its own fields, and a
 // daemon.json without it still decodes (the daemon then runs it on defaults).
 func TestDaemonPatrolConfigDecodesEventsPrune(t *testing.T) {
 	t.Parallel()
@@ -414,7 +412,7 @@ func TestDaemonPatrolConfigDecodesEventsPrune(t *testing.T) {
 	}
 }
 
-// resource_sampler (gt-qqwey) decodes with the patrol schema's fields, and a
+// resource_sampler decodes with the patrol schema's fields, and a
 // daemon.json without it still decodes (the daemon then runs it on defaults).
 func TestDaemonPatrolConfigDecodesResourceSampler(t *testing.T) {
 	t.Parallel()
@@ -436,7 +434,7 @@ func TestDaemonPatrolConfigDecodesResourceSampler(t *testing.T) {
 	}
 }
 
-// image_pins (gt-01lcq2) decodes with the patrol schema's fields, and a
+// image_pins decodes with the patrol schema's fields, and a
 // daemon.json without it still decodes (the daemon then runs no tick).
 func TestDaemonPatrolConfigDecodesImagePins(t *testing.T) {
 	t.Parallel()
@@ -458,7 +456,7 @@ func TestDaemonPatrolConfigDecodesImagePins(t *testing.T) {
 	}
 }
 
-// overseer_report (gt-a6fg7) decodes strictly with its own fields, and a
+// overseer_report decodes strictly with its own fields, and a
 // config without it leaves the patrol unset, which the daemon reads as off.
 func TestDaemonPatrolConfigDecodesOverseerReport(t *testing.T) {
 	t.Parallel()
@@ -485,7 +483,7 @@ func TestDaemonPatrolConfigDecodesOverseerReport(t *testing.T) {
 	}
 }
 
-// bird_reports (gt-cbsat) decodes strictly with its own fields, defaults its
+// bird_reports decodes strictly with its own fields, defaults its
 // hour, age and reporters, and refuses a value the patrol cannot act on: a
 // mistyped setting must not read as "no alarm".
 func TestBirdReportsConfigDefaultsAndRefusals(t *testing.T) {
@@ -566,7 +564,7 @@ func TestBirdReportsConfigDefaultsAndRefusals(t *testing.T) {
 	}
 }
 
-// findings_filer (gt-rws9m) decodes strictly with its own fields, defaults its
+// findings_filer decodes strictly with its own fields, defaults its
 // interval and per-pass cap, and refuses a value the patrol cannot act on: a
 // typo must not read as a patrol that runs on something else.
 func TestFindingsFilerConfigDefaultsAndRefusals(t *testing.T) {
@@ -626,8 +624,8 @@ func TestFindingsFilerConfigDefaultsAndRefusals(t *testing.T) {
 	}
 }
 
-// TestForgejoTokenDir pins the landing worker's token-directory resolution
-// (gt-fn9e6.3): the configured directory wins, and an unconfigured worker
+// TestForgejoTokenDir pins the landing worker's token-directory resolution:
+// the configured directory wins, and an unconfigured worker
 // falls back to the host default. Tokens are never config values, so the only
 // thing daemon.json may name is this directory.
 func TestForgejoTokenDir(t *testing.T) {
@@ -703,7 +701,7 @@ func TestForgejoTokenDirDefault(t *testing.T) {
 	}
 }
 
-// review_pool is the landing worker's review switch (gt-i6giwl). The daemon
+// review_pool is the landing worker's review switch. The daemon
 // document is decoded strictly, so the key must be declared for config set and
 // validation to accept it, and a key under it that the struct does not name is
 // refused.
@@ -847,7 +845,7 @@ func TestReviewPoolConfigMax(t *testing.T) {
 
 // TestReviewPoolConfigExpiryIgnored pins that reuse_expiry is retired: a value
 // no duration would parse leaves a listed rig's pool on at its default max,
-// because a stored verdict is never refused for its age (gt-jzke8q).
+// because a stored verdict is never refused for its age.
 func TestReviewPoolConfigExpiryIgnored(t *testing.T) {
 	t.Parallel()
 	cfg := &LandingWorkerConfig{ReviewPool: &ReviewPoolConfig{
@@ -862,7 +860,7 @@ func TestReviewPoolConfigExpiryIgnored(t *testing.T) {
 	}
 }
 
-// hm_sync is retired (gt-wvx115): the patrol is gone and the hm-sync plugin
+// hm_sync is retired: the patrol is gone and the hm-sync plugin
 // runs the sync, but a town's daemon.json still holds the block, disabled. It
 // must keep decoding under strict decoding, with its bytes kept, or the daemon
 // stops on a file the operator never touched.
@@ -1149,7 +1147,7 @@ func TestDiskMaintenanceConfigRefusesWhatThePatrolCannotActOn(t *testing.T) {
 // TestTierSweepRunnerImageRegistrySetting: image_registry is optional, and an
 // empty value or a bare host:port decodes. A scheme, a path, whitespace, a
 // missing port and a port out of range are each refused, naming the key, so a
-// URL typed where a host:port belongs never reaches the daemon (gt-gg9hv.26).
+// URL typed where a host:port belongs never reaches the daemon.
 func TestTierSweepRunnerImageRegistrySetting(t *testing.T) {
 	t.Parallel()
 
@@ -1198,7 +1196,7 @@ func TestTierSweepRunnerImageRegistrySetting(t *testing.T) {
 
 // TestImageRegistryBase: the base URL of a bare image_registry setting is the
 // setting under http://. Every consumer builds its URL here, so none of them
-// can read the setting as a different registry (gt-vv9ir0).
+// can read the setting as a different registry.
 func TestImageRegistryBase(t *testing.T) {
 	t.Parallel()
 	tests := map[string]struct{ setting, want string }{
@@ -1219,7 +1217,7 @@ func TestImageRegistryBase(t *testing.T) {
 // image_rigs names the rigs whose green sweep publishes an image ref. It
 // defaults to none, so a town that never sets it pushes nothing; a named rig
 // is returned; and a name the town does not register is refused with the name,
-// because the push builds the rig's repository path from it (gt-gg9hv.61).
+// because the push builds the rig's repository path from it.
 func TestTierSweepImageRigs(t *testing.T) {
 	t.Parallel()
 	known := []string{"gastown", "otherrig"}
@@ -1264,7 +1262,7 @@ func TestTierSweepImageRigs(t *testing.T) {
 	})
 }
 
-// reuse_finished_result: true adopts any finished result (gt-6prkmp). Absent,
+// reuse_finished_result: true adopts any finished result. Absent,
 // it decodes false; a non-bool is refused naming the key; false encodes no key.
 func TestTierSweepConfigReuseFinishedResult(t *testing.T) {
 	t.Parallel()
@@ -1307,7 +1305,7 @@ func TestTierSweepConfigReuseFinishedResult(t *testing.T) {
 // A runner block moves the integration and race tiers off the host, so the
 // engine and limit fields are required and a key or value no run can use is
 // refused at decode, naming the key: a block the daemon half-understands would
-// start a container the operator never described (gt-z4ppb).
+// start a container the operator never described.
 func TestTierSweepRunnerConfigStrict(t *testing.T) {
 	t.Parallel()
 
@@ -1362,7 +1360,7 @@ func TestTierSweepRunnerConfigStrict(t *testing.T) {
 	}
 
 	// The image is the one optional field: empty and installed both decode, so
-	// the daemon follows the installed build (gt-c3sue).
+	// the daemon follows the installed build.
 	for name, image := range map[string]string{"empty": "", "installed": TierSweepRunnerInstalledImage} {
 		t.Run("image "+name, func(t *testing.T) {
 			t.Parallel()
@@ -1382,7 +1380,7 @@ func TestTierSweepRunnerConfigStrict(t *testing.T) {
 // the whole pod: with dind the setting must hold the sidecar's fixed share and
 // still leave the runner its minimum, so 3 CPUs and 6 GB is the smallest block
 // that loads, a smaller figure is refused naming the setting and the minimum,
-// and without dind the runner's own minimum applies (gt-gg9hv.38).
+// and without dind the runner's own minimum applies.
 func TestSweepRunnerPodTotalMinimum(t *testing.T) {
 	t.Parallel()
 	const base = `"image":"i","jobs":4,"output_root":"/out","context":"gt-control","backend":"kubernetes"`
@@ -1437,9 +1435,9 @@ func TestSweepRunnerPodTotalMinimum(t *testing.T) {
 
 // TestTierSweepRunnerConfigDindCPUs holds dind_cpus to the sidecar's CPU share:
 // the default 2, explicit or omitted, loads, and so does a non-default share,
-// which the daemon now passes into the sweep's Spec (gt-esfo9p); a value no
+// which the daemon now passes into the sweep's Spec; a value no
 // rendered sidecar would read is refused at decode naming the key, so a setting
-// cannot load looking effective and do nothing (gt-h7497c).
+// cannot load looking effective and do nothing.
 func TestTierSweepRunnerConfigDindCPUs(t *testing.T) {
 	t.Parallel()
 	const k8s = `"image":"i","jobs":4,"output_root":"/out","context":"gt-control","backend":"kubernetes","memory":8,"dind":true`
@@ -1508,7 +1506,7 @@ func TestTierSweepRunnerConfigDindCPUs(t *testing.T) {
 	}
 
 	// A non-default share survives the kernel's walk too, so the operator's
-	// settings.json reaches the Spec the daemon builds with it (gt-esfo9p).
+	// settings.json reaches the Spec the daemon builds with it.
 	nonDefault := `{"type":"daemon-patrol-config","version":1,"patrols":{"tier_sweep":{"runner":{` + k8s + `,"cpus":6,"dind_cpus":3}}}}`
 	if err := DecodeJSONFile("settings.json", []byte(nonDefault), &cfg); err != nil {
 		t.Fatalf("settings.json with runner.dind_cpus 3 = %v", err)
@@ -1520,8 +1518,7 @@ func TestTierSweepRunnerConfigDindCPUs(t *testing.T) {
 
 // TestTierSweepRunnerConfigCPURequest holds runner_cpu_request to the runner's
 // share: at or below it loads (zero without the key), while a negative value,
-// another backend and a value above the share are refused naming the key
-// (gt-13dre6.11).
+// another backend and a value above the share are refused naming the key.
 func TestTierSweepRunnerConfigCPURequest(t *testing.T) {
 	t.Parallel()
 	const k8s = `"image":"i","jobs":4,"output_root":"/out","context":"gt-control","backend":"kubernetes","memory":8`
@@ -1578,7 +1575,7 @@ func TestTierSweepRunnerConfigCPURequest(t *testing.T) {
 // TestTierSweepConfigRunnerShellDefaultsFalse: runner.shell is the opt-in that
 // sends the shell stage to the runner. A block that omits it keeps the shell
 // stage on the host, and one that sets it decodes true through both the plain
-// and the kernel decoders (gt-b0mwr).
+// and the kernel decoders.
 func TestTierSweepConfigRunnerShellDefaultsFalse(t *testing.T) {
 	t.Parallel()
 	const block = `{"backend": "docker", "image": "gt-polecat:main", "cpus": 8, "memory": 24, "jobs": 4, "output_root": "/out/gt-sweep", "context": "colima-gt-sbx"`
@@ -1613,7 +1610,7 @@ func TestTierSweepConfigRunnerShellDefaultsFalse(t *testing.T) {
 // TestDiskMaintenanceCacheTrimInterval: the cache trim's cadence is 15m unless
 // the setting names another, and a value the patrol cannot schedule is an error
 // that names the setting, at decode and when read, never a fallback to the
-// default (gt-gg9hv.24.2).
+// default.
 func TestDiskMaintenanceCacheTrimInterval(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -1671,7 +1668,7 @@ func TestDiskMaintenanceCacheTrimInterval(t *testing.T) {
 // the steady-state size of the shared Go cache is about the write rate times
 // (the 75-minute age floor plus the trim interval). At 21 GB an hour a 2h default
 // holds about 69 GB and 15m holds about 31 GB. Change this value only with that
-// arithmetic (gt-fa2ihe).
+// arithmetic.
 func TestDiskMaintenanceCacheTrimIntervalDefaultIsPinned(t *testing.T) {
 	t.Parallel()
 	got, err := DiskMaintenanceConfig{}.CacheTrimEvery()
@@ -1749,7 +1746,7 @@ func TestCacheTrimEarlyPercent(t *testing.T) {
 // TestDiskMaintenanceCICacheSettings: the CI build-cache trim's three settings
 // default to 1h, 12h and 30GB, and a value the patrol cannot act on is refused
 // naming its own key, zero and negative values included, never read as the
-// default (gt-gg9hv.57).
+// default.
 func TestDiskMaintenanceCICacheSettings(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -1839,7 +1836,7 @@ func TestDiskMaintenanceCICacheSettings(t *testing.T) {
 
 // TestDiskMaintenanceCIGocacheCap: the ci-gocache size cap is the 40GB default
 // when unset and the parsed size otherwise, at the accessor and at config load
-// alike, so an empty setting is never an error (gt-zyu539).
+// alike, so an empty setting is never an error.
 func TestDiskMaintenanceCIGocacheCap(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -1878,7 +1875,7 @@ func TestDiskMaintenanceCIGocacheCap(t *testing.T) {
 
 // TestDiskMaintenanceCIGocacheCapRefuses: a cap the trim cannot act on is
 // refused naming its own key, from the accessor and at config load, and is
-// never read as the default (gt-zyu539).
+// never read as the default.
 func TestDiskMaintenanceCIGocacheCapRefuses(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -1911,7 +1908,7 @@ func TestDiskMaintenanceCIGocacheCapRefuses(t *testing.T) {
 
 // TestDiskMaintenanceCIEngineCacheKeep: the CI engine build cache's size bound is
 // the 10GB default when unset and the parsed size otherwise, at the accessor and
-// at config load alike, so an empty setting is never an error (gt-mwlgcy).
+// at config load alike, so an empty setting is never an error.
 func TestDiskMaintenanceCIEngineCacheKeep(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -1950,7 +1947,7 @@ func TestDiskMaintenanceCIEngineCacheKeep(t *testing.T) {
 
 // TestDiskMaintenanceCIEngineCacheKeepRefuses: a build cache bound the prune
 // cannot act on is refused naming its own key, from the accessor and at config
-// load, and is never read as the default (gt-mwlgcy).
+// load, and is never read as the default.
 func TestDiskMaintenanceCIEngineCacheKeepRefuses(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -1983,7 +1980,7 @@ func TestDiskMaintenanceCIEngineCacheKeepRefuses(t *testing.T) {
 // TestDiskMaintenanceCIEnginePruneSettings: the CI engine prune's settings default
 // to 1h, 48h, 6h and ["ci-base"]; a value the patrol cannot act on is refused naming
 // its own key, and an explicit empty keep list is refused rather than read as
-// the default (gt-i02983, gt-w9nv86).
+// the default.
 func TestDiskMaintenanceCIEnginePruneSettings(t *testing.T) {
 	t.Parallel()
 	t.Run("interval empty is the 1h default, override is read", func(t *testing.T) {
@@ -2101,7 +2098,7 @@ func TestDiskMaintenanceCIEnginePruneSettings(t *testing.T) {
 
 // TestCIEngineOrphanJobAge: the orphan job age is 12h when the setting is absent
 // and an explicit value otherwise, and a value under 6h or not a duration is
-// refused naming the key, at the accessor and at config load alike (gt-cd2oqm).
+// refused naming the key, at the accessor and at config load alike.
 func TestCIEngineOrphanJobAge(t *testing.T) {
 	t.Parallel()
 
@@ -2148,8 +2145,7 @@ func TestCIEngineOrphanJobAge(t *testing.T) {
 
 // TestDiskMaintenanceCIEnginePruneCap: the engine prune's per-kind candidate cap
 // is 50 when the setting is absent and the explicit value otherwise, at the
-// accessor and at config load alike, so an absent key is never an error
-// (gt-ul5n4r).
+// accessor and at config load alike, so an absent key is never an error.
 func TestDiskMaintenanceCIEnginePruneCap(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -2189,8 +2185,7 @@ func TestDiskMaintenanceCIEnginePruneCap(t *testing.T) {
 
 // TestDiskMaintenanceCIEnginePruneCapRefuses: a per-kind cap of zero or less is
 // refused with an error naming its key, from the accessor and at config load,
-// and a JSON object holding an explicit 0 is refused rather than read as absent
-// (gt-ul5n4r).
+// and a JSON object holding an explicit 0 is refused rather than read as absent.
 func TestDiskMaintenanceCIEnginePruneCapRefuses(t *testing.T) {
 	t.Parallel()
 	t.Run("accessor refuses zero and negative naming its key", func(t *testing.T) {
@@ -2423,7 +2418,7 @@ func TestDaemonPatrolConfig_SupervisorKind(t *testing.T) {
 
 // A kind gt does not run is refused, and the error names the two kinds that
 // are accepted. launchd is one such kind: a town still carrying it is refused
-// rather than read as a launchd job (gt-o17leb).
+// rather than read as a launchd job.
 func TestDaemonPatrolConfig_SupervisorKindRefusesUnknown(t *testing.T) {
 	t.Parallel()
 	for _, value := range []string{"kube", "launchd"} {
@@ -2552,7 +2547,7 @@ func TestDaemonPatrolConfig_ValidateContainerNamesNilConfig(t *testing.T) {
 
 // The dev-tag step reads the polecat image from the CI registry the setting names.
 // Unset, the setting is the images workflow's repository; set, it must be a bare
-// host:port and a repository path, never a URL (gt-f1igu0).
+// host:port and a repository path, never a URL.
 func TestDaemonPatrolConfig_PolecatImageSource(t *testing.T) {
 	t.Parallel()
 	if got := (&DaemonPatrolConfig{}).PolecatImageSource(); got != DefaultPolecatImageSource {
@@ -2648,7 +2643,7 @@ func TestContainerKubeconfigFile(t *testing.T) {
 
 // A spec_dispatch block that sets no max_in_flight runs the code default of
 // two slings at once, and a zero or negative value is the default too: the cap
-// never reads as unbounded (gt-16pqa).
+// never reads as unbounded.
 func TestSpecDispatchInFlightCapDefaults(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -2678,7 +2673,7 @@ func TestSpecDispatchInFlightCapDefaults(t *testing.T) {
 
 // The story_points block under spec_dispatch decodes its embedder settings,
 // survives a rewrite, and an absent block reads as nil so the estimate runs
-// without an embedder (gt-5d9k2f.13). A misspelt key is refused, since the
+// without an embedder. A misspelt key is refused, since the
 // block decodes strictly.
 func TestSpecDispatchStoryPointsBlockRoundTrips(t *testing.T) {
 	t.Parallel()
@@ -2717,7 +2712,7 @@ func TestSpecDispatchStoryPointsBlockRoundTrips(t *testing.T) {
 }
 
 // story_points.shadow decodes to the accessor the tick reads: on when set, and
-// off when the key is absent or the block is nil (gt-5d9k2f.14).
+// off when the key is absent or the block is nil.
 func TestSpecDispatchStoryPointsShadowDecodes(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -2747,7 +2742,7 @@ func TestSpecDispatchStoryPointsShadowDecodes(t *testing.T) {
 }
 
 // story_points.auto_adopt decodes to the accessor the weekly run reads: on only
-// when set true, and a misspelt key is refused by the strict walk (gt-4p24dc).
+// when set true, and a misspelt key is refused by the strict walk.
 func TestSpecDispatchStoryPointsAutoAdoptDecodes(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -2783,7 +2778,7 @@ func TestSpecDispatchStoryPointsAutoAdoptDecodes(t *testing.T) {
 }
 
 // story_points.split_over_minutes decodes to the accessor the tick reads; a
-// zero or negative value is off, so the route ships disabled (gt-5d9k2f.18).
+// zero or negative value is off, so the route ships disabled.
 func TestSpecDispatchStoryPointsSplitOverDecodes(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -2817,7 +2812,7 @@ func TestSpecDispatchStoryPointsSplitOverDecodes(t *testing.T) {
 
 // story_points.lint_over_minutes loads through LoadDaemonPatrolConfig to the
 // accessor the size gate reads; a zero or negative value is off, so the gate
-// ships disabled (gt-ljb57x).
+// ships disabled.
 func TestSpecDispatchStoryPointsLintOverDecodes(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -3020,8 +3015,7 @@ func TestImagePinDurabilityImagePinLayersConfigKey(t *testing.T) {
 
 // TestNoBeadAccessOutboxPollConfig: the outbox_poll key fills
 // PatrolsConfig.OutboxPoll, which is what IsPatrolEnabled reads, and a patrols
-// block that does not name it leaves the field nil so the patrol stays off
-// (gt-0hkj0c, gt-pju7xi).
+// block that does not name it leaves the field nil so the patrol stays off.
 func TestNoBeadAccessOutboxPollConfig(t *testing.T) {
 	t.Parallel()
 
@@ -3061,7 +3055,7 @@ func TestNoBeadAccessOutboxPollConfig(t *testing.T) {
 // TestClusterDriftSetting: patrols.cluster_drift.enabled fills
 // PatrolsConfig.ClusterDrift, and ClusterDriftEnabled answers false for a nil
 // receiver, an absent block, an unset enabled and enabled:false, so the patrol
-// is off unless a town names it (gt-be6pep).
+// is off unless a town names it.
 func TestClusterDriftSetting(t *testing.T) {
 	t.Parallel()
 
@@ -3101,7 +3095,7 @@ func TestClusterDriftSetting(t *testing.T) {
 
 // TestClusterDriftSettingRefusesBadBlocks: the cluster_drift block decodes
 // strictly, so an operator who writes a non-boolean enabled or misspells a key
-// gets a decode error rather than a patrol silently read as off (gt-g6q05l).
+// gets a decode error rather than a patrol silently read as off.
 func TestClusterDriftSettingRefusesBadBlocks(t *testing.T) {
 	t.Parallel()
 
@@ -3126,7 +3120,7 @@ func TestClusterDriftSettingRefusesBadBlocks(t *testing.T) {
 
 // TestClusterDriftSettingRoundTripsWithoutTheKey: a daemon config that names no
 // cluster_drift block rewrites without gaining one, so a daemon rewrite leaves
-// an operator's file alone (gt-g6q05l).
+// an operator's file alone.
 func TestClusterDriftSettingRoundTripsWithoutTheKey(t *testing.T) {
 	t.Parallel()
 
