@@ -5,20 +5,23 @@
 # shell.
 #
 #   make gate              the landing gate: the exec-tax preflight (a warning
-#                          at worst, gt-2ycne.1), then lint, then `go build
-#                          ./...`, then the unit tier: `go test -timeout 20m
-#                          ./...` over every package, with -p and GOMAXPROCS
-#                          both taken from the CPU quota (gt-g9fnsa), through
-#                          go test's result cache (there is no slow tier:
-#                          internal/cmd and internal/beads run here since
-#                          gt-ik4a1.9; gt-s1vff). The gate runs no budget
-#                          runner and measures no wall, CPU or idle time, so a
-#                          landing is never refused for contention (gt-z7qtk).
-#                          Prints its wall time at the end. It runs the
-#                          integration vet
-#                          (`go run ./internal/testpolicy/cmd/integrationvet`,
-#                          which type-checks what the tag adds, gt-w3aby)
-#                          beside the unit tier.
+#                          at worst, gt-2ycne.1) and the four branch checks
+#                          first and alone, then `go build ./...`, then the
+#                          unit tier: `go test -timeout 20m ./...` over every
+#                          package, with -p and GOMAXPROCS both taken from the
+#                          CPU quota (gt-g9fnsa), through go test's result
+#                          cache (there is no slow tier: internal/cmd and
+#                          internal/beads run here since gt-ik4a1.9;
+#                          gt-s1vff). The gate runs no budget runner and
+#                          measures no wall, CPU or idle time, so a landing is
+#                          never refused for contention (gt-z7qtk). Prints its
+#                          wall time at the end. Beside the unit tier it runs
+#                          lint (concurrency held to 4 on the changed files),
+#                          the machine-readable stdout check (its build held
+#                          to -p=2 through GOFLAGS), the integration vet (`go
+#                          run ./internal/testpolicy/cmd/integrationvet`,
+#                          which type-checks what the tag adds, gt-w3aby) and
+#                          the red-on-base check.
 #   make tier-check        the unit tier through the budget runner, whose only
 #                          caller it is: the runner judges each package's CPU
 #                          budget and wall time, and a wall overrun fails
@@ -511,8 +514,15 @@ CPU_CLASS ?= $(if $(findstring /crew/,$(CURDIR)),go run ./internal/slot/cmd/cpus
 # exiting in 5s: the gate is judged by its exit code alone, so a contended
 # lint must not read as red. Plain `make lint` retries a contended lint for
 # LINT_LOCK_WAIT instead, keeping the lock line internal/lintlock reads (gt-kqwu).
-# A target-specific variable, so it reaches the lint prerequisite.
+# A target-specific variable, so it reaches gate-test's lint job and gate-lint's
+# lint prerequisite.
 gate: LINT_RUNNER_FLAGS := --allow-serial-runners
+# Under make gate only, gate-test starts lint beside the unit tier; gate-test
+# run alone leaves this empty and starts no lint job.
+gate: GATE_LINT_BESIDE := 1
+# The gate's lint scans the files its landing changed, against origin/main
+# (gt-5suext); make lint keeps the full scan.
+gate: HYGIENE_SCAN_FLAGS := -changed-since origin/main
 # The gate's start, read when make parses the Makefile, so the wall it prints
 # includes lint.
 gate: GATE_START := $(shell date +%s)
@@ -527,12 +537,12 @@ gate gate-lint gate-test: export GOFLAGS := $(strip $(GOFLAGS) -gcflags=all=-dwa
 ifneq ($(filter land/%,$(GITHUB_REF_NAME)),)
 gate gate-lint gate-test: PRESUBMIT_BASE := HEAD^1
 endif
-gate: gate-lint gate-test
+gate: exec-tax-preflight gate-branch-checks gate-test
 
-# The gate's two stages, which the landing worker runs one at a time, each
-# under its own timeout. om reviews the merge candidate before the gate runs,
-# so a rejected candidate never reaches either stage (gt-wuv54s). make gate is
-# the two in order, unchanged in effect.
+# gate-lint is the standalone lint stage, which the landing worker runs under
+# its own timeout: the exec-tax preflight, the branch checks and lint, in that
+# order. make gate runs the preflight and the branch checks first and alone,
+# then gate-test, whose unit-tier line starts lint beside the tier.
 # The gate's lint scans the files its landing changed, against origin/main
 # (gt-5suext); make lint keeps the full scan.
 gate-lint: LINT_RUNNER_FLAGS := --allow-serial-runners
@@ -578,19 +588,24 @@ GATE_WALLS = -jsonl .runtime/metrics/gate-walls.jsonl -run gate-$$(date +%s)-$$$
 # It runs under umask 022 whatever the caller's is (gt-nmd2xg), so a CI job
 # container that starts open cannot fail a test a seat passed. Each recipe line
 # is its own shell, so each line that writes files sets the umask itself.
-# The red-on-base check (gt-kelgqa) starts beside the integration vet at nice
-# 19, writes its output to a temp file, and is waited for after the
-# error-branch check and before the verdict (gt-2x1etm). A failed unit tier,
-# vet or error-branch check keeps its own verdict and ignores redbase's; a
-# redbase failure exits non-zero with "gate: FAILED at redbase". When the unit
-# tier fails, the error-branch check also runs once with -stream before the
-# stream file is removed, printing the untested error branches of the packages
-# that passed; its status is ignored, so the unit tier keeps the verdict
-# (gt-vhbq09). An EXIT trap
-# waits for the job and removes its output file on every exit, so a failed
-# error-branch check does not leave it running. It waits rather than kills,
-# because the job must not outlive the gate and its output file is removed once
-# the wait returns.
+# The lint job (under make gate only, marked by GATE_LINT_BESIDE) and the
+# machinecheck job start beside the unit tier, each in the background of the
+# unit-tier line, are waited for before the verdict and have their output
+# printed to stderr after the wait. The red-on-base check (gt-kelgqa) starts
+# beside the integration vet at nice 19, writes its output to a temp file, and
+# is waited for after the error-branch check and before the verdict
+# (gt-2x1etm). A failed unit tier, vet or error-branch check keeps its own
+# verdict and ignores redbase's; a redbase failure exits non-zero with
+# "gate: FAILED at redbase". When the unit tier fails, the error-branch check
+# also runs once with -stream before the stream file is removed, printing the
+# untested error branches of the packages that passed; its status is ignored,
+# so the unit tier keeps the verdict (gt-vhbq09). When the tier and vet pass, a
+# failed lint exits non-zero with "gate: FAILED at lint", else a failed
+# machinecheck with "gate: FAILED at machinecheck". An EXIT trap waits for the
+# jobs and removes their output files on every exit, so a failed error-branch
+# check does not leave them running. It waits rather than kills, because a job
+# must not outlive the gate and its output file is removed once the wait
+# returns.
 gate-test: GATE_START := $(shell date +%s)
 gate-test:
 	@old=$$(umask); umask 022; echo "gate: umask was $$old, running under 0022" >&2
@@ -599,16 +614,6 @@ gate-test:
 	@# -o into a temp dir: `go build ./...` over a module with one main
 	@# package writes that binary into the module's directory.
 	@umask 022; out=$$(mktemp -d); for m in $(NESTED_MODULES); do $(CPU_CLASS) go -C "$$m" build -o "$$out/" ./... || { rm -rf "$$out"; echo "gate: FAILED at build ($$m)" >&2; exit 1; }; done; rm -rf "$$out"
-	@# The machine-readable stdout check (gt-fmaalx), as presubmit runs it:
-	@# the build's binary lands in a temp dir, so the check never leaves a gt
-	@# in the tree. Plain `make`, not $(MAKE): a line holding $(MAKE) runs
-	@# for real under `make -n`, and a dry run of the gate must start nothing
-	@# (gt-digv4n).
-	@umask 022; start=$$(date +%s); gtdir=$$(mktemp -d) || { echo "gate: FAILED at machinecheck" >&2; exit 1; }; \
-	$(CPU_CLASS) make --no-print-directory build BUILD_DIR="$$gtdir" >/dev/null || { rm -rf "$$gtdir"; echo "gate: FAILED at machinecheck" >&2; exit 1; }; \
-	go run ./cmd/machinecheck -gt "$$gtdir/$(BINARY)" || { rm -rf "$$gtdir"; echo "gate: FAILED at machinecheck" >&2; exit 1; }; \
-	rm -rf "$$gtdir"; \
-	echo "gate: check machinecheck $$(( $$(date +%s) - start ))s" >&2
 	@# The unit tier: every package, through go test's result cache, so a
 	@# landing reruns only the packages its change can affect (gt-s1vff).
 	@# -coverprofile is a cacheable test flag, so it keeps that cache, and its
@@ -628,13 +633,20 @@ gate-test:
 	@# TERM (bash defers traps until a foreground child exits); the trap walks
 	@# this shell's whole descendant tree (pgrep -P), so it stops the suite
 	@# whether it is a direct child or behind the CPU-class wrapper. The
-	@# integration vet and the red-on-base check run in the background beside
-	@# it and the same trap stops them (gt-w3aby, gt-0h1w5j, gt-2x1etm).
+	@# integration vet, the red-on-base check, the machinecheck job and, under
+	@# make gate, the lint job run in the background beside it and the same
+	@# trap stops them (gt-w3aby, gt-0h1w5j, gt-2x1etm). The machine-readable
+	@# stdout check (gt-fmaalx) builds its binary in a temp dir with GOFLAGS
+	@# held to -p=2, and lint runs with --concurrency=4, so both stay inside
+	@# the CPU budget beside the unit tier's -p; neither sets GOMAXPROCS.
+	@# Plain `make` for both jobs, not $(MAKE): a line holding $(MAKE) runs
+	@# for real under `make -n`, and a dry run of the gate must start nothing
+	@# (gt-digv4n).
 	@# The host probe (tierwall -probe, gt-caf5pu) runs before redbase and
 	@# integrationvet start, so its start reading is taken with no gate job
 	@# running. Its end reading is printed with the tierwall report after the
-	@# suite, and may share the CPU with integrationvet and redbase, which are
-	@# still running then. A failed probe prints
+	@# suite, and may share the CPU with integrationvet, redbase, lint and
+	@# machinecheck, which may still be running then. A failed probe prints
 	@# `tierwall: host: at=start probe failed` and never changes the verdict.
 	@# The JSON is written to a temp file and fed to tierwall once the suite
 	@# ends, not piped: a backgrounded pipeline reports only its last element,
@@ -660,19 +672,30 @@ gate-test:
 	@# (gt-g9fnsa): a job sees NumCPU under a narrower cgroup quota and goes
 	@# throttled, so its wall must track the quota. A failed run stops the gate.
 	@# An EXIT trap set after the graph mktemp removes the cover, stream and
-	@# graph files (and rbout) if rbout's mktemp fails before the redbase trap
-	@# is set; that redbase trap replaces it once redbase has started (gt-0i6z2g).
-	@umask 022; trap 'killtree() { cs=$$(pgrep -P "$$1" 2>/dev/null); kill "$$1" 2>/dev/null; for c in $$cs; do killtree "$$c"; done; }; for c in $$(pgrep -P $$$$ 2>/dev/null); do killtree "$$c"; done; [ -n "$$stream" ] && rm -f "$$stream"; [ -n "$$graph" ] && rm -f "$$graph"; [ -n "$$cover" ] && rm -f "$$cover"; [ -n "$$rbout" ] && rm -f "$$rbout"; exit 130' INT TERM; \
+	@# graph files (and rbout, lintout and mcout) if a later mktemp fails
+	@# before the job trap is set; that job trap replaces it once the jobs have
+	@# started (gt-0i6z2g).
+	@umask 022; trap 'killtree() { cs=$$(pgrep -P "$$1" 2>/dev/null); kill "$$1" 2>/dev/null; for c in $$cs; do killtree "$$c"; done; }; for c in $$(pgrep -P $$$$ 2>/dev/null); do killtree "$$c"; done; [ -n "$$stream" ] && rm -f "$$stream"; [ -n "$$graph" ] && rm -f "$$graph"; [ -n "$$cover" ] && rm -f "$$cover"; [ -n "$$rbout" ] && rm -f "$$rbout"; [ -n "$$lintout" ] && rm -f "$$lintout"; [ -n "$$mcout" ] && rm -f "$$mcout"; exit 130' INT TERM; \
 	q=$$(go run ./internal/testpolicy/cmd/cpuquota) || { echo "gate: FAILED at cpuquota" >&2; exit 1; }; \
 	case $$q in ''|*[!0-9]*) echo "gate: FAILED at cpuquota" >&2; exit 1;; esac; \
 	cover=$$(mktemp) || { echo "gate: FAILED at cover profile" >&2; exit 1; }; \
 	stream=$$(mktemp); \
 	graph=$$(mktemp) || graph=; \
-	trap 'rm -f $${cover:+"$$cover"} $${stream:+"$$stream"} $${graph:+"$$graph"} $${rbout:+"$$rbout"}' EXIT; \
+	trap 'rm -f $${cover:+"$$cover"} $${stream:+"$$stream"} $${graph:+"$$graph"} $${rbout:+"$$rbout"} $${lintout:+"$$lintout"} $${mcout:+"$$mcout"}' EXIT; \
 	go run ./internal/testpolicy/cmd/tierwall -probe || echo "tierwall: host: at=start probe failed"; \
 	rbout=$$(mktemp) || { echo "gate: FAILED at redbase" >&2; exit 1; }; \
 	{ ( rb0=$$(date +%s); nice -n 19 go run ./internal/presubmit/cmd/redbase -base $(PRESUBMIT_BASE); rc=$$?; echo "gate: check redbase $$(( $$(date +%s) - rb0 ))s" >&2; exit $$rc ) & rbpid=$$!; } >"$$rbout" 2>&1; \
 	trap 'if [ -n "$$rbpid" ]; then wait $$rbpid 2>/dev/null; fi; rm -f "$$rbout"' EXIT; \
+	lintout=; lintpid=; mcpid=; \
+	$(if $(GATE_LINT_BESIDE),lintout=$$(mktemp) || { echo "gate: FAILED at lint" >&2; exit 1; }; { ( l0=$$(date +%s); GT_TEST_DOCKER=0 make --no-print-directory lint LINT_RUNNER_FLAGS="$(LINT_RUNNER_FLAGS) --concurrency=4" HYGIENE_SCAN_FLAGS="$(HYGIENE_SCAN_FLAGS)"; rc=$$?; echo "gate: check lint $$(( $$(date +%s) - l0 ))s" >&2; exit $$rc ) & lintpid=$$!; } >"$$lintout" 2>&1;) \
+	mcout=$$(mktemp) || { echo "gate: FAILED at machinecheck" >&2; exit 1; }; \
+	{ ( mc0=$$(date +%s); rc=0; gtdir=$$(mktemp -d) || rc=1; \
+	if [ -n "$$gtdir" ]; then \
+	GOFLAGS="$(GOFLAGS) -p=2" $(CPU_CLASS) make --no-print-directory build BUILD_DIR="$$gtdir" >/dev/null || rc=1; \
+	[ $$rc -eq 0 ] && { go run ./cmd/machinecheck -gt "$$gtdir/$(BINARY)" || rc=1; }; \
+	rm -rf "$$gtdir"; fi; \
+	echo "gate: check machinecheck $$(( $$(date +%s) - mc0 ))s" >&2; exit $$rc ) & mcpid=$$!; } >"$$mcout" 2>&1; \
+	trap 'if [ -n "$$rbpid" ]; then wait $$rbpid 2>/dev/null; fi; if [ -n "$$lintpid" ]; then wait $$lintpid 2>/dev/null; fi; if [ -n "$$mcpid" ]; then wait $$mcpid 2>/dev/null; fi; rm -f "$$rbout" "$$mcout"; [ -n "$$lintout" ] && rm -f "$$lintout"' EXIT; \
 	go run ./internal/testpolicy/cmd/integrationvet & vet=$$!; \
 	$(CPU_CLASS) GOMAXPROCS=$$q GT_TEST_DOCKER=0 go test -p $$q -timeout 20m ./... -ldflags='-s -w' -coverprofile="$$cover" $${graph:+-debug-actiongraph="$$graph"} -json >"$$stream" & gt=$$!; \
 	wait $$gt; go_rc=$$?; \
@@ -682,15 +705,20 @@ gate-test:
 	if [ $$go_rc -eq 0 ] && [ $$tw_rc -ne 0 ]; then echo "gate: tierwall exited $$tw_rc, so the wall series may be incomplete; the Go suite's verdict stands" >&2; fi; \
 	if [ $$go_rc -eq 0 ]; then for m in $(TESTED_MODULES); do echo "gate: vet and unit tier in $$m" >&2; ($(CPU_CLASS) go -C "$$m" vet ./... && $(CPU_CLASS) GT_TEST_DOCKER=0 go -C "$$m" test ./...) || { go_rc=$$?; break; }; done; fi; \
 	wait $$vet; vet_rc=$$?; \
+	lint_rc=0; if [ -n "$$lintpid" ]; then wait $$lintpid || lint_rc=$$?; cat "$$lintout" >&2; rm -f "$$lintout"; fi; \
+	mc_rc=0; wait $$mcpid || mc_rc=$$?; cat "$$mcout" >&2; rm -f "$$mcout"; \
 	eb=0; if [ $$go_rc -eq 0 ] && [ $$vet_rc -eq 0 ]; then t0=$$(date +%s); go run ./internal/presubmit/cmd/errbranch -base $(PRESUBMIT_BASE) -cover "$$cover" || eb=$$?; echo "gate: check errbranch $$(( $$(date +%s) - t0 ))s" >&2; fi; \
 	rm -f "$$cover"; \
 	if [ $$eb -ne 0 ]; then echo "gate: FAILED at errbranch" >&2; exit 1; fi; \
 	rb=0; wait $$rbpid || rb=$$?; cat "$$rbout" >&2; rm -f "$$rbout"; \
 	if [ $$go_rc -eq 0 ] && [ $$vet_rc -eq 0 ] && [ $$rb -ne 0 ]; then echo "gate: FAILED at redbase" >&2; exit 1; fi; \
+	if [ $$go_rc -eq 0 ] && [ $$vet_rc -eq 0 ] && [ $$lint_rc -ne 0 ]; then echo "gate: FAILED at lint" >&2; exit 1; fi; \
+	if [ $$go_rc -eq 0 ] && [ $$vet_rc -eq 0 ] && [ $$mc_rc -ne 0 ]; then echo "gate: FAILED at machinecheck" >&2; exit 1; fi; \
 	wall=$$(( $$(date +%s) - $(GATE_START) )); \
 	go run ./internal/testpolicy/cmd/gateverdict -unit $$go_rc -vet $$vet_rc -wall $$wall
 
-# The preflight the gate runs before lint. It prints at most a warning, so a
+# The preflight the gate runs first, before the branch checks and build. It
+# prints at most a warning, so a
 # preflight that cannot measure (no `go run`, a temp dir it cannot write)
 # leaves the gate's verdict to the tree's tests.
 exec-tax-preflight:

@@ -107,26 +107,100 @@ func TestIntegrationGatePathsTaxedHostWarnsAndPasses(t *testing.T) {
 	}
 }
 
-// TestIntegrationGatePathsLintFailsStopsTheGate checks "lint fails: non-zero,
-// nothing built or tested".
-// Mutation: make lint swallow its own exit status (`|| true` on both
-// golangci-lint calls), and the gate continues to build and test.
-func TestIntegrationGatePathsLintFailsStopsTheGate(t *testing.T) {
+// TestIntegrationGatePathsLintFailsNamesLint checks "lint fails beside a
+// passing unit tier: non-zero, names lint, and the tier ran and its output is
+// printed".
+// Mutation: drop the lint failure check from the verdict, and the gate prints
+// PASSED; drop the lint seconds line, and the check count is missing.
+func TestIntegrationGatePathsLintFailsNamesLint(t *testing.T) {
 	r := newGateSandbox(t).Run([]string{"-o", "docs-lint"}, "STUB_LINT_FAIL=1")
 
 	if r.Code == 0 {
 		t.Fatalf("the gate exited 0 with a failing lint\nstderr:\n%s\ncalls:\n%s", r.Stderr, r.callLog())
 	}
+	if !strings.Contains(r.Stderr, "gate: FAILED at lint") {
+		t.Fatalf("the gate did not name the lint stage\nstderr:\n%s\ncalls:\n%s", r.Stderr, r.callLog())
+	}
+	if strings.Contains(r.Stderr, "gate: PASSED") {
+		t.Fatalf("the gate printed PASSED despite the failing lint\nstderr:\n%s", r.Stderr)
+	}
 	if !r.hasCallWithPrefix("golangci-lint run") {
 		t.Fatalf("the failing lint was never reached\ncalls:\n%s", r.callLog())
 	}
-	if r.hasCallWithPrefix("go build") || r.hasCallWithPrefix("go test") {
-		t.Fatalf("the gate built or tested after lint failed\ncalls:\n%s", r.callLog())
+	if !r.hasCall("go test GT_TEST_DOCKER=0") {
+		t.Fatalf("the unit tier did not run beside the failing lint\ncalls:\n%s", r.callLog())
+	}
+	if !strings.Contains(r.Stderr, "gate: check lint ") {
+		t.Fatalf("the lint job printed no seconds line\nstderr:\n%s", r.Stderr)
+	}
+}
+
+// TestIntegrationGatePathsLintFailsWithFailedTierNamesTheUnitTier checks "a
+// failing lint with a passing tier names lint; with a failing tier the unit
+// tier keeps its verdict and the lint output is still printed".
+// Mutation: check lint_rc before go_rc, and the failed tier is hidden behind
+// the lint verdict.
+func TestIntegrationGatePathsLintFailsWithFailedTierNamesTheUnitTier(t *testing.T) {
+	r := newGateSandbox(t).Run([]string{"-o", "docs-lint"}, "STUB_LINT_FAIL=1", "STUB_GO_FAIL=test")
+
+	if r.Code == 0 {
+		t.Fatalf("the gate exited 0 with a failing tier and lint\nstderr:\n%s\ncalls:\n%s", r.Stderr, r.callLog())
+	}
+	if !strings.Contains(r.Stderr, "gate: FAILED at unit tier (Go suite") {
+		t.Fatalf("the gate did not keep the unit tier verdict\nstderr:\n%s\ncalls:\n%s", r.Stderr, r.callLog())
+	}
+	if strings.Contains(r.Stderr, "gate: FAILED at lint") {
+		t.Fatalf("the gate named lint over the failing unit tier\nstderr:\n%s", r.Stderr)
+	}
+	if !r.hasCallWithPrefix("golangci-lint run") || !strings.Contains(r.Stderr, "gate: check lint ") {
+		t.Fatalf("the lint job's output was not printed\nstderr:\n%s\ncalls:\n%s", r.Stderr, r.callLog())
+	}
+}
+
+// TestIntegrationGatePathsMachinecheckFailsNamesMachinecheck checks "a failing
+// machine check beside a passing tier names machinecheck and fails the run".
+// Mutation: drop the machinecheck verdict, and the gate prints PASSED; drop
+// the seconds line, and the job's check count is missing.
+func TestIntegrationGatePathsMachinecheckFailsNamesMachinecheck(t *testing.T) {
+	r := newGateSandbox(t).Run([]string{"-o", "docs-lint"}, "STUB_MACHINECHECK_FAIL=1")
+
+	if r.Code == 0 {
+		t.Fatalf("the gate exited 0 with a failing machine check\nstderr:\n%s\ncalls:\n%s", r.Stderr, r.callLog())
+	}
+	if !strings.Contains(r.Stderr, "gate: FAILED at machinecheck") {
+		t.Fatalf("the gate did not name the machinecheck stage\nstderr:\n%s\ncalls:\n%s", r.Stderr, r.callLog())
+	}
+	if strings.Contains(r.Stderr, "gate: PASSED") {
+		t.Fatalf("the gate printed PASSED despite the failing machine check\nstderr:\n%s", r.Stderr)
+	}
+	if !r.hasCall("machinecheck") {
+		t.Fatalf("the machinecheck job never ran\ncalls:\n%s", r.callLog())
+	}
+	if !strings.Contains(r.Stderr, "gate: check machinecheck ") {
+		t.Fatalf("the machinecheck job printed no seconds line\nstderr:\n%s", r.Stderr)
+	}
+}
+
+// TestIntegrationGatePathsGateTestAloneDoesNotLint checks "make gate-test run
+// alone does not lint and still runs the machinecheck job".
+// Mutation: make the lint job unconditional, and gate-test alone lints.
+func TestIntegrationGatePathsGateTestAloneDoesNotLint(t *testing.T) {
+	r := newGateSandbox(t).runTarget("gate-test", []string{"-o", "lint"}, "GATE_LINT_BESIDE=")
+
+	if r.Code != 0 {
+		t.Fatalf("gate-test exited %d on green stubs, want 0\nstderr:\n%s\ncalls:\n%s", r.Code, r.Stderr, r.callLog())
+	}
+	if lintRuns(r) != 0 {
+		t.Fatalf("gate-test run alone ran lint %d times\ncalls:\n%s", lintRuns(r), r.callLog())
+	}
+	if !r.hasCall("machinecheck") {
+		t.Fatalf("gate-test run alone did not run the machinecheck job\ncalls:\n%s", r.callLog())
 	}
 }
 
 // TestIntegrationGatePathsBuildFailsStopsTheUnitTier checks "build fails:
-// non-zero, names the build stage, unit tier never starts".
+// non-zero, names the build stage, neither the unit tier nor the lint or
+// machinecheck jobs start".
 // Mutation: drop the exit guard from both build lines (the main module and
 // the nested-module loop), and make runs on to the unit tier and exits 0.
 func TestIntegrationGatePathsBuildFailsStopsTheUnitTier(t *testing.T) {
@@ -140,6 +214,9 @@ func TestIntegrationGatePathsBuildFailsStopsTheUnitTier(t *testing.T) {
 	}
 	if r.hasCallWithPrefix("go test") {
 		t.Fatalf("the unit tier started after the build failed\ncalls:\n%s", r.callLog())
+	}
+	if r.hasCallWithPrefix("golangci-lint") || r.hasCall("machinecheck") {
+		t.Fatalf("a job started after the build failed\ncalls:\n%s", r.callLog())
 	}
 }
 

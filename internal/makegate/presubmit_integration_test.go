@@ -58,13 +58,18 @@ func presubmitRecipe(makefile string) (string, error) {
 // log, module marker, quota answer and failure switch) rather than copied. The
 // quota answer matters: the gate refuses an empty or non-numeric one
 // (gt-i84ty4), so without it the gate and test-slow cases run through
-// newGateScratch stop at cpuquota. A `go test` under STUB_GO_INTERRUPT logs
-// `go test interrupt`, signals its parent recipe shell, and then blocks reading
-// a fifo it opens read-write. A gate whose trap stops the suite kills the stub
-// before the read times out, so no `survived` call is logged; the read is
-// bash's own timer and starts no child, which would outlive the stub and hold
-// the run's pipe open.
+// newGateScratch stop at cpuquota. The unit tier's `go test` (the one carrying
+// -timeout 20m) under STUB_GO_INTERRUPT logs `go test interrupt`, signals its
+// parent recipe shell, and then blocks reading a fifo it opens read-write; any
+// other go test, such as the background lint job's guardlint run, exits 0. A
+// gate whose trap stops the suite kills the stub before the read times out, so
+// no `survived` call is logged; the read is bash's own timer and starts no
+// child, which would outlive the stub and hold the run's pipe open.
 const gateStubGoInterrupt = "#!/bin/bash\n" + gateStubHead + gateStubGoPlusCPUQuota + `if [ "$1" = test ] && [ -n "${STUB_GO_INTERRUPT:-}" ]; then
+	case " $* " in
+	*" -timeout 20m "*) ;;
+	*) exit 0 ;;
+	esac
 	echo "go test interrupt" >>"$STUB_LOG"
 	fifo="$STUB_LOG.fifo"
 	[ -p "$fifo" ] || mkfifo "$fifo"
