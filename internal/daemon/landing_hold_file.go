@@ -14,7 +14,7 @@ import (
 
 // landingHoldFileName is the overseer's landing hold: a file at the town root
 // whose existence starts no new landing pass. Polecats keep working and
-// submitting, and the pass in flight finishes (gt-ckc93z).
+// submitting, and the pass in flight finishes.
 const landingHoldFileName = "landing.hold"
 
 // landingHoldFileHold is the name the file takes on landingHolds. It is apart
@@ -32,7 +32,7 @@ const landingHoldReadMax = 4 << 10
 // landingHoldFileState is what the last read of the file found. Two reads touch
 // it, one after the other: startLandingWorkers reads the file before any
 // landing worker starts, and the heartbeat step reads it again on every
-// heartbeat after that (gt-a5ys86).
+// heartbeat after that.
 type landingHoldFileState struct {
 	// taken is whether the file's hold is on landingHolds.
 	taken bool
@@ -43,11 +43,11 @@ type landingHoldFileState struct {
 	waiting bool
 }
 
-// checkLandingHoldFile keeps the landing hold the file asks for (gt-ckc93z).
+// checkLandingHoldFile keeps the landing hold the file asks for.
 // startLandingWorkers calls it before starting any worker, so a daemon that
 // starts while the file stands starts no pass, and the heartbeat step calls it
-// again on every heartbeat, for a file that appears or goes away later
-// (gt-a5ys86). It stops no work, only new landing passes, so it is not
+// again on every heartbeat, for a file that appears or goes away later.
+// It stops no work, only new landing passes, so it is not
 // lifecycle: an e-stopped town still reads it and reports the pause.
 func (d *Daemon) checkLandingHoldFile() {
 	open := d.landingHoldOpen

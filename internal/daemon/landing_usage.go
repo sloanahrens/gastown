@@ -19,7 +19,7 @@ import (
 )
 
 // An om review's usage is read from the transcripts its run wrote in the review
-// directory, and written as the review returns (gt-6qc3nw.13). The run is bounded
+// directory, and written as the review returns. The run is bounded
 // by its own start and end: a transcript last written before the review started
 // is an earlier run's, and one last written after it ended is the next round's
 // or a later run's; both are left out. A second review of the same bead adds its

@@ -8,7 +8,7 @@ import (
 )
 
 // slowHeartbeatStep is the duration from which a heartbeat step logs a line of
-// its own (gt-1uz6p).
+// its own.
 const slowHeartbeatStep = 2 * time.Second
 
 // slowestStepsLogged is how many steps the heartbeat summary names.

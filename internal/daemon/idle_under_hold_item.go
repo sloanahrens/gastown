@@ -8,7 +8,7 @@ import (
 	"github.com/steveyegge/gastown/internal/dispatch"
 )
 
-// idleUnderHoldItem builds the item from the values one check read (gt-p2b56q). A
+// idleUnderHoldItem builds the item from the values one check read. A
 // failed read names itself and its error, never nil; otherwise an empty record is
 // nil, and the item is built when judgeIdleUnderHold raises or names an unreadable reason.
 func idleUnderHoldItem(rec dispatch.RedHoldRecord, holdErr error, now, lastLanding time.Time, landErr error, freeSeats bool, seatErr error) (*attention.Item, idleUnderHoldVerdict) {

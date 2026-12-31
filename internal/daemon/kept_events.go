@@ -37,7 +37,7 @@ func (d *Daemon) keepEvents(alerts []dashboard.Alert) {
 
 // keepRejection keeps the refusal a rig's landing worker records as one warn
 // alert, keyed by the bead and the refusal kind, so the EVENTS feed holds it
-// across restarts (gt-j8w2fk). It also appends one line to the town's rejections
+// across restarts. It also appends one line to the town's rejections
 // ledger, each time the hook runs, so a reader can count the refusals by kind.
 // A refusal with no bead id keeps nothing: the alert would name no bead, so it
 // is logged and dropped.

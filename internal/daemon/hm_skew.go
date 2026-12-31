@@ -29,7 +29,7 @@ import (
 const (
 	// hmSkewAlertKey is the stable identity of the one condition this check
 	// owns. Each skewed reading goes out under it, so gt escalate records a
-	// persisting skew as a repeat on the bead the key names (gt-vwry).
+	// persisting skew as a repeat on the bead the key names.
 	hmSkewAlertKey = "hm-skew"
 	// hmSkewSource is the hm owner the escalation is filed under. Its value is
 	// the retired patrol's name, kept so the escalation's source does not change.
@@ -192,7 +192,7 @@ func (d *Daemon) hmSkewBehind(townRoot, url, installed, remote string, minCommit
 	// A binary path can change the hm binary (a test file or testdata path only when a
 	// //go:embed directive names it: hmSkewReachesBinary), and the installed hm is behind
 	// only once it is minCommits or minAge behind: the escalation passes the image-pins
-	// planner's thresholds, rebuild_hm 0 and 0, its own bar (gt-g7tfxp, gt-72jahw).
+	// planner's thresholds, rebuild_hm 0 and 0, its own bar.
 	// A clone that cannot answer, or a lag that cannot be measured, is an error, not a skew.
 	return d.hmSkewLogUnderThreshold(src, installed, remote, strings.Split(out, "\x00"), minCommits, minAge)
 }
@@ -212,7 +212,7 @@ func (d *Daemon) hmSkewCloneLacks(src, sha string) (bool, error) {
 }
 
 // hmSkewBinaryPath reports whether a changed path can, by its shape, change the hm binary:
-// markdown, docs/, _test.go and testdata/ paths cannot, every other can (gt-pcixw3).
+// markdown, docs/, _test.go and testdata/ paths cannot, every other can.
 func hmSkewBinaryPath(p string) bool {
 	return !strings.HasSuffix(p, ".md") && !strings.HasPrefix(p, "docs/") && !strings.HasSuffix(p, "_test.go") && !strings.Contains("/"+p, "/testdata/")
 }
@@ -424,7 +424,7 @@ func (d *Daemon) hmSkewRemote(townRoot string) (url, sha string, err error) {
 
 // hmSkewLogUnderThreshold logs a lag under the planner's thresholds once per
 // change, so a quiet check reads as working; a docs-only diff and rebuild_hm's
-// 0 and 0 bar read no lag (gt-foq47k, gt-72jahw). The lag is read here for the
+// 0 and 0 bar read no lag. The lag is read here for the
 // figures; hmSkewPastThresholds reads the same two commits again to decide.
 func (d *Daemon) hmSkewLogUnderThreshold(src, installed, remote string, changed []string, minCommits int, minAge time.Duration) (bool, error) {
 	if reaches, err := d.hmSkewReachesBinary(src, remote, changed); err != nil || !reaches || (minCommits == 0 && minAge == 0) {

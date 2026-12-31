@@ -15,7 +15,7 @@ import (
 // claim that names no module is refused, and the first module the proxy fails to
 // list returns an error naming the module and the list address's host, never the
 // reply; a failure returns no listing, so a partial read never reads as a
-// complete one (gt-ugcmpf, gt-f3mh9m).
+// complete one.
 func (d *Daemon) librarySeedPublished(ctx context.Context, libs *agentconfig.SandboxCacheLibraries) (map[string][]string, string, error) {
 	if len(libs.Modules) == 0 {
 		return nil, "", errors.New("the claim names no module, so the seed has nothing to list")

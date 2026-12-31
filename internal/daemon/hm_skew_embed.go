@@ -7,7 +7,7 @@ import (
 
 // hmSkewTestOnlyPath reports whether p is out of the binary by its shape only because
 // it is a test file or a testdata path (not markdown or docs): the paths a //go:embed
-// directive can still carry into the binary (gt-pcixw3).
+// directive can still carry into the binary.
 func hmSkewTestOnlyPath(p string) bool {
 	return strings.HasSuffix(p, "_test.go") || strings.Contains("/"+p, "/testdata/")
 }
