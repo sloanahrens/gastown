@@ -383,10 +383,12 @@ func cachedLine(line string) bool {
 
 func (r *report) handle(e event) {
 	if !e.Time.IsZero() {
-		if r.first.IsZero() {
+		if r.first.IsZero() || e.Time.Before(r.first) {
 			r.first = e.Time
 		}
-		r.last = e.Time
+		if r.last.IsZero() || e.Time.After(r.last) {
+			r.last = e.Time
+		}
 	}
 	// The package's first event, of any action, fixes when it started; a later
 	// event never replaces it, and an untimed first event leaves it zero.
@@ -702,7 +704,7 @@ func slowest(tests []tiersweep.TestTime) []tiersweep.TestTime {
 	return out
 }
 
-// tier is the wall from the first event read to the last, which spans every
+// tier is the wall from the earliest event to the latest, which spans every
 // go test invocation that fed this stream.
 func (r *report) tier() time.Duration {
 	if r.first.IsZero() || r.last.IsZero() {
