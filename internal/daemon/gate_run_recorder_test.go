@@ -266,7 +266,10 @@ func TestGateRunRecorderPressureOverdue(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		release := make(chan struct{})
 		rec := newGateRunRecorder(recorderExec(throttledCPUStat, func(context.Context) (string, error) {
-			<-release
+			select {
+			case <-release:
+			case <-time.After(time.Hour): //testpolicy:allow no-sleep — fake in the synctest bubble; release closes after the recorder returns
+			}
 			return pressureOut, nil
 		}), root, log.logf, time.Second, nil, nil)
 		rec(land.GateRun{Bead: "gt-a"})
