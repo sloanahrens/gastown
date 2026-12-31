@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// gt-14qk4q: a recovery restart is not held by the pool cap (gt-02tcp), but it
+// gt-14qk4q: a recovery restart is not held by the pool cap, but it
 // names the pool it resumes on. An answered seat put back to work on a pool the
 // operator closed used to read as an ordinary restart; the note says which
 // pool it resumed on, an open pool says nothing, and a cap read that fails is

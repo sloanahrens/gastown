@@ -9,7 +9,7 @@ import (
 // TickCut checks one seat for a cut model stream between patrol passes. It
 // calls reviveCut on a zero liveness.Result, so a host that dates the cut
 // revives on the record's age alone with no sample; a held or submitted intent
-// record is left silent, an unreadable one Unknown (gt-h7q5h5).
+// record is left silent, an unreadable one Unknown.
 func (s *Scanner) TickCut(rig, name string) Report {
 	r := Report{Rig: rig, Checked: 1}
 	rec, err := s.env.Intent(rig, name)
@@ -27,8 +27,7 @@ func (s *Scanner) TickCut(rig, name string) Report {
 }
 
 // TickCuts checks every seat of one rig for a cut model stream in name order
-// and merges the reports; a failed list is one error and no seat read
-// (gt-65ux6d).
+// and merges the reports; a failed list is one error and no seat read.
 func (s *Scanner) TickCuts(rig string) Report {
 	names, err := s.env.Polecats(rig)
 	if err != nil {
@@ -43,7 +42,7 @@ func (s *Scanner) TickCuts(rig string) Report {
 }
 
 // mergeCutReports joins one-seat reports for one rig: Checked is summed and
-// Findings and Errors are concatenated in the reports' order (gt-mjpu9v).
+// Findings and Errors are concatenated in the reports' order.
 func mergeCutReports(rig string, reports []Report) Report {
 	r := Report{Rig: rig}
 	for _, rep := range reports {

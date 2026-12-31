@@ -112,7 +112,7 @@ func oneSeatEnv(ruby func(env *fakeEnv)) *seatTrace {
 // TestTickSeatOneSeat pins TickSeat to its one-seat contract: it reads the named
 // seat and acts on it through seat(), it never lists the rig or runs the reap,
 // orphan or leaked-wisp passes, and a seat with an open escalation is skipped
-// while an alive seat with nothing owed reports nothing (gt-dld4ru).
+// while an alive seat with nothing owed reports nothing.
 func TestTickSeatOneSeat(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

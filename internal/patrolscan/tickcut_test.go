@@ -11,7 +11,7 @@ import (
 	"github.com/steveyegge/gastown/internal/liveness"
 )
 
-// assessedDated counts Assess calls so a test shows TickCut takes no sample (gt-h7q5h5).
+// assessedDated counts Assess calls so a test shows TickCut takes no sample.
 type assessedDated struct {
 	*datedCutFake
 	assessed int

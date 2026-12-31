@@ -104,7 +104,7 @@ type ReapOptions struct {
 // trim is nil for every seat the directory-cap trim did not name, and holds the
 // idle time the trim order was sorted by for one it did. A trim seat may be
 // reusable, as may a seat the host names single-use: those two lifts leave every
-// fact the pass measures about the seat's work deciding (gt-xlazq, gt-2fi5ek).
+// fact the pass measures about the seat's work deciding.
 func (s *Scanner) reap(rig, name string, left *int, trim *trimSeat) (Finding, bool) {
 	if s.reapEnv == nil || s.o.Reap == nil {
 		return Finding{}, false
@@ -146,7 +146,7 @@ func (s *Scanner) reap(rig, name string, left *int, trim *trimSeat) (Finding, bo
 	// A dead seat's hook can outlive its work: the bead went back, went to
 	// another seat or closed, so check-recovery reads NEEDS_RECOVERY for a seat
 	// whose only trouble is the stale hook. Clear it first, so the verdict
-	// judges the seat as it now is (gt-i1vjpv). A dry run changes nothing.
+	// judges the seat as it now is. A dry run changes nothing.
 	if !s.o.Reap.DryRun {
 		if sh, ok := s.reapEnv.(StaleHookEnv); ok {
 			if _, err := sh.ClearStaleHook(rig, name); err != nil {
@@ -179,7 +179,7 @@ func (s *Scanner) reap(rig, name string, left *int, trim *trimSeat) (Finding, bo
 	// only the allocator and `gt polecat list` read the pause marker, so
 	// check-recovery reports Reusable true for a seat the allocator will
 	// refuse. Trusting it here would leave the parked seats whose bead landed —
-	// the case this pass exists for — un-reapable forever (gt-2knum). Safety
+	// the case this pass exists for — un-reapable forever. Safety
 	// still rests on the SAFE_TO_NUKE verdict, live git state, the vetoes
 	// above, and the longer ParkedGrace below.
 	var since time.Time
@@ -227,7 +227,7 @@ func (s *Scanner) reap(rig, name string, left *int, trim *trimSeat) (Finding, bo
 		// The nuke pushes the tip to origin before it removes the seat, so it
 		// preserves a sandbox seat's only blocker.
 		// A recorded cleanup_status=unknown names nothing a live probe measured,
-		// so the nuke's own gate decides there too (gt-ylcm7c).
+		// so the nuke's own gate decides there too.
 		sandbox := false
 		if su, ok := s.reapEnv.(SingleUseEnv); ok {
 			if sandbox, err = su.SandboxSeat(rig, name); err != nil {
@@ -280,7 +280,7 @@ func (s *Scanner) reap(rig, name string, left *int, trim *trimSeat) (Finding, bo
 }
 
 // unpushedOnly reports whether the only at-risk work is commits measured live on
-// the branch alone, beside the recorded status naming the same fact (gt-aimwqy).
+// the branch alone, beside the recorded status naming the same fact.
 func unpushedOnly(rv Recovery) bool {
 	if rv.Verdict != "NEEDS_RECOVERY" || rv.GitStateSource != "live" ||
 		(rv.Reason != "git-unpushed" && rv.Reason != "cleanup-has_unpushed") {
@@ -298,7 +298,7 @@ func unpushedOnly(rv Recovery) bool {
 }
 
 // unknownCleanupOnly reports whether the only blocker is the recorded cleanup
-// status a live probe never measured; the nuke's own gate answers it (gt-ylcm7c).
+// status a live probe never measured; the nuke's own gate answers it.
 func unknownCleanupOnly(rv Recovery) bool {
 	if rv.Verdict != "NEEDS_RECOVERY" || rv.GitStateSource != "live" ||
 		rv.Reason != "cleanup-unknown" || rv.ActiveMR != "" || len(rv.Blockers) == 0 {

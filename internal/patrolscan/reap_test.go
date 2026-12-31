@@ -97,7 +97,7 @@ func TestReapDryRunNeverRemoves(t *testing.T) {
 }
 
 // A reaped seat's detail names the ref its nuke preserved the tip on, and adds
-// nothing when the nuke pushed nothing (gt-edepiy).
+// nothing when the nuke pushed nothing.
 func TestReapDetailNamesPreservedRef(t *testing.T) {
 	t.Parallel()
 	const ref = "origin/polecat/onyx/gt-1-abc1234"
@@ -182,7 +182,7 @@ func TestReapVetoes(t *testing.T) {
 			e.recovery["onyx"] = Recovery{Verdict: "SAFE_TO_NUKE", SafeToNuke: true, GitStateSource: "unknown"}
 		}, false, OutcomeBlocked},
 		{"needs recovery", func(e *fakeReapEnv) {
-			// The measured shape; this host names no sandbox seat (gt-aimwqy).
+			// The measured shape; this host names no sandbox seat.
 			e.recovery["onyx"] = Recovery{Verdict: "NEEDS_RECOVERY", Reason: "git-unpushed", Blockers: []string{"git_state=has_unpushed unpushed_commits=3"}, GitStateSource: "live"}
 		}, false, OutcomeBlocked},
 		{"needs mq submit", func(e *fakeReapEnv) {
@@ -212,7 +212,7 @@ func TestReapVetoes(t *testing.T) {
 // TestReapVetoesASubmittedVerdict: a seat whose work waits for the landing
 // worker is quiet, keeps its branch and is never reaped — under the rig's
 // directory cap and at it, where the trim lifts only the reusable veto. The
-// record says run because gt done's record write is best-effort (gt-xs1ni).
+// record says run because gt done's record write is best-effort.
 func TestReapVetoesASubmittedVerdict(t *testing.T) {
 	t.Parallel()
 	rows := []struct {
@@ -452,7 +452,7 @@ func TestReapReapsAFinishedSandboxSeatOutsideTheCap(t *testing.T) {
 
 // TestReapLeavesAReusableNonSandboxSeatAlone: a reusable seat the read says is
 // not a sandbox seat is capacity as before, and the read waits for the grace so
-// a pool seat inside it costs no gateway read (gt-2fi5ek).
+// a pool seat inside it costs no gateway read.
 func TestReapLeavesAReusableNonSandboxSeatAlone(t *testing.T) {
 	t.Parallel()
 	env := eligible()
@@ -528,8 +528,7 @@ func TestReapSandboxSeatVetoesStillHold(t *testing.T) {
 }
 
 // TestReapSandboxSeatReadFailureIsUnknown: a sandbox-seat read that fails is
-// Unknown, never read as "not a sandbox seat", and nothing is removed
-// (gt-2fi5ek).
+// Unknown, never read as "not a sandbox seat", and nothing is removed.
 func TestReapSandboxSeatReadFailureIsUnknown(t *testing.T) {
 	t.Parallel()
 	env := eligible()
@@ -550,8 +549,7 @@ func TestReapSandboxSeatReadFailureIsUnknown(t *testing.T) {
 }
 
 // TestReapWithoutSingleUseEnvIsUnchanged: a host with no SingleUseEnv has no
-// sandbox seats to reap, so a reusable done seat is capacity as before
-// (gt-2fi5ek).
+// sandbox seats to reap, so a reusable done seat is capacity as before.
 func TestReapWithoutSingleUseEnvIsUnchanged(t *testing.T) {
 	t.Parallel()
 	env := eligible()
@@ -858,7 +856,7 @@ func TestDirCapTrimReapsTheOldestIdleSeatFirst(t *testing.T) {
 // nothing else. A seat not proven safe, or whose branch another bead claims, is
 // not removed — except a sandbox seat whose only blocker is unpushed commits,
 // which the nuke preserves on origin: gt-xlazq's rule, reversed for sandbox
-// seats on the overseer's decision of 2026-11-19 (gt-aimwqy).
+// seats on the overseer's decision of 2026-11-19.
 func TestDirCapTrimNeverReapsPreservedWork(t *testing.T) {
 	t.Parallel()
 	rows := []struct {

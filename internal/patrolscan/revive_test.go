@@ -480,7 +480,7 @@ func TestReviveAnsweredUnmeasuredActsOnNothing(t *testing.T) {
 
 // The town-wide escalation list is read only for a seat whose record says it
 // stopped on an escalation, so an outage of it is not reported unknown on every
-// other quiet seat (gt-ywpshe).
+// other quiet seat.
 func TestReviveAnsweredUnmeasuredActsOnNothingForQuietSeatsThatNeverEscalated(t *testing.T) {
 	t.Parallel()
 	env := newFake()
