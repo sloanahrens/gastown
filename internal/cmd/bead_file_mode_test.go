@@ -17,7 +17,7 @@ import (
 )
 
 // A file-mode seat is a sandbox whose runtime archive staged the file-mode
-// marker beside its task (gt-3qkaws). These tests give a beadVerbs a working
+// marker beside its task. These tests give a beadVerbs a working
 // directory inside such a seat instead of a sandbox, so every step from the
 // verb to the outbox file runs.
 

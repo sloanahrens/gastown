@@ -19,7 +19,7 @@ import (
 	"github.com/steveyegge/gastown/internal/tmux"
 )
 
-// Pane fixtures for the immediate-mode consumption warning (gt-eigw). They are
+// Pane fixtures for the immediate-mode consumption warning. They are
 // trimmed copies of the live captures internal/tmux/composer_stall_test.go
 // pins; this package cannot reach those constants, so the two shapes that
 // matter are restated here.
@@ -159,7 +159,7 @@ func TestIntegrationImmediateConsumptionWarningIsBounded(t *testing.T) {
 
 // An unreadable pane is an undelivered verdict, not a delivered one: the
 // warning must say consumption is UNKNOWN, not read as a wedge and not as
-// silence (gt-7xnv).
+// silence.
 func TestIntegrationImmediateConsumptionWarningReportsUnknownWhenPaneUnreadable(t *testing.T) {
 	withShortImmediateProbe(t)
 	// Shim exists but capture-pane fails on every invocation.

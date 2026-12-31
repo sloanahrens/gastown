@@ -82,7 +82,7 @@ func TestPatrolScanPodOOMReadBudget(t *testing.T) {
 	}
 }
 
-// TestPatrolScanPodOOMReadsOncePerKill: one pod read per recorded kill (gt-locdrl).
+// TestPatrolScanPodOOMReadsOncePerKill: one pod read per recorded kill.
 func TestPatrolScanPodOOMReadsOncePerKill(t *testing.T) {
 	t.Parallel()
 	oom := []byte(`{"spec":{"containers":[{"name":"agent","resources":{"limits":{"memory":"4Gi"}}}]},"status":{"containerStatuses":[{"name":"agent","state":{"terminated":{"reason":"OOMKilled","finishedAt":"2026-12-07T10:00:00Z"}}}]}}`)

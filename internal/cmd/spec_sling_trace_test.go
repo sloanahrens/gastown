@@ -94,7 +94,7 @@ func TestSpecSlingTracesWithNoSandboxSlingAddsNoNotice(t *testing.T) {
 }
 
 // The sling's spawn must carry the tick's trace, or the sandbox phases it
-// times never reach the tick's log (gt-0uh64).
+// times never reach the tick's log.
 func TestSpecSlingSpawnRidesTheTicksTraceAndSeatSnapshot(t *testing.T) {
 	t.Parallel()
 	trace := session.NewSandboxTrace(func() time.Time { return time.Unix(1_000_000, 0) })

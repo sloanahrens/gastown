@@ -708,7 +708,7 @@ func TestWriteTownHealth_FailingLandingDegradesTheLandingField(t *testing.T) {
 
 // The promote field reads the rig's promotion record out of the main state the
 // red-main owner writes, counts the lag in the rig's repository, and stays out
-// of a rig that names no promote_target (gt-fn9e6.39).
+// of a rig that names no promote_target.
 func TestWriteTownHealth_PromotionField(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
@@ -996,7 +996,7 @@ func TestWriteTownHealth_NeedsHumanStopsBetweenRigs(t *testing.T) {
 }
 
 // The exec-tax line the daemon logs is its field's state changing, and a
-// beat that reports the same state says nothing (gt-2ycne.1).
+// beat that reports the same state says nothing.
 func TestWriteTownHealth_LogsTheExecTaxOnlyWhenItChanges(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
@@ -1239,7 +1239,7 @@ func TestWriteTownHealth_DaemonFieldBeforeTheFirstHeartbeat(t *testing.T) {
 // TestWriteTownHealth_EscalationReadsTheSetEscalateListShows pins the health
 // field to the set `gt escalate list` displays, over the two ways the two
 // readers disagreed: a delivery carrier is not an escalation, and an
-// escalation outside the wisps table is one (gt-9k2bx).
+// escalation outside the wisps table is one.
 func TestWriteTownHealth_EscalationReadsTheSetEscalateListShows(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)

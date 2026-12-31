@@ -52,7 +52,7 @@ var completeSandbox = config.SandboxProfile{Image: "gastown-polecat:dev", Policy
 // TestStartSeatSessionSandboxSeat: gt session start places the seat on the
 // backend its recorded agent names, read from the seat's own town, and a
 // backend that cannot be built refuses the start instead of falling back to
-// the host (gt-zvuyn).
+// the host.
 func TestStartSeatSessionSandboxSeat(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -120,7 +120,7 @@ func TestStartSeatSessionSandboxSeat(t *testing.T) {
 
 // TestStartSeatSessionUnreadableSettings: town settings that cannot be read
 // decide nothing, so the start refuses instead of choosing the host for a seat
-// whose sling may have put it in a sandbox (gt-zvuyn).
+// whose sling may have put it in a sandbox.
 func TestStartSeatSessionUnreadableSettings(t *testing.T) {
 	t.Parallel()
 	townRoot := setupSessionSeatTown(t, "nux")

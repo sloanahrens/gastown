@@ -180,7 +180,7 @@ func TestDiffCommandsDetectsIfOnlyDrift(t *testing.T) {
 // TestHooksFingerprintDistinguishesByIf pins that two hooks sharing
 // Type+Command but differing only in If produce different fingerprints —
 // otherwise gt hooks init would deduplicate them into one (finding 6,
-// gt-wisp-db27). The built-in guards no longer set If (gt-3mp1), but an
+// gt-wisp-db27). The built-in guards no longer set If, but an
 // operator-supplied override may, and two such overrides on one bare
 // tool-name matcher then share a Command and differ only by If.
 func TestHooksFingerprintDistinguishesByIf(t *testing.T) {

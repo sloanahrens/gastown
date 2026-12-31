@@ -8,7 +8,7 @@ import (
 	"github.com/steveyegge/gastown/internal/doctor"
 )
 
-// TestDoctorHasNoBlanketFixFlag locks in the split (gt-638go.3): the town-wide
+// TestDoctorHasNoBlanketFixFlag locks in the split: the town-wide
 // --fix is gone, so no invocation can repair the whole town at once.
 func TestDoctorHasNoBlanketFixFlag(t *testing.T) {
 	t.Parallel()
@@ -54,7 +54,7 @@ func TestDoctorFixRequiresExactlyOneCheck(t *testing.T) {
 }
 
 // TestAuthorizeDoctorFixRefusesAgentWithoutAuthorization: an agent may not run
-// a destructive repair without recorded authorization (gt-638go.3), and the
+// a destructive repair without recorded authorization, and the
 // refusal names the check and the remedy.
 func TestAuthorizeDoctorFixRefusesAgentWithoutAuthorization(t *testing.T) {
 	t.Parallel()

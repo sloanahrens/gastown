@@ -332,7 +332,7 @@ func IsPatrolEnabled(config *DaemonPatrolConfig, patrol string) bool {
 		return config.Patrols.CloudCheck.Enabled
 	}
 	// landing_worker is opt-in: it pushes main, so only an explicit
-	// enabled:true turns it on (gt-v4ssj.2).
+	// enabled:true turns it on.
 	if patrol == "landing_worker" {
 		if config == nil || config.Patrols == nil || config.Patrols.LandingWorker == nil {
 			return false
@@ -340,7 +340,7 @@ func IsPatrolEnabled(config *DaemonPatrolConfig, patrol string) bool {
 		return config.Patrols.LandingWorker.Enabled
 	}
 	// tier_sweep is opt-in: it runs the town's expensive suites, so only an
-	// explicit enabled:true turns it on (gt-vsct7.5).
+	// explicit enabled:true turns it on.
 	if patrol == "tier_sweep" {
 		if config == nil || config.Patrols == nil || config.Patrols.TierSweep == nil {
 			return false
@@ -348,7 +348,7 @@ func IsPatrolEnabled(config *DaemonPatrolConfig, patrol string) bool {
 		return config.Patrols.TierSweep.Enabled
 	}
 	// spec_dispatch defaults ON because the seat-refill plugin it replaced is
-	// deleted (gt-4k3fj.8.8), leaving it the only filler of a free seat: a
+	// deleted, leaving it the only filler of a free seat: a
 	// dispatcher that must be switched on cannot prevent the idle town it was
 	// written for. The operator hold file (<town>/seat-refill.hold)
 	// and ESTOP still park it, and patrols.spec_dispatch.enabled:false turns

@@ -52,7 +52,7 @@ func fakeOpenPRLookup(openPRs ...string) (func(string, string) bool, *[]git.Pull
 
 // TestReportRemotePolecatPruneSummary pins the command's --remote summary:
 // a run that kept PR-protected branches and pruned nothing must not report
-// "No stale remote polecat branches found" (gas-fk4).
+// "No stale remote polecat branches found".
 func TestReportRemotePolecatPruneSummary(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -270,7 +270,7 @@ func TestPruneRemotePolecatBranchesJudgesAForkAgainstUpstream(t *testing.T) {
 
 // TestPruneRemotePolecatBranchesLeavesABranchWithAnOpenPR: a branch that
 // clears every other gate is still kept while a pull request points at it,
-// since deleting it closes the PR as unmerged (gas-fk4). The guard is asked
+// since deleting it closes the PR as unmerged. The guard is asked
 // about the branch at the tip a delete would use, and a dry run reports the
 // same skip instead of promising a delete.
 func TestPruneRemotePolecatBranchesLeavesABranchWithAnOpenPR(t *testing.T) {

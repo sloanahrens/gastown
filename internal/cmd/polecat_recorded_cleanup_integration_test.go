@@ -16,7 +16,7 @@ import (
 // live probe has something to measure: a clone of an origin that carries main,
 // checked out on the polecat's branch at main's tip. The origin is the
 // comparison ref the probe judges the branch against; a repo with no origin
-// reads as unknown, not clean (gt-sg75r).
+// reads as unknown, not clean.
 func initInventoryGitWorktree(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
@@ -66,7 +66,7 @@ func TestIntegrationPolecatListReuseVerdictRedrivesFromLiveGit(t *testing.T) {
 
 	// A clean worktree with no origin: no remote branch, no upstream and no
 	// origin default branch resolve, so nothing judges the branch as preserved.
-	// The probe must fail closed rather than read it as clean (gt-sg75r).
+	// The probe must fail closed rather than read it as clean.
 	noOriginWorktree := t.TempDir()
 	runGitCmd(t, noOriginWorktree, "init", "-b", "polecat/topaz")
 	runGitCmd(t, noOriginWorktree, "config", "user.email", "test@example.com")
