@@ -193,7 +193,7 @@ func pruneGateRunMonths(fsys gateRunFS, dir string, now, newest time.Time) ([]st
 	// A clock far ahead of the data is a clock that jumped, not a quiet gate: refuse
 	// the whole prune, loudly, once. The rotation that refuses has removed the log
 	// and the append then writes its row at the clock, so the next rotation's newest
-	// row is that one and prunes: do not "fix" the single refusal (gt-bta40p).
+	// row is that one and prunes: do not "fix" the single refusal.
 	if !newest.IsZero() && now.Sub(newest) > gateRunClockBound {
 		return nil, fmt.Errorf("land: retention clock %s is more than %d days after the newest gate run %s: no month file was deleted",
 			now.UTC().Format(time.RFC3339), gateRunClockBoundDays, newest.UTC().Format(time.RFC3339))
@@ -273,7 +273,7 @@ func rotateGateRuns(fsys gateRunFS, path string) (newest time.Time, err error) {
 	}
 	if len(rejects) > 0 {
 		// Kept, not destroyed with the log: a body that is a whole gate run with a
-		// ts that has no zone is real data lost to a format slip (gt-a78yu0). A
+		// ts that has no zone is real data lost to a format slip. A
 		// failed write removes nothing; a retry archives the month files again
 		// idempotently, and the rejects file is plain text that is never rotated.
 		if err := appendGateRunRejects(fsys, filepath.Join(filepath.Dir(path), gateRunRejectsFile), rejects); err != nil {
@@ -289,7 +289,7 @@ func rotateGateRuns(fsys gateRunFS, path string) (newest time.Time, err error) {
 // gateRunMu serializes every append and rotation of the gate-run log: the
 // daemon's landing workers, one per rig, all append to the one town-wide file,
 // and an append that landed between a rotation's read and its removal of the log
-// would be deleted with it (gt-6wfk0k).
+// would be deleted with it.
 var gateRunMu sync.Mutex
 
 // appendGateRunLimit appends r, rotating the log first when it has reached limit.
@@ -332,8 +332,8 @@ func appendGateRunAt(fsys gateRunFS, townRoot string, r GateRun, limit int64, no
 		}
 	}
 	// A short write can leave a line with no newline. The row then starts a line
-	// of its own, in the same write, so it does not glue onto the fragment
-	// (gt-7i2okn). This check runs after the rotation, which removes the log.
+	// of its own, in the same write, so it does not glue onto the fragment.
+	// This check runs after the rotation, which removes the log.
 	endsNL, err := fsys.EndsInNewline(path)
 	if err != nil {
 		return errors.Join(fmt.Errorf("land: checking the end of %s: %w", path, err), rotateErr)
@@ -368,7 +368,7 @@ func ReadGateRuns(townRoot string) ([]GateRun, int, error) {
 
 // readGateRuns reads the log's bytes under gateRunMu, so it never sees the log
 // between a rotation's removal of it and the new row's append, and parses them
-// after the lock is released (gt-vaakuz).
+// after the lock is released.
 func readGateRuns(fsys gateRunFS, townRoot string) ([]GateRun, int, error) {
 	path := gateRunsPath(townRoot)
 	if path == "" {
@@ -395,7 +395,7 @@ func readGateRuns(fsys gateRunFS, townRoot string) ([]GateRun, int, error) {
 			return nil, 0, fmt.Errorf("land: reading %s: %w", path, err)
 		}
 		// An over-long line is skipped and counted, as a torn one is: the rows
-		// after it still read (gt-hykdcz).
+		// after it still read.
 		if over {
 			unparsed++
 			continue

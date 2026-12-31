@@ -43,7 +43,7 @@ func TestGateRunRotationDecisions(t *testing.T) {
 // order even when every timestamp is equal, and the earlier month's group comes
 // first. An unstable sort keeps a slice of a dozen or fewer equal-key rows in
 // order, so the later month holds 30 rows: replacing sort.SliceStable with
-// sort.Slice reorders them (gt-vlnjyz).
+// sort.Slice reorders them.
 func TestGroupGateRunsByMonthKeepsInputOrder(t *testing.T) {
 	t.Parallel()
 	laterTS := time.Date(2026, time.November, 15, 12, 0, 0, 0, time.UTC)
@@ -82,7 +82,7 @@ func TestGroupGateRunsByMonthKeepsInputOrder(t *testing.T) {
 // TestGateRunMonthExpired: a month file is expired once its month ended more than
 // keepDays days before now, a month ends at the first instant of the next UTC
 // month, exactly keepDays days is not expired, and a name that is not a month file
-// is never expired (gt-1khwlf).
+// is never expired.
 func TestGateRunMonthExpired(t *testing.T) {
 	t.Parallel()
 	utc := func(y int, m time.Month, d int) time.Time { return time.Date(y, m, d, 0, 0, 0, 0, time.UTC) }
@@ -114,7 +114,7 @@ func TestGateRunMonthExpired(t *testing.T) {
 }
 
 // TestGateRunMonthQuarantined: a month file whose year is outside [2020, the year
-// of now plus one] is quarantined, and nothing else is (gt-jir41w).
+// of now plus one] is quarantined, and nothing else is.
 func TestGateRunMonthQuarantined(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2030, time.June, 1, 0, 0, 0, 0, time.UTC)

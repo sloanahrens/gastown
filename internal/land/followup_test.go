@@ -95,13 +95,13 @@ type followupFixture struct {
 const followupThreshold = 0.6
 
 // followupDay is the feed's clock in the fixture: a bead it files is a bundle
-// of this UTC day (gt-n9v7r7).
+// of this UTC day.
 var followupDay = time.Date(2026, 11, 21, 9, 0, 0, 0, time.UTC)
 
 func newFollowupFixture(t *testing.T, score float64, findings []Finding) *followupFixture {
 	t.Helper()
 	// The rig's own .om.json threshold at the landing's base is the bar the review
-	// was held to (gt-uhuw9); the feed does not read it (gt-wjtfzj).
+	// was held to; the feed does not read it.
 	repo := baseRepo{omJSON: `{"threshold": 0.6}`}
 	bd := beadsfake.New(beadsfake.WithPrefix("gt"))
 	bd.Seed(
@@ -130,8 +130,7 @@ func (f *followupFixture) run() string {
 
 // followupLintTarget is the target branch inventory a filed body is linted
 // against: the files the caller says the branch holds. The dispatcher supplies
-// the real one, so a body that names a file is linted as it will be dispatched
-// (gt-pdjkig).
+// the real one, so a body that names a file is linted as it will be dispatched.
 func followupLintTarget(files ...string) *specdispatch.TargetTree {
 	set := make(map[string]struct{}, len(files))
 	for _, f := range files {
@@ -141,7 +140,7 @@ func followupLintTarget(files ...string) *specdispatch.TargetTree {
 }
 
 // majorFinding is a finding the follow-up feed does not file: a major refuses
-// the landing it was raised on (gt-oi4je).
+// the landing it was raised on.
 func majorFinding(title string) Finding {
 	return Finding{ID: "1", Severity: "major", Path: "internal/land/note.go", Line: 230, Title: title}
 }
@@ -159,8 +158,8 @@ func minorAt(fpath string, line int, title string) Finding {
 // TestFollowupFeedHasNoFloorOrCap: a landing om approved earns a follow-up
 // whatever it scored, below the rig's threshold as much as above it, since a
 // rework round can approve below the bar and its behavior minors are still
-// worth the bead (gt-wjtfzj). The review stays strict because every minor it
-// raises is written down, not because a high score buys silence (gt-4ty22).
+// worth the bead. The review stays strict because every minor it
+// raises is written down, not because a high score buys silence.
 func TestFollowupFeedHasNoFloorOrCap(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -210,7 +209,7 @@ func TestFollowupEveryBehaviorMinorReachesBundling(t *testing.T) {
 
 // TestFollowupFeedBeadShape: the bead one landing files names the finding and
 // what raised it, carries the label the next landing de-duplicates on plus one
-// fingerprint per finding, and sorts below the queue's own work (gt-s01pn).
+// fingerprint per finding, and sorts below the queue's own work.
 func TestFollowupFeedBeadShape(t *testing.T) {
 	t.Parallel()
 	findings := []Finding{minorAt("internal/land/note.go", 230, "swap the nil check"), minorFinding("name the error")}
@@ -247,7 +246,7 @@ func TestFollowupFeedBeadShape(t *testing.T) {
 
 // TestFollowupFeedCommentsTheFiledBeadsOntoTheWorkBead: the landed work bead is
 // where a reader finds what its minors became, so the feed names the beads it
-// filed there (gt-4ty22).
+// filed there.
 func TestFollowupFeedCommentsTheFiledBeadsOntoTheWorkBead(t *testing.T) {
 	t.Parallel()
 	f := newFollowupFixture(t, 0.8, []Finding{minorFinding("name the error")})
@@ -266,7 +265,7 @@ func TestFollowupFeedCommentsTheFiledBeadsOntoTheWorkBead(t *testing.T) {
 }
 
 // TestFeedFilesNoBeadOrNoteForACommentMinor: a comment minor files and logs
-// nothing, and leaves no note on the landing's bead (gt-wjtfzj).
+// nothing, and leaves no note on the landing's bead.
 func TestFeedFilesNoBeadOrNoteForACommentMinor(t *testing.T) {
 	t.Parallel()
 	f := newFollowupFixture(t, 0.8, []Finding{{ID: "3", Severity: "minor", Path: "internal/land/followup.go",
@@ -283,7 +282,7 @@ func TestFeedFilesNoBeadOrNoteForACommentMinor(t *testing.T) {
 
 // TestFeedFilesOnlyABehaviorMinor: one minor finding per class, and only the
 // behavior one is filed. A minor of any other class leaves no note on the
-// landing's bead either (gt-wjtfzj).
+// landing's bead either.
 func TestFeedFilesOnlyABehaviorMinor(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -315,7 +314,7 @@ func TestFeedFilesOnlyABehaviorMinor(t *testing.T) {
 
 // TestFollowupFeedStampsCreatedAt: every bead a pass files carries the Lander
 // clock's time as its CreatedAt, so a later plan in the same pass counts it as
-// filed this week rather than reading the zero time (gt-5as5x1).
+// filed this week rather than reading the zero time.
 func TestFollowupFeedStampsCreatedAt(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 11, 21, 9, 0, 0, 0, time.UTC)
@@ -338,7 +337,7 @@ func TestFollowupFeedStampsCreatedAt(t *testing.T) {
 
 // TestFollowupFeedSplitsAFullLandingByPackage: a landing carrying findings in
 // more than one package files one bead per package, each shaped for the
-// package's own findings, because that is the work one worker takes (gt-4ty22).
+// package's own findings, because that is the work one worker takes.
 func TestFollowupFeedSplitsAFullLandingByCutKey(t *testing.T) {
 	t.Parallel()
 	findings := []Finding{
@@ -397,7 +396,7 @@ func TestFollowupFeedSplitsAFullLandingByCutKey(t *testing.T) {
 
 // TestFollowupFeedFilesOneBeadPerSourceFile: a bundle is one source file's work,
 // so two files of one package are two beads, and a landing's finding appends to
-// the open bundle of its own file only (gt-5ddr8t, gt-841oj0).
+// the open bundle of its own file only.
 func TestFollowupFeedFilesOneBeadPerSourceFile(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -440,7 +439,7 @@ func TestFollowupFeedFilesOneBeadPerSourceFile(t *testing.T) {
 
 // TestFollowupFeedFilesLabelsEachBeadByItsSourceFile: the two beads of two files
 // of one package each carry their own file's bundle labels, so a later landing
-// finds the bead of its file and no other (gt-5ddr8t).
+// finds the bead of its file and no other.
 func TestFollowupFeedFilesLabelsEachBeadByItsSourceFile(t *testing.T) {
 	t.Parallel()
 	hook := minorAt("internal/land/hook.go", 2, "swap the nil check")
@@ -462,7 +461,7 @@ func TestFollowupFeedFilesLabelsEachBeadByItsSourceFile(t *testing.T) {
 
 // TestFollowupFeedTreatsARootFileAsHavingNoPackage: a finding in a file at the
 // repository root has no package — path.Dir spells that "." — so its bead names
-// the finding alone rather than a package called "." (gt-4ty22).
+// the finding alone rather than a package called ".".
 func TestFollowupFeedTreatsARootFileAsHavingNoPackage(t *testing.T) {
 	t.Parallel()
 	f := newFollowupFixture(t, 0.8, []Finding{
@@ -485,7 +484,7 @@ func TestFollowupFeedTreatsARootFileAsHavingNoPackage(t *testing.T) {
 
 // TestFollowupFeedBodyLintsClean: the filed body is the shape the spec
 // dispatcher dispatches, checked with its own lint rather than a copy of the
-// shape kept here (gt-vpeaj, gt-s01pn).
+// shape kept here.
 func TestFollowupFeedBodyLintsClean(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -526,7 +525,7 @@ func TestFollowupFeedBodyLintsClean(t *testing.T) {
 // shaped with a box per finding, no bundle carries more than feedChunkCap
 // fingerprints, and every finding is named under exactly one Goal. This replaces
 // the gt-4ty22 rule that one package stays one bead however many findings there
-// are (gt-ntkwh0).
+// are.
 func TestFollowupFeedFilesALargeGroupInBundlesOfAtMostMaxAcceptance(t *testing.T) {
 	t.Parallel()
 	var findings []Finding
@@ -566,7 +565,7 @@ func TestFollowupFeedFilesALargeGroupInBundlesOfAtMostMaxAcceptance(t *testing.T
 // TestFollowupAcceptanceStatesTheFix: each acceptance box reads "No longer
 // true: <title> (<file:line>)", so the criterion is the fix and a diff that
 // resolves the finding satisfies it, where the finding's own headline in the
-// present tense asked the worker to leave the defect in place (gt-twr9x).
+// present tense asked the worker to leave the defect in place.
 func TestFollowupAcceptanceStatesTheFix(t *testing.T) {
 	t.Parallel()
 	f := newFollowupFixture(t, 0.8, []Finding{
@@ -589,7 +588,7 @@ func TestFollowupAcceptanceStatesTheFix(t *testing.T) {
 
 // TestFollowupFiledAcceptanceFieldIsTheSectionBoxes: the filed bead's acceptance
 // field holds the same box lines as its body's Acceptance section. gt done reads
-// the field, so a field left empty leaves the worker no boxes to tick (gt-ejsl5v).
+// the field, so a field left empty leaves the worker no boxes to tick.
 func TestFollowupFiledAcceptanceFieldIsTheSectionBoxes(t *testing.T) {
 	t.Parallel()
 	f := newFollowupFixture(t, 0.8, []Finding{
@@ -615,7 +614,7 @@ func TestFollowupFiledAcceptanceFieldIsTheSectionBoxes(t *testing.T) {
 // a bead filed before the "Finding resolved:" wording and one filed after it are
 // the same finding. The first half pins the label to the raw title; the second
 // hands the feed a bead filed with the older, bare box and shows it is matched
-// instead of filed again (gt-twr9x).
+// instead of filed again.
 func TestFollowupFingerprintIsUnchangedByTheAcceptanceWording(t *testing.T) {
 	t.Parallel()
 	const path, title = "internal/land/note.go", "swap the nil check"
@@ -647,7 +646,7 @@ func TestFollowupFingerprintIsUnchangedByTheAcceptanceWording(t *testing.T) {
 
 // TestFollowupFeedIgnoresInfoAndUnapprovedLandings: info is what om already
 // decided is not worth fixing, and a verdict om did not reach is not an
-// approval (gt-s01pn).
+// approval.
 func TestFollowupFeedIgnoresInfoAndUnapprovedLandings(t *testing.T) {
 	t.Parallel()
 	t.Run("info only", func(t *testing.T) {
@@ -660,8 +659,8 @@ func TestFollowupFeedIgnoresInfoAndUnapprovedLandings(t *testing.T) {
 	})
 	t.Run("a severity that is not a minor", func(t *testing.T) {
 		t.Parallel()
-		// A major refuses the landing rather than reaching a recorded one
-		// (gt-oi4je), so this is the filter's own contract and not a case the
+		// A major refuses the landing rather than reaching a recorded one,
+		// so this is the filter's own contract and not a case the
 		// pipeline can produce.
 		f := newFollowupFixture(t, 0.8, []Finding{{ID: "1", Severity: "major", Path: "b.txt", Line: 1, Title: "swap the nil check"}})
 		f.run()
@@ -684,7 +683,7 @@ func TestFollowupFeedIgnoresInfoAndUnapprovedLandings(t *testing.T) {
 
 // TestFollowupFeedSkipsAFollowUpLanding: a bead that is itself a follow-up
 // files and notes nothing, because a fix's own minors would feed the feed
-// forever and it would never drain (gt-4ty22, gt-u643bb).
+// forever and it would never drain.
 func TestFollowupFeedSkipsAFollowUpLanding(t *testing.T) {
 	t.Parallel()
 	f := newFollowupFixture(t, 0.8, []Finding{
@@ -707,7 +706,7 @@ func TestFollowupFeedSkipsAFollowUpLanding(t *testing.T) {
 }
 
 // TestFollowupFeedCommentsARepeat: a finding an earlier landing already filed
-// goes on that bead's history, and nothing new is filed for it (gt-s01pn).
+// goes on that bead's history, and nothing new is filed for it.
 func TestFollowupFeedCommentsARepeat(t *testing.T) {
 	t.Parallel()
 	f := newFollowupFixture(t, 0.8, []Finding{minorAt("internal/land/note.go", 230, "swap the nil check")})
@@ -734,8 +733,7 @@ func TestFollowupFeedCommentsARepeat(t *testing.T) {
 }
 
 // TestFollowupFeedKeepsFilingTheFreshFindingsOfARepeatLanding: one finding
-// matching an existing bead does not carry the rest of the landing with it
-// (gt-s01pn).
+// matching an existing bead does not carry the rest of the landing with it.
 func TestFollowupFeedKeepsFilingTheFreshFindingsOfARepeatLanding(t *testing.T) {
 	t.Parallel()
 	f := newFollowupFixture(t, 0.8, []Finding{minorAt("internal/land/note.go", 230, "swap the nil check"), minorFinding("name the error")})
@@ -767,7 +765,7 @@ func openFollowupBeads(n int) []ExistingFollowup {
 // TestFollowupFeedBackpressure: the open follow-ups at the bound stop the feed,
 // and the log says how many findings the landing lost to it. It is backpressure
 // rather than a cap, so the count falling back under the bound resumes it, and a
-// closed follow-up is not work still waiting (gt-s01pn, gt-4ty22).
+// closed follow-up is not work still waiting.
 func TestFollowupFeedBackpressure(t *testing.T) {
 	t.Parallel()
 	t.Run("at the default bound", func(t *testing.T) {
@@ -820,7 +818,7 @@ func TestFollowupFeedBackpressure(t *testing.T) {
 }
 
 // TestFollowupBackpressureOrDefault: an unset bound is the feed's own default,
-// and a rig that names one is read at it (gt-4ty22).
+// and a rig that names one is read at it.
 func TestFollowupBackpressureOrDefault(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -840,8 +838,7 @@ func TestFollowupBackpressureOrDefault(t *testing.T) {
 
 // TestFollowupFeedBackpressuresEveryBead: the bound counts beads, so a landing
 // that splits into one bead per package stops at it rather than carrying the
-// open count past it. The findings it never filed for are named as dropped
-// (gt-4ty22).
+// open count past it. The findings it never filed for are named as dropped.
 func TestFollowupFeedBackpressuresEveryBead(t *testing.T) {
 	t.Parallel()
 	findings := []Finding{
@@ -869,7 +866,7 @@ func TestFollowupFeedBackpressuresEveryBead(t *testing.T) {
 // back silently otherwise, so the feed hands the loss to the attention sink it
 // was given with the counts that make it actionable. How often that reaches a
 // human is the sink's business: the feed holds no state between landings to
-// rate-limit it with (gt-4ty22).
+// rate-limit it with.
 func TestFollowupFeedHandsTheHeldBackFindingsToTheSink(t *testing.T) {
 	t.Parallel()
 	f := newFollowupFixture(t, 0.8, []Finding{minorFinding("name the error")})
@@ -889,7 +886,7 @@ func TestFollowupFeedHandsTheHeldBackFindingsToTheSink(t *testing.T) {
 
 // TestFollowupFeedRaisesNoAlertWithoutBackpressure: only the bound holding
 // findings back raises the item, and a rig with nothing to raise it through
-// loses nothing else (gt-4ty22).
+// loses nothing else.
 func TestFollowupFeedRaisesNoAlertWithoutBackpressure(t *testing.T) {
 	t.Parallel()
 	f := newFollowupFixture(t, 0.8, []Finding{minorFinding("name the error")})
@@ -911,8 +908,7 @@ func TestFollowupFeedRaisesNoAlertWithoutBackpressure(t *testing.T) {
 // TestFollowupFeedIsIdempotentPerLanding: a retry of the same landing attempt
 // finds the bead the earlier attempt filed — by the fingerprint of the finding
 // it carries — files no second one, and has nothing to say to it either: it is
-// this landing's own work, not a finding another landing raised (gt-s01pn,
-// gt-4ty22).
+// this landing's own work, not a finding another landing raised.
 func TestFollowupFeedIsIdempotentPerLanding(t *testing.T) {
 	t.Parallel()
 	// filed is the shape the feed itself files: the finding's fingerprint label
@@ -942,8 +938,7 @@ func TestFollowupFeedIsIdempotentPerLanding(t *testing.T) {
 // TestFollowupFeedRetryAfterAPartialFile: the per-package split files several
 // beads, and an attempt that died after one of them leaves the rest to the
 // retry. One bead naming the landing's commit must never stand for the whole
-// landing, or the findings the attempt never reached are lost silently
-// (gt-4ty22).
+// landing, or the findings the attempt never reached are lost silently.
 func TestFollowupFeedRetryAfterAPartialFile(t *testing.T) {
 	t.Parallel()
 	findings := []Finding{
@@ -982,7 +977,7 @@ func TestFollowupFeedRetryAfterAPartialFile(t *testing.T) {
 }
 
 // TestFollowupFeedFailuresAreLoggedAndDropped: the landing is recorded before
-// the feed runs, so every failure here is a line and nothing else (gt-s01pn).
+// the feed runs, so every failure here is a line and nothing else.
 func TestFollowupFeedFailuresAreLoggedAndDropped(t *testing.T) {
 	t.Parallel()
 	t.Run("the work bead cannot be read", func(t *testing.T) {
@@ -1045,7 +1040,7 @@ func TestFollowupFeedFailuresAreLoggedAndDropped(t *testing.T) {
 
 // TestFollowupFeedIsOffWithoutABeadsSurface: the feed is off unless a rig's
 // settings turned it on, and off is a nil surface rather than a flag the feed
-// reads (gt-s01pn).
+// reads.
 func TestFollowupFeedIsOffWithoutABeadsSurface(t *testing.T) {
 	t.Parallel()
 	f := newFollowupFixture(t, 0.8, []Finding{minorFinding("name the error")})
@@ -1058,7 +1053,7 @@ func TestFollowupFeedIsOffWithoutABeadsSurface(t *testing.T) {
 
 // TestFollowupSwitchOffAtTheSecondLanding: with the switch off at the second of
 // two landings, that landing files and comments nothing and logs one line naming
-// the bead, though its new finding would file with the switch on (gt-hqjr8a).
+// the bead, though its new finding would file with the switch on.
 func TestFollowupSwitchOffAtTheSecondLanding(t *testing.T) {
 	t.Parallel()
 	f := newFollowupFixture(t, 0.8, []Finding{minorFinding("name the error")})
@@ -1084,7 +1079,7 @@ func TestFollowupSwitchOffAtTheSecondLanding(t *testing.T) {
 }
 
 // TestFollowupSwitchReadErrorIsLoggedAndFollowed: a failed switch read is logged
-// with its error, and the landing acts on the value the read returned (gt-hqjr8a).
+// with its error, and the landing acts on the value the read returned.
 func TestFollowupSwitchReadErrorIsLoggedAndFollowed(t *testing.T) {
 	t.Parallel()
 	readErr := errors.New("settings: unreadable")
@@ -1108,13 +1103,13 @@ func TestFollowupSwitchReadErrorIsLoggedAndFollowed(t *testing.T) {
 
 // TestLandSurvivesAFollowupFeedFailure: the feed runs once the landing is
 // recorded, so a beads store that cannot list, file or comment costs a log line
-// and leaves the result exactly where it was (gt-s01pn).
+// and leaves the result exactly where it was.
 func TestLandSurvivesAFollowupFeedFailure(t *testing.T) {
 	t.Parallel()
 	// The reviewer raises the finding the feed files on, at a score inside the
 	// band: below the top of it. It is a minor, because a major refuses the
-	// landing before the feed runs
-	// (gt-oi4je), and the feed's own filters are not what this test is about.
+	// landing before the feed runs,
+	// and the feed's own filters are not what this test is about.
 	withFindings := func(f *landFixture) {
 		f.review = &fakeReviewer{fn: func(string) (Verdict, error) {
 			return Verdict{Verdict: VerdictApprove, Score: 0.8,
@@ -1199,7 +1194,7 @@ func TestLandSurvivesAFollowupFeedFailure(t *testing.T) {
 // findings all have beads already — its own from the earlier attempt, and one
 // another landing raised — has nothing for the bound to hold back. It raises no
 // "got no bead" alert, and still leaves the seen-again comment on the other
-// landing's bead (gt-r5uwc).
+// landing's bead.
 func TestFollowupFeedRetryAtTheBackpressureBoundIsQuiet(t *testing.T) {
 	t.Parallel()
 	f := newFollowupFixture(t, 0.8, []Finding{
@@ -1250,7 +1245,7 @@ func TestFollowupFeedRetryAtTheBackpressureBoundIsQuiet(t *testing.T) {
 // an earlier landing added: the revert check will refuse it, so say so on the
 // bead, name the deleted paths and ask for a deletes-by-spec waiver. The text
 // names no override, so an agent cannot self-bypass; the bead still lints clean
-// and gets no label (gt-j0puq).
+// and gets no label.
 func TestFollowupBodyTellsThePolecatAboutTheRevertCheck(t *testing.T) {
 	t.Parallel()
 	f := newFollowupFixture(t, 0.8, []Finding{
@@ -1290,7 +1285,7 @@ func TestFollowupBodyTellsThePolecatAboutTheRevertCheck(t *testing.T) {
 
 // TestFollowupBodyDeclaresBudget: a filed body states the follow-up change budget
 // in its Size section, so a lint that requires a budget and caps it at the bead
-// size does not refuse the bead for want of a Change line (gt-jortbc). Without
+// size does not refuse the bead for want of a Change line. Without
 // the Change line the lint refuses the Size section as stating no budget.
 func TestFollowupBodyDeclaresBudget(t *testing.T) {
 	t.Parallel()
@@ -1322,7 +1317,7 @@ func TestFollowupBodyDeclaresBudget(t *testing.T) {
 // only files to edit, so a bead titled by one file does not read as licence to
 // edit the package. A key outside Go names its file alone, and a Go key's test
 // file is named as one to create or add to, so a branch without it still
-// dispatches and a test file that already exists is editable (gt-pdjkig).
+// dispatches and a test file that already exists is editable.
 func TestFollowupBodyNamesTheFileItsFixIsIn(t *testing.T) {
 	t.Parallel()
 	const checkMain = "Check each finding against origin/main before you start; one already fixed there needs no change, so say so in the commit body and tick its box."

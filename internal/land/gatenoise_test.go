@@ -8,7 +8,7 @@ import (
 
 // TestGateNoiseKeepsTheFailureOutOfRedbaseRows: redbase's passing rows must
 // not pick the excerpt's source or fill it, block headers must not reach the
-// tail, and a log with neither noise kind comes out unchanged (gt-ojcu5z).
+// tail, and a log with neither noise kind comes out unchanged.
 func TestGateNoiseKeepsTheFailureOutOfRedbaseRows(t *testing.T) {
 	t.Parallel()
 	row := gateJobLogLine("internal/cmd/x_test.go:654: TestX passes without the change") + "\n"

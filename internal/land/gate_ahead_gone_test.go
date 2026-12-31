@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-// TestLanderHasNoGateAhead pins that Lander carries no gate-ahead fields
-// (gt-esii9s): no Ahead2 slot and no CandidateBuilt hook. Either field coming
+// TestLanderHasNoGateAhead pins that Lander carries no gate-ahead fields:
+// no Ahead2 slot and no CandidateBuilt hook. Either field coming
 // back fails here, not in a landing that silently ignores it.
 func TestLanderHasNoGateAhead(t *testing.T) {
 	t.Parallel()
