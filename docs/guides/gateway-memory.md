@@ -1,8 +1,7 @@
 # Recording the OpenShell gateway's memory
 
-The gateway OOM-killed at its 1 GiB container limit on 2026-12-12, and nothing
-recorded its memory: the gateway publishes no memory metric, and the daemon pod
-has no route to its cgroup in the sandbox cluster (gt-3ht5y7). The launchd job
+Nothing else records the gateway's memory: the gateway publishes no memory metric,
+and the daemon pod has no route to its cgroup in the sandbox cluster. The launchd job
 `com.gastown.gateway-mem` runs `gt-gateway-mem` every 60 seconds: it finds the
 gateway pod through the `colima-gt-sbx` docker context, reads `memory.current`,
 `memory.peak` and `memory.max` from its cgroup scope, and appends two rows to

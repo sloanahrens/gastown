@@ -26,12 +26,9 @@ Placeholders: `$REPO` is the checkout, `$RUN` is the recorder's working director
    bd that matches the host.
 
    **Source.** The host's bd on PATH is built from the beads fork's `main`, the Forgejo repository
-   `beads` of the town's operator account. On 12-22 the host's `bd version` printed
-   `bd version 1.2.2 (b8dafad: b8dafad4e427) schema<=67`, and `git ls-remote` on the fork showed
-   `b8dafad4e4278da76826fd521e936d2c95eec1d2` at `HEAD` and `refs/heads/main`. When a recording is
-   planned, take the commit the host's `bd version` line prints, never a fixed one. A beads checkout
-   that has not fetched that commit cannot build it. The overseer fetches in a clone of their own,
-   never in another session's clone.
+   `beads` of the town's operator account. When a recording is planned, take the commit the host's
+   `bd version` line prints, never a fixed one. A beads checkout that has not fetched that commit
+   cannot build it. The overseer fetches in a clone of their own, never in another session's clone.
 
    **Build line.** The fork's Makefile sets `GIT_BUILD := $(shell git rev-parse --short HEAD)`,
    `GIT_COMMIT := $(shell git rev-parse HEAD)`, `BUILD_TAGS := gms_pure_go` and `export CGO_ENABLED := 1`,
