@@ -2,13 +2,23 @@ package landworker
 
 import (
 	"context"
+	"fmt"
+	"strings"
 
+	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/land"
 )
 
 // batcher lands several waiting works in one pass.
 type batcher interface {
 	LandBatch(ctx context.Context, works []land.Work) ([]land.BatchOutcome, error)
+}
+
+// batchItem is a collected work and the listed row it came from, whose outcome
+// memo is recorded once the landing settles.
+type batchItem struct {
+	work  land.Work
+	issue *beads.Issue
 }
 
 // batchSize is how many works one pass may land together: BatchMax's answer
@@ -37,4 +47,119 @@ func chunkWorks(works []land.Work, size int) [][]land.Work {
 		chunks = append(chunks, works[start:min(start+size, len(works))])
 	}
 	return chunks
+}
+
+// handOff lands work now for a stored-only pass, else collects it for the
+// pass's batch and flushes at batchSize; it reports whether it collected.
+func (w *Worker) handOff(ctx context.Context, work land.Work, issue *beads.Issue, storedOnly bool, rep *Report) bool {
+	if storedOnly {
+		w.landOne(ctx, work, rep)
+		return false
+	}
+	w.batch = append(w.batch, batchItem{work, issue})
+	if len(w.batch) >= w.batchSize() {
+		w.flushBatch(ctx, rep)
+	}
+	return true
+}
+
+// stopped reports whether the pass is draining or its context is done, so no
+// further landing may start.
+func (w *Worker) stopped(ctx context.Context) bool {
+	return w.draining() || ctx.Err() != nil
+}
+
+// flushBatch lands collected works in order, in chunks of batchSize: one goes
+// to landOne, more to landBatch. Once the pass is draining or canceled it
+// starts no further landing and drops the works it has not started: a dropped
+// work keeps its ready label, gets no outcome memo, and a later pass lists it
+// again. Each started work's outcome memo is recorded once its landing settles.
+func (w *Worker) flushBatch(ctx context.Context, rep *Report) {
+	items := w.batch
+	w.batch = nil
+	if len(items) == 0 || w.stopped(ctx) {
+		return
+	}
+	works := make([]land.Work, len(items))
+	for i, it := range items {
+		works[i] = it.work
+	}
+	handled := make(map[string]bool, len(items))
+	for _, chunk := range chunkWorks(works, w.batchSize()) {
+		if w.stopped(ctx) {
+			break
+		}
+		if len(chunk) == 1 {
+			w.landOne(ctx, chunk[0], rep)
+			handled[chunk[0].BeadID] = true
+		} else {
+			for _, id := range w.landBatch(ctx, chunk, rep) {
+				handled[id] = true
+			}
+		}
+	}
+	for _, it := range items {
+		if handled[it.work.BeadID] {
+			w.rememberOutcome(it.issue)
+		}
+	}
+}
+
+// landBatch calls LandBatch once, settles each non-Left outcome as a landing
+// would, then lands each Left work through landOne in order until the pass is
+// draining or canceled, dropping the Left works it does not start. LandBatch's
+// error rides the one batch log line only; a work with no outcome is Left. It
+// returns the beads it started or settled; the dropped ones are absent.
+func (w *Worker) landBatch(ctx context.Context, works []land.Work, rep *Report) []string {
+	defer w.recoverLanding(rep, works...)
+	timeout := w.LandTimeout
+	if timeout <= 0 {
+		timeout = DefaultLandTimeout
+	}
+	lctx, cancel := context.WithTimeout(ctx, timeout)
+	outcomes, batchErr := w.Lander.(batcher).LandBatch(lctx, works)
+	cancel()
+	var settled, left []land.BatchOutcome
+	var top string
+	var landed int
+	ids := make([]string, 0, len(works))
+	for i, work := range works {
+		ids = append(ids, work.BeadID)
+		o := land.BatchOutcome{Work: work, Left: true}
+		if i < len(outcomes) {
+			o = outcomes[i]
+			if o.Work.BeadID == "" {
+				o.Work = work
+			}
+		}
+		if o.Left {
+			left = append(left, o)
+			continue
+		}
+		settled = append(settled, o)
+		if o.Result.LandedCommit != "" {
+			top = o.Result.LandedCommit
+		}
+		if classify(ctx, o.Err) == outLanded {
+			landed++
+		}
+	}
+	summary := fmt.Sprintf("%d landed, %d left", landed, len(left))
+	if batchErr != nil {
+		summary += fmt.Sprintf(": %v", batchErr)
+	}
+	w.logf("batch %s: top %s: %s", strings.Join(ids, ","), short(top), summary)
+	handled := make([]string, 0, len(works))
+	for _, o := range settled {
+		w.settleLanding(ctx, o.Work, o.Result, o.Err, rep)
+		handled = append(handled, o.Work.BeadID)
+	}
+	for _, o := range left {
+		if w.stopped(ctx) {
+			break
+		}
+		w.landOne(ctx, o.Work, rep)
+		handled = append(handled, o.Work.BeadID)
+	}
+	return handled
 }
