@@ -132,6 +132,47 @@ func TestFakeClientContractSharedDatabase(t *testing.T) {
 	RunNotesFilterContract(t, func(t *testing.T) beads.Client { return shared })
 }
 
+// TestRevisionGuardCaseReadsTheShownRevision: the revision guard case takes its
+// revision from a read, so a store whose Create reports no revision still runs
+// the guarded write. The case must make at least one Update that carries
+// IfRevision. The subtest runs in parallel, so the count is checked in a
+// cleanup, which runs once the subtest has finished.
+func TestRevisionGuardCaseReadsTheShownRevision(t *testing.T) {
+	t.Parallel()
+	c := &guardCounter{Fake: New()}
+	t.Cleanup(func() {
+		if c.guarded == 0 {
+			t.Error("the revision guard case made no guarded Update: it skipped instead of reading the revision from Show")
+		}
+	})
+	t.Run("case", func(t *testing.T) {
+		t.Parallel()
+		contractUpdateRevisionGuard(t, newRoleScope(t, OneRole(c)))
+	})
+}
+
+// guardCounter is a store whose Create reports no revision, and which counts
+// the Updates guarded on one.
+type guardCounter struct {
+	*Fake
+	guarded int
+}
+
+func (g *guardCounter) Create(opts beads.CreateOptions) (*beads.Issue, error) {
+	is, err := g.Fake.Create(opts)
+	if is != nil {
+		is.Revision = nil
+	}
+	return is, err
+}
+
+func (g *guardCounter) Update(id string, opts beads.UpdateOptions) error {
+	if opts.IfRevision != nil {
+		g.guarded++
+	}
+	return g.Fake.Update(id, opts)
+}
+
 // TestReadyFiltered runs the ReadyFiltered contract case on its own, so the
 // case is runnable alone: go test ./internal/beads/beadsfake -run ReadyFiltered.
 func TestReadyFiltered(t *testing.T) {
