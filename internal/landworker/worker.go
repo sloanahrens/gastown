@@ -1725,12 +1725,13 @@ func (w *Worker) landOne(ctx context.Context, work land.Work, rep *Report) {
 	lctx, cancel := context.WithTimeout(ctx, timeout)
 	res, err := w.Lander.Land(lctx, work)
 	cancel()
-	w.settleLanding(ctx, work, res, err, rep)
+	w.settleLanding(ctx, work, res, err, rep, false)
 }
 
 // settleLanding acts on one landing's result: everything landOne does once
-// Lander.Land has returned. A batch runs it for every member that is not Left.
-func (w *Worker) settleLanding(ctx context.Context, work land.Work, res land.Result, err error, rep *Report) {
+// Lander.Land has returned. A batch passes batched true when one of its own
+// members landed, so the target is followed once for the batch's top commit.
+func (w *Worker) settleLanding(ctx context.Context, work land.Work, res land.Result, err error, rep *Report, batched bool) {
 	defer w.recoverLanding(rep, work)
 	st := w.bead(work.BeadID)
 	// A still-running gate keeps its SHA, head and run for the next landing; any
@@ -1781,7 +1782,7 @@ func (w *Worker) settleLanding(ctx context.Context, work land.Work, res land.Res
 		}
 		w.clearIntent(work)
 		if !wasRepair {
-			w.afterLanding(ctx, work, res)
+			w.settleAfterLanding(ctx, work, res, batched)
 		}
 		if res.Deferred == nil {
 			// The label needs the landing's complete record, and a repair is the pass
@@ -1810,7 +1811,7 @@ func (w *Worker) settleLanding(ctx context.Context, work land.Work, res land.Res
 			if errors.As(err, &recEr) {
 				res = recEr.Result
 			}
-			w.afterLanding(ctx, work, res)
+			w.settleAfterLanding(ctx, work, res, batched)
 		}
 	case outRejectedRework:
 		var rej *land.Rejection
@@ -2434,6 +2435,31 @@ func (w *Worker) writeSPActual(beadID, landedCommit string) {
 // bookkeeping job instead: RevertLanded writes state the pass also writes, so
 // it must not run on the queue goroutine.
 func (w *Worker) afterLanding(ctx context.Context, work land.Work, res land.Result) {
+	w.followTarget(ctx, work, res)
+	if w.Reverts != nil && res.Deferred == nil {
+		w.Reverts.RevertLanded(ctx, work, res)
+	}
+}
+
+// settleAfterLanding runs a new landing's follow-through: a single landing
+// follows the target and then tells the red-main owner, while a member of a
+// landed batch tells the red-main owner only, since the batch follows the
+// target once for its top commit.
+func (w *Worker) settleAfterLanding(ctx context.Context, work land.Work, res land.Result, batched bool) {
+	if !batched {
+		w.afterLanding(ctx, work, res)
+		return
+	}
+	if w.Reverts != nil && res.Deferred == nil {
+		w.Reverts.RevertLanded(ctx, work, res)
+	}
+}
+
+// followTarget moves the watch to the landed commit and runs the post-landing
+// verdict once for it, with the direct-push check for a base the watch never
+// saw. A landed batch calls it once for its top member rather than once per
+// member, since every member shares one push and one tip.
+func (w *Worker) followTarget(ctx context.Context, work land.Work, res land.Result) {
 	if res.LandedCommit != "" && work.Target == w.WatchTarget {
 		// A base the watch never saw is a direct push: its tip read failed, and
 		// lastSeen is about to move past it unflagged.
@@ -2446,9 +2472,6 @@ func (w *Worker) afterLanding(ctx context.Context, work land.Work, res land.Resu
 	}
 	if (w.PostLand != nil || w.PostLandIntegration != nil) && res.LandedCommit != "" {
 		w.triggerPostLand(ctx, PostLand{BeadID: work.BeadID, Commit: res.LandedCommit, Target: work.Target})
-	}
-	if w.Reverts != nil && res.Deferred == nil {
-		w.Reverts.RevertLanded(ctx, work, res)
 	}
 }
 
