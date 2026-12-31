@@ -1,7 +1,7 @@
 // Package deployercred builds and stores the deployer's cluster credentials:
 // the client key and the CertificateSigningRequest the break-glass operator
-// approves (gt-660bl8), and the verified directory the key, certificate and
-// kubeconfig are written into (gt-1pipf0).
+// approves, and the verified directory the key, certificate and
+// kubeconfig are written into.
 package deployercred
 
 import (
@@ -28,17 +28,16 @@ const (
 	IdentityApply Identity = "gt-deployer-apply"
 	// IdentityPolicy is the break-glass policy writer, issued per use because
 	// it can write RBAC and admission policy, though its escalate and bind name
-	// only the gt roles (gt-924m6x).
+	// only the gt roles.
 	IdentityPolicy Identity = "gt-deployer-policy"
 	// IdentityOps is the routine reader: exec, log and container reads in the
-	// daemon and forgejo namespaces, bound by its own Role. Not a writer (gt-rousx7).
+	// daemon and forgejo namespaces, bound by its own Role. Not a writer.
 	IdentityOps Identity = "gt-deployer-ops"
 	// IdentityBirdRead is the bird agents' read identity. It carries gt-birds,
-	// not gt-deployers, which the ClusterRole gt-deployer-reader-extra binds
-	// (gt-pm52di).
+	// not gt-deployers, which the ClusterRole gt-deployer-reader-extra binds.
 	IdentityBirdRead Identity = "gt-bird-read"
 	// IdentityHook is the Forgejo hook install's identity, issued per use and
-	// held at most one day (gt-y2d7mi). It carries gt-hooks, not gt-deployers,
+	// held at most one day. It carries gt-hooks, not gt-deployers,
 	// which the ClusterRole gt-deployer-reader-extra binds to cluster-wide reads.
 	IdentityHook Identity = "gt-deployer-hook"
 
@@ -78,8 +77,8 @@ type csrSpec struct {
 }
 
 // MaxLifetime is the longest lifetime a certificate for id may be issued for:
-// 90 days for bird-read (gt-7n86j6), 30 days for apply and ops, and one day for
-// policy and hook (gt-660bl8, gt-rousx7, gt-pm52di, gt-y2d7mi). An unknown
+// 90 days for bird-read, 30 days for apply and ops, and one day for
+// policy and hook. An unknown
 // identity is an error, never a zero lifetime a caller could print as unlimited.
 func MaxLifetime(id Identity) (time.Duration, error) {
 	switch id {
@@ -149,7 +148,7 @@ func newRequest(id Identity, lifetime time.Duration, rand io.Reader, marshalKey 
 
 	// The request is the PEM CSR in the base64 the API server's []byte field
 	// decodes. The name is the identity, so a reissue submits the same name and
-	// the operator deletes the issued request first (gt-negjz0).
+	// the operator deletes the issued request first.
 	csrYAML, err = marshalObject(csrObject{
 		APIVersion: "certificates.k8s.io/v1",
 		Kind:       "CertificateSigningRequest",
