@@ -16,7 +16,7 @@
 // The record never depends on Dolt: it is read and written with plain file
 // I/O, so liveness decisions work when the store is down. It is the one
 // record of a seat: agent beads, the store's per-seat copy, no longer exist,
-// their rows deleted once the readers moved here (gt-y2fe8r).
+// their rows deleted once the readers moved here.
 //
 // Every reader fails CLOSED. A record that exists but cannot be read or
 // parsed reads as held (parked and frozen) and returns an error: the callers
@@ -160,7 +160,7 @@ type Record struct {
 	// Agent is the agent this seat was slung on, recorded when a sling starts
 	// its session (MarkSlung). The session's GT_AGENT dies with the session, so
 	// this is the seat's only surviving statement of which agent it runs, and
-	// the thing a reader counts a sessionless seat by (gt-2q283).
+	// the thing a reader counts a sessionless seat by.
 	Agent string `json:"agent,omitempty"`
 
 	// SandboxOwed is set when a kill of a stalled seat stopped its session but
@@ -181,7 +181,7 @@ type Record struct {
 	// rule's 30-minute cooldown must outlive a later kill or restart.
 	Revived map[string]time.Time `json:"revived,omitempty"`
 
-	// The finished-turn facts MarkTurnEnded records (gt-chcarg). They describe
+	// The finished-turn facts MarkTurnEnded records. They describe
 	// the session that ended, so MarkSlung clears the first three when new work
 	// is slung and keeps LastWorkBead, which is history.
 	//
@@ -301,7 +301,7 @@ func MarkTurnEnded(townRoot string, s Seat, e TurnEnd, actor string, now time.Ti
 // MarkTurnEnded does.
 //
 // The actor argument is part of the signature gt-chcarg specified; this write
-// records no actor (gt-v8ivf9).
+// records no actor.
 func SetCleanupStatus(townRoot string, s Seat, status, actor string, now time.Time) error {
 	_, err := Update(townRoot, s, func(r *Record) error {
 		r.CleanupStatus = status
@@ -428,7 +428,7 @@ func ClearSubmitted(townRoot string, s Seat, actor string, now time.Time) error 
 // record is what is left to say which agent a seat runs when the seat has no
 // session at all — mid-landing after `gt done`, or waiting for its supervised
 // restart. A reader that counts the pool's seats per agent (the spec
-// dispatcher's roster) has nothing else to read them from (gt-2q283).
+// dispatcher's roster) has nothing else to read them from.
 //
 // An empty agent is recorded as it is: the seat runs the polecat role default
 // then, and a reader falls back to that same default for it.
@@ -464,7 +464,7 @@ func markSlung(townRoot string, s Seat, agent, bead, actor string, now time.Time
 		// The work the previous session submitted is no longer waiting to land
 		// on this seat: it was reused, so a reader that falls back to the agent
 		// bead for a session with no turn facts must not answer with the bead
-		// the last session already finished (gt-c8wyzi).
+		// the last session already finished.
 		r.WorkBead, r.SubmittedAt = "", time.Time{}
 		if bead != "" {
 			r.SlungBead, r.SlungAt = bead, now.UTC()
@@ -622,7 +622,7 @@ func MarkIdle(townRoot string, s Seat, actor string, now time.Time) (bool, error
 // to land: the landing worker finished it (landed it, or handed it back as
 // rework), or a detector found the wait over without the worker — a landing
 // pulled out of band leaves the record saying submitted while the bead asks
-// for the work back (gt-xs1ni). The seat goes to stop, so nothing reads
+// for the work back. The seat goes to stop, so nothing reads
 // "submitted" for a bead that is no longer waiting and nothing restarts a
 // session that has no work. A seat that is not submitted, or is submitted for
 // a different bead, is left as it is. It reports whether it changed the
@@ -777,7 +777,7 @@ func lockRecord(townRoot string, s Seat) (func(), error) {
 }
 
 // Remove deletes the seat's record, so a seat that is gone leaves nothing
-// behind for the readers that walk the agents directory (gt-u7voe). An absent
+// behind for the readers that walk the agents directory. An absent
 // record is not an error: the paths that end a seat do not all write one
 // first. The lock file stays, empty and outside the agents directory, which
 // holds records alone.
