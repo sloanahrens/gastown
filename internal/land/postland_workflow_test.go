@@ -103,8 +103,7 @@ func TestPostLandWorkflowQueuesEveryRun(t *testing.T) {
 }
 
 // TestPostLandWorkflowKeepsHistoryAndTags holds the committed post-land
-// workflow to the full-history checkout and a tags fetch, which the shell
-// tier's git describe needs (gt-b14yam).
+// workflow to the full-history checkout and a tags fetch.
 func TestPostLandWorkflowKeepsHistoryAndTags(t *testing.T) {
 	t.Parallel()
 	for _, p := range postLandHistoryProblems(postLandWorkflowSteps(t)) {
@@ -112,9 +111,8 @@ func TestPostLandWorkflowKeepsHistoryAndTags(t *testing.T) {
 	}
 }
 
-// postLandHistoryProblems names each thing the post-land workflow lacks for the
-// shell tier's git describe: a checkout with the full history, and a step that
-// fetches the tags.
+// postLandHistoryProblems names each thing the post-land workflow lacks: a
+// checkout with the full history, and a step that fetches the tags.
 func postLandHistoryProblems(steps []gateStep) []string {
 	var problems []string
 	fullHistory, tagsFetched := false, false

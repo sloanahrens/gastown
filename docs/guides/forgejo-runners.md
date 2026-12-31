@@ -15,7 +15,7 @@ The daemon's resource sampler patrol runs a runner sampler about once a minute. 
 | Workflow | Runs on | What it does |
 |---|---|---|
 | `ci` (`gate.yml`) | a push to `land/**` | Runs `make gate` on the merge candidate. Its result is one of the two required statuses, `ci / gate (push)`. The landing bot posts the other, `om / review`, on the candidate commit. |
-| `post-land` | a push to `main` | Runs the shell tier on the landed commit, on `ci-aux`. The landing worker reads its result as the rig's verdict on `main`. |
+| `post-land` | a push to `main` | Builds every package of the landed commit, on `ci-aux`. The landing worker reads its result as the rig's verdict on `main`. |
 | `post-land-integration` | a push to `main` | Runs the integration tests of the landed change, on `ci-aux`, as its own status, so a newer push does not cancel it and a green `post-land` run does not clear its red. Where the rig's settings name that status, a red one files a bead and never reverts. |
 | `images` | a push to `green/**` | Builds the daemon, polecat and bd gateway images at the same commit and labels each, on `ci-aux`. |
 
