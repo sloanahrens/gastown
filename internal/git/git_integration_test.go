@@ -1863,7 +1863,7 @@ func TestIntegrationCommitLandedOnTarget_ContentPreservedRebase(t *testing.T) {
 // VerifyPushedCommitReachableFromPushTarget's patch-preservation fallback
 // accepts. CommitLandedOnTarget must not report this as landed: reporting a
 // never-merged, still-open MR as already landed would skip closing it as the
-// empty/superseded submission it actually is (gt-j5cc).
+// empty/superseded submission it actually is.
 func TestIntegrationCommitLandedOnTarget_EmptyNetDiff_NotLanded(t *testing.T) {
 	t.Parallel()
 	localDir, _, mainBranch := initTestRepoWithRemote(t)
@@ -2107,7 +2107,7 @@ func TestIntegrationUnpushedCommitsPrefersExactRemoteBranchOverUpstream(t *testi
 
 // A branch pushed and then extended locally has work origin lacks. The exact
 // remote branch is the only evidence, and it does not hold HEAD, so the commit
-// must count as unpreserved (gt-70m1).
+// must count as unpreserved.
 func TestIntegrationBranchPreservationStatusCountsWorkAheadOfExactRemoteBranch(t *testing.T) {
 	t.Parallel()
 	localDir, _, _ := initTestRepoWithRemote(t)
@@ -2477,8 +2477,8 @@ func TestIntegrationUnpushedCommitsDetachedHeadUnfetchedRemoteBranch(t *testing.
 }
 
 // TestIntegrationRefreshRemoteDefaultBranchMovesOnlyThatRef pins the fetch the
-// landing worker's author-seat refresh runs after a Forgejo landing
-// (gt-fn9e6.55): exactly one ref — the remote's default branch, into this
+// landing worker's author-seat refresh runs after a Forgejo landing:
+// exactly one ref — the remote's default branch, into this
 // clone's remote-tracking ref for it. HEAD, the local branches, the stash, a
 // remote branch this clone never fetched and the remote's tags are all where
 // the seat left them, so a landing can ask for the refresh without disturbing
@@ -2844,7 +2844,7 @@ func revParse(t *testing.T, dir, ref string) string {
 }
 
 // notesOriginFixture returns a bare origin and a clone of it, both with main
-// checked out, for exercising the notes-push retry path (gt-2rcx).
+// checked out, for exercising the notes-push retry path.
 func notesOriginFixture(t *testing.T) (originDir, cloneDir string) {
 	t.Helper()
 	originDir = t.TempDir()
@@ -3182,7 +3182,7 @@ func TestIntegrationRuntimeArtifactPathspecsBesideEditedSource(t *testing.T) {
 // The checkout the checkpoint dog classifies: git add -A has staged everything,
 // a committed coverage/ report carries the polecat's edit, and generated output
 // sits beside it. Only HEAD can tell the two apart — the index lists both — so
-// the report's edit stays staged and the output is reset (gt-42qp3).
+// the report's edit stays staged and the output is reset.
 func TestIntegrationRuntimeArtifactPathspecsKeepsEditedCommittedReport(t *testing.T) {
 	t.Parallel()
 	dir := initTestRepo(t)
@@ -3242,7 +3242,7 @@ func TestIntegrationRuntimeArtifactPathspecsKeepsEditedCommittedReport(t *testin
 // A repo before its first commit cannot answer what HEAD tracks — git ls-tree
 // HEAD fails — so the generated output under an artifact root counts as work
 // and is kept: the classification runs on real git, where the failure is real
-// rather than stubbed (gt-ji90i).
+// rather than stubbed.
 func TestIntegrationRuntimeArtifactPathspecsUnbornHeadKeepsOutput(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

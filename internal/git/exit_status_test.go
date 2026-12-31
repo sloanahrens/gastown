@@ -22,7 +22,7 @@ import (
 // other failure exits non-zero too, and a fatal one exits 128, whose text
 // "exit status 128" contains "exit status 1": matching the error text reads a
 // corrupt repository or an unreadable object as an ordinary "no". The status
-// is read by exitCode instead (gt-7j89ny).
+// is read by exitCode instead.
 func TestRefOutcomeChecksReadExitStatus(t *testing.T) {
 	t.Parallel()
 
@@ -321,7 +321,7 @@ func stringsImportName(f *ast.File) (name string, dot bool) {
 // TestNoExitStatusTextMatchUnderInternal is the guard: no non-test Go file
 // under internal/ may decide a git outcome by searching an error's text for
 // "exit status". "exit status 128" contains "exit status 1", so such a match
-// takes a fatal error for an ordinary answer (gt-7j89ny). Read the status
+// takes a fatal error for an ordinary answer. Read the status
 // with exitCode instead.
 func TestNoExitStatusTextMatchUnderInternal(t *testing.T) {
 	t.Parallel()

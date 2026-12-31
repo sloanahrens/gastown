@@ -15,7 +15,7 @@ func cleanWorkdir(t *testing.T, dir string) (*Git, *scripted) {
 // TestCleanForceIgnoredSweepsIgnoredFiles pins the argv: the sweep worktree is
 // reused from cycle to cycle, so a leftover that .gitignore hides (a stale
 // build artifact, a cover profile) survives CleanForce and can decide a GREEN
-// verdict no commit earned (gt-oyrav).
+// verdict no commit earned.
 func TestCleanForceIgnoredSweepsIgnoredFiles(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

@@ -11,7 +11,7 @@ import (
 )
 
 // CommitSubjects lists the subjects on target..head, newest first, and nothing
-// from the target itself (gt-b9j3o.11). It runs real git, so it is an
+// from the target itself. It runs real git, so it is an
 // integration test.
 func TestIntegrationCommitSubjectsOnTargetToHead(t *testing.T) {
 	t.Parallel()

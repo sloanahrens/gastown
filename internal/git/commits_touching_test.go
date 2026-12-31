@@ -4,7 +4,7 @@ import "testing"
 
 // CommitsTouching sends rev-list the range with every pathspec after --, and
 // returns git's count. A missing pathspec, a failed rev-list and an unreadable
-// count are errors, so zero is the answer only when git said so (gt-mape5m).
+// count are errors, so zero is the answer only when git said so.
 func TestCommitsTouching(t *testing.T) {
 	t.Parallel()
 

@@ -38,7 +38,7 @@ func TestCloneArgsAndIsolation(t *testing.T) {
 		{"CloneBranch", func(g *Git, u, d string) error { return g.CloneBranch(u, d, "dev") }, "clone --single-branch --depth 1 --branch dev"},
 		{"CloneBranchPartial", func(g *Git, u, d string) error { return g.CloneBranchPartial(u, d, "dev", "blob:none") }, "clone --single-branch --filter=blob:none --branch dev"},
 		// A crew clone reads merge bases and other agents' branches, so it
-		// takes neither --depth nor --single-branch (gt-zyow0).
+		// takes neither --depth nor --single-branch.
 		{"CloneFull", func(g *Git, u, d string) error { return g.CloneFull(u, d) }, "clone"},
 		{"CloneFullWithReference", func(g *Git, u, d string) error { return g.CloneFullWithReference(u, d, "/srv/ref") }, "clone --reference-if-able /srv/ref"},
 		{"CloneBranchFull", func(g *Git, u, d string) error { return g.CloneBranchFull(u, d, "dev") }, "clone --branch dev"},
@@ -288,7 +288,7 @@ func TestWorktreeAddSubmodulesHaveNoReference(t *testing.T) {
 }
 
 // SubmoduleChanges reads gitlinks (mode 160000) from diff --raw, drops
-// .claude/ worktree pointers (gt-dg7), blanks null shas, and takes each URL
+// .claude/ worktree pointers, blanks null shas, and takes each URL
 // from .gitmodules at head.
 func TestSubmoduleChanges(t *testing.T) {
 	t.Parallel()
@@ -335,7 +335,7 @@ func TestSubmoduleChanges(t *testing.T) {
 	}
 }
 
-// A short sha on the error path must not panic formatting sha[:8] (gt-dg7).
+// A short sha on the error path must not panic formatting sha[:8].
 func TestPushSubmoduleCommitShortSHAError(t *testing.T) {
 	t.Parallel()
 	s := newScripted(nil)
