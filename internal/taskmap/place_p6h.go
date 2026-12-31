@@ -1,6 +1,6 @@
 package taskmap
 
-// Placements for batch P6 piece H (gt-ic36di): the update job that installs the
+// Placements for batch P6 piece H: the update job that installs the
 // newest build, the command that records the daemon and polecat image digests
 // for one green commit, the rollback that returns the daemon to the pair its
 // last digest install replaced, and the reader of the last run's record. Group

@@ -1,6 +1,6 @@
 package taskmap
 
-// Placements for batch P7, part 4 (gt-f04rl3): the rest of the gt town family,
+// Placements for batch P7, part 4: the rest of the gt town family,
 // the control cluster's render, the loopback forward and its launchd job, and
 // the town-state split and its day-one checks.
 //

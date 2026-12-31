@@ -1,12 +1,12 @@
 package taskmap
 
-// Placements for batch P6 piece D (gt-gdmv5k): the commands that put a
+// Placements for batch P6 piece D: the commands that put a
 // molecule on an agent's hook, take it off again, and wait for the next event
 // in a patrol loop. Group judgement: attach, attach-from-mail, attachment and
 // burn sit in dispatch beside the hook commands, because they read and change
 // the same attachment the hook family shows and clears; await-signal sits there
 // too, not in internal, because an agent runs it by hand inside a patrol loop
-// rather than gt invoking it as plumbing (gt-f9qwcc).
+// rather than gt invoking it as plumbing.
 func init() {
 	Register(
 		Entry{Path: "mol attach", Group: "dispatch", Use: "Use this when a molecule needs to sit on an agent's hook, naming the pinned bead to attach it to another agent or giving only the molecule ID to attach it to your own.", Check: "the run prints Attached with the molecule and the time it was attached"},

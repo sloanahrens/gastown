@@ -1,6 +1,6 @@
 package taskmap
 
-// Placements for batch P7, part 6 (gt-rc89ye): the rest of the town-state
+// Placements for batch P7, part 6: the rest of the town-state
 // family — the split check, the migrate pair that proves a volume copy and
 // prints the way back, the cluster seed and the rehearsal profile that runs on
 // what the seed wrote.

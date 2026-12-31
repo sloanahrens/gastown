@@ -1,6 +1,6 @@
 package taskmap
 
-// Placements for batch P6 piece E (gt-m6ramj): the molecule commands that
+// Placements for batch P6 piece E: the molecule commands that
 // show where a molecule has got to and what comes next. Group judgement:
 // current, progress and dag sit in orient because each reads a molecule's
 // state without changing it, and an agent reaches for them to find its place;

@@ -1,6 +1,6 @@
 package taskmap
 
-// Placements for batch P6 piece C (gt-8pefhr): reading, running and syncing
+// Placements for batch P6 piece C: reading, running and syncing
 // formulas, the overlay that shows one formula's changes, and the mol
 // namespace. Group judgement: formula show, run and sync sit in dispatch with
 // the rest of the formula namespace, because a formula defines the work a town

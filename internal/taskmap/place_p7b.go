@@ -1,6 +1,6 @@
 package taskmap
 
-// Placements for batch P7, part 2 (gt-975w2u): gt land wait and the gt reaper
+// Placements for batch P7, part 2: gt land wait and the gt reaper
 // family. land wait prints the outcome of a landing of the caller's own crew
 // branch, so it sits in land beside the commands that queue one.
 //
