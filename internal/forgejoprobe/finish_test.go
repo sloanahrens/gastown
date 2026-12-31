@@ -19,7 +19,7 @@ const (
 )
 
 // staleRecord is what an earlier run left under finishRecord: a green record of
-// another commit, which Finish must not let the cutover read after this run.
+// another commit, which Finish must not leave in place after this run.
 const staleRecord = "rig=gastown\nrepo=acme/gastown\ncommit=stale-sha\ncontext=forgejo/gastown\nverdict=green\ntime=2026-10-29T01:00:00Z\nepoch=1793235600\n"
 
 // finisher is a Finisher that records the calls Finish makes, in order, and logs

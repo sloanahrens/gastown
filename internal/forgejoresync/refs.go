@@ -181,7 +181,7 @@ func gitCommand(ctx context.Context, name string, args ...string) *exec.Cmd {
 
 // gitCommandIn is gitCommand over the environment it is handed, so a test pins
 // what a git child inherits without starting git. The environment is
-// forgejoprov.GitChildEnv's: no git child the cutover starts inherits the admin
+// forgejoprov.GitChildEnv's: no git child started here inherits the admin
 // token, under either name, or a repository pin.
 func gitCommandIn(ctx context.Context, environ []string, name string, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, name, args...)

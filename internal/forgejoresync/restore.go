@@ -26,7 +26,7 @@ type Step struct {
 	Run  func() error
 }
 
-// restore re-runs the provisioner in process with the options a cutover used, so it
+// restore re-runs the provisioner in process with the rig's provisioning options, so it
 // recreates main's rule. Under a dry run it sends nothing and logs what it would do.
 // The run is bounded by its own deadline, derived from the background context, so a
 // failure earlier in the run does not cancel the restore.

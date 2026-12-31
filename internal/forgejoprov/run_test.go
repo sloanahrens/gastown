@@ -350,7 +350,7 @@ func TestRunDriftIsRefused(t *testing.T) {
 	}
 }
 
-// TestRunRemovesCandidateBranchRule: a land/* rule left by an earlier cutover is deleted
+// TestRunRemovesCandidateBranchRule: a land/* rule already on the repository is deleted
 // through its encoded name, and main is created, not touched.
 func TestRunRemovesCandidateBranchRule(t *testing.T) {
 	t.Parallel()

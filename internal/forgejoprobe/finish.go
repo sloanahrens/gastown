@@ -44,8 +44,8 @@ type Finisher interface {
 // behind would be found by every later run. A red verdict exits ExitFailure
 // whatever rc says. A green run whose push did not run the rig's hooks exits
 // ExitHooksNotExercised, not ExitOK. Only a run that proved green writes a
-// record; every other outcome removes the record an earlier run left, so the
-// cutover never reads a stale green.
+// record; every other outcome removes the record an earlier run left, so a
+// stale green is never left behind.
 func Finish(f Finisher, green bool, mode PushMode, rc int) int {
 	if err := f.Cleanup(); err != nil {
 		rc = ExitFailure
@@ -95,9 +95,8 @@ func finishBranch(f Finisher, rc int) int {
 	return rc
 }
 
-// finishGreen writes the green record only when the rig's hooks ran: the cutover
-// reads the record as the proof that they did. It reports whether the record
-// was written.
+// finishGreen writes the green record only when the rig's hooks ran, since the
+// record is the proof that they did. It reports whether the record was written.
 func finishGreen(f Finisher, mode PushMode) (int, bool) {
 	if !mode.HooksExercised() {
 		f.Logf("the probe is green, but the rig's hooks were NOT exercised: no rig repository at %s, so no record was written", f.Bare())
@@ -114,7 +113,7 @@ func finishGreen(f Finisher, mode PushMode) (int, bool) {
 
 // removeStaleRecord removes the record an earlier run left, since this run did not
 // write one. A removal that fails is named by its path and fails the run whatever
-// rc was: the stale record would still be there for the cutover to read, and a
+// rc was: the stale record would still be there to be read as current, and a
 // refused command line's exit 2 would not say so.
 func removeStaleRecord(f Finisher, rc int) int {
 	err := f.RemoveRecord()

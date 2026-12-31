@@ -67,7 +67,7 @@ type State struct {
 	// LastPromoted is the commit the target's main was last advanced to, or
 	// found already holding: a promotion that needs no push still records the
 	// commit the target is at, so a reader is not left with "never promoted"
-	// on a rig cut over with the target already green (gt-fn9e6.53).
+	// on a rig added with the target already green.
 	LastPromoted string `json:"last_promoted,omitempty"`
 	// LastPromotedAt is when that push succeeded.
 	LastPromotedAt time.Time `json:"last_promoted_at,omitzero"`
@@ -169,10 +169,10 @@ func (p *Promoter) Promote(st State, commit string) State {
 		// divergence or error can still hold, so an operator's hand
 		// reconciliation stops alarming on the next green verdict.
 		//
-		// The commit is recorded anyway: a rig cut over with GitHub main
+		// The commit is recorded anyway: a rig added with GitHub main
 		// already equal to its green main promotes nothing here, and an
 		// unrecorded promotion leaves townhealth reading promote as unknown
-		// until some later landing happens to push (gt-fn9e6.53).
+		// until some later landing happens to push.
 		//
 		// LastPromotedAt is when a push succeeded, so a first record takes
 		// the current time and an existing one is left alone: nothing was

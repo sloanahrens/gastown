@@ -88,7 +88,7 @@ func (o *Options) Bare() string {
 	return filepath.Join(o.TownRoot, o.Rig, ".repo.git")
 }
 
-// Record is the file a green run leaves for the cutover to read:
+// Record is the file a green run leaves:
 // <config-dir>/probe-<rig>.record.
 func (o *Options) Record() string {
 	return recordPath(o.ConfigDir, o.Rig)

@@ -37,14 +37,14 @@ type TempFile interface {
 	Close() error
 }
 
-// recordPath is the record the cutover reads: <config-dir>/probe-<rig>.record.
+// recordPath is the rig's green record: <config-dir>/probe-<rig>.record.
 func recordPath(configDir, rig string) string {
 	return filepath.Join(configDir, "probe-"+rig+".record")
 }
 
 // WriteRecord stores the green verdict of rig's probe of sha as key=value lines
 // under configDir and returns the record's path. The lines go to a temporary
-// file that is renamed into place, so a cutover never reads a half-written
+// file that is renamed into place, so a reader never sees a half-written
 // record. A failed step removes the temporary file and returns an error that
 // names the step. A rig, repo, commit or context the record cannot hold writes
 // nothing.
@@ -89,7 +89,7 @@ func requireRecordValues(repo, sha, ctx string) error {
 }
 
 // RemoveRecord removes the rig's green record, so a run that did not prove green
-// leaves none for the cutover to read. A record that is already absent is success.
+// leaves none behind. A record that is already absent is success.
 // A rig the command line would refuse removes nothing.
 func RemoveRecord(fsys FS, configDir, rig string) error {
 	if err := requireRig(rig); err != nil {
@@ -111,8 +111,8 @@ func removeTemp(fsys FS, name string) error {
 	return nil
 }
 
-// recordContent is the seven key=value lines of a green record, in the order the
-// cutover reads them. The time is UTC, written twice: as text and as epoch seconds.
+// recordContent is the seven key=value lines of a green record, in their fixed
+// order. The time is UTC, written twice: as text and as epoch seconds.
 func recordContent(now time.Time, rig, repo, sha, ctx string) string {
 	now = now.UTC()
 	return fmt.Sprintf("rig=%s\nrepo=%s\ncommit=%s\ncontext=%s\nverdict=green\ntime=%s\nepoch=%d\n",
