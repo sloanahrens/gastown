@@ -122,7 +122,7 @@ func bondBD(fake *fakeCook, clock *bondFakeClock) formulaBD {
 }
 
 // TestBondSerializesAcrossProcesses: two slings bonding at once take turns on
-// the town lock, so bd never runs two bonds at the same time (gt-40twy).
+// the town lock, so bd never runs two bonds at the same time.
 //
 // The two formulaBD values open the lock file separately, as two sling
 // processes do: flock admits one holder per open file description.
@@ -219,7 +219,7 @@ func TestBondSerializesAcrossProcesses(t *testing.T) {
 }
 
 // TestBondLockWaitIsBounded: a lock another sling never releases ends the
-// bond in an error within the bound instead of a hung sling (gt-40twy).
+// bond in an error within the bound instead of a hung sling.
 func TestBondLockWaitIsBounded(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -312,7 +312,7 @@ func TestBondRefusesWhenTheLockFileWillNotOpen(t *testing.T) {
 
 // TestBondBackoffHasJitter: the pause before a retried bond is drawn from the
 // injected source, so slings that lost the same commit do not come back in
-// step (gt-40twy). Jitter 0 and 0.5 are the ends the ±25% band makes exact:
+// step. Jitter 0 and 0.5 are the ends the ±25% band makes exact:
 // 100ms*0.75 and 200ms*1.0.
 func TestBondBackoffHasJitter(t *testing.T) {
 	t.Parallel()

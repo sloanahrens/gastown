@@ -388,7 +388,7 @@ func TestInstantiateFormulaOnBead_DirectBondParseFailure(t *testing.T) {
 }
 
 // A bead title reaches bd as one argv element, never through a shell: the
-// metacharacters arrive byte-for-byte (gt-4k3fj.12).
+// metacharacters arrive byte-for-byte.
 func TestBondFormulaDirectPassesShellMetacharactersVerbatim(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -416,8 +416,8 @@ func TestBondFormulaDirectPassesShellMetacharactersVerbatim(t *testing.T) {
 }
 
 // The bond error carries bd's own cause (the engine reads it from bd's --json
-// failure payload), not just "exit status 1" (gt-4k3fj.12). A 1213 is retried
-// first (gt-4ckuf), so this also pins the retry's cap: exhaustion reports the
+// failure payload), not just "exit status 1". A 1213 is retried
+// first, so this also pins the retry's cap: exhaustion reports the
 // cause, having made exactly bdContentionAttempts attempts rather than looping.
 func TestBondFormulaDirectErrorCarriesBdJSONCause(t *testing.T) {
 	t.Parallel()
