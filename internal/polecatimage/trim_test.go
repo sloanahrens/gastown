@@ -98,7 +98,7 @@ func TestTrimCacheTreeFallsBackToTheModuleCache(t *testing.T) {
 // TestTrimCacheTreeStampsAFileWithTheLaterOfItsTimes drives both directions of
 // the LRU rule: a fresh mtime rescues a stale atime, and a fresh atime rescues a
 // stale mtime, because Go touches the mtime of an entry it reuses and a noatime
-// mount leaves the atime stale (gt-3g7p2).
+// mount leaves the atime stale.
 func TestTrimCacheTreeStampsAFileWithTheLaterOfItsTimes(t *testing.T) {
 	t.Parallel()
 	requireLinuxStat(t)
@@ -112,7 +112,7 @@ func TestTrimCacheTreeStampsAFileWithTheLaterOfItsTimes(t *testing.T) {
 
 // requireLinuxStat skips a test of the Linux free-space and access-time reads:
 // stat_other.go is the by-design fallback off Linux, where the trim helpers
-// never run since the gt-wrap cutover (gt-qq5kv4).
+// never run since the gt-wrap cutover.
 func requireLinuxStat(t *testing.T) {
 	t.Helper()
 	if runtime.GOOS != "linux" {
@@ -193,7 +193,7 @@ func TestTrimCacheTreeRefusesASymlinkedRoot(t *testing.T) {
 
 // TestTrimCacheTreeNamesAMeasureItCannotRepeat is the second measurement: the
 // tree was read, files were removed, and then it could not be read again, so the
-// trim reports that rather than a size it never saw (gt-tpg0p.7).
+// trim reports that rather than a size it never saw.
 func TestTrimCacheTreeNamesAMeasureItCannotRepeat(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -247,7 +247,7 @@ func TestListCacheFilesRefusesAPathThatIsNotADirectory(t *testing.T) {
 
 // TestTrimCacheTreeNamesTheDirectoryItCouldNotList is the failure attribution:
 // the error names go-build, the subtree whose listing failed, and the module
-// cache is never touched (gt-tpg0p.7).
+// cache is never touched.
 func TestTrimCacheTreeNamesTheDirectoryItCouldNotList(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()

@@ -988,7 +988,7 @@ func TestDiskTrimPathsFSReportsAShardDirectoryThatIsNotThere(t *testing.T) {
 	}
 }
 
-// TestDiskTrimPathsFSReportsAClaimRootThatIsNotThere pins the adapter's open refusal (gt-dw8x7e).
+// TestDiskTrimPathsFSReportsAClaimRootThatIsNotThere pins the adapter's open refusal.
 func TestDiskTrimPathsFSReportsAClaimRootThatIsNotThere(t *testing.T) {
 	t.Parallel()
 	if _, err := diskTrimPathsFS().open(filepath.Join(t.TempDir(), "absent")); err == nil {
@@ -1028,7 +1028,7 @@ func TestRemoveTrimPathsRefusesAShardCountOfNone(t *testing.T) {
 	}
 }
 
-// TestRemoveTrimPathsOpensTheClaimRootOnce pins the run's one os.Root across three targets (gt-dw8x7e).
+// TestRemoveTrimPathsOpensTheClaimRootOnce pins the run's one os.Root across three targets.
 func TestRemoveTrimPathsOpensTheClaimRootOnce(t *testing.T) {
 	t.Parallel()
 	f := newFakeTrimFS()
@@ -1058,7 +1058,7 @@ func TestRemoveTrimPathsRefusesAClaimRootItCannotOpen(t *testing.T) {
 // TestRemoveTrimPathsOnDiskRefusesADirectorySwappedForALinkOutOfTheClaim runs the helper on a real
 // directory tree and swaps the listed file's directory for a symlink to a directory outside the claim
 // after the guard has resolved it and before the removal runs: the removal, not the guard, must refuse
-// it, and the file outside the claim must survive (gt-cahkg).
+// it, and the file outside the claim must survive.
 func TestRemoveTrimPathsOnDiskRefusesADirectorySwappedForALinkOutOfTheClaim(t *testing.T) {
 	t.Parallel()
 	base := t.TempDir()
@@ -1202,7 +1202,7 @@ func TestRemoveTrimPathsOnDiskRemovesAFileUnderTheClaim(t *testing.T) {
 // TestRemoveTrimPathsDiskKeepsAYoungFileAndRemovesAnOldFile runs the helper through the disk
 // filesystem on a real claim tree, so the age floor judges the modification time the file carries
 // rather than one a fake supplies: a file modified inside the floor is kept and stays on disk, one
-// older than the floor is removed, and the counts say so (gt-tzwhyi).
+// older than the floor is removed, and the counts say so.
 func TestRemoveTrimPathsDiskKeepsAYoungFileAndRemovesAnOldFile(t *testing.T) {
 	t.Parallel()
 	base := t.TempDir()

@@ -4,7 +4,7 @@ import "testing"
 
 // TestEstimateOf pins which bead labels carry one estimate. A bead with a
 // single sp:N label has that estimate; a bead with none, with a label ParseLabel
-// refuses, or with two different estimates has none (gt-cdhagm).
+// refuses, or with two different estimates has none.
 func TestEstimateOf(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

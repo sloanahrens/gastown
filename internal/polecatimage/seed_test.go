@@ -666,8 +666,7 @@ func TestCloneSeedChecksEachPinOutAtItsCommit(t *testing.T) {
 }
 
 // TestCloneSeedSkipsTheCloneWhenTheMarkerHoldsThePins: the marker the seed pass writes is what
-// makes a rerun free, so an init container that finds it clones nothing and creates nothing
-// (gt-posdj).
+// makes a rerun free, so an init container that finds it clones nothing and creates nothing.
 func TestCloneSeedSkipsTheCloneWhenTheMarkerHoldsThePins(t *testing.T) {
 	t.Parallel()
 	h := newSeedHarness(t)
@@ -745,7 +744,7 @@ func TestCloneSeedRefusesNoClaim(t *testing.T) {
 
 // TestSeedMarkerRoundTripsThroughTheClaimFiles: the seed container writes the marker through the
 // real filesystem, and the init container reads it back the same way, so a rerun with the same pins
-// clones nothing (gt-posdj). Only the children are fake: no git or go runs.
+// clones nothing. Only the children are fake: no git or go runs.
 func TestSeedMarkerRoundTripsThroughTheClaimFiles(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -786,7 +785,7 @@ func TestSeedMarkerRoundTripsThroughTheClaimFiles(t *testing.T) {
 }
 
 // TestSeedMarkerReseedsWhenThePinsChange: a claim seeded from one pin set is cloned and reseeded
-// from a changed one, through the real files, so the marker alone tells the two apart (gt-posdj).
+// from a changed one, through the real files, so the marker alone tells the two apart.
 func TestSeedMarkerReseedsWhenThePinsChange(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
