@@ -39,7 +39,7 @@ func TestJobsDutiesRows(t *testing.T) {
 }
 
 // TestJobsDutiesBackupRow covers the backup duty's row when the record judges
-// nothing. The backup-overdue wake reads that row (gt-tovu8m), so it stays while
+// nothing. The backup-overdue wake reads that row, so it stays while
 // the reconciler is on, or its config cannot be read, and the record is absent;
 // an unreadable record always has it. A readable record that judges no backup
 // adds it too: the reconciler always judges backup, so its absence is no verdict.
@@ -115,7 +115,7 @@ func TestJobsDutiesUnknownRaises(t *testing.T) {
 }
 
 // TestJobsDutiesGCName pins the gc duty row's name: it starts with
-// daemon.JobOverdueDutyGCPrefix, so the packages cannot drift (gt-n3cwnr).
+// daemon.JobOverdueDutyGCPrefix, so the packages cannot drift.
 func TestJobsDutiesGCName(t *testing.T) {
 	t.Parallel()
 	duty := config.ReconcilerDutyGC + ":hm"

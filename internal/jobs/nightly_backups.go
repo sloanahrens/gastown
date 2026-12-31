@@ -3,7 +3,7 @@ package jobs
 import "github.com/steveyegge/gastown/internal/config"
 
 // nightlyBackupsName is the one row the nightly Dolt and town-state backups read
-// as (gt-i5952f).
+// as.
 const nightlyBackupsName = "nightly_backups"
 
 // foldNightlyBackups folds the duty:backup and duty:town_state rows into one

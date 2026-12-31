@@ -193,8 +193,7 @@ func TestJobsState(t *testing.T) {
 	}
 }
 
-// TestJobsGrace: Grace is graceOf, the cadence's quarter floored at minGrace
-// (gt-tg3a1i).
+// TestJobsGrace: Grace is graceOf, the cadence's quarter floored at minGrace.
 func TestJobsGrace(t *testing.T) {
 	t.Parallel()
 	for cadence, want := range map[time.Duration]time.Duration{
@@ -392,7 +391,7 @@ func TestJobsPluginCadence(t *testing.T) {
 
 // TestJobsPluginCadenceUnreadable is bead gt-o8ok33: an unlistable town or rig
 // plugins directory (forced through the injected reader), an unparseable
-// plugin.md (gt-969wev) or an unreadable rigs.json gives one unknown failed
+// plugin.md or an unreadable rigs.json gives one unknown failed
 // row with its error text; List returns no error and the other rows hold.
 func TestJobsPluginCadenceUnreadable(t *testing.T) {
 	t.Parallel()
@@ -1268,7 +1267,7 @@ func TestJobsEmptyTownRoot(t *testing.T) {
 var builtInCadenceSteps = map[string]bool{updateJobName: true, "cluster_drift": true}
 
 // defaultCadenceSteps are the self-timed patrols whose code default is their
-// cadence when the config names no interval (gt-pg7m5h), with the default and
+// cadence when the config names no interval, with the default and
 // the state a town with no config reads. The opt-in patrols are off; events_prune
 // and git_hygiene default on, so with no run recorded they read never_run.
 var defaultCadenceSteps = map[string]struct {
@@ -1858,7 +1857,7 @@ func TestJobDueAllowsTheLongestRecentRun(t *testing.T) {
 	}
 }
 
-// TestJobsTickerQuietAfterStart: a ticker job reads ok in the post-restart window (gt-kbc2kx).
+// TestJobsTickerQuietAfterStart: a ticker job reads ok in the post-restart window.
 func TestJobsTickerQuietAfterStart(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

@@ -36,7 +36,7 @@ const (
 	// nodeDiskSandboxStaleAfter is the staleness bound for the sandbox
 	// cluster's reading, which the daemon writes only on the daily pass and
 	// the interval passes: the 15-minute bound above would call a healthy
-	// reading unknown all day (gt-jx56c6). This is a daily pass plus slack.
+	// reading unknown all day. This is a daily pass plus slack.
 	nodeDiskSandboxStaleAfter = 26 * time.Hour
 	// nodeDiskSandboxNote says which node the sandbox row's figure is, since a
 	// cluster with several nodes shows only its busiest node.

@@ -27,7 +27,7 @@ const patrolConfigRow = "patrol_config"
 const dutyStaleAfter = 30 * time.Minute
 
 // dutyBackupRow is the backup duty's row when no record judges it: the
-// backup-overdue wake reads this row (gt-tovu8m), so it must exist for the
+// backup-overdue wake reads this row, so it must exist for the
 // wake to fire on a missing or unreadable record. Its last run is unrecorded,
 // so the wake raises once the duty is past two cadences.
 func dutyBackupRow() Job {
