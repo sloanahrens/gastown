@@ -13,7 +13,7 @@ import (
 // phase lines go to, so this test drives the background env's closure — the
 // phase each Sling call reports as it ends, its trace, the line it adds, the
 // name and error it returns — with a fake sling and no bd, git, tmux or
-// gateway (gt-wh4ihn, gt-38ckgn).
+// gateway.
 
 //testpolicy:allow parallel — installs the process-wide design/notes cache specSlingEnvWith stores, which another test must not see mid-run
 func TestSpecBackgroundSlingPhases(t *testing.T) {
@@ -42,8 +42,7 @@ func TestSpecBackgroundSlingPhases(t *testing.T) {
 				}
 				// Read the writer after the phase ended and before the sling
 				// returns: the background env must build its trace with
-				// newSpecSlingTrace, or a killed sling logs no phase at all
-				// (gt-38ckgn).
+				// newSpecSlingTrace, or a killed sling logs no phase at all.
 				if got := phases.String(); !strings.Contains(got, session.PhaseLinePrefix+"fake ") {
 					t.Errorf("writer after the phase ended = %q, want a line with %q; the env must build the trace with newSpecSlingTrace", got, session.PhaseLinePrefix+"fake ")
 				}

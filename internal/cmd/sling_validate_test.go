@@ -54,12 +54,12 @@ func TestValidateTarget(t *testing.T) {
 		// A two-segment path whose first segment is neither a role nor a rig is
 		// the <rig>/<name> shorthand the resolver tries against polecat and
 		// crew lookup. This check is syntactic and does not judge the rig name,
-		// a retired role name (gt-rwp7z.11) included: the resolver refuses the
+		// a retired role name included: the resolver refuses the
 		// target when no session answers to it.
 		{name: "retired role sub-path is shorthand", target: "mayor/toast", wantErr: false},
 
 		// Invalid targets — a role that is not a rig has no role under it
-		// either, so a three-segment path names no known role (gt-rwp7z.11).
+		// either, so a three-segment path names no known role.
 		{name: "retired role sub-path", target: "mayor/something/more", wantErr: true, errMsg: "unknown role"},
 	}
 

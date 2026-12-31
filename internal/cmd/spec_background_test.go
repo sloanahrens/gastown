@@ -20,7 +20,7 @@ import (
 	"github.com/steveyegge/gastown/internal/specdispatch"
 )
 
-// Background slings (gt-5h70s): the tick plans and hands its slings back, and
+// Background slings: the tick plans and hands its slings back, and
 // later ticks are told which slings still run.
 
 func backgroundEnv(f *fakeSpecTown) specDispatchEnv {
@@ -155,7 +155,7 @@ func TestSpecTickCountsSlingsRunningFromEarlierTicks(t *testing.T) {
 
 // A sling in its first minute has no session, so the roster shows no spawn. The
 // stagger must still hold the next sling until the running one's start is a gap
-// old (gt-vames).
+// old.
 func TestSpecDispatchInFlightHonorsMinSpawnGap(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -199,7 +199,7 @@ func TestSpecInFlightWithoutAStartStillParses(t *testing.T) {
 
 // A candidate that names the files a running sling's bead names is not held
 // for the overlap: the tick hands it back as a pending sling and says nothing
-// about a hold (gt-e1ufo).
+// about a hold.
 func TestBackgroundTickSlingsACandidateOverlappingARunningSling(t *testing.T) {
 	t.Parallel()
 	const guard = "internal/daemon/overrun_guard.go"
@@ -354,7 +354,7 @@ func runCensusJob(t *testing.T, town string, gateway *sandbox.Fake, env specDisp
 }
 
 // A `gt spec sling` job runs under the per-sling sandbox census the foreground
-// sling starts (gt-4pg3uu): a read inside its sling step goes through the
+// sling starts: a read inside its sling step goes through the
 // census, and the census is gone when the job returns, including when the sling
 // fails.
 //
@@ -393,7 +393,7 @@ func TestSpecSlingJobRunsUnderASandboxCensus(t *testing.T) {
 }
 
 // Each `gt spec sling` job starts its own census: the listing the first job
-// fetched is not seen by the second (gt-4pg3uu).
+// fetched is not seen by the second.
 //
 //testpolicy:allow parallel — swaps the process-wide sandbox routing, which another test must not see mid-run
 func TestSpecSlingJobsDoNotShareACensus(t *testing.T) {
@@ -418,8 +418,7 @@ func TestSpecSlingJobsDoNotShareACensus(t *testing.T) {
 
 // A background sling continues the assignee-lock-timeout run the tick read: the
 // count rides the job through the wire, so a bead whose timeouts arrive through
-// `gt spec sling --job` labels on the third one as a foreground sling's does
-// (gt-a4cdcd).
+// `gt spec sling --job` labels on the third one as a foreground sling's does.
 func TestBackgroundSlingCarriesTheLockTimeoutCount(t *testing.T) {
 	t.Parallel()
 	lockTimeout := fmt.Errorf("serializing hook write for gastown/polecats/sbx-flash-1: %w", ErrAssigneeLockTimeout)
@@ -513,8 +512,7 @@ func TestSpecSlingHoldStopsAPlannedSling(t *testing.T) {
 
 // A rig's dispatch hold stops a sling the tick planned before the hold was
 // set, and only for the held rig: the sling reads the same record the tick
-// does, so the hold covers the window between the plan and the sling
-// (gt-vty1v).
+// does, so the hold covers the window between the plan and the sling.
 func TestSpecSlingHoldStopsAPlannedSlingIntoaHeldRig(t *testing.T) {
 	t.Parallel()
 	town := parkTown(t)
@@ -580,7 +578,7 @@ func TestSpecLiveWithInFlight(t *testing.T) {
 }
 
 // A running sling whose bead is assigned to a polecat with a live session is
-// that seat, which the roster already counts, so it adds nothing (gt-7vmtta).
+// that seat, which the roster already counts, so it adds nothing.
 // The seat is matched by name, because its bead may not be hooked in the
 // roster yet.
 func TestSpecInFlightAddedSkipsASlingWhoseSeatIsLiveByName(t *testing.T) {
@@ -600,7 +598,7 @@ func TestSpecInFlightAddedSkipsASlingWhoseSeatIsLiveByName(t *testing.T) {
 }
 
 // A running sling whose assignee names no live seat is still added: it is
-// filling a seat the roster cannot show yet (gt-7vmtta).
+// filling a seat the roster cannot show yet.
 func TestSpecInFlightAddedKeepsASlingWhoseAssigneeIsNotLive(t *testing.T) {
 	t.Parallel()
 	seats := specSlingSeats{
@@ -615,7 +613,7 @@ func TestSpecInFlightAddedKeepsASlingWhoseAssigneeIsNotLive(t *testing.T) {
 
 // A running sling whose bead cannot be read is added as before, even when the
 // failed read carries an assignee that names a live seat: an error is no
-// assignee, so the error goes toward fewer slings and never more (gt-txe9ew).
+// assignee, so the error goes toward fewer slings and never more.
 func TestSpecInFlightAddedKeepsASlingWhenTheBeadReadFails(t *testing.T) {
 	t.Parallel()
 	show := func(string) (specdispatch.Spec, error) {
@@ -632,7 +630,7 @@ func TestSpecInFlightAddedKeepsASlingWhenTheBeadReadFails(t *testing.T) {
 }
 
 // A running sling whose bead has no assignee yet names no seat, so it is added
-// as before; the seat it fills is one the roster cannot show yet (gt-txe9ew).
+// as before; the seat it fills is one the roster cannot show yet.
 func TestSpecInFlightAddedKeepsASlingWhoseBeadHasNoAssigneeYet(t *testing.T) {
 	t.Parallel()
 	show := func(string) (specdispatch.Spec, error) { return specdispatch.Spec{}, nil }
@@ -647,7 +645,7 @@ func TestSpecInFlightAddedKeepsASlingWhoseBeadHasNoAssigneeYet(t *testing.T) {
 }
 
 // The show seam is the only source of an assignee, and the memo spends one read
-// per bead however often the tick asks for it (gt-q18zv7).
+// per bead however often the tick asks for it.
 func TestSpecSlingAssigneesReadsEachBeadOnce(t *testing.T) {
 	t.Parallel()
 	assignees := map[string]string{
@@ -676,8 +674,7 @@ func TestSpecSlingAssigneesReadsEachBeadOnce(t *testing.T) {
 }
 
 // A read that fails yields no assignee even though the Spec it came with names
-// one, and the failure is memoized too: the sling is added once the tick
-// (gt-q18zv7).
+// one, and the failure is memoized too: the sling is added once the tick.
 func TestSpecSlingAssigneesTreatsAReadErrorAsNoAssignee(t *testing.T) {
 	t.Parallel()
 	reads := 0
@@ -697,7 +694,7 @@ func TestSpecSlingAssigneesTreatsAReadErrorAsNoAssignee(t *testing.T) {
 	}
 }
 
-// Without a show seam there is nothing to read an assignee from (gt-q18zv7).
+// Without a show seam there is nothing to read an assignee from.
 func TestSpecSlingAssigneesWithoutAShowSeamHasNoAssignee(t *testing.T) {
 	t.Parallel()
 	if got := specSlingAssignees(nil)("gt-a"); got != "" {

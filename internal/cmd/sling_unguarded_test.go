@@ -26,7 +26,7 @@ func (s unrevisioned) Show(id string) (*beads.Issue, error) {
 
 // TestUnguardedWritesReportAnUnrevisionedRead: a description write whose read
 // gave no revision is reported on its bead and still lands; one whose read gave
-// a revision is not reported (gt-85xqli).
+// a revision is not reported.
 func TestUnguardedWritesReportAnUnrevisionedRead(t *testing.T) {
 	t.Parallel()
 	writes := []struct {
@@ -72,7 +72,7 @@ func TestUnguardedWritesReportAnUnrevisionedRead(t *testing.T) {
 }
 
 // TestUnguardedPrinterPrintsFirstCallOnce: a hand sling's printer writes the
-// notice once, naming the first unguarded bead and its rig (gt-7rm0z7).
+// notice once, naming the first unguarded bead and its rig.
 func TestUnguardedPrinterPrintsFirstCallOnce(t *testing.T) {
 	t.Parallel()
 	var out bytes.Buffer
@@ -87,7 +87,7 @@ func TestUnguardedPrinterPrintsFirstCallOnce(t *testing.T) {
 }
 
 // TestUnguardedPrinterKeepsExistingReporter: a store set that already has an
-// unguarded func keeps it and prints nothing to the terminal (gt-7rm0z7).
+// unguarded func keeps it and prints nothing to the terminal.
 func TestUnguardedPrinterKeepsExistingReporter(t *testing.T) {
 	t.Parallel()
 	var out bytes.Buffer
@@ -105,7 +105,7 @@ func TestUnguardedPrinterKeepsExistingReporter(t *testing.T) {
 
 // TestUnguardedSlingNoticeNamesTheFirstBead: a sling whose trace holds unguarded
 // writes adds one notice naming its rig and the first bead; a sling with none
-// adds no notice (gt-85xqli).
+// adds no notice.
 //
 //testpolicy:allow parallel — installs the process-wide design/notes cache specSlingEnvWith stores
 func TestUnguardedSlingNoticeNamesTheFirstBead(t *testing.T) {

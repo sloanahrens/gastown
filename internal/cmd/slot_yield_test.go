@@ -12,7 +12,7 @@ import (
 )
 
 // gateRunningReport is the town's pool with the landing worker on reserved slot 0 and
-// the pool yielding to it (gt-22hdp.29).
+// the pool yielding to it.
 func gateRunningReport() slot.Report {
 	gate := &slot.Owner{Role: "gastown/landing", PID: 4242, AcquiredAt: time.Now().Add(-5 * time.Minute), Slot: 0}
 	return slot.Report{
@@ -78,7 +78,7 @@ func TestSlotHistoryReason_GateRunning(t *testing.T) {
 }
 
 // TestSlotHistoryReason_FullSuiteHeld: a history entry for a wait behind the
-// whole-tree cap names the run it ceded to (gt-dhcmp).
+// whole-tree cap names the run it ceded to.
 func TestSlotHistoryReason_FullSuiteHeld(t *testing.T) {
 	t.Parallel()
 	e := slot.HistoryEntry{Reason: slot.WaitReasonFullSuiteHeld, HolderRole: "gastown/tier-sweep", HolderPID: 4242}
@@ -91,8 +91,7 @@ func TestSlotHistoryReason_FullSuiteHeld(t *testing.T) {
 }
 
 // TestSlotHistoryReason_InstallPending: a history entry for a post-landing wait
-// spent behind an install names the marker's writer, or the failed read
-// (gt-t135z).
+// spent behind an install names the marker's writer, or the failed read.
 func TestSlotHistoryReason_InstallPending(t *testing.T) {
 	t.Parallel()
 	e := slot.HistoryEntry{Reason: slot.WaitReasonInstallPending, InstallPID: 4242}
