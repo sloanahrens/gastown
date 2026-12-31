@@ -56,7 +56,7 @@ func envGetter(env map[string]string) func(string) string {
 
 // TestPermissionRequestDeniesForAutonomousSession pins the decision the bead
 // asks for: an ask raised in a session nobody can answer becomes a denial whose
-// message carries a retry formulation that will not ask again (gt-8stz). The
+// message carries a retry formulation that will not ask again. The
 // count assertion fails a version that denies nothing or denies everything.
 func TestPermissionRequestDeniesForAutonomousSession(t *testing.T) {
 	t.Parallel()
@@ -261,7 +261,7 @@ func TestPermissionRequestEscalatesOncePerShape(t *testing.T) {
 // TestUnreadableCommandsEscalatePerCall pins that the unreadable shape does not
 // merge distinct calls: every unreadable command shares the label "bash
 // unreadable", so the marker must key on the call, or a second unreadable call in
-// the same session is suppressed as a repeat of the first (gt-dmponl). A repeat of
+// the same session is suppressed as a repeat of the first. A repeat of
 // the same call is still suppressed.
 func TestUnreadableCommandsEscalatePerCall(t *testing.T) {
 	t.Parallel()
@@ -424,7 +424,7 @@ func TestPromptShapeParsedReading(t *testing.T) {
 }
 
 // TestUnreadableCommandFailsClosedInPermissionRequest pins the fail-closed reading
-// of a command the parser cannot read (gt-mh2pm3): the denial is labelled
+// of a command the parser cannot read: the denial is labelled
 // unreadable and carries the unreadable guidance, and no cd or glob shape is
 // guessed from the text. The cd and glob rows would read as those shapes if the
 // text were split by hand, so a guess back to a shape turns them red.
@@ -480,8 +480,8 @@ func TestUnreadableCommandFailsClosedInPermissionRequest(t *testing.T) {
 }
 
 // TestPermissionRequestReadableVerdictsUnchanged pins that a command the parser
-// reads keeps its deny verdict and its shape label after the fail-closed change
-// (gt-mh2pm3). The guard must not allow a readable command in an unattended
+// reads keeps its deny verdict and its shape label after the fail-closed change.
+// The guard must not allow a readable command in an unattended
 // session, and must not relabel it unreadable: a readable command that is
 // allowed, or whose shape moves, turns this red.
 func TestPermissionRequestReadableVerdictsUnchanged(t *testing.T) {
@@ -576,7 +576,7 @@ func permissionRequestProc(t *testing.T) guardProcess {
 // TestPermissionRequestSteersTheActiveBeadOncePerShape pins the bead's rule:
 // a parked-prompt denial leaves the worktree steer on the session's active
 // bead (named with the denied shape), and the existing escalation marker keeps
-// it to one comment per shape (gt-cg96w).
+// it to one comment per shape.
 func TestPermissionRequestSteersTheActiveBeadOncePerShape(t *testing.T) {
 	t.Parallel()
 	proc := permissionRequestProc(t)

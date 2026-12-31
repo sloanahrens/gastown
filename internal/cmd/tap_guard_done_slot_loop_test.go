@@ -30,7 +30,7 @@ var doneSlotLoopCases = []doneSlotLoopCase{
 	{"nested loop", "for i in 1 2; do for j in a b; do gt done; done; done", true},
 
 	// zsh repeat and foreach run their body a count or a list of times
-	// with no `done` to close them (gt-yjep0). The body is the braced
+	// with no `done` to close them. The body is the braced
 	// group, or the rest of the line, or the words up to `end`.
 	{"zsh repeat with a braced gt done", "repeat 20 { gt done; sleep 60 }", true},
 	{"zsh repeat gt done on the line", "repeat 20 gt done", true},
@@ -44,20 +44,20 @@ var doneSlotLoopCases = []doneSlotLoopCase{
 	// evaluates and discards before it runs the command. A substitution
 	// assignment spans every token of its substitution, so skipping one
 	// token per assignment reads the substitution's text as the command
-	// and the repeat goes unjudged (gt-pnly6).
+	// and the repeat goes unjudged.
 	{"zsh repeat behind a plain assignment", "y=1 repeat 3 gt done", true},
 	{"zsh repeat behind a substitution assignment", "y=$(echo a b) repeat 3 gt done", true},
 	// A substitution that closes in a later segment (its `;` splits this
 	// one) opens with the command word inside it, which is the loop keyword
-	// or repeater the rule reads (gt-9ujo2).
+	// or repeater the rule reads.
 	{"substitution opened by a for loop", "y=$(for i in 1 2; do gt done; done)", true},
 	{"substitution opened by a while loop", "y=$(while true; do gt done; done)", true},
 	{"substitution opened by a zsh repeat", "y=$(repeat 3 gt done; true)", true},
 	{"substitution opened by a command with no loop", "y=$(echo hi; gt done)", false},
 	{"substitution opened by a backticked for loop", "y=`for i in 1 2; do gt done; done; true`", true},
 
-	// The other shapes zsh accepts, and the modifiers that prefix them
-	// (gt-ezhf4). Each was verified to loop in zsh.
+	// The other shapes zsh accepts, and the modifiers that prefix them.
+	// Each was verified to loop in zsh.
 	{"zsh repeat of an && list", "repeat 20 make lint && gt done", true},
 	{"zsh repeat of a pipeline", "repeat 20 echo hi | gt done", true},
 	{"zsh repeat do block", "repeat 3 do gt done; done", true},
@@ -76,7 +76,7 @@ var doneSlotLoopCases = []doneSlotLoopCase{
 
 	// zsh `for` with no `do`: a braced body, or the short form that runs
 	// one sublist per word. No `done` closes these, so the zsh walk judges
-	// their bodies (gt-yx8jn).
+	// their bodies.
 	{"zsh for paren list, braced gt done", "for f (a b) { gt done }", true},
 	{"zsh for paren list, short-form gt done", "for f (a b) gt done", true},
 	{"zsh for in-list, braced gt done", "for f in a b; { gt done }", true},
@@ -101,8 +101,7 @@ var doneSlotLoopCases = []doneSlotLoopCase{
 	{"watch in a subshell", "(watch gt slot status)", true},
 	{"loop behind else", "if false; then :; else while true; do gt done; done; fi", true},
 
-	// A case-arm pattern is not the command word: the loop behind it is
-	// (gt-vjrpj).
+	// A case-arm pattern is not the command word: the loop behind it is.
 	{"loop behind a later case arm", "case $x in a) true ;; b) for i in 1 2 3; do gt done; done ;; esac", true},
 	{"loop behind a wildcard case arm", "case $x in a) true ;; *) while true; do gt done; sleep 5; done ;; esac", true},
 	{"loop behind the first case arm", "case $x in a) for i in 1 2 3; do gt done; done ;; esac", true},
@@ -122,8 +121,7 @@ var doneSlotLoopCases = []doneSlotLoopCase{
 	{"xargs a shell payload", "seq 1 300 | xargs -I{} sh -c 'gt done'", true},
 
 	// A redirection ahead of the command is setup, not the command, so the
-	// loop or repeater behind it is judged exactly as the plain line is
-	// (gt-cwi1q).
+	// loop or repeater behind it is judged exactly as the plain line is.
 	{"loop behind a redirection", "2>/dev/null for i in 1 2; do gt done; done", true},
 	{"loop behind a separate-target redirection", "2> /dev/null while true; do gt done; sleep 5; done", true},
 	{"xargs behind a redirection", "seq 1 5 | 2>/dev/null xargs gt done", true},
@@ -174,7 +172,7 @@ var doneSlotLoopCases = []doneSlotLoopCase{
 	{"timeout around a single gt done is not a loop", "timeout 300 gt done", false},
 
 	// A case arm that holds no gate loop is not flagged, and a gate after
-	// the case is the sanctioned one (gt-vjrpj).
+	// the case is the sanctioned one.
 	{"case arm with a loop that has no gate", "case $x in a) true ;; b) for f in 1 2; do echo $f; done ;; esac", false},
 	{"first case arm with a loop that has no gate", "case $x in a) for f in 1 2; do echo $f; done ;; esac", false},
 	{"case arm with a single gt done", "case $x in a) true ;; b) gt done ;; esac", false},
@@ -206,7 +204,7 @@ var doneSlotLoopCases = []doneSlotLoopCase{
 	{"a notes file whose prose names a loop", "cat > /tmp/notes.md <<'EOF'\nNever run a loop around gt done; the gate is what stalls.\nEOF", false},
 }
 
-// The rule and its boundaries (gt-7dxw). A loop or watcher that runs `gt done`
+// The rule and its boundaries. A loop or watcher that runs `gt done`
 // or `gt slot` is refused; a single `gt done`, a loop that has already closed
 // before it, and a loop that never touches the gate all pass. The count
 // assertion fails a version that blocks everything or nothing.
@@ -237,7 +235,7 @@ func TestMatchesDoneSlotLoop(t *testing.T) {
 // anyone).
 // A heredoc piped into a stage that writes no file hands its body over as data,
 // even when the body holds a gate loop. Only `tee FILE` / `dd of=FILE` stages
-// make `cat <<EOF | …` a file write (gt-c7jiy). Judged through
+// make `cat <<EOF | …` a file write. Judged through
 // evaluateDangerousCommand, which strips the heredoc bodies the way the hook
 // does; the table above calls the matcher on the raw text.
 func TestDoneSlotLoopHeredocPipedIntoNonWriter(t *testing.T) {
@@ -271,7 +269,7 @@ func TestDoneSlotLoopHeredocPipedIntoNonWriter(t *testing.T) {
 }
 
 // A `done)` closes a loop inside a group, but behind `in` or a `;;` the same
-// text is a case-arm pattern and stays what it was written as (gt-9ujo2).
+// text is a case-arm pattern and stays what it was written as.
 func TestDoneSlotLoopLowerReadsDoneParen(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -317,7 +315,7 @@ func TestDoneSlotLoopReachesGuard(t *testing.T) {
 		`bash -c "for i in $(seq 1 5); do gt done; done"`,
 		"echo $(for i in 1 2; do gt slot status; done)",
 		// An assignment's substitution that opens a loop, backticked or nested
-		// in another substitution, whose close the matcher cannot see (gt-9ujo2).
+		// in another substitution, whose close the matcher cannot see.
 		"y=`for i in 1 2; do gt done; done`",
 		"y=$(echo $(for i in 1 2; do gt done; done))",
 		`seq 1 300 | xargs -I{} bash -c 'gt done'`,
@@ -417,7 +415,7 @@ func jsonQuote(s string) string {
 }
 
 // zsh accepts a `;` between the closing paren of `for NAME (WORDS)` and its
-// body, so the body after that `;` must be read as the loop body (gt-0a957).
+// body, so the body after that `;` must be read as the loop body.
 // Every case fails on the code before that fix, which started the body read at
 // the `;` and saw no words behind it.
 func TestDoneSlotLoopZshParenListSemicolon(t *testing.T) {
@@ -525,8 +523,8 @@ func TestDoneSlotLoopRefusesUnreadableFileWrittenBody(t *testing.T) {
 }
 
 // TestDoneSlotLoopReadsParsedSubstitutions pins the substitution half of the
-// done/slot rule after it moved from the text scan to the parsed command
-// (gt-bogfce): a loop in any substitution the shell runs is refused at any
+// done/slot rule after it moved from the text scan to the parsed command:
+// a loop in any substitution the shell runs is refused at any
 // depth, a loop in a literal span is not, and a substitution the line holds
 // without a loop is not refused by this rule.
 func TestDoneSlotLoopReadsParsedSubstitutions(t *testing.T) {
@@ -563,7 +561,7 @@ func TestDoneSlotLoopReadsParsedSubstitutions(t *testing.T) {
 }
 
 // TestQuotedHeredocUnreadableBodyNamesAlternative pins the alternative the
-// guard gives a quoted here-document body it refuses (gt-qhhl3y). The refusal
+// guard gives a quoted here-document body it refuses. The refusal
 // stays: an unreadable body names what to write instead, and a readable body
 // with a loop in a substitution is refused without that alternative.
 func TestQuotedHeredocUnreadableBodyNamesAlternative(t *testing.T) {

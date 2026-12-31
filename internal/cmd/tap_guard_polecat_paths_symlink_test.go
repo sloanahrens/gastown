@@ -6,8 +6,8 @@ import (
 	"testing"
 )
 
-// The tests in this file pin canonicalizeToolPath to kernel path resolution
-// (gt-22hdp.41). The oracle is the kernel itself: each case asks the guard
+// The tests in this file pin canonicalizeToolPath to kernel path resolution.
+// The oracle is the kernel itself: each case asks the guard
 // where a path lands, then writes through the ORIGINAL spelling with
 // os.WriteFile — which hands the string to open(2) unchanged — and checks that
 // the file the kernel created is the one the guard named. filepath.EvalSymlinks

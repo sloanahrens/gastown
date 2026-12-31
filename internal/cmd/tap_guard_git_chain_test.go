@@ -5,7 +5,7 @@ import "testing"
 // A git matcher judges one invocation at a time. Once it had seen `git push`
 // or `git reset` it kept reading every later token as that command's argument,
 // across &&, ; and |, so a flag, branch or ref belonging to the NEXT command
-// blocked a legitimate chain (gt-yapnr).
+// blocked a legitimate chain.
 
 func TestPolecatMainPushIsJudgedPerInvocation(t *testing.T) {
 	t.Parallel()

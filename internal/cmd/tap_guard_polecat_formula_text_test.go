@@ -10,7 +10,7 @@ import (
 
 // The tap guard refuses a bead comment or note whose text the shell would build
 // at run time, so a formula step written that way is refused the moment a
-// polecat copies it and the step cannot finish (gt-uljn1). This scan runs the
+// polecat copies it and the step cannot finish. This scan runs the
 // guard's own matcher over every embedded formula, so a step added with a
 // refused shape fails here rather than in a polecat's session.
 
@@ -292,7 +292,7 @@ func TestPolecatFormulaScanJudgesEachShape(t *testing.T) {
 
 // TestEmbeddedFormulasPostBeadTextTheGuardAccepts holds every shipped formula to
 // the polecat bead-text rule: a step that posts a comment or note hands the
-// polecat text the guard accepts, or the step cannot run (gt-uljn1).
+// polecat text the guard accepts, or the step cannot run.
 func TestEmbeddedFormulasPostBeadTextTheGuardAccepts(t *testing.T) {
 	t.Parallel()
 	root, err := filepath.Abs(filepath.Join("..", ".."))
