@@ -1,12 +1,7 @@
 package ui
 
 import (
-	"fmt"
-	"os"
-	"os/exec"
 	"strings"
-
-	"golang.org/x/term"
 )
 
 // PagerOptions configures pager behavior for command output.
@@ -42,20 +37,6 @@ func (e uiEnv) pagerCommand() string {
 	return "less"
 }
 
-// getTerminalHeight returns the terminal height in lines.
-// Returns 0 if unable to determine (not a TTY).
-func getTerminalHeight() int {
-	fd := int(os.Stdout.Fd())
-	if !term.IsTerminal(fd) {
-		return 0
-	}
-	_, height, err := term.GetSize(fd)
-	if err != nil {
-		return 0
-	}
-	return height
-}
-
 // contentHeight counts the number of lines in content.
 // Returns 0 if content is empty.
 func contentHeight(content string) int {
@@ -63,44 +44,4 @@ func contentHeight(content string) int {
 		return 0
 	}
 	return strings.Count(content, "\n") + 1
-}
-
-// ToPager pipes content to a pager if appropriate.
-// Prints directly if pager is disabled, stdout is not a TTY, or content fits in terminal.
-func ToPager(content string, opts PagerOptions) error {
-	if !processEnv.shouldUsePager(opts) {
-		fmt.Print(content)
-		return nil
-	}
-
-	termHeight := getTerminalHeight()
-	lines := contentHeight(content)
-
-	// print directly if content fits in terminal (leave room for prompt)
-	if termHeight > 0 && lines <= termHeight-1 {
-		fmt.Print(content)
-		return nil
-	}
-
-	pagerCmd := processEnv.pagerCommand()
-	parts := strings.Fields(pagerCmd)
-	if len(parts) == 0 {
-		fmt.Print(content)
-		return nil
-	}
-
-	cmd := exec.Command(parts[0], parts[1:]...)
-	cmd.Stdin = strings.NewReader(content)
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-
-	// set LESS options if not already configured
-	// -R: allow ANSI color codes
-	// -F: quit if content fits on one screen
-	// -X: don't clear screen on exit
-	if os.Getenv("LESS") == "" {
-		cmd.Env = append(os.Environ(), "LESS=-RFX")
-	}
-
-	return cmd.Run()
 }
