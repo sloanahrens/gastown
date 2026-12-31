@@ -87,8 +87,7 @@ func TestStatusIgnoringSubmodulesAsksGitToIgnoreThem(t *testing.T) {
 
 func TestStatusOnMissingWorkDirReportsMissingDirectoryNotGitBinary(t *testing.T) {
 	t.Parallel()
-	// A polecat whose worktree directory was removed out from under it
-	// (gt-2h6).
+	// A polecat whose worktree directory was removed out from under it.
 	gone := filepath.Join(t.TempDir(), "gone")
 	s := newScripted(nil)
 	_, err := (&Git{workDir: gone, exec: s.run}).Status()

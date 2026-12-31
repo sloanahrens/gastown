@@ -118,7 +118,7 @@ func TestCleanExcludingRuntime(t *testing.T) {
 		{
 			// Unpushed commits alone do not affect CleanExcludingRuntime — this
 			// function only evaluates uncommitted file changes. Unpushed commits
-			// are handled separately by the CommitsAhead check in gt done (gas-7vg).
+			// are handled separately by the CommitsAhead check in gt done.
 			name: "unpushed commits alone do not block",
 			s: UncommittedWorkStatus{
 				UnpushedCommits: 2,
@@ -126,7 +126,7 @@ func TestCleanExcludingRuntime(t *testing.T) {
 			want: true,
 		},
 		{
-			// The primary bug scenario (gas-7vg): polecat commits work (1 unpushed
+			// The primary bug scenario: polecat commits work (1 unpushed
 			// commit) then calls gt done with only infrastructure files untracked.
 			// CleanExcludingRuntime must return true so gt done is not blocked.
 			name: "unpushed commit with only runtime artifacts",
@@ -160,7 +160,7 @@ func TestCleanExcludingRuntime(t *testing.T) {
 			want: true,
 		},
 		{
-			// CLAUDE.local.md is a Gas Town overlay file (gt-p35) that must not
+			// CLAUDE.local.md is a Gas Town overlay file that must not
 			// block gt done or be auto-committed.
 			name: "CLAUDE.local.md is runtime artifact",
 			s: UncommittedWorkStatus{
@@ -184,7 +184,7 @@ func TestCleanExcludingRuntime(t *testing.T) {
 // TestCheckUncommittedWorkExcludesMarkerBearingCLAUDEmd drives the status
 // CheckUncommittedWork builds from a real worktree CLAUDE.md: the rig-written
 // overlay must read clean for gt done, while a project CLAUDE.md, a nested one,
-// and any real source file beside the overlay still block (gt-iv92k).
+// and any real source file beside the overlay still block.
 func TestCheckUncommittedWorkExcludesMarkerBearingCLAUDEmd(t *testing.T) {
 	t.Parallel()
 	overlay := "# Polecat\n\n## " + templates.PolecatLifecycleMarker + "\n"
@@ -443,9 +443,9 @@ func TestComparisonRefCandidatesPreferRemoteTrackingRef(t *testing.T) {
 }
 
 // The checkout's tracked source decides which coverage/ and .cache/ directories
-// are fixtures (gt-za3u1). Beside source that is among the changed paths the
+// are fixtures. Beside source that is among the changed paths the
 // output is reset, but a file HEAD tracks there is a fixture or an edit and
-// stays, and no pathspec reaches it or the source (gt-qdvp2). A listing that
+// stays, and no pathspec reaches it or the source. A listing that
 // fails counts as holding source, or as everything under it being tracked.
 func TestRuntimeArtifactPathspecsListing(t *testing.T) {
 	t.Parallel()
@@ -585,7 +585,7 @@ func TestUncommittedWorkStatusOutputBesideEditedSourceIsArtifact(t *testing.T) {
 }
 
 // With pkg/coverage/collector.go tracked and edited, the generated output
-// staged beside it is reset and the source stays staged (gt-qdvp2).
+// staged beside it is reset and the source stays staged.
 func TestRuntimeArtifactPathspecsBesideResetsArtifactsUnderSourceRoot(t *testing.T) {
 	t.Parallel()
 	files := func(string) ([]string, error) { return []string{"pkg/coverage/collector.go"}, nil }
@@ -598,7 +598,7 @@ func TestRuntimeArtifactPathspecsBesideResetsArtifactsUnderSourceRoot(t *testing
 
 // A new hand-written fixture beside edited tracked source is not in HEAD, so
 // HEAD cannot vouch for it, but it does not look generated either: it stays
-// staged while the output beside it is reset (gt-v90u4).
+// staged while the output beside it is reset.
 func TestRuntimeArtifactPathspecsBesideKeepsNewFixtureBesideEditedSource(t *testing.T) {
 	t.Parallel()
 	files := func(string) ([]string, error) { return []string{"pkg/coverage/collector.go"}, nil }
@@ -617,7 +617,7 @@ func TestRuntimeArtifactPathspecsBesideKeepsNewFixtureBesideEditedSource(t *test
 
 // The blanket .out entry in looksGenerated resets a profile written under any
 // name (unit.out) beside edited source, but never a .out file HEAD tracks, nor
-// one under testdata/ (gt-ey0e3).
+// one under testdata/.
 func TestRuntimeArtifactPathspecsBesideSparesTrackedAndFixtureOutFiles(t *testing.T) {
 	t.Parallel()
 	list := func(string) ([]string, error) {
@@ -634,7 +634,7 @@ func TestRuntimeArtifactPathspecsBesideSparesTrackedAndFixtureOutFiles(t *testin
 
 // go tool cover -html and -coverprofile write reports under whatever name the
 // caller picks; the common ones are generator output beside edited source even
-// though looksGenerated has no entry for the exact file (gt-dlwi0).
+// though looksGenerated has no entry for the exact file.
 func TestRuntimeArtifactPathspecs_UnlistedGeneratorOutputBesideEditedSource(t *testing.T) {
 	t.Parallel()
 	files := func(string) ([]string, error) { return []string{"coverage/collector.go"}, nil }
@@ -688,7 +688,7 @@ func TestLooksGenerated(t *testing.T) {
 
 // coverage.json, coverage.txt, cover.html, coverage.profile and .lcov are names
 // a person also writes by hand as fixtures, so an untracked one beside new
-// source is kept, not reset as generator output (gt-mpf4y).
+// source is kept, not reset as generator output.
 func TestLooksGeneratedKeepsHandwrittenFixtureNames(t *testing.T) {
 	t.Parallel()
 	fixtures := []string{

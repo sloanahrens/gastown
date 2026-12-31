@@ -102,7 +102,7 @@ func TestWithTimeoutKilledCallMatchesErrTimedOut(t *testing.T) {
 }
 
 // FetchPruneWithTimeout runs fetch --prune under its own deadline and returns
-// git's failure, so the hygiene patrol's bound reaches the fetch (gt-qrh6y5).
+// git's failure, so the hygiene patrol's bound reaches the fetch.
 func TestFetchPruneWithTimeoutRunsTheBoundedPruneFetch(t *testing.T) {
 	t.Parallel()
 	s := newScripted(map[string]reply{"fetch --prune origin": fail(1, "boom\n")})
@@ -119,7 +119,7 @@ func TestFetchPruneWithTimeoutRunsTheBoundedPruneFetch(t *testing.T) {
 // FetchRefWithoutTracking runs the fetch with the refmap emptied, under the
 // timeout it was given, and returns git's failure. The argv is exact: an
 // unscripted call would also return a GitError, so noUnscripted is what catches
-// a wrong argv (gt-mjdmpk). This argv is the gate's proof that the fetch writes
+// a wrong argv. This argv is the gate's proof that the fetch writes
 // no tracking ref: internal/git runs no git in the unit tier. git's effect of
 // the empty --refmap= is checked by the FetchRefWithoutTracking row of
 // gitfake.RunRepoContract, in the integration sweep.

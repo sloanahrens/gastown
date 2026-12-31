@@ -67,7 +67,7 @@ func (g *Git) WithoutEnv(keys ...string) *Git {
 // WithoutLocalHooks returns a copy of g whose calls run with the repository's
 // local git hooks off, the receiver left as it was; a push keeps them, so the
 // pre-push fence stays on. A tracked hook that runs bd fails every merge and
-// commit in a pod where bd refuses a call with no BEADS_DIR (gt-7efzug).
+// commit in a pod where bd refuses a call with no BEADS_DIR.
 func (g *Git) WithoutLocalHooks() *Git {
 	c := *g
 	c.noHooks = true
@@ -79,7 +79,7 @@ func (g *Git) WithoutLocalHooks() *Git {
 // left as it was. It is for the one legitimate pusher, the landing worker,
 // whose pushes must not run a pre-push hook a pod's bd gateway refuses; a
 // polecat or crew handle takes WithoutLocalHooks instead, so the fence stays
-// on for its pushes (gt-gh0vkk).
+// on for its pushes.
 func (g *Git) WithoutAllHooks() *Git {
 	c := *g
 	c.noHooks = true

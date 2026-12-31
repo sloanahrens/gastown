@@ -10,8 +10,7 @@ import (
 
 // TestWorktreeAddDetachedTimeout pins that the worktree add runs every call it
 // makes, the submodule init's included, under the handle's WithTimeout default:
-// without it a git hung on a submodule clone holds Lander.gitMu for ever
-// (gt-665osh).
+// without it a git hung on a submodule clone holds Lander.gitMu for ever.
 func TestWorktreeAddDetachedTimeout(t *testing.T) {
 	t.Parallel()
 	const handleTimeout = 4 * time.Second
