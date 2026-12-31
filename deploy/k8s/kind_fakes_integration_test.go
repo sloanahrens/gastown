@@ -221,9 +221,12 @@ func fakeKubectl(name, state, calls string, args []string) int {
 	joined := strings.Join(args, " ")
 	switch {
 	case strings.Contains(joined, "get statefulset/openshell"):
-		fmt.Fprint(os.Stdout, podNames(joined, "openshell"))
+		if os.Getenv("STUB_GATEWAY_READ_FAILS") != "" {
+			return 1
+		}
+		fmt.Fprint(os.Stdout, podNames(joined, envOr("STUB_GATEWAY_CONTAINERS", "openshell"), os.Getenv("STUB_GATEWAY_INIT")))
 	case strings.Contains(joined, "get deployment/agent-sandbox-controller"):
-		fmt.Fprint(os.Stdout, podNames(joined, "agent-sandbox-controller"))
+		fmt.Fprint(os.Stdout, podNames(joined, envOr("STUB_CONTROLLER_CONTAINERS", "agent-sandbox-controller"), os.Getenv("STUB_CONTROLLER_INIT")))
 	case strings.Contains(joined, "patch statefulset/openshell"):
 		writeStateFile(state+"/patch-gateway", patchBody(args))
 	case strings.Contains(joined, "patch deployment/agent-sandbox-controller"):
@@ -269,9 +272,18 @@ func metricsArgs(state string) string {
 }
 
 // podNames answers the containers or init containers a pod template query names.
-func podNames(joined, fallback string) string {
+func podNames(joined, containers, initContainers string) string {
 	if strings.Contains(joined, "initContainers") {
-		return ""
+		return initContainers
+	}
+	return containers
+}
+
+// envOr returns the named environment variable's value, or fallback when the
+// variable is unset; a set-but-empty value stays empty.
+func envOr(key, fallback string) string {
+	if v, ok := os.LookupEnv(key); ok {
+		return v
 	}
 	return fallback
 }
@@ -547,6 +559,8 @@ func TestIntegrationKindFakesRecordCalls(t *testing.T) {
 		{name: "go", cmd: "go version", want: []string{"go version [", "go-cwd=" + h.root}},
 		{name: "gt", cmd: "gt version", want: []string{"gt version ["}},
 		{name: "kubectl", cmd: "kubectl get nodes", want: []string{"kubectl get nodes ["}},
+		{name: "kubectl get statefulset/openshell", cmd: "kubectl -n openshell get statefulset/openshell -o 'jsonpath={.spec.template.spec.containers[*].name}'", want: []string{"kubectl -n openshell get statefulset/openshell -o jsonpath={.spec.template.spec.containers[*].name} ["}},
+		{name: "kubectl get deployment agent-sandbox-controller", cmd: "kubectl -n agent-sandbox-system get deployment/agent-sandbox-controller -o 'jsonpath={.spec.template.spec.containers[*].name}'", want: []string{"kubectl -n agent-sandbox-system get deployment/agent-sandbox-controller -o jsonpath={.spec.template.spec.containers[*].name} ["}},
 		{name: "kubectl get deployment metrics-server", cmd: "kubectl -n kube-system get deployment metrics-server", want: []string{"kubectl -n kube-system get deployment metrics-server ["}},
 		{name: "kubectl patch deployment metrics-server", cmd: "kubectl -n kube-system patch deployment metrics-server -p x", want: []string{"kubectl -n kube-system patch deployment metrics-server -p x ["}},
 		{name: "helm", cmd: "helm list", want: []string{"helm list ["}},
