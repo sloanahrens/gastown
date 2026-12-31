@@ -37,7 +37,7 @@ func TestLandingQueueViewServesWhatEachRigPublished(t *testing.T) {
 }
 
 // The bound is one landing pass plus its own duration: a count exactly that old
-// still answers, and a second older does not (gt-hw6ih).
+// still answers, and a second older does not.
 func TestLandingQueueViewDropsACountPastItsAge(t *testing.T) {
 	t.Parallel()
 	view := NewLandingQueueView(func() time.Time { return queueAt })
@@ -108,7 +108,7 @@ func TestLandingQueueViewHoldsEveryRigsPublishAtOnce(t *testing.T) {
 }
 
 // A pass hands the queue the count of the board it just listed, before it
-// lands anything (gt-hw6ih).
+// lands anything.
 func TestPassPublishesTheReadyCount(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -131,7 +131,7 @@ type failingListBeads struct {
 func (b failingListBeads) List(beads.ListOptions) ([]*beads.Issue, error) { return nil, b.err }
 
 // A board a pass could not read publishes nothing: zero is a queue that
-// emptied, and this is a queue nobody read (gt-hw6ih).
+// emptied, and this is a queue nobody read.
 func TestPassFailedListPublishesNothing(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)

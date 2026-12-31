@@ -21,7 +21,7 @@ func seedInstallNow(t *testing.T, h *harness, id string) {
 
 // TestPassInstallNowLandedRequestsAnInstall: the label rides the bead through
 // to the pass report, which is what lets the daemon arm the install for the
-// pass that landed it (gt-3qmv4.2).
+// pass that landed it.
 func TestPassInstallNowLandedRequestsAnInstall(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -45,8 +45,7 @@ func TestPassLandingWithoutTheLabelRequestsNoInstall(t *testing.T) {
 }
 
 // TestPassInstallNowRejectionRequestsNoInstall: a bead the gate sent back
-// never reached main, so its label asks for nothing new to be installed
-// (gt-3qmv4.2).
+// never reached main, so its label asks for nothing new to be installed.
 func TestPassInstallNowRejectionRequestsNoInstall(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -61,7 +60,7 @@ func TestPassInstallNowRejectionRequestsNoInstall(t *testing.T) {
 }
 
 // TestPassInstallNowSkipRequestsNoInstall: a bead with no branch to land is
-// left for a human, so its label asks for nothing (gt-3qmv4.2).
+// left for a human, so its label asks for nothing.
 func TestPassInstallNowSkipRequestsNoInstall(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -75,7 +74,7 @@ func TestPassInstallNowSkipRequestsNoInstall(t *testing.T) {
 
 // TestPassInstallNowRepairRequestsNoInstall: finishing the record of an
 // earlier landing is not a landing, so it does not re-request the install the
-// landing's own pass already requested (gt-3qmv4.2).
+// landing's own pass already requested.
 func TestPassInstallNowRepairRequestsNoInstall(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)

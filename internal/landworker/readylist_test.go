@@ -37,7 +37,7 @@ func readyListHarness(t *testing.T) (*harness, *countingBeads) {
 
 // TestLandReadySkipsListWhileIdle: after an empty list, a pass inside three
 // minutes with no newer stamp makes no List call and still publishes the count
-// 0, so the queue column does not go stale (gt-flo7a).
+// 0, so the queue column does not go stale.
 func TestLandReadySkipsListWhileIdle(t *testing.T) {
 	t.Parallel()
 	h, bd := readyListHarness(t)
@@ -86,7 +86,7 @@ func blockReadyStamp(t *testing.T, townRoot string) string {
 // TestLandReadyLogsAnUnreadableStampOnce: a stamp that cannot be read still
 // fails open — every pass lists the board — but the log says so once for the
 // run of failures, not once per idle pass. A pass that reads the stamp again
-// ends the run, so the next failure logs once more (gt-5obd1).
+// ends the run, so the next failure logs once more.
 func TestLandReadyLogsAnUnreadableStampOnce(t *testing.T) {
 	t.Parallel()
 	h, bd := readyListHarness(t)
@@ -160,7 +160,7 @@ func TestLandReadyListsAgainAfterStampOrCeiling(t *testing.T) {
 		seed bool
 		// landing is whether the seeded bead lands in each pass, which costs
 		// that pass one more list: a pass lists the board again after each
-		// landing attempt (gt-wgvu6p).
+		// landing attempt.
 		landing bool
 	}
 
@@ -204,8 +204,8 @@ func TestLandReadyListsAgainAfterStampOrCeiling(t *testing.T) {
 			if r.seed {
 				h.seedReady(t, "gt-abc")
 			}
-			// A pass lists once, then once more after each landing attempt
-			// (gt-wgvu6p): the seeded bead lands again on the second pass, since
+			// A pass lists once, then once more after each landing attempt:
+			// the seeded bead lands again on the second pass, since
 			// the fake lander leaves its ready label on.
 			perPass := 1
 			if r.landing {

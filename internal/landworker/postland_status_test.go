@@ -320,7 +320,7 @@ func TestPostLandStatusVerdictRules(t *testing.T) {
 		{
 			// The description is the only mark of a cancelled run, so the same
 			// status may be a real failure wearing that text. A success beside
-			// it must not prove the commit green (gt-gwwbua).
+			// it must not prove the commit green.
 			name: "a success beside a cancelled run is unknown, not green",
 			read: fakeStatusRead{status: &forgejo.CombinedStatus{Statuses: []forgejo.CommitStatus{
 				{Context: statusContext, Status: forgejo.StateFailure, Description: "Has been cancelled"},
@@ -391,7 +391,7 @@ func TestPostLandStatusVerdictRules(t *testing.T) {
 
 // TestPostLandStatusCancelledRunIsUnknownNotRed pins the canceled-run branch:
 // Forgejo wrote run 9957's terminal state over the post-land context as
-// failure with the description postLandCancelledDescription (gt-ybeeqc). It
+// failure with the description postLandCancelledDescription. It
 // reads as UNKNOWN, one log line names it, it raises no red-main item, and
 // main is judged by the next commit's status.
 func TestPostLandStatusCancelledRunIsUnknownNotRed(t *testing.T) {
@@ -666,7 +666,7 @@ func markStoreOrphan(t *testing.T, store MainStateStore, clk *manualClock) Pendi
 // TestPostLandStatusOrphanedAlarmRaisesAtOnce: an entry whose run was found
 // ended without a verdict raises its item as soon as it is marked, naming the
 // run, instead of waiting out post_land_timeout; an entry that is not orphaned
-// still waits for the timeout (gt-akljma).
+// still waits for the timeout.
 func TestPostLandStatusOrphanedAlarmRaisesAtOnce(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -730,7 +730,7 @@ func TestPostLandStatusOrphanedAlarmRaisesAtOnce(t *testing.T) {
 
 // TestPostLandStatusOrphanedAlarmEndsWithItsWindow: the orphaned item's window
 // is counted from OrphanedAt, so it is gone when that window ends even though
-// the window counted from Since+timeout is still running (gt-akljma).
+// the window counted from Since+timeout is still running.
 func TestPostLandStatusOrphanedAlarmEndsWithItsWindow(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -1183,7 +1183,7 @@ func TestPostLandStatusContextWinsOverCommand(t *testing.T) {
 // condition of the durable pending entry, not an event of a pass. The entry
 // stays in the store, is read no more, and a runner built over the same store
 // after a restart derives the same keyed alarm, with no callback, no second store
-// and nothing to lose between the timeout and the item (gt-gg9hv.7.1).
+// and nothing to lose between the timeout and the item.
 func TestPostLandStatusTimedOutAlarmIsDerivedFromTheDurableEntry(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -1400,7 +1400,7 @@ func (e eventTrigger) PollPending(context.Context) {
 // TestPassReadsPendingVerdictsBetweenLandings: the pending verdicts are read
 // before a landing, not only once at the end of a pass that lasts as long as all
 // its landings, but at most once per PostLandStatusPollInterval: a stalled remote
-// costs one budget per interval and never one per landing (gt-2eub2x). A draining
+// costs one budget per interval and never one per landing. A draining
 // worker polls nothing, and a pass with nothing ready still polls once at its end.
 func TestPassReadsPendingVerdictsBetweenLandings(t *testing.T) {
 	t.Parallel()
@@ -1507,7 +1507,7 @@ func TestPassReadsPendingVerdictsBetweenLandings(t *testing.T) {
 
 // TestPostLandStatusCutOffReadRestsForTheInterval: an entry whose read the pass
 // budget cuts off is stamped as read, so it rests for the interval and the
-// entries behind it get their turn instead of starving behind it (gt-4cl42n).
+// entries behind it get their turn instead of starving behind it.
 func TestPostLandStatusCutOffReadRestsForTheInterval(t *testing.T) {
 	t.Parallel()
 	// stalledFirst is two pending entries: commit00 never answers within the
@@ -1582,7 +1582,7 @@ func TestPostLandStatusCutOffReadRestsForTheInterval(t *testing.T) {
 // still applies, so a stalled read is cut off by the budget, long before the read's own timeout,
 // and the entry behind it waits for the next pass. Nothing here counts reads: whether the budget
 // fires before or after the stalled read starts depends on the host, and the pass ends and the
-// entry behind the stalled one is left unread either way (gt-8si6co).
+// entry behind the stalled one is left unread either way.
 func TestPostLandStatusPassContextNilEndsThePassAtTheBudget(t *testing.T) {
 	t.Parallel()
 	v, clk := &statusVerdicts{}, &manualClock{now: statusT0}
@@ -1618,7 +1618,7 @@ func TestPostLandStatusPassContextNilEndsThePassAtTheBudget(t *testing.T) {
 
 // TestPostLandStatusStopDuringReadDoesNotStamp: a stop of the daemon that cuts a
 // read off is not the pass budget, so the entry is not stamped: the restarted
-// runner reads it at once instead of resting it for an interval (gt-4cl42n).
+// runner reads it at once instead of resting it for an interval.
 func TestPostLandStatusStopDuringReadDoesNotStamp(t *testing.T) {
 	t.Parallel()
 	ctx, stop := context.WithCancel(context.Background())

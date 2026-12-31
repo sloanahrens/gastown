@@ -31,13 +31,13 @@ type failComments struct {
 
 func (f failComments) AddComment(string, string) error { return f.err }
 
-// removeFails is a record queue whose removals are refused (gt-qa5ge8).
+// removeFails is a record queue whose removals are refused.
 type removeFails struct{ *land.RecordQueue }
 
 func (removeFails) Remove(land.PendingRecord) error { return errors.New("rewrite refused") }
 
 // queueDir is a private directory for a record queue: t.TempDir is 0777 minus
-// the umask, and the queue refuses a group- or world-writable one (gt-qa5ge8).
+// the umask, and the queue refuses a group- or world-writable one.
 func queueDir(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -54,7 +54,7 @@ func drainNoteRecord() land.PendingRecord {
 	return land.PendingRecord{Bead: "gt-abc", Kind: land.RecordKindNotes, Key: noteHead + " gate", Text: land.FormatRejectionNote(note)}
 }
 
-// seedRecord puts rec in q, hand-editing the line for a kind Enqueue refuses (gt-qa5ge8).
+// seedRecord puts rec in q, hand-editing the line for a kind Enqueue refuses.
 func seedRecord(q land.RecordQueue, rec land.PendingRecord) error {
 	if rec.Kind != "other" {
 		return q.Enqueue(rec)
@@ -67,8 +67,7 @@ func seedRecord(q land.RecordQueue, rec land.PendingRecord) error {
 }
 
 // TestDrainRecordQueue: a queued record is written and dropped, or kept with one
-// log line while bd refuses; one the bead already carries is dropped unwritten
-// (gt-qa5ge8).
+// log line while bd refuses; one the bead already carries is dropped unwritten.
 func TestDrainRecordQueue(t *testing.T) {
 	t.Parallel()
 	noteRec := drainNoteRecord()
@@ -144,7 +143,7 @@ func TestDrainRecordQueue(t *testing.T) {
 // TestDrainRecordQueueNotesPresentByText: the drain tells a queued notes
 // record from one its bead already carries by the record's own text, so a
 // second, different refusal of one kind on one head is still written; an entry
-// under the old head-and-kind key keeps the head-and-kind rule (gt-qvzun2).
+// under the old head-and-kind key keeps the head-and-kind rule.
 func TestDrainRecordQueueNotesPresentByText(t *testing.T) {
 	t.Parallel()
 	first := land.FormatRejectionNote(land.RejectionNote{Attempt: 1, Kind: "gate", Reason: "first refusal", Branch: branch, Target: "main", MR: "gt-abc", Head: noteHead})
@@ -195,8 +194,7 @@ func TestDrainRecordQueueNotesPresentByText(t *testing.T) {
 }
 
 // TestDrainRecordQueueFaults: an unreadable queue is logged and the pass goes
-// on; a refused removal leaves the record queued, its note already on the bead
-// (gt-qa5ge8).
+// on; a refused removal leaves the record queued, its note already on the bead.
 func TestDrainRecordQueueFaults(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

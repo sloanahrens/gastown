@@ -9,7 +9,7 @@ import (
 
 // TestReadyLabelWriteTouchesStamp: queueing a revert touches the rig's ready
 // stamp once the label write succeeds, so an idle worker lists the bead on its
-// next pass rather than waiting for its ceiling (gt-flo7a). A label write that
+// next pass rather than waiting for its ceiling. A label write that
 // failed leaves no stamp.
 func TestReadyLabelWriteTouchesStamp(t *testing.T) {
 	t.Parallel()

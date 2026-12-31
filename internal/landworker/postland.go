@@ -37,8 +37,8 @@ type PostLandResult struct {
 	Err     error
 	// NoRevert, when set, says why this red verdict must not build a revert
 	// whatever the diff shows: a red status has no command to rerun it and
-	// never reverts on its own (gt-gg9hv.7.1). It may name failing packages
-	// read from the job log (gt-9jgomf). RedMain files or comments the
+	// never reverts on its own. It may name failing packages
+	// read from the job log. RedMain files or comments the
 	// red-main bead as always and states the reason in its line.
 	NoRevert string
 }
@@ -60,14 +60,13 @@ const postLandTailLines = 10
 // commit, whatever number of landings arrived meanwhile. Or, when
 // merge_queue.post_land_status_context is set, it reads the landed commit's CI
 // status in that context: the landing records a pending verdict and returns,
-// and PollPending reads it on a later worker pass. Nothing waits on CI
-// (gt-gg9hv.7.1).
+// and PollPending reads it on a later worker pass. Nothing waits on CI.
 //
 // A red verdict never blocks anything. OnRed and OnGreen receive every verdict
 // on the goroutine that decides it (the runner's, or a worker pass's in status
 // mode), so a landing that arrives while they work coalesces like one that
-// arrives mid-run; RedMain is the production pair
-// (gt-v4ssj.4). An UNKNOWN status verdict calls neither; a verdict still
+// arrives mid-run; RedMain is the production pair.
+// An UNKNOWN status verdict calls neither; a verdict still
 // UNKNOWN at the timeout is an alarm DERIVED from the durable pending entry by
 // Alarms, which the attention collector reads (there is no callback for it).
 //
@@ -134,11 +133,11 @@ type PostLandRunner struct {
 	Logf    func(format string, args ...any)
 	OnRed   func(ctx context.Context, cmd string, pl PostLand, res PostLandResult)
 	OnGreen func(ctx context.Context, cmd string, pl PostLand, res PostLandResult)
-	// OnInfra receives a red status whose failed job log shows the runner lost its docker daemon (land.PostLandInfraSignature) and names no test failure, instead of OnRed; nil keeps OnRed's behavior (gt-768r3z).
+	// OnInfra receives a red status whose failed job log shows the runner lost its docker daemon (land.PostLandInfraSignature) and names no test failure, instead of OnRed; nil keeps OnRed's behavior.
 	OnInfra func(ctx context.Context, name string, pl PostLand, reason string)
 	// Busy, when set, is called with true when a run starts with none in
 	// flight and with false when the last queued run has finished, so the
-	// daemon can hold an upgrade restart for it (gt-gb4ij).
+	// daemon can hold an upgrade restart for it.
 	Busy func(busy bool)
 
 	mu      sync.Mutex
@@ -266,7 +265,7 @@ func (p *PostLandRunner) runOne(ctx context.Context, pl PostLand) {
 	res := p.Run(ctx, cmd, pl)
 	if ctx.Err() != nil {
 		// A run the daemon cut short is no verdict, and a killed run must
-		// not read as red main (gt-f2voh). No verdict is recorded, so the
+		// not read as red main. No verdict is recorded, so the
 		// restarted worker runs again from the last verdict to the tip.
 		p.logf("%s (%s) superseded: the daemon stopped before %q reached a verdict; the restarted worker reruns it at the untested tip%s", short(pl.Commit), pl.by(), cmd, fullLog(res.LogPath))
 		return

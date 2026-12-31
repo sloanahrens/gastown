@@ -10,7 +10,7 @@ import (
 )
 
 // TestNoteListCount: the worker logs the ready list count on its first list and
-// on each change (gt-ijgohw).
+// on each change.
 func TestNoteListCount(t *testing.T) {
 	t.Parallel()
 

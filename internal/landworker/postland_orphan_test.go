@@ -314,9 +314,9 @@ func TestPostLandOrphanLogFollowsTheSave(t *testing.T) {
 
 // TestPostLandOrphanBudget: an ask the pass budget ended is not a seam failure.
 // A pass whose context ends as the ask starts logs the budget ending and not the
-// WARNING line; a seam that returns another error keeps the WARNING line
-// (gt-2r4okg). The budget row ends its pass through an injected passContext, not
-// a real clock, so the ask starts on any host (gt-jpmyud).
+// WARNING line; a seam that returns another error keeps the WARNING line.
+// The budget row ends its pass through an injected passContext, not
+// a real clock, so the ask starts on any host.
 func TestPostLandOrphanBudget(t *testing.T) {
 	t.Parallel()
 	const budgetLine = "the pass budget ended while asking whether the run behind abc12345 ended; asked again on a later pass"
@@ -404,7 +404,7 @@ func TestPostLandOrphanLogSanitizesTheStatus(t *testing.T) {
 
 // TestPostLandOrphanAskBackoffIsPerEntry: a seam that answers not-ended, or fails, is
 // asked about an entry at most once per PostLandOrphanAskEvery, so a long pending list
-// does not cost one Forgejo run list per entry on every 30 s pass (gt-1rmtiy).
+// does not cost one Forgejo run list per entry on every 30 s pass.
 func TestPostLandOrphanAskBackoffIsPerEntry(t *testing.T) {
 	t.Parallel()
 	answers := []struct {
@@ -447,7 +447,7 @@ func TestPostLandOrphanAskBackoffIsPerEntry(t *testing.T) {
 // TestPostLandOrphanFutureStamps: a stamp later than the clock, from a clock
 // that stepped back or a state file written by a runner whose clock was ahead,
 // counts as waited: the entry is asked at the next due read, the ask repairs
-// the stamp, and the ask interval runs from the repair (gt-ctavmh).
+// the stamp, and the ask interval runs from the repair.
 func TestPostLandOrphanFutureStamps(t *testing.T) {
 	t.Parallel()
 	pl := PostLand{BeadID: "gt-abc", Commit: "abc1234567890", Target: "main"}
@@ -537,7 +537,7 @@ func orphanPendingRead() *fakeStatusReads {
 
 // TestPostLandOrphanLiveRun: a seam that answers a live run leaves the entry
 // unmarked. Only an ended run is an orphan: a check that can still report a
-// verdict keeps waiting (gt-vdudjh).
+// verdict keeps waiting.
 func TestPostLandOrphanLiveRun(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -567,7 +567,7 @@ func TestPostLandOrphanLiveRun(t *testing.T) {
 
 // TestPostLandOrphanNilSeam: a runner with no run seam checks nothing. The pass
 // still reads the status and leaves the entry unmarked, so the wait goes on as
-// it did before the seam existed (gt-vdudjh).
+// it did before the seam existed.
 func TestPostLandOrphanNilSeam(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -592,7 +592,7 @@ func TestPostLandOrphanNilSeam(t *testing.T) {
 
 // TestPostLandOrphanErrorLeavesUnmarked: a seam error is not an end. The entry
 // stays unmarked, the WARNING says the entry keeps waiting, and once the ask
-// interval has passed a later due read asks the seam again (gt-vdudjh).
+// interval has passed a later due read asks the seam again.
 func TestPostLandOrphanErrorLeavesUnmarked(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -633,7 +633,7 @@ func TestPostLandOrphanErrorLeavesUnmarked(t *testing.T) {
 
 // TestPostLandOrphanGreenDecided: a green read at the orphan window decides the
 // entry as before and the seam is never asked: a decided read is not evidence
-// the run is silent (gt-vdudjh).
+// the run is silent.
 func TestPostLandOrphanGreenDecided(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

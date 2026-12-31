@@ -8,7 +8,7 @@ import (
 )
 
 // redStatusLog is run 30306's failing job 41103 log, abridged to the lines that
-// name the failed test and the package it was in (gt-9jgomf).
+// name the failed test and the package it was in.
 const redStatusLog = `2026-12-10T17:20:54.1870968Z --- FAIL: TestHarnessErrorLetsInFlightFinish (0.01s)
 2026-12-10T17:20:54.1871050Z     runner_test.go:443: in-flight case did not finish: {Ran:14 Skipped:0 Errored:0}
 2026-12-10T17:20:54.1871115Z FAIL
@@ -32,8 +32,7 @@ const (
 // can be read names the package that failed, so its bead is that package's and
 // carries the failing test; when the log names no package, cannot be read, or
 // is not wired, the old "(no Go package named)" bead is filed. Nothing is
-// rerun or reverted: with no post_land_command there is no command to rerun
-// (gt-9jgomf).
+// rerun or reverted: with no post_land_command there is no command to rerun.
 func TestPostLandStatusRedNamesFailingPackage(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -115,7 +114,7 @@ const redStatusPytestLog = `2026-12-20T01:05:00.0000000Z FAILED tests/unit/test_
 2026-12-20T01:05:01.0000000Z 1 failed, 429 passed in 118.20s
 `
 
-// TestPostLandStatusInfraRed: a runner lost-daemon log goes to OnInfra and comments once; nil OnInfra, test failures (Go or pytest) and a log holding both go to OnRed (gt-768r3z, gt-xquntg).
+// TestPostLandStatusInfraRed: a runner lost-daemon log goes to OnInfra and comments once; nil OnInfra, test failures (Go or pytest) and a log holding both go to OnRed.
 func TestPostLandStatusInfraRed(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
