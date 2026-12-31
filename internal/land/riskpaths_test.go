@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"errors"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -455,6 +456,36 @@ func TestRiskPathsForgejoWorkflows(t *testing.T) {
 			}
 			if !slices.Equal(got, c.want) {
 				t.Errorf("RiskPaths = %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+// The packages that hold the gate's own checks are risk paths, so a landing
+// that weakens one gets the overseer's look.
+func TestGateGuardPackagesAreRiskPaths(t *testing.T) {
+	t.Parallel()
+	text, err := os.ReadFile("riskpaths.txt")
+	if err != nil {
+		t.Fatalf("reading riskpaths.txt: %v", err)
+	}
+	globs := ParseRiskPathGlobs(string(text))
+	cases := []struct {
+		name string
+		path string
+	}{
+		{"presubmit", "internal/presubmit/errbranch.go"},
+		{"testpolicy", "internal/testpolicy/scan.go"},
+		{"guardlint", "internal/guardlint/guardlint.go"},
+		{"repoguard", "internal/repoguard/check.go"},
+		{"hygiene", "internal/hygiene/hygiene.go"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			got := MatchRiskPaths(globs, []string{c.path})
+			if !slices.Equal(got, []string{c.path}) {
+				t.Errorf("MatchRiskPaths(%q) = %q, want %q", c.path, got, c.path)
 			}
 		})
 	}

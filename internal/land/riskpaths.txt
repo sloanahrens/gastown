@@ -12,6 +12,13 @@ internal/beads/beads.go
 internal/config/**
 internal/townconfig/**
 internal/guard/**
+# These hold the gate's own checks: redbase, the error-branch check, the test
+# policy, guardlint, the repo guards and the hygiene scan.
+internal/presubmit/**
+internal/testpolicy/**
+internal/guardlint/**
+internal/repoguard/**
+internal/hygiene/**
 internal/cmd/tap_guard*.go
 scripts/guards/**
 .githooks/**
