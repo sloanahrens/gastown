@@ -666,6 +666,33 @@ func TestMaxReadyForDispatchAccessor(t *testing.T) {
 	}
 }
 
+// TestGetBatchMax clamps under 2 to 1 and above 4 to 4, and pins the JSON key.
+func TestGetBatchMax(t *testing.T) {
+	t.Parallel()
+	// The JSON name is what a rig sets; a misspelled tag leaves it at 1.
+	var decoded MergeQueueConfig
+	if err := json.Unmarshal([]byte(`{"batch_max":3}`), &decoded); err != nil || decoded.GetBatchMax() != 3 {
+		t.Errorf("batch_max JSON decode: got %d, err %v, want 3", decoded.GetBatchMax(), err)
+	}
+	for _, tc := range []struct {
+		name string
+		cfg  *MergeQueueConfig
+		want int
+	}{
+		{"nil config", nil, 1},
+		{"unset", &MergeQueueConfig{}, 1},
+		{"one", &MergeQueueConfig{BatchMax: 1}, 1},
+		{"two", &MergeQueueConfig{BatchMax: 2}, 2},
+		{"four", &MergeQueueConfig{BatchMax: 4}, 4},
+		{"nine", &MergeQueueConfig{BatchMax: 9}, 4},
+		{"negative", &MergeQueueConfig{BatchMax: -3}, 1},
+	} {
+		if got := tc.cfg.GetBatchMax(); got != tc.want {
+			t.Errorf("%s: GetBatchMax() = %d, want %d", tc.name, got, tc.want)
+		}
+	}
+}
+
 // TestFollowupMaxAccessors: each follow-up budget key wins when set above zero,
 // and the passed default applies to a nil config or a non-positive key.
 func TestFollowupMaxAccessors(t *testing.T) {
