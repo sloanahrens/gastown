@@ -27,7 +27,7 @@ type RedBaseStableFS interface {
 // fmt.Sprintf("gt-redbase-%d", uid), "base") and ignores its dir and pattern arguments, so the Go build cache is reused across gate runs.
 // It refuses a parent that is a symlink, a non-directory, another user's directory or writable by group or others, and it makes and
 // checks an absent parent before it touches the child, so nothing is created or removed under a parent that failed the check.
-// The Makefile's gate-test recipe, the only caller (`git grep -n 'cmd/redbase'`), runs redbase once per job in the job's own /tmp (gt-nh8o4f).
+// The Makefile's gate-test recipe, the only caller (`git grep -n 'cmd/redbase'`), runs redbase once per job in the job's own /tmp.
 func RedBaseStableDir(tmp string, uid int, fs RedBaseStableFS) func(dir, pattern string) (string, error) {
 	parent := filepath.Join(tmp, fmt.Sprintf("gt-redbase-%d", uid))
 	base := filepath.Join(parent, "base")

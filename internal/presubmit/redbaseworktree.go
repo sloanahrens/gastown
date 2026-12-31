@@ -9,7 +9,7 @@ import (
 // redBaseTreeName names the worktree directory RedBaseWorktree makes under its dir.
 const redBaseTreeName = "red-base"
 
-// RedBaseWorktree adds a git worktree detached at the merge base of base and HEAD, under dir, and returns its path with a remove func that removes it. An empty base or dir, a failed merge-base or a failed add is an error with a nil remove, so no caller removes a tree that was never made (gt-8h4cxu).
+// RedBaseWorktree adds a git worktree detached at the merge base of base and HEAD, under dir, and returns its path with a remove func that removes it. An empty base or dir, a failed merge-base or a failed add is an error with a nil remove, so no caller removes a tree that was never made.
 func RedBaseWorktree(run Runner, base, dir string) (tree string, remove func() error, err error) {
 	if base == "" {
 		return "", nil, errors.New("red-base worktree: empty base")

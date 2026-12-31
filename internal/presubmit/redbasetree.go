@@ -14,7 +14,7 @@ type RedBaseMkdir func(dir string) error
 // RedBaseWriter writes one file's content to path.
 type RedBaseWriter func(path string, data []byte) error
 
-// RedBaseTree makes the merge-base worktree through RedBaseWorktree and copies the named files, as HEAD has them, into it under their own paths, each parent directory made first, and returns the tree with its removal (gt-mc0uv9). A file path that is empty, absolute or leaves the tree, and a failed read, parent-directory make or write are errors; once the tree exists every error removes it and a failed removal is joined into the error, so the caller never receives a tree or a removal for a tree that is already gone.
+// RedBaseTree makes the merge-base worktree through RedBaseWorktree and copies the named files, as HEAD has them, into it under their own paths, each parent directory made first, and returns the tree with its removal. A file path that is empty, absolute or leaves the tree, and a failed read, parent-directory make or write are errors; once the tree exists every error removes it and a failed removal is joined into the error, so the caller never receives a tree or a removal for a tree that is already gone.
 func RedBaseTree(run Runner, read FileReader, mkdir RedBaseMkdir, write RedBaseWriter, base, dir string, files []string) (tree string, remove func() error, err error) {
 	tree, remove, err = RedBaseWorktree(run, base, dir)
 	if err != nil {
@@ -46,7 +46,7 @@ func RedBaseTree(run Runner, read FileReader, mkdir RedBaseMkdir, write RedBaseW
 	return tree, remove, nil
 }
 
-// redBaseTreeRel returns p cleaned, refusing an empty, absolute or escaping path, so an injected write can only reach inside the tree (gt-mc0uv9).
+// redBaseTreeRel returns p cleaned, refusing an empty, absolute or escaping path, so an injected write can only reach inside the tree.
 func redBaseTreeRel(p string) (string, error) {
 	if p == "" {
 		return "", errors.New("red-base tree: empty file path")

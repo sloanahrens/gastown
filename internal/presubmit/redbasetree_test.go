@@ -52,7 +52,7 @@ func worktreeRemoveCalls(g *worktreeGit) int {
 	return n
 }
 
-// TestRedBaseTree: each named file's HEAD content is written into the tree under its own path, its parent directory is made, and the returned removal removes the tree (gt-mc0uv9).
+// TestRedBaseTree: each named file's HEAD content is written into the tree under its own path, its parent directory is made, and the returned removal removes the tree.
 func TestRedBaseTree(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -90,7 +90,7 @@ func TestRedBaseTree(t *testing.T) {
 	}
 }
 
-// TestRedBaseTreeRefusals holds one row per refusal: each returns an error with no tree and no removal, removing the worktree exactly when it existed (gt-mc0uv9).
+// TestRedBaseTreeRefusals holds one row per refusal: each returns an error with no tree and no removal, removing the worktree exactly when it existed.
 func TestRedBaseTreeRefusals(t *testing.T) {
 	t.Parallel()
 	readErr := errors.New("no head content")
@@ -138,7 +138,7 @@ func TestRedBaseTreeRefusals(t *testing.T) {
 	}
 }
 
-// TestRedBaseTreeRemovalFailureJoined: when a copy fails and the worktree removal fails too, the returned error carries both (gt-mc0uv9).
+// TestRedBaseTreeRemovalFailureJoined: when a copy fails and the worktree removal fails too, the returned error carries both.
 func TestRedBaseTreeRemovalFailureJoined(t *testing.T) {
 	t.Parallel()
 	readErr := errors.New("no head content")
