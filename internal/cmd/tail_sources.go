@@ -50,7 +50,7 @@ const tailTitleCacheSize = 512
 // recentLandingRows rows and needs a title for each, and the event feed, whose
 // working set is what tailTitleCacheSize was sized for (a gt tail run keeps the
 // same stream). A bound under the page's row count evicts titles the page still
-// shows before the fill reads them, and the fill never settles (gt-bjhc3r), so
+// shows before the fill reads them, and the fill never settles, so
 // the bound is the page's rows plus the feed's own share.
 const dashboardTitleCacheSize = recentLandingRows + tailTitleCacheSize
 
@@ -69,7 +69,7 @@ const tailMissingTTL = 5 * time.Minute
 // tailSubmitterTTL is how long one bead's submitter answer is reused. The
 // dashboard asks it for every ops row on every poll, and each ask is a bd
 // comments subprocess, while a submission comment is written once and then
-// stays put (gt-f1fc2f). A resubmission by another actor can lag by this
+// stays put. A resubmission by another actor can lag by this
 // window; five minutes mirrors the not-found answer above.
 const tailSubmitterTTL = 5 * time.Minute
 
@@ -79,9 +79,9 @@ const tailSubmitterTTL = 5 * time.Minute
 const tailSubmitterCacheSize = 256
 
 // submitterUnknown is what a bead's submitter reads when its comments cannot
-// be read: the page's mark for a source that could not be read (gt-72xqp).
+// be read: the page's mark for a source that could not be read.
 // It is never the operator fallback, which would claim the operator submitted
-// a landing whose submitter was merely unreadable (gt-f1fc2f).
+// a landing whose submitter was merely unreadable.
 const submitterUnknown = "?"
 
 // tailSubmitter is one cached submitter answer and when it was read.
@@ -104,7 +104,7 @@ type tailSubmitter struct {
 // tailBeads for as long as it serves. So a read that failed is NOT cached — a
 // transient failure must not blank that bead's title for the rest of the
 // process — and the cache evicts the least recently used id rather than
-// freezing once it is full (gt-2czgm). One failure is cached for a while: a
+// freezing once it is full. One failure is cached for a while: a
 // bead bd answered "not found" for (beads.ErrNotFound) is remembered in a
 // bounded set for tailMissingTTL and not asked about in that window. Any other
 // failure — a timeout, an outage — is retried as above.
@@ -288,7 +288,7 @@ func townSeatAgentRecord(townRoot, rigName, polecatName string) (string, error) 
 // rejectedBeadFields reads what a bead carries for a rejected Landings row that
 // has no landed record: the priority it was filed at, its sp: estimate, and
 // the agent that built it, from the polecat's intent record or, when silent,
-// the identity bead its assignee names (gt-4ppnp3, gt-44ragj). The beads are
+// the identity bead its assignee names. The beads are
 // read in one batched bd show and the unnamed seats' identity beads in a
 // second, so a poll costs two reads rather than one per row; townRoot is the
 // town whose routes name each rig's bead prefix. A bead that cannot be read is
@@ -396,18 +396,17 @@ func assigneePolecat(issue *beads.Issue) (rig, name string, ok bool) {
 
 // submittedBy names the actor of a bead's newest "Submitted for landing"
 // comment, the builder a landing on the reserved ops branch shows: the comment
-// is gt done's own record of who submitted the bead (gt-6ua0sn). A successful
+// is gt done's own record of who submitted the bead. A successful
 // read names "" when the comments name no submission, which the page draws as
 // an operator landing; a read that fails names submitterUnknown, so an
-// unreadable source is never drawn as the operator's own (gt-f1fc2f).
+// unreadable source is never drawn as the operator's own.
 //
 // A successful answer is reused for tailSubmitterTTL, because the dashboard
 // asks it on every poll and each ask is a bd comments subprocess; a failed
 // read is not cached, so the next ask retries it.
 func (b *tailBeads) submittedBy(rig, id string) string {
 	// The id reaches bd's argv, so it is checked before it can: an id shaped
-	// like a flag would choose bd's behavior instead of naming a bead
-	// (gt-ecfaa).
+	// like a flag would choose bd's behavior instead of naming a bead.
 	if b == nil || b.comments == nil || !beads.IsBeadIDToken(id) {
 		return ""
 	}
@@ -564,7 +563,7 @@ func newTailBeadsFromStore(open func(rig string) (tailStore, error), max int) *t
 }
 
 // costSamples reads the town's cost sample rows of kind, newest first, through
-// the store this reader already opens (gt-hutsr6). A reader with no opener
+// the store this reader already opens. A reader with no opener
 // reports that, never an empty series, which would read as a town with no rows.
 func (b *tailBeads) costSamples(kind string, since time.Time, limit int) ([]beads.Sample, error) {
 	if b == nil || b.samples == nil {
@@ -680,7 +679,7 @@ func orDash(s string) string {
 }
 
 // tailWatchAlert is one line of a watch feed file: the alerts.jsonl schema
-// (gt-z2pdg) that the operator's monitor scripts write and the daemon's
+// that the operator's monitor scripts write and the daemon's
 // attention transitions (internal/attention) reuse. Unknown keys are ignored,
 // so an attention line's key and state fields need no handling here.
 type tailWatchAlert struct {
@@ -847,7 +846,7 @@ func newTailWatchSource(townRoot string, cutoff time.Time, now func() time.Time)
 
 // newTailWatchAttentionSource is the watch source over the daemon's attention
 // transitions alone, dropping the first of newTailWatchSource's pair: the
-// monitors' stale alerts file, which gt tail keeps (gt-d9djvn).
+// monitors' stale alerts file, which gt tail keeps.
 func newTailWatchAttentionSource(townRoot string, cutoff time.Time, now func() time.Time) *tailWatchSource {
 	s := newTailWatchSource(townRoot, cutoff, now)
 	s.files = s.files[1:]
@@ -1460,7 +1459,7 @@ var (
 	// A restart names the commit it installed in one of two lines: the upgrade
 	// restart's "covers marker" line, or the daemon's start line. Every start
 	// writes the start line, so a pod image roll, which writes no restart line,
-	// still ships the landings its build carries (gt-6qc3nw.17).
+	// still ships the landings its build carries.
 	tailDeployRestartRe   = regexp.MustCompile(`(?:upgrade-restart: running (\S+) covers marker|daemon-start: running (\S+))`)
 	tailDeployBuildFreeRe = regexp.MustCompile(`deploy pair check: (\S+): green/([0-9a-f]{12}) changes no build path`)
 )
@@ -1501,7 +1500,7 @@ func (r *tailDeployRecord) dispatchTime() time.Time {
 //
 // A landing in an app rig is shipped by that rig's staging deploy instead, so
 // the same record is completed by the staging lookup rather than by a restart:
-// the daemon restart never installs an app rig's commit (gt-lqqjj).
+// the daemon restart never installs an app rig's commit.
 type tailDeploys struct {
 	now      func() time.Time
 	ancestor tailAncestry
@@ -1524,7 +1523,7 @@ type tailDeploys struct {
 
 	// slung answers the events journal's dispatch clock, for a landing the
 	// daemon log holds no dispatch line for: a bead slung by hand rather than
-	// by the spec dispatcher (gt-04hbp5). Unset leaves the tracker reading the
+	// by the spec dispatcher. Unset leaves the tracker reading the
 	// daemon log alone, which is what gt tail's stream wants. why is where a
 	// journal read that fails is traced, so an undated landing is not a dash
 	// with no reason anywhere; nil records nothing.
@@ -1537,7 +1536,7 @@ type tailDeploys struct {
 
 	// firstReadInProgress hides the summary until the first daemon-log read
 	// settles on one that started the source; firstReadSettled keeps it from
-	// coming back. A tracker fed by observe alone never sets either (gt-cpr9eh).
+	// coming back. A tracker fed by observe alone never sets either.
 	firstReadInProgress bool
 	firstReadSettled    bool
 }
@@ -1552,7 +1551,7 @@ type tailShipStaging func(rig, commit string, landed time.Time) (dashboard.Stagi
 // before before closed, or of the run still open then. ok is false when the
 // journal holds no such sling, and an error is a journal that cannot be read:
 // the landing is then shown without a ship time, never with a guessed one, and
-// the tracker's why-log keeps the reason (gt-oz9qn2).
+// the tracker's why-log keeps the reason.
 type tailDispatchSlung func(bead string, before time.Time) (time.Time, bool, error)
 
 // dashJournalDispatchSource keys the journal's dispatch clock in the why-log
@@ -1585,7 +1584,7 @@ func (t *tailDeploys) setHorizon(horizon time.Duration) {
 // record the Polecats table dates a seat's sling from, and the why-log that
 // keeps the reason a journal read failed. It is what dates a landing the daemon
 // log has no dispatch line for — a bead the operator slung by hand while
-// dispatch was held (gt-04hbp5). A tracker nobody gives one reads the daemon
+// dispatch was held. A tracker nobody gives one reads the daemon
 // log alone, which is what gt tail's stream wants; a nil why records nothing.
 func (t *tailDeploys) setSlungClock(slung tailDispatchSlung, why *dashWhyLog) {
 	t.slung, t.why = slung, why
@@ -1636,7 +1635,7 @@ func tailRestartRig(townRoot string) string {
 // run's cutoff, an hour back when that is shorter, or the tracker's own
 // horizon when that reaches further back than either. The read is what builds
 // a landing's record, so a landing the read does not reach reads as a dash
-// however it shipped (gt-b5hw2).
+// however it shipped.
 func (t *tailDeploys) logCutoff(runCutoff time.Time) time.Time {
 	cut := runCutoff
 	if want := t.now().Add(-tailDeployWindow); want.Before(cut) {
@@ -1660,7 +1659,7 @@ func (t *tailDeploys) startFirstRead() {
 }
 
 // finishFirstRead settles the mark when the poll's read started the source; a
-// failed first read stays in progress (gt-cpr9eh).
+// failed first read stays in progress.
 func (t *tailDeploys) finishFirstRead(started bool) {
 	if !started {
 		return
@@ -1880,7 +1879,7 @@ func (t *tailDeploys) shipStatus(rig, bead string) tailShip {
 	// the landing is the rework loop, not this landing's start, and a journal
 	// that cannot be read leaves the row without a ship time rather than
 	// inventing one, its reason traced once per change so the dash is not
-	// unexplained (gt-oz9qn2).
+	// unexplained.
 	if dispatched.IsZero() && !landed.IsZero() && t.slung != nil {
 		at, ok, err := t.slung(bead, landed)
 		t.why.note(dashJournalDispatchSource, dashWhy(err))
@@ -1931,7 +1930,7 @@ type tailDeploySummary struct {
 	HasOldest     bool
 
 	// WaitingBeads holds the ids of the beads Waiting counts, oldest first,
-	// capped at dashboard.DeployWaitingBeadsMax (gt-becesk).
+	// capped at dashboard.DeployWaitingBeadsMax.
 	WaitingBeads []string
 }
 
@@ -1957,7 +1956,7 @@ func (t *tailDeploys) snapshot() tailDeploySummary {
 		// The summary is the restart rig's: its ship times, its median and its
 		// waiting count are what the town's speed is measured by, and an app
 		// rig's staging deploy is a different ship definition that does not
-		// enter them for now (gt-lqqjj).
+		// enter them for now.
 		if r.landed.IsZero() || !t.inRestartRig(bead) {
 			continue
 		}
@@ -2047,7 +2046,7 @@ func (s *tailDeploySource) Poll() []tailLine {
 		out = append(out, ln)
 	}
 	deployed := s.track.observe(lines)
-	// A summary read during the replay would count half the log (gt-cpr9eh).
+	// A summary read during the replay would count half the log.
 	s.track.finishFirstRead(s.inner.started)
 	return append(out, deployed...)
 }

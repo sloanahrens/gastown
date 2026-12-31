@@ -72,7 +72,7 @@ func isWispID(id string) bool {
 // session starts, and the loudest bead churn in the stream. The journal does
 // not always record the status a write set, so an update carrying no status
 // counts as the same open write; one that says it moved anywhere else still
-// shows, as do the bead's create and close (gt-uqabu).
+// shows, as do the bead's create and close.
 //
 // f is the line's fields: "<op> <issue> [status=<s>] [actor=<a>] seq=<n>".
 func tailAgentBeadOpen(f []string) bool {
@@ -106,7 +106,7 @@ var tailTownHealthAgeRe = regexp.MustCompile(`\btick \S+ ago\b`)
 // the age. The reading jitters by a few milliseconds on every tick, so a key
 // that strips only the age leaves every line distinct and hides none; a
 // reading that goes missing is not this pattern and still prints, as
-// "exec-tax[?]" (gt-uqabu).
+// "exec-tax[?]".
 var tailTownHealthMeasureRe = regexp.MustCompile(`\bexec-tax=\S+`)
 
 // tailTownHealthLatch hides a townhealth line whose text, minus the age and
@@ -148,8 +148,7 @@ var tailSpecTickDispatched = regexp.MustCompile(`\b[1-9][0-9]* dispatched\b`)
 // tailSpecTickLatch folds a spec-dispatch tick whose counts repeat the last tick
 // shown, the way the townhealth latch folds a repeated health line. A tick the
 // dispatcher wrote after dispatching a bead, or one whose counts moved, is a
-// change and shows; it also becomes the tick a later repeat is measured against
-// (gt-vxr95).
+// change and shows; it also becomes the tick a later repeat is measured against.
 type tailSpecTickLatch struct {
 	mu   sync.Mutex
 	last string
@@ -257,8 +256,8 @@ func (r *tailUpdateRun) line() tailLine {
 }
 
 // tailUpdateCollapse folds one bead's repeated status updates, written within
-// tailUpdateWindow of one another, into one line: the last status and the count
-// (gt-vxr95). A polecat rewrites its bead's status every few seconds as it
+// tailUpdateWindow of one another, into one line: the last status and the count.
+// A polecat rewrites its bead's status every few seconds as it
 // works, and the stream otherwise repeats the same sentence. Only updates the
 // default view would show are folded, and only adjacent ones: an update
 // separated from the run by another line starts its own run.
@@ -548,7 +547,7 @@ var (
 	// reporting one. A surviving-work line prints the command that would
 	// resume the bead — "(resume with gt sling gt-x gastown --branch ...)" —
 	// so the word alone would tag the line with an action that has not
-	// happened (gt-uqabu).
+	// happened.
 	tailDispatchMentionRe = regexp.MustCompile(`(?i:resume with)`)
 	// tailClassRestartRe: a process replaced by the same one.
 	tailClassRestartRe = regexp.MustCompile(`(?i:\b(restart|upgrade)\w*\b)`)
@@ -564,7 +563,7 @@ var (
 	// a zero: the bare pair ("0 failed"), the key=value summary's "failed=0",
 	// and the dispatcher tick's trailing "0 held by the failed label" — that
 	// last one spends the word "failed" without a count of it, and the count
-	// in front is the one that matters (gt-wjuxp).
+	// in front is the one that matters.
 	tailZeroCountRe = regexp.MustCompile(`\b0 (landed|repaired|rejected|failed|restarted|refused|skipped|unknown|error)\b|\b(landed|repaired|rejected|failed|restarted|refused|skipped|unknown|error)=0\b|\b0 held by the failed label\b`)
 )
 

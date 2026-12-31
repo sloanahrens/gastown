@@ -19,7 +19,7 @@ var specLintGraph bool
 // specGraphReads is the bead reads the graph command works over. show is the
 // reader per-bead lint uses, so the graph and the shape lint read a bead the
 // same way; children is bd's parent-child view, which is the only read that
-// sees a wisp child (gt-gektq).
+// sees a wisp child.
 type specGraphReads struct {
 	show     func(id string) (*beads.Issue, error)
 	children func(parentID string) ([]*beads.Issue, error)
