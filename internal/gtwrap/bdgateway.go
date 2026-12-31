@@ -146,8 +146,8 @@ func (g BdGateway) Launch(call Call) (int, error) {
 		return exitDown, err
 	}
 	// The gateway refuses the --allow-stale probe with HTTP 403, and beads sends that
-	// probe from each new gt process, so the refusal is answered here with no request
-	// (gt-9idlu7). The leading -C pair is settled above, so a probe with a directory
+	// probe from each new gt process, so the refusal is answered here with no request.
+	// The leading -C pair is settled above, so a probe with a directory
 	// is answered the same way.
 	if slices.Equal(call.Argv, []string{"bd", "--allow-stale", "version"}) {
 		return exitDown, g.allowStaleRefusal()
@@ -178,7 +178,7 @@ func (g BdGateway) Launch(call Call) (int, error) {
 	})
 	// The body after the head is the caller's stdin only when the call reads it: a
 	// caller whose stdin is a pipe that never closes would otherwise hold the
-	// request open until the gateway's read deadline (gt-vojyy8). A stdin the call
+	// request open until the gateway's read deadline. A stdin the call
 	// itself carries is always sent, since the caller that supplied it means bd to
 	// read it.
 	var stdin io.Reader
@@ -494,8 +494,8 @@ func (g BdGateway) settleDirectory(call *Call) error {
 
 // settleBeadsDir gives a bd call that sets no BEADS_DIR the .beads directory
 // nearest at or above its working directory inside the town, the walk bd itself
-// makes and the Mac wrapper already makes before the pod runs the call
-// (gt-6ac6li). The gateway needs the variable to tell which rig the call runs
+// makes and the Mac wrapper already makes before the pod runs the call.
+// The gateway needs the variable to tell which rig the call runs
 // in. A call that reads no database (bd's version command and its root help
 // probe) needs none, and an explicit BEADS_DIR is used unchanged. A working
 // directory outside the town, or one with no .beads above it up to the town
@@ -583,7 +583,7 @@ func readsNoDatabase(words []string) bool {
 //
 // A "-" value of any other flag, and a positional "-", read no stdin: sending
 // one would hold the call to the gateway's read deadline for a caller whose
-// stdin is a pipe that never closes (gt-vojyy8).
+// stdin is a pipe that never closes.
 func bdReadsStdin(words []string) bool {
 	command, sub := commandWords(words)
 	// readsStdin reports whether flag's "-" value makes bd read stdin.

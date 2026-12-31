@@ -106,7 +106,7 @@ type kubeLadder struct {
 // an empty one, is given the .beads directory nearest its working directory,
 // inside the town, so bd finds the same rig it did on the Mac; from below the town
 // root, a walk that finds only the town's .beads or none is given none, and the
-// pod's forwarder walks the pod's folders (gt-iht9t8). A credential in the
+// pod's forwarder walks the pod's folders. A credential in the
 // environment is dropped with a note, since the environment travels in the
 // kubectl argv.
 func (k Kubectl) Launch(call Call) (int, error) {
@@ -135,7 +135,7 @@ func (k Kubectl) Launch(call Call) (int, error) {
 	if len(dropped) > 0 {
 		fmt.Fprintf(k.Note, "gt-wrap: not forwarding %s into the pod: a credential stays in the pod's own Secrets and never goes in the kubectl argv\n", strings.Join(dropped, ", "))
 	}
-	// Keep a bd call's stderr tail so a broken exec stream is noted (gt-n3gkzs).
+	// Keep a bd call's stderr tail so a broken exec stream is noted.
 	tail := &tailBuffer{max: lostReplyTailBytes}
 	exit, err := k.attach(l.pod, call, dir, tail)
 	if note := lostReplyNote(call.Argv, exit, string(tail.buf)); note != "" {
@@ -484,7 +484,7 @@ fi
 exec "$@"`
 
 // watchdogScript runs the tool as a child and kills it when the caller's stdin
-// reaches end of file (gt-bkdnxv). The tool reads no stdin, so the end of the
+// reaches end of file. The tool reads no stdin, so the end of the
 // kubectl client's stdin is the only signal that nobody wants the tool any more.
 // The tool gets /dev/null as stdin and fd 3 keeps the caller's stdin for the
 // watchdog alone. The watchdog exits with the tool's status, 143 once it killed it.
@@ -571,15 +571,15 @@ func podDir(town, root, dir string) (string, bool) {
 
 // settleBeadsDir gives a bd call that sets no BEADS_DIR the .beads directory
 // nearest at or above its working directory, the same walk bd itself made before
-// the pod's bd became a forwarder (gt-iy4cpy). The forwarder needs the variable
+// the pod's bd became a forwarder. The forwarder needs the variable
 // to tell which rig the call runs in. A caller's BEADS_DIR that names a directory
 // is never overridden, and a working directory outside the town is left alone, so
 // the forwarder's own refusal stands. An empty BEADS_DIR names no directory, and
-// the forwarder reads it as no rig, so the walk answers it too (gt-icl6ru). A
+// the forwarder reads it as no rig, so the walk answers it too. A
 // call from below the town root whose walk finds only the town's own .beads, or
 // none, is sent with no BEADS_DIR and every entry naming it dropped, since the
 // Mac's copy of a rig may lack the rig's .beads while the pod holds it and the
-// town's database must not receive the call's beads (gt-iht9t8). When the walk
+// town's database must not receive the call's beads. When the walk
 // names one, its entries are dropped first, so the pod sees only the walked value.
 func (k Kubectl) settleBeadsDir(call *Call) error {
 	if call.Argv[0] != nativeBdTool {
@@ -608,11 +608,11 @@ func (k Kubectl) settleBeadsDir(call *Call) error {
 
 // nearestBeadsDir walks from dir up to the town root and returns the .beads
 // directory nearest at or above it, named inside the pod, following the redirect
-// a worktree's .beads holds to the rig's beads directory (gt-8y5mcn). A
+// a worktree's .beads holds to the rig's beads directory. A
 // directory outside the town yields ok false. A call from below the town root
 // whose walk finds only the town's own .beads, or none, yields ok true and an
 // empty name: the Mac's copy of the rig may lack its .beads while the pod holds
-// it, and the town's database must not receive the call's beads (gt-iht9t8). The
+// it, and the town's database must not receive the call's beads. The
 // town root itself still names the town's .beads, and a walk that finds a .beads
 // below the root names that rig's. A .beads entry the stat cannot read refuses:
 // read as absent, it would send the call to another rig's database.

@@ -23,7 +23,7 @@ const ExitRefused = 125
 
 // ErrNoGateway is the forwarder's refusal when bd is in forwarder mode and
 // BD_GATEWAY_URL is unset. bd runs only in the bd container, so there is no
-// local bd to fall back to (gt-q1beru).
+// local bd to fall back to.
 var ErrNoGateway = errors.New("gtwrap: BD_GATEWAY_URL is unset, and bd is in forwarder mode")
 
 // ForwarderRoute is the route a bd call takes.

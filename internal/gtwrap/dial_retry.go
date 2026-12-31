@@ -60,7 +60,7 @@ func transportFailure(err error) bool {
 
 // maxRetryDelays caps the waits RetrySchedule returns so a total taken as
 // effectively unlimited cannot grow the slice without bound. The 45-second
-// production total yields 11 waits, well under the cap (gt-mmd4s8).
+// production total yields 11 waits, well under the cap.
 const maxRetryDelays = 32
 
 // RetrySchedule returns the waits before each retry of a call that failed with
