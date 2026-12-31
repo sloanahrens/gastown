@@ -55,6 +55,10 @@ spec:
             - name: bd-gateway-token
               mountPath: /run/gt/bd-gateway
               readOnly: true
+          resources:
+            requests:
+              cpu: 500m
+              memory: 512Mi
       containers:
         - name: update
           image: forgejo:3000/bot-registry/gastown-daemon@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
@@ -92,6 +96,10 @@ spec:
             - name: bd-gateway-token
               mountPath: /run/gt/bd-gateway
               readOnly: true
+          resources:
+            requests:
+              cpu: 500m
+              memory: 512Mi
       volumes:
         - name: town-state
           persistentVolumeClaim:
