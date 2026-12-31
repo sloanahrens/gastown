@@ -259,32 +259,30 @@ trim does, so a landing pass in flight does not hold it off.
   runner at all, the trim is not configured: it runs nothing and logs nothing. A
   kubernetes runner whose context is empty, or leads with a dash, runs nothing
   and says why.
-- Each run is one exec into the `dind` container. It removes the files under the
-  volume's data directory whose last write is older than `ci_cache_max_age`, then
-  every empty directory below the top level, including any that was already
-  empty before the run. The volume's top level is left to Go: its `trim.txt`
-  bookkeeping and its 256 two-hex-digit shard directories, which Go creates once
-  and does not recreate. `ci-gomod` and `ci-npm` are not touched. The cap is
-  `ci_gocache_cap_bytes`: the trim that enforces it (gt-wwx09z) removes the least
-  recently used files, oldest last write first, once the age rule has run, until
-  the volume is back under the cap. It never selects a file whose last write is
-  within the 75-minute floor, whatever the cap. The floor is Go's one-hour cache
-  touch interval plus a 15-minute margin: Go resets a reused entry's mtime at
-  most once an hour, so a file's mtime can be almost an hour older than its last
-  use, and the margin keeps every file a CI job used in the last 15 minutes out
-  of the selection.
+- Each run is one exec into the `dind` container. `ci-gocache` is trimmed only
+  while over `ci_gocache_cap_bytes`: least recently used files, oldest last write
+  first, until the excess is covered; at or under the cap it selects no file. It
+  never selects a file whose last write is within the 75-minute floor: Go resets a
+  reused entry's mtime at most once an hour, and the 15-minute margin keeps every
+  file a CI job used in the last 15 minutes out of the selection. It then removes
+  empty directories below the top level past the floor. The top level is left to
+  Go: its `trim.txt` bookkeeping and its 256 two-hex-digit shard directories,
+  which Go creates once and does not recreate. `ci_cache_max_age` applies to the
+  other volumes, which remove files older than that age only while over their
+  caps. The disk is bounded by `ci_gocache_cap_bytes` on each runner's volume and
+  by the control disk alert at 80%.
 - The mode applies as it does to the rest of the patrol. `dry_run` lists what
-  would be removed and removes nothing; `apply` removes. An applied run logs one
-  line, `disk_maintenance: ci cache trim: removed N files, X to Y (older than 12h)`,
-  naming the sizes before and after and the max age.
+  would be removed and removes nothing; `apply` removes. An applied `ci-gocache`
+  run logs one line, `disk_maintenance: ci cache trim: ci-gocache: removed N files,
+  X to Y, against its cap of 40GB`; another volume logs its max age instead.
 - A run that cannot tell what the volume holds is a failed run, never a volume
   with nothing to trim. A missing volume path, a `dind` container that is not
   running, a failed exec and an unreadable reply each log their own line, at most
   once an hour, and the trim is tried again on its normal interval.
-- An applied trim that removes no file while the volume is over
-  `ci_cache_warn_bytes` raises one low attention item, keyed `ci-cache-trim-noop`.
-  The item means the trim is not reaching what is there, or that nothing is yet
-  older than the max age. A later reading under the figure clears it.
+- An applied trim that ends over its cap raises one low attention item: for
+  `ci-gocache`, keyed `ci-cache-trim-noop`, once the volume has stayed over the
+  cap for the floor, whatever the trim removed; for another volume, when it
+  removed no file. A later reading at or under the cap clears it.
 
 ## The CI runner's engine
 
