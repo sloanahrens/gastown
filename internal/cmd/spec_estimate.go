@@ -26,11 +26,11 @@ import (
 	"github.com/steveyegge/gastown/internal/workspace"
 )
 
-// gt spec estimate (gt-5d9k2f.13) writes one bead's story-point estimate: the
+// gt spec estimate writes one bead's story-point estimate: the
 // labels sp:N, sp-rung:<rung> and sp-minutes:<n>, and the estimate's note as a
 // comment. An estimate that predicts a landing over storypoints.SizeFlagLines
-// added lines also gets the label sp-large and a line in the note saying so
-// (gt-ye1cil); no decision reads the label, it is for a person. A bead whose
+// added lines also gets the label sp-large and a line in the note saying so;
+// no decision reads the label, it is for a person. A bead whose
 // sections match the hash in its latest note is left alone unless --force. An
 // estimate that cannot be made writes sp-rung:none and a comment saying why,
 // and exits 0, so a bead the shape cannot judge is never read as a small one.
@@ -256,7 +256,7 @@ func specEstimateBead(ctx context.Context, beadID string, store specEstimateStor
 	// A context error is the caller giving up or the estimate's own deadline
 	// passing, not a verdict on the bead. It is returned before any write: the
 	// none note is keyed to the section hash, so recording it would make later
-	// runs skip the bead as unchanged (gt-floskq).
+	// runs skip the bead as unchanged.
 	if errors.Is(estErr, context.DeadlineExceeded) || errors.Is(estErr, context.Canceled) {
 		return specEstimateOutcome{}, fmt.Errorf("estimating %s: %w", beadID, estErr)
 	}
@@ -300,8 +300,8 @@ func specEstimateBead(ctx context.Context, beadID string, store specEstimateStor
 	}
 	// The log line comes before the note, whose hash is the record that answers
 	// the log's one-line-per-bead-and-hash rule: a note written first would make
-	// a failed append look done, and that hash's line would never be retried
-	// (gt-l5buel). A failed append leaves the bead with no note for this hash, so
+	// a failed append look done, and that hash's line would never be retried.
+	// A failed append leaves the bead with no note for this hash, so
 	// the next run estimates it again and appends the line; a note write that
 	// fails after the line landed costs one duplicate line on the next run. Text
 	// the bead's note already names was estimated before, so a forced re-estimate
@@ -572,7 +572,7 @@ func latestEstimateHash(comments []beads.Comment) string {
 // rather than guessing between two. Two or more distinct sp-minutes labels give
 // the larger: a bead that once read over the split trigger stays held until it
 // reads clearly under it, where leaving the minutes unset would let the guard
-// fall back to the bare trigger and flip on estimator noise (gt-9bjb3m).
+// fall back to the bare trigger and flip on estimator noise.
 func specEstimateFromLabels(o *specEstimateOutcome, labels []string) {
 	if points, ok := storypoints.EstimateOf(labels); ok {
 		o.Points = points
@@ -781,7 +781,7 @@ func writeSpecEstimate(out io.Writer, o specEstimateOutcome, asJSON bool) error 
 	return nil
 }
 
-// The estimate-ahead pass (gt-hzb051) gives an a priori estimate to beads the
+// The estimate-ahead pass gives an a priori estimate to beads the
 // dispatcher is not about to sling. After the tick's sling decisions, with
 // story_points.shadow on, it reads at most specEstimateAheadReadLimit shaped
 // candidates the tick left, estimates at most specEstimateAheadLimit of them,
@@ -835,7 +835,7 @@ func specEstimateAheadPass(env specDispatchEnv, shaped []string, slung map[strin
 		return lines
 	}
 	// A bead found estimable with a current estimate is remembered, so the next
-	// tick's window passes it by (gt-ldwxio).
+	// tick's window passes it by.
 	if env.EstimateAheadCurrent != nil {
 		for _, b := range cands {
 			if specEstimateAheadEstimable(b) && specEstimateAheadHasCurrentEstimate(b) {
@@ -858,7 +858,7 @@ func specEstimateAheadPass(env specDispatchEnv, shaped []string, slung map[strin
 }
 
 // specEstimateAheadUnderHold is the estimate-ahead pass a tick held by the
-// operator hold file runs in place of its decisions (gt-r6lb5v). The tick
+// operator hold file runs in place of its decisions. The tick
 // decides nothing and slings nothing: it reads the board, finds the shaped
 // candidates the tick would have found, and estimates up to the pass's limit of
 // them. It returns the lines the tick logs, the first one saying the tick ran

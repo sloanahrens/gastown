@@ -8,7 +8,7 @@ import (
 	"github.com/steveyegge/gastown/internal/specdispatch"
 )
 
-// The spec dispatcher's target-claim check (gt-n6jbw). The peer set is the
+// The spec dispatcher's target-claim check. The peer set is the
 // duplicate guard's pool, whose fetch is cached, so the rule costs the slings
 // that follow no read of their own.
 
@@ -38,18 +38,18 @@ func claimOf(c duplicateCandidate) specdispatch.Claimant {
 		Status:   c.Status,
 		Assignee: c.Ready.Assignee,
 		// Labels come from the list row, so a handoff note is recognized as
-		// one even when its design and notes went unread (gt-d5f5q).
+		// one even when its design and notes went unread.
 		Labels:    c.Ready.Labels,
 		Priority:  c.Priority,
 		CreatedAt: c.CreatedAt,
 		ClosedAt:  c.ClosedAt,
 		Landed:    c.Landed,
 		// An unread claim names no full path TargetClaimHold can compare, so it
-		// holds nothing (gt-dnp9c); UnreadClaimPeers reads the flag so the
+		// holds nothing; UnreadClaimPeers reads the flag so the
 		// tick can report the peer rather than treat it as idle.
 		ClaimUnread: c.ClaimsUnread,
 		// The open beads the peer waits on. A peer that waits on the candidate
-		// holds nothing for it (gt-353gam).
+		// holds nothing for it.
 		WaitsOn: c.Ready.WaitsOn,
 		Paths:   specHoldFiles(c.Refs.Files, c.Ready.Description, c.Refs.Text),
 		Tests:   c.Refs.Tests,
@@ -67,7 +67,7 @@ func specTargetClaims(townRoot, beadID string) ([]specdispatch.Claimant, error) 
 }
 
 // specClaimsMemo is the tick's claim reader: specTargetClaims read once per
-// beads directory, not once per candidate (gt-w6oid6). Each call walks the
+// beads directory, not once per candidate. Each call walks the
 // rig's whole pool and parses every bead's design text, which was about 25 s of
 // CPU in a 58 s tick.
 func specClaimsMemo(townRoot string) func(beadID string) ([]specdispatch.Claimant, error) {

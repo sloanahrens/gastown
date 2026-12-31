@@ -45,8 +45,7 @@ func ValidateTarget(target string) error {
 		}
 	}
 
-	// deacon/dogs was the LLM dog pool; the deacon and its dogs were retired
-	// (gt-4k3fj.6.1, gt-ckunw).
+	// deacon/dogs was the LLM dog pool; the deacon and its dogs were retired.
 	if strings.ToLower(parts[0]) == "deacon" {
 		return fmt.Errorf("invalid target %q: the deacon and its dog pool were retired\n"+
 			"Sling to a rig to spawn a polecat instead", target)

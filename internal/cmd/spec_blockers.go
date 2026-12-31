@@ -14,7 +14,7 @@ import (
 const maxBlockerDepth = 8
 
 // blockerCreates returns the sorted, unique repo paths the open transitive
-// blockers of id declare they create in their "## Files" sections (gt-hgt9j.12).
+// blockers of id declare they create in their "## Files" sections.
 // read returns one bead's spec and the ids of its open blockers, so a closed
 // blocker is never walked: it is not in the list read answers.
 //
@@ -98,8 +98,8 @@ func specBlockerRead(reads *specTickReads, read func(id string) (*beads.Issue, e
 }
 
 // specWithBlockerCreates fills spec.BlockerCreates from the open transitive
-// blockers of its bead (gt-hgt9j.12) and spec.CreatorCites from the state of
-// each creator bead the bead's Goal and Constraints cite (gt-rxlpuq). Both
+// blockers of its bead and spec.CreatorCites from the state of
+// each creator bead the bead's Goal and Constraints cite. Both
 // gt spec lint and the tick's pre-sling check pass through here, so a creator
 // cite is judged on both paths.
 //
