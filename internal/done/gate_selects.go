@@ -20,7 +20,7 @@ func execGateListCommand(dir string, env []string, args ...string) ([]byte, erro
 }
 
 // checkGateStaticSelects refuses a Gate line whose -run pattern selects no test, reading the names
-// from go list and the parser, so no test binary starts and no TestMain runs (gt-uhqzic). -run
+// from go list and the parser, so no test binary starts and no TestMain runs. -run
 // matches test function names, so a pattern naming none runs the gate green while it tests
 // nothing. A lister that is not wired, or fails, is a refusal, never a pass.
 func checkGateStaticSelects(list gateTestLister, dir, gate string) error {

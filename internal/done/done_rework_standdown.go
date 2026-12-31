@@ -10,7 +10,7 @@ import (
 	"github.com/steveyegge/gastown/internal/land"
 )
 
-// This file is gt done's half of the re-queue path (gt-3e1z4). A work bead Land
+// This file is gt done's half of the re-queue path. A work bead Land
 // rejected comes back to dispatch labeled rework with a MERGE REJECTION note
 // naming the head it refused. If its branch still sits on that head, a
 // resubmission hands the gate the identical commit: the gate re-runs, reaches

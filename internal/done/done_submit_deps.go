@@ -54,8 +54,7 @@ type doneSubmitDeps struct {
 	checkBranch func(baseRef string, sub doneSubmission) error
 	// listTests lists the tests a Gate line's -run pattern selects, from go list
 	// and the parser, so no test binary starts; a nil lister refuses a Gate line
-	// it must check and never falls back to a real go test (gt-hx8f5i,
-	// gt-ez5xmi).
+	// it must check and never falls back to a real go test.
 	listTests gateTestLister
 	// rewriteBranch squashes auto-save commits and strips attribution
 	// trailers and the Gas Town overlay before the gate sees the branch.
@@ -74,7 +73,7 @@ type doneSubmitDeps struct {
 	// polecatSeat maps a bead assignee to the tmux session of the polecat seat
 	// it names; ok is false for any assignee that is not a polecat
 	// (<rig>/polecats/<name>). The crew submit path uses it to stand a holder
-	// down (gt-qmnm3).
+	// down.
 	polecatSeat func(assignee string) (sessionName string, ok bool)
 	// sessionAlive reports whether a tmux session name is live.
 	sessionAlive func(sessionName string) bool

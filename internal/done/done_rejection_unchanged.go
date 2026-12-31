@@ -13,7 +13,7 @@ import (
 )
 
 // This file refuses a resubmission whose content is byte-identical to the
-// attempt the refinery already rejected (gt-0jzd5): a polecat redispatched onto
+// attempt the refinery already rejected: a polecat redispatched onto
 // rejected work can run gt done without addressing a single finding, and the
 // queue then re-gates and re-reviews the same diff to reach the same verdict.
 //
@@ -29,7 +29,7 @@ import (
 // same hunks all leave it unchanged, while any change to the diff moves it.
 // That last clause needs the verbatim form. Plain patch-id strips whitespace
 // before hashing, so it reads a whitespace-only fix — the natural answer to a
-// formatting finding — as no change at all and refuses it (gt-2colr).
+// formatting finding — as no change at all and refuses it.
 
 // rejectedReworkGit is the subset of *git.Git the check needs.
 type rejectedReworkGit interface {
@@ -341,7 +341,7 @@ func reviewRejectionLifted(blocks []rejectedAttempt, identical []unchangedReject
 // callback from the source bead: the overseer's or the operator's REBUTTAL: or
 // ACCEPTED-RISK: line settles a finding id (land.FindingSettledByDecision), a
 // seat's does not. The comments are read only when the notes hold a rejection;
-// a failed read warns and settles nothing, which keeps the refusal (gt-bj73dv).
+// a failed read warns and settles nothing, which keeps the refusal.
 func settledReviewFindings(bd beads.Client, issueID, notes, townRoot string) func(id string) bool {
 	never := func(string) bool { return false }
 	if bd == nil || issueID == "" || !strings.Contains(notes, dispatch.MergeRejectionNoteMarker) {

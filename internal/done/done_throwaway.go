@@ -11,7 +11,7 @@ import (
 
 // This file guards gt done against a branch that would ADD throwaway files to
 // the target: scratch and diagnostic files a polecat wrote to poke at a live
-// system, /tmp copies, editor backups, patch leftovers (gt-ozo4).
+// system, /tmp copies, editor backups, patch leftovers.
 //
 // The polecat usually never committed them. checkpoint_dog and gt done's own
 // gt-pvx safety net both run `git add -A` on live worktrees, and gt done

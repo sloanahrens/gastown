@@ -6,7 +6,7 @@ import (
 )
 
 // raiseSizeEscalation hands the size refusal about to be returned to the run's
-// escalation route, and prints one line saying whether it was raised (gt-3odsvc).
+// escalation route, and prints one line saying whether it was raised.
 func raiseSizeEscalation(r *doneRun, refusal error) {
 	msg := "no escalation was raised: this run has no escalation route; raise it with gt escalate"
 	if r.raiseSizeRefusal != nil {
@@ -21,7 +21,7 @@ func raiseSizeEscalation(r *doneRun, refusal error) {
 // endRunOnSubmitFailure ends a run whose submit failed. A size refusal ends the
 // turn as ESCALATED, so the escalation raised at the refusal holds the seat on
 // its bead; a failure to record that exit is joined to the refusal, never
-// replaces it (gt-fkhjrv). Any other error goes to failRun, as before.
+// replaces it. Any other error goes to failRun, as before.
 func endRunOnSubmitFailure(r *doneRun, cleanupStatus string, err error, failRun func(error) error) error {
 	var refusal sizeRefusalError
 	if !errors.As(err, &refusal) {

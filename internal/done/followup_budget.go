@@ -12,7 +12,7 @@ import (
 
 // FollowupBudgetGit is the git FollowupBudgetCheck reads: the merge base of
 // two revs and the numstat diff between a base and a head. *git.Git holds both,
-// and so does the daemon's git seam (gt-teuqaf).
+// and so does the daemon's git seam.
 type FollowupBudgetGit interface {
 	MergeBase(a, b string) (string, error)
 	DiffNumstat(base, head string) (string, error)
@@ -20,10 +20,10 @@ type FollowupBudgetGit interface {
 
 // FollowupBudgetCheck reads the numstat diff of head over the merge base —
 // `git diff --numstat <baseRef>...<head>`, rename detection off so a rename
-// counts both paths — and refuses a follow-up bead over the rig's budget
-// (gt-c9cp26); a bead without land.FollowUpLabel never runs the diff, and a
+// counts both paths — and refuses a follow-up bead over the rig's budget;
+// a bead without land.FollowUpLabel never runs the diff, and a
 // failed read refuses naming it. A binary file's "-" adds 0, still a file. The
-// host's gt done passes HEAD and the daemon the fetched seat tip (gt-teuqaf).
+// host's gt done passes HEAD and the daemon the fetched seat tip.
 func FollowupBudgetCheck(g FollowupBudgetGit, issue *beads.Issue, baseRef, head string, cfg *rig.RigConfig) error {
 	if issue == nil || !beads.HasLabel(issue, land.FollowUpLabel) {
 		return nil
@@ -72,11 +72,11 @@ func numstatPaths(out string) ([]string, error) {
 
 // followupBudgetError refuses a follow-up bead's submission whose diff is over
 // the follow-up budget: a nit filed by the post-landing feed stays a nit
-// instead of growing into a rework (gt-3der6d). The refusal names each path
+// instead of growing into a rework. The refusal names each path
 // the change touches, because the overseer splits an over-budget bead by file
 // and there is no waiver, and it asks for an escalation naming the bead before
 // the ESCALATED run end, because a seat that only ends ESCALATED raises
-// nothing and goes unheard (gt-f1mj9p). A nil issue, a bead without
+// nothing and goes unheard. A nil issue, a bead without
 // land.FollowUpLabel, and a diff within both limits are not over budget.
 func followupBudgetError(issue *beads.Issue, added, files int, paths []string, maxAdded, maxFiles int) error {
 	if issue == nil || !beads.HasLabel(issue, land.FollowUpLabel) {

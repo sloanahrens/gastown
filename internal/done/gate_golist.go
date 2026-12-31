@@ -29,7 +29,7 @@ type goListError struct {
 
 // goListTestFiles asks go which test files each package has under tags, building
 // and running nothing. go list applies the build constraints, so a file behind
-// another tag is not returned (gt-y9uww1). tags is empty when the Gate line names none.
+// another tag is not returned. tags is empty when the Gate line names none.
 func goListTestFiles(run gateListCommand, env []string, dir, tags string, packages []string) ([]gateTestFiles, error) {
 	args := []string{"list", "-e"}
 	if tags != "" {
