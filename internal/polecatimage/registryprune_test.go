@@ -726,7 +726,7 @@ func TestPruneRegistryBudgetEndingDuringCollectDoesNotCutItShort(t *testing.T) {
 // answers holds the plugin lock only as long as the retention's budget. The
 // budget ends the wait for the client, and the collect that client started
 // carries a container timeout under the budget, so the collect is over inside
-// the container by the time the retention returns (gt-eg14z).
+// the container by the time the retention returns.
 //
 // The test ends the budget itself rather than waiting one out: the retention
 // waits on the budget's end either way, and a budget short enough to expire on a

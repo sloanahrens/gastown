@@ -175,8 +175,8 @@ func TestPublishState(t *testing.T) {
 	}
 }
 
-// TestPublishTagsPushesTheFirstImageAndTagsTheRest is the registry's shape
-// (gt-roa0c): one save and push under the first tag, every later tag made on the
+// TestPublishTagsPushesTheFirstImageAndTagsTheRest is the registry's shape:
+// one save and push under the first tag, every later tag made on the
 // registry with crane tag, and an earlier push's alias left alone.
 func TestPublishTagsPushesTheFirstImageAndTagsTheRest(t *testing.T) {
 	t.Parallel()
@@ -484,7 +484,7 @@ func TestPushToRegistryDoesNotRecordAPushThatTaggedNothing(t *testing.T) {
 
 // TestPushToRegistryReportsAScratchDirectoryItCannotMake drives the save
 // directory the push makes under the lock: a run that cannot make it publishes
-// nothing, carries on, and under POLECAT_IMAGE_FAIL_CLOSED=1 fails (gt-i893i).
+// nothing, carries on, and under POLECAT_IMAGE_FAIL_CLOSED=1 fails.
 func TestPushToRegistryReportsAScratchDirectoryItCannotMake(t *testing.T) {
 	t.Parallel()
 	for _, failClosed := range []bool{false, true} {

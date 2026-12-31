@@ -132,7 +132,7 @@ func TestConfigFromEnvRefusesAnUnreadableStaleLock(t *testing.T) {
 
 // TestConfigFromEnvCarriesAnUnreadableKeepThrough is the prune-only knob's blast
 // radius: a count that is not a number reaches the prune, which stops alone,
-// instead of failing the build and publish path (gt-tpg0p.7).
+// instead of failing the build and publish path.
 func TestConfigFromEnvCarriesAnUnreadableKeepThrough(t *testing.T) {
 	t.Parallel()
 	cfg, err := ConfigFromEnv(envMap(map[string]string{"POLECAT_IMAGE_TOWN_ROOT": t.TempDir(), "POLECAT_IMAGE_KEEP": "three"}))
@@ -157,7 +157,7 @@ func writeTownImageConfig(t *testing.T, town, body string) {
 
 // TestConfigFromEnvPrefersTheEnvironmentToTheTownConfig pins the first source:
 // what the daemon or the installer exported wins over the town's config, so an
-// operator can point one run elsewhere (gt-du3fi).
+// operator can point one run elsewhere.
 func TestConfigFromEnvPrefersTheEnvironmentToTheTownConfig(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -216,7 +216,7 @@ func TestConfigFromEnvResolvesEachImageSettingAlone(t *testing.T) {
 
 // TestConfigFromEnvReadsTheTownConfigWhenTheEnvironmentNamesNeither is a hand
 // install's path: a shell exports neither key, so both come from the town's
-// settings/config.json, and no other key of it reaches the run (gt-du3fi).
+// settings/config.json, and no other key of it reaches the run.
 //
 // The other keys are deliberately not strings: a run that decoded daemon.env
 // whole would fail on the number and the object, so the registry resolving
@@ -249,7 +249,7 @@ func TestConfigFromEnvReadsTheTownConfigWhenTheEnvironmentNamesNeither(t *testin
 
 // TestConfigFromEnvResolvesNoRegistryWhenNothingNamesOne pins the third source:
 // no registry exported and none configured publishes nothing, which is not a
-// fault to report (gt-du3fi).
+// fault to report.
 func TestConfigFromEnvResolvesNoRegistryWhenNothingNamesOne(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, body string }{
@@ -277,7 +277,7 @@ func TestConfigFromEnvResolvesNoRegistryWhenNothingNamesOne(t *testing.T) {
 
 // TestConfigFromEnvRefusesATownConfigItCannotRead keeps an unreadable config
 // from passing as a town that asked for no publish: the run fails before it
-// builds anything, and the error names what could not be read (gt-du3fi).
+// builds anything, and the error names what could not be read.
 func TestConfigFromEnvRefusesATownConfigItCannotRead(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, body, want string }{
@@ -312,8 +312,7 @@ func TestConfigFromEnvRefusesATownConfigItCannotRead(t *testing.T) {
 
 // TestConfigFromEnvRefusesAnUnreadableConfigTheCraneNeeds is the crane's half:
 // an exported registry leaves the crane to the town, and a config the run
-// cannot read is the failure rather than a silent fall back to PATH's crane
-// (gt-du3fi).
+// cannot read is the failure rather than a silent fall back to PATH's crane.
 func TestConfigFromEnvRefusesAnUnreadableConfigTheCraneNeeds(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -332,7 +331,7 @@ func TestConfigFromEnvRefusesAnUnreadableConfigTheCraneNeeds(t *testing.T) {
 
 // TestConfigFromEnvNeverReadsAConfigBothKeysOverride pins the other side: a run
 // the daemon or the installer exported both image settings for needs no config,
-// so a broken one does not fail it (gt-du3fi).
+// so a broken one does not fail it.
 func TestConfigFromEnvNeverReadsAConfigBothKeysOverride(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -369,10 +368,10 @@ func programAnswer(t *testing.T, tr *testRun, reply *runReply) func(command) res
 }
 
 // TestProgramTrimsAfterAFinishedRun pins the trims a finished run ends with: the
-// tags and the build cache, after it reported the image current (gt-tpg0p.7).
+// tags and the build cache, after it reported the image current.
 // A finished run asks docker for no volume and logs nothing about the retired
 // POLECAT_CACHE_CAP trim: the per-rig cache volume trim is gone, so a call to
-// `docker volume` or that log line here means it came back (gt-jqcgtz).
+// `docker volume` or that log line here means it came back.
 func TestProgramTrimsAfterAFinishedRun(t *testing.T) {
 	t.Parallel()
 	tr := newTestRun(t)
@@ -397,7 +396,7 @@ func TestProgramTrimsAfterAFinishedRun(t *testing.T) {
 }
 
 // TestProgramPrunesDanglingImagesAfterTheBuildCache pins where the dangling-image
-// prune sits in the trims: after the build-cache trim (gt-n0tfr). The registry
+// prune sits in the trims: after the build-cache trim. The registry
 // retention's place is pinned by TestProgramCallsPruneRegistryAfterTrims, which
 // orders the recorded calls too.
 func TestProgramPrunesDanglingImagesAfterTheBuildCache(t *testing.T) {
@@ -478,8 +477,7 @@ func TestRunMainLogsAConfigFailureItCannotRead(t *testing.T) {
 
 // TestRunMainFailsWhenTheTownConfigCannotBeRead is the call site's half of the
 // fail-closed rule: a run whose town config exists and cannot be read exits 1
-// with the reason, rather than building and publishing nothing as a clean run
-// (gt-du3fi).
+// with the reason, rather than building and publishing nothing as a clean run.
 func TestRunMainFailsWhenTheTownConfigCannotBeRead(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -552,7 +550,7 @@ func TestHelperTableRunsNodePrune(t *testing.T) {
 // TestRunProgramRefusesAnUnknownSubcommand is the refusal a stale Job meets: a
 // first argument this program does not know exits 2 and names it, and starts no
 // plugin run, which would build, publish and trim instead of trimming what the
-// Job asked for (gt-gg9hv.47).
+// Job asked for.
 func TestRunProgramRefusesAnUnknownSubcommand(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, arg, want string }{
@@ -590,7 +588,7 @@ func TestRunProgramRefusesAnUnknownSubcommand(t *testing.T) {
 
 // TestRunProgramKeepsTheKnownEntries is the dispatch the refusal must not break:
 // no arguments and the verb "run" each start the plugin run once, and each of
-// the six helpers still reaches its own handler (gt-gg9hv.47).
+// the six helpers still reaches its own handler.
 func TestRunProgramKeepsTheKnownEntries(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -671,7 +669,7 @@ func TestRunProgramKeepsTheKnownEntries(t *testing.T) {
 // every argv the tree builds for the helper starts with a verb runProgram
 // dispatches. The callers are the rendered trim and seed Jobs and the plugin
 // definition, and the verbs are the dispatcher's own table, so a Job that names
-// a verb no handler carries fails here before an image runs it (gt-gg9hv.47).
+// a verb no handler carries fails here before an image runs it.
 func TestEveryHelperCallerNamesAKnownVerb(t *testing.T) {
 	t.Parallel()
 	repoRoot := modroot.Root(t)

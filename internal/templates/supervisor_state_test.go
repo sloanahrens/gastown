@@ -27,7 +27,7 @@ func TestParseSystemctlShow_NotLoaded(t *testing.T) {
 
 // The systemd job state takes the unit's invocation id from the same
 // 'systemctl show' call that reads the rest of the job, so an owner is matched
-// to the run the unit is in (gt-nirga).
+// to the run the unit is in.
 func TestSupervisorInvocationID(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -106,8 +106,8 @@ func TestStatusLine(t *testing.T) {
 
 // A container is rendered by its name and what docker says about it, never
 // against the lock's PID: that number belongs to the container's namespace,
-// so it is nothing to compare here (gt-qpeei.10). An unreadable state stays
-// unverified rather than reading as an absent container (gt-qpeei.18).
+// so it is nothing to compare here. An unreadable state stays
+// unverified rather than reading as an absent container.
 func TestStatusLine_Container(t *testing.T) {
 	t.Parallel()
 	const name = "gt-town-daemon-1"
@@ -190,7 +190,7 @@ func TestSupervisorStatusLine(t *testing.T) {
 
 // A macOS host has no supervisor: a plist left at the old LaunchAgents path by
 // an earlier build is not read, so the town reads unsupervised rather than
-// through a job gt no longer knows how to ask about (gt-a2uug4.24).
+// through a job gt no longer knows how to ask about.
 func TestSupervisorStatusLine_DarwinHasNoSupervisor(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()

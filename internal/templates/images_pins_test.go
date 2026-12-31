@@ -15,7 +15,7 @@ import (
 	"github.com/steveyegge/gastown/internal/templates"
 )
 
-// Image pin durability (gt-3sgdk9): a preflight that verifies every digest pin
+// Image pin durability: a preflight that verifies every digest pin
 // reads DigestPinnedImages, so the list must hold each package pin once, in a
 // shape a pull accepts, and the scan that reads images.go must fail closed
 // rather than let an unreadable pin read as absent.
