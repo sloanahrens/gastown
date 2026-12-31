@@ -3555,6 +3555,9 @@ func runSpecDispatchCycle(env specDispatchEnv) specDispatchReport {
 		// so it is timed by step whether it slings or holds.
 		if env.StoryPointShadow || env.StoryPointSplitOver > 0 {
 			var step specStoryPointStepResult
+			if resume == "" {
+				latest.KeptBranchAdded = 0 // a branch that is not on origin holds no work, so its count waives nothing
+			}
 			candidateSteps.time("estimate", func() { step = specStoryPointStep(env, id, latest) })
 			report.Notices = append(report.Notices, step.Notices...)
 			report.Errors = append(report.Errors, step.Errors...)
