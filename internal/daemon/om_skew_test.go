@@ -249,7 +249,7 @@ func TestOMSkewMismatchRaisesOnceThenClears(t *testing.T) {
 }
 
 // TestOMSkewMessageNamesThePinRefresh: the escalation names the image pin the
-// image-pins planner refreshes, not an install from the rig (gt-d216w1).
+// image-pins planner refreshes, not an install from the rig.
 func TestOMSkewMessageNamesThePinRefresh(t *testing.T) {
 	t.Parallel()
 	d, rec := omSkewDaemon(t)
@@ -293,7 +293,7 @@ func TestOMSkewEqualReadsLeaveNoAlert(t *testing.T) {
 // TestOMSkewClearsAnAlertOpenAcrossARestart: the raised flag lives in the
 // process, so a daemon that restarts with om-skew open starts unraised. Its
 // first matching reading clears the key; it does not re-raise it while the
-// skew persists (gt-rg2xc).
+// skew persists.
 func TestOMSkewClearsAnAlertOpenAcrossARestart(t *testing.T) {
 	t.Parallel()
 
@@ -600,7 +600,7 @@ func waitForSignal(t *testing.T, ch <-chan struct{}, failure string) {
 }
 
 // TestParseOMVersion pins the reading of the installed side: the sha is what
-// follows "om version " (gt-pdyzk).
+// follows "om version ".
 func TestParseOMVersion(t *testing.T) {
 	t.Parallel()
 	const sha = "2d8164fd8dcdd5cbaf52315014e89331a83c4454"
@@ -699,7 +699,7 @@ func omSkewLagReply(c cliCall, commits int, age time.Duration) (cliReply, bool) 
 // TestOMSkewThresholdsReading: a reading of an om whose changed files can change
 // the binary says it is below the thresholds only when both of the image-pins
 // planner's measures are under; a lag that cannot be read, or one the check has
-// no reason to read, leaves it false (gt-pd6jae).
+// no reason to read, leaves it false.
 func TestOMSkewThresholdsReading(t *testing.T) {
 	t.Parallel()
 	code := []string{"internal/review/review.go"}
@@ -771,7 +771,7 @@ func omSkewDiffCalls(cli *fakeCLI) [][]string {
 
 // TestOMSkewIgnoresCommitsThatCannotChangeTheBinary: a differing sha whose
 // files are all non-binary raises nothing, and one that touches anything that
-// can build into om, or that the clone cannot list, raises as before (gt-qozft).
+// can build into om, or that the clone cannot list, raises as before.
 func TestOMSkewIgnoresCommitsThatCannotChangeTheBinary(t *testing.T) {
 	t.Parallel()
 	failed := cliReply{stderr: "fatal: bad object " + omSkewInstalledSHA, code: 128}
@@ -873,8 +873,7 @@ func omSkewLaggingDaemon(t *testing.T, commits *int) (*Daemon, *notifyfake.Recor
 }
 
 // TestOMSkewBelowThresholdsRaisesNothing: an om under the planner's thresholds
-// raises no alert, and an open one is cleared with a message saying why
-// (gt-hjw7jv).
+// raises no alert, and an open one is cleared with a message saying why.
 func TestOMSkewBelowThresholdsRaisesNothing(t *testing.T) {
 	t.Parallel()
 
@@ -917,8 +916,7 @@ func TestOMSkewBelowThresholdsRaisesNothing(t *testing.T) {
 }
 
 // TestOMSkewBelowThresholdsClearFails: a clear that does not reach the town
-// leaves the alert raised, and the next check under the thresholds retries it
-// (gt-hjw7jv).
+// leaves the alert raised, and the next check under the thresholds retries it.
 func TestOMSkewBelowThresholdsClearFails(t *testing.T) {
 	t.Parallel()
 	commits := imagePinsFileBehind
@@ -970,7 +968,7 @@ func TestOMSkewNonBinaryPath(t *testing.T) {
 
 // TestOMSkewCloneFailureLogsOnce: a clone that cannot list the range leaves the
 // alert raised — the check fails toward alarming — and writes one line per
-// distinct failure rather than the same line an hour (gt-8n9hj).
+// distinct failure rather than the same line an hour.
 func TestOMSkewCloneFailureLogsOnce(t *testing.T) {
 	t.Parallel()
 	d, rec := omSkewDaemon(t)
@@ -1012,7 +1010,7 @@ func TestOMSkewCloneFailureLogsOnce(t *testing.T) {
 
 // TestOMSkewUnreadableEmbedsLogOnce: the embed directives are the last question
 // a reading asks, so a clone that answers the diff but not those logs the
-// failure once rather than the same line an hour (gt-8n9hj).
+// failure once rather than the same line an hour.
 func TestOMSkewUnreadableEmbedsLogOnce(t *testing.T) {
 	t.Parallel()
 	d, rec := omSkewDaemon(t)
@@ -1043,7 +1041,7 @@ func TestOMSkewUnreadableEmbedsLogOnce(t *testing.T) {
 
 // TestOMSkewAlertsWhenAnEmbedCarriesAnExemptPath: the allowlist is a shape rule
 // and a //go:embed directive is what makes it wrong, so a docs-only change a
-// directive reaches keeps the alert (gt-8n9hj). grep is the line git grep
+// directive reaches keeps the alert. grep is the line git grep
 // prints, without the revision prefix the fake adds (omSkewGrepOut).
 func TestOMSkewAlertsWhenAnEmbedCarriesAnExemptPath(t *testing.T) {
 	t.Parallel()
@@ -1152,7 +1150,7 @@ func TestOMSkewEmbedPatterns(t *testing.T) {
 // omSkewGrepOut is git grep's answer as it prints it when a revision is
 // searched: every line prefixed by that revision as it was written. The
 // prefix is part of the shape the parser reads, so the fake carries it rather
-// than the bare line (gt-8n9hj).
+// than the bare line.
 func omSkewGrepOut(lines string) string {
 	var b strings.Builder
 	for _, line := range strings.Split(strings.TrimSuffix(lines, "\n"), "\n") {
@@ -1167,7 +1165,7 @@ func omSkewGrepOut(lines string) string {
 // TestParseOMSkewEmbedRules pins the reading of git grep's answer. Searching a
 // revision prefixes every line with it, and a parser that reads the sha as the
 // file name recognizes no directive at all — the allowlist then dismisses the
-// skew a directive says is real, which is the failure this pins (gt-8n9hj).
+// skew a directive says is real, which is the failure this pins.
 func TestParseOMSkewEmbedRules(t *testing.T) {
 	t.Parallel()
 	const rev = omSkewRemoteSHA
@@ -1214,7 +1212,7 @@ func TestParseOMSkewEmbedRules(t *testing.T) {
 // TestOMSkewGitNoMatchReadsTheExitStatusItIsGiven: git grep's exit 1 is the
 // answer "no line matched", read off the command's own error where it is
 // produced, so it does not depend on how another function builds the error it
-// hands back (gt-8n9hj).
+// hands back.
 func TestOMSkewGitNoMatchReadsTheExitStatusItIsGiven(t *testing.T) {
 	t.Parallel()
 	d, _ := omSkewDaemon(t)
@@ -1240,7 +1238,7 @@ func TestOMSkewGitNoMatchReadsTheExitStatusItIsGiven(t *testing.T) {
 // TestOMSkewRefusesRevisionsThatAreNotCommitIDs: every revision reaches git's
 // argv, in the diff and in the grep that reads the embed directives alike, so
 // a value that looks like an option is refused before the call rather than
-// read as one (gt-8n9hj).
+// read as one.
 func TestOMSkewRefusesRevisionsThatAreNotCommitIDs(t *testing.T) {
 	t.Parallel()
 	d, _ := omSkewDaemon(t)
@@ -1303,7 +1301,7 @@ func TestOMSkewRefreshRunsTheCloneWhenNoFieldIsSet(t *testing.T) {
 	}
 }
 
-// TestOMSkewRefreshesBeforeItReads: differing shas refresh the clone before the diff so a short lag raises nothing; equal shas refresh nothing; a failed refresh still alarms (gt-wm7cwr).
+// TestOMSkewRefreshesBeforeItReads: differing shas refresh the clone before the diff so a short lag raises nothing; equal shas refresh nothing; a failed refresh still alarms.
 func TestOMSkewRefreshesBeforeItReads(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -1347,8 +1345,7 @@ func TestOMSkewRefreshesBeforeItReads(t *testing.T) {
 
 // TestOMSkewEscalatesOnlyAnUnfiledSkewSeenTwice: a past-bar skew with no
 // landed pin and no open refresh bead is held back on its first check and
-// escalates on the second; an in-hand or current reading restarts the count
-// (gt-11fo57).
+// escalates on the second; an in-hand or current reading restarts the count.
 func TestOMSkewEscalatesOnlyAnUnfiledSkewSeenTwice(t *testing.T) {
 	t.Parallel()
 	beads := func(listJSON string) func(context.Context, string, []string, []string) ([]byte, []byte, error) {

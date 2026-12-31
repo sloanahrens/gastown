@@ -16,7 +16,7 @@ import (
 // TestOutboxPollCountsConsecutiveFilingFailures: a seat whose request the
 // filing seam refuses on two ticks in a row has a count of two, with its bead
 // and the refusal's cause spaced to one line and cut to 300 bytes on a rune
-// boundary (gt-ap1bd6).
+// boundary.
 func TestOutboxPollCountsConsecutiveFilingFailures(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -47,8 +47,7 @@ func TestOutboxPollCountsConsecutiveFilingFailures(t *testing.T) {
 }
 
 // TestOutboxPollCountsAFailedBeadLookup: a request whose bead lookup fails is
-// counted as unfiled, under the bead the record names and the lookup's cause
-// (gt-ap1bd6).
+// counted as unfiled, under the bead the record names and the lookup's cause.
 func TestOutboxPollCountsAFailedBeadLookup(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -75,7 +74,7 @@ func TestOutboxPollCountsAFailedBeadLookup(t *testing.T) {
 
 // TestOutboxPollClearsASeatThatFilesOrIsGone: a seat's failure entry is cleared
 // when its request files on the next tick, and dropped at the end of a tick that
-// no longer reads the seat because its record is gone (gt-ap1bd6).
+// no longer reads the seat because its record is gone.
 func TestOutboxPollClearsASeatThatFilesOrIsGone(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -114,7 +113,7 @@ func TestOutboxPollClearsASeatThatFilesOrIsGone(t *testing.T) {
 
 // TestOutboxPollReadFailureAddsNoCount: a tick that cannot read or parse a
 // seat's outbox records no filing failure, and one an earlier tick counted is
-// not raised by it (gt-ap1bd6).
+// not raised by it.
 func TestOutboxPollReadFailureAddsNoCount(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

@@ -11,8 +11,7 @@ import (
 // a real repository, so the output the parser reads is git's own rather than a
 // capture that could have drifted from it. git prefixes every line with the
 // revision it searched, and a parser that misses that recognizes no directive
-// at all — the allowlist then dismisses a skew the directives say is real
-// (gt-8n9hj).
+// at all — the allowlist then dismisses a skew the directives say is real.
 func TestIntegrationOMSkewEmbedRulesReadsRealGitGrep(t *testing.T) {
 	t.Parallel()
 	d, _ := omSkewDaemon(t)

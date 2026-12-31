@@ -16,8 +16,7 @@ import (
 
 // outboxPollRun is a Daemon.Run under test with the outbox poll's ticker
 // injected: the test sends ticks into the select loop through ticks, reads the
-// interval Run asked the ticker seam for from asked, and ends Run with stop
-// (gt-dyu7re).
+// interval Run asked the ticker seam for from asked, and ends Run with stop.
 type outboxPollRun struct {
 	d     *Daemon
 	ticks chan time.Time
@@ -89,8 +88,7 @@ func (r *outboxPollRun) stop(t *testing.T) {
 
 // TestNoBeadAccessOutboxPollRunAsksForItsTicker pins the call site that gives
 // the outbox poll its ticker: Run asks the ticker seam once, for the ten-minute
-// default, and returns nil when the daemon context ends
-// (gt-dyu7re).
+// default, and returns nil when the daemon context ends.
 func TestNoBeadAccessOutboxPollRunAsksForItsTicker(t *testing.T) {
 	t.Parallel()
 	r := startOutboxPollRun(t)
@@ -111,7 +109,7 @@ func TestNoBeadAccessOutboxPollRunAsksForItsTicker(t *testing.T) {
 }
 
 // TestOutboxPollTickerReadsTheInterval: the ticker runs at the block's interval,
-// the default when none is set, and a refused interval starts nothing (gt-779u7t).
+// the default when none is set, and a refused interval starts nothing.
 func TestOutboxPollTickerReadsTheInterval(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
@@ -139,7 +137,7 @@ func TestOutboxPollTickerReadsTheInterval(t *testing.T) {
 
 // TestNoBeadAccessOutboxPollRunDispatches pins Run's dispatch side: a tick Run
 // takes from the outbox poll channel starts the poll, so a regression that
-// drops the case never reaches the seam (gt-n03cyd).
+// drops the case never reaches the seam.
 func TestNoBeadAccessOutboxPollRunDispatches(t *testing.T) {
 	t.Parallel()
 	r := startOutboxPollRun(t)
@@ -174,7 +172,7 @@ func TestNoBeadAccessOutboxPollRunDispatches(t *testing.T) {
 }
 
 // TestNoBeadAccessOutboxPollRunStopsItsTicker pins Run's shutdown side: after
-// Run returns, the ticker it started is stopped exactly once (gt-8688iv).
+// Run returns, the ticker it started is stopped exactly once.
 func TestNoBeadAccessOutboxPollRunStopsItsTicker(t *testing.T) {
 	t.Parallel()
 	r := startOutboxPollRun(t)
