@@ -35,9 +35,10 @@ type BatchOutcome struct {
 // returns one outcome per input work in works order: a work that did not join
 // keeps stackBatch's outcome, and every member of a batch that did not land is
 // Left to land in its own turn. A merge error discards the candidate and
-// returns the error; a failed read-back returns an *InfraError and keeps it. A
-// failed record is a *RecordError in that member's outcome while the others
-// record.
+// returns the error; a forged status also rejects the top member and puts that
+// rejection in its outcome. A failed read-back returns an *InfraError and puts
+// it in every member's outcome. A failed record is a *RecordError in that
+// member's outcome while the others record.
 func (l *Lander) LandBatch(ctx context.Context, works []Work) ([]BatchOutcome, error) {
 	out := make([]BatchOutcome, len(works))
 	slots := make(map[string][]int, len(works))
@@ -72,10 +73,20 @@ func (l *Lander) LandBatch(ctx context.Context, works []Work) ([]BatchOutcome, e
 		Verdict: top.reviewed.verdict, GateContext: ciContext,
 		TargetHasCommit: l.targetHasCommit(top.car.g, top.car.w.Target)}); err != nil {
 		l.discardCandidate(ctx, top.car.w, &run)
+		var forged *ForgedStatusError
+		if errors.As(err, &forged) {
+			rej := &Rejection{Kind: RejectForgedStatus, Rework: false, Reason: forged.Reason}
+			err = l.reject(ctx, top.car.issue, top.car.w, rej, nil)
+			out[take(top.car.w.BeadID)] = BatchOutcome{Work: top.car.w, Err: err}
+		}
 		return out, err
 	}
 	if err := top.car.wt.VerifyPushedCommitReachableFromPushTarget(l.remote(), top.car.w.Target, top.car.merged); err != nil {
-		return out, &InfraError{Stage: "read-back", Err: fmt.Errorf("%w: %v", ErrReadBack, err)}
+		rbErr := &InfraError{Stage: "read-back", Err: fmt.Errorf("%w: %v", ErrReadBack, err)}
+		for _, m := range members {
+			out[take(m.car.w.BeadID)] = BatchOutcome{Work: m.car.w, Err: rbErr}
+		}
+		return out, rbErr
 	}
 	batch := make([]string, len(members))
 	for i, m := range members {
