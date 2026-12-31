@@ -2404,7 +2404,7 @@ func TestCandidateGateRecordsARed(t *testing.T) {
 				return &fakeForgejo{runs: []forgejo.ActionRun{recordRun(sha, "failure")},
 					jobs: []forgejo.ActionRunJob{{ID: 9, RunID: 7, Name: "gate", Status: "failure"}}, log: recordLogRed}
 			},
-			want: GateRun{RunID: "7", QueueS: 10, RunS: 140, SetupS: 3, LintS: 2, BuildS: 4, UnitWallS: 139, FailedCheck: "unit tier"},
+			want: GateRun{RunID: "7", QueueS: 10, RunS: 140, SetupS: 3, LintS: 2, BuildS: 4, UnitWallS: 139, FailedCheck: "unit tier", FailedTestsRead: FailedTestsNoneNamed},
 		},
 		{
 			name: "failed log read",
@@ -2412,7 +2412,7 @@ func TestCandidateGateRecordsARed(t *testing.T) {
 				return &fakeForgejo{runs: []forgejo.ActionRun{recordRun(sha, "failure")},
 					jobs: []forgejo.ActionRunJob{{ID: 9, RunID: 7, Name: "gate", Status: "failure"}}, logErr: errors.New("log unreadable")}
 			},
-			want:       GateRun{RunID: "7", QueueS: 10, RunS: 140, FailedCheck: "unknown"},
+			want:       GateRun{RunID: "7", QueueS: 10, RunS: 140, FailedCheck: "unknown", FailedTestsRead: FailedTestsLogUnreadable},
 			wantLogged: "for its gate record: log unreadable",
 		},
 	}
@@ -2473,7 +2473,7 @@ func TestCandidateGateRecordsFailedRunRead(t *testing.T) {
 	if res.Err != nil || res.State != CandidateFailed {
 		t.Fatalf("Run = state %v err %v; want failed with no error: the verdict is the work's", res.State, res.Err)
 	}
-	want := GateRun{TS: at, Rig: "gastown", Bead: "gt-abc", SHA: sha, QueueS: -1, RunS: -1, FailedCheck: "unknown"}
+	want := GateRun{TS: at, Rig: "gastown", Bead: "gt-abc", SHA: sha, QueueS: -1, RunS: -1, FailedCheck: "unknown", FailedTestsRead: FailedTestsLogUnreadable}
 	if len(recs) != 1 || !reflect.DeepEqual(recs[0], want) {
 		t.Fatalf("recorded %+v; want exactly one row %+v", recs, want)
 	}

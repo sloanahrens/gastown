@@ -229,6 +229,11 @@ type CandidateResult struct {
 	Context string
 	// Tail is the failing job's log tail, for CandidateFailed.
 	Tail string
+	// FailedTests are the tests the gate job log named failing, FailedTestsDropped the count
+	// past failedTestsKept, and FailedTestsRead tells named, none_named or log_unreadable.
+	FailedTests        []FailedTest
+	FailedTestsDropped int
+	FailedTestsRead    string
 	// GateLog is the job log the gate read, kept on disk for a rejected gate so
 	// the rework note's excerpt can be checked against it after the run record
 	// is gone. It is the whole log: a log longer than
@@ -403,8 +408,14 @@ func (g *CandidateGate) record(parent context.Context, wf GateWorkflow, w Work, 
 	row.Passed = res.State == CandidatePassed
 	if row.Passed {
 		row.FailedCheck = ""
-	} else if row.FailedCheck == "" {
-		row.FailedCheck = "unknown" // the log named no check or could not be read
+	} else {
+		if row.FailedCheck == "" {
+			row.FailedCheck = "unknown" // the log named no check or could not be read
+		}
+		row.FailedTests, row.FailedTestsDropped, row.FailedTestsRead = res.FailedTests, res.FailedTestsDropped, res.FailedTestsRead
+		if row.FailedTestsRead == "" {
+			row.FailedTestsRead = FailedTestsLogUnreadable // the run could not be read
+		}
 	}
 	g.Recorder(row)
 }
@@ -707,9 +718,11 @@ func (g *CandidateGate) redVerdict(ctx context.Context, wf GateWorkflow, res *Ca
 	if logErr != nil {
 		// No log to read: the status-only signatures still apply, and the red
 		// stands without a note when none matches.
+		res.FailedTestsRead = FailedTestsLogUnreadable
 		g.logf("%s: the gate job log on %s could not be read: %v", wf.Context(), shortSHA(res.SHA), logErr)
 	} else {
 		facts.Log, facts.LogWhole = log, whole
+		res.FailedTests, res.FailedTestsDropped, res.FailedTestsRead = failedTestsFromLog(log)
 	}
 	if sig, ok := matchInfraSignature(facts); ok {
 		return CandidateSilent, fmt.Errorf("%w: %s is %s on %s; the run is %s: %s",

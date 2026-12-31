@@ -67,6 +67,11 @@ type GateRun struct {
 	RedBaseNoResult     *int `json:"redbase_no_result,omitempty"`
 	ReturnCallSites     *int `json:"return_call_sites,omitempty"`
 	ReturnCallNotDriven *int `json:"return_call_not_driven,omitempty"`
+	// FailedTests are the tests a failed job log named, FailedTestsDropped the count past
+	// failedTestsKept, and FailedTestsRead tells named, none_named or log_unreadable.
+	FailedTests        []FailedTest `json:"failed_tests,omitempty"`
+	FailedTestsDropped int          `json:"failed_tests_dropped,omitempty"`
+	FailedTestsRead    string       `json:"failed_tests_read,omitempty"`
 }
 
 // gateRunPackagesKept is how many packages a row stores: the slowest. The tier lists every
