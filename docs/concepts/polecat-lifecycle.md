@@ -57,9 +57,9 @@ destructive path.
 
 ## Anti-patterns
 
-- **Manual state transitions.** Do not drive a polecat's state from outside
-  (`gt polecat done`, `gt polecat reset`). The polecat runs `gt done` from its
-  own session; only `gt polecat nuke` removes one.
+- **Manual state transitions.** Do not drive a polecat's state from outside.
+  The polecat runs `gt done` from its own session; only `gt polecat nuke`
+  removes one.
 - **Treating a session restart as lost work.** Commits, staged changes and the
   hook persist; `gt prime` resumes where the old session stopped.
 - **Leaving a stalled polecat.** A hook with no session is a failure. The

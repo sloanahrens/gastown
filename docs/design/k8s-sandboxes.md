@@ -8,6 +8,7 @@ Polecats run in OpenShell sandboxes on Kubernetes: the gateway and the sandbox p
 - **Stable names for the control plane.** Sandboxes reach Forgejo as the `forgejo` Service, an ExternalName for the Mac host (`deploy/k8s/values/kind/control-plane-services.yaml`), where a port forward publishes the control cluster's Forgejo. Moving what stands behind the name changes no policy or image.
 - **The control cluster is the control plane.** The daemon runs there and reaches the gateway through a relay. See [the architecture](../architecture.md#the-control-plane).
 - **Isolated from the town by default.** The kind VM has its own Colima profile, and the gateway is registered in a private CLI config (`XDG_CONFIG_HOME`).
+- **Loopback only.** The gateway is reached on a fixed loopback port through a kind port mapping (`deploy/k8s/kind/cluster.yaml`) and a NodePort Service (`deploy/k8s/kind/gateway-nodeport.yaml`), not `kubectl port-forward`, and the polecat image is published to a local registry that `up.sh` runs on `127.0.0.1`.
 
 ## Running it
 
