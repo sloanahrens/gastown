@@ -1694,8 +1694,7 @@ func (d *Daemon) platform() string {
 }
 
 // dutyObservations returns a copy of the observations the reconciler pass last
-// kept, so a caller can read them without changing what the pass stored
-// (gt-m4ubr4).
+// kept, so a caller can read them without changing what the pass stored.
 func (d *Daemon) dutyObservations() []reconcile.Observation {
 	d.dutyObsMu.Lock()
 	defer d.dutyObsMu.Unlock()
@@ -1787,7 +1786,7 @@ func New(config *Config) (*Daemon, error) {
 		return nil, fmt.Errorf("creating daemon directory: %w", err)
 	}
 	// Taken before the first log line below, which creates daemon.log on a
-	// town that has none (gt-qpeei.27).
+	// town that has none.
 	_, logStatErr := os.Stat(config.LogFile)
 	logPreexisted := !os.IsNotExist(logStatErr)
 
@@ -1796,7 +1795,7 @@ func New(config *Config) (*Daemon, error) {
 
 	logger := log.New(logWriter, "", log.LstdFlags)
 
-	// Fail closed on a town config file that does not parse (gt-fcxe9.10):
+	// Fail closed on a town config file that does not parse:
 	// starting from compiled defaults would re-enable patrols the operator
 	// turned off and move every role to the default agent. Checked before any
 	// env, tmux or file side effect.
@@ -1812,7 +1811,7 @@ func New(config *Config) (*Daemon, error) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 
-	// PATCH-007 (hq-olcb): Augment PATH with common user/local bin
+	// PATCH-007: Augment PATH with common user/local bin
 	// directories before any subprocess lookup. The daemon is often launched
 	// from systemd / login shells / launchd without user-installed tool dirs
 	// such as ~/.local/bin or /opt/homebrew/bin.
@@ -1860,18 +1859,18 @@ func New(config *Config) (*Daemon, error) {
 		logger.Printf("Warning: failed to ensure lifecycle config: %v", err)
 	}
 	// The stamp is taken before the load, so an edit made while the daemon
-	// starts is reparsed by the first heartbeat (gt-6frjqf).
+	// starts is reparsed by the first heartbeat.
 	startStamp := takePatrolStamp(config.TownRoot)
 	patrolConfig := LoadPatrolConfig(config.TownRoot)
 	var envShadowed []string
 	if patrolConfig != nil {
 		// Name the file the config was read from: on a migrated town it is
-		// settings/config.json, not the retired mayor/daemon.json (gt-y3pgh.12).
+		// settings/config.json, not the retired mayor/daemon.json.
 		source := PatrolConfigSource(config.TownRoot)
 		logger.Printf("Loaded patrol config from %s", source)
 		// Propagate the daemon config's env to this process and all spawned sessions.
 		// In container mode a key the pod already sets differently is kept as the
-		// pod has it (gt-ih19g6); the keys left out are raised as an attention item.
+		// pod has it; the keys left out are raised as an attention item.
 		envShadowed = applyDaemonEnv(patrolConfig.Env, source, containerModeFromEnv(os.Getenv),
 			daemonEnvSeams{lookup: os.LookupEnv, set: processEnv{}.Setenv}, logger.Printf)
 	}
@@ -1902,7 +1901,7 @@ func New(config *Config) (*Daemon, error) {
 			doltServer.backupRoot = root
 		}
 		if doltServer.config.Port == 0 {
-			// The endpoint comes from the town's config only (gt-y3pgh.9);
+			// The endpoint comes from the town's config only;
 			// the daemon section's dolt_server port/host are ignored. With no
 			// endpoint there is nothing to manage, and guessing one would
 			// point the daemon at some other server.
@@ -1949,7 +1948,7 @@ func New(config *Config) (*Daemon, error) {
 	}
 	d.wireRigPoolPanic()
 	d.wireSandboxImagePin(imagevalues.PodPolecatImageFile)
-	// Only this constructor wires the close nudge's TASK.md refresh (gt-qgqtwt).
+	// Only this constructor wires the close nudge's TASK.md refresh.
 	d.escalationCloseRefresh = func(rigName, name, beadID string) (session.SandboxTaskRefreshResult, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
@@ -1963,7 +1962,7 @@ func New(config *Config) (*Daemon, error) {
 	// A rig whose docked/parked status cannot be read is treated as not
 	// operational, which suppresses auto-start for that rig. Escalate it, so
 	// the suppression is visible rather than a warning line in a log nobody
-	// reads while the rig sits dead (gt-4nu3).
+	// reads while the rig sits dead.
 	d.rigStatusAlert = d.escalateAlert
 	d.rigStatusClear = d.clearAlerts
 	d.checkpointRevertAlert = d.escalateAlert
@@ -1973,13 +1972,13 @@ func New(config *Config) (*Daemon, error) {
 		d.updateJob = newKubectlUpdateJob(d.config.TownRoot)
 	}
 	// The Dolt image check asks the Dolt server itself for its version when
-	// docker cannot see the container's image (gt-w9wdav), and compares the
-	// running version with the pinned server release (gt-32hrbb).
+	// docker cannot see the container's image, and compares the
+	// running version with the pinned server release.
 	d.doltImage.serverVersion = d.doltServerVersion
 	d.doltImage.pinned = templates.TownDoltServerVersion
 	d.doltGrants.read = d.readDoltGrants
-	// The boot gate waits on the real probe set until every probe answers
-	// (gt-niooz0). Only this constructor builds one, so a test daemon reads
+	// The boot gate waits on the real probe set until every probe answers.
+	// Only this constructor builds one, so a test daemon reads
 	// healthy.
 	probes := newBootProbes(config.TownRoot, d.env, d.townForgejoBaseURL, productionBootProbeDeps())
 	d.bootGate = newBootGate(config.TownRoot, probes)
@@ -2007,14 +2006,14 @@ func New(config *Config) (*Daemon, error) {
 // gt town cluster drift run as a bounded child of the daemon's own binary
 // (cluster_drift_compare.go). The patrols.cluster_drift setting decides whether
 // the collector calls it, so wiring it starts no process until the setting is
-// on (gt-v49mtr).
+// on.
 func (d *Daemon) wireClusterDriftCompare() {
 	d.clusterDriftCompare = newClusterDriftCompare(os.Executable, startDriftChild)
 }
 
 // wireSandboxImagePin gives the daemon the pin every cache Job's image goes
 // through: pinImage over path, reading it on every call and pinning the
-// claim's own image reference (gt-37lykw).
+// claim's own image reference.
 func (d *Daemon) wireSandboxImagePin(path string) {
 	d.sandboxImagePin = func(ref string) (string, error) {
 		return d.pinImage(path, ref)
@@ -2054,12 +2053,12 @@ func (d *Daemon) cleanupLegacySocketSessions() {
 // unrequestedStopLogLine is what the daemon logs when it shuts down on a
 // signal gt did not send. A launchctl bootout unloads the job, so nothing
 // relaunches after one: only KeepAlive {SuccessfulExit: false} does, and only
-// for a job still loaded (gt-2gctr, gt-swsqm).
+// for a job still loaded.
 const unrequestedStopLogLine = "Stop was not requested through gt: exiting 75; this was a bootout or a signal from outside gt, and launchd relaunches only under KeepAlive"
 
 // shutdownForSignal ends the daemon on a signal and returns what Run should
 // exit with: nil when gt requested the stop, ErrUnrequestedStop otherwise. The
-// stop marker the exit reads was written before the signal (gt-518hq, gt-swsqm).
+// stop marker the exit reads was written before the signal.
 // A SIGTERM drains the landing pass in flight first (shutdown_drain.go).
 func (d *Daemon) shutdownForSignal(sig os.Signal, state *State, sigChan <-chan os.Signal) error {
 	d.logger.Printf("Received signal %v, shutting down", sig)
@@ -2075,7 +2074,7 @@ func (d *Daemon) shutdownForSignal(sig os.Signal, state *State, sigChan <-chan o
 func (d *Daemon) finishSignalShutdown(state *State) error {
 	// Exit 0 only when gt asked for this stop; any other signal exits 75,
 	// which launchd turns into a relaunch only for a job still loaded under
-	// KeepAlive (gt-swsqm, gt-2gctr).
+	// KeepAlive.
 	err := exitAfterSignal(d.config.TownRoot, os.Getpid(), time.Now(), d.shutdown(state))
 	if errors.Is(err, ErrUnrequestedStop) {
 		d.logger.Println(unrequestedStopLogLine)
@@ -2090,7 +2089,7 @@ func (d *Daemon) finishSignalShutdown(state *State) error {
 // A probe of the same lock (probeDaemonLock) holds it only for the two
 // syscalls a look takes, so a start that loses the race to one waits it out
 // and starts; a real daemon holds the lock for its whole life and still loses
-// after the budget (gt-fsgb1).
+// after the budget.
 const (
 	daemonLockWaitBudget   = 2 * time.Second
 	daemonLockPollInterval = 25 * time.Millisecond
@@ -2098,7 +2097,7 @@ const (
 
 // acquireDaemonLock takes the exclusive daemon.lock flock that makes this
 // process the town's one daemon, retrying for budget so a probe holding the
-// lock shared cannot end a legitimate start (gt-fsgb1).
+// lock shared cannot end a legitimate start.
 func acquireDaemonLock(clk clockwork.Clock, lockPath string, budget, poll time.Duration) (*flock.Flock, error) {
 	fileLock := flock.New(lockPath)
 	deadline := clk.Now().Add(budget)
@@ -2120,7 +2119,7 @@ func acquireDaemonLock(clk clockwork.Clock, lockPath string, budget, poll time.D
 // clearDrainMarker removes the drain marker a previous daemon left in the town.
 // The marker makes townflight refuse every listed command, so a marker that
 // cannot be removed ends the start: a daemon that runs past it would leave the
-// town refusing commands with no daemon draining (gt-niaopb).
+// town refusing commands with no daemon draining.
 func (d *Daemon) clearDrainMarker() error {
 	if err := townflight.ClearDrain(d.config.TownRoot); err != nil {
 		return fmt.Errorf("clearing the drain marker a previous daemon left: %w", err)
@@ -2138,14 +2137,13 @@ type startTickerGroup1Chans struct {
 
 // startTickerGroup1 makes the tickers of jsonl_git_backup, town_state_backup and
 // wisp_reaper, each whether or not its patrol is on, so a reload that switches
-// one on runs it from the next tick (gt-gd7bhe). A tick while the patrol is off
+// one on runs it from the next tick. A tick while the patrol is off
 // does nothing: each trigger checks isPatrolActive. The catch-up pass a patrol
 // runs at start stays gated on the patrol being on. The returned stop func stops
 // all three tickers.
 //
 // Each ticker is a check cadence, not a run cadence: due-ness comes from the
-// persisted last run, because an in-process ticker resets on every restart
-// (gt-ima2, gt-gxpwc).
+// persisted last run, because an in-process ticker resets on every restart.
 func (d *Daemon) startTickerGroup1(pc *DaemonPatrolConfig) (startTickerGroup1Chans, func()) {
 	var chans startTickerGroup1Chans
 	var stopJSONL, stopTownState, stopWisp func()
@@ -2155,8 +2153,7 @@ func (d *Daemon) startTickerGroup1(pc *DaemonPatrolConfig) (startTickerGroup1Cha
 	if d.isPatrolActive("jsonl_git_backup") {
 		d.logger.Printf("JSONL git backup check every %v, run interval %v", shortPatrolCheckTick(jsonlInterval), jsonlInterval)
 		// Catch up at startup rather than waiting for the first tick: due-ness
-		// is a wall-clock question and a restart must not postpone the answer
-		// (gt-ima2, gt-gxpwc).
+		// is a wall-clock question and a restart must not postpone the answer.
 		d.triggerJsonlGitBackup()
 	}
 
@@ -2171,7 +2168,7 @@ func (d *Daemon) startTickerGroup1(pc *DaemonPatrolConfig) (startTickerGroup1Cha
 	chans.wispReaper, stopWisp = d.patrolTicker("wisp_reaper", wispReaperTick(pc))
 	if d.isPatrolActive("wisp_reaper") {
 		d.logger.Printf("Wisp reaper check every %v, run interval %v", shortPatrolCheckTick(wispInterval), wispInterval)
-		// Catch up at startup (gt-ima2, gt-gxpwc).
+		// Catch up at startup.
 		d.triggerWispReaper()
 	}
 
@@ -2190,7 +2187,7 @@ type startTickerGroup2Chans struct {
 }
 
 // startTickerGroup2 makes the tickers of doctor_dog, compactor_dog and
-// checkpoint_dog whether or not each is on (gt-19bwy3). A tick while the patrol
+// checkpoint_dog whether or not each is on. A tick while the patrol
 // is off does nothing: each trigger checks isPatrolActive. The catch-up pass
 // stays gated on the patrol being on. The returned stop func stops all three.
 func (d *Daemon) startTickerGroup2(pc *DaemonPatrolConfig) (startTickerGroup2Chans, func()) {
@@ -2203,7 +2200,7 @@ func (d *Daemon) startTickerGroup2(pc *DaemonPatrolConfig) (startTickerGroup2Cha
 	chans.compactorDog, stopCompactor = d.patrolTicker("compactor_dog", compactorDogTickInterval)
 	if d.isPatrolActive("compactor_dog") {
 		d.logger.Printf("Compactor dog check every %v, run interval %v", compactorDogTickInterval, compactorInterval)
-		// The trigger brings Dolt up itself: this catch-up runs before the first heartbeat (gt-ox6c).
+		// The trigger brings Dolt up itself: this catch-up runs before the first heartbeat.
 		d.triggerCompactorDog()
 	}
 
@@ -2230,7 +2227,7 @@ type startTickerGroup3Chans struct {
 }
 
 // startTickerGroup3 makes the tickers of overrun_guard, landing_infra and
-// scheduled_maintenance whether or not each is on (gt-hi6je5). A tick while the
+// scheduled_maintenance whether or not each is on. A tick while the
 // patrol is off does nothing: each trigger checks isPatrolActive. The catch-up
 // passes stay gated on the patrol being on. The returned stop func stops all three.
 func (d *Daemon) startTickerGroup3(pc *DaemonPatrolConfig) (startTickerGroup3Chans, func()) {
@@ -2245,7 +2242,7 @@ func (d *Daemon) startTickerGroup3(pc *DaemonPatrolConfig) (startTickerGroup3Cha
 		d.triggerOverrunGuard()
 	}
 
-	// The landing-infrastructure probe (gt-fn9e6.11) tells the health line
+	// The landing-infrastructure probe tells the health line
 	// whether Forgejo and the rigs' CI runners answer. A restart must not blank
 	// those fields for a whole interval, so the catch-up runs at start.
 	chans.landingInfra, stopLanding = d.patrolTicker("landing_infra", landingInfraInterval(pc))
@@ -2269,7 +2266,7 @@ type startTickerGroup4Chans struct {
 }
 
 // startTickerGroup4 makes the tickers of disk_maintenance and cloud_check
-// whether or not each is on (gt-509cxf, gt-rekuf3). A tick while the patrol is
+// whether or not each is on. A tick while the patrol is
 // off does nothing: each run checks isPatrolActive. The returned stop func stops
 // both tickers.
 //
@@ -2307,7 +2304,7 @@ type startTickerGroup5Chans struct {
 }
 
 // startTickerGroup5 makes the tickers of spec_dispatch and overseer_report
-// whether or not each is on (gt-rw0w4k, gt-rgy2xo). A tick while the patrol is
+// whether or not each is on. A tick while the patrol is
 // off does nothing: each run checks isPatrolActive. The overseer_report start-up
 // run stays gated on the patrol being on. The overseer ticker fires several
 // times a slot, so a run in a slot that has its file writes nothing. The
@@ -2316,7 +2313,7 @@ func (d *Daemon) startTickerGroup5(pc *DaemonPatrolConfig) (startTickerGroup5Cha
 	var chans startTickerGroup5Chans
 	var stopSpec, stopOverseer func()
 
-	// On by default (gt-1gnq9). The idle gap follows this cadence (gt-icmdq).
+	// On by default. The idle gap follows this cadence.
 	specInterval := specDispatchCheckTick(pc)
 	d.dispatchIdle.setInterval(specInterval)
 	chans.specDispatch, stopSpec = d.patrolTicker("spec_dispatch", specInterval)
@@ -2347,13 +2344,13 @@ type startTickerGroup6Chans struct {
 // run checks isPatrolActive. The bird_reports start-up pass and the patrol_scan
 // start-up log stay gated on the patrol being on. The patrol_scan ticker is a
 // check cadence, not a run cadence: a scan runs when the persisted last run says
-// it is due (gt-gd6qh6, gt-l5r6ht). The returned stop func stops all three.
+// it is due. The returned stop func stops all three.
 func (d *Daemon) startTickerGroup6(pc *DaemonPatrolConfig) (startTickerGroup6Chans, func()) {
 	var chans startTickerGroup6Chans
 	var stopBirdReports, stopPatrolScan, stopResourceSampler func()
 
 	// bird_reports checks once at startup so a daemon that restarts after
-	// start_hour does not leave the morning's lapse unnoticed (gt-cbsat).
+	// start_hour does not leave the morning's lapse unnoticed.
 	chans.birdReports, stopBirdReports = d.patrolTicker("bird_reports", birdReportsCheckEvery)
 	if d.isPatrolActive("bird_reports") {
 		d.runBirdReports()
@@ -2365,7 +2362,7 @@ func (d *Daemon) startTickerGroup6(pc *DaemonPatrolConfig) (startTickerGroup6Cha
 	}
 
 	// resource_sampler is its own ticker, not the heartbeat: a row's cpu_pct is
-	// the delta over the interval since the previous row (gt-qqwey).
+	// the delta over the interval since the previous row.
 	chans.resourceSampler, stopResourceSampler = d.patrolTicker("resource_sampler", resourceSamplerInterval(pc))
 
 	return chans, func() {
@@ -2378,9 +2375,8 @@ func (d *Daemon) startTickerGroup6(pc *DaemonPatrolConfig) (startTickerGroup6Cha
 // startSandboxSamplerTicker makes the sandbox_sampler patrol's own ticker
 // whether or not the patrol is on, so a reload that switches it on runs from
 // the next tick: the tick checks isPatrolActive. The seat rows are a 60 s series
-// and the heartbeat is minutes apart (gt-7d7jvn). A town that names no key asks
-// for the 60 s default, and the channel it returns is what Run's loop reads
-// (gt-23zbmi).
+// and the heartbeat is minutes apart. A town that names no key asks
+// for the 60 s default, and the channel it returns is what Run's loop reads.
 func (d *Daemon) startSandboxSamplerTicker() (<-chan time.Time, func()) {
 	interval := sandboxSamplerInterval(d.patrol())
 	newTicker := d.newSandboxSamplerTicker
@@ -2394,8 +2390,8 @@ func (d *Daemon) startSandboxSamplerTicker() (<-chan time.Time, func()) {
 
 // startSandboxSamplerTick runs one seat sample on its own goroutine: a read
 // that waits on the gateway holds that goroutine for the tick's bound, not the
-// main select loop, which carries the heartbeat and every other patrol
-// (gt-23zbmi). A tick that arrives while the previous one is still reading is
+// main select loop, which carries the heartbeat and every other patrol.
+// A tick that arrives while the previous one is still reading is
 // skipped and logged, since one interval's seats are one sample and two reads
 // at once would pay the gateway twice.
 func (d *Daemon) startSandboxSamplerTick() {
@@ -2430,7 +2426,7 @@ func (d *Daemon) Run() (err error) {
 
 	// Name this daemon's owner before anything is written: every state this
 	// process saves carries it, and a start that cannot name itself never
-	// touches the town (gt-qpeei.12).
+	// touches the town.
 	self, err := DetectSelf(d.env, d.hostnameOrOS)
 	if err != nil {
 		return err
@@ -2453,8 +2449,7 @@ func (d *Daemon) Run() (err error) {
 	d.logger.Printf("Daemon owner: %s %q", self.Kind, self.ID)
 
 	// Name the zone the log stamps and the maintenance windows are read in:
-	// the compose file's TZ, or a CRITICAL line when it cannot be loaded
-	// (gt-gg9hv.34).
+	// the compose file's TZ, or a CRITICAL line when it cannot be loaded.
 	d.logTimeZone()
 
 	// Acquire exclusive lock to prevent multiple daemons from running.
@@ -2469,7 +2464,7 @@ func (d *Daemon) Run() (err error) {
 	defer func() { _ = fileLock.Unlock() }()
 
 	// A drain marker a predecessor left refuses every listed command, so the
-	// start clears it before anything is dispatched (gt-niaopb).
+	// start clears it before anything is dispatched.
 	if err := d.clearDrainMarker(); err != nil {
 		return err
 	}
@@ -2487,13 +2482,13 @@ func (d *Daemon) Run() (err error) {
 
 	// In a pod, the gt source checkout is made at this daemon's own commit before
 	// anything is dispatched: the sandbox policy and the image check read that
-	// checkout, and nothing else creates it. A host daemon skips this (gt-cbtejf).
+	// checkout, and nothing else creates it. A host daemon skips this.
 	if err := d.startBuildCheckout(d.ctx); err != nil {
 		return err
 	}
 
 	// A rig whose namepool theme file is missing refuses slings: list it now,
-	// rather than leave the operator to find the first refused sling (gt-pno1e6).
+	// rather than leave the operator to find the first refused sling.
 	d.warnUnresolvedThemes()
 
 	d.warnPressureScale(d.loadOperationalConfig().GetDaemonConfig().PressureCPUThresholdV())
@@ -2508,7 +2503,7 @@ func (d *Daemon) Run() (err error) {
 
 	// Write PID file with nonce for ownership verification. A pid from the
 	// container's namespace means nothing on the host, so container mode
-	// writes none and leaves the host to the supervisor's state (gt-qpeei.12).
+	// writes none and leaves the host to the supervisor's state.
 	if !containerMode(d.env) {
 		if _, err := writePIDFile(d.config.PidFile, os.Getpid()); err != nil {
 			return fmt.Errorf("writing PID file: %w", err)
@@ -2518,11 +2513,11 @@ func (d *Daemon) Run() (err error) {
 
 	// Update state. The start line names the commit this process runs in: a pod
 	// image roll writes no upgrade-restart line, so the deploy tracker reads
-	// this one to ship the landings the new build carries (gt-6qc3nw.17).
+	// this one to ship the landings the new build carries.
 	own := d.resolveOwnCommit()
 	if own == "" {
 		// An empty start line matches nothing in the deploy tracker, so the
-		// warning says why this start ships no landings (gt-jym69z).
+		// warning says why this start ships no landings.
 		d.logger.Printf("Warning: build commit unknown; the daemon-start line below names no install, so no landing ships at it")
 	}
 	d.logger.Printf("daemon-start: running %s", own)
@@ -2531,7 +2526,7 @@ func (d *Daemon) Run() (err error) {
 		d.logger.Printf("Warning: failed to save state: %v", err)
 	}
 
-	// Wait, bounded, for the tracker when a route puts a rig on it (gt-k05wmu).
+	// Wait, bounded, for the tracker when a route puts a rig on it.
 	d.waitForTrackerAtStart()
 
 	// Clear a restart marker this binary already covers (the daemon may have
@@ -2550,7 +2545,7 @@ func (d *Daemon) Run() (err error) {
 
 	d.logger.Printf("Daemon running, recovery heartbeat interval %v", d.recoveryHeartbeatInterval())
 
-	// bd call census (gt-7h3vm): this process is most of the town's bd calls,
+	// bd call census: this process is most of the town's bd calls,
 	// so it names them once a minute where call-volume cuts are chosen.
 	stopCensus := d.startCensusLog()
 	defer stopCensus()
@@ -2559,7 +2554,7 @@ func (d *Daemon) Run() (err error) {
 	// passed fatal preflight checks but before any patrol agents can be spawned.
 	d.cleanupLegacySocketSessions()
 
-	// Landing workers (gt-v4ssj.2): opt-in, one goroutine per rig.
+	// Landing workers: opt-in, one goroutine per rig.
 	d.startLandingWorkers()
 
 	// The bd gateway's workspace reconcile: off unless
@@ -2569,10 +2564,10 @@ func (d *Daemon) Run() (err error) {
 
 	// The startup smoke launch of the sweeper, tracked so a wait can join it:
 	// its record is the verify probe's proof that this daemon's sweeper can
-	// launch (gt-r2497d, gt-fgglou).
+	// launch.
 	d.startSweepSmoke(d.clk().Now())
 
-	// The boot gate's poller (gt-niooz0): its own goroutine asks the probes
+	// The boot gate's poller: its own goroutine asks the probes
 	// until they all answer, and ends with the daemon's context. The landing
 	// workers and Dolt supervision do not read its answer.
 	if d.bootGate != nil {
@@ -2610,8 +2605,7 @@ func (d *Daemon) Run() (err error) {
 	// Start the reconciler ticker. It exists whether or not the patrol is on, so
 	// a reload that switches it on runs from the next tick; a tick while it is off
 	// does nothing. When the patrol is on at start, the ticker also runs a pass
-	// before returning, so a restarted daemon judges the town's duties at once
-	// (gt-ymvyot, gt-ykyuuc, gt-cqm51k, gt-9866my).
+	// before returning, so a restarted daemon judges the town's duties at once.
 	reconcilerChan, stopReconciler := d.startReconcilerTicker()
 	if stopReconciler != nil {
 		defer stopReconciler()
@@ -2623,7 +2617,7 @@ func (d *Daemon) Run() (err error) {
 	defer stopTickerGroup4()
 
 	// A restart checks cloud_check once at startup, so the Cloud pane is not
-	// stale for an interval (gt-c57pax).
+	// stale for an interval.
 	if d.isPatrolActive("cloud_check") {
 		d.runCloudCheckPatrol()
 	}
@@ -2640,15 +2634,15 @@ func (d *Daemon) Run() (err error) {
 
 	// Start the findings_filer ticker (default off). It always exists,
 	// so a reload that switches the patrol on needs no restart; a tick while the
-	// patrol is off does nothing (gt-7ve1ld).
+	// patrol is off does nothing.
 	findingsFilerChan, stopFindingsFiler := d.patrolTicker("findings_filer", findingsFilerTick(pc))
 	defer stopFindingsFiler()
 
-	// Start the escalation-close ticker (gt-bba7kq): a seat whose escalation
+	// Start the escalation-close ticker: a seat whose escalation
 	// was answered but has no session otherwise waits for the next patrol_scan
 	// pass, up to ten minutes away; this ticker cuts that to a minute. Its
 	// select case below consumes the channel and the next bead runs the close
-	// pass there (gt-7o6wyb).
+	// pass there.
 	escalationCloseChan, stopEscalationClose := d.openEscalationCloseTicker()
 	defer stopEscalationClose()
 
@@ -2676,9 +2670,8 @@ func (d *Daemon) Run() (err error) {
 		defer d.stopDeepSeekBalancePatrol(stopDeepSeekBalance)
 	}
 
-	// Start the people_eater ticker, which exists whether or not the patrol is on
-	// (gt-9866my); the defer stops the ticker and joins a tick it left running
-	// (gt-45tsu1, gt-2ru1jn).
+	// Start the people_eater ticker, which exists whether or not the patrol is on;
+	// the defer stops the ticker and joins a tick it left running.
 	peopleEaterChan, stopPeopleEater := d.startPeopleEaterTicker()
 	if stopPeopleEater != nil {
 		defer d.stopPeopleEaterPatrol(stopPeopleEater, &d.peopleEaterFlight, d.peopleEaterJoinWait)
@@ -2686,7 +2679,7 @@ func (d *Daemon) Run() (err error) {
 
 	// Start the om_lessons ticker. It exists whether or not the patrol is on
 	// (default off; its config block says why), so a reload that
-	// switches it on runs from the next tick (gt-9866my). The defer stops the
+	// switches it on runs from the next tick. The defer stops the
 	// ticker and joins a pass it left running.
 	omLessonsChan, stopOmLessons := d.startOmLessonsTicker()
 	if stopOmLessons != nil {
@@ -2721,7 +2714,7 @@ func (d *Daemon) Run() (err error) {
 		defer d.stopImagePinLayersPatrol(stopImagePinLayers)
 	}
 
-	// The burst sampler runs beside it (gt-ztem6): its own goroutine, paced by
+	// The burst sampler runs beside it: its own goroutine, paced by
 	// the row's own cadence, so bursts.jsonl fills while the host is pressed.
 	// stopBurst cancels and joins the loop, so Run's return leaves no sample
 	// behind it.
@@ -2729,7 +2722,7 @@ func (d *Daemon) Run() (err error) {
 	defer stopBurst()
 
 	// No tmux pane-died respawn hooks: a dead session is restarted by the
-	// heartbeat through the supervisor, within its budget (gt-4k3fj.3).
+	// heartbeat through the supervisor, within its budget.
 
 	// Initial heartbeat, beside the signal channel like every later one.
 	if stop, exit := d.stopOnSignal(sigChan, state, func() { d.heartbeat(state) }); stop {
@@ -2741,12 +2734,12 @@ func (d *Daemon) Run() (err error) {
 	}
 
 	// The landing workers wake the loop here when a drained pass ends, so a
-	// pending upgrade restart fires at that moment (gt-fzwcd).
+	// pending upgrade restart fires at that moment.
 	landingDrainedChan := d.landingDrained()
 
 	// The sandbox registry's dev tag of the polecat image follows this build, so
-	// a pod roll does not leave the gateway refusing spawns against a stale image
-	// (gt-llx27r). The copy runs beside the loop, which is up now; the dispatcher
+	// a pod roll does not leave the gateway refusing spawns against a stale image.
+	// The copy runs beside the loop, which is up now; the dispatcher
 	// defers a spawn that the lagging tag would refuse until the copy lands.
 	d.startPolecatDevTag()
 
@@ -2758,7 +2751,7 @@ func (d *Daemon) Run() (err error) {
 
 		case sig := <-sigChan:
 			if isLifecycleSignal(sig) {
-				// Caught so a stray one cannot end the daemon (gt-4k3fj.3).
+				// Caught so a stray one cannot end the daemon.
 				d.logger.Println("Received SIGUSR1: ignored")
 			} else if isReloadRestartSignal(sig) {
 				// 'gt daemon clear-backoff' still sends SIGUSR2. The restart
@@ -2779,7 +2772,7 @@ func (d *Daemon) Run() (err error) {
 		case <-tickerGroup1.jsonlGitBackup:
 			// Periodic JSONL git backup check — exports issues, scrubs ephemeral
 			// data, commits and pushes to git repo. Fires only when the
-			// persisted last run is a full interval old (gt-ima2, gt-gxpwc).
+			// persisted last run is a full interval old.
 			if !d.isShutdownInProgress() {
 				d.triggerJsonlGitBackup()
 			}
@@ -2796,7 +2789,7 @@ func (d *Daemon) Run() (err error) {
 			// Periodic wisp reaper check — closes stale wisps (abandoned
 			// molecule steps, old patrol data) to prevent unbounded table
 			// growth (Clown Show audit). Fires only when the persisted last
-			// run is a full interval old (gt-ima2, gt-gxpwc).
+			// run is a full interval old.
 			if !d.isShutdownInProgress() {
 				d.triggerWispReaper()
 			}
@@ -2811,7 +2804,7 @@ func (d *Daemon) Run() (err error) {
 		case <-tickerGroup2.compactorDog:
 			// Compactor dog — monitors Dolt commit counts across production
 			// databases and escalates over threshold. Fires only when the
-			// persisted last run is a full interval old (gt-ima2).
+			// persisted last run is a full interval old.
 			if !d.isShutdownInProgress() {
 				d.triggerCompactorDog()
 			}
@@ -2819,8 +2812,7 @@ func (d *Daemon) Run() (err error) {
 		case <-tickerGroup2.checkpointDog:
 			// Checkpoint dog check — auto-commits WIP changes in active
 			// polecat worktrees to prevent data loss from session crashes.
-			// Fires only when the persisted last run is a full interval old
-			// (gt-ima2, gt-gxpwc).
+			// Fires only when the persisted last run is a full interval old.
 			if !d.isShutdownInProgress() {
 				d.triggerCheckpointDog()
 			}
@@ -2856,35 +2848,35 @@ func (d *Daemon) Run() (err error) {
 
 		case <-tickerGroup4.cloudCheck:
 			// Cloud check — runs the configured check once per interval, off
-			// the loop goroutine (gt-c57pax).
+			// the loop goroutine.
 			if !d.isShutdownInProgress() {
 				d.runCloudCheckPatrol()
 			}
 
 		case <-tickerGroup5.specDispatch:
 			// Spec dispatcher tick — lints ready spec beads and slings clean
-			// ones within the seat budget, on its own goroutine (gt-4k3fj.5).
+			// ones within the seat budget, on its own goroutine.
 			if !d.isShutdownInProgress() {
 				d.triggerSpecDispatch()
 			}
 
 		case <-tickerGroup5.overseerReport:
 			// Overseer report tick — writes the digest for the current slot on
-			// its own goroutine (gt-a6fg7).
+			// its own goroutine.
 			if !d.isShutdownInProgress() {
 				d.triggerOverseerReport()
 			}
 
 		case <-tickerGroup6.birdReports:
 			// Bird reports tick — re-reads the expected daily reports and
-			// updates the attention items that describe them (gt-cbsat).
+			// updates the attention items that describe them.
 			if !d.isShutdownInProgress() {
 				d.runBirdReports()
 			}
 
 		case <-tickerGroup6.resourceSampler:
 			// Resource sampler — appends the host's CPU and memory rows for
-			// the metrics snapshot (gt-qqwey).
+			// the metrics snapshot.
 			if !d.isShutdownInProgress() {
 				d.triggerResourceSampler()
 			}
@@ -2892,7 +2884,7 @@ func (d *Daemon) Run() (err error) {
 		case <-sandboxSamplerChan:
 			// Sandbox sampler — appends one row per live sandbox seat for the
 			// metrics snapshot, on its own goroutine: the read can wait on the
-			// gateway for the tick's bound (gt-7d7jvn, gt-23zbmi).
+			// gateway for the tick's bound.
 			if !d.isShutdownInProgress() {
 				d.startSandboxSamplerTick()
 			}
@@ -2900,7 +2892,7 @@ func (d *Daemon) Run() (err error) {
 		case <-imagePinsChan:
 			// Image pins — reads each pin's source tip and files the refresh
 			// bead the planner says is due, on its own goroutine: the reads
-			// reach git and the town's Forgejo (gt-01lcq2).
+			// reach git and the town's Forgejo.
 			if !d.isShutdownInProgress() {
 				d.startImagePinsTick()
 			}
@@ -2908,20 +2900,20 @@ func (d *Daemon) Run() (err error) {
 		case <-deepSeekBalanceChan:
 			// DeepSeek balance — reads the key file and fetches the account
 			// balance on its own goroutine, so the request never holds the
-			// loop (gt-whaxw7).
+			// loop.
 			if !d.isShutdownInProgress() {
 				d.startDeepSeekBalanceTick()
 			}
 
 		case <-peopleEaterChan:
 			// people_eater — starts one soft-cap check on its own goroutine
-			// unless a shutdown is in progress (gt-pu8ep5).
+			// unless a shutdown is in progress.
 			d.onPeopleEaterBeat()
 
 		case <-omLessonsChan:
 			// om_lessons — the lessons pass runs on its own goroutine: a run
 			// that reads the week's review records must not hold the select
-			// loop (gt-vdy9do).
+			// loop.
 			if !d.isShutdownInProgress() {
 				d.startOmLessonsTick()
 			}
@@ -2929,7 +2921,7 @@ func (d *Daemon) Run() (err error) {
 		case <-outboxPollChan:
 			// Outbox poll — reads each running seat's outbox through the
 			// sandbox gateway on its own goroutine, so the read never holds
-			// the select loop (gt-0hkj0c).
+			// the select loop.
 			if !d.isShutdownInProgress() {
 				d.startOutboxPollTick()
 			}
@@ -2937,7 +2929,7 @@ func (d *Daemon) Run() (err error) {
 		case <-reworkNumbersChan:
 			// rework numbers — a due run folds the town's landing ledgers into
 			// the week's document, on its own goroutine; the last-run record
-			// decides whether this tick is the week's run (gt-2232t4).
+			// decides whether this tick is the week's run.
 			if !d.isShutdownInProgress() {
 				d.startReworkNumbersTick()
 			}
@@ -2945,15 +2937,14 @@ func (d *Daemon) Run() (err error) {
 		case <-imagePinLayersChan:
 			// image_pin_layers — a due run checks every digest pin against its
 			// registry, on its own goroutine; the last-run record under
-			// .runtime decides whether this tick is today's run (gt-rhrbyd).
+			// .runtime decides whether this tick is today's run.
 			if !d.isShutdownInProgress() {
 				d.startImagePinLayersTick()
 			}
 
 		case <-findingsFilerChan:
 			// Findings filer tick — files one Found bead per FINDING: comment
-			// on the beads that changed in the last day, on its own goroutine
-			// (gt-rws9m).
+			// on the beads that changed in the last day, on its own goroutine.
 			if !d.isShutdownInProgress() {
 				d.triggerFindingsFiler()
 			}
@@ -2961,11 +2952,10 @@ func (d *Daemon) Run() (err error) {
 		case <-tickerGroup6.patrolScan:
 			// Patrol scan tick — restarts confirmed-dead polecats through the
 			// supervisor, closes orphaned work molecules and reports stranded
-			// work, per rig, on its own goroutine (gt-4k3fj.6). The first check
+			// work, per rig, on its own goroutine. The first check
 			// after a boot scans whatever the persisted last run says; every
 			// later check runs only when it says the tick is due, so a daemon
-			// restart cannot push the next pass back by a full interval
-			// (gt-76xdws, gt-l5r6ht).
+			// restart cannot push the next pass back by a full interval.
 			if !d.isShutdownInProgress() {
 				runPatrolScanCheck(&d.patrolScanBooted,
 					func() { d.triggerPatrolScan() },
@@ -2975,7 +2965,7 @@ func (d *Daemon) Run() (err error) {
 		case <-escalationCloseChan:
 			// Escalation close tick — resumes seats whose escalation was
 			// answered but that have no live session, so they do not wait for
-			// the next patrol_scan pass (gt-7o6wyb). The helper drops a tick
+			// the next patrol_scan pass. The helper drops a tick
 			// that arrives while shutdown is in progress, the rule the patrol
 			// scan arm above also applies to its ticks.
 			escalationCloseTick(d.isShutdownInProgress, d.triggerEscalationClosePass)
@@ -2984,8 +2974,7 @@ func (d *Daemon) Run() (err error) {
 		case <-tickerGroup3.landingInfra:
 			// Landing-infrastructure probe — asks the Forgejo instance and the
 			// rigs' CI runners how they are, on its own goroutine: the probes
-			// are HTTP calls that can each take the probe timeout
-			// (gt-fn9e6.11).
+			// are HTTP calls that can each take the probe timeout.
 			if !d.isShutdownInProgress() {
 				d.triggerLandingInfraProbe()
 			}
@@ -2993,7 +2982,7 @@ func (d *Daemon) Run() (err error) {
 		case <-landingDrainedChan:
 			// A drained landing pass ended while an upgrade restart was
 			// pending: that is the idle moment it waited for, so check now
-			// rather than at the next heartbeat, up to 3 min away (gt-fzwcd).
+			// rather than at the next heartbeat, up to 3 min away.
 			if err := d.restartOnDrainedLanding(state); err != nil {
 				return err
 			}
