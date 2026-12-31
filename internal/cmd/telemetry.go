@@ -32,7 +32,7 @@ var noLogCommands = map[string]bool{
 	"tap":    true,
 	"signal": true,
 
-	"git-credential-forgejo": true, // git runs it on every push (gt-dhjz6)
+	"git-credential-forgejo": true, // git runs it on every push
 }
 
 // logCommandUsage appends one JSONL line to today's usage log.
@@ -58,7 +58,7 @@ func logCommandUsage(cmd *cobra.Command, args []string) {
 // commandActor is the usage-log actor for cmd. "gt daemon run" is the
 // daemon whatever environment launched it: runDaemonRun clears inherited
 // identity and sets BD_ACTOR=daemon, but only after this entry is written,
-// and the launchd job sets no identity of its own (gt-dswsc).
+// and the launchd job sets no identity of its own.
 func commandActor(cmd *cobra.Command, getenv func(string) string, interactive bool) string {
 	if cmd == daemonRunCmd {
 		return daemonRunActor

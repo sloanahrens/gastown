@@ -49,8 +49,7 @@ func captureFromCluster(ctx context.Context, d clusterCaptureDeps, kind, name, n
 
 // captureEncode returns captured as indented JSON ending in a newline. HTML
 // escaping is off so a captured config value's < and & read as written: the
-// file exists so a person can read the difference the drift report names
-// (gt-5jwtdg).
+// file exists so a person can read the difference the drift report names.
 func captureEncode(captured map[string]any) ([]byte, error) {
 	var body bytes.Buffer
 	encoder := json.NewEncoder(&body)

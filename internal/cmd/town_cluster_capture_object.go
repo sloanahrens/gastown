@@ -23,7 +23,7 @@ const (
 // values: a Pod's own containers, a workload's pod template, and a CronJob's pod
 // template, which nests one level deeper under jobTemplate. A key named
 // containers anywhere else is left alone, so a field that merely shares the name
-// is never mistaken for a container list (gt-ck45yu).
+// is never mistaken for a container list.
 var captureContainerPaths = [][]string{
 	{"spec", "containers"},
 	{"spec", "initContainers"},
@@ -183,7 +183,7 @@ func captureRedactContainerList(raw any, at string, keepDockerEnv bool) error {
 // captureKeepsDockerEnv reports whether the container env variable named name is
 // one of the four Docker values the drift compare reads on the control runner's
 // Deployment. They are constants in the render, so a capture that redacted them
-// would differ from it on every run (gt-kcpfli). A name that is not a string is
+// would differ from it on every run. A name that is not a string is
 // not one of them.
 func captureKeepsDockerEnv(name any) bool {
 	named, ok := name.(string)

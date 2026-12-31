@@ -11,7 +11,7 @@ import (
 
 // This file extends the dangerous-command guard's unbounded-scan rule
 // (matchesUnboundedScan, tap_guard_dangerous.go) from the host's broad
-// filesystem roots to the Gas Town tree itself (gt-6e2l).
+// filesystem roots to the Gas Town tree itself.
 //
 // The incident: a dog session ran `grep -R "record-run" -n /Users/user/gt`
 // — a recursive scan of the town root, which holds every rig, every
@@ -56,7 +56,7 @@ import (
 //
 // mayor is listed here by name: it is no longer an agent directory, so it does
 // not come from rig.AgentDirs, but a recursive scan rooted at <rig>/mayor still
-// walks the rig's whole mayor tree, so it stays blocked (gt-3lvcjz.30).
+// walks the rig's whole mayor tree, so it stays blocked.
 func rigAggregateDirs() map[string]bool {
 	dirs := make(map[string]bool, len(rig.AgentDirs)+1)
 	for _, d := range rig.AgentDirs {
@@ -276,7 +276,7 @@ func hasGlobMeta(token string) bool {
 
 // scanPatternPath is scanRootPath for the argument a scan tool reads as its
 // search pattern, which is not a path merely because a directory of that name
-// exists at cwd (gt-yts7).
+// exists at cwd.
 //
 // A bare relative name is the collision that filed gt-yts7: `grep -rn polecats
 // ./docs` searches ./docs, but a polecats/ directory at cwd made the pattern

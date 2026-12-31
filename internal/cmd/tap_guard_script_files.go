@@ -12,7 +12,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// tap_guard_script_files.go implements `gt tap guard script-files` (gt-b43ra).
+// tap_guard_script_files.go implements `gt tap guard script-files`.
 //
 // A one-off shell, Perl or Ruby script is the easy way to finish a job and it
 // is debt: untestable, unowned, and invisible to every gate. The town already
@@ -37,7 +37,7 @@ const scriptFilePythonExtension = ".py"
 
 // scriptFilePolicy is the whole redirect this guard delivers, in one constant
 // so the denial message, the unreadable-payload denial and the tests cannot
-// drift apart (gt-b43ra).
+// drift apart.
 const scriptFilePolicy = `Scripts are debt: write a Go package with unit tests and seams for the
 clock, filesystem and process runner instead of a one-off script. A procedure
 that is only operator steps is a runbook, not a script.
@@ -135,7 +135,7 @@ type scriptFileScope struct {
 // resolveScriptFileScope identifies the session's worktree. ok reports whether
 // it could be named. When it cannot, the hook does not judge the call against
 // a worktree: unjudgedWorktree denies only a file-writing target whose name ends
-// in a denied script suffix and allows the rest (gt-b43ra).
+// in a denied script suffix and allows the rest.
 func resolveScriptFileScope(payloadCwd string, proc guardProcess) (scope scriptFileScope, ok bool) {
 	role := scriptFileWorkerRole(proc)
 	cwd := ""
@@ -184,7 +184,7 @@ func resolveScriptFileScope(payloadCwd string, proc guardProcess) (scope scriptF
 // GT_POLECAT from having spawned polecats — as it does for the rest of the
 // guard family. Every session is judged: only a recognized polecat or crew role
 // names a worktree by role, and any other session (an unrecognized role, or no
-// identifying variable at all) is judged as a worker, fail closed (gt-b43ra).
+// identifying variable at all) is judged as a worker, fail closed.
 func scriptFileWorkerRole(proc guardProcess) Role {
 	if role := strings.TrimSpace(proc.getenv("GT_ROLE")); role != "" {
 		parsed, _, _ := parseRoleString(role)
@@ -253,7 +253,7 @@ func (s scriptFileScope) checkFileTarget(raw, tool string, stderr io.Writer) err
 	}
 	// The write lands at the end of any symlink chain. This walk follows the
 	// chain itself, up to maxWriteHops, so a link's target is judged even when
-	// the kernel-like resolver gives up on the chain (gt-b43ra).
+	// the kernel-like resolver gives up on the chain.
 	target, ok := s.resolveTarget(raw, s.cwd)
 	// Walk from the canonical directory with the name as written. Resolving the
 	// whole path first would replace the chain with its final target, and the
@@ -353,7 +353,7 @@ func (s scriptFileScope) judgeNewScript(target, via string, stderr io.Writer) er
 // refuseUnresolvedTarget is the fail-closed reading of a path the guard cannot
 // place: a name ending in a denied script suffix is still a request to create
 // a script, so it is refused; any other name is allowed, because the guard
-// denies only what it can name (gt-b43ra).
+// denies only what it can name.
 func (s scriptFileScope) refuseUnresolvedTarget(raw, via string, stderr io.Writer) error {
 	if !scriptFileNamed(raw) {
 		return nil
@@ -398,7 +398,7 @@ func isNewFilePath(path string) bool {
 
 // isDanglingSymlink reports whether path is a symlink whose target does not
 // exist. Writing it creates the target, so it is a new file, not an existing
-// one, and the name the agent chose is the name to judge (gt-b43ra).
+// one, and the name the agent chose is the name to judge.
 func isDanglingSymlink(path string) bool {
 	fi, err := os.Lstat(path)
 	if err != nil || fi.Mode()&os.ModeSymlink == 0 {
@@ -426,7 +426,7 @@ func printScriptFileRefusal(w io.Writer, via, target string) {
 
 // unjudgedPayload is the answer to a payload the guard cannot parse: it denies
 // only when the raw payload names a denied script suffix, the one fact left to
-// read from it (gt-b43ra).
+// read from it.
 func unjudgedPayload(input []byte, stderr io.Writer, why string) error {
 	// A Bash or Monitor call is not judged by this guard at all, even when its
 	// payload cannot be read: the tool name is the one fact the guard can see.
@@ -443,7 +443,7 @@ func unjudgedPayload(input []byte, stderr io.Writer, why string) error {
 
 // unjudgedWorktree is the answer when the session's own worktree cannot be
 // placed: a file-writing call denies only a target whose name ends in a denied
-// script suffix, and every other call is allowed (gt-b43ra).
+// script suffix, and every other call is allowed.
 func unjudgedWorktree(hook scriptFileInput, stderr io.Writer) error {
 	target := hook.ToolInput.FilePath
 	if hook.ToolName == "NotebookEdit" && hook.ToolInput.NotebookPath != "" {
@@ -456,7 +456,7 @@ func unjudgedWorktree(hook scriptFileInput, stderr io.Writer) error {
 			return NewSilentExit(2)
 		}
 		// The write is allowed, but not silently: the warning names the cause
-		// so an unjudged write shows up in the session's output (gt-b43ra).
+		// so an unjudged write shows up in the session's output.
 		fmt.Fprintf(stderr, "script-files: WARNING: the session's worktree could not be placed, so %s to %s was not judged for new scripts.\n", hook.ToolName, target)
 	}
 	return nil
@@ -494,7 +494,7 @@ func payloadNamesScriptSuffix(raw string) bool {
 // printScriptFileUnjudgeable denies a call the guard cannot judge. The caller
 // decides that the call names a script suffix: unjudgedPayload prints this only
 // then, and allows every other unreadable payload. Where it does deny, it fails
-// closed on purpose (gt-b43ra): "cannot tell" reads as "no".
+// closed on purpose: "cannot tell" reads as "no".
 func printScriptFileUnjudgeable(w io.Writer, why string) {
 	fmt.Fprintf(w, "\n❌ NO NEW SCRIPTS: %s, so this call is denied rather than passed through unchecked.\n", why)
 	printScriptFilePolicy(w)

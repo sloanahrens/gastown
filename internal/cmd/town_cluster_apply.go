@@ -417,7 +417,7 @@ func applyPlanFiles(ctx context.Context, kube update.RunFunc, out io.Writer, pla
 			}
 		}
 		// A file the plan dry-ran server-side is applied server-side too, so the
-		// object carries the name the dry run checked (gt-1vs74t).
+		// object carries the name the dry run checked.
 		args := []string{"--kubeconfig", byPhase[f.file.Phase], "apply"}
 		if f.file.ServerSide {
 			args = append(args, "--server-side")
