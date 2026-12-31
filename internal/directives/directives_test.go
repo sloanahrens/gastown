@@ -15,19 +15,12 @@ import (
 // the checkout: go test runs in the package directory, two levels down.
 const dir = "../../directives"
 
-// formulaPath is mol-polecat-work, read from this package's place in the
-// checkout: internal/directives is a sibling of internal/formula.
-const formulaPath = "../formula/formulas/mol-polecat-work.formula.toml"
-
 // changelogLine is one entry of a directive's changelog: a date, a bead id and
 // what changed.
 var changelogLine = regexp.MustCompile(`^- \d{4}-\d{2}-\d{2} [a-z]+-[a-z0-9.]+: \S`)
 
 // ruleHeading matches "## N. Title" for a numbered rule.
 var ruleHeading = regexp.MustCompile(`^## (\d+)\. \S`)
-
-// numberedCheck matches a numbered checklist line, "1. ...".
-var numberedCheck = regexp.MustCompile(`^\d+\. \S`)
 
 func readDirective(t *testing.T, name string) string {
 	t.Helper()
@@ -523,11 +516,11 @@ func TestCommonDirectiveHasNoHostHygiene(t *testing.T) {
 	}
 }
 
-// TestPolecatDirectiveChecklistPointsAtTheFormula pins gt-0covib: the "Before
-// gt done" section is one line pointing at the formula's self-review step. A
-// restored numbered check restates a check in the directive, and a pointer the
-// formula does not define would send a seat nowhere.
-func TestPolecatDirectiveChecklistPointsAtTheFormula(t *testing.T) {
+// TestPolecatDirectiveBeforeGtDoneNamesNoMissingStep pins that the "Before
+// gt done" section is one line and names no step a seat does not receive: a
+// pointer at the formula's self-review step sends a sandbox seat, which sees no
+// formula step, nowhere.
+func TestPolecatDirectiveBeforeGtDoneNamesNoMissingStep(t *testing.T) {
 	t.Parallel()
 	text := readDirective(t, "polecat.md")
 	const heading = "\n# Before gt done\n"
@@ -541,39 +534,15 @@ func TestPolecatDirectiveChecklistPointsAtTheFormula(t *testing.T) {
 			lines = append(lines, l)
 		}
 	}
-	t.Run("is one unnumbered line naming the formula's self-review step", func(t *testing.T) {
-		t.Parallel()
-		if len(lines) != 1 {
-			t.Fatalf("the \"# Before gt done\" section has %d non-blank lines, want 1: %q", len(lines), lines)
-		}
-		if numberedCheck.MatchString(lines[0]) {
-			t.Errorf("the \"# Before gt done\" line is a numbered check: %q", lines[0])
-		}
-		if !strings.Contains(lines[0], "formula's self-review step") {
-			t.Errorf("the \"# Before gt done\" line does not point at the formula's self-review step: %q", lines[0])
-		}
-	})
-	t.Run("points at a step the formula defines", func(t *testing.T) {
-		t.Parallel()
-		data, err := os.ReadFile(formulaPath)
-		if err != nil {
-			t.Fatalf("read the mol-polecat-work formula: %v", err)
-		}
-		if _, ok := formulaStep(string(data), "self-review"); !ok {
-			t.Error("the formula has no self-review step for the directive line to point at")
-		}
-	})
-}
-
-// formulaStep returns the [[steps]] block of a formula whose id is id, and
-// false when the formula has none.
-func formulaStep(content, id string) (string, bool) {
-	for _, block := range strings.Split(content, "[[steps]]") {
-		if strings.Contains(block, "\nid = \""+id+"\"\n") {
-			return block, true
-		}
+	if len(lines) != 1 {
+		t.Fatalf("the \"# Before gt done\" section has %d non-blank lines, want 1: %q", len(lines), lines)
 	}
-	return "", false
+	if !strings.Contains(lines[0], "acceptance box only after its test exists") {
+		t.Errorf("the \"# Before gt done\" line does not say to tick an acceptance box only after its test exists: %q", lines[0])
+	}
+	if strings.Contains(lines[0], "self-review step") {
+		t.Errorf("the \"# Before gt done\" line points at the formula's self-review step, which no seat receives: %q", lines[0])
+	}
 }
 
 // TestPolecatDirectiveDropsLocalRound pins gt-dpl81b: the operator retired the

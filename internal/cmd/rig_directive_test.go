@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -54,5 +55,79 @@ func TestRigPolecatDirectiveIsCommitted(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Errorf("rig polecat directive does not name %q", want)
 		}
+	}
+}
+
+// TestRigPolecatDirectiveCarriesTheSelfReview checks the gastown rig polecat
+// directive carries the self-review checks a sandbox seat is told to run: the
+// ten numbered checks and every command the formula's self-review step names.
+func TestRigPolecatDirectiveCarriesTheSelfReview(t *testing.T) {
+	t.Parallel()
+
+	data, err := os.ReadFile(filepath.Join("..", "..", ".gastown", "directives", "polecat.md"))
+	if err != nil {
+		t.Fatalf("read the gastown rig polecat directive: %v", err)
+	}
+	directive := string(data)
+	const heading = "# Before gt done: self-review"
+	start := strings.Index(directive, heading)
+	if start < 0 {
+		t.Fatalf("rig polecat directive has no %q heading", heading)
+	}
+
+	lines := strings.Split(directive[start:], "\n")
+	next := 0
+	for n := 1; n <= 10; n++ {
+		want := fmt.Sprintf("%d. ", n)
+		found := false
+		for ; next < len(lines); next++ {
+			if strings.HasPrefix(lines[next], want) {
+				found = true
+				next++
+				break
+			}
+		}
+		if !found {
+			t.Fatalf("rig polecat directive has no line starting %q after the heading in order", want)
+		}
+	}
+
+	formula, err := os.ReadFile(filepath.Join("..", "formula", "formulas", "mol-polecat-work.formula.toml"))
+	if err != nil {
+		t.Fatalf("read the mol-polecat-work formula: %v", err)
+	}
+	text := string(formula)
+	stepAt := strings.Index(text, `id = "self-review"`)
+	if stepAt < 0 {
+		t.Fatal("the mol-polecat-work formula has no self-review step")
+	}
+	step := text[stepAt:]
+	if end := strings.Index(step, "[[steps]]"); end >= 0 {
+		step = step[:end]
+	}
+	spans := 0
+	for i := 0; i < len(step); {
+		open := strings.IndexByte(step[i:], '`')
+		if open < 0 {
+			break
+		}
+		open += i
+		closeAt := strings.IndexByte(step[open+1:], '`')
+		if closeAt < 0 {
+			break
+		}
+		closeAt += open + 1
+		span := step[open+1 : closeAt]
+		i = closeAt + 1
+		if !strings.HasPrefix(span, "D ") {
+			continue
+		}
+		spans++
+		if !strings.Contains(directive, "`"+span+"`") {
+			t.Errorf("rig polecat directive does not carry the self-review command `%s`", span)
+		}
+	}
+	if spans == 0 {
+		t.Fatal("the formula's self-review step names no `D ` span for the directive to carry")
 	}
 }
