@@ -14,7 +14,7 @@ import (
 // The Dolt panel's top section: the connections the town's server lists and the
 // statement shapes keeping it busiest. It reads the process list the way
 // `gt dolt top` reads it and ranks with the command's own function, so the page
-// and the command cannot disagree about which shapes are busiest (gt-jurq4x).
+// and the command cannot disagree about which shapes are busiest.
 
 const (
 	// doltTopSectionReads is how many process-list reads the section takes. Two

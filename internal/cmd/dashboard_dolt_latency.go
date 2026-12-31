@@ -11,7 +11,7 @@ import (
 )
 
 // The Dolt panel's latency section draws the ping the daemon already records in
-// the town's health report (gt-oycddr). It opens no connection of its own, so it
+// the town's health report. It opens no connection of its own, so it
 // reads no credential and is never refused by the server.
 
 // errNoDoltLatencyTownRoot is returned when the read's context carries no town

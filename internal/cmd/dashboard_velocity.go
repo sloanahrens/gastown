@@ -12,7 +12,7 @@ import (
 // The velocity series reads three days: storypoints.Derive judges a difference
 // over a six-hour smoothing and three-hour steps, which the trend's 24 hours
 // cannot fill. The figures read the last day of it, and the trend window stays
-// trendHours (gt-vd91ny.5).
+// trendHours.
 const velocityHours = 72
 
 // velocityWindowStart is the oldest hour the velocity series covers.

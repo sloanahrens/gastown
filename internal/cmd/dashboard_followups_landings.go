@@ -8,7 +8,7 @@ import (
 )
 
 // dashFollowupLandings joins every store's landings since the window's start, in
-// store order (gt-yy29ej). A failing store fails the whole read, naming it. read
+// store order. A failing store fails the whole read, naming it. read
 // is one store's landings, injectable for tests; production reads the file.
 func dashFollowupLandings(townRoot string, since time.Time, read ...func(store string, since time.Time) ([]land.LandingRecord, error)) ([]land.LandingRecord, error) {
 	stores, err := dashFollowupStores(townRoot)

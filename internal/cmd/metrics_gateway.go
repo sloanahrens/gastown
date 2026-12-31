@@ -12,7 +12,7 @@ import (
 )
 
 // hostBdGateway is the gateway check the metrics extract runs over the host's bd:
-// the forwarder's own decision on the bd on PATH (gt-g8oimf).
+// the forwarder's own decision on the bd on PATH.
 func hostBdGateway() metrics.BdGatewayCheck {
 	return metricsBdGateway(exec.LookPath, os.Stat, os.ReadFile)
 }

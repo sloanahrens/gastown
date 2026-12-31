@@ -125,17 +125,16 @@ func analysisOptions(town string) metrics.AnalysisOptions {
 // command's run, which has no use for the result the hour reads.
 //
 // Nothing here needs the gt source checkout: the extract runs in process inside
-// the town (gt-fsoh3), so a town whose gastown/ holds no cmd/gt/main.go still
+// the town, so a town whose gastown/ holds no cmd/gt/main.go still
 // analyses. The env is a parameter because the lookup that failed such a town
-// lived in this function, and the regression test drives it with a fake
-// (gt-w4brv).
+// lived in this function, and the regression test drives it with a fake.
 func runMetricsAnalyse(ctx context.Context, out io.Writer, env metrics.Env, opts metrics.AnalysisOptions) error {
 	_, err := runMetricsAnalyseResult(ctx, out, env, opts)
 	return err
 }
 
 // runMetricsAnalyseResult is runMetricsAnalyse also returning the result, whose
-// DayDir the hour reads the footer from after the receipt is written (gt-t9ll9c).
+// DayDir the hour reads the footer from after the receipt is written.
 func runMetricsAnalyseResult(ctx context.Context, out io.Writer, env metrics.Env, opts metrics.AnalysisOptions) (metrics.AnalysisResult, error) {
 	res, err := metrics.RunAnalysis(ctx, env, opts)
 	if err != nil {

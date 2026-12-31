@@ -34,7 +34,7 @@ import (
 // It runs no om and no bd. What om is running right now it reads from the
 // processes on the host, through the same panel's one ps read. The bar and
 // depth it reports are the rig's .om.json the landing worker reviews under,
-// read out of the rig's repository, not the user's om config (gt-ndbwf).
+// read out of the rig's repository, not the user's om config.
 
 const (
 	omRecentRows = 15
@@ -57,7 +57,7 @@ const (
 	daemonStartMarker = "Daemon starting (PID "
 	// omPanelRig is the rig whose .om.json the panel reports: the panel is the
 	// gastown dashboard, and the panel has no per-rig place to list the bars of
-	// the town's other rigs (gt-ndbwf).
+	// the town's other rigs.
 	omPanelRig = "gastown"
 	// omRigConfigTTL is how long a read of the rig's .om.json is reused. The
 	// file changes only when a landing changes it, and each read starts git.
@@ -80,8 +80,8 @@ var (
 	// produced ("merged <head> onto <remote>/<target> (<tip>) as <cand>") — and
 	// the candidate is the commit om is handed as --head
 	// (internal/land/review.go builds "om review -C <dir> --base <base> --head
-	// <head>"), which is what joins a running review back to its landing
-	// (gt-7qz2h). They are read as an optional tail: a merge line that does not
+	// <head>"), which is what joins a running review back to its landing.
+	// They are read as an optional tail: a merge line that does not
 	// name them still begins a merge, so a wording change costs the join rather
 	// than every running row.
 	omMergeRe  = regexp.MustCompile(`^(\d{4}/\d\d/\d\d \d\d:\d\d:\d\d) landing_worker: \[land\] (\S+): merged (?:([0-9a-f]+) onto \S+ \(([0-9a-f]+)\) as ([0-9a-f]+))?`)
@@ -90,7 +90,7 @@ var (
 	// infrastructure failure (gate, review, push, merge pull request) logs no
 	// [land] line: the worker's infraFailure logs "<rig>: <bead>: <stage>
 	// failed, PARKED until ..." instead, and nothing else would close the merge
-	// the pass began (gt-7lcem). The stage may hold spaces ("reading the branch
+	// the pass began. The stage may hold spaces ("reading the branch
 	// tip"), so the rule matches any stage up to the PARKED wording. The older
 	// "landing failed (N in a row, next try in D)" line predates the park
 	// wording; old logs still carry it, so it is read too.
@@ -98,7 +98,7 @@ var (
 	omParkedRe      = regexp.MustCompile(`^(\d{4}/\d\d/\d\d \d\d:\d\d:\d\d) landing_worker: \S+: (\S+): .+ failed, PARKED until `)
 	// omSetAsideRe ends a merge too. A stored-only pass that finds no stored
 	// review to consume logs "<bead>: set aside: ..." after its merge line and
-	// returns, so nothing else would close the merge it began (gt-vjqh5b).
+	// returns, so nothing else would close the merge it began.
 	omSetAsideRe = regexp.MustCompile(`^(\d{4}/\d\d/\d\d \d\d:\d\d:\d\d) landing_worker: \[land\] (\S+): set aside: `)
 )
 
@@ -149,12 +149,12 @@ type omMerge struct {
 
 // omRecord is a landings record plus fields the landing worker writes that
 // landings.Record does not mirror: the risk paths a landing touched, and the
-// minutes its sp: estimate was computed as (gt-iwzoje).
+// minutes its sp: estimate was computed as.
 type omRecord struct {
 	landings.Record
 	RiskPaths []string `json:"risk_paths"`
 	// SPMinutes is divided into the landing's actual time for the trend's day
-	// line (gt-mp1rh0).
+	// line.
 	SPMinutes *float64 `json:"sp_minutes"`
 }
 
@@ -718,7 +718,7 @@ func (r *omReader) runningRows(cands map[string]string, procs []omProc, now time
 // loadOMRecords reads one rig's om record file line by line, skipping lines
 // that are not records. A missing file is no records and no error; any other
 // open error is returned. It reads with bufio, not a Scanner, so a long line
-// cannot stop the scan and hide the records after it (gt-2czgm). A read error
+// cannot stop the scan and hide the records after it. A read error
 // that is not end of file returns what it read and the error.
 func loadOMRecords(path string) ([]omRecord, error) {
 	f, err := os.Open(path)
@@ -1422,8 +1422,7 @@ func (r *omReader) trendInputs(since time.Time) ([]omStage, []omRejection, error
 }
 
 // markTrendUnread names the daemon log in tr.Unread when its scan failed, so the
-// Landings feed says the figures may be short instead of reporting no rejections
-// (gt-st4dqq).
+// Landings feed says the figures may be short instead of reporting no rejections.
 func markTrendUnread(tr *dashboard.Trend, logErr error) {
 	if logErr != nil {
 		tr.Unread = append(tr.Unread, "daemon log")
@@ -1431,8 +1430,8 @@ func markTrendUnread(tr *dashboard.Trend, logErr error) {
 }
 
 // stagesSince returns the stage lines at or after since. The rework table's
-// reader asks for the stages of its own window, to time each om verdict
-// (gt-uiiml); the trend panel asks for the same lines through trendInputs. A
+// reader asks for the stages of its own window, to time each om verdict;
+// the trend panel asks for the same lines through trendInputs. A
 // log that cannot be read while the reader holds no lines is an error, never an
 // empty slice: the caller tells a log it could not read from a window with no
 // landings in it. A reader that already holds lines answers from them, as the

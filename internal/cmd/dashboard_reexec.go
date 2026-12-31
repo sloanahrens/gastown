@@ -133,7 +133,7 @@ func watchFilesAt(ctx context.Context, files []watchedFile, every time.Duration,
 
 // restartWatches are the files a dashboard restart follows. The registry is
 // read once at process start (session.InitRegistry), so a dashboard that
-// predates a rig computes session names for it from an empty prefix (gt-cslma).
+// predates a rig computes session names for it from an empty prefix.
 func restartWatches(exe, registry string) []watchedFile {
 	return []watchedFile{
 		watchPath("binary", exe),

@@ -26,7 +26,7 @@ type doltWriteDeltas struct {
 }
 
 // rebase takes writes as the counters' baseline without counting anything: the
-// read after a gap too long to place its writes in time (gt-tiwtir).
+// read after a gap too long to place its writes in time.
 func (w *doltWriteDeltas) rebase(writes map[string]uint64) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -111,7 +111,7 @@ func newDoltWritesReader(getenv func(string) string) doltSectionRead {
 // actors (nil) is an error rather than an empty table, so the section draws
 // unreadable and says why; an empty map is a gateway whose actors wrote nothing.
 // A failed call is returned as it came, so the reader's error is the pusher's
-// own (gt-r94yc3).
+// own.
 func doltWritesFromStats(stats func(ctx context.Context) (bdgateway.GatewayStats, error)) doltWritesStats {
 	return func(ctx context.Context) (map[string]uint64, error) {
 		answer, err := stats(ctx)
@@ -145,7 +145,7 @@ func (s *doltWritesSection) read(ctx context.Context, _ time.Time) (dashboard.Do
 	if writes == nil {
 		// The answer carried no per-actor counts (a gateway from before they
 		// existed): there are no actor rows to draw, and the note says why rather
-		// than showing an empty table as a quiet gateway (gt-usakr9).
+		// than showing an empty table as a quiet gateway.
 		return dashboard.DoltSection{Title: doltWritesTitle, Note: doltWritesNoActorsNote}, nil
 	}
 	now := s.now()
@@ -206,7 +206,7 @@ func (s *doltWritesSection) read(ctx context.Context, _ time.Time) (dashboard.Do
 
 // doltWritesHourAndPeak totals the writes of every key (the overflow "(other)"
 // included) per bucket: the hour is the six newest buckets and the peak the
-// largest bucket of the 24 hours (gt-tq82en).
+// largest bucket of the 24 hours.
 func doltWritesHourAndPeak(b *dashboard.Buckets, now time.Time) (hour, peak int) {
 	var totals []int
 	for _, key := range b.Keys() {
