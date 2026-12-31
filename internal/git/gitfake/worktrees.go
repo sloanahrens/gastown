@@ -199,16 +199,6 @@ func commonDirOf(dir string) string {
 	return filepath.Dir(filepath.Dir(gitdir))
 }
 
-// ExcludePath is the info/exclude file git reads for the checkout at dir,
-// in its repository's common git directory.
-func (f *Fake) ExcludePath(dir string) (string, error) {
-	common := commonDirOf(dir)
-	if common == "" {
-		return "", fmt.Errorf("gitfake: no checkout at %s", dir)
-	}
-	return filepath.Join(common, "info", "exclude"), nil
-}
-
 func (h *handle) TopLevel() (string, error) {
 	h.f.mu.Lock()
 	defer h.f.mu.Unlock()

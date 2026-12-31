@@ -466,13 +466,6 @@ func (h *host) portFree(port int) error {
 	return ln.Close()
 }
 
-func (h *host) resolveHost(name string) ([]string, error) {
-	if h.lookupHost != nil {
-		return h.lookupHost(name)
-	}
-	return net.LookupHost(name)
-}
-
 func (h *host) readLink(path string) (string, error) {
 	if h.readlink != nil {
 		return h.readlink(path)
