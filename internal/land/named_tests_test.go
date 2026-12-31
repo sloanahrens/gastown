@@ -3,6 +3,7 @@ package land
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -29,10 +30,14 @@ func TestMissingNamedTestIsRefused(t *testing.T) {
 		setup            func(*testing.T, *landFixture)
 		want             []string
 	}{
-		{"a non-test-file match and a missing test", "- [ ] proves it (TestInMain and TestGhost, TestGhost again)", func(t *testing.T, f *landFixture) {
+		{"a non-test-file match and a missing test", "- [x] proves it (TestInMain and TestGhost, TestGhost again)", func(t *testing.T, f *landFixture) {
 			commitTest(t, f, map[string]string{"main.go": "package p\n\nfunc TestInMain(t *testing.T) {}\n"})
 		}, []string{"TestInMain", "TestGhost"}},
-		{"an overseer-waived head", "- [ ] x (TestGhost)", func(_ *testing.T, f *landFixture) {
+		{"a match at base outside a test file", "- [x] x (TestInBaseMain)", func(t *testing.T, f *landFixture) {
+			f.baseWithFiles(map[string]string{"main.go": "package p\n\nfunc TestInBaseMain(t *testing.T) {}\n"})
+			f.ready(f.git.CommitRemoving(t, f.origin, fixtureBranch, "feat: drop it", nil, "main.go"))
+		}, []string{"TestInBaseMain"}},
+		{"an overseer-waived head", "- [x] x (TestGhost)", func(_ *testing.T, f *landFixture) {
 			f.crewWorkflowHead()
 			f.reviewHead()
 		}, []string{"TestGhost"}},
@@ -84,19 +89,19 @@ func TestNamedTestLookup(t *testing.T) {
 		fail             func(*landFixture, string) bool
 		wantInfra        bool
 	}{
-		{"a test at the merged commit passes", "- [ ] x (TestAtHead)", func(t *testing.T, f *landFixture) {
+		{"a test at the merged commit passes", "- [x] x (TestAtHead)", func(t *testing.T, f *landFixture) {
 			commitTest(t, f, map[string]string{"at_head_test.go": "package p\n\nfunc TestAtHead(t *testing.T) {}\n"})
 		}, nil, false},
-		{"a test present only at base passes", "- [ ] x (TestOnBase)", func(t *testing.T, f *landFixture) {
+		{"a test present only at base passes", "- [x] x (TestOnBase)", func(t *testing.T, f *landFixture) {
 			f.baseWithFiles(map[string]string{"base_test.go": "package p\n\nfunc TestOnBase(t *testing.T) {}\n"})
 			f.ready(f.git.CommitRemoving(t, f.origin, fixtureBranch, "feat: drop it", nil, "base_test.go"))
 		}, nil, false},
-		{"a family name is skipped and prose is not a citation", "- [ ] TestFamilyThing* and Testing work", nil, nil, false},
-		{"a subtest checks its parent test", "- [ ] x (TestParent/sub)", func(t *testing.T, f *landFixture) {
+		{"a family name is skipped and prose is not a citation", "- [x] TestFamilyThing* and Testing work", nil, nil, false},
+		{"a subtest checks its parent test", "- [x] x (TestParent/sub)", func(t *testing.T, f *landFixture) {
 			commitTest(t, f, map[string]string{"parent_test.go": "package p\n\nfunc TestParent(t *testing.T) {}\n"})
 		}, nil, false},
-		{"a grep error at the merged commit is infrastructure", "- [ ] x (TestAbsent)", nil, func(*landFixture, string) bool { return true }, true},
-		{"a grep error at base is infrastructure", "- [ ] x (TestAbsent)", nil, func(f *landFixture, rev string) bool { return rev == f.base }, true},
+		{"a grep error at the merged commit is infrastructure", "- [x] x (TestAbsent)", nil, func(*landFixture, string) bool { return true }, true},
+		{"a grep error at base is infrastructure", "- [x] x (TestAbsent)", nil, func(f *landFixture, rev string) bool { return rev == f.base }, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -129,6 +134,29 @@ func TestNamedTestLookup(t *testing.T) {
 			}
 			if f.originMain() == f.base || !reviewed {
 				t.Errorf("landed=%v reviewed=%v, want both", f.originMain() != f.base, reviewed)
+			}
+		})
+	}
+}
+
+// TestNamedTestExtraction: only the listed shapes are read as cited test names.
+func TestNamedTestExtraction(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, acceptance string
+		want             []string
+	}{
+		{"a plain name", "- [x] proves TestFoo", []string{"TestFoo"}},
+		{"an underscore after Test", "- [x] proves Test_foo", []string{"Test_foo"}},
+		{"a subtest checks its parent", "- [x] proves TestParent/sub", []string{"TestParent"}},
+		{"a name cited twice is listed once", "- [x] TestTwice then TestTwice", []string{"TestTwice"}},
+		{"shapes that are not names", "- [x] Testing Tests Test2e MyTestHelper TestFamily* Test 2", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := namedTests(&beads.Issue{AcceptanceCriteria: tc.acceptance})
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("namedTests(%q) = %q, want %q", tc.acceptance, got, tc.want)
 			}
 		})
 	}

@@ -8,8 +8,9 @@ import (
 	"github.com/steveyegge/gastown/internal/beads"
 )
 
-// namedTestPattern matches a cited Go test name; the second character is not lowercase so "Testing" does not count.
-var namedTestPattern = regexp.MustCompile(`\bTest[A-Z0-9_][A-Za-z0-9_]*`)
+// namedTestPattern matches a cited Go test name; the character after "Test" is
+// an uppercase letter or underscore so "Testing" and "Test2e" are not names.
+var namedTestPattern = regexp.MustCompile(`\bTest[A-Z_][A-Za-z0-9_]*`)
 
 // namedTests returns the cited test names in order without duplicates,
 // skipping a family name ending in '*'.
