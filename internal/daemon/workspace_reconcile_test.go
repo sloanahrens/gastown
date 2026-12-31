@@ -645,7 +645,7 @@ func TestWorkspaceReconcileRecordsTheLastRun(t *testing.T) {
 	}
 }
 
-// TestPatrolGuardWorkspaceReconcile: a panicking push is recovered, counted as failed, and the next tick pushes again and stores (gt-twnt2c).
+// TestPatrolGuardWorkspaceReconcile: a panicking push is recovered, counted as failed, and the next tick pushes again and stores.
 func TestPatrolGuardWorkspaceReconcile(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -696,7 +696,7 @@ func (g *panicProbeGateway) Do(*http.Request) (*http.Response, error) {
 
 // TestPatrolGuardWorkspaceReconcileProbe: a panicking probe is recovered as a
 // failure that is not a no-answer: the probe-down line is logged once, the probe
-// does not count toward the probe-fails push, and the probe timer re-arms (gt-twnt2c).
+// does not count toward the probe-fails push, and the probe timer re-arms.
 func TestPatrolGuardWorkspaceReconcileProbe(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {

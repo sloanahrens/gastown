@@ -36,8 +36,8 @@ func (w *recordingReaperWriter) ForceCloseWithReason(reason string, ids ...strin
 func (w *recordingReaperWriter) DeleteIssues(...string) error { return nil }
 
 // TestAutoCloseDBLiveClosesThroughBd: the daemon's live auto-close hands the
-// ids to bd through a writer pinned to the swept database, never to SQL
-// (gt-fcxe9.12). The fake driver fails any Exec.
+// ids to bd through a writer pinned to the swept database, never to SQL.
+// The fake driver fails any Exec.
 func TestAutoCloseDBLiveClosesThroughBd(t *testing.T) {
 	t.Parallel()
 	db, fake := openReaperSweepFake(t, [][]driver.Value{

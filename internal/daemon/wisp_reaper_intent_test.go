@@ -13,7 +13,7 @@ import (
 // TestAgentBeadRetireDaemonSweepReadsTheTownIntentRecords: the daemon hands the
 // reaper the town root it was configured with, so an intent record that cannot
 // be read fails the database's reap. Were the town root not fed through, the
-// reaper would read no records and report no error (gt-arefvq).
+// reaper would read no records and report no error.
 func TestAgentBeadRetireDaemonSweepReadsTheTownIntentRecords(t *testing.T) {
 	t.Parallel()
 	p := newTrackerPass(t, trackerPassRoutes)
@@ -37,7 +37,7 @@ func TestAgentBeadRetireDaemonSweepReadsTheTownIntentRecords(t *testing.T) {
 
 // TestAgentBeadRetireDaemonSweepRefusesNoTownRoot: a daemon sweep with no town
 // root cannot read the seats' intent records, so it refuses before the sweep
-// rather than run without their protection (gt-arefvq).
+// rather than run without their protection.
 func TestAgentBeadRetireDaemonSweepRefusesNoTownRoot(t *testing.T) {
 	t.Parallel()
 	p := newTrackerPass(t, trackerPassRoutes)

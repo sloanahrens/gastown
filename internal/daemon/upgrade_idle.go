@@ -25,7 +25,7 @@ import (
 //
 // checkUpgradeRestart reads the named form instead — upgradeHold, which is
 // this predicate with each hold's cap and the wait line's name on it
-// (gt-rtbbr) — so this stays the plain yes/no the predicate is defined as.
+// — so this stays the plain yes/no the predicate is defined as.
 func (d *Daemon) isIdleForUpgrade() bool {
 	if d.maintenanceGCRunning.Load() {
 		return false
@@ -46,14 +46,14 @@ func (d *Daemon) daemonWorkIdle() bool {
 // wait line calls it, and whether a restart must wait for it at all.
 //
 // Hard work is work a restart would destroy with nothing to redo it: a landing
-// pass owns the merged-tree gate of the bead it is landing (gt-u641b), and
+// pass owns the merged-tree gate of the bead it is landing, and
 // the install lock means the binary is mid-replacement, so a restart inside
 // that window execs one its own smoke check has not verified. Everything else
 // — plugin runs, dog cycles, the daemon's own ticks and scans — reruns from the
 // new daemon, so it holds a restart only up to housekeepingRestartCap. That the
 // two sets differ is only visible when a restart is pending; the list itself is
 // shared, because what makes the daemon busy and what an operator is told it is
-// busy with must not drift apart (gt-rtbbr).
+// busy with must not drift apart.
 type daemonWork struct {
 	name string
 	hard bool
@@ -66,7 +66,7 @@ type daemonWork struct {
 // daemonWorkHold reports the piece of daemon work that holds the daemon: the
 // first hard hold in flight when there is one, else the first hold of any kind,
 // else nil. Hard work is never masked by soft work that sorts earlier in
-// daemonWorkHolds (gt-rtbbr): a plugin run and a held install lock in flight
+// daemonWorkHolds: a plugin run and a held install lock in flight
 // together must name the lock and wait for it, never let the restart cut over
 // it at housekeepingRestartCap.
 func (d *Daemon) daemonWorkHold() *daemonWork {
@@ -78,7 +78,7 @@ func (d *Daemon) daemonWorkHold() *daemonWork {
 	}
 	// Work with its own bound is named last: while it is the hold, the
 	// housekeeping cap has nothing to read, so other soft work in flight with
-	// it must be the hold instead (gt-5h70s).
+	// it must be the hold instead.
 	for _, hold := range holds {
 		if !hold.ownBound {
 			return hold
@@ -95,9 +95,9 @@ func (d *Daemon) daemonWorkHold() *daemonWork {
 // The guard's container-gate slot check is its own, not this list's.
 //
 // Soft work — a plugin run, a dog cycle, a dispatch tick, a scan — must not
-// defer a gc of seconds: counting it starved the gc for 17 days (gt-2m8sj,
-// gt-mdejo). The backup and the history archive read and ask the town nothing,
-// so they are not holds at all (gt-3b4iou).
+// defer a gc of seconds: counting it starved the gc for 17 days.
+// The backup and the history archive read and ask the town nothing,
+// so they are not holds at all.
 func (d *Daemon) gcQuietWorkHold() *daemonWork {
 	for _, hold := range d.daemonWorkHolds() {
 		if hold.hard {
@@ -146,9 +146,8 @@ func (d *Daemon) daemonWorkHolds() []*daemonWork {
 	if d.specDispatchRunning.Load() {
 		holds = append(holds, &daemonWork{name: specDispatchHoldLabel})
 	}
-	// The slings a tick handed back run on after it (gt-5h70s); a restart that
-	// cuts one leaves its seat hooked with no session, as a cut tick did
-	// (gt-cbaoy).
+	// The slings a tick handed back run on after it; a restart that
+	// cuts one leaves its seat hooked with no session, as a cut tick did.
 	if _, slinging := d.specSlings.newest(); slinging {
 		holds = append(holds, &daemonWork{name: specSlingHoldLabel, ownBound: true})
 	}

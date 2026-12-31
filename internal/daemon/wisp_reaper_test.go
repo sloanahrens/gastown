@@ -25,7 +25,7 @@ import (
 	"github.com/steveyegge/gastown/internal/reaper"
 )
 
-// TestTickWhileOffT1WispReaper: a tick while wisp_reaper is off opens no database; the same tick with the patrol on opens one (gt-d1v12f).
+// TestTickWhileOffT1WispReaper: a tick while wisp_reaper is off opens no database; the same tick with the patrol on opens one.
 func TestTickWhileOffT1WispReaper(t *testing.T) {
 	t.Parallel()
 	for _, on := range []bool{false, true} {
@@ -447,7 +447,7 @@ func TestAutoCloseDBCarriesTheRefusalIntoTheLog(t *testing.T) {
 // the sweep returns the set the mis-set threshold would take, and the cycle
 // summary must not fold that count in as closed — a live run refuses the same
 // threshold, so the number would be a close count for a write that cannot
-// happen (gt-ecpj).
+// happen.
 func TestAutoCloseDBDryRunCycleCountsARefusalAsNothing(t *testing.T) {
 	t.Parallel()
 	db, _ := openReaperSweepFake(t, [][]driver.Value{
@@ -473,7 +473,7 @@ func TestAutoCloseDBDryRunCycleCountsARefusalAsNothing(t *testing.T) {
 // TestDoltUserInfoFeedsEveryReaperOpenDB covers the daemon half of the Dolt
 // credential rule: every connection the reaper opens carries the town's
 // configured user[:password], so a call site that dropped the password for a
-// bare root user cannot pass as a town that authenticates (gt-1911b).
+// bare root user cannot pass as a town that authenticates.
 //
 // The value is read at runtime and its use read off the call sites, because a
 // connection to a live server is what would show the difference. The scan that
@@ -525,7 +525,7 @@ func planted(d *Daemon, host string, port int, name string, to time.Duration) {
 //go:embed wisp_reaper.go
 var wispReaperSource string
 
-// A panic at the open seam ends the pass, not the daemon (gt-r2r38j).
+// A panic at the open seam ends the pass, not the daemon.
 func TestPatrolGuardWispReaperSurvivesAPanic(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {

@@ -147,7 +147,7 @@ func TestRigWorkerPoolOnPanic(t *testing.T) {
 }
 
 // TestPatrolGuardRigWorkerPool: a panic in one rig's fn is recovered and handed to
-// onPanic once, while the other rig's fn still runs and runPerRig returns (gt-u78x2k).
+// onPanic once, while the other rig's fn still runs and runPerRig returns.
 func TestPatrolGuardRigWorkerPool(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -172,7 +172,7 @@ func TestPatrolGuardRigWorkerPool(t *testing.T) {
 }
 
 // TestPatrolGuardRigWorkerPoolCounts: a panic in a rig's fn counts as that rig's error in the
-// summary line and is logged once; a panic and an error in different rigs count as two (gt-wjqtpr).
+// summary line and is logged once; a panic and an error in different rigs count as two.
 func TestPatrolGuardRigWorkerPoolCounts(t *testing.T) {
 	t.Parallel()
 	t.Run("panicking rig counted once", func(t *testing.T) {
