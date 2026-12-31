@@ -157,6 +157,7 @@ Town-level role defaults live in `mayor/config.json` in the town root's
 | `merge_queue.upstream` | `object` | none | `url` (an http or https URL) and `branch` name an upstream the rig merges from. The landing worker fetches that branch into `refs/gt/upstream` before range checks. A commit that is an ancestor of the fetched tip is not read for AI attribution; every commit of the rig's own, merge commits included, still is. A failed fetch leaves the landing waiting and never skips. The key is read only from the rig-local `settings/config.json`, never the repo-committed tier. An invalid value is logged once and the rig checks every commit. |
 | `post_land_integration_status_context` | `string` | `""` | Name the commit status that carries the rig's landed-integration verdict. Empty leaves that check off. A red status files a bead and never reverts. |
 | `max_ready_for_dispatch` | `int` | `0` | `gt sling` refuses new work while the rig has more ready MRs than this. 0 = guard off. |
+| `batch_max` | `int` | `1` | Branches one gate run may carry. 1 = one at a time; at most 4. Read at each landing pass. |
 | `followup_backpressure` | `int` | `40` | Open `om-followup` beads at which the follow-up feed (`landing.followups`) stops filing for this rig. The bound counts beads, not the findings they carry: each bead counts as it is created, so a landing that files one bead per cited source file stops at it rather than carrying the count past it, while appending to an open bead never counts. The findings it holds back are dropped and logged; see **How a finding becomes work** below. At the bound it logs how many findings were dropped and raises one low attention item a day (gt-4ty22, gt-3arxj, gt-ls7r1o). Unset means 40. Set or unset, it takes effect at the next daemon restart, since the daemon reads it once when it builds the rig's landing worker. |
 | `followup_max_added_lines` | `int` | `80` | The added lines an `om-followup` bead's branch may spend. `gt done` reads the branch's numstat diff over the merge base and refuses a submission over it, naming every path the change touches and telling the polecat to escalate the finding it could not fix in budget, with that file list in the bead's notes; the overseer splits the bead by file and there is no waiver (gt-eyum7q, gt-c9cp26, gt-ghy4tp). Zero or unset means 80. |
 | `followup_max_files` | `int` | `3` | The files an `om-followup` bead's branch may touch; `gt done` refuses a submission over either budget, naming every touched path (gt-eyum7q, gt-ghy4tp). Zero or unset means 3. |
@@ -224,7 +225,7 @@ recovery if the block must be removed or a Forgejo repository has to be rebuilt
 from GitHub; there is no rollback to a local gate.
 
 Keys removed in gt-5nlvq (`enabled`, `run_tests`, `on_conflict`, `poll_interval`,
-`batch_*`, `test_verify_*` and the other refinery-era keys) now fail strict
+`batch_enabled`, `batch_min_age`, `batch_min_count`, `test_verify_*` and the other refinery-era keys) now fail strict
 decoding; `gt doctor fix deprecated-merge-queue-keys` deletes them.
 
 **Landing timeouts.** The candidate gate waits up to 20 minutes for the
