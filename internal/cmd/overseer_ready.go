@@ -34,17 +34,14 @@ func overseerBacklog(board func() specBoardRead, records func() ([]session.Sandb
 }
 
 // overseerDropPaused drops the candidates a landing queue holds on a rig that
-// landed within townhealth.LandingWaitBudget; every other candidate is kept,
-// in order, so a stuck landing worker keeps its candidates counted.
+// landed within townhealth.LandingWaitBudget and not after now; every other
+// candidate is kept, in order, so a stuck landing worker keeps its candidates.
 func overseerDropPaused(candidates []specCandidate, queueHold map[string]string, lastLanded map[string]time.Time, now time.Time) []specCandidate {
 	var kept []specCandidate
 	for _, c := range candidates {
-		if queueHold[c.Spec.ID] == "" {
-			kept = append(kept, c)
-			continue
-		}
 		last := lastLanded[c.Rig]
-		if !last.IsZero() && now.Sub(last) <= townhealth.LandingWaitBudget {
+		age := now.Sub(last)
+		if queueHold[c.Spec.ID] != "" && !last.IsZero() && age >= 0 && age <= townhealth.LandingWaitBudget {
 			continue
 		}
 		kept = append(kept, c)
@@ -74,8 +71,8 @@ func overseerLastLanding(townRoot, rig string) (time.Time, error) {
 }
 
 // overseerDropPausedBoard wraps a board read with the dispatcher's landing
-// gate: each held rig's last landing is read once, a landing read error is
-// appended to the board, and a board with errors asks the hold hook nothing.
+// gate: a failed queue read holds nothing but is appended to the board, as is a
+// landing read error, and a board with errors asks the hold hook nothing.
 func overseerDropPausedBoard(board func() specBoardRead, hook func(rig string) (string, error), lastLanding func(rig string) (time.Time, error), now func() time.Time) func() specBoardRead {
 	return func() specBoardRead {
 		read := board()
@@ -87,7 +84,10 @@ func overseerDropPausedBoard(board func() specBoardRead, hook func(rig string) (
 		var heldRigs []string
 		seenRig := make(map[string]bool)
 		for _, c := range read.Candidates {
-			reason, _ := gate.hold(c.Rig, c.Spec.Labels)
+			reason, notice := gate.hold(c.Rig, c.Spec.Labels)
+			if notice != "" {
+				read.Errors = append(read.Errors, notice)
+			}
 			if reason == "" {
 				continue
 			}

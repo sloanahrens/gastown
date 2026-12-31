@@ -243,6 +243,7 @@ func TestOverseerDropPaused(t *testing.T) {
 		{"real idle with ready beads: no hold", []specCandidate{b}, nil, nil, []string{"gt-b"}, true},
 		{"two rigs: one paused and landing, one not held", []specCandidate{a, b}, held, recent, []string{"gt-b"}, true},
 		{"landed exactly the landing wait budget ago", []specCandidate{a}, held, map[string]time.Time{"gastown": now.Add(-townhealth.LandingWaitBudget)}, nil, false},
+		{"landing stamped after now is not a recent landing", []specCandidate{a}, held, map[string]time.Time{"gastown": now.Add(time.Minute)}, []string{"gt-a"}, true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -285,7 +286,7 @@ func TestOverseerDropPausedBoardBacklog(t *testing.T) {
 		lastCalls int
 	}{
 		{"held rig that landed recently counts only rework", heldBoard, nil, now.Add(-2 * time.Minute), nil, 1, "", 1, 1},
-		{"hold hook error leaves every candidate counted", specBoardRead{Candidates: []specCandidate{cand("gt-a"), cand("gt-b")}}, errors.New("queue unreadable"), time.Time{}, nil, 2, "", 1, 0},
+		{"hold hook error refuses and names the queue read", specBoardRead{Candidates: []specCandidate{cand("gt-a"), cand("gt-b")}}, errors.New("queue unreadable"), time.Time{}, nil, 0, "gastown: cannot read the landing queue", 1, 0},
 		{"last landing read error refuses and names the rig", one, nil, time.Time{}, errors.New("landings unreadable"), 0, "gastown: reading the last landing: landings unreadable", 1, 1},
 		{"board errors skip the hold hook", specBoardRead{Candidates: one.Candidates, Errors: []string{"gastown: list failed"}}, nil, time.Time{}, nil, 0, "reading the ready board: gastown: list failed", 0, 0},
 	}
