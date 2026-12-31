@@ -37,6 +37,12 @@ func TestParse(t *testing.T) {
 		{name: "run extra field", list: "run internal/a TestOne extra\n", wantErr: "line 1"},
 		{name: "held without reason", list: "held internal/a TestOne\n", wantErr: "line 1"},
 		{name: "duplicate entry", list: "run internal/a TestOne\nheld internal/a TestOne slow\n", wantErr: "line 2"},
+		{name: "test name with pipe", list: "run internal/a TestA|B\n", wantErr: "line 1"},
+		{name: "test name with dot", list: "run internal/a TestA.B\n", wantErr: "line 1"},
+		{name: "test name without Test prefix", list: "run internal/a Helper\n", wantErr: "line 1"},
+		{name: "dir escaping the module", list: "run ../x TestOne\n", wantErr: "line 1"},
+		{name: "absolute dir", list: "run /x TestOne\n", wantErr: "line 1"},
+		{name: "dot dir", list: "run . TestOne\n", wantErr: "line 1"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -58,6 +64,14 @@ func TestParse(t *testing.T) {
 			}
 		})
 	}
+	t.Run("shipped list parses", func(t *testing.T) {
+		t.Parallel()
+		data, err := os.ReadFile("list.txt")
+		must(t, err)
+		if _, err := Parse(string(data)); err != nil {
+			t.Errorf("Parse(list.txt) = %v", err)
+		}
+	})
 }
 
 const judgeStream = `{"Action":"run","Package":"p","Test":"TestPass"}
@@ -535,7 +549,7 @@ func TestRunGoTestCalls(t *testing.T) {
 			t.Errorf("call %d environment = %q, want %q", i, vars, wantEnv)
 		}
 	}
-	if rec := readRunRecord(t, dir); rec.Commit != runSHA || rec.Error != "" || len(rec.Results) != 3 || !allPass(rec.Results) {
+	if rec := readRunRecord(t, dir); rec.Commit != runSHA || rec.List != "" || rec.Error != "" || len(rec.Results) != 3 || !allPass(rec.Results) {
 		t.Errorf("record = %+v; want commit %s, no error and 3 passing results", rec, runSHA)
 	}
 }
@@ -578,7 +592,8 @@ func TestRunCases(t *testing.T) {
 		{"empty commit does not match the record", mod, list, &Record{Commit: runSHA, Started: at, Finished: at}, "", fakeRunner{}, "", bin, "commit", false},
 		{"record with error reruns", mod, list, &Record{Commit: runSHA, Started: at, Finished: at, Error: "old"}, "", fakeRunner{gitFail: "checkout"}, runSHA[:7], bin, "mactests: checkout", false},
 		{"record for another commit reruns", mod, list, &Record{Commit: strings.Repeat("f", 40), Started: at, Finished: at}, "", fakeRunner{gitFail: "checkout"}, runSHA[:7], bin, "mactests: checkout", false},
-		{"malformed record is refused", "", "", nil, "{", fakeRunner{}, runSHA[:7], bin, "reading record", false},
+		{"malformed record is replaced by a run", mod, list, nil, "{", fakeRunner{failTest: true, goEnv: goEnvOK}, runSHA[:7], bin, "", false},
+		{"record with a caller list reruns for a default call", mod, list, &Record{Commit: runSHA, List: "custom.txt", Started: at, Finished: at}, "", fakeRunner{gitFail: "checkout"}, runSHA[:7], bin, "mactests: checkout", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -617,5 +632,51 @@ func TestRunCases(t *testing.T) {
 				t.Errorf("scratch after run: %v, want removed", err)
 			}
 		})
+	}
+}
+
+func TestRunRecordsCallerList(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	writeRunRepo(t, dir, "module example.com/m\n", "run internal/a TestAlpha\n")
+	listFile := filepath.Join(dir, "custom.txt")
+	must(t, os.WriteFile(listFile, []byte("run internal/a TestAlpha\n"), 0o600))
+	f := &fakeRunner{goEnv: "cache\nmodcache\ngoenv\n"}
+	ok, err := Run(context.Background(), runSHA[:7], "https://example.test/o.git", dir, listFile, "/goroot/bin/go", f.run)
+	if err != nil || !ok {
+		t.Fatalf("Run() = %v, %v; want true, nil", ok, err)
+	}
+	if rec := readRunRecord(t, dir); rec.List != listFile {
+		t.Errorf("record List = %q, want %q", rec.List, listFile)
+	}
+	again := &fakeRunner{goEnv: "cache\nmodcache\ngoenv\n", gitFail: "checkout"}
+	if _, err := Run(context.Background(), runSHA[:7], "https://example.test/o.git", dir, "", "/goroot/bin/go", again.run); err == nil || !strings.Contains(err.Error(), "mactests: checkout") {
+		t.Fatalf("default call after a caller-list record: error = %v, want a rerun failing checkout", err)
+	}
+}
+
+func TestRunDirectoryRecordIsAnError(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	writeRunRepo(t, dir, "module example.com/m\n", "run internal/a TestAlpha\n")
+	must(t, os.Mkdir(filepath.Join(dir, "latest.json"), 0o700))
+	f := &fakeRunner{}
+	if _, err := Run(context.Background(), runSHA[:7], "https://example.test/o.git", dir, "", "/goroot/bin/go", f.run); err == nil || !strings.Contains(err.Error(), "reading record") {
+		t.Fatalf("Run() error = %v, want reading record", err)
+	}
+	if f.gitCalls+f.envCalls+len(f.goTests) != 0 {
+		t.Errorf("an unreadable record started a process")
+	}
+}
+
+func TestRunCallerListAlwaysRuns(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	writeRunRepo(t, dir, "module example.com/m\n", "run internal/a TestAlpha\n")
+	at := time.Date(2026, 12, 31, 10, 0, 0, 0, time.UTC)
+	must(t, WriteRecord(filepath.Join(dir, "latest.json"), Record{Commit: runSHA, Started: at, Finished: at, Results: []Result{{Package: "example.com/m/internal/a", Test: "TestAlpha", Result: "pass"}}}))
+	f := &fakeRunner{gitFail: "checkout"}
+	if _, err := Run(context.Background(), runSHA[:7], "https://example.test/o.git", dir, "custom.txt", "/goroot/bin/go", f.run); err == nil || !strings.Contains(err.Error(), "mactests: checkout") {
+		t.Fatalf("Run() error = %v, want a rerun failing checkout", err)
 	}
 }
