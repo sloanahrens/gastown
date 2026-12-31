@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/steveyegge/gastown/internal/attention"
+	"github.com/steveyegge/gastown/internal/forgejo"
 	"github.com/steveyegge/gastown/internal/landworker"
 )
 
@@ -155,8 +156,47 @@ func (s *attentionSources) collectPostLandUnknown(context.Context) ([]attention.
 			}
 		}
 		out = append(out, postLandIntegrationItems(rig, runner, s.now)...)
+		// The scheduled-run watcher's items are read through the same set.
+		out = append(out, postLandScheduleItems(rig, s.d.postLandIntegrationRunners.schedule(rig))...)
 	}
 	return out, nil
+}
+
+// postLandScheduleItems derives one rig's scheduled-run items from its watcher's
+// snapshot, which the watcher's last poll left: the judged run when it failed or
+// was canceled, the read or write error of its state, and the filing error of a
+// red run that has no bead. A nil watcher or one that has not polled gives none, and
+// so does a successful run with neither error set.
+func postLandScheduleItems(rig string, j *postLandSchedule) []attention.Item {
+	if j == nil {
+		return nil
+	}
+	rec, polled := j.snapshot()
+	if !polled {
+		return nil
+	}
+	item := func(key, summary, sha string) attention.Item {
+		return attention.Item{Key: key, Kind: attention.KindPostLandUnknown, Severity: attention.SeverityLow, Rig: rig, SHA: sha, Summary: summary}
+	}
+	var out []attention.Item
+	where := fmt.Sprintf("%s scheduled run %s of %s", postLandIntegrationItemPrefix, landworker.SanitizeStatusText(rec.URL), rig)
+	switch rec.Status {
+	case forgejo.RunStatusFailure:
+		out = append(out, item(fmt.Sprintf("%s-schedule-red:%s:%d", postLandIntegrationItemPrefix, rig, rec.RunID),
+			fmt.Sprintf("%s failed at %s", where, short12(rec.Commit)), rec.Commit))
+	case forgejo.RunStatusCancelled:
+		out = append(out, item(fmt.Sprintf("%s-schedule-canceled:%s:%d", postLandIntegrationItemPrefix, rig, rec.RunID),
+			fmt.Sprintf("%s was canceled at %s", where, short12(rec.Commit)), rec.Commit))
+	}
+	if rec.ReadError != "" {
+		out = append(out, item(postLandIntegrationItemPrefix+"-schedule-unreadable:"+rig,
+			fmt.Sprintf("%s scheduled-run state of %s has an error, so newer runs may go unjudged: %s", postLandIntegrationItemPrefix, rig, landworker.SanitizeStatusText(rec.ReadError)), ""))
+	}
+	if rec.FileError != "" {
+		// The file error names its own run, so the summary is the text alone.
+		out = append(out, item(postLandIntegrationItemPrefix+"-schedule-unfiled:"+rig, landworker.SanitizeStatusText(rec.FileError), ""))
+	}
+	return out
 }
 
 // postLandIntegrationItems derives one landed-integration runner's items under
