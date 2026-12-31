@@ -64,8 +64,8 @@ func TestKindClusterConfigEnablesKubeletImageGC(t *testing.T) {
 }
 
 // The API server is pinned to the VM's loopback address at a port up.sh fills,
-// so a deployer kubeconfig for this cluster keeps its endpoint across a rebuild
-// (gt-1wwqqq). The new block must leave what up.sh already renders intact, so
+// so a deployer kubeconfig for this cluster keeps its endpoint across a rebuild.
+// The new block must leave what up.sh already renders intact, so
 // the node layout, the gateway port mapping and the kubelet GC patch are
 // re-checked here.
 func TestKindClusterConfigFixesAPIServerAddress(t *testing.T) {

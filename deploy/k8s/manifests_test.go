@@ -55,7 +55,7 @@ func at(t *testing.T, m map[string]any, path ...string) any {
 }
 
 // The landing gate outranks a tier sweep, which is what puts a gate ahead of a
-// sweep in the queue when the cluster is short of room (gt-xaokd).
+// sweep in the queue when the cluster is short of room.
 func TestPriorityClassesDefineTheGateClass(t *testing.T) {
 	t.Parallel()
 	var found bool
@@ -166,7 +166,7 @@ func TestKindValuesPinGatewayToCoreAndAllowDriverConfig(t *testing.T) {
 	}
 }
 
-// The mutable gastown-polecat:dev tag is only re-pulled under Always (gt-t39cu).
+// The mutable gastown-polecat:dev tag is only re-pulled under Always.
 // global.image.pullPolicy would not do: the chart applies it to the runtime
 // and supervisor images, never the sandbox workload image.
 func TestKindValuesPullSandboxImageAlways(t *testing.T) {
@@ -178,8 +178,8 @@ func TestKindValuesPullSandboxImageAlways(t *testing.T) {
 }
 
 // A saturated VM stalls the gateway's Dolt acquire for 8 to 22 s, past the
-// chart's 15 s liveness window, and the kubelet restarts it mid-roll
-// (gt-8i4ziw). Six 10 s checks with a 5 s timeout give a 60 s window, and the
+// chart's 15 s liveness window, and the kubelet restarts it mid-roll.
+// Six 10 s checks with a 5 s timeout give a 60 s window, and the
 // readiness timeout is 3 s.
 func TestKindValuesRelaxGatewayLivenessWindow(t *testing.T) {
 	t.Parallel()

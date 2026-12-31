@@ -1,5 +1,5 @@
 // Package updatejob renders the Kubernetes object of the pod update's Job on the
-// control cluster (gt-1qnr01): one Job named gt-update. The roll runs as a Job, not
+// control cluster: one Job named gt-update. The roll runs as a Job, not
 // in the daemon's pod; the reason, and what the daemon's grant to start it reaches,
 // are in the header of deploy/k8s/update-rbac.yaml. The daemon is the only
 // launcher: it creates the Job for each pair-ready green commit. It renders only,
@@ -13,7 +13,7 @@
 // <town>/.runtime/update. The viewer token is mounted read-only where the dashboard
 // reads it, and when Values.BdGatewayURL is set the daemon-class bd gateway token
 // Secret joins it, read-only at the path the daemon's pod mounts it, so the Job's bd
-// answers the pre-swap handshake instead of waiting out its deadline (gt-15dkai).
+// answers the pre-swap handshake instead of waiting out its deadline.
 // The RBAC the pod is granted is in deploy/k8s/update-rbac.yaml, and nothing here
 // applies it.
 package updatejob
@@ -109,8 +109,8 @@ type Values struct {
 	MaxRuntime time.Duration
 	// BdGatewayURL is the bd gateway's base URL. When set, both containers carry the
 	// forwarder's two environment names and the pod mounts the daemon-class token
-	// Secret, so the Job's bd reaches the gateway the pre-swap handshake waits on
-	// (gt-15dkai). Empty renders the Job without a gateway.
+	// Secret, so the Job's bd reaches the gateway the pre-swap handshake waits on.
+	// Empty renders the Job without a gateway.
 	BdGatewayURL string
 	// FromDaemon records the run's source as the daemon rather than manual, which
 	// the update container names with a trailing --from-daemon.

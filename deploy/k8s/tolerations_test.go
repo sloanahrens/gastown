@@ -4,8 +4,7 @@ import "testing"
 
 // Forgejo tolerates the disk-pressure NoSchedule taint and nothing else, in the
 // namespace it runs in. The record is the only copy in the repo: the live
-// Deployment is patched by hand, so this test holds the text to the decision
-// (gt-gg9hv.59).
+// Deployment is patched by hand, so this test holds the text to the decision.
 func TestForgejoTolerationsPatch(t *testing.T) {
 	t.Parallel()
 	docs := decodeDocs(t, "forgejo-tolerations.yaml")

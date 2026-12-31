@@ -21,7 +21,7 @@ import (
 )
 
 // updateAdmissionManifest is the ValidatingAdmissionPolicy and binding that bound
-// what a Job the daemon creates may be (gt-j571bu). The daemon's Role allows it to
+// what a Job the daemon creates may be. The daemon's Role allows it to
 // create any Job in gt (deploy/k8s/update-rbac.yaml), and a Job's pod spec is chosen
 // by its creator, so the policy bounds the fields that carry that reach. The
 // expressions are built from this package's own output (the containers, their
@@ -79,8 +79,8 @@ func admissionGatewayURLAdmitted(s string) bool {
 }
 
 // admissionGatewayValues is admissionValues with the bd gateway set: the Job the
-// daemon renders when bd answers its pre-swap handshake through the gateway
-// (gt-15dkai). It is the one Job the policy admits beyond the gateway-off render.
+// daemon renders when bd answers its pre-swap handshake through the gateway.
+// It is the one Job the policy admits beyond the gateway-off render.
 func admissionGatewayValues() Values {
 	v := admissionValues()
 	v.BdGatewayURL = PinnedBdGatewayURL

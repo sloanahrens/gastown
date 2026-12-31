@@ -46,8 +46,7 @@ func at(t *testing.T, m map[string]any, path ...string) any {
 
 // TestClaimManifest pins the claim every sandbox pod mounts: its kind, its name
 // and namespace, the access mode, the operator-approved 20Gi cap, and the
-// storageClassName left absent so the cluster default decides where it binds
-// (gt-27sh1).
+// storageClassName left absent so the cluster default decides where it binds.
 func TestClaimManifest(t *testing.T) {
 	t.Parallel()
 	claim := readClaim(t)
@@ -87,7 +86,7 @@ func TestClaimManifest(t *testing.T) {
 
 // TestClaimHeaderStatesTheBindingRule reads the header an operator applies the
 // file by: the default class binds on the first consumer, so every consumer
-// sits on the sandbox pool (gt-27sh1).
+// sits on the sandbox pool.
 func TestClaimHeaderStatesTheBindingRule(t *testing.T) {
 	t.Parallel()
 	raw, err := os.ReadFile(claimFile)
@@ -107,7 +106,7 @@ func TestClaimHeaderStatesTheBindingRule(t *testing.T) {
 
 // TestClaimManifestCarriesTheGatewayAdmissionLabels pins the labels the
 // gateway's resource_admission requires before a sandbox may mount the claim;
-// a claim without them is refused at sandbox create (gt-7bsz9).
+// a claim without them is refused at sandbox create.
 func TestClaimManifestCarriesTheGatewayAdmissionLabels(t *testing.T) {
 	t.Parallel()
 	labelsAny := at(t, readClaim(t), "metadata", "labels")
@@ -127,7 +126,7 @@ func TestClaimManifestCarriesTheGatewayAdmissionLabels(t *testing.T) {
 
 // TestClaimHeaderStatesTheAdmissionRule reads the header an operator applies
 // the file by: the admission labels are there because resource_admission
-// refuses a claim without them (gt-7bsz9).
+// refuses a claim without them.
 func TestClaimHeaderStatesTheAdmissionRule(t *testing.T) {
 	t.Parallel()
 	raw, err := os.ReadFile(claimFile)

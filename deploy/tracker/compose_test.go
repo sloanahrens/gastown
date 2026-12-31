@@ -273,7 +273,7 @@ func checkHeaderDSN(raw []byte) error {
 }
 
 // ensureService is the one-shot service that creates the tracker database
-// when the first init did not (gt-caf0o6).
+// when the first init did not.
 const ensureService = "tracker-db-ensure"
 
 // ensureCommandTokens must all appear in the one-shot command: it probes for
