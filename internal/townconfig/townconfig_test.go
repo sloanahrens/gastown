@@ -219,7 +219,7 @@ func TestTwoBrokenFilesGiveTwoLines(t *testing.T) {
 // TestRefusedPoolPolicyFailsClosedAtLoad: a seat-refill policy value the
 // plugin cannot act on is refused at load, with one line naming the file and
 // the key, so a hand-edited settings/config.json stops the daemon instead of
-// dispatching on a value the plugin would ignore (gt-y3pgh.12).
+// dispatching on a value the plugin would ignore.
 func TestRefusedPoolPolicyFailsClosedAtLoad(t *testing.T) {
 	t.Parallel()
 	root := copyFixtureTown(t)
@@ -292,7 +292,7 @@ func TestCheckRefusesAnUnreadableFile(t *testing.T) {
 }
 
 // The endpoint in town.json is the truth; the managed config.yaml answers
-// only for a town.json without one (gt-y3pgh.3).
+// only for a town.json without one.
 func TestDoltEndpointTownJSONWins(t *testing.T) {
 	t.Parallel()
 	root := copyFixtureTown(t)
@@ -368,7 +368,7 @@ func TestLoadReadsTheTwoFileLayout(t *testing.T) {
 }
 
 // The kernel decodes the daemon document strictly, so a patrol_scan.worktree_cleanup
-// block only loads because internal/config declares it (gt-rwfua). The two-file
+// block only loads because internal/config declares it. The two-file
 // layout reads the same document from settings/config.json's "daemon" section
 // through the same loader, so this covers both layouts.
 func TestLoadDecodesWorktreeCleanupBlock(t *testing.T) {
@@ -411,8 +411,8 @@ func TestLoadDecodesWorktreeCleanupBlock(t *testing.T) {
 }
 
 // TestRefusedSeatMapFailsClosedAtLoad: a polecat_pool.seats map no reader could
-// act on is refused at load, with one line naming the file and the key
-// (gt-mukgk); the same pool with a valid map, or none, loads.
+// act on is refused at load, with one line naming the file and the key;
+// the same pool with a valid map, or none, loads.
 func TestRefusedSeatMapFailsClosedAtLoad(t *testing.T) {
 	t.Parallel()
 	root := copyFixtureTown(t)

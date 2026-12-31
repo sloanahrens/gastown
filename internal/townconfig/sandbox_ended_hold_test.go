@@ -9,7 +9,7 @@ import (
 // A sandbox profile's ended hold is checked at load against the patrol_scan
 // interval in the daemon file: a hold below three intervals fails the load and
 // names the settings file and the key, and the default passes at the town's
-// 10m tick (gt-yck7hz).
+// 10m tick.
 func TestSandboxEndedHoldIsCheckedAtLoad(t *testing.T) {
 	t.Parallel()
 	const daemon = `{"type":"daemon-patrol-config","version":1,"patrols":{"patrol_scan":{"enabled":true,"interval":"10m"}}}`
