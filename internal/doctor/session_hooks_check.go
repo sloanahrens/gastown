@@ -21,7 +21,7 @@ type sessionHooksLister interface {
 
 // SessionHooksCheck reports live Gas Town sessions whose last
 // hooks:present|absent event says they started without the managed guards,
-// or that have no such event at all (gt-4k3fj.8.4). Every session start and
+// or that have no such event at all. Every session start and
 // every handoff respawn records one (runtime.ReportHooks), so the events log
 // is the record of which settings each running agent loaded; the settings
 // file on disk only says what the next start will load.

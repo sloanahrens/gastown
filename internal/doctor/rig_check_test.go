@@ -1073,8 +1073,7 @@ func TestHooksPathConfiguredNestedPathStatErrorFallsBackToFlat(t *testing.T) {
 // .repo.git/worktrees/<name> directory was removed is dead, so Fix has to
 // re-register it and the Run after Fix has to call it healthy again. git's own
 // agreement that the repaired worktree is usable needs real git, which unit
-// tests in this package may not run; the integration tier proves that half
-// (gt-9d3zt).
+// tests in this package may not run; the integration tier proves that half.
 func TestBareRepoExistsFixReregistersUsableWorktree(t *testing.T) {
 	t.Parallel()
 	gf := gitfake.New()

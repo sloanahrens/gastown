@@ -15,14 +15,14 @@ import (
 // architectures the installed linker parses. A Command Line Tools that ships a
 // stub advertising an architecture ld rejects fails every cgo link, and the
 // linker names neither the SDK nor the remedy — so the break presents as an
-// unexplained build failure on a host that otherwise looks healthy (gt-1a0t).
+// unexplained build failure on a host that otherwise looks healthy.
 type MacOSSDKCheck struct {
 	BaseCheck
 
 	// goos is the OS the check believes it runs on; "" is runtime.GOOS.
 	// Tests of the macOS path set darwin so they run on every OS: reading
 	// the real runtime.GOOS, on the Linux CI runner every one of them hit
-	// the not-applicable branch and failed (gt-22hdp.39).
+	// the not-applicable branch and failed.
 	goos string
 	// getenv reads the process environment; nil is os.Getenv.
 	getenv func(string) string
@@ -82,7 +82,7 @@ func xcrunSDKPath() (string, error) {
 
 // stubScanRoots are the SDK directories a cgo link resolves stubs from. usr/lib
 // holds libSystem, libresolv and libc++, which every cgo link needs; the
-// frameworks hold CoreFoundation and Security (gt-1a0t).
+// frameworks hold CoreFoundation and Security.
 var stubScanRoots = []string{
 	filepath.Join("usr", "lib"),
 	filepath.Join("System", "Library", "Frameworks"),

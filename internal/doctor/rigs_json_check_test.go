@@ -41,7 +41,7 @@ func TestRigsJSONCheck_RegistryWithPrefix_OK(t *testing.T) {
 
 // TestRigsJSONCheck_NoPrefixes_Warning: a registry that loads but registers no
 // prefix leaves PrefixRegistry empty, the silent-failure class this check
-// guards (gt-y3pgh.2.8).
+// guards.
 func TestRigsJSONCheck_NoPrefixes_Warning(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -68,7 +68,7 @@ func TestRigsJSONCheck_Missing_Error(t *testing.T) {
 }
 
 // TestRigsJSONCheck_TownRootCopy_Error: the town-root fallback copy is gone; a
-// leftover copy is not a registry (gt-y3pgh.2.8).
+// leftover copy is not a registry.
 func TestRigsJSONCheck_TownRootCopy_Error(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()

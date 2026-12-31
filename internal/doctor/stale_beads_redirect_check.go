@@ -154,7 +154,7 @@ func (c *StaleBeadsRedirectCheck) Run(ctx *CheckContext) *CheckResult {
 	}
 }
 
-// DestructiveFix marks this repair as destructive (gt-638go.3): it removes stale .beads files.
+// DestructiveFix marks this repair as destructive: it removes stale .beads files.
 func (c *StaleBeadsRedirectCheck) DestructiveFix() bool { return true }
 
 // Fix removes stale files from .beads directories that have redirects,
