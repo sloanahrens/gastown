@@ -418,8 +418,7 @@ func DefaultOverrides() map[string]*HooksConfig {
 					// One regex matcher rather than four entries (Edit, Write,
 					// MultiEdit, NotebookEdit): Claude Code matches the tool
 					// name as a regex, so this is one process spawn per file-
-					// writing call instead of four (gt-5ihs documents the bare
-					// tool-name matcher form).
+					// writing call instead of four.
 					Matcher: "Edit|Write|MultiEdit|NotebookEdit",
 					Hooks: []Hook{
 						{
@@ -936,8 +935,8 @@ func DefaultBase() *HooksConfig {
 		// checkout -b / git switch -c in one handler, so it is ONE entry —
 		// not the three identical If-discriminated duplicates it used to be.
 		// dangerous-command self-filters too, which replaces the
-		// dead-duplicate matchers it once needed (gt-nqcy's find/bfs/fd/rg/du/
-		// grep -r/ls -R matchers included). container-suite is the same
+		// dead-duplicate matchers it once needed (the find/bfs/fd/rg/du/ grep
+		// -r/ls -R matchers included). container-suite is the same
 		// shape: it blocks a bare go test/make test on a testcontainers-backed
 		// package in polecat/refinery context unless wrapped in 'gt slot run'
 		// (gt-e2rs). bd-close-invariant is the town-wide half of the gt-6hmz
@@ -1059,8 +1058,8 @@ func loadConfig(path string) (*HooksConfig, error) {
 }
 
 // retiredGTSubcommands are gt subcommands that were deleted (the refinery
-// cutover gt-v4ssj.6, the operator-surface deletion gt-638go.2, and the
-// witness/deacon deletion gt-4k3fj.6.1). A hook that still runs one fails on
+// cutover, the operator-surface deletion, and the witness/deacon deletion). A
+// hook that still runs one fails on
 // every event, and an on-disk hooks-base.json written before the deletion
 // carries one (the Stop hook "gt costs record").
 var retiredGTSubcommands = map[string]bool{

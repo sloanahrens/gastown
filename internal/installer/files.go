@@ -143,7 +143,7 @@ func (f Files) sameContent(a, b string) bool {
 // exists keeps the mode it has, and signing copies into the 0600 file mktemp
 // made beside the binary, so a write alone would leave a signed copy that
 // nothing can execute renamed over the installed binary (the script's
-// chmod --reference, gt-tpg0p.11). Unlike cp -p it copies no platform flag, so
+// chmod --reference). Unlike cp -p it copies no platform flag, so
 // a copy of an immutable binary is writable before the flag is re-applied to
 // the installed path (gt-vya0s).
 func copyFile(dst, src string) error {

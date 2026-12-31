@@ -1,4 +1,4 @@
-// Package landworker is the daemon's landing worker (ADR 0004, gt-v4ssj.2):
+// Package landworker is the daemon's landing worker (ADR 0004):
 // one Worker per rig, one landing at a time within a rig, rigs in parallel.
 //
 // Each pass lists the rig's work beads labeled gt:ready-to-land, oldest

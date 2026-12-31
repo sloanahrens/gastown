@@ -71,9 +71,9 @@ func (s Signing) PasswordFile() string { return filepath.Join(s.Dir, "keychain.p
 // rather than part of the first.
 //
 // security -i's parser is undocumented, so the quoting is what it was observed
-// to accept (gt-4ucnp, checked by hand on macOS against a throwaway keychain: a
-// word holding a space, a quote and a backslash unlocks, and a wrong password
-// fails with status 51): an ordinary word passes as it is and only a word that
+// to accept (checked by hand on macOS against a throwaway keychain: a word
+// holding a space, a quote and a backslash unlocks, and a wrong password fails
+// with status 51): an ordinary word passes as it is and only a word that
 // needs quoting is wrapped and escaped.
 func unlockLine(password, keychain string) (string, bool) {
 	if strings.ContainsAny(password, "\r\n") || strings.ContainsAny(keychain, "\r\n") {

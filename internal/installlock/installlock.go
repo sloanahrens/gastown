@@ -95,7 +95,7 @@ func acquireFile(path string, wait time.Duration, now func() time.Time, sleep fu
 // the open file description, not to this descriptor, so a child another
 // goroutine forked while the lock was held keeps the description, and the
 // lock, alive until it execs; closing alone would leave the lock held after
-// the release (gt-ubj9e, the same class as gt-0ph7q). LOCK_UN drops it for
+// the release. LOCK_UN drops it for
 // every holder of the description.
 func unlockAndClose(f *os.File) {
 	_ = unix.Flock(int(f.Fd()), unix.LOCK_UN)

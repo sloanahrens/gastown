@@ -2349,7 +2349,7 @@ func (w *Worker) annotate(id, key, what, msg string) {
 }
 
 // writeSPActual writes the landed bead's measured points, sp-actual:N, from the
-// polecat time its complete landing record holds (gt-5d9k2f, SP14). It writes
+// polecat time its complete landing record holds (SP14). It writes
 // only an exact measurement: a record with a lower or upper bound, no time, a
 // time FromMinutes rejects, or a bead with no sp: estimate is skipped, and each
 // skip logs one line naming the reason. A failed read or write is logged and

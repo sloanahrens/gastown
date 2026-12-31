@@ -12,7 +12,7 @@ import (
 // 'gt hooks sync' on a successful, canary-verified run and read by the
 // hooks-sync doctor check. Its presence is the deployment record for a
 // sync: a target count or a role's mail proves nothing about whether the
-// hooks that were written actually work end-to-end (claude-41j.1 D7/D8) —
+// hooks that were written actually work end-to-end (D7/D8) —
 // only a recorded live-fire pair result against a real settings file does.
 func SyncReportPath(townRoot string) string {
 	return filepath.Join(townRoot, ".runtime", "hooks", "sync-report.json")

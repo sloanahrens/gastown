@@ -441,7 +441,7 @@ func (r *Router) shouldBeWisp(msg *Message) bool {
 	// priority, so a "high" escalation appeared as a P1 task and an urgent one
 	// as a P0 — which then sat at the top of bd ready forever, because nothing
 	// closed a mail bead and bd ready does not read the subject line to learn
-	// it was an alert (gt-vwry: 55 of 212 open beads in hq were these records).
+	// it was an alert (55 of 212 open beads in hq were these records).
 	//
 	// Wisps stay readable in the mailbox (queryWispMessages reads the wisps
 	// table) and are reaped on the normal TTL, so delivery is unaffected.

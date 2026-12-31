@@ -1,7 +1,7 @@
 // Package intent owns the per-seat intent record: one small JSON file per
 // seat under the town runtime directory that says what the town wants that
 // seat to be doing, and holds the evidence the supervisor needs to decide
-// whether it is doing it (ADR 0003, gt-4k3fj.1).
+// whether it is doing it (ADR 0003).
 //
 //	<town>/.runtime/agents/<rig>/<role>[.<name>].json   rig-level seats
 //	<town>/.runtime/agents/<role>[.<name>].json         town-level seats
@@ -176,7 +176,7 @@ type Record struct {
 	TurnEndedAt time.Time `json:"turn_ended_at,omitempty"`
 
 	// Revived is when patrol scan last revived the seat for each work bead,
-	// keyed by bead id (RecordRevived, gt-k6t2b3). It is its own field because
+	// keyed by bead id (RecordRevived). It is its own field because
 	// LastAction is one slot that every supervisor action overwrites, and the
 	// rule's 30-minute cooldown must outlive a later kill or restart.
 	Revived map[string]time.Time `json:"revived,omitempty"`

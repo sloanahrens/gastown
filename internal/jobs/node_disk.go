@@ -2,7 +2,7 @@ package jobs
 
 // The node disk rows: each control node's image filesystem reading and the
 // sandbox cluster's busiest node, kept in .runtime/jobs/node_disk.json by the
-// daemon (internal/daemon/node_disk_record.go, beads gt-9bt0of and gt-cya9c0).
+// daemon (internal/daemon/node_disk_record.go).
 // The file is another writer's, so the rows name every key they read and trust
 // nothing else.
 

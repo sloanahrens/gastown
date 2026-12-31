@@ -46,8 +46,8 @@ func bdWriteStore(run bdAnswer, workDir, beadsDir string) beads.Client {
 
 // bdCloseStore is bdWriteStore for the one write that must name its identity:
 // bd's assignee==actor close guard refuses a close by any other actor, and a
-// refused close fails `gt mail archive` town-wide (gt-ovem, sibling of
-// gt-cut). The seam owns the argv now, so the identity rides the environment
+// refused close fails `gt mail archive` town-wide. The seam owns the argv now,
+// so the identity rides the environment
 // bd resolves its --actor flag default from ("default: $BEADS_ACTOR, git
 // user.name, $USER"); the read and label stores keep the ambient identity.
 func bdCloseStore(run bdAnswer, workDir, beadsDir, actor string) beads.Client {

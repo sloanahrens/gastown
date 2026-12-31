@@ -181,7 +181,7 @@ func (n Native) Check(stat func(string) (fs.FileInfo, error)) error {
 
 // CheckNotSelf refuses a Path that is the wrapper running now, which would run
 // itself and never stop, or a wrapper it cannot find or read to compare
-// (gt-qq5kv4 cutover 7); Check has already passed, so Path is an absolute,
+// (cutover 7); Check has already passed, so Path is an absolute,
 // readable file.
 func (n Native) CheckNotSelf(stat func(string) (fs.FileInfo, error), executable func() (string, error)) error {
 	key := fmt.Sprintf("native.%s.path", n.Tool)
