@@ -140,7 +140,7 @@ func findCurrentRigWith(getenv func(string) string, cwd, townRoot string) (strin
 // ringHoldNow is the hold on a dispatch at the wall clock: the daemon's boot
 // hold file first, then the Ring at the wall clock, its key read under the
 // daemon environment. The boot hold comes first because the daemon publishes it
-// from another process while infrastructure is not answering (gt-ib2nt7). Every
+// from another process while infrastructure is not answering. Every
 // dispatch path passes it to slingBlocked or the sling engine.
 func ringHoldNow(townRoot string) string {
 	if reason := dispatch.BootHold(townRoot); reason != "" {
@@ -165,7 +165,7 @@ func slingBlocked(townRoot, rigName string, ringHold func(townRoot string) strin
 //
 // Parked is the rig's record in mayor/town.json (registry), read through the
 // config kernel, and fails closed: a rig whose park state cannot be read is
-// parked (gt-y3pgh.4). Docked is the rig identity bead's status:docked label,
+// parked. Docked is the rig identity bead's status:docked label,
 // and that read fails closed too: when bd cannot answer, the rig may be docked,
 // so it is blocked as unverified. A rig with no identity bead at all
 // (ErrNotFound) is not blocked.
@@ -184,8 +184,7 @@ type rigDockedRead struct {
 type rigDockedEntry struct {
 	// mu is held across this rig's identity-bead read and its verdict file, so
 	// concurrent checks of one rig share its one read. Another rig takes its
-	// own entry, so one rig's slow bd call does not hold up the others
-	// (gt-ze7z5).
+	// own entry, so one rig's slow bd call does not hold up the others.
 	mu sync.Mutex
 	// known is set once a read answered; without it there is no verdict to
 	// serve and the next check reads again.
@@ -198,12 +197,12 @@ type rigDockedEntry struct {
 }
 
 // rigDockedMemo remembers docked-label reads per rig: the identity bead is
-// read at most once per rig per tick (gt-ze7z5), though the tick made the same
+// read at most once per rig per tick, though the tick made the same
 // check for the board scan and again behind every candidate it slung.
 //
 // A later tick is served from a per-rig verdict file under the town runtime
-// directory (rigDockedFileTTL), so a quiet tick reads no identity beads at all
-// (gt-ejxjh). The file holds the docked-label verdict, the dock stamp observed
+// directory (rigDockedFileTTL), so a quiet tick reads no identity beads at all.
+// The file holds the docked-label verdict, the dock stamp observed
 // before the read, and the read time; it answers only while that stamp is not
 // newer than the check's and the read is younger than five minutes. The park
 // state is never in the file: every check reads it from the registry first, so

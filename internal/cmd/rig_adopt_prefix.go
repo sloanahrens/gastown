@@ -123,13 +123,12 @@ func detectBeadsDirPrefix(beadsDir, flagPrefix string, configGet func(workDir st
 // settled before anything is written, so a --prefix that disagrees with the
 // beads fails with the town untouched and a retry is not met by ErrRigExists,
 // and a rig adopted without --prefix is registered under the prefix its
-// database holds rather than one derived from its name (gt-prqdo). A non-nil
-// grantCheck runs before RegisterRig rewrites the rig's git config (gt-eqncrl). A non-nil
-// grantCheck runs there too, before RegisterRig rewrites the rig's git config
-// (gt-eqncrl).
+// database holds rather than one derived from its name. A non-nil
+// grantCheck runs before RegisterRig rewrites the rig's git config. A non-nil
+// grantCheck runs there too, before RegisterRig rewrites the rig's git config.
 func adoptRegisterIn(townRoot string, req rigAdoptRequest, configGet func(workDir string) (string, error)) (*rig.Manager, *rig.RegisterRigResult, error) {
 	// A missing rigs.json is a town with no rigs yet; one that does not parse is
-	// damage and adopting a rig must not replace it with one entry (gt-52mgl).
+	// damage and adopting a rig must not replace it with one entry.
 	rigsPath := filepath.Join(townRoot, "mayor", "rigs.json")
 	rigsConfig, err := config.LoadRigsConfigOrEmpty(rigsPath)
 	if err != nil {
@@ -170,7 +169,7 @@ func adoptRegisterIn(townRoot string, req rigAdoptRequest, configGet func(workDi
 
 	// Save only this rig's entry: rigsConfig was loaded before the adoption
 	// ran, and saving it whole reverts a rig another gt process registered or
-	// parked in that window (gt-4iobv).
+	// parked in that window.
 	if err := config.SetRigEntry(rigsPath, req.name, rigsConfig.Rigs[req.name]); err != nil {
 		return nil, nil, fmt.Errorf("saving rigs config: %w", err)
 	}

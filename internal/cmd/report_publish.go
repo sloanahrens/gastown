@@ -188,7 +188,7 @@ func readReportPublishDoc(in io.Reader) (reportPublishDoc, error) {
 	}
 	if err := json.Unmarshal(data, &doc); err != nil {
 		// The parser's own sentence can carry a character of the page, so the
-		// refusal names the document and nothing in it (gt-yjzepk.3).
+		// refusal names the document and nothing in it.
 		return doc, errors.New("document: not the JSON object with bird, page and sidecar")
 	}
 	return doc, nil
@@ -243,7 +243,7 @@ func validateReportPublishBird(bird, docBird string) error {
 	}
 	if docBird != bird {
 		// The document's bird field is the bird's own text, so the refusal
-		// names the field and never repeats its value (gt-yjzepk.3).
+		// names the field and never repeats its value.
 		return errors.New("bird: the document's bird is not the one --bird names")
 	}
 	if reservedRuntimeNames()[bird] {

@@ -25,7 +25,7 @@ var errNoSystemPromptForRole = errors.New("role has no system prompt file")
 
 // renderSystemPromptFileForSpawn writes the static role text for role/agentName
 // to path before the agent starts, so the runtime can pass it back with
-// --append-system-prompt-file on the very first spawn (gt-t30p). It renders
+// --append-system-prompt-file on the very first spawn. It renders
 // exactly what gt prime would render inside the session, including the
 // working directory that the polecat template prints, so gt prime's refresh
 // on the first run finds the file already current.
@@ -48,7 +48,7 @@ func renderSystemPromptFileForSpawn(role, townRoot, rigPath, agentName, path str
 	}
 	if target.Sandbox {
 		// The sandbox reads the host's text with its own town root and the sandbox note after it, so
-		// the bytes rendered here are the bytes it gets (gt-uvwi6).
+		// the bytes rendered here are the bytes it gets.
 		text = session.RewriteTownRoot(text, townRoot, target.SandboxTownRoot) + target.Note
 	}
 	wrote, err := writeSystemPromptFile(path, text)

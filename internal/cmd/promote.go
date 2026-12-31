@@ -20,7 +20,7 @@ import (
 	"github.com/steveyegge/gastown/internal/workspace"
 )
 
-// gt promote's exit codes are its caller's contract (gt-5xrmp): 0 the target
+// gt promote's exit codes are its caller's contract: 0 the target
 // holds the commit, 1 the commit is not promotable, 2 the promotion failed.
 const (
 	promoteExitNotPromotable = 1
@@ -121,8 +121,7 @@ func runPromote(cmd *cobra.Command, args []string) error {
 
 // promoteRigSHA advances rigName's GitHub main to sha through the promotion
 // owner a green main verdict and the tier sweep call
-// (daemon.NewRigPromoter), and reports the outcome in promoteDeps' exit codes
-// (gt-wilev).
+// (daemon.NewRigPromoter), and reports the outcome in promoteDeps' exit codes.
 func promoteRigSHA(deps promoteDeps, rigName, sha string) error {
 	rigName = strings.TrimSpace(rigName)
 	sha = strings.TrimSpace(sha)
@@ -180,8 +179,7 @@ func promoteRigSHA(deps promoteDeps, rigName, sha string) error {
 	// The push above runs for seconds against the network while the landing
 	// worker's verdict and the tier sweep write this same record, so the copy
 	// loaded before it is stale by now: re-read the record and carry over only
-	// the promotion State, keeping every field a verdict written meanwhile set
-	// (gt-1ohu4).
+	// the promotion State, keeping every field a verdict written meanwhile set.
 	if st, err = store.Load(); err != nil {
 		return promoteFailed("re-reading rig %s's red-main state after the push, which may have landed: %v", rigName, err)
 	}
@@ -245,8 +243,8 @@ func commitOnRigMain(g promoteGit, forgejoURL, sha string) (string, error) {
 // refusePromotePastSweep refuses commit when the tier sweep owns rigName's
 // promotion and its last green cycle was a different commit: for a rig the
 // sweep covers, the sweep decides which commit GitHub main may hold, so a
-// manual promotion cannot publish one the sweep has not called green
-// (gt-qk0pi). A rig outside the sweep is the caller's to promote.
+// manual promotion cannot publish one the sweep has not called green.
+// A rig outside the sweep is the caller's to promote.
 func refusePromotePastSweep(deps promoteDeps, rigName, commit string) error {
 	sweep := deps.Sweep
 	if sweep == nil {
