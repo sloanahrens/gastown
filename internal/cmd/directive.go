@@ -9,7 +9,7 @@ import (
 
 // The layer directories the help prints, with the placeholder town root and rig
 // name an operator reads, built by the config package so the help names what the
-// reader resolves rather than a path the layout no longer uses (gt-oz73l).
+// reader resolves rather than a path the layout no longer uses.
 var (
 	helpCentralDir = config.CentralDirectiveDir("<townRoot>")
 	helpRigDir     = config.RigDirectiveDir("<townRoot>", "<rig>")
@@ -17,8 +17,7 @@ var (
 
 // helpLegacyFallback is the help's legacy fallback paragraph. Each legacy
 // directory is named with the layer directory it stands in for, since the reader
-// falls back within the same layer and the central layer has no layer above it
-// (gt-v1ln5).
+// falls back within the same layer and the central layer has no layer above it.
 var helpLegacyFallback = fmt.Sprintf(`Legacy fallback: a legacy file stands in for the new file of its own layer,
 and is read only where that new file does not exist.
   <townRoot>/gastown/mayor/rig/directives/<role>.md, the central layer's

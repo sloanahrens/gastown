@@ -20,7 +20,7 @@ import (
 // What counts as dispatchable ready work: the beads-database guard the spec
 // dispatcher's candidate scan reads, and the predicate the ready board's
 // non-dispatchable-family tests hold it to. These lived in daemon_dispatch.go
-// until the idle-seat dispatch check was deleted (gt-rwp7z.3).
+// until the idle-seat dispatch check was deleted.
 
 // hasBeadsDatabase reports whether a resolved beads directory holds a database
 // this check could read.
@@ -28,7 +28,7 @@ import (
 // It is a filesystem test on purpose. The one error the ready-work reads
 // cannot absorb is under-reporting work, so an unreachable Dolt server must
 // still surface as a read failure; asking whether a database is *configured*
-// keeps the two apart (gt-ka00).
+// keeps the two apart.
 func hasBeadsDatabase(beadsDir string) bool {
 	return hasBeadsDatabaseWith(beadsDir, os.Stat, os.Getenv, noteRemoteDoltOnce)
 }
@@ -62,7 +62,7 @@ func isLocalDoltHost(host string) bool {
 // check when this town holds the Dolt data; when it does not (a pod's claim: the
 // Dolt server stays on the Mac), or when BEADS_DOLT_SERVER_HOST names a host
 // other than this machine, the local directory says nothing about the rig, so it
-// counts as initialized and the ready query is the real test (gt-ti0dps).
+// counts as initialized and the ready query is the real test.
 func hasBeadsDatabaseWith(beadsDir string, stat func(string) (fs.FileInfo, error), getenv func(string) string, note func(string)) bool {
 	// Embedded mode: the data directory sits beside the config, and a .beads
 	// directory carrying one need not carry a metadata.json to name it. bd
@@ -145,7 +145,7 @@ func isActionableReadyBead(issue *beads.Issue, maxPriority int, rv *specdispatch
 		return false
 	}
 	// Work the operator reserved is not the dispatcher's to sling: naming one
-	// here is what sends a sling that refuses (gt-21pl0). This predicate and
+	// here is what sends a sling that refuses. This predicate and
 	// the spec dispatcher's draw the same line the sling guard does. op is the
 	// identities the town settings name as the operator's; nil applies only
 	// the bare-address rule.
@@ -154,8 +154,8 @@ func isActionableReadyBead(issue *beads.Issue, maxPriority int, rv *specdispatch
 	}
 	// A red-main bead is the fix forward for a breakage the rig's owner is
 	// already undoing; counting it here nudges a sling of the very fix the
-	// revert supersedes (gt-1fiv4). The rule is the spec dispatcher's own
-	// (specdispatch.RedMainHold), so both hold the same beads (gt-zkdwt).
+	// revert supersedes. The rule is the spec dispatcher's own
+	// (specdispatch.RedMainHold), so both hold the same beads.
 	if specdispatch.RedMainHold(specdispatch.Spec{Labels: issue.Labels}, rv) != "" {
 		return false
 	}

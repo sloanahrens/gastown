@@ -67,7 +67,7 @@ func clearDoneCheckpoints(bd beads.Client, agentBeadID string) {
 // cleanup_status is NOT written here — gt done's reportDone self-reports it
 // through selfReportCleanupStatus so that failed submissions record it too.
 //
-// BUG FIX (hq-3xaxy): This function must be resilient to working directory deletion.
+// BUG FIX: This function must be resilient to working directory deletion.
 // If the polecat's worktree is deleted before gt done finishes, we use env vars as fallback.
 // All errors are warnings, not failures - gt done must complete even if bead ops fail.
 //
@@ -76,7 +76,7 @@ func clearDoneCheckpoints(bd beads.Client, agentBeadID string) {
 // not the agent bead, so only the cleanup status is read from it here.
 // consumed reports that the turn end was recorded, so the caller owes no
 // second record, even when that write fails: the record still answers the
-// reclaim, and a failed write only warns (gt-l6ynbl).
+// reclaim, and a failed write only warns.
 func updateAgentStateOnDone(cwd, townRoot, exitType, issueID string, pending beads.AgentFieldUpdates) (bool, error) {
 	return updateAgentStateOnDoneIn(doneStateEnv{}, cwd, townRoot, exitType, issueID, pending)
 }
@@ -101,7 +101,7 @@ type doneStateEnv struct {
 	// (nil is done.CurrentReviewEvidenceHeadIn). It takes the dir rather than
 	// reading the process working directory: gt done can close work for a
 	// worktree it is not standing in, and evidence must be validated against
-	// that worktree's head (gt-u0zq0).
+	// that worktree's head.
 	reviewHead func(dir string) (string, error)
 	// spanLog opens the polecat span log a submission's end is appended to;
 	// nil is the store under townRoot.
@@ -190,7 +190,7 @@ func doneTurnEndSeat(roleInfo RoleInfo) (intent.Seat, error) {
 
 // recordTurnEnd writes the turn's end to the seat's intent record, the record
 // the supervisor reads before Dolt (ADR 0003), and to the TURN END block on
-// the work bead (gt-lu937g). It is the only completion write gt done makes:
+// the work bead. It is the only completion write gt done makes:
 // no agent-bead write carries these facts any more.
 //
 // A failed write only warns and never stops gt done: the rest of the run is
@@ -212,14 +212,14 @@ func (e doneStateEnv) recordTurnEnd(townRoot string, roleInfo RoleInfo, turnEnd 
 
 // recordTurnEndNote appends the TURN END block to the work bead the turn was
 // on, the way the ESCALATED RUN END write does, even when the intent write
-// failed: the note is then the only copy (gt-lu937g).
+// failed: the note is then the only copy.
 //
 // The deferred retry write reaches here with an empty State and a set Exit: it
 // records the attempt's exit type and cleanup status for a turn the session is
 // still up to retry, so a reader does not take it as a finished turn. An empty
-// State is a defined case of this design, not a cleanup-only note (gt-t5dwjm).
+// State is a defined case of this design, not a cleanup-only note.
 func (e doneStateEnv) recordTurnEndNote(townRoot string, roleInfo RoleInfo, turnEnd intent.TurnEnd, seat bool) {
-	// A file-mode seat has no route to Dolt, so it writes no note (gt-jgefmt).
+	// A file-mode seat has no route to Dolt, so it writes no note.
 	if seat || roleInfo.Role != RolePolecat || turnEnd.WorkBead == "" {
 		return
 	}
@@ -281,7 +281,7 @@ func updateAgentStateOnDoneIn(e doneStateEnv, cwd, townRoot, exitType, issueID s
 		// Can't determine role, skip agent state update
 		return false, nil
 	}
-	seat := fileModeSeatCwd(cwd) // no bd route: skip bd calls (gt-jgefmt)
+	seat := fileModeSeatCwd(cwd) // no bd route: skip bd calls
 
 	ctx := RoleContext{
 		Role:     roleInfo.Role,
@@ -326,12 +326,12 @@ func updateAgentStateOnDoneIn(e doneStateEnv, cwd, townRoot, exitType, issueID s
 
 	// agentBd resolves agent beads dual-scope: their canonical (rig-local)
 	// database first, with a town fallback for legacy beads created before
-	// the rig-local migration. See beads.ForAgentBead docstring (gt-8we).
+	// the rig-local migration. See beads.ForAgentBead docstring.
 	agentBd := beads.ForAgentBead(bd)
 
 	// reworkStandDown is set when the close block refuses to resubmit a rework
-	// bead still on its rejected head (gt-3e1z4). That exit is recorded as stuck
-	// with a DEFERRED exit, not COMPLETED, so patrol_scan restarts the seat (gt-jfhvc).
+	// bead still on its rejected head. That exit is recorded as stuck
+	// with a DEFERRED exit, not COMPLETED, so patrol_scan restarts the seat.
 	reworkStandDown := false
 	// turnEndRecorded is set once the turn's end has been written to the
 	// intent record below. The defer records it for a path that stopped
@@ -369,16 +369,16 @@ func updateAgentStateOnDoneIn(e doneStateEnv, cwd, townRoot, exitType, issueID s
 
 	// An ESCALATED exit keeps the bead for the operator: the polecat stopped on
 	// a blocker, so the bead stays open with the blocker on it and the molecule
-	// stays attached for the resumed seat (gt-tdxsx). Unlike DEFERRED, a
+	// stays attached for the resumed seat. Unlike DEFERRED, a
 	// workflow step is not complete either — the blocker stands.
 	//
 	// The note says the bead stays open, so it is written only to a bead that
 	// does: an already-closed bead gets its molecule cleaned up like any other
-	// closed hook (gt-mddzp) and no note, and a rig identity bead gets neither.
+	// closed hook and no note, and a rig identity bead gets neither.
 	// A bead whose status cannot be read gets no note either; the escalation
 	// itself was raised with gt escalate and does not depend on it. A
 	// file-mode seat skips this block, having no route to Dolt: its escalation
-	// reaches the host through the outbox (gt-cgtvb8).
+	// reaches the host through the outbox.
 	if hookedBeadID != "" && exitType == done.ExitEscalated && !fileModeSeatCwd(cwd) {
 		hookBd, _, _ := done.RoutedIssueBeadsIn(beadsPath, hookedBeadID, e.sourceOpener())
 		hookedBead, hookedErr := hookBd.Show(hookedBeadID)
@@ -395,12 +395,12 @@ func updateAgentStateOnDoneIn(e doneStateEnv, cwd, townRoot, exitType, issueID s
 			done.NotifyDoneEscalated(hookBd, hookedBeadID)
 			// The escalation submits nothing, so the bead's own notes are the
 			// only run end the host sees when the seat's done event is lost with
-			// a sandbox town (gt-1m9gr). It is written to the same open bead the
-			// note above is (gt-ntvac).
+			// a sandbox town. It is written to the same open bead the
+			// note above is.
 			done.RecordEscalatedRunEnd(hookBd, hookedBeadID, roleInfo.ActorString(), time.Now().UTC(), os.Stderr)
 		}
 		// The attempt is ended below, with every other exit: the seat stopped
-		// on a blocker and holds nothing more (gt-dz78b).
+		// on a blocker and holds nothing more.
 	}
 
 	// A DEFERRED exit keeps the bead for the next session — but only a bead
@@ -409,11 +409,11 @@ func updateAgentStateOnDoneIn(e doneStateEnv, cwd, townRoot, exitType, issueID s
 	// mol-polecat-work's zero-commit route: `gt bead close --reason="no-changes:
 	// ..."` followed by `gt done --status DEFERRED`), and the block below is
 	// skipped for DEFERRED, so the molecule and its step wisps stayed open for
-	// good — one leaked root per scheduled run, hourly, until the store held 35
-	// (gt-x1d8s). The terminal-bead check is gt-mddzp's, for the same reason.
+	// good — one leaked root per scheduled run, hourly, until the store held 35.
+	// The terminal-bead check is gt-mddzp's, for the same reason.
 	// A workflow step's DEFERRED exit is a completion, not a pause, so the block
 	// below still owns that case. A file-mode seat skips this block too, having
-	// no route to Dolt: its deferred turn ends through the outbox (gt-ndl59j).
+	// no route to Dolt: its deferred turn ends through the outbox.
 	if hookedBeadID != "" && exitType == done.ExitDeferred && !isWorkflowStep && !fileModeSeatCwd(cwd) {
 		hookBd, _, _ := done.RoutedIssueBeadsIn(beadsPath, hookedBeadID, e.sourceOpener())
 		hookedBead, hookedErr := hookBd.Show(hookedBeadID)
@@ -427,7 +427,7 @@ func updateAgentStateOnDoneIn(e doneStateEnv, cwd, townRoot, exitType, issueID s
 				// hook over a molecule nothing left would close — the gt-x1d8s
 				// orphan, reached through the read instead of the exit type. Fail
 				// as the COMPLETED block below does, so the hook stays set and a
-				// retry still ends the molecule (gt-7cmjp).
+				// retry still ends the molecule.
 				style.PrintWarning("could not read hooked bead %s to close its molecule: %v", hookedBeadID, hookedErr)
 				return false, fmt.Errorf("resolving hooked bead %s: %w", hookedBeadID, hookedErr)
 			}
@@ -437,7 +437,7 @@ func updateAgentStateOnDoneIn(e doneStateEnv, cwd, townRoot, exitType, issueID s
 	}
 
 	if hookedBeadID != "" && exitType != done.ExitEscalated && (exitType != done.ExitDeferred || isWorkflowStep) {
-		// BUG FIX (gt-pftz): Close hooked bead unless already terminal (closed/tombstone).
+		// BUG FIX: Close hooked bead unless already terminal (closed/tombstone).
 		// Previously checked hookedBead.Status == StatusHooked, but polecats update
 		// their work bead to in_progress during work. The exact-match check caused
 		// gt done to skip closing the bead, leaving it as unassigned open work after
@@ -464,7 +464,7 @@ func updateAgentStateOnDoneIn(e doneStateEnv, cwd, townRoot, exitType, issueID s
 			// route closes it first. The block below, which is what ends an
 			// attached molecule, is skipped for a terminal bead and no landing
 			// follows, so the molecule and its step wisps would stay open for
-			// good (gt-mddzp).
+			// good.
 			closeMoleculeOfClosedBead(hookBd, hookedBeadID, hookedBead, "done")
 			goto doneStateUpdate
 		}
@@ -481,14 +481,14 @@ func updateAgentStateOnDoneIn(e doneStateEnv, cwd, townRoot, exitType, issueID s
 			// whatever directory gt done happens to run from. A head that
 			// cannot be read is reported and passed on empty: the review-only
 			// evidence check refuses on an empty head, and an operator reading
-			// that refusal needs to see why (gt-u0zq0).
+			// that refusal needs to see why.
 			currentHead, headErr := e.head()(cwd)
 			if headErr != nil {
 				style.PrintWarning("could not resolve HEAD in %s: %v", cwd, headErr)
 			}
 			// Whichever close check below reports the reason, a rework bead
-			// still on its rejected head submitted nothing (gt-3e1z4), so the
-			// seat must not be recorded as completed (gt-jfhvc). The message is
+			// still on its rejected head submitted nothing, so the
+			// seat must not be recorded as completed. The message is
 			// read once here and reused by the stand-down branch of the close
 			// chain, so both name the same refusal.
 			standDownMessage, standDown := done.ReworkUnchangedHeadMessage(hookedBead, currentHead)
@@ -510,8 +510,8 @@ func updateAgentStateOnDoneIn(e doneStateEnv, cwd, townRoot, exitType, issueID s
 			// Order matters: wisp closes -> unblocks base bead -> base bead closes.
 			//
 			// A stand-down is the exception: it resubmits nothing, so the bead
-			// stays open for the restart and the molecule stays with it
-			// (gt-9x16z). The stand-down branch of the close chain records why.
+			// stays open for the restart and the molecule stays with it.
+			// The stand-down branch of the close chain records why.
 			attachment := beads.ParseAttachmentFields(hookedBead)
 			if attachment != nil && attachment.AttachedMolecule != "" && !standDown {
 				// Close molecule step descendants before closing the wisp root.
@@ -548,7 +548,7 @@ func updateAgentStateOnDoneIn(e doneStateEnv, cwd, townRoot, exitType, issueID s
 				// landed; closing here would claim that for a pushed branch.
 				// The attempt is the submission's: every refusal block a bead
 				// carries was one, whatever its kind. CountRejections counts
-				// review rounds only, which is not this number (gt-phftg).
+				// review rounds only, which is not this number.
 				attempt := 1 + land.RejectionBlocks(hookedBead.Notes)
 				note := fmt.Sprintf("Submitted for landing (attempt %d)", attempt)
 				if w, ok := land.ParseReadyNote(hookedBead.Notes); ok {
@@ -562,7 +562,7 @@ func updateAgentStateOnDoneIn(e doneStateEnv, cwd, townRoot, exitType, issueID s
 				fmt.Fprintf(os.Stderr, "  The bead will remain open; see the warning above.\n")
 			} else if standDown {
 				// The submission stood down because the branch still sits on
-				// the rejected head (gt-3e1z4). The close-time invariant below
+				// the rejected head. The close-time invariant below
 				// would skip the close too; say why in a way that names the way
 				// forward, and record that instead of the bare refusal.
 				style.PrintWarning("%s", standDownMessage)
@@ -585,7 +585,7 @@ func updateAgentStateOnDoneIn(e doneStateEnv, cwd, townRoot, exitType, issueID s
 doneStateUpdate:
 	// Purge closed ephemeral beads (wisps) accumulated during this and prior
 	// sessions; without this, closed wisps from mol-polecat-work steps etc.
-	// accumulate across sessions and pollute bd ready/list output (hq-6161m).
+	// accumulate across sessions and pollute bd ready/list output.
 	// Best-effort: failures are non-fatal since the work is already done.
 	if !seat {
 		for _, dir := range wispPurgeDirs(beadsPath, townRoot) {
@@ -600,7 +600,7 @@ doneStateUpdate:
 	if reworkStandDown {
 		// A stand-down submitted nothing, so it is not a completion. DEFERRED is
 		// the exit patrol_scan recovers a stuck seat from: it restarts the seat
-		// on its preserved branch once the done-close grace passes (gt-ks62m).
+		// on its preserved branch once the done-close grace passes.
 		doneState = string(beads.AgentStateStuck)
 		finalExit = done.ExitDeferred
 	}
@@ -612,7 +612,7 @@ doneStateUpdate:
 	}, seat)
 	turnEndRecorded = true
 	// The turn end is recorded, so pending is owed no further write: consumed
-	// is true here, and the caller must not record it again (gt-l6ynbl).
+	// is true here, and the caller must not record it again.
 	consumed = true
 
 	// Clear legacy checkpoints on clean exit — gt done completed successfully.
@@ -620,7 +620,7 @@ doneStateUpdate:
 
 	// The seat's turn ends here, whatever the exit: the time a bead's seats
 	// spent hooked on it is what its landing record reports, so an attempt left
-	// open costs the record its seconds (gt-8yk78). Every exit that reaches
+	// open costs the record its seconds. Every exit that reaches
 	// this point ends the turn; the error returns above do not, because the
 	// session stays up to retry the same turn.
 	if hookedBeadID != "" && roleInfo.Role == RolePolecat && roleInfo.Polecat != "" {
@@ -646,7 +646,7 @@ func spanEndReason(exitType string) spans.Reason {
 // recordSpanEnd ends seat's open attempt on bead with reason, the way its turn
 // ended. A failure is logged and the exit stands, and a seat with no open
 // attempt writes nothing: a repeated gt done on the same ending must not append
-// a second end (gt-liseq).
+// a second end.
 func recordSpanEnd(store spanStore, bead, seat string, reason spans.Reason) {
 	sum, err := store.Summarize(bead)
 	if err != nil {
@@ -694,7 +694,7 @@ type ephemeralPurger interface {
 // wispPurgeDirs returns the beads directories gt done purges on completion:
 // the finishing rig's, then the town (hq) database's. Closed wisps accumulate
 // in both — the town's come from plugin runs — and nothing else reclaims the
-// town's, since wisp_reaper is enabled nowhere (gt-j4rxz). A rig whose
+// town's, since wisp_reaper is enabled nowhere. A rig whose
 // directory IS the town root has one database, not two, and is listed once.
 func wispPurgeDirs(beadsPath, townRoot string) []string {
 	if filepath.Clean(beadsPath) == filepath.Clean(townRoot) {
@@ -733,9 +733,9 @@ func isTrackerRigDir(townRoot, dir string) bool {
 // during this and prior sessions. Polecat sessions create mol-polecat-work
 // steps etc. as wisps. These get closed during normal
 // operation but are never deleted, accumulating hundreds of rows that pollute
-// bd ready/list output. (hq-6161m)
+// bd ready/list output.
 //
-// An --older-than grace period (gt-1q46) is REQUIRED here: MR beads (label
+// An --older-than grace period is REQUIRED here: MR beads (label
 // gt:merge-request) are also closed ephemeral wisps, and a same-session
 // supersede/rejection close (see FindOpenMRsForIssue below) can land just
 // moments before this purge runs. Purging unconditionally deletes that MR

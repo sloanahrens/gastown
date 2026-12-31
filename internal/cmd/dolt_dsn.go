@@ -45,7 +45,7 @@ func (o dsnOpts) queryString() string {
 // scheduler another chance instead of silently demoting a live socket to TCP
 // on a loaded host, which is itself a production bug: the caller then pays a
 // TIME_WAIT entry per close, the very thing the socket transport exists to
-// avoid (gt-hvzy.3 / gt-bzkt).
+// avoid.
 //
 // Only timeouts are retried. ECONNREFUSED / ENOENT mean the socket file is
 // stale, which is the common case on a box with no Dolt running; those return
