@@ -129,7 +129,7 @@ const healthyLandings = "bead,rig,sp_minutes\nb1,gastown,8.0\n"
 // the newest day's write age is its age from midnight, and the bound is four
 // rows: old, within, exactly at it, and a minute past it. The name keeps the
 // TestMetricsExtractStale prefix, so a Gate line narrowing to the stale rule
-// selects this existing case too (gt-3v0f8e).
+// selects this existing case too.
 func TestMetricsExtractStaleAttention(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -189,7 +189,7 @@ func TestMetricsExtractStaleAttention(t *testing.T) {
 }
 
 // TestMetricsExtractStaleIsMeasuredFromTheWrite: the stale item ages the newest
-// extract from its footer's write time, not its day's midnight (gt-thzlac). A
+// extract from its footer's write time, not its day's midnight. A
 // footer written 21:05 on the evening of its day is five hours old at 02:01 the
 // next morning and raises nothing; at 23:30 the next night it is 26h25m old and
 // raises the item naming that write age.
@@ -244,7 +244,7 @@ func TestMetricsExtractStaleIsMeasuredFromTheWrite(t *testing.T) {
 
 // TestMetricsExtractStaleIgnoresAFutureWriteTime: a footer mtime after now is
 // not a write time the stale rule can trust, so the age falls back to the day's
-// midnight, the way an unreadable footer does (gt-qc3wj8). A footer stamped
+// midnight, the way an unreadable footer does. A footer stamped
 // thirty days ahead of now does not hide a newest day five and a half days old;
 // a footer written in the evening is still aged from its write, so reading it
 // the next morning raises nothing.
@@ -301,11 +301,10 @@ func TestMetricsExtractStaleIgnoresAFutureWriteTime(t *testing.T) {
 
 // TestMetricsExtractStaleAgesAnUnstattableFooterFromMidnight: a newest footer
 // that cannot be statted has no write time the age can trust, so the stale item
-// ages it from the day's midnight (gt-thzlac). A day two days and six hours old
+// ages it from the day's midnight. A day two days and six hours old
 // whose footer is a symlink to itself — not missing, so the day still counts as
 // finished, but stat fails with ELOOP and leaves the write time zero — raises
-// the stale item naming the day and the midnight age, beside the unreadable one
-// (gt-10mqv4).
+// the stale item naming the day and the midnight age, beside the unreadable one.
 func TestMetricsExtractStaleAgesAnUnstattableFooterFromMidnight(t *testing.T) {
 	t.Parallel()
 	const day = "2026-11-19"
@@ -554,8 +553,7 @@ const emptyEstimateLandings = "bead,rig,sp_minutes\nb1,gastown,\nb2,gastown,\n"
 
 // TestMetricsExtractNoEstimatesRaises: a newest table with an empty estimate
 // column and twenty-five estimates made since that day raises one item naming
-// the day and both counts; the same estimates beside a filled cell raise none
-// (gt-4f1ocn).
+// the day and both counts; the same estimates beside a filled cell raise none.
 func TestMetricsExtractNoEstimatesRaises(t *testing.T) {
 	t.Parallel()
 	dayStart := time.Date(2026, 11, 19, 0, 0, 0, 0, time.UTC)
@@ -830,7 +828,7 @@ func TestMetricsExtractNoEstimatesNotRaisedOnAFailedRead(t *testing.T) {
 
 // TestMetricsExtractRunningDayReadsThePreviousFooter: a newest day with no
 // footer is a run still in flight, so the read takes the newest earlier day;
-// a footer that exists but is unreadable stays the unreadable item (gt-u5pvds).
+// a footer that exists but is unreadable stays the unreadable item.
 func TestMetricsExtractRunningDayReadsThePreviousFooter(t *testing.T) {
 	t.Parallel()
 	f := metricsExtractRig(t, metricsExtractTick)
@@ -857,7 +855,7 @@ func TestMetricsExtractRunningDayReadsThePreviousFooter(t *testing.T) {
 	}
 }
 
-// TestMetricsExtractNoFooterAnywhereIsAnError: with no footer on any day, the read fails as before, naming the metrics root (gt-u5pvds).
+// TestMetricsExtractNoFooterAnywhereIsAnError: with no footer on any day, the read fails as before, naming the metrics root.
 func TestMetricsExtractNoFooterAnywhereIsAnError(t *testing.T) {
 	t.Parallel()
 	f := metricsExtractRig(t, metricsExtractTick)

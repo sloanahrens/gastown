@@ -28,9 +28,9 @@ func waitConditionArgv(args []string) string {
 
 // TestNodeImagePruneKubeArgv: ListJSON and Apply run kubectl through the exec seam
 // with exactly the argv the node-prune run needs, and no --request-timeout or
-// --context flag, since the bound is a context deadline (gt-ye543d). A non-zero
+// --context flag, since the bound is a context deadline. A non-zero
 // exit is an error naming the verb, the exit status and the head of kubectl's
-// answer (gt-d4zhkq).
+// answer.
 func TestNodeImagePruneKubeArgv(t *testing.T) {
 	t.Parallel()
 	const manifest = "kind: Job\nsecret: none\n"
@@ -155,7 +155,7 @@ func TestNodeImagePruneKubeArgv(t *testing.T) {
 
 // TestNodeImagePruneKubeWaitArgv: WaitComplete, Logs and Delete run kubectl through
 // the exec seam with exactly the argv the node-prune run needs, and no
-// --request-timeout or --context flag (gt-ye543d). Logs returns kubectl's stdout
+// --request-timeout or --context flag. Logs returns kubectl's stdout
 // untrimmed, because the parser needs the log's final newline.
 func TestNodeImagePruneKubeWaitArgv(t *testing.T) {
 	t.Parallel()
@@ -218,7 +218,7 @@ func TestNodeImagePruneKubeWaitArgv(t *testing.T) {
 // TestNodeImagePruneKubeWaitIsBounded: WaitComplete, Logs and Delete each hand the
 // exec seam a context carrying a deadline of its own, so a hung kubectl cannot hold
 // the heartbeat. WaitComplete gets the Job's 900s deadline plus kubectl's 960s
-// timeout plus a 60s margin; Logs and Delete get 120s each (gt-eh9pvy).
+// timeout plus a 60s margin; Logs and Delete get 120s each.
 func TestNodeImagePruneKubeWaitIsBounded(t *testing.T) {
 	t.Parallel()
 	const job = "node-prune-abc123"
@@ -291,7 +291,7 @@ func TestNodeImagePruneKubeWaitIsBounded(t *testing.T) {
 // TestNodeImagePruneKubeWaitDeadlineError: a call that outlives its deadline is an
 // error naming the verb and the deadline for WaitComplete, Logs and Delete, whether
 // the exec reports context.DeadlineExceeded or, as update.ExecRun does for a process
-// it killed, some other error (gt-eh9pvy).
+// it killed, some other error.
 func TestNodeImagePruneKubeWaitDeadlineError(t *testing.T) {
 	t.Parallel()
 	const job = "node-prune-abc123"
@@ -412,8 +412,8 @@ func TestNodeImagePruneKubeCallerDeadline(t *testing.T) {
 }
 
 // TestNodeImagePruneKubeWaitErrors: a non-zero exit of WaitComplete, Logs or Delete is
-// an error naming the verb, the exit status and the head of kubectl's answer
-// (gt-d4zhkq), and a run that fails to start is an error naming the verb.
+// an error naming the verb, the exit status and the head of kubectl's answer,
+// and a run that fails to start is an error naming the verb.
 func TestNodeImagePruneKubeWaitErrors(t *testing.T) {
 	t.Parallel()
 	const job = "node-prune-abc123"
@@ -474,7 +474,7 @@ func TestNodeImagePruneKubeWaitErrors(t *testing.T) {
 
 // TestNodeImagePruneKubeDeleteNotFoundIsSuccess: kubectl delete exits 0 with no output
 // for a Job that does not exist under --ignore-not-found, so Delete returns nil and an
-// Apply refusal adds no delete error of its own (gt-ej64ut, gt-lmpnfw).
+// Apply refusal adds no delete error of its own.
 func TestNodeImagePruneKubeDeleteNotFoundIsSuccess(t *testing.T) {
 	t.Parallel()
 	const job = "node-prune-abc123"
@@ -505,8 +505,7 @@ func TestNodeImagePruneKubeDeleteNotFoundIsSuccess(t *testing.T) {
 // TestNodeImagePruneKubeListJSONToleratesWarnings: kubectl prints a deprecation
 // warning on stdout and still exits 0, so ListJSON's answer carries lines around
 // the JSON list. ListJSON returns exactly the object and nothing else; an answer
-// with no JSON line, or a value that does not decode, is an error naming the verb
-// (gt-x73zmz).
+// with no JSON line, or a value that does not decode, is an error naming the verb.
 func TestNodeImagePruneKubeListJSONToleratesWarnings(t *testing.T) {
 	t.Parallel()
 	const list = `{"kind":"List","items":[]}`
@@ -549,7 +548,7 @@ func TestNodeImagePruneKubeListJSONToleratesWarnings(t *testing.T) {
 // TestNodeImagePruneKubeErrorsCarryTheHead: a non-zero exit carries the verb, the
 // exit status and the first 300 bytes of kubectl's answer, control bytes turned to spaces
 // and "..." where it was cut, so a Forbidden, an AlreadyExists and a policy refusal
-// read apart in the log (gt-d4zhkq). Every verb's non-zero exit goes through that head,
+// read apart in the log. Every verb's non-zero exit goes through that head,
 // so every row runs through each verb's call site, not Delete alone.
 func TestNodeImagePruneKubeErrorsCarryTheHead(t *testing.T) {
 	t.Parallel()
@@ -568,7 +567,7 @@ func TestNodeImagePruneKubeErrorsCarryTheHead(t *testing.T) {
 	}{
 		{name: "answer past the bound", out: answer, want: strings.ReplaceAll(answer[:300], "\n", " ") + "...", cut: true},
 		{name: "answer under the bound", out: short, want: strings.NewReplacer("\n", " ", "\t", " ").Replace(short)},
-		// Control bytes are spaces before the cut; a CR rewrites a tailed log line (gt-favssx).
+		// Control bytes are spaces before the cut; a CR rewrites a tailed log line.
 		{name: "carriage return", out: "a\rb", want: "a b"},
 		{name: "escape byte", out: "\x1b[31mred\x1b[0m done", want: " [31mred [0m done"},
 		{name: "NUL", out: "a\x00b", want: "a b"},
@@ -634,7 +633,7 @@ func TestNodeImagePruneKubeErrorsCarryTheHead(t *testing.T) {
 // Waiting only on complete held for kubectl's whole 960 second timeout. WaitComplete
 // races a wait on complete and a wait on failed: the first to exit 0 decides, the
 // other kubectl is canceled and waited for, and the Failed Job is an error naming
-// the Job (gt-25fx5t).
+// the Job.
 func TestNodeImagePruneKubeWaitSeesAFailedJob(t *testing.T) {
 	t.Parallel()
 	const job = "node-prune-abc123"
@@ -733,7 +732,7 @@ func canceledCondition(first string) string {
 
 // TestNodeImagePruneKubeWaitNamesBothStatuses: when neither wait reports its
 // condition, WaitComplete is an error naming both, so a refused wait is never
-// read as a clean one (gt-25fx5t).
+// read as a clean one.
 func TestNodeImagePruneKubeWaitNamesBothStatuses(t *testing.T) {
 	t.Parallel()
 	const job = "node-prune-abc123"
@@ -750,7 +749,7 @@ func TestNodeImagePruneKubeWaitNamesBothStatuses(t *testing.T) {
 }
 
 // TestPatrolGuardNodeImagePruneWait: a panic in the failed leg reaches onPanic once,
-// and WaitComplete returns without a hang, with the error naming the panic (gt-9pljt3).
+// and WaitComplete returns without a hang, with the error naming the panic.
 func TestPatrolGuardNodeImagePruneWait(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {

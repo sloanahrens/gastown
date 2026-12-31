@@ -16,7 +16,7 @@ import (
 
 // TestSquashDeferAlertMessage pins the alert's clock and its one-line message:
 // the alert waits a day, and the message names the database and the whole hours
-// the gc flag held its checks, with no other value in it (gt-tdfaj4).
+// the gc flag held its checks, with no other value in it.
 func TestSquashDeferAlertMessage(t *testing.T) {
 	t.Parallel()
 	if squashDeferAlertAfter != 24*time.Hour {
@@ -74,8 +74,7 @@ func TestSquashDeferAlertMessage(t *testing.T) {
 
 // TestSquashDeferAlertDueSince pins the pure time-based due decision: the alert
 // is due only once the first deferral is a day old and the database has not been
-// alerted, so a zero first and an already-alerted database are never due
-// (gt-2m37vf).
+// alerted, so a zero first and an already-alerted database are never due.
 func TestSquashDeferAlertDueSince(t *testing.T) {
 	t.Parallel()
 	start := time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
@@ -138,7 +137,7 @@ func TestSquashDeferAlertDueSince(t *testing.T) {
 // database stamped under its own key on the alert clock reads back that
 // instant, and a database with no stamp, a stamp for another database, an
 // entry that cannot be read and an entry that is not a timestamp all read as
-// the zero time (gt-b8na21).
+// the zero time.
 func TestSquashDeferredSince(t *testing.T) {
 	t.Parallel()
 	raised := time.Date(2026, 11, 24, 9, 30, 0, 0, time.UTC)
@@ -211,8 +210,7 @@ func TestSquashDeferredSince(t *testing.T) {
 // TestClearSquashDeferred pins the clear of the persisted deferral stamp: after
 // a mark, a clear returns squashDeferredSince to the zero time, a second clear
 // is a no-op, a mark after the clear stamps a new time, another database's
-// stamp survives, and a stamp that cannot be removed returns its error
-// (gt-jykwan).
+// stamp survives, and a stamp that cannot be removed returns its error.
 func TestClearSquashDeferred(t *testing.T) {
 	t.Parallel()
 	first := time.Date(2026, 11, 24, 9, 30, 0, 0, time.UTC)
@@ -313,7 +311,7 @@ func TestClearSquashDeferred(t *testing.T) {
 // it: the database's squash-alerted mark goes with its deferral stamp, another
 // database's mark stays, and a mark that cannot be removed returns the error
 // and keeps the run's stamp, so the run is not reset while a mark it left is
-// still standing (gt-w9z5ob).
+// still standing.
 func TestClearSquashDeferredClearsAlertedMark(t *testing.T) {
 	t.Parallel()
 	first := time.Date(2026, 11, 24, 9, 30, 0, 0, time.UTC)
@@ -384,7 +382,7 @@ func TestClearSquashDeferredClearsAlertedMark(t *testing.T) {
 // TestMarkSquashDeferred pins the stamp of the first deferral: a first mark
 // makes squashDeferredSince return the daemon clock's time, a mark later keeps
 // that first time, one database's mark leaves another database unstamped, and
-// a stamp that cannot be written returns its error (gt-n6kgco).
+// a stamp that cannot be written returns its error.
 func TestMarkSquashDeferred(t *testing.T) {
 	t.Parallel()
 	first := time.Date(2026, 11, 24, 9, 30, 0, 0, time.UTC)
@@ -470,7 +468,7 @@ func TestMarkSquashDeferred(t *testing.T) {
 // TestSquashDeferStampSurvivesARoll pins the persisted deferral stamp against a
 // daemon roll: a second Daemon built on the alert clock directory the first one
 // marked reads the first's since time, and its own mark keeps that time rather
-// than restarting the run's day (gt-h5sb8s).
+// than restarting the run's day.
 func TestSquashDeferStampSurvivesARoll(t *testing.T) {
 	t.Parallel()
 	first := time.Date(2026, 11, 24, 9, 30, 0, 0, time.UTC)
@@ -526,7 +524,7 @@ func stampSquashDefer(t *testing.T, dir, key string, at time.Time) {
 // TestSquashDeferAlertRaise pins the one function that raises the deferral
 // alert: it reads the database's persisted since-stamp, and a call before the
 // day is up raises nothing while a call a day after it raises one alert naming
-// the database and the hours held (gt-ehjn9r).
+// the database and the hours held.
 func TestSquashDeferAlertRaise(t *testing.T) {
 	t.Parallel()
 	first := time.Date(2026, 11, 16, 9, 0, 0, 0, time.UTC)
@@ -590,9 +588,9 @@ func TestSquashDeferAlertRaise(t *testing.T) {
 // TestSquashDeferAlertRaisesOnce pins the mark a delivered alert leaves: a call
 // a day after the database's first deferral raises one alert and stamps the
 // alert clock under squash-alerted:<db> at the call's instant. A call that
-// raises nothing and one whose delivery failed leave no mark (gt-jyjnxd). A
+// raises nothing and one whose delivery failed leave no mark. A
 // database holding the mark raises no second alert, however many times it is
-// asked (gt-w9z5ob).
+// asked.
 func TestSquashDeferAlertRaisesOnce(t *testing.T) {
 	t.Parallel()
 	first := time.Date(2026, 11, 16, 9, 0, 0, 0, time.UTC)
@@ -752,8 +750,7 @@ func TestSquashDeferAlertRaisesOnce(t *testing.T) {
 // TestSquashDeferAlertRaisesAgainAfterClear pins that a run which ends is not
 // carried into the next: once the first run's alert is raised and its clear
 // runs, the next run's alert waits its own day from the next run's first
-// deferral and is raised, not suppressed by the mark the first run left
-// (gt-w9z5ob).
+// deferral and is raised, not suppressed by the mark the first run left.
 func TestSquashDeferAlertRaisesAgainAfterClear(t *testing.T) {
 	t.Parallel()
 	first := time.Date(2026, 11, 16, 9, 0, 0, 0, time.UTC)
@@ -788,7 +785,7 @@ func TestSquashDeferAlertRaisesAgainAfterClear(t *testing.T) {
 // TestSquashDeferAlertSurvivesARoll pins the alert's mark against a daemon roll:
 // a second Daemon on the alert clock directory the first one alerted from reads
 // the mark that alert left, so a day after the first deferral it raises no
-// second alert for the database (gt-wr0j0c).
+// second alert for the database.
 func TestSquashDeferAlertSurvivesARoll(t *testing.T) {
 	t.Parallel()
 	first := time.Date(2026, 11, 16, 9, 0, 0, 0, time.UTC)
@@ -814,7 +811,7 @@ func TestSquashDeferAlertSurvivesARoll(t *testing.T) {
 
 // TestSquashDeferAlertAtTheSite pins the deferral site: a run the gc flag holds
 // stamps the deferral and logs its day, and the alert is raised by the check a
-// day later, with the flag held across both checks (gt-2o03sg).
+// day later, with the flag held across both checks.
 func TestSquashDeferAlertAtTheSite(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -897,7 +894,7 @@ func TestSquashDeferAlertAtTheSite(t *testing.T) {
 
 // TestSquashRunClearsTheDeferral pins the run's outcome after a deferral: the
 // run's clear takes the stamp, a raised alert is cleared through it, and a clear
-// that fails keeps the stamp and makes the check due again (gt-2o03sg, gt-passlc).
+// that fails keeps the stamp and makes the check due again.
 func TestSquashRunClearsTheDeferral(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -988,7 +985,7 @@ func TestSquashRunClearsTheDeferral(t *testing.T) {
 
 // TestSquashDeferAlertClearsAtTheRunsEnd pins what ends a deferral: a marked
 // database sends one clear and loses its stamp and mark, an unmarked one sends
-// none, and a refused clear keeps both and is sent again (gt-4ji3nf).
+// none, and a refused clear keeps both and is sent again.
 func TestSquashDeferAlertClearsAtTheRunsEnd(t *testing.T) {
 	t.Parallel()
 	refused := errors.New("gt escalate clear: exit status 1")

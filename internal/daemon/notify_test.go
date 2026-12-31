@@ -26,8 +26,8 @@ func TestDaemonNotifierDefaultsToGtAsDaemon(t *testing.T) {
 // with no other identity variable (daemonGTEnv, gt-kyik6). gt escalate
 // derives the sender of the escalation it files from that environment, so a
 // notifier built any other way attributes the alert to the human operator:
-// that is how a daemon-raised escalation read "Escalated by: overseer"
-// (gt-bw6ai). The alert path must also use that notifier, not one of its own.
+// that is how a daemon-raised escalation read "Escalated by: overseer".
+// The alert path must also use that notifier, not one of its own.
 func TestDaemonEscalationsGoOutAsTheDaemon(t *testing.T) {
 	t.Parallel()
 	d := &Daemon{logger: discardLogger, config: &Config{TownRoot: t.TempDir()}, gtPath: "gt"}

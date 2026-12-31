@@ -50,10 +50,10 @@ func omLessonsTestDaemon(t *testing.T, logged io.Writer) *Daemon {
 
 // TestReworkProgramOmLessonsPatrolTicker: the patrol's own ticker exists whether
 // or not daemon.patrols.om_lessons.enabled is true, so a reload that switches the
-// patrol on runs it from the next tick (gt-9866my); the patrol is off by default.
+// patrol on runs it from the next tick; the patrol is off by default.
 // It fires on a check cadence inside the week, never on the 168h run interval,
-// since a ticker set to the interval restarts its countdown on every daemon start
-// (gt-ima2). A configured interval it cannot schedule starts no ticker and names
+// since a ticker set to the interval restarts its countdown on every daemon start.
+// A configured interval it cannot schedule starts no ticker and names
 // the key once.
 func TestReworkProgramOmLessonsPatrolTicker(t *testing.T) {
 	t.Parallel()
@@ -212,7 +212,7 @@ func TestReworkProgramOmLessonsNextWeekRunsAgain(t *testing.T) {
 // TestReworkProgramOmLessonsBrokenRecordWarnsAndRuns: a last-run record that
 // cannot be read runs the week and says so, and the pass it ran keeps the check
 // from repeating the week — the record it wrote replaces a corrupt file, and its
-// in-memory completion holds when the write cannot land at all (gt-4nqej).
+// in-memory completion holds when the write cannot land at all.
 func TestReworkProgramOmLessonsBrokenRecordWarnsAndRuns(t *testing.T) {
 	t.Parallel()
 
@@ -376,7 +376,7 @@ func TestReworkProgramOmLessonsEachTickCallsTheRunSeamOnce(t *testing.T) {
 }
 
 // A panic in the pass ends the pass, not the daemon: it is recorded as
-// patrol:om_lessons and the running flag resets (gt-aguy8u). The run seam panics
+// patrol:om_lessons and the running flag resets. The run seam panics
 // before any I/O, and synctest.Wait lets the goroutine's defers finish.
 func TestPatrolGuardOmLessonsSurvivesAPanic(t *testing.T) {
 	t.Parallel()
@@ -832,7 +832,7 @@ func TestReworkProgramOmLessonsOneFailedFilingIsLoggedOnce(t *testing.T) {
 
 // TestReworkProgramOmLessonsProposalBodyIsTheNote: the bead's text is
 // omlessons.ProposalNote over the pass's own window, so the filed note and the
-// prose function cannot drift (gt-dw2vj2).
+// prose function cannot drift.
 func TestReworkProgramOmLessonsProposalBodyIsTheNote(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 11, 16, 9, 0, 0, 0, time.UTC)
@@ -1304,7 +1304,7 @@ func TestOmLessonsFilingSkipsANoSeatActionClass(t *testing.T) {
 // TestReworkProgramOmLessonsFiledBeadIsUnshapedAndHeld: the filed bead wears
 // exactly overseer-only and hold:decision, and its text opens no shaped
 // section, so the shape lint refuses it and the dispatcher never slings the
-// overseer's directive edit to a seat (gt-dw2vj2). A line that opens a shaped
+// overseer's directive edit to a seat. A line that opens a shaped
 // section turns this test red.
 func TestReworkProgramOmLessonsFiledBeadIsUnshapedAndHeld(t *testing.T) {
 	t.Parallel()
@@ -1859,7 +1859,7 @@ func TestOmLessonsDigestTickWindowErrorFilesNoDigest(t *testing.T) {
 	}
 }
 
-// TestTickWhileOffT5OmLessons: a tick runs the pass only while the patrol is on (gt-vpsiq0).
+// TestTickWhileOffT5OmLessons: a tick runs the pass only while the patrol is on.
 func TestTickWhileOffT5OmLessons(t *testing.T) {
 	t.Parallel()
 	for _, enabled := range []bool{false, true} {

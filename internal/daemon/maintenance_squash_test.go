@@ -70,7 +70,7 @@ func squashTickDaemon(t *testing.T, squash *agentconfig.SquashConfig) (*Daemon, 
 	d.maint.squashOpenDB = func(string) (*sql.DB, error) {
 		return sql.OpenDB(squashFakeConnector{server: server}), nil
 	}
-	// The check calls the recovery seam for every database (gt-ngculo). These
+	// The check calls the recovery seam for every database. These
 	// tests count the check's own reads and its run, so the seam finds nothing to
 	// recover and sends no statement; the recovery tests set their own.
 	d.maint.squashRecover = func(context.Context, *Daemon, string, time.Time, *agentconfig.SquashSettings) (*doltsquash.Recovery, error) {
@@ -284,7 +284,7 @@ func TestSquashCheckRefusesABlockOutOfBounds(t *testing.T) {
 
 // TestSquashCheckRunsAnywayOnACorruptLastRun: a last-run record that cannot be
 // parsed runs the check and says so, because reading broken state as "not due"
-// is the starvation the daily gate must not hide (gt-ima2).
+// is the starvation the daily gate must not hide.
 func TestSquashCheckRunsAnywayOnACorruptLastRun(t *testing.T) {
 	t.Parallel()
 	d, server, _, logs := squashTickDaemon(t, squashEnabled())
@@ -379,7 +379,7 @@ func TestSquashDecideRefusalLogsAWarning(t *testing.T) {
 // by any number of retries, so the check logs its warning and raises one alert
 // under that database's own key, with the message naming only the database, and
 // starts no run. Deleting the alert call leaves no open escalation, so the row
-// fails without it (gt-uia6nj).
+// fails without it.
 func TestSquashCheckFutureLastRunRaisesAlert(t *testing.T) {
 	t.Parallel()
 	d, _, logs := squashDueDaemon(t)
@@ -420,7 +420,7 @@ func TestSquashCheckFutureLastRunRaisesAlert(t *testing.T) {
 // carry the same per-database key, so one alert stands open. Making the
 // ErrLastRunInFuture branch return instead of continue stops the check at gt,
 // so hq is never decided or run and the calls count and its due lines fall to
-// zero, which fails this row (gt-n6ynqv).
+// zero, which fails this row.
 func TestSquashCheckFutureLastRunKeepsOneAlert(t *testing.T) {
 	t.Parallel()
 	small := int64(100)
@@ -485,7 +485,7 @@ func TestSquashCheckFutureLastRunKeepsOneAlert(t *testing.T) {
 // last run lay ahead of the clock has its alert raised, and once the record is
 // repaired the next check gets an answer from Decide, so the alert clears on
 // that check. Removing the clear leaves the first alert open, so the row fails
-// without it (gt-pjfwt9).
+// without it.
 func TestSquashCheckClearsARepairedLastRunAlert(t *testing.T) {
 	t.Parallel()
 	d, _, _ := squashDueDaemon(t)
@@ -523,7 +523,7 @@ func TestSquashCheckClearsARepairedLastRunAlert(t *testing.T) {
 // still ahead of the clock on the second check is refused the same way, so the
 // check raises the alert again and leaves it open rather than judging it away.
 // A clear that fires on every check closes it on the second one, so the row
-// fails without the err==nil guard around the clear (gt-flbhyo).
+// fails without the err==nil guard around the clear.
 func TestSquashCheckKeepsAStillFutureLastRunAlert(t *testing.T) {
 	t.Parallel()
 	d, _, _ := squashDueDaemon(t)
@@ -565,7 +565,7 @@ func TestSquashCheckKeepsAStillFutureLastRunAlert(t *testing.T) {
 // window out of bounds) did not judge the database's gate, so the future-run
 // alert stays open. Clearing on any refusal would close it while the recorded
 // last run is still ahead of the clock, so the row fails without the err==nil
-// guard (gt-pjfwt9).
+// guard.
 func TestSquashCheckNonFutureRefusalKeepsTheFutureAlert(t *testing.T) {
 	t.Parallel()
 	d, _, _ := squashDueDaemon(t)
@@ -1589,7 +1589,7 @@ func TestSquashRunHoldsTheFlagForItsLength(t *testing.T) {
 	}
 }
 
-// TestSquashRunReleasesTheDoltMaintMutex pins that a lost doltMaintMu release would silently stop every Dolt task and gc (gt-f6fo2i).
+// TestSquashRunReleasesTheDoltMaintMutex pins that a lost doltMaintMu release would silently stop every Dolt task and gc.
 func TestSquashRunReleasesTheDoltMaintMutex(t *testing.T) {
 	t.Parallel()
 	failed := errors.New("doltsquash: the catch-up: read failed")
@@ -1797,8 +1797,8 @@ func TestSquashRunFreesBothGuardsWhenTheRunPanics(t *testing.T) {
 	assertSquashMaintMuFree(t, d)
 }
 
-// TestSquashRunHolder pins the holder name the squash run leaves on the gc flag
-// (gt-w4xl61): it names its database while it holds the flag, and the name is
+// TestSquashRunHolder pins the holder name the squash run leaves on the gc flag:
+// it names its database while it holds the flag, and the name is
 // empty once the run returns, panics included, and after a take refused by a
 // Dolt task.
 func TestSquashRunHolder(t *testing.T) {
@@ -1859,7 +1859,7 @@ func TestSquashRunHolder(t *testing.T) {
 }
 
 // TestSquashRunLeavesAnotherHoldersName pins that the squash run's clear never
-// erases a name another holder set (gt-w4xl61): a run that ends, and a run the
+// erases a name another holder set: a run that ends, and a run the
 // gc flag refuses, each leave the other holder's name in place.
 func TestSquashRunLeavesAnotherHoldersName(t *testing.T) {
 	t.Parallel()
@@ -1899,7 +1899,7 @@ func TestSquashRunLeavesAnotherHoldersName(t *testing.T) {
 }
 
 // TestMaintenanceGCFlagHolderNamesTheCycle pins that the gc cycle names itself
-// in the maintenance flag's holder (gt-iukjfo): a held flag refuses another
+// in the maintenance flag's holder: a held flag refuses another
 // start, named or not, the refusal logs the holder, and the name is gone once
 // the cycle returns.
 func TestMaintenanceGCFlagHolderNamesTheCycle(t *testing.T) {
@@ -1980,7 +1980,7 @@ func TestMaintenanceGCFlagHolderNamesTheCycle(t *testing.T) {
 // releases it. The test holds doltMaintMu's write side before the call: a call
 // that takes the mutex before it checks the flag finds it held and returns
 // errSquashDoltTaskInFlight, even when it would release the mutex at once, so
-// the error check fails for it (gt-ejurd4).
+// the error check fails for it.
 func TestSquashRunRefusedByTheGCCycleLeavesTheMutexFree(t *testing.T) {
 	t.Parallel()
 	d, _, _ := squashDueDaemon(t)
@@ -2942,7 +2942,7 @@ func TestSquashRecordHoldsTheNextCheckAfterAFailure(t *testing.T) {
 
 // TestSquashRecordEmptyStateFileFailsClosed: a state file that parses but holds
 // nothing ({} or null) is as unreadable as a corrupt one: the check decides for no
-// database and raises the squash:state alert (gt-u43s2r).
+// database and raises the squash:state alert.
 func TestSquashRecordEmptyStateFileFailsClosed(t *testing.T) {
 	t.Parallel()
 	for _, content := range []string{"{}", "null"} {
@@ -3016,7 +3016,7 @@ func TestSquashRecordUnreadableStateFailsClosed(t *testing.T) {
 		st.Squash["gt"] = squashRunRecord{LastRun: squashTestNow, Outcome: squashOutcomeCompleted}
 		// The write over the corrupt file stamped the replacement with the real
 		// time, which is ahead of this test's fixed clock: this test is about a
-		// readable file, so the stamp is cleared (gt-cbm58l).
+		// readable file, so the stamp is cleared.
 		st.StateResetAt, st.StateResetCopy = time.Time{}, ""
 	}); err != nil {
 		t.Fatalf("writing the readable state: %v", err)
@@ -3479,8 +3479,7 @@ func TestSquashRecoverDatabaseRefusesNilSettings(t *testing.T) {
 // recorded run failed two hours ago is held by the 24-hour gate, and no threshold
 // trips, so the check never reaches its run. The recovery seam is still called
 // for it, with the database, the check's clock and the squash settings, because
-// a failed run can leave a database with no main that only a recovery repairs
-// (gt-ngculo).
+// a failed run can leave a database with no main that only a recovery repairs.
 func TestSquashCheckRecoversAfterAFailedRunInsideTheGate(t *testing.T) {
 	t.Parallel()
 	d, _, _, _ := squashTickDaemon(t, squashEnabled())
@@ -3514,7 +3513,7 @@ func TestSquashCheckRecoversAfterAFailedRunInsideTheGate(t *testing.T) {
 
 // TestSquashCheckLogsTheRecovery: when the recovery seam returns a Recovery that
 // dropped or kept a branch the check logs it with the database, the state the
-// recovery found, the branches it dropped and the ones it kept (gt-oym2v2). The
+// recovery found, the branches it dropped and the ones it kept. The
 // line is the one place an operator reads that a dead run's branches were
 // touched.
 func TestSquashCheckLogsTheRecovery(t *testing.T) {
@@ -3549,7 +3548,7 @@ func TestSquashCheckLogsTheRecovery(t *testing.T) {
 // TestSquashRecordRecoveryLineOnlyWhenSomethingWasDroppedOrKept: the dead-run
 // line names the recovery's work, so the check writes it only when the Recovery
 // dropped or kept a branch; a Recovery that changed no branch did no work, and
-// the line would claim an action it never took (gt-6f9e8i).
+// the line would claim an action it never took.
 func TestSquashRecordRecoveryLineOnlyWhenSomethingWasDroppedOrKept(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -3765,7 +3764,7 @@ func TestSquashCheckRecoveryIsRecordedInTheLedger(t *testing.T) {
 // TestSquashCheckKeptBranchRaisesTheItem: a recovery that left a branch beside
 // main raises one item, as a failed run does, naming the database and the state
 // the recovery found; a complete recovery, and one that only dropped branches,
-// raise none (gt-jkiolb).
+// raise none.
 func TestSquashCheckKeptBranchRaisesTheItem(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -3839,7 +3838,7 @@ func TestSquashCheckKeptBranchRaisesTheItem(t *testing.T) {
 
 // TestSquashCheckRecoverErrorRaisesTheItem: a recovery that errors raises one
 // item, as a failed run does, naming the database and the error and where the
-// ledger is; a clean catalog and a held marker raise none (gt-p6b9cw).
+// ledger is; a clean catalog and a held marker raise none.
 func TestSquashCheckRecoverErrorRaisesTheItem(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -4009,7 +4008,7 @@ var (
 
 // resetState writes the state a gc write over an unreadable file leaves: the
 // replacement stamp and where the old bytes were kept, and the squash record db
-// holds when it holds one (gt-cbm58l).
+// holds when it holds one.
 func resetState(t *testing.T, d *Daemon, stamp time.Time, copyPath string, record time.Time) {
 	t.Helper()
 	if err := updateMaintenanceGCState(d.config.TownRoot, squashTestNow, func(st *maintenanceGCState) {
@@ -4026,7 +4025,7 @@ func resetState(t *testing.T, d *Daemon, stamp time.Time, copyPath string, recor
 // every database's gate is held (its squash records are gone), with one
 // squash:state-reset alert over any number of checks; after the day a due
 // database squashes and the alert clears; a stamp in the future is a fault, not
-// a hold (gt-cbm58l).
+// a hold.
 func TestSquashCheckHoldsTheGateAfterAStateReset(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -4141,8 +4140,7 @@ func TestSquashStateResetAlertClearsAfterTheDay(t *testing.T) {
 
 // TestSquashFaultClearsTheResetAlert: a stamp that turns out to be ahead of the
 // clock is a fault the squash:state alert reports, and an open squash:state-reset
-// alert of an earlier check does not stand beside it saying the opposite
-// (gt-cbm58l).
+// alert of an earlier check does not stand beside it saying the opposite.
 func TestSquashFaultClearsTheResetAlert(t *testing.T) {
 	t.Parallel()
 	d, _, _ := squashDueDaemon(t)
@@ -4172,7 +4170,7 @@ func TestSquashFaultClearsTheResetAlert(t *testing.T) {
 // TestSquashStampToleranceIsOneMinute: one check, a stamp this far ahead of its
 // clock: up to and including one minute it is a hold, past it a fault that runs
 // no database and raises squash:state until the stamp is repaired or removed,
-// never a hold counted from that date (a corrupt stamp fails closed) (gt-cbm58l).
+// never a hold counted from that date (a corrupt stamp fails closed).
 func TestSquashStampToleranceIsOneMinute(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -4213,7 +4211,7 @@ func TestSquashStampToleranceIsOneMinute(t *testing.T) {
 // gate, a database's last run is the later of its own record and the stamp. The
 // gate itself holds either way for the day, so the instant that gated shows in
 // the check's log line: "started 1h0m0s ago" is the record, "20h0m0s ago" the
-// stamp (gt-n0oake).
+// stamp.
 func TestSquashResetHoldDatesFromTheNewerInstant(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -4252,7 +4250,7 @@ func TestSquashResetHoldDatesFromTheNewerInstant(t *testing.T) {
 
 // TestSquashCheckRunsNothingOnAFutureRecord: a squash record whose last run is
 // ahead of the check's clock opens no gate: the check runs no database and
-// says it did not decide (gt-5eicg2).
+// says it did not decide.
 func TestSquashCheckRunsNothingOnAFutureRecord(t *testing.T) {
 	t.Parallel()
 	d, _, logs := squashDueDaemon(t)
@@ -4280,7 +4278,7 @@ func TestSquashCheckRunsNothingOnAFutureRecord(t *testing.T) {
 
 // TestSquashRunItemTitleNamesTheSourceOnce: the escalation's title is the
 // source, a colon and the message's first line, so a message that opens with
-// the source again reads "squash: squash: gt: ..." (gt-i28gdi).
+// the source again reads "squash: squash: gt: ...".
 func TestSquashRunItemTitleNamesTheSourceOnce(t *testing.T) {
 	t.Parallel()
 	for _, e := range []squashLedgerEntry{
