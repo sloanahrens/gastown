@@ -99,8 +99,9 @@ func ProposalDraft(p Proposal, directivesDir string) string {
 }
 
 // ProposalNote returns one proposal as plain prose for the bead the daemon
-// files: the window, the class, its coverage, the counts, three example beads
-// and the directive directory, in sentences.
+// files: the window, the class, its coverage, the counts, the major or critical
+// findings in both windows, three example beads and the directive directory, in
+// sentences.
 //
 // It carries no shaped section, so the shape lint refuses the filed bead and
 // no dispatcher slings the overseer's directive edit to a seat (gt-dw2vj2).
@@ -114,6 +115,8 @@ func ProposalNote(p Proposal, window, directivesDir string) string {
 	fmt.Fprintf(&b, "It counted %d finding(s) on %d bead(s) with %d round(s) burned, against %d finding(s) on %d bead(s) with %d round(s) in the prior window.\n",
 		p.Current.Findings, p.Current.Beads, p.Current.Rounds,
 		p.Prior.Findings, p.Prior.Beads, p.Prior.Rounds)
+	fmt.Fprintf(&b, "Of those, %d are major or critical, against %d in the prior window.\n",
+		p.Current.Majors, p.Prior.Majors)
 	switch {
 	case p.CurrentReviews <= 0:
 		fmt.Fprintln(&b, "No review in this window carried finding text, so there is no rate per review.")

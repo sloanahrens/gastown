@@ -652,14 +652,14 @@ func TestClusterCountsEachClassInBothWindows(t *testing.T) {
 	want := map[string][2]ClassCounts{
 		// gt-a's class blocked at attempts 1 and 2, and the bead reached
 		// attempt 3: two rounds burned.
-		"missing-refusal-test": {{Findings: 1, Beads: 1, Rounds: 2}, {}},
-		"no-red-when-removed":  {{Findings: 1, Beads: 1, Rounds: 2}, {}},
+		"missing-refusal-test": {{Findings: 1, Majors: 1, Beads: 1, Rounds: 2}, {}},
+		"no-red-when-removed":  {{Findings: 1, Majors: 1, Beads: 1, Rounds: 2}, {}},
 		// A minor finding burns no round.
 		"comment-claim": {{Findings: 1, Beads: 1}, {}},
 		// gt-f's first round is older than both windows; its second is a
 		// blocking finding here, so the round after the first is counted.
-		"fail-open":       {{Findings: 1, Beads: 1, Rounds: 1}, {}},
-		"silent-drop":     {{}, {Findings: 1, Beads: 1}},
+		"fail-open":       {{Findings: 1, Majors: 1, Beads: 1, Rounds: 1}, {}},
+		"silent-drop":     {{}, {Findings: 1, Majors: 1, Beads: 1}},
 		"wall-clock-wait": {{}, {Findings: 1, Beads: 1}},
 	}
 	if len(rep.Classes) != len(classes) {
@@ -677,6 +677,35 @@ func TestClusterCountsEachClassInBothWindows(t *testing.T) {
 			t.Errorf("%s prior = %+v, want %+v", c.ID, c.Prior, expected[1])
 		}
 	}
+}
+
+// TestClusterCountsMajorsAlongsideFindings: critical and major findings of a
+// class are majors, while minor and info findings are findings only.
+func TestClusterCountsMajorsAlongsideFindings(t *testing.T) {
+	t.Parallel()
+	sp, err := Windows(day(30, 12), time.Time{}, 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const title = "the helper silently swallows the read error"
+	recs := []land.ReviewRecord{{BeadID: "gt-m", Attempt: 1, Verdict: land.VerdictRequestChanges, At: day(26, 10),
+		FindingText: []land.ReviewFindingText{
+			{Severity: "critical", Title: title},
+			{Severity: "major", Title: title},
+			{Severity: "minor", Title: title},
+			{Severity: "info", Title: title},
+		}}}
+	rep := Cluster(recs, sp)
+	for _, c := range rep.Classes {
+		if c.ID != "silent-drop" {
+			continue
+		}
+		if c.Current.Findings != 4 || c.Current.Majors != 2 {
+			t.Errorf("silent-drop current = %+v, want 4 findings and 2 majors", c.Current)
+		}
+		return
+	}
+	t.Fatal("the report has no silent-drop row")
 }
 
 // TestClusterNamesTheWindowsAndTheirVerdicts: each window says its days, how
@@ -828,7 +857,7 @@ func TestClusterCountsUnmatchedFindingsUnderTheirOmClass(t *testing.T) {
 	row := rep.Classes[len(rep.Classes)-1]
 	want := ClassRow{
 		ID: "om-" + land.FindingClassBehaviour, Name: "om class " + land.FindingClassBehaviour + ", no row's words",
-		NoRow: true, Current: ClassCounts{Findings: 2, Beads: 1, Rounds: 2}, ExampleBeads: []string{"gt-x"},
+		NoRow: true, Current: ClassCounts{Findings: 2, Majors: 1, Beads: 1, Rounds: 2}, ExampleBeads: []string{"gt-x"},
 	}
 	if !reflect.DeepEqual(row, want) {
 		t.Errorf("om class row = %+v, want %+v", row, want)

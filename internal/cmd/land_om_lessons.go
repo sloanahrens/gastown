@@ -40,7 +40,9 @@ Reads the town's review records (.runtime/landings/reviews.jsonl) and prints, pe
 class of the class table, the findings, the findings per review, the beads they
 were found on and the landing rounds burned — the attempts past the first on a
 bead where the class carried a major or critical finding — in the window and in
-the window before it, so a class that grew or shrank reads at a glance.
+the window before it, so a class that grew or shrank reads at a glance. The
+classes carrying a major or critical finding in either window are listed again
+under a Major findings heading.
 
 A window is --days calendar days (7 by default). Without --since it ends today,
 so each run counts the week just gone; --since pins its first day.
@@ -267,7 +269,8 @@ func writeLandOmLessonsJSON(w io.Writer, report omlessons.Report) error {
 }
 
 // writeLandOmLessonsTable prints a row per class with the current window first
-// and the prior one beside it, then the titles no class matched. The table is
+// and the prior one beside it, then the classes carrying a major or critical
+// finding in either window, then the titles no class matched. The table is
 // built in a strings.Builder, which cannot fail, and written to w once, so a
 // refused write to w is the run's error.
 func writeLandOmLessonsTable(w io.Writer, report omlessons.Report) error {
@@ -284,6 +287,22 @@ func writeLandOmLessonsTable(w io.Writer, report omlessons.Report) error {
 			c.Prior.Findings, omlessons.ReviewRate(c.Prior.Findings, priReviews), c.Prior.Beads, c.Prior.Rounds)
 	}
 	_ = tw.Flush()
+
+	var majorRows []omlessons.ClassRow
+	for _, c := range report.Classes {
+		if c.Current.Majors > 0 || c.Prior.Majors > 0 {
+			majorRows = append(majorRows, c)
+		}
+	}
+	if len(majorRows) > 0 {
+		fmt.Fprintln(&b, "\nMajor findings")
+		tw := tabwriter.NewWriter(&b, 0, 0, 2, ' ', 0)
+		fmt.Fprintln(tw, "Now\tPrior\tClass")
+		for _, c := range majorRows {
+			fmt.Fprintf(tw, "%d\t%d\t%s\n", c.Current.Majors, c.Prior.Majors, c.Name)
+		}
+		_ = tw.Flush()
+	}
 
 	if len(report.Unclassified) > 0 {
 		fmt.Fprintln(&b, "\nUnclassified")

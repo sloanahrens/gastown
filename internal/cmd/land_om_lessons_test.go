@@ -327,6 +327,40 @@ func TestLandOmLessonsPerReviewRates(t *testing.T) {
 	}
 }
 
+// TestLandOmLessonsTableMajorFindingsSection: the section lists a class with a
+// major in either window and is absent when no class has one.
+func TestLandOmLessonsTableMajorFindingsSection(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name           string
+		current, prior omlessons.ClassCounts
+		want           string
+	}{
+		{"current major", omlessons.ClassCounts{Findings: 2, Majors: 1, Beads: 1}, omlessons.ClassCounts{}, "\nMajor findings\nNow  Prior  Class\n1    0      c\n"},
+		{"prior major", omlessons.ClassCounts{Findings: 2, Beads: 1}, omlessons.ClassCounts{Findings: 1, Majors: 1, Beads: 1}, "\nMajor findings\nNow  Prior  Class\n0    1      c\n"},
+		{"no major", omlessons.ClassCounts{Findings: 2, Beads: 1}, omlessons.ClassCounts{Findings: 1, Beads: 1}, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			report := omlessons.Report{Classes: []omlessons.ClassRow{{Name: "c", Current: tc.current, Prior: tc.prior}}}
+			var out bytes.Buffer
+			if err := writeLandOmLessonsTable(&out, report); err != nil {
+				t.Fatal(err)
+			}
+			if tc.want == "" {
+				if strings.Contains(out.String(), "Major findings") {
+					t.Errorf("report with no major printed a Major findings section:\n%s", out.String())
+				}
+				return
+			}
+			if !strings.Contains(out.String(), tc.want) {
+				t.Errorf("table lacks %q:\n%s", tc.want, out.String())
+			}
+		})
+	}
+}
+
 // TestLandOmLessonsEscapesAnUnclassifiedTitle: a title is om's text, so an
 // escape sequence in it prints as visible text, not as a terminal command.
 func TestLandOmLessonsEscapesAnUnclassifiedTitle(t *testing.T) {
