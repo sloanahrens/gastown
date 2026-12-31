@@ -79,7 +79,7 @@ func TestSeatLiveRosterCountsEachSeatOnItsAgent(t *testing.T) {
 // names its agents in the seat map and has no polecat_pool.agent: a seat with no
 // session, mid-landing or dead-hooked, counts on the agent its record names, and
 // one whose record names none counts on the only seat, or on the polecat role
-// default where the map has several: the seat its restart lands on (gt-zj9yf).
+// default where the map has several: the seat its restart lands on.
 func TestSeatLiveSessionlessSeatsOnTheSeatMap(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -104,8 +104,8 @@ func TestSeatLiveSessionlessSeatsOnTheSeatMap(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			ts := seatMapTown(c.seats...)
-			// The role default a restart starts a seat with no record on
-			// (gt-zj9yf): the town's default agent, role_agents.polecat being
+			// The role default a restart starts a seat with no record on:
+			// the town's default agent, role_agents.polecat being
 			// retired.
 			roleDefault := c.roleDefault
 			if roleDefault == "" {
@@ -120,7 +120,7 @@ func TestSeatLiveSessionlessSeatsOnTheSeatMap(t *testing.T) {
 			writeTownPolecatDir(t, town, "gastown", "jade")
 			seat := intent.Seat{Rig: "gastown", Role: constants.RolePolecat, Name: "jade"}
 			rec := intent.Record{Agent: c.slungAgent}
-			// The seat's directory is read either way (gt-v5n2be); the landing
+			// The seat's directory is read either way; the landing
 			// rows read it as a measured free seat and the dead row holds it.
 			disposition := polecatDispositionFunc(freeDeadSeats)
 			var work poolSeatWorkFunc

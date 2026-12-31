@@ -323,7 +323,7 @@ func TestRosterResultEqualsTheSequentialRead(t *testing.T) {
 // TestTickEffRosterRigsWithSeats is gt-vg9vyi: only the rigs with a polecat are
 // read, so a five-rig town with seats in two reads the batch for those two. The
 // seat picture over those two is the picture over every rig, so the filter
-// changes what is read, not what is seen (gt-08ba12).
+// changes what is read, not what is seen.
 func TestTickEffRosterRigsWithSeats(t *testing.T) {
 	t.Parallel()
 	town, dbs, lister := rosterTown(t, map[string][]string{

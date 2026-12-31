@@ -34,7 +34,7 @@ func poolSeatTally(sessions []poolSession) (live, deadHooked int) {
 	return live, deadHooked
 }
 
-// A sandboxed seat whose GT_ROLE read fails is counted live from its record (gt-cv3tf8).
+// A sandboxed seat whose GT_ROLE read fails is counted live from its record.
 func TestPoolLiveRoleFromRecord(t *testing.T) {
 	t.Parallel()
 

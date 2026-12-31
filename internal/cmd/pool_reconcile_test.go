@@ -48,7 +48,7 @@ func TestPoolReconcile(t *testing.T) {
 		{
 			// A dead-hooked seat's name is dead/<rig>/<polecat>; its sandbox is
 			// named for the session the seat no longer has, so a running one is
-			// the same seat and not an uncounted sandbox beside it (gt-nsbeg9).
+			// the same seat and not an uncounted sandbox beside it.
 			name:    "dead-hooked seat whose sandbox still runs is in neither list",
 			counted: []poolSession{deadHooked},
 			running: []string{"gt-ember"},

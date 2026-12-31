@@ -9,8 +9,7 @@ import (
 )
 
 // gt pool mix is retired: the command stays as a signpost under pool, prints
-// the gt pool set line that replaces the mix it was given, and exits 2
-// (gt-mukgk).
+// the gt pool set line that replaces the mix it was given, and exits 2.
 func TestPoolMixPrintsItsSetReplacementAndExits2(t *testing.T) {
 	t.Parallel()
 	var mix *cobra.Command
@@ -40,7 +39,7 @@ func TestPoolMixPrintsItsSetReplacementAndExits2(t *testing.T) {
 }
 
 // The signpost exits 2 for every argument list, not only a clean one: a
-// malformed pair, the old --dry-run flag and no argument at all (gt-mukgk).
+// malformed pair, the old --dry-run flag and no argument at all.
 func TestPoolMixExits2WhateverTheArguments(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
