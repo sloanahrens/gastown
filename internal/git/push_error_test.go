@@ -8,7 +8,7 @@ import (
 
 // A local pre-push hook refuses a push by exiting non-zero and printing its
 // reason on stdout, while git's own summary goes to stderr. Both have to
-// reach the caller: the red-main revert push failed (gt-pihe2) and the log
+// reach the caller: the red-main revert push failed and the log
 // held nothing but "error: failed to push some refs to ...", which named no
 // rule and no branch family.
 func TestPushForceWithLeaseErrorCarriesHookStdout(t *testing.T) {

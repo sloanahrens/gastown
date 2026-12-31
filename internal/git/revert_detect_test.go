@@ -10,7 +10,7 @@ import (
 
 // moveLine is what lets the relocation reading see code that crossed a package
 // boundary: the move rewrites the qualifiers around the code it carries, so the
-// comparison has to be made without them (gt-bbk1f). What it must not rewrite
+// comparison has to be made without them. What it must not rewrite
 // is a string literal — a path, a format string, a shell command — where a dot
 // is content rather than a name.
 func TestMoveLineStripsQualifiersOutsideLiterals(t *testing.T) {
@@ -74,7 +74,7 @@ func TestMoveLineStripsQualifiersOutsideLiterals(t *testing.T) {
 		},
 		{
 			// The keyword stays a word of its own until whitespace goes, so it
-			// is not read as the front of the chain (gt-s5eou).
+			// is not read as the front of the chain.
 			name: "defer keeps its keyword",
 			line: "\tdefer mu.Unlock()",
 			want: "deferUnlock()",
@@ -101,8 +101,7 @@ func TestMoveLineStripsQualifiersOutsideLiterals(t *testing.T) {
 
 // A statement with a keyword in front is not the statement without it: the
 // fix that turns mu.Unlock() into defer mu.Unlock() is the one a stale branch
-// reverts, and the revert must not read as a copy of the removed line
-// (gt-s5eou).
+// reverts, and the revert must not read as a copy of the removed line.
 func TestMoveLineKeepsKeywordedStatementsApart(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct{ kept, bare string }{
@@ -248,7 +247,7 @@ func (f *recordingRevertReader) MergeBase(a, b string) (string, error) {
 	return "", errors.New("no merge base")
 }
 
-// DetectRevertedMergesFrom measures from the given commit; DetectRevertedMerges from HEAD (gt-s7z7fp).
+// DetectRevertedMergesFrom measures from the given commit; DetectRevertedMerges from HEAD.
 func TestDetectRevertedMergesFrom(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
@@ -278,7 +277,7 @@ func TestDetectRevertedMergesFrom(t *testing.T) {
 // TestDetectRevertedMergesNoteIsOneLine: the bounded-scan note carries the count
 // error's text as one line of printable text: a text with nothing printable in
 // it says so rather than ending on a dangling separator, and characters the log
-// cannot show (escapes, NUL, line separators) read as spaces (gt-ppl5lo).
+// cannot show (escapes, NUL, line separators) read as spaces.
 func TestDetectRevertedMergesNoteIsOneLine(t *testing.T) {
 	t.Parallel()
 	const prefix = "the revert check was bounded to the last 2000 commits of main, because the commits since this branch was cut could not be counted: "
