@@ -5,7 +5,6 @@
 package ui
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
@@ -151,42 +150,8 @@ var (
 	AccentStyle = lipgloss.NewStyle().Foreground(ColorAccent)
 )
 
-// Issue ID style
-var IDStyle = lipgloss.NewStyle().Foreground(ColorID)
-
-// Status styles for workflow states
-var (
-	StatusOpenStyle       = lipgloss.NewStyle().Foreground(ColorStatusOpen)
-	StatusInProgressStyle = lipgloss.NewStyle().Foreground(ColorStatusInProgress)
-	StatusClosedStyle     = lipgloss.NewStyle().Foreground(ColorStatusClosed)
-	StatusBlockedStyle    = lipgloss.NewStyle().Foreground(ColorStatusBlocked)
-	StatusPinnedStyle     = lipgloss.NewStyle().Foreground(ColorStatusPinned)
-	StatusHookedStyle     = lipgloss.NewStyle().Foreground(ColorStatusHooked)
-)
-
-// Priority styles - P0 is bold for extra emphasis
-var (
-	PriorityP0Style = lipgloss.NewStyle().Foreground(ColorPriorityP0).Bold(true)
-	PriorityP1Style = lipgloss.NewStyle().Foreground(ColorPriorityP1)
-	PriorityP2Style = lipgloss.NewStyle().Foreground(ColorPriorityP2)
-	PriorityP3Style = lipgloss.NewStyle().Foreground(ColorPriorityP3)
-	PriorityP4Style = lipgloss.NewStyle().Foreground(ColorPriorityP4)
-)
-
-// Type styles for issue categories
-var (
-	TypeBugStyle     = lipgloss.NewStyle().Foreground(ColorTypeBug)
-	TypeFeatureStyle = lipgloss.NewStyle().Foreground(ColorTypeFeature)
-	TypeTaskStyle    = lipgloss.NewStyle().Foreground(ColorTypeTask)
-	TypeEpicStyle    = lipgloss.NewStyle().Foreground(ColorTypeEpic)
-	TypeChoreStyle   = lipgloss.NewStyle().Foreground(ColorTypeChore)
-)
-
 // CategoryStyle for section headers - bold with accent color
 var CategoryStyle = lipgloss.NewStyle().Bold(true).Foreground(ColorAccent)
-
-// BoldStyle for emphasis
-var BoldStyle = lipgloss.NewStyle().Bold(true)
 
 // CommandStyle for command names - subtle contrast, not attention-grabbing
 var CommandStyle = lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{
@@ -201,23 +166,8 @@ const (
 	IconWarn = "⚠"
 	IconFail = "✖"
 	IconSkip = "-"
-	IconInfo = "ℹ"
 	IconFix  = "🔧"
 )
-
-// Issue status icons - used consistently across all commands
-// Design principle: icons > text labels for scannability
-const (
-	StatusIconOpen       = "○" // available to work (hollow circle)
-	StatusIconInProgress = "◐" // active work (half-filled)
-	StatusIconBlocked    = "●" // needs attention (filled circle)
-	StatusIconClosed     = "✓" // completed (checkmark)
-	StatusIconDeferred   = "❄" // scheduled for later (snowflake)
-	StatusIconPinned     = "📌" // elevated priority
-)
-
-// Priority icon - small filled circle, colored by priority level
-const PriorityIcon = "●"
 
 // Tree characters for hierarchical display
 const (
@@ -269,11 +219,6 @@ func RenderSeparator() string {
 	return MutedStyle.Render(SeparatorLight)
 }
 
-// RenderBold renders text in bold
-func RenderBold(s string) string {
-	return BoldStyle.Render(s)
-}
-
 // RenderCommand renders a command name with subtle styling
 func RenderCommand(s string) string {
 	return CommandStyle.Render(s)
@@ -301,120 +246,7 @@ func RenderSkipIcon() string {
 	return MutedStyle.Render(IconSkip)
 }
 
-// RenderInfoIcon renders the info icon with styling
-func RenderInfoIcon() string {
-	return AccentStyle.Render(IconInfo)
-}
-
 // RenderFixIcon renders the fix icon (wrench emoji, double-width)
 func RenderFixIcon() string {
 	return IconFix
-}
-
-// === Issue Component Renderers ===
-
-// RenderID renders an issue ID with semantic styling
-func RenderID(id string) string {
-	return IDStyle.Render(id)
-}
-
-// RenderStatus renders a status with semantic styling
-// in_progress/blocked/pinned get color; open/closed use standard text
-func RenderStatus(status string) string {
-	switch status {
-	case "in_progress":
-		return StatusInProgressStyle.Render(status)
-	case "blocked":
-		return StatusBlockedStyle.Render(status)
-	case "pinned":
-		return StatusPinnedStyle.Render(status)
-	case "hooked":
-		return StatusHookedStyle.Render(status)
-	case "closed":
-		return StatusClosedStyle.Render(status)
-	default: // open and others
-		return StatusOpenStyle.Render(status)
-	}
-}
-
-// RenderStatusIcon returns the appropriate icon for a status with semantic coloring
-// This is the canonical source for status icon rendering - use this everywhere
-func RenderStatusIcon(status string) string {
-	switch status {
-	case "open":
-		return StatusIconOpen // no color - available but not urgent
-	case "in_progress":
-		return StatusInProgressStyle.Render(StatusIconInProgress)
-	case "blocked":
-		return StatusBlockedStyle.Render(StatusIconBlocked)
-	case "closed":
-		return StatusClosedStyle.Render(StatusIconClosed)
-	case "deferred":
-		return MutedStyle.Render(StatusIconDeferred)
-	case "pinned":
-		return StatusPinnedStyle.Render(StatusIconPinned)
-	default:
-		return "?" // unknown status
-	}
-}
-
-// RenderPriority renders a priority level with semantic styling
-// Format: "● P0" (icon + label)
-// P0/P1/P2 get color; P3/P4 use standard text
-func RenderPriority(priority int) string {
-	label := fmt.Sprintf("%s P%d", PriorityIcon, priority)
-	switch priority {
-	case 0:
-		return PriorityP0Style.Render(label)
-	case 1:
-		return PriorityP1Style.Render(label)
-	case 2:
-		return PriorityP2Style.Render(label)
-	case 3:
-		return PriorityP3Style.Render(label)
-	case 4:
-		return PriorityP4Style.Render(label)
-	default:
-		return label
-	}
-}
-
-// RenderPriorityCompact renders just the priority label without icon
-// Format: "P0"
-// Use when space is constrained or icon would be redundant
-func RenderPriorityCompact(priority int) string {
-	label := fmt.Sprintf("P%d", priority)
-	switch priority {
-	case 0:
-		return PriorityP0Style.Render(label)
-	case 1:
-		return PriorityP1Style.Render(label)
-	case 2:
-		return PriorityP2Style.Render(label)
-	case 3:
-		return PriorityP3Style.Render(label)
-	case 4:
-		return PriorityP4Style.Render(label)
-	default:
-		return label
-	}
-}
-
-// RenderType renders an issue type with semantic styling
-// bugs and epics get color; all other types use standard text
-func RenderType(issueType string) string {
-	switch issueType {
-	case "bug":
-		return TypeBugStyle.Render(issueType)
-	case "feature":
-		return TypeFeatureStyle.Render(issueType)
-	case "task":
-		return TypeTaskStyle.Render(issueType)
-	case "epic":
-		return TypeEpicStyle.Render(issueType)
-	case "chore":
-		return TypeChoreStyle.Render(issueType)
-	default:
-		return issueType
-	}
 }

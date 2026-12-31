@@ -147,7 +147,6 @@ The `hm-sync` plugin runs the sync, and the daemon reads `hm status` after each 
 - `internal/tiersweep/gotier.go` `<package>`
 - `internal/tiersweep/gtbuild.go` `<package>`
 - `internal/tmux/exec.go` `realExec`
-- `internal/ui/pager.go` `ToPager`
 - `internal/update/installer.go` `<package>`
 - `internal/util/exec.go` `ExecRun`
 - `internal/util/exec.go` `ExecWithOutput`
