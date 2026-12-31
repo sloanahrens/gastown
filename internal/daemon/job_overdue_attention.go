@@ -23,7 +23,7 @@ type JobReading struct {
 	// LastRun is the job's last completion, the zero time when none is recorded.
 	LastRun time.Time
 	// Due is the recorded next-due time of the job's newest run, never a
-	// cadence-derived one; the zero time when none is recorded (gt-clk042).
+	// cadence-derived one; the zero time when none is recorded.
 	Due     time.Time
 	Cadence time.Duration
 	// Grace is the slack the job's overdue check allows past its cadence, zero
@@ -42,18 +42,18 @@ const (
 )
 
 // jobOverdueListKey is the one item a list that cannot be read raises, so the
-// queue never reads a broken read as a list with no overdue jobs (gt-1ytq9f).
+// queue never reads a broken read as a list with no overdue jobs.
 const jobOverdueListKey = "job-overdue:list"
 
 // jobOverdueWakePrefix is attention's wake key prefix, so the daemon that
-// builds the key and the rule that reads it cannot drift (gt-liofkr).
+// builds the key and the rule that reads it cannot drift.
 const jobOverdueWakePrefix = attention.JobOverdueWakePrefix
 
 // jobOverdueWakeJobs is the named table of maintenance jobs whose lapsed
 // cadence the town cannot wait for: each raises the wake key once it has
-// missed two cadences, so the overseer restarts it or finds what stopped it
-// (gt-obe5qp). duty:backup is the reconciler's nightly backup duty row, which
-// takes over the wake from the retired dolt_backup row (gt-tovu8m). The jobs
+// missed two cadences, so the overseer restarts it or finds what stopped it.
+// duty:backup is the reconciler's nightly backup duty row, which
+// takes over the wake from the retired dolt_backup row. The jobs
 // list folds duty:backup and duty:town_state into nightly_backups when it holds
 // both, so the wake reads nightly_backups then; duty:backup still names the
 // wake when the record holds only the backup duty and nothing folds.
@@ -64,7 +64,7 @@ var jobOverdueWakeJobs = map[string]bool{
 }
 
 // JobOverdueDutyGCPrefix names a per-database gc duty row; internal/jobs pins
-// it so its rows and the daemon's wake key cannot drift (gt-n3cwnr).
+// it so its rows and the daemon's wake key cannot drift.
 const JobOverdueDutyGCPrefix = "duty:" + config.ReconcilerDutyGC + ":"
 
 // specDispatchJobName is the job list's row for the spec dispatcher patrol.
@@ -82,7 +82,7 @@ const tierSweepJobName = "tier_sweep"
 // jobOverdueHoldGrace is how long the spec dispatcher may take to record a run
 // before its lapsed cadence reads as overdue, counted from the town hold that
 // lifted and from the daemon that started: the last run ages by the hold or the
-// restart. It matches the least grace of internal/jobs (gt-87ot1n).
+// restart. It matches the least grace of internal/jobs.
 const jobOverdueHoldGrace = 10 * time.Minute
 
 // JobListSource lists the town's maintenance jobs at now. It is nil until the
@@ -108,17 +108,17 @@ func (d *Daemon) jobListFrom(list func(townRoot string, now time.Time) ([]JobRea
 // A list that cannot be read raises one item keyed jobOverdueListKey naming
 // the failure, and no error, so the item clears on the next tick the list
 // reads. A job patrolOff reports off raises nothing: it is switched off, not
-// overdue (gt-9r7i8p). A spec_dispatch reading that has not failed raises
+// overdue. A spec_dispatch reading that has not failed raises
 // nothing while an operator hold parks its ticker: the hold stops the tick on
-// purpose, so the job's lapsed cadence is the hold and not a fault
-// (gt-h3s6hc), and for jobOverdueHoldGrace after the hold lifts (gt-87ot1n) or
-// after the daemon starts (gt-mgdb77). A tier_sweep reading raises nothing
+// purpose, so the job's lapsed cadence is the hold and not a fault,
+// and for jobOverdueHoldGrace after the hold lifts or
+// after the daemon starts. A tier_sweep reading raises nothing
 // while a configured sweep rig has a young in-flight mark: the cycle records
 // its run when it ends, so a cycle longer than the cadence is its own work, not
-// a fault (gt-yqd94y). An update reading raises nothing while the update
+// a fault. An update reading raises nothing while the update
 // patrol's latest decision is a fresh nothing due (updateNothingDueFresh): an
-// idle town has nothing to roll (gt-bvr0cq). With no source wired it raises nothing.
-// A landing_worker reading that has not failed is quiet under landing.hold (gt-7zmvjo).
+// idle town has nothing to roll. With no source wired it raises nothing.
+// A landing_worker reading that has not failed is quiet under landing.hold.
 func (s *attentionSources) collectJobOverdue(context.Context) ([]attention.Item, error) {
 	if s.jobList == nil {
 		return nil, nil
@@ -172,7 +172,7 @@ func (s *attentionSources) collectJobOverdue(context.Context) ([]attention.Item,
 }
 
 // jobOverdueRaises reports whether one reading raises an item: the job is
-// overdue, or its newest outcome failed whatever its state (gt-utf4tf). The
+// overdue, or its newest outcome failed whatever its state. The
 // rest are named skips: no_cadence, never_run (a patrol the town has disabled
 // stays here), and unknown with no failed outcome.
 func jobOverdueRaises(r JobReading) bool {
@@ -191,8 +191,8 @@ func jobOverdueRaises(r JobReading) bool {
 // jobOverdueHeldDispatch reports whether one reading is the spec dispatcher's
 // while an operator hold parks the ticker. A held tick returns before it
 // records a run, so the job's last run ages past its cadence with nothing
-// having gone wrong: the hold asked for the quiet, so the job is not overdue
-// (gt-h3s6hc). A failed reading still raises, and a nil hold or an empty hold
+// having gone wrong: the hold asked for the quiet, so the job is not overdue.
+// A failed reading still raises, and a nil hold or an empty hold
 // reason is no hold.
 func jobOverdueHeldDispatch(r JobReading, hold func() string) bool {
 	if r.Name != specDispatchJobName || r.Outcome == jobOutcomeFailed {
@@ -202,13 +202,13 @@ func jobOverdueHeldDispatch(r JobReading, hold func() string) bool {
 }
 
 // jobOverdueHeldLanding is the landing worker's reading while landing.hold stands:
-// its lapsed cadence is the hold, not a fault (gt-7zmvjo). A failed reading still raises.
+// its lapsed cadence is the hold, not a fault. A failed reading still raises.
 func jobOverdueHeldLanding(r JobReading, hold func() string) bool {
 	return r.Name == landingWorkerJobName && r.Outcome != jobOutcomeFailed && hold != nil && hold() != ""
 }
 
 // jobOverdueUpdateIdle reports whether one reading is the update patrol's while
-// its nothing-due decision is fresh at now (gt-bvr0cq). A failed reading raises.
+// its nothing-due decision is fresh at now. A failed reading raises.
 func jobOverdueUpdateIdle(r JobReading, idle func(time.Time) bool, now time.Time) bool {
 	return r.Name == updatePatrolJobName && r.Outcome != jobOutcomeFailed && idle != nil && idle(now)
 }
@@ -216,7 +216,7 @@ func jobOverdueUpdateIdle(r JobReading, idle func(time.Time) bool, now time.Time
 // jobOverdueHeldDispatchAfterGrace reports whether one reading is the spec
 // dispatcher's, its last run is from before the town hold, and now is still
 // inside jobOverdueHoldGrace after the hold lifted: the last run ages by the
-// whole length of the hold, so this tail is the hold, not a fault (gt-87ot1n).
+// whole length of the hold, so this tail is the hold, not a fault.
 // A failed reading still raises, a nil or zero held time skips nothing, and a
 // run recorded after the lift is judged as today.
 func jobOverdueHeldDispatchAfterGrace(r JobReading, heldAt func() time.Time, now time.Time) bool {
@@ -233,8 +233,8 @@ func jobOverdueHeldDispatchAfterGrace(r JobReading, heldAt func() time.Time, now
 // jobOverdueSpecDispatchAfterStart reports whether one reading is the spec
 // dispatcher's, its last run is from before the daemon started, and now is
 // still inside jobOverdueHoldGrace after that start: the new daemon has not had
-// time to record a run, so its lapsed cadence is the restart, not a fault
-// (gt-mgdb77). A failed reading still raises, a nil or zero start skips
+// time to record a run, so its lapsed cadence is the restart, not a fault.
+// A failed reading still raises, a nil or zero start skips
 // nothing, and a run recorded after the start is judged as today. Each restart
 // opens the grace again, so this rule alone does not report a dispatcher that
 // stays dead across restarts closer together than jobOverdueHoldGrace.
@@ -249,7 +249,7 @@ func jobOverdueSpecDispatchAfterStart(r JobReading, startedAt func() time.Time, 
 	return !now.After(start.Add(jobOverdueHoldGrace))
 }
 
-// jobOverdueTickerJobs are the plain tickers whose first run waits one cadence (gt-65583t).
+// jobOverdueTickerJobs are the plain tickers whose first run waits one cadence.
 var jobOverdueTickerJobs = map[string]bool{
 	"image_pins": true, "deepseek_balance": true, "people_eater": true, "findings_filer": true,
 	"outbox_poll": true, "sandbox_sampler": true, "landing_infra": true, "cloud_check": true,
@@ -257,7 +257,7 @@ var jobOverdueTickerJobs = map[string]bool{
 }
 
 // jobOverdueTickerAfterStart raises nothing for a table ticker job last run before
-// the start until its first run is late, the rule of TickerQuietAfterStart (gt-65583t).
+// the start until its first run is late, the rule of TickerQuietAfterStart.
 // The collector only: the jobs list and pane read no start, so they still read overdue.
 func jobOverdueTickerAfterStart(r JobReading, startedAt func() time.Time, now time.Time) bool {
 	if startedAt == nil {
@@ -268,7 +268,7 @@ func jobOverdueTickerAfterStart(r JobReading, startedAt func() time.Time, now ti
 
 // TickerQuietAfterStart reports whether a table ticker job's lapsed cadence is the
 // daemon's start, not a fault: a recorded last run before a known start is quiet until
-// one cadence after start, capped at two cadences after the last run, plus grace (gt-0923hn).
+// one cadence after start, capped at two cadences after the last run, plus grace.
 func TickerQuietAfterStart(name string, lastRun time.Time, failed bool, cadence, grace time.Duration, start, now time.Time) bool {
 	if !jobOverdueTickerJobs[name] || failed || start.IsZero() || lastRun.IsZero() || !lastRun.Before(start) {
 		return false
@@ -283,7 +283,7 @@ func TickerQuietAfterStart(name string, lastRun time.Time, failed bool, cadence,
 // jobOverdueTierSweepInFlight reports whether one reading is the tier sweep's
 // and a configured sweep rig has a young in-flight mark: the cycle records its
 // run when it ends, so a cycle longer than the cadence reads overdue while it
-// is doing its own work (gt-yqd94y). A failed reading still raises; no mark, an
+// is doing its own work. A failed reading still raises; no mark, an
 // old mark, or an unreadable mark (logged) skips nothing, and so do a nil
 // reader and no configured rigs. The young test is the sweep's own
 // tierSweepMarkYoung, so a mark the sweep would resume is a cycle still running.
@@ -312,8 +312,8 @@ func (s *attentionSources) jobOverdueTierSweepInFlight(r JobReading) bool {
 
 // jobOverdueSummary is the item's text: a newest failed run says so and when
 // it ran; an overdue job names its last run age and its cadence, unless it
-// recorded a next-due time, which it names as the missed deadline (gt-clk042),
-// or with no run recorded it names the cadence alone (gt-03w0mb).
+// recorded a next-due time, which it names as the missed deadline,
+// or with no run recorded it names the cadence alone.
 func jobOverdueSummary(r JobReading, now time.Time) string {
 	if r.Outcome == jobOutcomeFailed {
 		if r.LastRun.IsZero() {
@@ -334,7 +334,7 @@ func jobOverdueSummary(r JobReading, now time.Time) string {
 
 // jobOverdueKey is the item key one overdue job raises. An overdue
 // per-database gc duty wakes on its state alone: a duty row's cadence is its
-// limit, so the two-cadence rule would delay the alarm by days (gt-n3cwnr). A
+// limit, so the two-cadence rule would delay the alarm by days. A
 // job in jobOverdueWakeJobs raises the wake key once now is more than twice
 // its cadence past its last run; every other job, and a wake job short of
 // that, raises the info key. A cadence that says nothing (zero or negative)

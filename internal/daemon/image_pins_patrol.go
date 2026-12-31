@@ -1,12 +1,12 @@
 package daemon
 
-// The image pins patrol tick (gt-ouyejg): one tick reads the pins file and each
+// The image pins patrol tick: one tick reads the pins file and each
 // pin's source tip, asks the planner, and files the one refresh bead the
 // planner says is due. The tick writes neither pins file, so the refresh itself
 // stays a polecat's landing. Everything the tick reads or files is a seam, so a
 // unit test drives every branch with no file, network or git.
 //
-// This file also registers the patrol (gt-01lcq2): the ticker the daemon starts
+// This file also registers the patrol: the ticker the daemon starts
 // it on, the interval its config entry names, the town's own seams the trigger
 // hands the tick, and the attention collector that publishes what the tick
 // found.
@@ -66,7 +66,7 @@ const (
 	imagePinsJoinWait = 10 * time.Second
 
 	// imagePinHoldTicks is the consecutive failed ticks a pin reads from its last
-	// good state: two is an hour at the default cadence (gt-tvtrx1).
+	// good state: two is an hour at the default cadence.
 	imagePinHoldTicks = 2
 )
 
@@ -85,7 +85,7 @@ func imagePinsInterval(config *DaemonPatrolConfig) time.Duration {
 // startImagePinsTicker makes the image_pins patrol's own ticker whether or not
 // the patrol is on, so a reload that switches it on runs from the next tick. The
 // tick checks isPatrolActive, so a tick while it is off does nothing: the pins
-// move on a cadence of their own (gt-01lcq2). The interval is the patrol's
+// move on a cadence of their own. The interval is the patrol's
 // configured one, or its default.
 func (d *Daemon) startImagePinsTicker() (<-chan time.Time, func()) {
 	interval := imagePinsInterval(d.patrol())
@@ -335,7 +335,7 @@ func (d *Daemon) readImagePinsFile(ctx context.Context) ([]byte, error) {
 // read raises no item.
 //
 // The file is parsed once, here, and each pin is read from that parse: a second
-// parse would resolve the {owner} placeholder again (gt-wdg0a3).
+// parse would resolve the {owner} placeholder again.
 func (d *Daemon) readImagePinTips(ctx context.Context, data []byte) ([]ImagePinState, error) {
 	cmp, err := d.imagePinsCompare()
 	if err != nil {
@@ -349,7 +349,7 @@ func (d *Daemon) readImagePinTips(ctx context.Context, data []byte) ([]ImagePinS
 	tipGit := d.imagePinsTipGit(ctx)
 	pathCount := d.imagePinsPathCount(ctx)
 	// The devops pin also counts the directories the images build's gap note names,
-	// read from the gt source repository whose runs hold it (gt-t5lpkq). When that
+	// read from the gt source repository whose runs hold it. When that
 	// read fails, each pin with an input list is that error and is never counted.
 	owner, repo, err := d.imagePinsGapRepo()
 	if err == nil {
@@ -397,7 +397,7 @@ func (d *Daemon) logImagePinReads(states []ImagePinState, took time.Duration) {
 // failed read at a moved commit keeps its error at once. A refusal (a judgment
 // that the pin must not move, not a failed call) is kept at once and stored as
 // the pin's last state, so a transport failure after it holds the refusal rather
-// than the good read from before it (gt-yfvld4). Each held pin is logged instead
+// than the good read from before it. Each held pin is logged instead
 // of queued as an item.
 func (d *Daemon) holdFailedImagePins(states []ImagePinState) {
 	if d.imagePinsLast == nil {
@@ -410,9 +410,9 @@ func (d *Daemon) holdFailedImagePins(states []ImagePinState) {
 			continue
 		}
 		// A refusal is a judgment, not a failed call: it is kept at once and uses
-		// none of the hold (gt-rtxkwt). It is still the pin's last state, so a
+		// none of the hold. It is still the pin's last state, so a
 		// transport failure after it holds the refusal rather than the good read
-		// from before it (gt-yfvld4).
+		// from before it.
 		if errors.Is(st.Err, daemonimage.ErrPinRefused) {
 			d.imagePinsLast[st.Name] = *st
 			continue
@@ -420,7 +420,7 @@ func (d *Daemon) holdFailedImagePins(states []ImagePinState) {
 		last, ok := d.imagePinsLast[st.Name]
 		// The held state is the last good read of the commit it was read at: a
 		// failed read after the file moved that pin is kept at once, and its
-		// count starts over, since a count is for one commit (gt-ki0ir9).
+		// count starts over, since a count is for one commit.
 		if !ok || last.Pin != st.Pin {
 			d.imagePinsFails[st.Name] = 0
 			continue
@@ -464,7 +464,7 @@ func fillImagePinAges(states []ImagePinState, urlOf func(name string) string, ag
 // urlOf names for it. A pin at its tip has trailed nothing, and a state with an
 // Err is already unreadable, so neither makes a call. A failed since read is
 // that pin's AgeErr with no BehindSince, logged once through logger: the time
-// is missing, while the pin's commit count still reads (gt-wubekc).
+// is missing, while the pin's commit count still reads.
 func fillImagePinBehindSince(states []ImagePinState, urlOf func(name string) string, sinceOf func(url, pin, tip string) (time.Time, error), logger *log.Logger) {
 	for i := range states {
 		st := &states[i]
@@ -614,7 +614,7 @@ func (d *Daemon) imagePinsFetchPair(ctx context.Context, url, pin, tip string) (
 // imagePinsAge is the production age read: the tip's committer time minus the
 // pin's, fetched the way imagePinsPathCount fetches. A pin or tip that is not 40
 // lowercase hex is refused before any git call. A failed git call, a non-numeric
-// answer or a negative age (the pin newer than its tip) is an error (gt-qi51ka).
+// answer or a negative age (the pin newer than its tip) is an error.
 func (d *Daemon) imagePinsAge(ctx context.Context) func(url, pin, tip string) (time.Duration, error) {
 	return func(url, pin, tip string) (time.Duration, error) {
 		repo, err := d.imagePinsFetchPair(ctx, url, pin, tip)
@@ -706,11 +706,11 @@ func imagePinsCompareFor(apiBase, tokenPath string) (ImagePinCompare, error) {
 // town's mutation routing environment over that rig's .beads, so BEADS_DIR names
 // the rig's .beads — the store the call reads, which the bd gateway forwarder
 // places the call in — and a refresh bead created with no ID prefix files into
-// the rig's database, not the town's (gt-dl9ug0). An inherited database pin is
+// the rig's database, not the town's. An inherited database pin is
 // stripped, so prefix routing chooses the database and the town's named Dolt
-// endpoint the server (gt-ff9cxi). The wrapper is NewPlain because the bd
+// endpoint the server. The wrapper is NewPlain because the bd
 // deadline and the process group are asked on the plain wrapper, which panics
-// when handed any other (gt-fu9c8a).
+// when handed any other.
 func (d *Daemon) imagePinsBeads() beads.Client {
 	opts := []beads.Option{beads.WithBin(d.bdPathOrDefault())}
 	if d.imagePinsBeadRunner != nil {
@@ -782,7 +782,7 @@ func (s imagePinsTickSeams) planner() func(pins []ImagePinState, open *ImagePinR
 // runImagePinsTick runs one tick. It returns the id of the bead it filed ("" when
 // nothing was due), the planner's items unchanged, and the first error, with the
 // items the planner raised before that error. The tick raises none itself: the
-// registration bead raises and clears them (gt-9oap8n), so an item dropped here
+// registration bead raises and clears them, so an item dropped here
 // never reaches an operator.
 func runImagePinsTick(ctx context.Context, s imagePinsTickSeams) (string, []ImagePinItem, error) {
 	if err := s.check(); err != nil {

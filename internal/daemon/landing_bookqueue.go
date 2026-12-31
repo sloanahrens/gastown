@@ -13,8 +13,8 @@ import (
 )
 
 // bookQueueShutdownWait bounds shutdown's wait for the deferred-bookkeeping
-// queues (gt-yzgory). It is short because a SIGTERM has already drained them
-// through the in-flight count a queued job holds (gt-k7glkk): a job still
+// queues. It is short because a SIGTERM has already drained them
+// through the in-flight count a queued job holds: a job still
 // running at the bound is left to the landings-file repair at the next start.
 const bookQueueShutdownWait = 5 * time.Second
 
@@ -22,20 +22,20 @@ const bookQueueShutdownWait = 5 * time.Second
 const bookOverdueAlertSource = "deferred_bookkeeping"
 
 // bookOverdueAlertKey is one hung job's alert identity: per bead, so two beads'
-// hung jobs stay two escalations and a repeat for one bead is one (gt-mxfezc).
+// hung jobs stay two escalations and a repeat for one bead is one.
 func bookOverdueAlertKey(beadID string) string {
 	return bookOverdueAlertSource + ":overdue:" + beadID
 }
 
-// wireBookQueue gives a rig's landing worker deferred bookkeeping (gt-jz0tp6).
+// wireBookQueue gives a rig's landing worker deferred bookkeeping.
 // The switch is per rig, so a rig the config does not list keeps the inline
 // path with its Lander and Worker untouched. A listed rig's Lander returns
 // after the durable writes, and its queue runs the rest, logging a panicked
-// job through the daemon's logger (gt-maqaag).
+// job through the daemon's logger.
 //
 // The queue counts as a landing pass in flight from its first queued job until
 // its last one returns, so every hold and drain waits for the bookkeeping as
-// well as for a pass (gt-k7glkk). Begin adds to the count directly instead of
+// well as for a pass. Begin adds to the count directly instead of
 // calling beginLandingPass, which refuses a slot under a hold: a job added then
 // must still keep the hold waiting for it.
 func (d *Daemon) wireBookQueue(rig string, cfg *config.LandingWorkerConfig, l *land.Lander, w *landworker.Worker) {
@@ -49,7 +49,7 @@ func (d *Daemon) wireBookQueue(rig string, cfg *config.LandingWorkerConfig, l *l
 		End:   d.landingPassEnded,
 		// The alert goes out on its own goroutine: gt escalate retries for
 		// minutes under load, and the drain this hook runs on is what the rig's
-		// holds, upgrade, rebuild and maintenance paths wait for (gt-mxfezc).
+		// holds, upgrade, rebuild and maintenance paths wait for.
 		Overdue: func(beadID string, bound time.Duration) {
 			go d.escalateAlert(bookOverdueAlertKey(beadID), bookOverdueAlertSource,
 				fmt.Sprintf("the bookkeeping job for %s in rig %s has run longer than %s and is still running; the rig's upgrade, rebuild, maintenance and hold paths are waiting on it", beadID, rig, bound))
@@ -67,7 +67,7 @@ func (d *Daemon) wireBookQueue(rig string, cfg *config.LandingWorkerConfig, l *l
 // waitForBookQueues waits for every rig's bookkeeping queue to drain, with one
 // bound shared by all of them, and names the rigs still running a job when the
 // bound passes: their bead records are left to the landings-file repair at the
-// next start (gt-yzgory).
+// next start.
 func (d *Daemon) waitForBookQueues() {
 	d.bookQueuesMu.Lock()
 	queues := make(map[*landworker.BookQueue]string, len(d.bookQueues))

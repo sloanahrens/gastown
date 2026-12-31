@@ -1,6 +1,6 @@
 package daemon
 
-// The pin refresh planner (gt-wmoa0d) decides, from the four pins' reads and
+// The pin refresh planner decides, from the four pins' reads and
 // the one refresh bead that may already be open, whether the daemon files a
 // shaped bead for a polecat to land. Filing nothing is the normal state: the
 // patrol ticks far more often than a pin trails by the file threshold.
@@ -18,14 +18,14 @@ import (
 const (
 	// imagePinsRefreshStuck is how long an open refresh bead may sit before
 	// the planner raises image-pins-refresh-stuck. Three hours is long enough
-	// that one gate and one landing of the bead are not the item (gt-wmoa0d).
+	// that one gate and one landing of the bead are not the item.
 	imagePinsRefreshStuck = 3 * time.Hour
 	// imagePinsRefreshStuckKey is the one item this half of the planner
 	// raises. There is one open refresh bead at a time, so one key holds it.
 	imagePinsRefreshStuckKey = "image-pins-refresh-stuck"
 	// imagePinsStaleBehind is how many commits behind its tip a pin must be
 	// before the planner raises image-pins-stale for it. The operator approved
-	// stale at 30 on 2026-11-14 (gt-wmoa0d); the drift guard's
+	// stale at 30 on 2026-11-14; the drift guard's
 	// daemonimage.MaxPinBehind is the bound that stops a roll.
 	imagePinsStaleBehind = 30
 	// imagePinsFileBehind is how many commits behind its tip a pin must be
@@ -34,18 +34,17 @@ const (
 	// imagePinsStaleBehind; both sit under the drift guard's
 	// daemonimage.MaxPinBehind. The patrol ticks every 30 minutes by default,
 	// so tick, dispatch and landing must fit in the margin under that bound:
-	// 15 leaves 25 commits, about 75 minutes at a commit every three minutes
-	// (gt-hc7fk3, gt-3gcvcc).
+	// 15 leaves 25 commits, about 75 minutes at a commit every three minutes.
 	imagePinsFileBehind = 15
 	// imagePinsFileAge is how much older than its source's tip a pin's commit
 	// may be before the planner files a refresh bead: two days under the drift
 	// guard's daemonimage.MaxPinAge bound, so a low-traffic source the commit
 	// count never catches still lands a refresh before the guard refuses the
-	// build (gt-263ppi). Both read the age from committer times, as Age does.
+	// build. Both read the age from committer times, as Age does.
 	// The margin is two days, not one: the refresh must land, not just be
 	// filed, inside it. The same bound is how long a pin may have trailed its
 	// source's tip, however few commits behind it is and however new the tip
-	// is, so a source that moves in bursts files too (gt-4bsghy).
+	// is, so a source that moves in bursts files too.
 	imagePinsFileAge = daemonimage.MaxPinAge - 48*time.Hour
 	// imagePinsStaleKey and imagePinsUnreadableKey are the per-pin items this
 	// planner raises. Each names its pin in ImagePinItem.Pin.
@@ -53,7 +52,7 @@ const (
 	imagePinsUnreadableKey = "image-pins-unreadable"
 	// imagePinsErrMax is how many characters of a failed read's error the
 	// unreadable item carries, so a long error a command prints cannot push the
-	// item past one line (gt-s0x1bk).
+	// item past one line.
 	imagePinsErrMax = 300
 )
 
@@ -68,8 +67,8 @@ type ImagePinState struct {
 	// Total is every commit the pin trails its source tip by, relevant to its
 	// inputs or not: the compare API's total_commits. A pin with an input list
 	// has Behind counted through its inputs and Total from the compare, so the
-	// planner can say "N touching its inputs of M behind" (gt-a682mo); a pin
-	// with no input list has Total equal to Behind (gt-la59lv).
+	// planner can say "N touching its inputs of M behind"; a pin
+	// with no input list has Total equal to Behind.
 	Total int
 	// Age is the tip's committer time minus the pin's, zero where it was not
 	// read. A pin at its tip has not aged against it, so Age files nothing
@@ -77,7 +76,7 @@ type ImagePinState struct {
 	Age time.Duration
 	// BehindSince is the oldest committer time among the commits the pin trails
 	// its source tip by, zero where it was not read. A pin at its tip has
-	// trailed nothing, so it carries no time (gt-wubekc).
+	// trailed nothing, so it carries no time.
 	BehindSince time.Time
 	// Err is the read failure for this pin. Its distance from the tip is
 	// unknown, so the planner never files on it, whatever Behind holds.
@@ -86,10 +85,10 @@ type ImagePinState struct {
 	// records the age's, and fillImagePinBehindSince the behind-since read's. The
 	// pin's commit count and tip were read, so the planner's commit-count rules
 	// still apply to it, and it raises an image-pins-unreadable item for the
-	// pin (gt-0hb3sx, gt-wubekc).
+	// pin.
 	AgeErr error
 	// LacksFloor marks a bd pin whose own commit does not hold the samples
-	// build, read when that commit is not its source's tip (gt-o2hvs3). It is
+	// build, read when that commit is not its source's tip. It is
 	// set before the lag read, so a state with an Err may carry it; the planner
 	// files only on a pin whose Err is nil.
 	LacksFloor bool
@@ -183,7 +182,7 @@ func PlanImagePins(pins []ImagePinState, open *ImagePinRefreshBead, now time.Tim
 		// not aged against it. A pin that has trailed its source for the same
 		// age files however new the tip, so a source that moves in bursts is
 		// not missed by both clocks. A bd pin whose own commit lacks the samples
-		// build files whatever its count and age (gt-o2hvs3). Err was handled
+		// build files whatever its count and age. Err was handled
 		// above, so a failed read never reaches this rule.
 		if pin.Behind >= imagePinsFileBehind || (pin.Tip != pin.Pin && pin.Age >= imagePinsFileAge) || pin.LacksFloor || pinTrailedTooLong(pin, now) {
 			plan.File = append(plan.File, pin)
@@ -204,7 +203,7 @@ func PlanImagePins(pins []ImagePinState, open *ImagePinRefreshBead, now time.Tim
 // pinHasInputCount is whether a pin's distance is said as "N touching its inputs
 // of M behind": the pin has an input list, whose commits Behind counts, and a
 // Total the compare read. A pin with no input list has Total equal to Behind,
-// so "touching its inputs" would be false for it (gt-a682mo).
+// so "touching its inputs" would be false for it.
 func pinHasInputCount(pin ImagePinState) bool {
 	return len(daemonimage.PinInputPaths(pin.Name)) > 0 && pin.Total > 0
 }
@@ -223,7 +222,7 @@ func pinBehindPhrase(pin ImagePinState) string {
 // imagePinsFileAge by now: the oldest commit it trails was committed at least
 // that long before now, so the pin files however few commits it trails and
 // however new the tip is. A zero BehindSince is a read that did not happen, so
-// it files nothing (gt-4bsghy).
+// it files nothing.
 func pinTrailedTooLong(pin ImagePinState, now time.Time) bool {
 	return !pin.BehindSince.IsZero() && now.Sub(pin.BehindSince) >= imagePinsFileAge
 }
@@ -233,7 +232,7 @@ func pinTrailedTooLong(pin ImagePinState, now time.Time) bool {
 // imagePinsErrMax characters, inside the sentence that says the pin is not
 // counted as fresh and no refresh bead is filed for it. The item is one line
 // because a multi-line bd floor guard's error is the case it exists for; an
-// error whose text is empty keeps the sentence alone (gt-s0x1bk).
+// error whose text is empty keeps the sentence alone.
 func unreadableSummary(pin ImagePinState) string {
 	const notFresh = "; it is not counted as fresh, and no refresh bead is filed for it"
 	errText := strings.TrimSpace(strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ").Replace(pin.Err.Error()))

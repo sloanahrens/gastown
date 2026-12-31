@@ -9,7 +9,7 @@ import (
 
 // Names of the holds on new landing passes. Each job releases only its own, so
 // a released upgrade restart does not free a pass while rebuild_om is still
-// swapping the om those passes run against (gt-0hsf6).
+// swapping the om those passes run against.
 const (
 	landingHoldUpgradeRestart = "upgrade-restart"
 	landingHoldRebuildOM      = "rebuild-om"
@@ -19,14 +19,14 @@ const (
 	// landingHoldMaintenanceGC is the scheduled gc's hold (maintenance_gc.go):
 	// a landing pass is a hard hold for the gc's quiet guard, and the queue
 	// refilled the gap the gc waited for, so the gc stops new passes and waits
-	// out the ones in flight (gt-j5q02z).
+	// out the ones in flight.
 	landingHoldMaintenanceGC = "maintenance-gc"
 )
 
 // landingHolds is the daemon's set of holds on new landing passes: the landing
 // workers start no pass while any hold is taken, so a job that needs the town
 // quiet stops new work and waits out what is in flight instead of competing
-// with an endless queue (gt-0hsf6).
+// with an endless queue.
 type landingHolds struct {
 	mu    sync.Mutex
 	holds map[string]*landingHold
@@ -103,7 +103,7 @@ func (h *landingHolds) passesIdle() {
 // beginLandingPass takes a slot in the in-flight count for a pass, unless a
 // hold went on since the caller's last check. A pass that slipped in after
 // that check would otherwise start beside the install or the restart the hold
-// waits for; a refused pass gives its slot back at once (gt-0hsf6).
+// waits for; a refused pass gives its slot back at once.
 func (d *Daemon) beginLandingPass() bool {
 	d.landingPasses.Add(1)
 	if d.landingPassWindowFn != nil {
@@ -124,8 +124,8 @@ func (d *Daemon) landingPassEnded() {
 	}
 }
 
-// landingPassCount is the in-flight count the health report carries
-// (gt-u98suh). A health source built without a daemon has no passes to count,
+// landingPassCount is the in-flight count the health report carries.
+// A health source built without a daemon has no passes to count,
 // as landingPausedReason has no pause to report.
 func (d *Daemon) landingPassCount() int {
 	if d == nil {
@@ -136,7 +136,7 @@ func (d *Daemon) landingPassCount() int {
 
 // upgradeRestartDrains reports whether an upgrade restart holds the landing
 // passes off. It answers for the restart's own work only: a rebuild_om hold
-// parks no ticker and starts no sling wait (gt-0hsf6).
+// parks no ticker and starts no sling wait.
 func (d *Daemon) upgradeRestartDrains() bool {
 	return d.landingHolds.heldBy(landingHoldUpgradeRestart)
 }
@@ -144,13 +144,12 @@ func (d *Daemon) upgradeRestartDrains() bool {
 // landingPassDraining reports whether the landing pass in flight must stop
 // claiming beads: any job's hold counts, the upgrade restart's and
 // rebuild_om's alike. A pass that kept claiming under rebuild_om's hold would
-// run the whole queue and the drain would wait out its bound for nothing
-// (gt-0hsf6).
+// run the whole queue and the drain would wait out its bound for nothing.
 func (d *Daemon) landingPassDraining() bool {
 	return d.landingHolds.held()
 }
 
-// landingHoldAnyReason is why the attention patrol says landing passes are held (gt-ivhcmr).
+// landingHoldAnyReason is why the attention patrol says landing passes are held.
 func (d *Daemon) landingHoldAnyReason() string {
 	if reason := d.landingHoldFileReason(); reason != "" {
 		return reason

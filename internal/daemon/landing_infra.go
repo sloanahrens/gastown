@@ -18,7 +18,7 @@ import (
 	"github.com/steveyegge/gastown/internal/townhealth"
 )
 
-// The landing_infra patrol is the landing worker's companion (gt-fn9e6.11).
+// The landing_infra patrol is the landing worker's companion.
 // A Forgejo instance that is down, or a run queue no runner is picking up,
 // does not change what landing does: the candidate gate waits out CI silence
 // and the worker retries it on the infrastructure path. What it does change is
@@ -28,7 +28,7 @@ import (
 // health line, and raises one escalation per condition once the failure has
 // lasted long enough to be an outage rather than a blip. The run-queue
 // escalation also names the run holding the runner, so the reader who has to
-// cancel one does not have to find it first (gt-koxwa).
+// cancel one does not have to find it first.
 
 // defaultLandingInfraInterval is how often the probe asks. A landing gate
 // waits minutes, so a minute between observations sees an outage well before
@@ -41,10 +41,10 @@ const defaultLandingInfraInterval = 60 * time.Second
 const landingInfraProbeTimeout = 5 * time.Second
 
 // The escalation fingerprints, one per condition: a condition that persists
-// across passes keeps one open escalation (gt-vwry), and a recovery can close
-// exactly the condition it names (gt-fn9e6.11). The runner fingerprint is the
+// across passes keeps one open escalation, and a recovery can close
+// exactly the condition it names. The runner fingerprint is the
 // one operators already have open for the condition, so it survives the signal
-// changing from the runner listing to the run queue (gt-fn9e6.56).
+// changing from the runner listing to the run queue.
 const (
 	alertKeyForgejoDown   = "landing-forgejo-down"
 	alertKeyRunnerOffline = "landing-runner-offline"
@@ -54,7 +54,7 @@ const (
 const landingInfraSource = "landing_infra"
 
 // landingInfraExtraRunnerRedAfter is how long an extra_repos app repository's
-// run may wait on a runner before its escalation raises (gt-9mr11b).
+// run may wait on a runner before its escalation raises.
 const landingInfraExtraRunnerRedAfter = 5 * time.Minute
 
 // landingInfraInterval is the wait between probe passes. Default 60s.
@@ -80,7 +80,7 @@ func landingInfraConfig(config *DaemonPatrolConfig) *LandingInfraConfig {
 //
 // It carries paths, never secrets: the token file's name, not its contents.
 // The token is read inside a pass and lives only in that pass's locals, so no
-// token can reach the probe's recorded state (gt-fn9e6.11).
+// token can reach the probe's recorded state.
 type landingInfraTarget struct {
 	Rig string
 	// Owner and Repo are the rig's Forgejo repository, read from the same
@@ -97,10 +97,10 @@ type landingInfraTarget struct {
 	// TokenErr is why the token path could not be resolved.
 	TokenErr error
 	// ViewerTokenPath is the read-only viewer's token file, the credential the
-	// deploy watch reads a repository with (gt-hcbft). The escalation's name
+	// deploy watch reads a repository with. The escalation's name
 	// for the run holding the runner is read through it, so a town whose
 	// viewer token is missing names no run rather than reading one with the
-	// landing bot's write token (gt-koxwa).
+	// landing bot's write token.
 	ViewerTokenPath string
 	Extra           bool // true for a landing_infra.extra_repos app repository
 }
@@ -110,8 +110,8 @@ type landingInfraTarget struct {
 // merge_queue.forgejo block resolves (rig.ResolveForgejoConfig). That is the
 // same block the landing worker lands through, so the probe watches the
 // instance the rig's CI actually gates; a rig without it lands through
-// GitHub and has no CI queue to watch (gt-fn9e6.11). A rig outside the
-// allowlist lands through nothing here, so it is not watched either (gt-mbw6s).
+// GitHub and has no CI queue to watch. A rig outside the
+// allowlist lands through nothing here, so it is not watched either.
 func (d *Daemon) landingInfraTargets() []landingInfraTarget {
 	pc := d.patrol()
 	if d.landingInfraRigs != nil {
@@ -137,7 +137,7 @@ func (d *Daemon) landingInfraTargets() []landingInfraTarget {
 
 // appendExtraRepoTargets adds each landing_infra.extra_repos entry after the
 // rigs, taking the first rig's instance and token paths; with no rig it carries
-// a BaseErr. A malformed entry adds none and is logged once (gt-7pk3fp).
+// a BaseErr. A malformed entry adds none and is logged once.
 func (d *Daemon) appendExtraRepoTargets(pc *DaemonPatrolConfig, rigs []landingInfraTarget) []landingInfraTarget {
 	refs, err := landingInfraConfig(pc).ExtraRepoRefs()
 	if err != nil {
@@ -179,19 +179,18 @@ func (t landingInfraTarget) withRemote(remoteURL string) landingInfraTarget {
 }
 
 // infraProber makes the probe's HTTP calls. The real one goes through the
-// Forgejo API client; tests inject a fake, so no test reaches the network
-// (gt-fn9e6.11).
+// Forgejo API client; tests inject a fake, so no test reaches the network.
 type infraProber interface {
 	// Version asks the instance its version, the unauthenticated call.
 	Version(ctx context.Context, apiBase string) error
 	// Runs reports the oldest workflow run waiting to be picked up in
-	// owner/repo, the repository's run pickup state (gt-fn9e6.56).
+	// owner/repo, the repository's run pickup state.
 	Runs(ctx context.Context, apiBase, token, owner, repo string) (forgejo.RunPickup, error)
 	// HoldingRun reports the run holding owner/repo's runner, the run an
-	// operator cancels when the queue stalls (gt-koxwa).
+	// operator cancels when the queue stalls.
 	HoldingRun(ctx context.Context, apiBase, token, owner, repo string) (forgejo.RunHolder, error)
 	// RunningTaskIDs reports the Actions task ids running in owner/repo, the
-	// read the daemon's runningTasks seam makes (gt-unko5a).
+	// read the daemon's runningTasks seam makes.
 	RunningTaskIDs(ctx context.Context, apiBase, token, owner, repo string) ([]int64, error)
 }
 
@@ -261,8 +260,7 @@ type infraResult struct {
 	ok        bool
 	detail    string
 	// waitingSince is when the oldest run waiting on a runner was created;
-	// zero when nothing is waiting. waitingRun is that run's id
-	// (gt-fn9e6.56).
+	// zero when nothing is waiting. waitingRun is that run's id.
 	waitingSince time.Time
 	waitingRun   int64
 }
@@ -333,14 +331,14 @@ func (st *landingInfraState) report() townhealth.LandingInfraReport {
 // infraAlertAction is one escalation change a pass decided. Actions are
 // applied by the caller after the state lock is released: gt escalate and
 // gt escalate clear are subprocesses that can take seconds, and the health
-// computation reads this state (gt-fn9e6.11).
+// computation reads this state.
 type infraAlertAction struct {
 	key    string
 	raise  bool
 	detail string
 	// reds is the rigs a raise is about, each with the field's own detail for
 	// it: the text of the escalation and the repositories its body reads the
-	// run holding the runner from (gt-koxwa). Empty for a clear.
+	// run holding the runner from. Empty for a clear.
 	reds []infraRedRig
 }
 
@@ -355,7 +353,7 @@ type infraRedRig struct {
 // patrol is on. A pass makes at most one request per instance plus one per
 // rig, each bounded by landingInfraProbeTimeout, so inline it could stall the
 // heartbeat by seconds; the single-flight guard drops a tick that arrives
-// while a pass is still running rather than queueing it (gt-fn9e6.11).
+// while a pass is still running rather than queueing it.
 func (d *Daemon) triggerLandingInfraProbe() {
 	if !d.isPatrolActive("landing_infra") {
 		return
@@ -391,7 +389,7 @@ func (d *Daemon) applyInfraAlerts(actions []infraAlertAction) {
 
 // nameHoldingRuns gives a runner escalation the text naming the run holding
 // the runner, which is the run whoever reads the escalation cancels to free
-// the queue (gt-koxwa). A pass reads only the rigs whose escalation it is
+// the queue. A pass reads only the rigs whose escalation it is
 // raising, so a stalled queue costs one read per red rig once, not one per
 // tick; and every way that read can disappoint becomes the escalation's text,
 // never a failure to raise the alarm the pass already decided on.
@@ -455,7 +453,7 @@ func holdingRunText(prober infraProber, t landingInfraTarget) string {
 }
 
 // readInfraViewerToken reads the read-only viewer's token, the credential the
-// deploy watch reads a repository with (gt-hcbft). It is read per raise into a
+// deploy watch reads a repository with. It is read per raise into a
 // local, so no token outlives the escalation that needed it.
 func readInfraViewerToken(t landingInfraTarget) (string, error) {
 	if t.ViewerTokenPath == "" {
@@ -538,7 +536,7 @@ func probeForgejo(prober infraProber, versions map[string]infraResult, t landing
 // runner, and for how long. A queue the token cannot read is a question nobody
 // could ask, so it reads UNKNOWN rather than a verdict: an instance-level
 // runner no repository listing contains is exactly what made the old runner
-// list answer 403 (gt-fn9e6.56).
+// list answer 403.
 func probeRunPickup(prober infraProber, t landingInfraTarget, token string, tokenErr error) infraResult {
 	if t.BaseErr != nil {
 		return unavailable(fmt.Sprintf("the rig's Forgejo settings name no usable remote URL: %v", t.BaseErr))
@@ -692,7 +690,7 @@ func infraCondition(obs map[string]infraObservation, tgts []landingInfraTarget, 
 // extraRunnerVerdict is the runner verdict for an extra_repos app repository:
 // the rig rule, with RED at landingInfraExtraRunnerRedAfter. It judges only the
 // escalation; the health line still reads each runner field by the rig rule, so
-// an app repository is red there at townhealth.InfraRunnerRedAfter (gt-9mr11b).
+// an app repository is red there at townhealth.InfraRunnerRedAfter.
 func extraRunnerVerdict(p townhealth.InfraProbe, now time.Time) townhealth.Verdict {
 	if p.Unavailable == "" && !p.WaitingSince.IsZero() && now.Sub(p.WaitingSince) >= landingInfraExtraRunnerRedAfter {
 		return townhealth.Red
