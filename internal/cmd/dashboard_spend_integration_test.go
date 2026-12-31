@@ -14,10 +14,10 @@ import (
 // The in-cluster switch reaches the spend read from the real environment, through
 // resolveSpend, the production caller. The unit tier cannot set the environment
 // (docs/testing.md, `no-env`), so the read is tested here. The tool is written
-// without its execute bit, so a run that is attempted fails and logs the fallback;
-// a run that is skipped logs nothing.
+// without its execute bit, so a run that is attempted fails and logs the fallback
+// with its reason; a run that is skipped logs nothing.
 func TestIntegrationResolveSpendReadsTheClusterSignalFromEnvironment(t *testing.T) {
-	const fallback = "spend tool read failed: no answer; the balance ledger answers"
+	const fallbackPrefix, fallbackSuffix = "spend tool read failed: no answer (", "); the balance ledger answers"
 	tests := []struct {
 		name       string
 		supervisor string
@@ -56,8 +56,9 @@ func TestIntegrationResolveSpendReadsTheClusterSignalFromEnvironment(t *testing.
 				}
 			}
 			if tt.wantTool {
-				if len(toolLines) != 1 || toolLines[0] != fallback {
-					t.Errorf("why-log tool lines = %q, want exactly %q", toolLines, fallback)
+				if len(toolLines) != 1 || !strings.HasPrefix(toolLines[0], fallbackPrefix) ||
+					!strings.HasSuffix(toolLines[0], fallbackSuffix) || !strings.Contains(toolLines[0], "permission denied") {
+					t.Errorf("why-log tool lines = %q, want one line from %q to %q naming permission denied", toolLines, fallbackPrefix, fallbackSuffix)
 				}
 				return
 			}

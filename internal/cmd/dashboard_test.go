@@ -129,16 +129,28 @@ func TestDashboardSpendRunnerSeam(t *testing.T) {
 	}
 }
 
-// A command that fails, or prints something that is not JSON, gives no report.
+// A command that fails, or prints something that is not JSON, gives no report
+// and says why, scrubbed.
 func TestDashboardSpendRefusesAFailedCommand(t *testing.T) {
 	t.Parallel()
 	failing := func(context.Context, []string) ([]byte, error) {
 		return []byte(`{"ok":true}`), errors.New("exit status 1")
 	}
 	notJSON := func(context.Context, []string) ([]byte, error) { return []byte("balance: 51.50"), nil }
-	for name, run := range map[string]func(context.Context, []string) ([]byte, error){"exits non-zero": failing, "prints no JSON": notJSON} {
-		if out := dashboardSpend([]string{"/usr/bin/spend-report"}, run)(); out != nil {
-			t.Errorf("%s: served %s, want no report", name, out)
+	for name, tc := range map[string]struct {
+		run  func(context.Context, []string) ([]byte, error)
+		want string
+	}{
+		"exits non-zero": {failing, "exit status 1"},
+		"prints no JSON": {notJSON, "the spend command printed no JSON"},
+	} {
+		out, err := dashboardSpend([]string{"/usr/bin/spend-report"}, tc.run)()
+		if out != nil || err == nil {
+			t.Errorf("%s: served %s (err %v), want no report and an error", name, out, err)
+			continue
+		}
+		if err.Error() != tc.want {
+			t.Errorf("%s: error = %q, want %q", name, err.Error(), tc.want)
 		}
 	}
 }

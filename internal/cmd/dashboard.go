@@ -1147,7 +1147,7 @@ func resolveSpend(flagValue string, rows costSamplesRead, whyLog *dashWhyLog) (f
 // absent pane. A nil rows read is a hub with no row store wired.
 func resolveSpendIn(inCluster bool, flagValue string, home func() (string, error), stat func(string) (fs.FileInfo, error), run spendRunner, rows costSamplesRead, whyLog *dashWhyLog) (func() json.RawMessage, string) {
 	if f := strings.Fields(flagValue); len(f) > 0 {
-		return dashboardSpend(f, run), ""
+		return spendOrReason(dashboardSpend(f, run), whyLog), ""
 	}
 	h, err := home()
 	if err != nil {
@@ -1166,15 +1166,16 @@ func resolveSpendIn(inCluster bool, flagValue string, home func() (string, error
 	if _, err := stat(tool); !errors.Is(err, fs.ErrNotExist) {
 		toolSpend := dashboardSpend([]string{tool, "--json"}, run)
 		if !hasLedger {
-			return deepSeekSpendRowsFirst(rows, toolSpend, spendFileSourceTool, time.Now, whyLog), ""
+			return deepSeekSpendRowsFirst(rows, spendOrReason(toolSpend, whyLog), spendFileSourceTool, time.Now, whyLog), ""
 		}
 		ledgerSpend := dashboardSpendLedger(dir, whyLog)
 		fileSpend := func() json.RawMessage {
-			if out := toolSpend(); out != nil {
+			out, err := toolSpend()
+			if err == nil {
 				whyLog.note(spendToolSource, "")
 				return out
 			}
-			whyLog.note(spendToolSource, "no answer; the balance ledger answers")
+			whyLog.note(spendToolSource, "no answer ("+err.Error()+"); the balance ledger answers")
 			return ledgerSpend()
 		}
 		return deepSeekSpendRowsFirst(rows, fileSpend, spendFileSourceToolThenLedger, time.Now, whyLog), ""
@@ -1524,20 +1525,43 @@ func dashboardSpendHoursFrom(ledger string) func() dashboard.SpendRead {
 	}
 }
 
-// dashboardSpend runs the spend command through run and returns its JSON, nil
-// when it fails or prints something that is not JSON. nil argv is no spend panel.
-func dashboardSpend(argv []string, run spendRunner) func() json.RawMessage {
+// dashboardSpend runs the spend command through run and returns its JSON, or
+// the scrubbed reason the command failed. nil argv is no spend panel.
+func dashboardSpend(argv []string, run spendRunner) func() (json.RawMessage, error) {
 	if len(argv) == 0 {
 		return nil
 	}
-	return func() json.RawMessage {
+	return func() (json.RawMessage, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), dashboardSpendTimeout)
 		defer cancel()
 		out, err := run(ctx, argv)
-		if err != nil || !json.Valid(out) {
+		if err != nil {
+			return nil, jevReadError(err, ctx.Err())
+		}
+		if !json.Valid(out) {
+			return nil, jevReadError(errors.New("the spend command printed no JSON"), nil)
+		}
+		return json.RawMessage(out), nil
+	}
+}
+
+// spendOrReason wraps a spend read as the hub's source: a good read clears the
+// why-log's reason. A failed read logs its reason and serves it until a read
+// succeeds; after one, it returns nil so the hub keeps the last good figures.
+func spendOrReason(read func() (json.RawMessage, error), whyLog *dashWhyLog) func() json.RawMessage {
+	good := false
+	return func() json.RawMessage {
+		out, err := read()
+		if err == nil {
+			good = true
+			whyLog.note(spendToolSource, "")
+			return out
+		}
+		whyLog.note(spendToolSource, err.Error())
+		if good {
 			return nil
 		}
-		return json.RawMessage(out)
+		return spendUnavailable(err)
 	}
 }
 

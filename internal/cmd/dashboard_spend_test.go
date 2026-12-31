@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/dashboard"
@@ -101,7 +103,7 @@ func TestResolveSpendOnAMacFallsBackToTheLedgerWhenTheToolFails(t *testing.T) {
 	if want := [][]string{{tool, "--json"}, {tool, "--json"}}; !reflect.DeepEqual(calls, want) {
 		t.Errorf("tool runs = %v, want the tool run first on each poll: %v", calls, want)
 	}
-	if want := []string{"spend tool read failed: no answer; the balance ledger answers"}; !reflect.DeepEqual(logged, want) {
+	if want := []string{"spend tool read failed: no answer (exit status 1); the balance ledger answers"}; !reflect.DeepEqual(logged, want) {
 		t.Errorf("why-log = %q, want the fallback logged once: %q", logged, want)
 	}
 }
@@ -129,21 +131,68 @@ func TestResolveSpendOnAMacServesTheToolWhenItAnswers(t *testing.T) {
 	}
 }
 
-// On a Mac with the tool and no ledger, a tool that fails is no report, as before:
-// there is no ledger to fall back to.
+// On a Mac with the tool and no ledger, a first failed tool read puts its
+// reason on the row: no ledger falls back, and no earlier figures are kept.
 func TestResolveSpendOnAMacWithoutTheLedgerKeepsAFailedToolUnavailable(t *testing.T) {
 	t.Parallel()
 	home := t.TempDir()
 	writeSpendTool(t, home)
 	homeFn := func() (string, error) { return home, nil }
-
 	failing := func(context.Context, []string) ([]byte, error) { return nil, errors.New("exit status 1") }
 	spend, reason := resolveSpendIn(false, "", homeFn, os.Stat, failing, nil, nil)
 	if spend == nil || reason != "" {
 		t.Fatalf("tool only: spend nil %v, reason %q; want the tool and no reason", spend == nil, reason)
 	}
+	if out := spend(); string(out) != `{"error":"exit status 1"}` {
+		t.Errorf("tool fails with no ledger: served %s, want error exit status 1", out)
+	}
+}
+
+// spendOrReason serves a failed read's reason until one read has succeeded;
+// after that a failure returns nil so the hub keeps the last good figures and
+// only logs. A token in the command's stderr is masked in both.
+func TestSpendOrReason(t *testing.T) {
+	t.Parallel()
+	var logged []string
+	whyLog := newDashWhyLog(func(format string, args ...any) { logged = append(logged, fmt.Sprintf(format, args...)) })
+	replies := []func() (json.RawMessage, error){
+		func() (json.RawMessage, error) { return nil, errors.New("exit status 1") },
+		func() (json.RawMessage, error) { return json.RawMessage(`{"balance":12}`), nil },
+		func() (json.RawMessage, error) { return nil, errors.New("exit status 2") },
+	}
+	call := 0
+	spend := spendOrReason(func() (json.RawMessage, error) {
+		r := replies[call]
+		call++
+		return r()
+	}, whyLog)
+	if out := spend(); string(out) != `{"error":"exit status 1"}` {
+		t.Errorf("first failed read: served %s, want only the reason exit status 1", out)
+	}
+	if want := []string{"spend tool read failed: exit status 1"}; !reflect.DeepEqual(logged, want) {
+		t.Errorf("first failed read: log = %q, want %q", logged, want)
+	}
+	if out := spend(); string(out) != `{"balance":12}` {
+		t.Errorf("good read: served %s, want the report unchanged", out)
+	}
 	if out := spend(); out != nil {
-		t.Errorf("tool fails with no ledger: served %s, want no report", out)
+		t.Errorf("later failed read: served %s, want nil so the hub keeps the last good figures", out)
+	}
+	if want := []string{"spend tool read failed: exit status 1", "spend tool read is back", "spend tool read failed: exit status 2"}; !reflect.DeepEqual(logged, want) {
+		t.Errorf("log = %q, want %q", logged, want)
+	}
+
+	var secretLog []string
+	secretWhy := newDashWhyLog(func(format string, args ...any) { secretLog = append(secretLog, fmt.Sprintf(format, args...)) })
+	run := func(context.Context, []string) ([]byte, error) {
+		return nil, &exec.ExitError{Stderr: []byte("Error: login rejected token=hunter2\n")}
+	}
+	out := spendOrReason(dashboardSpend([]string{"/usr/bin/spend-report"}, run), secretWhy)()
+	if !strings.Contains(string(out), `"error":`) || !strings.Contains(string(out), "[REDACTED") || strings.Contains(string(out), "hunter2") {
+		t.Errorf("token in stderr: served %s, want an error with the token masked", out)
+	}
+	if len(secretLog) != 1 || !strings.Contains(secretLog[0], "[REDACTED") || strings.Contains(secretLog[0], "hunter2") {
+		t.Errorf("log = %q, want one line with the token masked", secretLog)
 	}
 }
 
