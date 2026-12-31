@@ -15,5 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4, pinned so the runner reads it from its action cache (gt-off2wy)
         with:
-          fetch-depth: 2
-      - run: GT_TEST_DOCKER=1 go run ./internal/presubmit/cmd/landedintegration -base HEAD^1
+          # One push can carry several landings (merge_queue.batch_max), so
+          # the push's previous head must be in the checkout.
+          fetch-depth: 10
+      - run: GT_TEST_DOCKER=1 go run ./internal/presubmit/cmd/landedintegration -base "${{ github.event.before || 'HEAD^1' }}"
