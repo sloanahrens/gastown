@@ -1,12 +1,19 @@
 package cmd
 
 import (
+	"bytes"
+	"context"
+	"io"
+	"os"
+	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
 	k8sdaemon "github.com/steveyegge/gastown/deploy/k8s/daemon"
 	updatejob "github.com/steveyegge/gastown/deploy/k8s/update-job"
+	"github.com/steveyegge/gastown/internal/atomicfile"
 )
 
 // planImageDoc is a Deployment running image as container gt, carrying polecat
@@ -103,5 +110,53 @@ func TestClusterShapePlanImageRollRefusal(t *testing.T) {
 	}
 	if regexp.MustCompile(`\b[0-9a-f]{64}\b`).MatchString(message) || strings.Contains(message, "sha256:") {
 		t.Fatalf("planImageRollRefusal() = %q, want no image digest", message)
+	}
+}
+
+// TestClusterShapePlanImageChangesRecorded: a planned Deployment's image diff
+// records image_changes signed - and +; beside an env change only the image lines
+// are recorded; and a diff with no image change writes no image_changes key.
+func TestClusterShapePlanImageChangesRecorded(t *testing.T) {
+	t.Parallel()
+	imageDiff := "-        image: registry.example/gt:old\n+        image: registry.example/gt:new"
+	envDiff := "-          value: old-secret-value\n+          value: new-secret-value"
+	wantImages := []string{"- image: registry.example/gt:old", "+ image: registry.example/gt:new"}
+	for _, tc := range []struct {
+		name, diff string
+		want       []string
+	}{
+		{"an image change", "--- a/dashboard.yaml\n+++ b/dashboard.yaml\n@@ -1,2 +1,2 @@\n" + imageDiff, wantImages},
+		{"an image change beside an env change", imageDiff + "\n" + envDiff, wantImages},
+		{"no image change", envDiff, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dir, out := planOut(t), &bytes.Buffer{}
+			base := planKubectlRendered(t, dir, planStaticLive(t), nil)
+			target := ""
+			kube := func(ctx context.Context, workdir string, env []string, name string, args ...string) (string, int, error) {
+				if file, _, ok := planDiffOf(name, args); ok {
+					body, err := os.ReadFile(file)
+					if err != nil {
+						t.Fatalf("reading the diffed file %s: %v", file, err)
+					}
+					if planWantDeployment(t, planFile{Name: filepath.Base(file), Data: body}) == "deployment/"+k8sdaemon.DashboardName {
+						target = filepath.Base(file)
+						return tc.diff, 1, nil
+					}
+					return "", 0, nil
+				}
+				return base(ctx, workdir, env, name, args...)
+			}
+			if err := runTownClusterPlan(context.Background(), clusterRenderDepsAt(t, planTownWithDashboardImage(t), io.Discard), kube, out, dir, planTestKubeconfigs, atomicfile.WriteJSON); err != nil {
+				t.Fatalf("runTownClusterPlan: %v", err)
+			}
+			rec, body := readPlanRecord(t, dir)
+			i := slices.IndexFunc(rec.Files, func(rf planRecordFile) bool { return rf.Name == target })
+			if i < 0 || !slices.Equal(rec.Files[i].ImageChanges, tc.want) || strings.Contains(string(body), "secret-value") ||
+				strings.Contains(string(body), `"image_changes"`) != (tc.want != nil) {
+				t.Fatalf("image_changes for %s, want %q; plan.json = %s", target, tc.want, body)
+			}
+		})
 	}
 }

@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -52,6 +53,28 @@ func TestClassifyDiff(t *testing.T) {
 			}
 			if err == nil || !strings.Contains(err.Error(), tt.wantErr) || got != "" || strings.Contains(err.Error(), tt.out) {
 				t.Fatalf("exit %d: got (%q, %v), want an error holding %q, no class and no output", tt.exit, got, err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestClusterShapePlanImageChanges(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, diff string
+		want       []string
+	}{
+		{"a container image change", "-        image: old\n+        image: new", []string{"- image: old", "+ image: new"}},
+		{"an image list item", "+\t- image: new\n-\t- image: old", []string{"+ - image: new", "- - image: old"}},
+		{"an image change beside an env change", "-        image: old\n+        image: new\n-          value: secret-old\n+          value: secret-new", []string{"- image: old", "+ image: new"}},
+		{"no image line", "--- a/deploy.yaml\n+++ b/deploy.yaml\n@@ -1,2 +1,2 @@\n-  replicas: 1\n+  replicas: 2\n-        imagePullPolicy: Always\n+        imagePullPolicy: IfNotPresent\n         image: same", nil},
+		{"trailing spaces are trimmed", "-        image: old  \r\n+        image: new  ", []string{"- image: old", "+ image: new"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := planImageChanges(tt.diff); !slices.Equal(got, tt.want) {
+				t.Fatalf("planImageChanges() = %q, want %q", got, tt.want)
 			}
 		})
 	}

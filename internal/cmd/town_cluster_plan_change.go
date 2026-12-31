@@ -63,6 +63,25 @@ func classifyDiff(exit int, out string) (planChange, error) {
 	return planChangeAnnotation, nil
 }
 
+// planImageChanges returns the added and removed image lines of a diff, trimmed
+// and signed + or -, in diff order. No other line is kept: values can carry tokens.
+func planImageChanges(diff string) []string {
+	var changes []string
+	for _, line := range strings.Split(diff, "\n") {
+		if !strings.HasPrefix(line, "+") && !strings.HasPrefix(line, "-") ||
+			strings.HasPrefix(line, "+++") || strings.HasPrefix(line, "---") {
+			continue
+		}
+		text := strings.TrimSpace(line[1:])
+		key, _, ok := strings.Cut(strings.TrimPrefix(text, "- "), ":")
+		if !ok || strings.TrimSpace(key) != "image" {
+			continue
+		}
+		changes = append(changes, line[:1]+" "+text)
+	}
+	return changes
+}
+
 // addsOnlyLastAppliedMap reports whether lines[i] is an added `annotations:` header
 // whose next line is an added, deeper-indented last-applied key: the map then holds
 // that block and nothing else, which is what adopting an object with no annotations adds.
