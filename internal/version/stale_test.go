@@ -104,7 +104,7 @@ func TestCheckStaleBareRepoReadsOriginMain(t *testing.T) {
 
 // TestCheckStaleBareProbeFailure pins that a failed --is-bare-repository probe
 // is reported, never read as "not bare": falling through would compare against
-// refs/heads/main, the dead ref this check exists to stop reading (gt-zcbkkc).
+// refs/heads/main, the dead ref this check exists to stop reading.
 func TestCheckStaleBareProbeFailure(t *testing.T) {
 	t.Parallel()
 	t.Run("a failed probe on main is an error, not refs/heads/main", func(t *testing.T) {
@@ -386,7 +386,7 @@ func TestCheckStaleBinary_OnMainBranchPrefersUpstreamTracking(t *testing.T) {
 // the local branch pointer was never fast-forwarded past a commit that
 // predates the binary. The stale local ref must not be treated as ground
 // truth when a fresher build-branch ref (origin/main) already contains the
-// binary commit (gt-ugo).
+// binary commit.
 func TestCheckStaleBinary_OnMainBranchStaleLocalRefPrefersOrigin(t *testing.T) {
 	t.Parallel()
 	g, r := staleLocalMainFixture(t)
@@ -412,7 +412,7 @@ func TestCheckStaleBinary_OnMainBranchStaleLocalRefPrefersOrigin(t *testing.T) {
 
 // TestCheckStaleBinary_OnMainNoRemoteLocalLagsFallsBackToBuildRef: on main
 // with no remote-tracking ref, a local main that predates the binary is
-// replaced by the freshest build-branch ref containing it (gt-ugo).
+// replaced by the freshest build-branch ref containing it.
 func TestCheckStaleBinary_OnMainNoRemoteLocalLagsFallsBackToBuildRef(t *testing.T) {
 	t.Parallel()
 	g, r := newRepo(t)
@@ -623,7 +623,7 @@ func TestCheckStaleBinaryFresh_UnreachableRemoteFailsClosed(t *testing.T) {
 }
 
 // TestCheckStaleBinaryFresh_StaleFromCacheSkipsTheFetch: drift the cached ref
-// already proves needs no network (gt-vxjz).
+// already proves needs no network.
 func TestCheckStaleBinaryFresh_StaleFromCacheSkipsTheFetch(t *testing.T) {
 	t.Parallel()
 	g, r := newRepo(t)
@@ -657,7 +657,7 @@ func TestCheckStaleBinaryFresh_StaleFromCacheSkipsTheFetch(t *testing.T) {
 
 // TestCheckStaleBinaryFresh_UnstampedBuildSkipsTheFetch: a build with no
 // commit has no verdict to make fresh, so it must not reach the network. This
-// is the path that made gt formula sync non-hermetic (gt-vxjz).
+// is the path that made gt formula sync non-hermetic.
 func TestCheckStaleBinaryFresh_UnstampedBuildSkipsTheFetch(t *testing.T) {
 	t.Parallel()
 	g, r := newRepo(t)
@@ -939,8 +939,7 @@ var errNotBuilt = errors.New("cannot determine binary commit (dev build?)")
 // TestLiveRefVerdict pins the gate that decides whether CheckStaleBinaryFresh
 // goes to the network. Only a "current" verdict resting on a remote-tracking
 // ref can be changed by a fetch; everything else is returned as-is, so a
-// routine caller does not rewrite the shared checkout's refs for nothing
-// (gt-vxjz).
+// routine caller does not rewrite the shared checkout's refs for nothing.
 func TestLiveRefVerdict(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -967,7 +966,7 @@ func TestLiveRefVerdict(t *testing.T) {
 
 // TestGetRepoRootForTown_ReadsOnlyTheTown keeps a caller reporting one town's
 // build drift from resolving — and, to report freshness, fetching — whichever
-// checkout the process happens to sit near (gt-vxjz). The checkout it resolves
+// checkout the process happens to sit near. The checkout it resolves
 // is the gastown rig's build checkout.
 func TestGetRepoRootForTown_ReadsOnlyTheTown(t *testing.T) {
 	t.Parallel()

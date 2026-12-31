@@ -277,7 +277,7 @@ func (c checker) checkStale(repoDir string) *StaleBinaryInfo {
 		// local main lags origin/main and the binary was last built from that
 		// same stale local tip, comparing against local HEAD makes binary and
 		// compare-ref match and the check reports "fresh" even though
-		// origin/main has since moved on (gt-h8s8). Comparing against the
+		// origin/main has since moved on. Comparing against the
 		// remote-tracking ref instead — kept current by CheckStaleBinaryFresh's
 		// explicit fetch — catches that case.
 		if detached {
@@ -291,14 +291,14 @@ func (c checker) checkStale(repoDir string) *StaleBinaryInfo {
 		} else if bare, err := c.isBareRepo(repoDir); err != nil {
 			// A failed bare probe is not a worktree verdict: report it rather
 			// than falling through to refs/heads/main, the ref this check
-			// exists to stop reading (gt-zcbkkc).
+			// exists to stop reading.
 			info.Error = err
 			return info
 		} else if bare {
 			// A rig's bare repo has no worktree, so the branch its HEAD names has
 			// no writer there: refs/heads/main is stale. resolveMainRemoteRef has
 			// just found no origin/main, so the check cannot answer and says so
-			// rather than comparing against the dead branch (gt-zcbkkc).
+			// rather than comparing against the dead branch.
 			info.Error = fmt.Errorf("bare repo %s has no %s to compare against", repoDir, buildsrc.BareMainRef)
 			return info
 		} else {
@@ -317,7 +317,7 @@ func (c checker) checkStale(repoDir string) *StaleBinaryInfo {
 		// binary commit, it predates the binary and is not a meaningful
 		// staleness reference — fall through to the freshest build-branch
 		// ref that does contain it (origin/main preferred; see
-		// resolveBuildBranchRef) (gt-ugo). A detached build checkout compares
+		// resolveBuildBranchRef). A detached build checkout compares
 		// against the bare main alone: a fallback would read the checkout's cached
 		// origin/main, which is not the ref this check trusts.
 		if !detached && !c.isAncestor(repoDir, binaryCommit, compareCommit) {
@@ -377,7 +377,7 @@ func (c checker) checkStale(repoDir string) *StaleBinaryInfo {
 		// A backlog that changes nothing `make build` reads — documentation,
 		// markdown, test sources or testdata — leaves the installed binary
 		// producing everything the build ref has, so it is not drift and the
-		// stale warning stays quiet (gt-p62ku).
+		// stale warning stays quiet.
 		if affecting, ok := c.binaryAffectingBehind(repoDir, binaryCommit, compareCommit, info.CommitsBehind); ok {
 			info.BinaryAffecting, info.BinaryAffectingKnown = affecting, true
 			if affecting == 0 {
@@ -404,7 +404,7 @@ const remoteFetchTimeout = 5 * time.Second
 // refs/remotes/origin/main that nobody guarantees to keep fetched, so the
 // cached ref there can lag the true tip. CheckStaleBinary compared against it
 // as-is: if the binary happened to match that stale cached ref, it reported
-// "fresh" even though the real origin/main had moved on (gt-cq0). A false
+// "fresh" even though the real origin/main had moved on. A false
 // "stale" is just noisy; a false "fresh" silently permits running an outdated
 // binary, so when the live refresh can't confirm the ref it landed on, this
 // fails closed to Skipped rather than trusting an unverified "fresh".
@@ -481,7 +481,7 @@ func (c checker) detachedMainTip(repoDir string) (string, bool) {
 // change. Drift the cached ref already proves needs no fetch, and neither does
 // an error or a skip, which assert nothing. Gating on this keeps a routine
 // caller from fetching, and so rewriting the shared checkout's remote-tracking
-// refs, for an answer it already has (gt-vxjz).
+// refs, for an answer it already has.
 func liveRefVerdict(info *StaleBinaryInfo) bool {
 	return info.Error == nil && !info.Skipped && !info.IsStale && isRemoteTrackingRef(info.CompareRef)
 }
@@ -594,7 +594,7 @@ func (c checker) resolveBuildBranchRef(repoDir, binaryCommit string) (buildBranc
 // resolveMainRemoteRef looks up the remote-tracking ref for branch (the
 // build branch the worktree is currently on), preferring upstream over
 // origin, so staleness can be checked against the branch's actual remote
-// tip instead of this worktree's own local branch pointer (gt-h8s8).
+// tip instead of this worktree's own local branch pointer.
 // Returns false if neither remote has a tracking ref for branch.
 func (c checker) resolveMainRemoteRef(repoDir, branch string) (buildBranchRef, bool) {
 	for _, remote := range []string{"upstream", "origin"} {
@@ -632,7 +632,7 @@ func (c checker) buildBranchCandidates(repoDir string) ([]buildBranchRef, error)
 	)
 	// A rig's bare repo has no worktree and no writer for refs/heads/main, so a
 	// bare main is only ever a remote-tracking ref; there the dead local branch
-	// is not a candidate (gt-zcbkkc).
+	// is not a candidate.
 	if !bare {
 		candidates = append(candidates,
 			buildBranchRef{ref: "refs/heads/main", display: "main"},
@@ -815,7 +815,7 @@ const gitLogFormat = "--format=%x1f%H"
 // path `make build` reads, classifying each commit's first-parent file list
 // with buildpaths.AffectsBuild — the rule the daemon's rebuild_gt job uses — so
 // a backlog of documentation, markdown, test sources or testdata reads as
-// needing no install (gt-p62ku).
+// needing no install.
 //
 // The range is expected to hold commitsBehind commits, the raw count already
 // taken; ok is false when git could not list the changes or listed a different
