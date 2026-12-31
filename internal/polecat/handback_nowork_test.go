@@ -11,7 +11,7 @@ import (
 
 // TestHandBackNoWorkWritesNoLabel: a seat that stopped with no commit of its own is not a size
 // finding, so the bead goes back open and unassigned with no label and a comment that says so
-// and names the elapsed time (gt-36pe8o).
+// and names the elapsed time.
 func TestHandBackNoWorkWritesNoLabel(t *testing.T) {
 	t.Parallel()
 	w := &fakeBeadWriter{}
@@ -38,7 +38,7 @@ func TestHandBackNoWorkWritesNoLabel(t *testing.T) {
 }
 
 // TestHandBackNoWorkSkipsAndFails: a closed bead and one assigned to another polecat are left
-// alone, and a failing write stops the hand-back wrapped with its step (gt-36pe8o).
+// alone, and a failing write stops the hand-back wrapped with its step.
 func TestHandBackNoWorkSkipsAndFails(t *testing.T) {
 	t.Parallel()
 	closed := &fakeBeadWriter{status: "closed"}

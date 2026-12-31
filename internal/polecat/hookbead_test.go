@@ -7,8 +7,8 @@ import (
 	"github.com/steveyegge/gastown/internal/beads"
 )
 
-// TestClassifyHookBead pins the policy every hook-reading site shares
-// (gt-eqiid). The regression it guards is a false positive: a recorded hook
+// TestClassifyHookBead pins the policy every hook-reading site shares.
+// The regression it guards is a false positive: a recorded hook
 // reference outlives the work it names, and the site reads the reference
 // instead of the bead. gt-2xqtj on flint/garnet and gt-gyw5w on granite were
 // both `deferred` with no assignee while their old polecats still carried them
@@ -143,7 +143,7 @@ func TestClassifyHookBeadBlockerNamesTheBead(t *testing.T) {
 // has to be legible. An operator whose nuke was refused by a status this
 // classifier does not model needs to see which status that was, not a bare
 // "unexpected" — that is the gt-3r1h lesson, and the fastest route to teaching
-// the classifier the status is reading it (gt-eqiid).
+// the classifier the status is reading it.
 func TestClassifyHookBeadUnrecognizedStatusNamesTheStatus(t *testing.T) {
 	t.Parallel()
 	got := ClassifyHookBead("gt-mystery", &beads.Issue{ID: "gt-mystery", Status: "quarantined"}, nil)

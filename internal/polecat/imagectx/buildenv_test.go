@@ -27,7 +27,7 @@ func envHas(env []string, key string) (string, bool) {
 // TestBuildEnvGitKeepsTheCredentialHelperVariables checks the git environment
 // keeps the helper's config file and its two variables when the host has them,
 // carries none of them (and no empty value) when it does not, and always tells
-// git never to prompt (gt-y1p1np).
+// git never to prompt.
 func TestBuildEnvGitKeepsTheCredentialHelperVariables(t *testing.T) {
 	t.Parallel()
 	t.Run("carries all three and never prompts when the host has them", func(t *testing.T) {

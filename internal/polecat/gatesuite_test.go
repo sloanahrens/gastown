@@ -370,7 +370,7 @@ func TestLiveSuite(t *testing.T) {
 
 	// The slot read is asked first, so it is the read a failing host takes out
 	// first; the pane scan it would have short-circuited is the only sight a
-	// caller has of a suite holding no slot (gt-a1xhd).
+	// caller has of a suite holding no slot.
 	t.Run("a slot read that failed still leaves the pane scan", func(t *testing.T) {
 		got, err := LiveSuite(fakeSuiteReads{repErr: errors.New("flock is gone"), panes: []int{100}, procs: []Proc{agent, running}},
 			SuiteQuery{Roles: []string{"gastown/coral"}, Session: "gt-coral", Suites: suite})

@@ -10,7 +10,7 @@ import (
 )
 
 // TestPolecatImageGOFLAGS pins the image's GOFLAGS: -gcflags is part of Go's
-// build cache key, so a seat compiled without the seed's flag reuses nothing (gt-75l2ij).
+// build cache key, so a seat compiled without the seed's flag reuses nothing.
 func TestPolecatImageGOFLAGS(t *testing.T) {
 	t.Parallel()
 	data, err := os.ReadFile("../../deploy/polecat/Dockerfile")
@@ -29,7 +29,7 @@ func TestPolecatImageGOFLAGS(t *testing.T) {
 	}
 }
 
-// TestPolecatImageGOFLAGSMatchesSeedJob ties the image's ENV GOFLAGS to the seed job's constant (gt-8qq6qf).
+// TestPolecatImageGOFLAGSMatchesSeedJob ties the image's ENV GOFLAGS to the seed job's constant.
 func TestPolecatImageGOFLAGSMatchesSeedJob(t *testing.T) {
 	t.Parallel()
 	data, err := os.ReadFile("../../deploy/polecat/Dockerfile")

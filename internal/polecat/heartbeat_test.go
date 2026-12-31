@@ -39,7 +39,7 @@ func TestTouchAndReadSessionHeartbeat(t *testing.T) {
 		t.Errorf("heartbeat timestamp too old: %v", hb.Timestamp)
 	}
 
-	// v2: TouchSessionHeartbeat writes state="working" by default (gt-3vr5)
+	// v2: TouchSessionHeartbeat writes state="working" by default
 	if hb.State != HeartbeatWorking {
 		t.Errorf("heartbeat state = %q, want %q", hb.State, HeartbeatWorking)
 	}
@@ -269,7 +269,7 @@ func TestIsSessionProcessDead_HeartbeatStaleWithoutTmuxFailsClosed(t *testing.T)
 }
 
 // TestPolecatSessionState pins the stale verdict that decides whether a
-// polecat whose session still exists is reclaimed as dead (gt-22hdp.54): the
+// polecat whose session still exists is reclaimed as dead: the
 // heartbeat is read from the town root (the rig's parent), and only a stale
 // heartbeat plus a confirmed-dead agent is stale.
 func TestPolecatSessionState(t *testing.T) {
@@ -456,7 +456,7 @@ func testStartHeartbeatKeepAliveRenewsExitingUntilStopped(t *testing.T) {
 	// Each tick is joined with synctest.Wait before the next Advance: the
 	// ticker registers as a clock waiter whether or not the goroutine is ready,
 	// so BlockUntil alone let three Advances coalesce into one buffered tick,
-	// and stop could then win the select over it (gt-h2chb).
+	// and stop could then win the select over it.
 	for i := 1; i <= 3; i++ {
 		if err := clk.BlockUntilContext(t.Context(), 1); err != nil {
 			t.Fatal(err)
@@ -629,8 +629,8 @@ func TestReadSessionHeartbeat_V2AllStates(t *testing.T) {
 	}
 }
 
-// TestTouchSessionHeartbeat_ReaderNeverSeesTornWrite pins the write as atomic
-// (gt-sle0). ReadSessionHeartbeat returns nil on a parse error, and a reader
+// TestTouchSessionHeartbeat_ReaderNeverSeesTornWrite pins the write as atomic.
+// ReadSessionHeartbeat returns nil on a parse error, and a reader
 // takes a nil heartbeat as "no agent-reported state", so a torn read can make
 // a polecat that is mid gt done look abandoned. A truncate-then-write lets a reader see an empty or partial
 // file; the payload is large enough that the write window is milliseconds

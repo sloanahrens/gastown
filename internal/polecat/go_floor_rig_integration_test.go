@@ -14,7 +14,7 @@ import (
 )
 
 // TestIntegrationGoFloorRig runs deploy/polecat/go-floor.sh rig over go.mod files in a temp dir,
-// carrying the six rig cases of the ported shell test (gt-dti348.5).
+// carrying the six rig cases of the ported shell test.
 func TestIntegrationGoFloorRig(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
