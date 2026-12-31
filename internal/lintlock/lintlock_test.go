@@ -115,7 +115,7 @@ func TestRetry_RealFailureAfterContentionIsReported(t *testing.T) {
 // TestRetry_ContentionIsWaitedOut pins the behaviour the retry exists for, in
 // both shapes a lint that never reported findings takes: the marker a contended
 // golangci-lint prints, and the timeout of one that took the lock and outran
-// run.timeout (gt-taoz, gt-ijqw).
+// run.timeout.
 func TestRetry_ContentionIsWaitedOut(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -334,7 +334,7 @@ func TestRetry_ExportedUsesRetryDelayAndRealClock(t *testing.T) {
 
 // TestBudgetsFitTheGateTheScheduleWasBuiltFor keeps the policy's numbers
 // honest: the waits are sized for a 10m lint gate, which is the budget both
-// callers give theirs, and MinBudget must not exceed it (gt-xsty).
+// callers give theirs, and MinBudget must not exceed it.
 func TestBudgetsFitTheGateTheScheduleWasBuiltFor(t *testing.T) {
 	t.Parallel()
 	if got, want := Schedule(), 300*time.Second; got != want {
