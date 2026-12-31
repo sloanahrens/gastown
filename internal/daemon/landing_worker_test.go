@@ -2526,18 +2526,30 @@ func TestLandingStuckAlertStaysQuietUnderTheCIWait(t *testing.T) {
 func TestLandingStuckWatchSurvivesAPanickingAlert(t *testing.T) {
 	t.Parallel()
 	clk := clockwork.NewFakeClockAt(time.Date(2026, 10, 4, 9, 0, 0, 0, time.UTC))
+	var logged []string
+	raised := 0
 	w := &landingStuckWatch{
 		rig:   "testrig",
 		clk:   clk,
 		after: landingStuckAfter(),
-		raise: func(string) { panic("the alert path is broken") },
+		raise: func(string) {
+			raised++
+			panic("the alert path is broken")
+		},
 		clear: func() {},
-		logf:  func(string, ...any) {},
+		logf:  func(format string, args ...any) { logged = append(logged, fmt.Sprintf(format, args...)) },
 	}
 	end := w.begin("gt-a")
 	clk.BlockUntil(1)
 	clk.Advance(landingStuckAfter() + time.Minute)
 	end()
+	if raised != 1 {
+		t.Errorf("raise ran %d times, want once", raised)
+	}
+	const want = "stuck-landing alert for gt-a panicked: the alert path is broken"
+	if !slices.ContainsFunc(logged, func(s string) bool { return strings.Contains(s, want) }) {
+		t.Errorf("logged %q, want a line holding %q", logged, want)
+	}
 }
 
 // TestBirdOwnedAssignee: any assignee carrying a polecats path segment is a
