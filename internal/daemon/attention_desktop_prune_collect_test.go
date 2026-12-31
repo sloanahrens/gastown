@@ -12,7 +12,7 @@ import (
 
 // hostProbes carries the Docker Desktop cleanup read, so a host that lacks it
 // does not compile: the read is not an optional interface a host may quietly
-// omit (gt-1a240o).
+// omit.
 var _ = hostProbes.DesktopPrune
 
 // desktopPruneSource is the sources a tick hands the collector, its host publishing field as a Mac does.

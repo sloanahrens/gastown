@@ -34,7 +34,7 @@ type fakeHost struct {
 	diskCalls, memCalls int
 	forgejoCalls        int
 	// backupUpload is the upload reading a test sets; nil with no backupErr is
-	// a host whose uploader is not installed (gt-vsn1yl).
+	// a host whose uploader is not installed.
 	backupUpload *hostprobe.Field[hostprobe.BackupUpload]
 	backupErr    error
 	// forgejoBackup is the dump reading a test sets; nil with no error is a
@@ -42,7 +42,7 @@ type fakeHost struct {
 	forgejoBackup    *hostprobe.Field[hostprobe.ForgejoBackup]
 	forgejoBackupErr error
 	// goCacheTrim is the trim reading a test sets; nil with no error is a host
-	// with no published trim reading (gt-ewvydy).
+	// with no published trim reading.
 	goCacheTrim *hostprobe.Field[hostprobe.GoCacheTrim]
 	// desktopPrune is the cleanup reading a test sets; nil is a probe file
 	// without the field.

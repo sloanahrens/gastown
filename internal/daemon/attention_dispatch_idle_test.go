@@ -210,7 +210,7 @@ func TestDispatchIdleCountsABackgroundSlingThatNeverStarts(t *testing.T) {
 }
 
 // A sling that hooked its bead leaves its tick a dispatched tick, so a run of
-// them never raises the idle rule (gt-pk2q8).
+// them never raises the idle rule.
 func TestDispatchIdleLeavesATickWhoseSlingStarted(t *testing.T) {
 	t.Parallel()
 	r := newIdleRig(t)
@@ -269,7 +269,7 @@ func TestDispatchIdleResetEndsTheRunForALateSlingOutcome(t *testing.T) {
 }
 
 // The idle run outlives the kept observations, so a long idle streak still
-// reads as long after the trim (gt-pk2q8).
+// reads as long after the trim.
 func TestDispatchIdleStreakSurvivesTheTrim(t *testing.T) {
 	t.Parallel()
 	r := newIdleRig(t)
@@ -338,7 +338,7 @@ func TestDispatchableWaitingIgnoresBadFormula(t *testing.T) {
 // A bead resting out its startup backoff waits on the dispatcher, not on a
 // person: the window ends by itself, so the rule counts the bead and names the
 // startup failure behind it rather than staying quiet about a seat that keeps
-// failing to start (gt-811f6).
+// failing to start.
 func TestDispatchableWaitingCountsAStartupBackoff(t *testing.T) {
 	t.Parallel()
 	line := "gt-abcde: " + specdispatch.SkipStartupBackoff +

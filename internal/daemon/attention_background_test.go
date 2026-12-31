@@ -24,7 +24,7 @@ func attentionDrained(d *Daemon) <-chan struct{} {
 }
 
 // A heartbeat step that starts the attention tick returns at once, although
-// the tick blocks until the daemon context ends (gt-zszj0).
+// the tick blocks until the daemon context ends.
 func TestAttentionStepDoesNotHoldTheHeartbeat(t *testing.T) {
 	t.Parallel()
 	d, _ := signalTestDaemon(t)
@@ -240,7 +240,7 @@ func TestAttentionStepStartRacingShutdownWait(t *testing.T) {
 }
 
 // A shutdown that gives up on a tick names the step the tick was in, and the
-// present line alone when none is recorded (gt-ri1avy).
+// present line alone when none is recorded.
 func TestShutdownGiveUpNamesTheStepOfTheTick(t *testing.T) {
 	t.Parallel()
 	// hold is a tick's read: it reaches its step, then holds until release.

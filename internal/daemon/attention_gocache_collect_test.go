@@ -11,8 +11,7 @@ import (
 )
 
 // hostProbes carries the Go cache trim read, so a host that lacks it does not
-// compile: the read is not an optional interface a host may quietly omit
-// (gt-ewvydy).
+// compile: the read is not an optional interface a host may quietly omit.
 var _ = hostProbes.GoCacheTrim
 
 // gocacheSource is the sources a tick hands the collector, its host publishing
@@ -43,8 +42,7 @@ func gocacheCollect(t *testing.T, s *attentionSources) []attention.Item {
 
 // A published reading decides the rule: a stale, failed or absent trim raises
 // the item; a fresh one, or a file without the field, raises none. The read is
-// part of hostProbes, so a fakeHost's stale reading reaches the same collector
-// (gt-ewvydy).
+// part of hostProbes, so a fakeHost's stale reading reaches the same collector.
 func TestGoCacheTrimCollectReadsTheProbeFile(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 27, 12, 0, 0, 0, time.UTC)

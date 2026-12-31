@@ -59,7 +59,7 @@ func idleUnderHoldHoldSince(t *testing.T, d *Daemon, since time.Time) {
 }
 
 // TestIdleUnderHoldEscalatesOnceAt120 pins the escalation bound and the
-// once-per-hold record (gt-mgaetw): a hold 119 minutes old sends nothing, one
+// once-per-hold record: a hold 119 minutes old sends nothing, one
 // 120 minutes old sends one escalation carrying the item's Summary under the
 // oldest reason's start, and the tick after sends nothing more.
 func TestIdleUnderHoldEscalatesOnceAt120(t *testing.T) {
@@ -103,7 +103,7 @@ func idleUnderHoldTestDaemon(t *testing.T) (*Daemon, *notifyfake.Recorder) {
 
 // TestIdleUnderHoldEscalationFailureRetriesNextTick pins that a failed
 // escalation send is retried on the next tick, once, and the tick that then
-// succeeds is not repeated (gt-q79tvo).
+// succeeds is not repeated.
 func TestIdleUnderHoldEscalationFailureRetriesNextTick(t *testing.T) {
 	t.Parallel()
 	d, rec := idleUnderHoldTestDaemon(t)
@@ -129,7 +129,7 @@ func TestIdleUnderHoldEscalationFailureRetriesNextTick(t *testing.T) {
 }
 
 // TestIdleUnderHoldEscalationFailureIsLoud pins that the tick whose send failed
-// says so on its item (gt-q79tvo): the Summary names the undelivered escalation
+// says so on its item: the Summary names the undelivered escalation
 // and the error, while the tick that delivers carries the plain Summary.
 func TestIdleUnderHoldEscalationFailureIsLoud(t *testing.T) {
 	t.Parallel()
@@ -151,7 +151,7 @@ func TestIdleUnderHoldEscalationFailureIsLoud(t *testing.T) {
 }
 
 // TestIdleUnderHoldFailureNoHoldNothingToRetry pins that a town with no red
-// hold sends nothing and records nothing, so no retry is pending (gt-q79tvo):
+// hold sends nothing and records nothing, so no retry is pending:
 // two quiet ticks with a failing notifier configured attempt no send, and the
 // first hold still escalates once.
 func TestIdleUnderHoldFailureNoHoldNothingToRetry(t *testing.T) {
@@ -173,8 +173,8 @@ func TestIdleUnderHoldFailureNoHoldNothingToRetry(t *testing.T) {
 	require.Len(t, rec.Escalations(), 1, "the first hold still sends, so the quiet ticks recorded nothing")
 }
 
-// TestIdleUnderHoldEscalationState pins the escalation record across ticks
-// (gt-mgaetw): the oldest reason clearing while a younger one remains escalates
+// TestIdleUnderHoldEscalationState pins the escalation record across ticks:
+// the oldest reason clearing while a younger one remains escalates
 // once more, and a hold that starts after an earlier one lifts escalates again.
 func TestIdleUnderHoldEscalationState(t *testing.T) {
 	t.Parallel()
@@ -231,7 +231,7 @@ func TestIdleUnderHoldEscalationState(t *testing.T) {
 }
 
 // TestIdleUnderHoldNoHoldSendsNothing pins that a town with no red hold sends
-// no escalation (gt-mgaetw).
+// no escalation.
 func TestIdleUnderHoldNoHoldSendsNothing(t *testing.T) {
 	t.Parallel()
 	d := &Daemon{config: DefaultConfig(t.TempDir())}
@@ -245,7 +245,7 @@ func TestIdleUnderHoldNoHoldSendsNothing(t *testing.T) {
 }
 
 // TestCollectIdleUnderHoldRaises pins that a 90 minute hold with a free seat in
-// the newest tick and no landing raises one hold:idle item (gt-0ew5aa).
+// the newest tick and no landing raises one hold:idle item.
 func TestCollectIdleUnderHoldRaises(t *testing.T) {
 	t.Parallel()
 	d := &Daemon{config: DefaultConfig(t.TempDir())}
@@ -260,7 +260,7 @@ func TestCollectIdleUnderHoldRaises(t *testing.T) {
 }
 
 // TestCollectIdleUnderHoldReadFailsLoud pins that a failed read raises the item
-// naming that read, never nothing (gt-0ew5aa), one row per failed read.
+// naming that read, never nothing, one row per failed read.
 func TestCollectIdleUnderHoldReadFailsLoud(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -293,7 +293,7 @@ func TestCollectIdleUnderHoldReadFailsLoud(t *testing.T) {
 }
 
 // TestCollectIdleUnderHoldReadsOnlyWhenHeld pins what the collector reads
-// around the hold (gt-0ew5aa): a town with no red hold raises no item and reads
+// around the hold: a town with no red hold raises no item and reads
 // neither the landings nor the ticks, so an unreadable landings file cannot
 // raise one; a held reason with an unreadable landings file raises the item
 // naming the landing read.

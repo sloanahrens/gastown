@@ -22,7 +22,7 @@ func writeEscalationSettings(t *testing.T, town, body string) {
 	}
 }
 
-// notifyEmailItems runs the registered collector for the kind (gt-iw8i0d).
+// notifyEmailItems runs the registered collector for the kind.
 func notifyEmailItems(t *testing.T, s *attentionSources) []attention.Item {
 	t.Helper()
 	items, err := collectorFor(t, s, attention.KindNotifyEmailUnconfigured).collect(t.Context())
