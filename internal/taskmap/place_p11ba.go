@@ -1,6 +1,6 @@
 package taskmap
 
-// Placements for batch P11, half B part 1 (gt-j669b4.22): the commands that
+// Placements for batch P11, half B part 1: the commands that
 // plan the Dolt server as a container, snapshot its diagnostics, and repair
 // the rig workspaces that name a database it should serve.
 //

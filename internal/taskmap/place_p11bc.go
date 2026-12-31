@@ -1,6 +1,6 @@
 package taskmap
 
-// Placements for batch P11, half B part 3 (gt-gbvejj): the commands that
+// Placements for batch P11, half B part 3: the commands that
 // migrate old Dolt databases into the central data directory, mark the Dolt
 // server deliberately paused, restart it and clear a hijacked port, open a SQL
 // shell on it, and start it.

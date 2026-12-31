@@ -1,6 +1,6 @@
 package taskmap
 
-// Placements for batch P11, half A2 part 1 (gt-j669b4.26): the crew commands
+// Placements for batch P11, half A2 part 1: the crew commands
 // that start, stop, look at and check a crew member's session. A crew member
 // is a persistent seat a person works in, so every entry sits in seats beside
 // the crew rows in place_p11a1.go and place_p11a2.go.

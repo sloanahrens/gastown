@@ -1,8 +1,8 @@
 package taskmap
 
-// Placements for batch P12, half B part 1 (gt-j669b4.23): the five gt plugin
+// Placements for batch P12, half B part 1: the five gt plugin
 // commands that read, run and record a plugin by hand. The sibling piece
-// (gt-ijo6p4) places plugin sync, which copies plugin files between the source
+// places plugin sync, which copies plugin files between the source
 // checkout and the runtime directories.
 //
 // Group judgement: all five sit in dispatch. A plugin is periodic work the

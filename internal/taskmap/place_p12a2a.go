@@ -1,11 +1,11 @@
 package taskmap
 
-// Placements for batch P12, half A2, part 1 (gt-j669b4.27): the five gt hooks
+// Placements for batch P12, half A2, part 1: the five gt hooks
 // paths this piece owns, install, list, override, reconcile and registry. All
 // five sit in internal, the group for plumbing an agent does not run by hand:
 // they read and edit the Claude Code settings files the town writes for its
 // agents, which a person or the daemon runs, not a step an agent takes during
-// a task. The sibling piece (gt-chip2n) places the other hooks paths the same
+// a task. The sibling piece places the other hooks paths the same
 // way.
 //
 // Group judgement: gt hooks reconcile is a one-time cleanup of a host-hygiene

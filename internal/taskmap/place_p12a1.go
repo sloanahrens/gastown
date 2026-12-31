@@ -1,6 +1,6 @@
 package taskmap
 
-// Placements for batch P12, half A1 (gt-j669b4.16): the gt bird commands and
+// Placements for batch P12, half A1: the gt bird commands and
 // gt birds, the five paths this piece owns.
 //
 // Group judgement: gt bird bind and gt bird list read as the session

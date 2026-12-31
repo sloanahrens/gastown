@@ -1,6 +1,6 @@
 package taskmap
 
-// Placements for batch P11, half B part 2 (gt-fenzx8): the commands that
+// Placements for batch P11, half B part 2: the commands that
 // create a rig's database on the Dolt server, list those databases, kill a
 // stray server holding the town's port, measure round trips, and read the
 // server's log.

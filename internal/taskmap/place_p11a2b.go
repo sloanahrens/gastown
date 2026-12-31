@@ -1,6 +1,6 @@
 package taskmap
 
-// Placements for batch P11, half A2 part 2 (gt-ucbpea): the crew command that
+// Placements for batch P11, half A2 part 2: the crew command that
 // makes a working tree for a topic, and the four Dolt commands that archive,
 // clean and compare the beads database.
 //
