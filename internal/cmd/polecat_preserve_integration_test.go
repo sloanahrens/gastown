@@ -123,7 +123,7 @@ func TestIntegrationPolecatBranchPreservation(t *testing.T) {
 
 	// The town's own guard, installed in the fixture: a push of a branch from a
 	// checkout standing on another one is refused. A preserve push that runs in
-	// the seat's worktree, whose HEAD is the branch, gets through (gt-7cps5).
+	// the seat's worktree, whose HEAD is the branch, gets through.
 	t.Run("PreserveBranchBeforeNukePushesThroughTheOffBranchGuard", func(t *testing.T) {
 		t.Parallel()
 		repo, remote, branch := setupPreserveRepo(t)
@@ -147,7 +147,7 @@ func TestIntegrationPolecatBranchPreservation(t *testing.T) {
 	// checkout stands on the branch. The push then comes from a temporary
 	// worktree of the branch: it runs the same guard, and passes it because that
 	// checkout's HEAD is the branch. Without one, this push is refused and the
-	// branch cannot be preserved (gt-7cps5).
+	// branch cannot be preserved.
 	t.Run("PreserveBranchBeforeNukePushesFromATemporaryWorktree", func(t *testing.T) {
 		t.Parallel()
 		repo, remote, branch := setupPreserveRepo(t)
@@ -172,7 +172,7 @@ func TestIntegrationPolecatBranchPreservation(t *testing.T) {
 		}
 	})
 
-	// The rig's real shape (gt-7cps5): a bare .repo.git whose HEAD is main, and
+	// The rig's real shape: a bare .repo.git whose HEAD is main, and
 	// the seat's worktree checked out from it. Nuke opens the bare repository
 	// with NewGitWithDir; its own commands carry --git-dir, so a push from that
 	// handle stands on main and the guard refuses it. The seat's worktree stands
@@ -293,7 +293,7 @@ func TestIntegrationPolecatBranchPreservation(t *testing.T) {
 // standing on another one is refused. The directory is asked of git rather than
 // assumed to be <repo>/.git/hooks, which a bare repository does not have — a
 // hook written there is never run, and the bare-rig cases below would pass
-// without exercising the guard at all (gt-7cps5).
+// without exercising the guard at all.
 //
 // A copy of the real hook would drag in the town's role checks, which this
 // fixture has no identity for; the rule under test is the HEAD-mismatch one.

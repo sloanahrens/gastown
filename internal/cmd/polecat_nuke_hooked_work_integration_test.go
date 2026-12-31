@@ -26,7 +26,7 @@ import (
 // and friends) pins the hooked-work flow with the survival answer and the bead
 // store injected; only real git and a real bd can show the parts that need real
 // processes — the pre-nuke preserve push onto a real origin, the surviving-work
-// predicate reading real git, and the release going through bd (gt-j7dz5).
+// predicate reading real git, and the release going through bd.
 //
 // The two cases are the two answers the survival predicate gives for the same
 // bead:
@@ -99,8 +99,7 @@ func TestIntegrationPolecatNukeHookedWorkRealGitAndBd(t *testing.T) {
 			// Drive the production function, not a restatement of its ordering.
 			// The seat question is answered a host seat, as the unit tier's nuke
 			// fixture does: this test is about the hooked work, and the
-			// sandbox-seat preserve answers are pinned by the unit tier
-			// (gt-0wyoc0).
+			// sandbox-seat preserve answers are pinned by the unit tier.
 			if err := nukePolecatFullWithOptions(w.polecatName, w.rigName, w.mgr, w.rig, nukePolecatOptions{
 				Deps: &nukeDeps{SeatOrigin: nukeE2EHostSeat, RemoveSandbox: nukeNoSandboxRemoval},
 			}); err != nil {

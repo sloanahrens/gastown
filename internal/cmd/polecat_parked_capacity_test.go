@@ -24,7 +24,7 @@ func cleanIdleAgentFields() *beads.AgentFields {
 }
 
 // TestCapacitySnapshotCountsParkedSlotAsParkedNotReusable guards gt-q6nrm: the
-// reuse path skips a parked polecat (gt-0r29l), but capacity still counted the
+// reuse path skips a parked polecat, but capacity still counted the
 // same clean idle slot as reusable_idle, so an operator read a slot that would
 // be refused as available.
 func TestCapacitySnapshotCountsParkedSlotAsParkedNotReusable(t *testing.T) {

@@ -18,7 +18,7 @@ import (
 // A refusal is not a failure: the nuke did not happen, so the gate must return
 // an error the exit-code mapper turns into NukeRefusedExitCode (3), and the
 // human refusal text must be exactly what displaySafetyCheckBlockedTo prints —
-// the same bytes this path printed before it was extracted (gt-vuiii).
+// the same bytes this path printed before it was extracted.
 func TestNukeSafetyRefusalExitsThree(t *testing.T) {
 	t.Parallel()
 	targets := []polecatTarget{{rigName: "gastown", polecatName: "basalt"}}
@@ -54,7 +54,7 @@ func TestNukeSafetyRefusalExitsThree(t *testing.T) {
 }
 
 // --force and --dry-run bypass the gate: neither may consult the safety check
-// or return a coding error, so both still exit 0 (gt-vuiii).
+// or return a coding error, so both still exit 0.
 func TestNukeSafetyGateBypassedByForceAndDryRun(t *testing.T) {
 	t.Parallel()
 	targets := []polecatTarget{{rigName: "gastown", polecatName: "basalt"}}
@@ -128,7 +128,7 @@ func TestNukeNonRefusalFailureExitsOne(t *testing.T) {
 // A finished seat whose record never recorded a cleanup_status (it was
 // hand-slung and never ran gt done) is not blocked by that gap alone: its hook
 // bead is closed, so the hook is stale, its work is terminal, and the live git
-// probe is clean, so the nuke gate reads it as clear (gt-pojsio).
+// probe is clean, so the nuke gate reads it as clear.
 func TestNukeSafetyClearsAFinishedSeatWithAMissingCleanupStatus(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -164,7 +164,7 @@ func TestNukeSafetyClearsAFinishedSeatWithAMissingCleanupStatus(t *testing.T) {
 
 // A starting seat carries its hook_bead from spawn until its sling claim, so
 // an open, unassigned bead under it is not a hand-back: the nuke gate keeps the
-// hook blocker (gt-8aksz7). The paused state that marks a hand-back is one a
+// hook blocker. The paused state that marks a hand-back is one a
 // seat record cannot hold, so that branch is pinned where the state is a plain
 // string: TestNukeHookDisposition.
 func TestNukeSafetyHandedBackHook(t *testing.T) {

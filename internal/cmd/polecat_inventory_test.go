@@ -106,7 +106,7 @@ func TestPolecatSessionSetReadsNoAgent(t *testing.T) {
 }
 
 // TestBuildPolecatInventoryItemSpawnGrace drives the alarming branch of the
-// inventory grace site (gt-yteq): a hooked bead whose session has not appeared
+// inventory grace site: a hooked bead whose session has not appeared
 // yet must read spawning inside the agent bead's startup window and stalled
 // after it. Without the grace, every dispatch is "stalled" the instant it is
 // slung, and the restart paths chase a session that is still booting.
@@ -304,7 +304,7 @@ func TestBuildPolecatInventoryItem(t *testing.T) {
 		},
 		{
 			// The seat a report-only job leaves after the patrol clears its
-			// finished DEFERRED exit (gt-oa6du): idle, hook empty, the source
+			// finished DEFERRED exit: idle, hook empty, the source
 			// issue and branch of the finished turn still on the record.
 			name:        "idle after a cleared deferred exit is reusable",
 			polecatName: "cleared",
@@ -712,7 +712,7 @@ func TestPolecatNameFromAssignee(t *testing.T) {
 }
 
 // TestBuildPolecatInventoryItemStaleAgentState is the agent_state half of
-// gt-eqiid (gt-is9jb): flint's agent bead still said working after its session
+// gt-eqiid: flint's agent bead still said working after its session
 // died, and its hook named a deferred bead. With no live bead assigned, the
 // state alone read as a stall the witness may restart. The record is debris
 // only when the hook reference is readable and names nothing at risk; every
