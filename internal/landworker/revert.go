@@ -260,11 +260,11 @@ func (r *RedMain) clearRevertInFlight() {
 	}
 }
 
-// maybeRevert files a revert of pl's landing when it is the only landing
-// between the last green commit and the red one, and its diff can have moved
-// what failed: then it is the culprit. It returns what it did, for the status
-// line, or "" when a revert is not this owner's call (a direct push, revert
-// tracking off).
+// maybeRevert files a revert of pl's landing when its diff can have moved
+// what failed and it is either the only landing between the last green commit
+// and the red one or the one member of a batch landing that can have done so:
+// then it is the culprit. It returns what it did, for the status line, or ""
+// when a revert is not this owner's call (a direct push, revert tracking off).
 func (r *RedMain) maybeRevert(ctx context.Context, pl PostLand, b blame) string {
 	if pl.Direct || pl.BeadID == "" || r.State == nil || r.Landings == nil || r.Revert == nil {
 		return ""
@@ -282,25 +282,32 @@ func (r *RedMain) maybeRevert(ctx context.Context, pl PostLand, b blame) string 
 		r.logf("no landing record of %s at %s (found %v, err %v); not reverting", pl.BeadID, short(pl.Commit), found, err)
 		return "no revert: no landing record for the red commit"
 	}
-	if rec.Base != st.LastGreen {
+	if len(rec.BatchBeads) > 0 {
+		member, why := r.batchCulprit(ctx, rec, st.LastGreen, b)
+		if why != "" {
+			return "no revert: " + why
+		}
+		rec = member
+	} else if rec.Base != st.LastGreen {
 		return fmt.Sprintf("no revert: more than one change since the last green %s", short(st.LastGreen))
 	}
-	culprit, err := r.Beads.Show(pl.BeadID)
+	culprit := rec.BeadID
+	culpritIssue, err := r.Beads.Show(culprit)
 	if err != nil {
-		r.logf("reading %s: %v", pl.BeadID, err)
+		r.logf("reading %s: %v", culprit, err)
 		return "no revert: culprit bead unreadable"
 	}
-	if beads.HasLabel(culprit, LabelRevert) {
+	if beads.HasLabel(culpritIssue, LabelRevert) {
 		return "no revert: the culprit is itself a revert"
 	}
-	if id := r.openRevert(pl.BeadID); id != "" {
+	if id := r.openRevert(culprit); id != "" {
 		switch r.requeueStranded(id) {
 		case strandedQueued:
-			r.setRevertInFlight(pl.BeadID, id)
-			return fmt.Sprintf("revert of %s already open as %s", pl.BeadID, id)
+			r.setRevertInFlight(culprit, id)
+			return fmt.Sprintf("revert of %s already open as %s", culprit, id)
 		case strandedRequeued:
-			r.setRevertInFlight(pl.BeadID, id)
-			return fmt.Sprintf("revert of %s open as %s was not queued; queued it", pl.BeadID, id)
+			r.setRevertInFlight(culprit, id)
+			return fmt.Sprintf("revert of %s open as %s was not queued; queued it", culprit, id)
 		case strandedUnknown:
 			// Holding the red-main beads would be a guess about a bead this
 			// run cannot read: free them, and the next red run reads again.
@@ -320,15 +327,15 @@ func (r *RedMain) maybeRevert(ctx context.Context, pl PostLand, b blame) string 
 	if why := r.unattributableFromDiff(ctx, rec, b); why != "" {
 		return "no revert: " + why
 	}
-	branch := RevertBranch(pl.BeadID, rec.LandedCommit)
+	branch := RevertBranch(culprit, rec.LandedCommit)
 	// The build is the start of the revert, and it can take a while: a
 	// dispatcher that reads the state mid-build must already see the revert
 	// coming, or it fills a seat with the fix-forward this revert supersedes.
-	r.setRevertInFlight(pl.BeadID, "")
+	r.setRevertInFlight(culprit, "")
 	head, err := r.Revert(ctx, rec, branch)
 	if err != nil {
 		r.clearRevertInFlight()
-		r.logf("building the revert of %s (%s): %v", pl.BeadID, short(rec.LandedCommit), err)
+		r.logf("building the revert of %s (%s): %v", culprit, short(rec.LandedCommit), err)
 		return fmt.Sprintf("no revert: building it failed (%v)", land.NoteField(err.Error()))
 	}
 	id, err := r.fileRevert(rec, branch, head)
@@ -336,15 +343,15 @@ func (r *RedMain) maybeRevert(ctx context.Context, pl PostLand, b blame) string 
 	// whose queueing failed is not in flight: the next red run finds it open
 	// and finishes queueing it (requeueStranded).
 	if id != "" {
-		r.setRevertInFlight(pl.BeadID, id)
+		r.setRevertInFlight(culprit, id)
 	} else {
 		r.clearRevertInFlight()
 	}
 	if err != nil {
-		r.logf("filing the revert of %s: %v", pl.BeadID, err)
+		r.logf("filing the revert of %s: %v", culprit, err)
 		return fmt.Sprintf("no revert: filing it failed (%v)", land.NoteField(err.Error()))
 	}
-	return fmt.Sprintf("reverting %s as %s", pl.BeadID, id)
+	return fmt.Sprintf("reverting %s as %s", culprit, id)
 }
 
 // blame is what one red post-landing run held responsible: the Go packages
