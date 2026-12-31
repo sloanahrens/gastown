@@ -8,8 +8,7 @@ import "testing"
 //
 // The patrol watchdog reads an unknown answer as alive and judges the patrol by
 // its receipts (internal/daemon/patrol_watchdog.go), so an exited session used
-// to be reported as a live one that had never completed a patrol cycle
-// (gt-jv0k3).
+// to be reported as a live one that had never completed a patrol cycle.
 func TestIsAgentAliveChecked_MissingSessionIsDead(t *testing.T) {
 	t.Parallel()
 	f := newFakeServer()

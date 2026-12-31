@@ -182,7 +182,7 @@ func TestNudgeSession_Delivers(t *testing.T) {
 }
 
 // TestNudgeSession_ReportsUnsubmittedInput: Enter that never clears the
-// composer is an error, not a silent success (gt-0b5).
+// composer is an error, not a silent success.
 func TestNudgeSession_ReportsUnsubmittedInput(t *testing.T) {
 	t.Parallel()
 	f := newFakeServer()

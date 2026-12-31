@@ -91,7 +91,7 @@ func TestAcceptBypassPermissionsWarning_UnreadableFallsBackToDownEnter(t *testin
 // "Bypass Permissions mode" in its prose, so a dismissed trust dialog left
 // above a live prompt reaches this function, and its stale option list still
 // parses — Down+Enter would be typed into the agent's composer with nothing
-// reporting it (gt-g1f9s).
+// reporting it.
 func TestAcceptBypassPermissionsWarning_StaleDialogTextIsNotAnswered(t *testing.T) {
 	t.Parallel()
 
@@ -120,7 +120,7 @@ func TestAcceptBypassPermissionsWarning_StaleDialogTextIsNotAnswered(t *testing.
 // TestAcceptBypassPermissionsWarning_StaleTextWithoutAgentPrompt covers the
 // same scrollback with no agent prompt to exit on: the stale check has to rule
 // the text out on its own, and the shell prompt below it is that check's
-// signal, not the agent-prompt early exit's (gt-g1f9s).
+// signal, not the agent-prompt early exit's.
 func TestAcceptBypassPermissionsWarning_StaleTextWithoutAgentPrompt(t *testing.T) {
 	t.Parallel()
 	pane := &fakePane{content: "Bypass Permissions mode\n1. No\n2. Yes, I accept\nuser@host:~$"}
@@ -135,7 +135,7 @@ func TestAcceptBypassPermissionsWarning_StaleTextWithoutAgentPrompt(t *testing.T
 
 // TestAcceptBypassPermissionsWarning_AnswersLiveDialogUnderOldPrompt keeps the
 // stale check narrow: a prompt line *above* the modal is scrollback, not a live
-// prompt, so the dialog on screen is still answered (gt-g1f9s).
+// prompt, so the dialog on screen is still answered.
 func TestAcceptBypassPermissionsWarning_AnswersLiveDialogUnderOldPrompt(t *testing.T) {
 	t.Parallel()
 	pane := &fakePane{content: "user@host:~$\n" + bypassDialog, confirm: showPrompt}
@@ -328,7 +328,7 @@ func TestDismissStartupDialogsBlind_SendsKeys(t *testing.T) {
 }
 
 // TestDismissStartupDialogsBlind_AnswersTrustDialogFirst: a visible trust
-// dialog is read and answered before the blind bypass keys (gt-nc1t).
+// dialog is read and answered before the blind bypass keys.
 func TestDismissStartupDialogsBlind_AnswersTrustDialogFirst(t *testing.T) {
 	t.Parallel()
 	pane := &fakePane{content: claudeTrustDialogCancelFirst, confirm: showPrompt}

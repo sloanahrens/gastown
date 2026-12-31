@@ -140,7 +140,7 @@ func TestWrapError(t *testing.T) {
 		// tmux 3.7c's wording for the session-environment commands
 		// (show-environment, set-environment), which has-session and
 		// kill-session do not use. Without it a missing session reached
-		// callers as an unclassified error (gt-jv0k3).
+		// callers as an unclassified error.
 		{"no such session: test", ErrSessionNotFound},
 		// The gateway's answer once a sandboxed session's sandbox has been
 		// deleted (a self-deleted sandbox, openshell 0.1.5): no sandbox, so no
@@ -162,7 +162,7 @@ func TestWrapError(t *testing.T) {
 	}
 	// The gateway's words quoted by something else (a proxy's or a log line's
 	// report) are not its not-found status; reading them as a missing session
-	// would let a live sandbox's session look gone (gt-u0rwr).
+	// would let a live sandbox's session look gone.
 	logLine := "proxy: sandbox not found in route cache; upstream connection refused"
 	if err := tm.wrapError(exitError(1), logLine, []string{"has-session"}); err == nil || errors.Is(err, ErrSessionNotFound) {
 		t.Errorf("wrapError(%q) = %v, want an unclassified error", logLine, err)

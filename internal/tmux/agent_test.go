@@ -241,7 +241,7 @@ func TestIsRuntimeRunning_ShellWithNodeChild(t *testing.T) {
 			t.Error("IsRuntimeRunning missed an agent in a second pane")
 		}
 	})
-	// GT_PANE_ID pins the check to the declared pane (gt-qmsx).
+	// GT_PANE_ID pins the check to the declared pane.
 	t.Run("declared_pane", func(t *testing.T) {
 		f := newFakeServer()
 		s := f.addSession("gt-x", "claude")

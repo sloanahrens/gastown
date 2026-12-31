@@ -11,7 +11,7 @@ import (
 const absenceTextLimit = 120
 
 // AbsenceReason re-asks whether name exists on the server that serves it and
-// names why it does not (gt-s76jzi).
+// names why it does not.
 func (t *Tmux) AbsenceReason(name string) string {
 	// A bare list-sessions carries no session name, so it must run on the
 	// client that serves name, not on t's own server.
@@ -24,7 +24,7 @@ func (t *Tmux) AbsenceReason(name string) string {
 		return "session present on re-ask: the earlier read was wrong"
 	}
 	// A routed session's server runs in its sandbox, so a missing sandbox is a
-	// dead server even though wrapError calls it a missing session (gt-i14g3).
+	// dead server even though wrapError calls it a missing session.
 	noServer := errors.Is(err, ErrNoServer) ||
 		(errors.Is(err, ErrSessionNotFound) && strings.Contains(strings.ToLower(stderr), sandboxNotFoundMessage))
 	if noServer {
@@ -66,7 +66,7 @@ func absenceText(stderr string, err error, limit int) string {
 }
 
 // absenceSessionsLine names the sessions the server still holds: the count
-// uncut, the names at most five, then "..." (gt-s76jzi).
+// uncut, the names at most five, then "...".
 func absenceSessionsLine(out string) string {
 	var names []string
 	for _, line := range strings.Split(out, "\n") {

@@ -152,7 +152,7 @@ func TestSessionPrefixPattern_FallsBackToTownRootEnv(t *testing.T) {
 	t.Parallel()
 	env := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
 	// workspace.TownRootFromEnv is the one reader, and GT_TOWN_ROOT is the one
-	// name: the GT_ROOT alias no longer names a town root (gt-syhch).
+	// name: the GT_ROOT alias no longer names a town root.
 	if got := townRootFrom(env(map[string]string{"GT_TOWN_ROOT": "/b", "GT_ROOT": "/a"})); got != "/b" {
 		t.Errorf("both set: town root = %q, want GT_TOWN_ROOT /b", got)
 	}

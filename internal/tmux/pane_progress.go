@@ -7,7 +7,7 @@ import (
 )
 
 // PaneProgressSignature digests the part of a captured pane that changes when
-// its agent does work: the transcript above the input box (gt-afa7).
+// its agent does work: the transcript above the input box.
 //
 // PaneContentSignature is not usable for this. It hashes the whole
 // non-volatile pane, and the input box is not volatile — a nudge typed into a
@@ -24,7 +24,7 @@ import (
 // evidence the session produced no work, and a changed one is evidence it did.
 // That is the extra evidence the age clock requires before it may call a
 // composer stalled, because pane shape alone cannot separate a wedged composer
-// from a working agent holding a queued nudge (gt-hkhu).
+// from a working agent holding a queued nudge.
 //
 // Volatile lines (spinner chrome, elapsed counters) are dropped first, for the
 // reason PaneContentSignature drops them: they redraw on a timer, so they would
