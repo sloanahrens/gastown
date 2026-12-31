@@ -31,7 +31,7 @@ func refuseUnclaimedSetup(t *testing.T, fake *sandbox.Fake) (*openshellBackend, 
 // TestOpenshellHalfMadeRefuseUnclaimed: a spawn whose claim was refused deletes
 // only the sandbox it created on its own gateway. Another writer's claim file
 // and held lock, the record and the seat's token stay, and no token is revoked.
-// A failed delete is named beside the cause (gt-5j8bcy).
+// A failed delete is named beside the cause.
 func TestOpenshellHalfMadeRefuseUnclaimed(t *testing.T) {
 	t.Parallel()
 	cause := errors.New("claim refused")

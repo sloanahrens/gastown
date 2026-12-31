@@ -16,7 +16,7 @@ import (
 )
 
 // TestOpenShellPrepareReplacesAnEndedSandboxHoldingTheName is the rework sling
-// of a seat whose sandbox the hold kept up (gt-vgm971): the create finds the
+// of a seat whose sandbox the hold kept up: the create finds the
 // name held, the gateway reports the sandbox for get, the ended marker is set,
 // and the spawn saves the old seat's transcripts, deletes the sandbox and
 // creates again, in that order.
@@ -72,9 +72,9 @@ func TestOpenShellPrepareReplacesAnEndedSandboxHoldingTheName(t *testing.T) {
 	}
 
 	// The two execs before the first create are the ended marker question and the
-	// push of the held sandbox's branch (gt-sqpy5w). The execs after the refused
+	// push of the held sandbox's branch. The execs after the refused
 	// create are the marker present check, the marker text the delete logs
-	// (gt-s76jzi) and the listing; the peak read (gt-wi50nw) follows the logs.
+	// and the listing; the peak read follows the logs.
 	want := []string{"exec", "exec", "create", "get", "exec", "exec", "exec", "download", "logs", "exec", "delete", "create"}
 	got := verbsOf(gw.calls)
 	if len(got) < len(want) || !slices.Equal(got[:len(want)], want) {
@@ -99,7 +99,7 @@ func TestOpenShellPrepareReplacesAnEndedSandboxHoldingTheName(t *testing.T) {
 	if rec.Branch != openshellTestBranch || rec.WorkDir != openshellTestWorkDir {
 		t.Errorf("record = %+v, want the new run's branch and work dir", rec)
 	}
-	// The claim's lock file stays beside the record by design (gt-5dw70j), so the
+	// The claim's lock file stays beside the record by design, so the
 	// count is of records, which the listing reads.
 	names, err := SandboxSessions(town)
 	if err != nil {
@@ -111,7 +111,7 @@ func TestOpenShellPrepareReplacesAnEndedSandboxHoldingTheName(t *testing.T) {
 }
 
 // The ended sandbox's branch is pushed from inside it before the host push and the
-// delete, so commits origin lacks survive the replace (gt-sqpy5w).
+// delete, so commits origin lacks survive the replace.
 func TestOpenShellPrepareEndedSeatPushedBeforeTheHostPush(t *testing.T) {
 	t.Parallel()
 	town, work := openshellTown(t)
@@ -135,7 +135,7 @@ func TestOpenShellPrepareEndedSeatPushedBeforeTheHostPush(t *testing.T) {
 }
 
 // A refused push of the ended sandbox's branch ends Prepare with that error, and
-// nothing is deleted, created or pushed from the host (gt-sqpy5w).
+// nothing is deleted, created or pushed from the host.
 func TestOpenShellPrepareEndedSeatRefusedPushKeepsTheSandbox(t *testing.T) {
 	t.Parallel()
 	town, work := openshellTown(t)
@@ -154,7 +154,7 @@ func TestOpenShellPrepareEndedSeatRefusedPushKeepsTheSandbox(t *testing.T) {
 }
 
 // A push that finds the ended sandbox already gone is nothing to push, so Prepare
-// goes on to the host push and the replace (gt-sqpy5w).
+// goes on to the host push and the replace.
 func TestOpenShellPrepareEndedSeatGonePushGoesOn(t *testing.T) {
 	t.Parallel()
 	town, work := openshellTown(t)
@@ -171,7 +171,7 @@ func TestOpenShellPrepareEndedSeatGonePushGoesOn(t *testing.T) {
 
 // Nothing is pushed from inside a sandbox that is not an ended one on this
 // gateway: none holds the name, it has not ended, or its record names another
-// gateway (gt-sqpy5w).
+// gateway.
 func TestOpenShellPrepareEndedSeatPushesOnlyAnEndedSandbox(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -227,7 +227,7 @@ type replacedSeatOpts struct {
 
 // Every answer short of a set marker over a recorded sandbox the gateway still
 // has keeps the sandbox: the spawn fails, naming the reason, and the create runs
-// no more than once more (gt-vgm971).
+// no more than once more.
 func TestOpenShellPrepareCreateOverAHeldSeatRefusals(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -538,7 +538,7 @@ func verbsOf(calls [][]string) []string {
 
 // The ended marker's text is what the sandbox answers: the marker's text,
 // "absent" when there is none, "empty" for the empty marker an older script
-// wrote; a failed exec is an error naming the sandbox (gt-s76jzi).
+// wrote; a failed exec is an error naming the sandbox.
 func TestSandboxEndedMarkerText(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

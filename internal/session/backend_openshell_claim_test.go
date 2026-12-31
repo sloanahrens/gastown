@@ -14,7 +14,7 @@ import (
 // TestOpenshellHalfMadeClaim: a written claim names its session and gateway, a
 // second writer is refused until Unlock, the record listing sees neither file,
 // and Remove deletes the claim and frees the lock. A handle on the lock opened
-// before Remove still makes the next write refused (gt-5dw70j).
+// before Remove still makes the next write refused.
 func TestOpenshellHalfMadeClaim(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -65,7 +65,7 @@ func TestOpenshellHalfMadeClaim(t *testing.T) {
 // and a lock that cannot be opened are errors wrapping errClaimNotTaken with no
 // claim. A claim that cannot be written under the lock returns the claim still
 // holding it, with an error that does not wrap errClaimNotTaken; Unlock frees
-// the lock (gt-5dw70j).
+// the lock.
 func TestOpenshellHalfMadeClaimRefuses(t *testing.T) {
 	t.Parallel()
 	const session = "gt-box"
@@ -124,7 +124,7 @@ func TestOpenshellHalfMadeClaimRefuses(t *testing.T) {
 
 // TestOpenshellHalfMadeClaimRefusesHeldLock: a write while another holder has
 // the lock is refused, wraps errClaimNotTaken, names the lock and leaves no
-// claim (gt-5dw70j).
+// claim.
 func TestOpenshellHalfMadeClaimRefusesHeldLock(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -152,7 +152,7 @@ func TestOpenshellHalfMadeClaimRefusesHeldLock(t *testing.T) {
 }
 
 // TestOpenshellHalfMadeClaimRefusesFailedRemove: a Remove whose delete fails
-// returns that error and still frees the lock (gt-5dw70j).
+// returns that error and still frees the lock.
 func TestOpenshellHalfMadeClaimRefusesFailedRemove(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -170,7 +170,7 @@ func TestOpenshellHalfMadeClaimRefusesFailedRemove(t *testing.T) {
 }
 
 // TestOpenshellHalfMadeClaimRemoveGone: a Remove of a claim already deleted is
-// not an error, and it frees the lock (gt-5dw70j).
+// not an error, and it frees the lock.
 func TestOpenshellHalfMadeClaimRemoveGone(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
