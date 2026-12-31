@@ -244,3 +244,61 @@ func TestGateRunRecorderFailedThrottleSkipsPressure(t *testing.T) {
 	newGateRunRecorder(exec, root, func(string, ...any) {}, time.Second, nil, nil)(land.GateRun{Bead: "gt-a"})
 	assertUnmeasured(t, gateRunRecorderRows(t, root))
 }
+
+// assertCountersReadPressureUnmeasured: the row carries the throttle counters read and -1 in all four pressure totals.
+func assertCountersReadPressureUnmeasured(t *testing.T, runs []land.GateRun) {
+	t.Helper()
+	if len(runs) != 1 {
+		t.Fatalf("the recorder appended %d row(s), want 1", len(runs))
+	}
+	if p, th, us, uu, cs, cf, ms, mf := runs[0].RunnerPeriods, runs[0].RunnerThrottled, runs[0].RunnerThrottledUsec, runs[0].RunnerUsageUsec, runs[0].RunnerCPUSomeUsec, runs[0].RunnerCPUFullUsec, runs[0].RunnerMemorySomeUsec, runs[0].RunnerMemoryFullUsec; p != 480 || th != 12 || us != 3400000 || uu != 125000000 || cs != -1 || cf != -1 || ms != -1 || mf != -1 {
+		t.Errorf("counters = (%d, %d, %d, %d) and pressure totals = (%d, %d, %d, %d), want (480, 12, 3400000, 125000000) and all -1", p, th, us, uu, cs, cf, ms, mf)
+	}
+}
+
+// TestGateRunRecorderPressureOverdue: a pressure read that outlives its bound is abandoned,
+// logged once, and the row is appended with the throttle counters read and -1 pressure totals.
+// The read blocks on a channel closed after the recorder returns, so only the bound ends the wait.
+func TestGateRunRecorderPressureOverdue(t *testing.T) {
+	t.Parallel()
+	root := gateRunRecorderRoot(t)
+	var log recorderLog
+	synctest.Test(t, func(t *testing.T) {
+		release := make(chan struct{})
+		rec := newGateRunRecorder(recorderExec(throttledCPUStat, func(context.Context) (string, error) {
+			<-release
+			return pressureOut, nil
+		}), root, log.logf, time.Second, nil, nil)
+		rec(land.GateRun{Bead: "gt-a"})
+		close(release)
+	})
+	if want := "gate run recorder: reading the runner pressure: context deadline exceeded"; len(log.lines) != 1 || log.lines[0] != want {
+		t.Errorf("the log holds %q, want exactly %q", log.lines, want)
+	}
+	assertCountersReadPressureUnmeasured(t, gateRunRecorderRows(t, root))
+}
+
+// TestGateRunRecorderPressurePanic: a panic in the pressure read is recovered and read as
+// a failed read: the row is appended with the throttle counters read and -1 pressure totals,
+// one log line is written, and onPanic runs once with the panic value.
+func TestGateRunRecorderPressurePanic(t *testing.T) {
+	t.Parallel()
+	root := gateRunRecorderRoot(t)
+	var log recorderLog
+	var panics []any
+	synctest.Test(t, func(t *testing.T) {
+		rec := newGateRunRecorder(recorderExec(throttledCPUStat, func(context.Context) (string, error) {
+			panic("pressure boom")
+		}), root, log.logf, time.Second, nil, func(r any) { panics = append(panics, r) })
+		rec(land.GateRun{Bead: "gt-a"})
+	})
+	// synctest.Test waits for the bubble's goroutines to exit, so the onPanic call
+	// made by the helper's defer is read here, after the join.
+	if want := "gate run recorder: reading the runner pressure: panic: pressure boom"; len(log.lines) != 1 || log.lines[0] != want {
+		t.Errorf("the log holds %q, want exactly %q", log.lines, want)
+	}
+	if len(panics) != 1 || panics[0] != "pressure boom" {
+		t.Errorf("onPanic ran with %v, want once with pressure boom", panics)
+	}
+	assertCountersReadPressureUnmeasured(t, gateRunRecorderRows(t, root))
+}
