@@ -81,7 +81,7 @@ func fakeGitFor(s State) *fakeGit {
 }
 
 // A fetch that fails is reported, not returned: the clone is still read, the
-// numbers are the last fetch's, and nothing moves (gt-0gscf).
+// numbers are the last fetch's, and nothing moves.
 func TestRunFetchFailureStillReportsAndReturnsNoError(t *testing.T) {
 	t.Parallel()
 	g := fakeGitFor(State{FetchOK: false, Branch: mainBranch, Clean: true, Behind: 3, HeadIsAncestor: true})
@@ -111,7 +111,7 @@ func TestRunFetchFailureStillReportsAndReturnsNoError(t *testing.T) {
 }
 
 // FastForwardMain is called exactly once, and only for the one row the table
-// allows it on; every row's report is the one the table expects (gt-0gscf).
+// allows it on; every row's report is the one the table expects.
 func TestRunFastForwardsExactlyOnce(t *testing.T) {
 	t.Parallel()
 	for _, tc := range decideCases {
@@ -139,7 +139,7 @@ func TestRunFastForwardsExactlyOnce(t *testing.T) {
 }
 
 // A clone whose branch or commit count cannot be read is reported as an error,
-// and Run asks no further questions of it (gt-0gscf).
+// and Run asks no further questions of it.
 func TestRunUnreadableCloneReturnsError(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -182,7 +182,7 @@ func TestRunUnreadableCloneReturnsError(t *testing.T) {
 }
 
 // A fast-forward git refuses is reported as a failed move and an error, so the
-// caller never reads the report as a clone that moved (gt-0gscf).
+// caller never reads the report as a clone that moved.
 func TestRunFailedFastForwardIsReportedAndReturned(t *testing.T) {
 	t.Parallel()
 	g := fakeGitFor(State{FetchOK: true, Branch: mainBranch, Clean: true, Behind: 4, HeadIsAncestor: true})
@@ -205,7 +205,7 @@ func TestRunFailedFastForwardIsReportedAndReturned(t *testing.T) {
 
 // A clone whose changes or ancestry cannot be read is left where it is; the
 // report names the read that failed, unless an earlier check already explains
-// the block (gt-0gscf).
+// the block.
 func TestRunUnreadableReadBlocksTheMoveAndNamesTheBlocker(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

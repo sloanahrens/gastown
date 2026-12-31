@@ -1,6 +1,6 @@
 // Package crewfresh turns what git said about a crew clone into a report, and
 // allows one action: fast-forwarding local main to origin/main when the clone
-// is on main, clean and a strict ancestor of origin/main (gt-g4p2j).
+// is on main, clean and a strict ancestor of origin/main.
 package crewfresh
 
 import "fmt"
