@@ -172,7 +172,6 @@ func TestSweepSmokeLogsItsOutcome(t *testing.T) {
 	t.Parallel()
 	d, _, _, logs := newTierSweepDaemon(t, atHour(time.Now(), 15), "gastown")
 	d.patrolConfig.Patrols.TierSweep.Runner = runnerTestConfig(t)
-	d.patrolConfig.Patrols.TierSweep.Runner.Shell = true
 	d.tierSweepSeams.localMainSHA = func(string) (string, error) { return runnerTestSHA, nil }
 	next := tierSweepLaunch{}
 	d.tierSweepSeams.launch = func(_ context.Context, _ tierSweepStage, _ sweeprunner.Spec) tierSweepLaunch {
@@ -240,7 +239,6 @@ func TestSweepSmokeSparesAnInterruptedSweep(t *testing.T) {
 			t.Parallel()
 			d, _, _, logs := newTierSweepDaemon(t, now, "gastown")
 			d.patrolConfig.Patrols.TierSweep.Runner = runnerTestConfig(t)
-			d.patrolConfig.Patrols.TierSweep.Runner.Shell = true
 			d.tierSweepSeams.localMainSHA = func(string) (string, error) { return runnerTestSHA, nil }
 			switch {
 			case tc.unread:
@@ -292,7 +290,6 @@ func TestSweepSmokeDeclinedBesideAnotherSweep(t *testing.T) {
 			d, _, _, logs := newTierSweepDaemon(t, now, "gastown", "devops")
 			d.patrolConfig.Patrols.TierSweep.Rigs = []string{"gastown", "devops"}
 			d.patrolConfig.Patrols.TierSweep.Runner = runnerTestConfig(t)
-			d.patrolConfig.Patrols.TierSweep.Runner.Shell = true
 			d.tierSweepSeams.localMainSHA = func(string) (string, error) { return runnerTestSHA, nil }
 			switch {
 			case tc.unread:
@@ -382,7 +379,6 @@ func TestSweepSmokeRecord(t *testing.T) {
 			t.Parallel()
 			d, _, _, _ := newTierSweepDaemon(t, now, "gastown")
 			d.patrolConfig.Patrols.TierSweep.Runner = runnerTestConfig(t)
-			d.patrolConfig.Patrols.TierSweep.Runner.Shell = true
 			d.tierSweepSeams.localMainSHA = func(string) (string, error) { return runnerTestSHA, nil }
 			if tc.setup != nil {
 				tc.setup(d)
@@ -433,7 +429,6 @@ func TestRecordSweepSmokeAtStartIsAwaited(t *testing.T) {
 		d, _, _, logs := newTierSweepDaemon(t, now, "gastown")
 		d.ctx = context.Background()
 		d.patrolConfig.Patrols.TierSweep.Runner = runnerTestConfig(t)
-		d.patrolConfig.Patrols.TierSweep.Runner.Shell = true
 		d.tierSweepSeams.localMainSHA = func(string) (string, error) { return runnerTestSHA, nil }
 		release := make(chan struct{})
 		launchStarted := make(chan struct{})
@@ -508,7 +503,6 @@ func TestSweepSmokeRecordWriteError(t *testing.T) {
 	now := atHour(time.Now(), 15)
 	d, _, _, logs := newTierSweepDaemon(t, now, "gastown")
 	d.patrolConfig.Patrols.TierSweep.Runner = runnerTestConfig(t)
-	d.patrolConfig.Patrols.TierSweep.Runner.Shell = true
 	d.tierSweepSeams.localMainSHA = func(string) (string, error) { return runnerTestSHA, nil }
 	// The record's directory is a file, so the write cannot create it.
 	runtimeDir := filepath.Dir(sweepSmokeRecordPath(d.config.TownRoot))
@@ -545,7 +539,6 @@ func TestShutdownWaitsForSweepSmoke(t *testing.T) {
 	t.Cleanup(cancel)
 	d.ctx, d.cancel = ctx, cancel
 	d.patrolConfig.Patrols.TierSweep.Runner = runnerTestConfig(t)
-	d.patrolConfig.Patrols.TierSweep.Runner.Shell = true
 	d.tierSweepSeams.localMainSHA = func(string) (string, error) { return runnerTestSHA, nil }
 	// The bound is beyond the test, so only the launch ending on the cancel
 	// returns the wait.
@@ -592,7 +585,6 @@ func TestPatrolGuardTierSweepSmoke(t *testing.T) {
 		d, _, _, _ := newTierSweepDaemon(t, now, "gastown")
 		d.ctx = context.Background()
 		d.patrolConfig.Patrols.TierSweep.Runner = runnerTestConfig(t)
-		d.patrolConfig.Patrols.TierSweep.Runner.Shell = true
 		d.tierSweepSeams.localMainSHA = func(string) (string, error) {
 			panic("smoke boom")
 		}

@@ -46,7 +46,6 @@ func TestSweepSmokeLogsAFailedLaunchesOutputTail(t *testing.T) {
 			next := tc.launch
 			d, _, _, logs := newTierSweepDaemon(t, atHour(time.Now(), 15), "gastown")
 			d.patrolConfig.Patrols.TierSweep.Runner = runnerTestConfig(t)
-			d.patrolConfig.Patrols.TierSweep.Runner.Shell = true
 			d.tierSweepSeams.localMainSHA = func(string) (string, error) { return runnerTestSHA, nil }
 			d.tierSweepSeams.launch = func(_ context.Context, _ tierSweepStage, _ sweeprunner.Spec) tierSweepLaunch {
 				next.stop = func() {}
