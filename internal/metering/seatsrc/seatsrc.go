@@ -5,7 +5,7 @@
 // session.SandboxSeatLedgerPath. A seat still running is not in the ledger
 // until it ends, so a month read before every seat ends undercounts that
 // month's seat-hours. Seats is pure over its reader: it opens no file and reads
-// no clock or environment. The invoice command reads it (gt-ehbgh).
+// no clock or environment. The invoice command reads it.
 package seatsrc
 
 import (

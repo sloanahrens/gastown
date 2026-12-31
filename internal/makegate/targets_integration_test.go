@@ -172,7 +172,7 @@ func TestIntegrationTargetsPolecatImageBuildsBDFromItsPin(t *testing.T) {
 // labels the image with the bd commit the context command printed".
 // Mutation: label the image from the host bd or a make variable instead of the
 // commit the staged context names, and the label no longer matches the bd the
-// image carries (gt-7b7a5).
+// image carries.
 func TestIntegrationTargetsPolecatImageLabelsTheBDCommit(t *testing.T) {
 	out := dryTarget(t, polecatImageMake(t, repoRoot(t)), "polecat-image")
 	for _, want := range []string{

@@ -16,7 +16,7 @@ const seatProviderPrefix = "forgejo-seat-"
 const maxSeatNameLength = 31
 
 // seatName is the form a seat name must have: lower-case letters and digits in
-// groups joined by single hyphens (gt-t1yp6a).
+// groups joined by single hyphens.
 var seatName = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
 // seatNameValid reports whether name has the form a seat name must have.

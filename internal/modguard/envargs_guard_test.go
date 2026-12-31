@@ -8,7 +8,7 @@ import (
 
 // TestEnvArgsGuardOnTree fails for every test in the module that prints an
 // environment in a failure message. It runs on the module root the shared
-// tree holds, so it moved here from internal/testpolicy (gt-6lh6sr).
+// tree holds, so it moved here from internal/testpolicy.
 func TestEnvArgsGuardOnTree(t *testing.T) {
 	t.Parallel()
 	vs, err := testpolicy.ScanEnvArgs(tree.Root())

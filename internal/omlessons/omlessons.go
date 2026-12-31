@@ -1,5 +1,5 @@
 // Package omlessons clusters om's review findings into rejection classes, so
-// the weekly lessons pass counts the same classes every week (gt-tsetu).
+// the weekly lessons pass counts the same classes every week.
 //
 // A class is a row of the table below: an id, a name, the directive rule that
 // covers it, the keywords a finding is matched by, and the om classes it can
