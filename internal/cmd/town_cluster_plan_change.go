@@ -21,7 +21,7 @@ const (
 // exit 1 with changed lines that all belong to a last-applied block scalar, or to
 // the added annotations map that holds only it, is annotation-only, spec otherwise.
 // Any other exit, invalid UTF-8 or a NUL is an error naming no class and never
-// holding the output (gt-g19ulz).
+// holding the output.
 func classifyDiff(exit int, out string) (planChange, error) {
 	if exit != 0 && exit != 1 {
 		return "", fmt.Errorf("kubectl diff exited %d, which names no change class", exit)

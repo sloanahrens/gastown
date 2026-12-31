@@ -86,7 +86,7 @@ func runSbxPlan(ctx context.Context, d clusterRenderDeps, kube update.RunFunc, o
 		return planImageRollRefusal()
 	}
 	// The change class is not part of the id: each dry run derives it after the id is
-	// fixed, and planID hashes only each file's name and bytes (gt-usk4vr).
+	// fixed, and planID hashes only each file's name and bytes.
 	full, short := planIDFor(clusterSbx, listed)
 	for _, phase := range []string{planPhaseStatic, planPhaseWorkloads} {
 		if counts[phase] == 0 {

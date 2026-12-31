@@ -64,7 +64,7 @@ const (
 // records the revision its ControllerRevision names, and no resourceVersion. One
 // the cluster does not hold is marked absent with neither. The dry-run output is
 // recorded only for a run that passed or was deferred to phase P (DryRunDeferred,
-// gt-havumo): a failed dry run ends the plan before plan.json is written (gt-f1p2fw).
+// gt-havumo): a failed dry run ends the plan before plan.json is written.
 type planRecordFile struct {
 	Name            string `json:"name"`
 	Phase           string `json:"phase"`
@@ -86,7 +86,7 @@ type planRecordFile struct {
 // landing is in flight, naming who took it; with it a changed daemon pod
 // template is planned, without it the plan refuses. applyGrants is the set
 // planApplyGrants reads from the plan's deployer-apply Role; nil defers no dry run.
-// It is a pointer so planFlags stays comparable (gt-havumo).
+// It is a pointer so planFlags stays comparable.
 type planFlags struct {
 	policyKubeconfig string
 	applyKubeconfig  string
@@ -98,7 +98,7 @@ type planFlags struct {
 
 // planGrantSet holds the rendered bodies and namespace planApplyGrants reads. The plan
 // reads them only when a failed dry run may defer to phase P, so a plan whose dry runs
-// all pass makes no read (gt-havumo).
+// all pass makes no read.
 type planGrantSet struct {
 	bodies    [][]byte
 	namespace string
@@ -153,9 +153,9 @@ type planDryRunResult struct {
 // planDryRuns sends every file to the cluster as `kubectl apply --dry-run=server`
 // under the kubeconfig phaseKubeconfig gives its phase, returning one result per
 // file. Kubeconfigs that are not paths, and phases without one, refuse before any
-// file is sent; a failed dry run is that file's result, not an error (gt-f1p2fw),
-// unless planDeferDryRun defers it to phase P (gt-havumo).
-// A server_side file adds --server-side after --dry-run=server (gt-e5395y).
+// file is sent; a failed dry run is that file's result, not an error,
+// unless planDeferDryRun defers it to phase P.
+// A server_side file adds --server-side after --dry-run=server.
 func planDryRuns(ctx context.Context, kube update.RunFunc, dir string, files []planRecordFile, kubeconfigs planFlags) ([]planDryRunResult, error) {
 	byPhase := map[string]string{}
 	for _, file := range files {
@@ -239,10 +239,10 @@ func planDryRunOutputSuffix(out string) string {
 // annotation churn; created is spec and unchanged is none, and the file takes the
 // worst class over its lines (spec over annotation-only over none). A line of any
 // other form, or with a verb the plan does not know, fails the file without echoing
-// the output, so no class is recorded that was not derived (gt-usk4vr). A `Warning: `
+// the output, so no class is recorded that was not derived. A `Warning: `
 // line, such as kubectl's for an object with no last-applied annotation, names no verb
-// and is skipped; it stays in the recorded output (gt-96pctr). A serverside-applied
-// line reads as created (gt-e5395y).
+// and is skipped; it stays in the recorded output. A serverside-applied
+// line reads as created.
 func planDryRunChange(ctx context.Context, kube update.RunFunc, kubeconfig, dir, name, out string) (planChange, bool, error) {
 	worst := planChange("")
 	created, differs := false, false
@@ -317,7 +317,7 @@ func planChangeRank(change planChange) int {
 // Each refusal returns no flags: a plan with no record, or with a record it
 // cannot read, writes nothing rather than a plan built on guessed defaults.
 // It is unexported and called by the plan command in the next bead of this
-// chain (gt-1bj7zf); nothing else calls it yet.
+// chain; nothing else calls it yet.
 func planRecordedFlags(findTown func() (string, error), out string) (clusterRenderFlags, string, error) {
 	root, err := findTown()
 	if err != nil {
@@ -638,7 +638,7 @@ func planReadTargets(targets []driftTarget, namespace string) []driftTarget {
 // their bindings, the RBAC objects, the priority classes and Namespaces. Apply
 // refuses the Role kinds in phase W on the control cluster, and the deployer's
 // policy certificate is the one granted them, so every document of these kinds
-// goes to P, whether the static set or the render wrote it (gt-qovd9u).
+// goes to P, whether the static set or the render wrote it.
 func planPhasePKind(kind string) bool {
 	switch kind {
 	case namespaceKind, roleKind, roleBindingKind, clusterRoleKind, clusterRoleBindingKind,
@@ -652,7 +652,7 @@ func planPhasePKind(kind string) bool {
 // each is read once, and builds the drift target of each document of a phase P
 // kind the static set does not hold, in the render's order, through the static
 // objects' target builder: an absent object is a difference, and a document the
-// builder cannot make a target of refuses the plan (gt-qovd9u).
+// builder cannot make a target of refuses the plan.
 func planRenderedReads(ctx context.Context, kube update.RunFunc, names []string, bodies [][]byte, staticDocs map[string]bool) ([]planLiveDeployment, []driftTarget, error) {
 	reads := make([]planLiveDeployment, len(names))
 	var targets []driftTarget
@@ -746,8 +746,7 @@ func planStaticDifferences(ctx context.Context, encode func(io.Writer, any) erro
 // phase P document through kube, writes plan.json into outDir with writeJSON, and
 // prints the phases, the drift compare's differences and the short plan id to out.
 // The forgejo runner objects and the Forgejo server's Deployment join the plan in
-// phase W, after the render's files, only when one differs from the cluster's
-// (gt-w72qo5).
+// phase W, after the render's files, only when one differs from the cluster's.
 // The plan takes the file set, its apply order and its bytes
 // from the render's own writes, so the id names exactly what the render wrote; the
 // render's own output is dropped. A file is phase P when its bytes are one of the
@@ -766,21 +765,21 @@ func planStaticDifferences(ctx context.Context, encode func(io.Writer, any) erro
 // kubeconfig flag is missing (phaseKubeconfig) is refused. Each file is then sent
 // as a server-side dry run under its phase's kubeconfig, its output recorded on
 // the file in plan.json; a dry run that fails for any file ends the plan non-zero
-// and writes no plan.json (gt-f1p2fw). A plan whose rendered static set holds a
+// and writes no plan.json. A plan whose rendered static set holds a
 // Secret document deploy/k8s does not review is refused before the static objects
-// are read, since Secrets stay operator-created (gt-8bck5o). Every Secret the
+// are read, since Secrets stay operator-created. Every Secret the
 // Deployments mount is then checked with internal/secretpreflight under the apply
 // kubeconfig: a missing one refuses the plan by name, a read it could not judge
-// is an error, never a missing Secret (gt-ettl5f), unless only the plan's own
-// deployer-secret-names Role grants it, which defers it (gt-gcr0j8). A plan whose
+// is an error, never a missing Secret, unless only the plan's own
+// deployer-secret-names Role grants it, which defers it. A plan whose
 // only differences are container images and the polecat-image annotation is refused,
 // naming the update Job that rolls an image, since an apply the plan drives would be
-// a roll with no wait and no record (gt-s3vqzy), unless the dry run reports a listed
+// a roll with no wait and no record, unless the dry run reports a listed
 // file that is not a Deployment created. Each planned Deployment the cluster
 // holds is kept on the live images it runs: the kept bytes are what it lists,
 // hashes and dry-runs, and they overwrite its file once the plan is not a roll;
-// a failed write refuses, and the kept lines print before the differences
-// (gt-5vohdq). The differences
+// a failed write refuses, and the kept lines print before the differences.
+// The differences
 // print after the phases, the static objects' and the render's own phase P
 // documents' then each Deployment's in apply order, and the short id is the last
 // line. plan.json is written only after every
@@ -808,7 +807,7 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 	if err != nil {
 		return err
 	}
-	// The plan renders the image values' polecat reference, as the roll does (gt-gjv3rh).
+	// The plan renders the image values' polecat reference, as the roll does.
 	valuesDir := renderDirUnder(f.dir, root)
 	f.polecatImage, _, err = recordedPolecatImage(f.polecatImage, valuesDir)
 	if err != nil {
@@ -983,7 +982,7 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 				keptFiles = append(keptFiles, planFile{Name: name, Data: kept})
 			}
 		}
-		// A Role or ClusterRole the cluster lacks is dry-run server-side (gt-e5395y).
+		// A Role or ClusterRole the cluster lacks is dry-run server-side.
 		// control cluster only: gt-sbx returned above.
 		var serverSide bool
 		if phase == planPhaseStatic {
@@ -1022,7 +1021,7 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 		}
 	}
 	// The update Job owns an image roll, with the waits and the record an apply
-	// does not reach, so a plan holding nothing but a roll refuses (gt-s3vqzy)
+	// does not reach, so a plan holding nothing but a roll refuses
 	// unless a listed file that is not a Deployment is one the dry run reports
 	// created, since applying that plan creates an object; a failed dry run ends
 	// the plan.
@@ -1043,7 +1042,7 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 		}
 	}
 	// A widening of deployer-policy holds only that ClusterRole when a planned object
-	// waits for a name it adds; plannedReads is index-aligned with files (gt-vb8puk).
+	// waits for a name it adds; plannedReads is index-aligned with files.
 	var waiting []string
 	policyAt, heldAt, err := planHoldForPolicy(ctx, readKube, plannedReads)
 	if err != nil {
@@ -1067,7 +1066,7 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 		}
 	}
 	// The change class is not part of the id: each dry run derives it after the id is
-	// fixed, and planID hashes only each file's name and bytes (gt-usk4vr).
+	// fixed, and planID hashes only each file's name and bytes.
 	full, short := planIDFor(cluster, files)
 	// A phase with files but no kubeconfig flag is refused: no identity is left to fall back on.
 	for _, phase := range []string{planPhaseStatic, planPhaseWorkloads} {
@@ -1080,7 +1079,7 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 	}
 	record.ID = full
 	// Every Secret the Deployments mount must exist before the apply, or the pod
-	// waits for it; the phase-kubeconfig loop above refused a missing flag (gt-ettl5f).
+	// waits for it; the phase-kubeconfig loop above refused a missing flag.
 	mounted, err := planMountedSecrets(bodies)
 	if err != nil {
 		return fmt.Errorf("gt town cluster plan: %w, so no plan was written", err)
@@ -1092,9 +1091,9 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 	record.DeferredSecrets = deferred
 	// Each file's server-side dry run runs before plan.json is written, and a run
 	// that fails for any file ends the plan here: plan.json is written last, so its
-	// presence means every file it names passed its dry run (gt-f1p2fw). A phase W
+	// presence means every file it names passed its dry run. A phase W
 	// file whose dry run fails may wait for phase P when the plan's own deployer-apply
-	// Role grants its kind (gt-havumo).
+	// Role grants its kind.
 	kubeconfigs.applyGrants = &planGrantSet{bodies: bodies, namespace: renderNamespace}
 	results, err := planDryRuns(ctx, kube, outDir, record.Files, kubeconfigs)
 	if err != nil {
@@ -1110,7 +1109,7 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 		record.Files[i].Change = string(results[i].Change)
 		record.Files[i].DryRunDeferred = results[i].Deferred
 	}
-	// A changed daemon pod template restarts the daemon with no landing hold (gt-bahdhu).
+	// A changed daemon pod template restarts the daemon with no landing hold.
 	// Only a spec-class file can change its template, so an unchanged or annotation-only one makes no read.
 	// The operator's --daemon-landing-hold statement admits the change and is recorded.
 	var daemonHoldLine string

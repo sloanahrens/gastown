@@ -128,7 +128,7 @@ type clusterDriftDeps struct {
 }
 
 // handAppliedCronJobTargets builds the two hand-applied CronJobs' drift targets
-// from their embedded documents (gt-bx9c02).
+// from their embedded documents.
 func handAppliedCronJobTargets() ([]driftTarget, error) {
 	return cronJobDriftTargetsFrom(k8s.HandAppliedCronJobDocs())
 }
@@ -153,7 +153,7 @@ func realClusterDriftDeps(out io.Writer) clusterDriftDeps {
 }
 
 // forgejoObjectsFrom is the Forgejo server's objects from a hosts file: the
-// control plane host it names fills server.yaml's database value (gt-8l6jr4).
+// control plane host it names fills server.yaml's database value.
 func forgejoObjectsFrom(hostsYAML []byte) ([]map[string]any, error) {
 	host, err := k8spolicy.ControlPlaneHost(hostsYAML)
 	if err != nil {
@@ -203,7 +203,7 @@ func (d clusterDriftDeps) runnerTargets() ([]driftTarget, error) {
 
 // realRunnerDriftTargets is both runners' render: the control cluster's and the
 // aux checked-in values, each built into the Deployment and the ConfigMap the
-// compare reads, so the aux runner cannot drift unseen (gt-pkz70c, gt-xdutdk).
+// compare reads, so the aux runner cannot drift unseen.
 func realRunnerDriftTargets() ([]driftTarget, error) {
 	return bothRunnersDriftTargets(forgejorunner.ControlValues, forgejorunner.AuxValues, forgejorunner.Build)
 }
@@ -341,7 +341,7 @@ func compareClusterDrift(ctx context.Context, d clusterDriftDeps) error {
 	if !ok {
 		return noRenderRecordError{err: fmt.Errorf("no live render has recorded its flags at %s, so there is no render to compare the live Deployments with; run a live render with --record-flags first", recordPath)}
 	}
-	// Written before the first cluster read, so a stale record shows first (gt-fnuryn).
+	// Written before the first cluster read, so a stale record shows first.
 	if d.notes != nil && d.render.stat != nil {
 		fmt.Fprintln(d.notes, recordedFlagsNote(recordPath, d.render.stat))
 	}
@@ -378,11 +378,11 @@ func compareClusterDrift(ctx context.Context, d clusterDriftDeps) error {
 	targets = append(targets, runnerTargets...)
 	// The Services, the claims, the ServiceAccount and the backup CronJob follow
 	// the Deployments: a render that names them has more than its workloads to
-	// keep in step, and an unread one is not a cluster in step (gt-03u02a).
+	// keep in step, and an unread one is not a cluster in step.
 	targets = append(targets, renderedNamespacedTargets(m)...)
 	// The admission policies and the update Job's RBAC are applied by hand, so
 	// no render names them; the embedded documents are compared beside the
-	// rendered objects (gt-aar839).
+	// rendered objects.
 	staticTargets, err := d.staticPolicyTargets()
 	if err != nil {
 		return fmt.Errorf("cannot read the embedded admission and RBAC documents to compare: %w", err)
@@ -390,7 +390,7 @@ func compareClusterDrift(ctx context.Context, d clusterDriftDeps) error {
 	targets = append(targets, staticTargets...)
 	// Every other static object is compared beside the policy rows' documents,
 	// read by its kind's scope; a Secret builds no target and is named as not
-	// compared instead (gt-w6g6ok).
+	// compared instead.
 	objects, err := d.staticSet()
 	if err != nil {
 		return fmt.Errorf("cannot read the embedded static set to compare: %w", err)
@@ -400,7 +400,7 @@ func compareClusterDrift(ctx context.Context, d clusterDriftDeps) error {
 		return fmt.Errorf("cannot build the static objects' targets to compare: %w", err)
 	}
 	targets = append(targets, staticObjects...)
-	// The people-eater objects the recorded image renders (gt-8j8584, gt-f9cloj).
+	// The people-eater objects the recorded image renders.
 	peTargets, err := peopleEaterDriftTargets(flags)
 	if err != nil {
 		return fmt.Errorf("cannot render the people-eater service to compare: %w", err)
@@ -414,7 +414,7 @@ func compareClusterDrift(ctx context.Context, d clusterDriftDeps) error {
 		return fmt.Errorf("cannot read the embedded CronJob documents to compare: %w", err)
 	}
 	targets = append(targets, cronJobs...)
-	// A namespaced resource two or more targets carry prints with its namespace; a cluster-scoped one has none to add (gt-4005zg).
+	// A namespaced resource two or more targets carry prints with its namespace; a cluster-scoped one has none to add.
 	counts := make(map[string]int, len(targets))
 	for _, target := range targets {
 		counts[target.resource]++
@@ -422,7 +422,7 @@ func compareClusterDrift(ctx context.Context, d clusterDriftDeps) error {
 	differed := false
 	for _, target := range targets {
 		lines, absent, err := target.differencesAndAbsence(ctx, d)
-		// A read refused as Forbidden is named as not compared, not a difference (gt-f9cloj).
+		// A read refused as Forbidden is named as not compared, not a difference.
 		var forbidden forbiddenRead
 		if target.forbiddenLine != "" && errors.As(err, &forbidden) {
 			notCompared = append(notCompared, target.forbiddenLine)
@@ -457,7 +457,7 @@ func compareClusterDrift(ctx context.Context, d clusterDriftDeps) error {
 	}
 	// The Forgejo server's objects are read beside the rest, with the exceptions
 	// loaded above: a difference there is the same exit 1, and an object that
-	// cannot be read ends the run as unreadable (gt-soum17).
+	// cannot be read ends the run as unreadable.
 	forgejoObjects, err := d.forgejoManifestObjects()
 	if err != nil {
 		return fmt.Errorf("cannot read the Forgejo server's manifest objects to compare: %w", err)
@@ -502,7 +502,7 @@ func deploymentTarget(name string, deployment k8sdaemon.Deployment) driftTarget 
 
 // peopleEaterDriftTargets is the claim, Services, Deployment, NetworkPolicies and
 // funnel CronJob the recorded image renders, with absence as drift. A NetworkPolicy
-// the cluster refuses as Forbidden is named as not compared (gt-8j8584, gt-f9cloj).
+// the cluster refuses as Forbidden is named as not compared.
 func peopleEaterDriftTargets(f clusterRenderFlags) ([]driftTarget, error) {
 	if f.peopleEaterImage == "" {
 		return nil, nil
@@ -538,7 +538,7 @@ type driftTarget struct {
 	// static object sets it; a rendered workload does not.
 	absentIsDrift bool
 	// forbiddenLine, when set, is the not-compared line a read the cluster refuses as
-	// Forbidden prints in place of an error (gt-f9cloj).
+	// Forbidden prints in place of an error.
 	forbiddenLine string
 	object        any
 

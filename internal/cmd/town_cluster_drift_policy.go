@@ -46,7 +46,7 @@ type policyTargetSpec struct {
 
 // policyTargetSpecs is every static object the drift compare holds to the
 // embedded files: the two admission policies and their bindings, and the update
-// Job's Roles and RoleBindings in gt (gt-aar839). A ServiceAccount in the same
+// Job's Roles and RoleBindings in gt. A ServiceAccount in the same
 // file is not compared, since a live one carries fields the file does not name.
 var policyTargetSpecs = []policyTargetSpec{
 	{file: updateAdmissionFile, raw: k8s.UpdateAdmissionYAML, kind: validatingPolicyKind, name: updatePolicyName, cluster: true},
@@ -67,8 +67,7 @@ func policyDriftTargets() ([]driftTarget, error) {
 
 // policyTargetsCovered reports whether a policy row reads the static object, by
 // the kind, name and namespace the row reads, so the static walk leaves it to
-// that row's file rather than comparing the embedded document twice
-// (gt-w6g6ok).
+// that row's file rather than comparing the embedded document twice.
 func policyTargetsCovered(kind, name, namespace string) bool {
 	for _, spec := range policyTargetSpecs {
 		if spec.kind != kind || spec.name != name {
@@ -205,7 +204,7 @@ func findPolicyDoc(docs []staticPolicyDoc, file, kind, name string) (staticPolic
 //     nothing else the compare reads,
 //   - the metadata labels and annotations the document names, for every kind,
 //     since a label can steer admission or selection and one only the live
-//     object carries is not drift (gt-cd1iso).
+//     object carries is not drift.
 //
 // A field the compare names and the document lacks is an error: a missing field
 // would otherwise read as nothing to compare.

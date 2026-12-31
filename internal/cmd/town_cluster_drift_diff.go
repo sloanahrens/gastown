@@ -25,7 +25,7 @@ const restartedAtAnnotation = "kubectl.kubernetes.io/restartedAt"
 // serverSetMetadataKeys are the Deployment metadata fields the API server fills
 // in after the render is applied. The one-way walk already skips a field the
 // render never names; the skip keeps a render that ever names one from
-// reporting the server's value as drift (gt-jqfk62).
+// reporting the server's value as drift.
 var serverSetMetadataKeys = map[string]bool{
 	"generation":        true,
 	"resourceVersion":   true,
@@ -43,12 +43,12 @@ var serverSetRootKeys = map[string]bool{
 // not store, so a rendered false against an absent live key is equal. It is a
 // reviewed list: a key joins it only after the live JSON of that kind is read
 // and shown to omit the false. globalDefault, the only false the static set
-// renders, joined it so (gt-n8064e, gt-bwl8ta).
+// renders, joined it so.
 var serverOmittedFalseRootKeys = map[string]bool{"globalDefault": true}
 
 // driftOmittedFalse reports whether a rendered root value equals an absent live
 // key: only at the object's root, only a key the reviewed table names, and only
-// a rendered bool false (gt-n8064e).
+// a rendered bool false.
 func driftOmittedFalse(parent, key string, rendered any) bool {
 	if parent != "" || !serverOmittedFalseRootKeys[key] {
 		return false
@@ -60,9 +60,9 @@ func driftOmittedFalse(parent, key string, rendered any) bool {
 // objectDrift lists every rendered field of a kind object the live one lacks or
 // carries differently, one sorted line per field naming its JSON path and a
 // fingerprint of each side, never either value, and refuses either side that
-// decoded to nothing (gt-jqfk62, gt-wi4885). It compares Deployments and the
-// gate runner's ConfigMap (gt-pkz70c), whose config.yml prints its changed
-// lines after the sorted ones (gt-svm7ds).
+// decoded to nothing. It compares Deployments and the
+// gate runner's ConfigMap, whose config.yml prints its changed
+// lines after the sorted ones.
 func objectDrift(kind string, rendered, live map[string]any) ([]string, error) {
 	if len(rendered) == 0 {
 		return nil, fmt.Errorf("%s drift: the rendered %s has no fields, so it was not read; an unreadable render is not a cluster in step", strings.ToLower(kind), kind)
@@ -75,7 +75,7 @@ func objectDrift(kind string, rendered, live map[string]any) ([]string, error) {
 
 // objectAbsent lists every rendered field of an object the cluster does not
 // hold as absent, one sorted line per top-level field, never either value. It is
-// the drift of a static object the apply never made (gt-w6g6ok).
+// the drift of a static object the apply never made.
 func objectAbsent(kind string, rendered map[string]any) ([]string, error) {
 	if len(rendered) == 0 {
 		return nil, fmt.Errorf("%s drift: the rendered %s has no fields, so it was not read; an unreadable render is not a cluster in step", strings.ToLower(kind), kind)
@@ -106,7 +106,7 @@ type driftWalk struct {
 	text         []string
 	// templateCompare marks the roll's registry prune pod-template compare: it
 	// ignores container args and reports env, volumes and volumeMounts entries
-	// only one side has (gt-6010kr).
+	// only one side has.
 	templateCompare bool
 }
 
@@ -195,13 +195,13 @@ func (w *driftWalk) list(path string, rendered, live []any) {
 			return
 		}
 	}
-	// The root rules list compares as a set; a nested rules list stays positional (gt-shtsqb).
+	// The root rules list compares as a set; a nested rules list stays positional.
 	if path == "rules" {
 		rendered, live = driftSortRules(rendered), driftSortRules(live)
 	}
 	// A positional list's length is part of its value: a live command with one
 	// extra argument runs something the render never named, and is drift even
-	// though that entry alone is live-only (gt-jqfk62).
+	// though that entry alone is live-only.
 	if len(rendered) != len(live) {
 		w.difference(path, rendered, live)
 		return
@@ -255,7 +255,7 @@ func driftRuleKey(rule map[string]any) string {
 // server changed is not drift. It reports false when either list cannot be
 // indexed, and the caller falls back to the positional compare. A container's env
 // also reports each live entry the render does not name, since the server adds no
-// env entry to a pod template (gt-ddbwj4); the other keyed lists stay one-way.
+// env entry to a pod template; the other keyed lists stay one-way.
 func (w *driftWalk) keyedList(path, keyField string, rendered, live []any) bool {
 	liveByKey, ok := indexByKey(live, keyField)
 	if !ok {
@@ -323,8 +323,8 @@ func (w *driftWalk) absent(path string, rendered any) {
 // lineSides is each side's text for a drift line and the marker that ends it,
 // empty when the line prints its values. A path driftValueSafe reviewed prints
 // each side as its compact JSON, unless a side names a secret word: an argument
-// can carry a token, so one such side hides the whole line (gt-2h7fjc). Any other
-// path prints each side as its fingerprint (gt-wi4885), and its marker is
+// can carry a token, so one such side hides the whole line. Any other
+// path prints each side as its fingerprint, and its marker is
 // driftHiddenMarker even when a side names a secret word. A side with no text
 // fails the run, since a line cannot stand in for a value it could not print or
 // fingerprint.
@@ -365,7 +365,7 @@ func (w *driftWalk) lineSides(path string, values ...any) ([]string, string, boo
 
 // fingerprint is one side's text for a drift line, or false when the value has
 // none, which fails the run: a line cannot stand in for a value it could not
-// fingerprint, since the stand-in would be the value (gt-wi4885).
+// fingerprint, since the stand-in would be the value.
 func (w *driftWalk) fingerprint(path string, value any) (string, bool) {
 	text, err := driftFingerprint(value)
 	if err != nil {
@@ -381,15 +381,15 @@ func (w *driftWalk) fingerprint(path string, value any) (string, bool) {
 const driftHiddenMarker = " (values hidden: path not on the reviewed list)"
 
 // driftSecretMarker ends a drift line whose sides are fingerprints because one
-// side names a secret word on a path the reviewed list allows (gt-2h7fjc). It
+// side names a secret word on a path the reviewed list allows. It
 // does not say the path is off the list: a listed path can carry a secret too.
 const driftSecretMarker = " (values hidden: a side names a secret word)"
 
 // record adds one line: the path and each side's text, then the marker that says
 // why the values are hidden, empty when the line prints them. The reviewed list
-// allows a value's print (gt-graamb) and every other path keeps fingerprints. A
+// allows a value's print and every other path keeps fingerprints. A
 // line never carries a value it hides, since a Deployment's spec can hold a
-// secret and the line reaches a terminal and a log (gt-wi4885).
+// secret and the line reaches a terminal and a log.
 func (w *driftWalk) record(path, renderedText, observed, marker string) {
 	w.drift = append(w.drift, path+": rendered "+renderedText+", observed "+observed+marker)
 }
@@ -410,7 +410,7 @@ const configTextCellLimit = 1 << 20
 var configTextSecretWord = regexp.MustCompile(`(?i)token|secret|password|key`)
 
 // runnerConfigObject reports whether rendered is the gate runner's ConfigMap,
-// the one object whose config.yml may print its changed lines (gt-svm7ds).
+// the one object whose config.yml may print its changed lines.
 func runnerConfigObject(kind string, rendered map[string]any) bool {
 	if kind != "ConfigMap" {
 		return false
@@ -428,7 +428,7 @@ type configChange struct{ sign, line string }
 
 // configText records the runner config's changed lines under path, at most
 // configTextLineLimit and a count of the rest. A line naming a token is
-// fingerprinted (gt-wi4885). It reports false, recording nothing, when a side is
+// fingerprinted. It reports false, recording nothing, when a side is
 // not text or the diff is too large, so the caller fingerprints the value.
 func (w *driftWalk) configText(path string, rendered, live any) bool {
 	renderedText, renderedOK := rendered.(string)
@@ -516,7 +516,7 @@ func configLineChanges(observed, rendered []string) []configChange {
 // driftIgnoresKey reports whether the compare skips key in the object at
 // parent. A container's image is skipped because an image roll is not drift,
 // the two rollout annotations for the same reason, and the server-set fields
-// because their value belongs to the cluster (gt-jqfk62). The annotation names
+// because their value belongs to the cluster. The annotation names
 // are fully qualified, so they skip wherever they appear; the server-set keys
 // skip only at the Deployment root and under metadata, since a label or env
 // var may be named "generation" and still hold what the render names.
@@ -583,8 +583,8 @@ const driftFingerprintHexLen = 12
 
 // driftFingerprint is what a drift line carries for one side of a difference: the
 // first driftFingerprintHexLen hex digits of the SHA-256 of the value's canonical
-// JSON, never the value itself, since a Deployment's spec can hold a secret
-// (gt-wi4885). Canonical is encoding/json's encoding: it sorts a map's keys, so
+// JSON, never the value itself, since a Deployment's spec can hold a secret.
+// Canonical is encoding/json's encoding: it sorts a map's keys, so
 // the order a decoder read them in does not change the fingerprint, and the
 // render's int 2 and the live float64 2 encode alike.
 func driftFingerprint(value any) (string, error) {
@@ -631,12 +631,11 @@ const driftPodTemplateMetadataPath = "spec.template.metadata"
 
 // driftValueSafe reports whether a drift line may print the values at path. The
 // list is reviewed: each entry is a place where the rendered and the observed
-// value both help a reader and printing them is safe (gt-graamb). Every other
+// value both help a reader and printing them is safe. Every other
 // path, such as an env value, a volume, a Secret or a data key, keeps its
-// fingerprints, since a spec can hold a secret (gt-wi4885). The object's own
+// fingerprints, since a spec can hold a secret. The object's own
 // metadata labels and annotations are not on the list: every kind carries them,
-// and the gt-sbx compare reports a Service label that can hold a token
-// (gt-fl4i45).
+// and the gt-sbx compare reports a Service label that can hold a token.
 func driftValueSafe(path string) bool {
 	if path == "spec.replicas" || path == driftPodSpecPath+".terminationGracePeriodSeconds" {
 		return true
@@ -666,7 +665,7 @@ var driftContainerField = regexp.MustCompile(`^\.(args|args\[[0-9]+\]|resources|
 // resources, or what sits under them, in one of the pod spec's container
 // lists. It matches the whole path below the container entry rather than a
 // prefix of it, because a container name can carry a ']' and make an env path
-// read as an args path, which would print a value the list withholds (gt-graamb).
+// read as an args path, which would print a value the list withholds.
 func driftContainerValue(path string) bool {
 	for _, list := range []string{"containers", "initContainers", "ephemeralContainers"} {
 		prefix := driftPodSpecPath + "." + list + "["
@@ -773,7 +772,7 @@ var quantityPattern = regexp.MustCompile(`^([+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+
 // quantityMaxExponent bounds a decimal exponent before big.Rat parses it: the
 // API's quantities fit an int64, whose worst case is 10^18, so a larger
 // exponent is not a quantity and reads as text instead of building an integer
-// too big to compare (gt-jqfk62).
+// too big to compare.
 const quantityMaxExponent = 18
 
 // quantitySuffixes gives each suffix its base and exponent.
@@ -803,7 +802,7 @@ var quantitySuffixes = map[string]struct {
 // known when either side is not a quantity. The API stores a quantity in its
 // canonical spelling, so the render's 1024Mi comes back as 1Gi and the render's
 // 1000m as 1; a text compare would report drift on a cluster that matches the
-// render (gt-jqfk62).
+// render.
 func quantityEqual(rendered, live string) (equal, known bool) {
 	renderedValue, ok := quantityValue(rendered)
 	if !ok {

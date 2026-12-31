@@ -12,13 +12,13 @@ import (
 const liveBdGatewayTokenSecretVolume = "bd-gateway-token-secret" //nolint:gosec // a volume name, not a credential
 
 // liveBdGatewayTokensVolume is the volume that holds the token Secret in the
-// older chart layout (gt-2zfxxx). The current chart names it the emptyDir instead.
+// older chart layout. The current chart names it the emptyDir instead.
 const liveBdGatewayTokensVolume = "bd-gateway-tokens" //nolint:gosec // a volume name, not a credential
 
 // liveGatewayTokenSecret is the live gateway's token Secret name, empty when it
 // is defaultBdGatewayTokenSecret. An absent volume or one with no secretName is
 // an error, since the live render needs it. Only when bd-gateway-token-secret is
-// absent does it read the older layout (gt-2zfxxx): the bd-gateway-tokens volume,
+// absent does it read the older layout: the bd-gateway-tokens volume,
 // and only when that volume has a secretName. A bd-gateway-tokens emptyDir is
 // refused, so it is never taken for a Secret.
 func liveGatewayTokenSecret(obj map[string]any) (string, error) {
