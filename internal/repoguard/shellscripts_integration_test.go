@@ -41,7 +41,7 @@ func TestIntegrationNoNewShellScripts(t *testing.T) {
 // clean run above: the same real listing and the same checked-in allowlist
 // text, with one line mutated at a time. A guard that passed the clean tree
 // but never failed a broken line would prove nothing, so each shape a bad line
-// takes must fail the guard here, over the tree itself (gt-tpg0p.15).
+// takes must fail the guard here, over the tree itself.
 func TestIntegrationAllowlistRejectsRealTree(t *testing.T) {
 	t.Parallel()
 	root := repoRoot(t)

@@ -16,7 +16,7 @@ import (
 // Every file it reads is one this test wrote under t.TempDir, which has no
 // repository around it and is gone when the test ends: the check is hermetic,
 // and its verdict cannot depend on the live checkout, the working directory or
-// anything outside the tree it stages (gt-tpg0p.2). The checkout itself is
+// anything outside the tree it stages. The checkout itself is
 // held by TestIntegrationPluginRunShTree, which the integration tier runs.
 func TestPluginRunShTree(t *testing.T) {
 	t.Parallel()
@@ -117,7 +117,7 @@ func TestPluginRunShTree(t *testing.T) {
 // the plugins directory holds no run.sh, and that is the clean end state the
 // allowlist shrinks toward, not an unreadable tree. A README beside the plugin
 // directories is not a plugin and does not stop the listing. The guard reads it
-// through its production caller and finds nothing (gt-tpg0p.22).
+// through its production caller and finds nothing.
 func TestPluginRunShTreeAcceptsAPluginsDirWithNoShim(t *testing.T) {
 	t.Parallel()
 	root := stagePluginTree(t, map[string]string{

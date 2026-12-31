@@ -13,7 +13,7 @@ import (
 )
 
 // execShimMaxLines caps the whole file, comments included: a shim's header is
-// a pointer to plugin.md, not a second manual (gt-tpg0p.2).
+// a pointer to plugin.md, not a second manual.
 const execShimMaxLines = 20
 
 // PluginRunSh is what the guard reads for one plugins/<name>/run.sh: the
@@ -30,7 +30,7 @@ type PluginRunShLister func() (map[string]PluginRunSh, error)
 
 // CheckPluginRunSh returns one finding per plugin run.sh that keeps its logic
 // with no allowlist line, per allowlisted script that has become a shim or
-// left the tree, and per allowlist line with no reason (gt-tpg0p.2).
+// left the tree, and per allowlist line with no reason.
 //
 // The comparison runs both ways on purpose: an allowlist that only answered
 // "is this script known" would keep a line after the porting change turned its
@@ -68,7 +68,7 @@ func CheckPluginRunSh(list PluginRunShLister, allowed map[string]string) ([]stri
 // its one-line reason per line, tab-separated. Blank lines and lines starting
 // with # are skipped. A duplicate path or an empty one is an error: the file
 // has one line per script, so a second line is a merge artifact that would
-// otherwise overwrite the first unseen (gt-tpg0p.2).
+// otherwise overwrite the first unseen.
 //
 // A line with no reason keeps an empty one, so the check names the path whose
 // line is short rather than failing the whole file.
@@ -105,7 +105,7 @@ func ReadPluginRunShAllowlist(name string) (map[string]string, error) {
 // PluginRunShTree lists every plugins/<name>/run.sh under root with the binary
 // its plugin.md declares; anything it cannot read is an error, never an empty
 // tree, because the guard reads an empty map as clean. A plugins directory with
-// no run.sh is the clean end state once every shim is ported (gt-tpg0p.2).
+// no run.sh is the clean end state once every shim is ported.
 func PluginRunShTree(root string) PluginRunShLister {
 	return pluginRunShTree(root, os.ReadDir)
 }
@@ -154,7 +154,7 @@ func pluginRunShTree(root string, readDir func(string) ([]fs.DirEntry, error)) P
 // declaredBinary returns the binary a plugin.md [execution] block names, or
 // "". The plugin runner honors this key by resolving it inside the plugin
 // directory (internal/plugin), so a shim that names it runs the same file the
-// runner would (gt-tpg0p.1).
+// runner would.
 func declaredBinary(pluginMD string) string {
 	inFrontmatter, inExecution := false, false
 	for _, line := range strings.Split(pluginMD, "\n") {
@@ -243,7 +243,7 @@ func execCommandProblem(command, binary string) string {
 // name alone proves nothing: an extensionless file beside the script is as
 // likely to hold logic as to be a program, and a literal path names a file the
 // guard never sees. The declaration is the evidence, because it is the same
-// path the plugin runner executes (gt-tpg0p.1, gt-tpg0p.2).
+// path the plugin runner executes.
 func execTargetProblem(target, binary string) string {
 	name, beside := scriptDirRest(target)
 	if !beside {
@@ -353,7 +353,7 @@ const shellControl = ";&|`<>()"
 
 // shellExpansion are the characters the shell expands into a name the guard
 // cannot see: a glob, a tilde or a brace list could name any file, so a target
-// names one path in full (gt-tpg0p.2).
+// names one path in full.
 const shellExpansion = "~*?[]{}"
 
 // interpreterStems are the programs a shim may not exec, matched on the name
