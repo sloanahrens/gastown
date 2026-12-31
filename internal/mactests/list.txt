@@ -1,0 +1,8 @@
+run internal/polecatimage TestNonLinuxStatFallbacks
+run internal/procid TestStartTokenUnreadableWithoutReader
+run internal/binaryinstall TestIntegrationReplaceWithTheRealImmutableFlag
+run internal/binaryinstall TestIntegrationRunInstallsExecutableAndHoldsItImmutable
+run internal/gtwrap TestIntegrationInstallExplainsAFlaggedFile
+run internal/testutil/icuprobe TestIntegrationVerifyCgoIncludePath_FailsLoudOnMissingIcu4c
+run internal/testutil/icuprobe TestIntegrationVerifyCgoIncludePath_OverrideWinsOverStaleGoEnv
+held internal/installer TestIntegrationSecurityReadsTheUnlockLineFromStdin changes the user keychain search list; unattended only after the operator has watched one run (hq-9j7ds)

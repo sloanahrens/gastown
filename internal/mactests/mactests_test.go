@@ -3,12 +3,14 @@ package mactests
 import (
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 )
 
@@ -90,6 +92,57 @@ func TestJudge(t *testing.T) {
 			}
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("Judge = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
+const wantList = "run internal/polecatimage TestNonLinuxStatFallbacks\nrun internal/procid TestStartTokenUnreadableWithoutReader\nrun internal/binaryinstall TestIntegrationReplaceWithTheRealImmutableFlag\nrun internal/binaryinstall TestIntegrationRunInstallsExecutableAndHoldsItImmutable\nrun internal/gtwrap TestIntegrationInstallExplainsAFlaggedFile\nrun internal/testutil/icuprobe TestIntegrationVerifyCgoIncludePath_FailsLoudOnMissingIcu4c\nrun internal/testutil/icuprobe TestIntegrationVerifyCgoIncludePath_OverrideWinsOverStaleGoEnv\nheld internal/installer TestIntegrationSecurityReadsTheUnlockLineFromStdin changes the user keychain search list; unattended only after the operator has watched one run (hq-9j7ds)"
+
+func TestCheck(t *testing.T) {
+	t.Parallel()
+	tree := fstest.MapFS{
+		"internal/a/portable_test.go": {Data: []byte("//go:build !darwin\n\npackage p\n\nfunc TestPortable(t *testing.T) {}\n")},
+		"internal/a/other_test.go":    {Data: []byte("//go:build !linux\n\npackage p\n\nfunc TestUnlistedOther(t *testing.T) {}\n")},
+		"internal/b/darwin_test.go":   {Data: []byte("//go:build darwin\n\npackage p\n\nfunc TestUnlistedDarwin(t *testing.T) {}\n")},
+		"internal/c/listed_test.go":   {Data: []byte("//go:build linux\n\npackage p\n\nfunc TestListed(t *testing.T) {}\n")},
+	}
+	root := os.DirFS(filepath.Join("..", ".."))
+	data, err := fs.ReadFile(root, "internal/mactests/list.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Run("list.txt content", func(t *testing.T) {
+		t.Parallel()
+		if got := strings.TrimSpace(string(data)); got != wantList {
+			t.Errorf("list.txt = %q, want %q", got, wantList)
+		}
+	})
+	for _, tc := range []struct {
+		name string
+		fsys fs.FS
+		list string
+		want []string
+	}{
+		{"real tree passes", root, string(data), nil},
+		{"unlisted !linux and darwin fail", tree, "run internal/c TestListed\n", []string{"internal/a TestUnlistedOther", "internal/b TestUnlistedDarwin"}},
+		{"listed name that does not exist fails", tree, "run internal/a TestUnlistedOther\nrun internal/b TestUnlistedDarwin\nrun internal/c TestMissing\n", []string{"internal/c TestMissing"}},
+		{"bad list line", fstest.MapFS{}, "skip a TestX\n", []string{"line 1"}},
+		{"unreadable dir", unreadableDir{fstest.MapFS{}}, "", []string{"permission denied"}},
+		{"unreadable test file", fstest.MapFS{"a/x_test.go": {Mode: fs.ModeSymlink, Data: []byte("gone")}}, "", []string{"open a/x_test.go"}},
+		{"malformed go:build", fstest.MapFS{"a/x_test.go": {Data: []byte("//go:build !linux &&\npackage p\n")}}, "", []string{"a/x_test.go"}},
+		{"unparsable source", fstest.MapFS{"a/x_test.go": {Data: []byte("//go:build !linux\npackage p\nfunc TestX( {")}}, "", []string{"a/x_test.go"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			err := Check(tc.fsys, tc.list)
+			if len(tc.want) == 0 && err != nil {
+				t.Errorf("Check() = %v, want nil", err)
+			}
+			for _, w := range tc.want {
+				if err == nil || !strings.Contains(err.Error(), w) {
+					t.Errorf("Check() error = %v, want it to contain %q", err, w)
+				}
 			}
 		})
 	}
@@ -177,6 +230,10 @@ func TestWriteRecordRefusesErrorWithResults(t *testing.T) {
 		t.Errorf("refused write left a file at %s: %v", path, err)
 	}
 }
+
+type unreadableDir struct{ fstest.MapFS }
+
+func (unreadableDir) ReadDir(string) ([]fs.DirEntry, error) { return nil, fs.ErrPermission }
 
 // TestEnvBuildsFromNothing pins that Env starts from an empty list: the
 // parent's GT_X, BD_ACTOR, BEADS_DIR, KUBECONFIG and HOME do not reach the
