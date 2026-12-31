@@ -8,8 +8,8 @@ import (
 )
 
 // This file is the forwarder the daemon image installs as bd. docs/design/bd-container.md
-// has the call path for each caller ("Call path from each caller") and the cutover
-// that installs it ("Migration and rollback", stage 5).
+// has the call path for each caller ("Call path from each caller"), which says
+// which callers go through this forwarder.
 
 // realBdName is the real bd's name beside the wrapper, the layout
 // internal/bdshim looks for. A bd.real beside the running wrapper alone puts bd in
