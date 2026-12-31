@@ -13,12 +13,12 @@ import (
 	"github.com/steveyegge/gastown/internal/constants"
 )
 
-// pinOMConfigAbsent answers a tick's rig .om.json read with nil bytes so the unit tier starts no git (gt-qhk1ri).
+// pinOMConfigAbsent answers a tick's rig .om.json read with nil bytes so the unit tier starts no git.
 func pinOMConfigAbsent(d *Daemon) {
 	d.omConfigRead = func(string) ([]byte, error) { return nil, nil }
 }
 
-// omConfigGit answers readRigOMConfig's two reads, with failList and failShow naming the rigs whose listing and show fail (gt-qhk1ri).
+// omConfigGit answers readRigOMConfig's two reads, with failList and failShow naming the rigs whose listing and show fail.
 func omConfigGit(file map[string]string, failList, failShow map[string]bool, calls *[][]string) func(args ...string) (string, error) {
 	return func(args ...string) (string, error) {
 		*calls = append(*calls, args)
@@ -120,7 +120,7 @@ func TestOMRubricCollectReadsTheRigsBareRepo(t *testing.T) {
 	}
 }
 
-// TestOMRubricRefusesARigNameThatIsNotPlain: such a rig is the unreadable item and runs no git call (gt-trbqpy).
+// TestOMRubricRefusesARigNameThatIsNotPlain: such a rig is the unreadable item and runs no git call.
 func TestOMRubricRefusesARigNameThatIsNotPlain(t *testing.T) {
 	t.Parallel()
 	bad := []string{"", "a/b", `a\b`, ".", ".."}
@@ -143,7 +143,7 @@ func TestOMRubricRefusesARigNameThatIsNotPlain(t *testing.T) {
 
 // TestOMRubricCollectReadsOriginMainNotLocalMain: a rig whose origin/main names both
 // defaults while its stale local main names neither raises no item, and one whose
-// origin/main cannot be resolved is the could-not-be-read item (gt-r5rrhp).
+// origin/main cannot be resolved is the could-not-be-read item.
 func TestOMRubricCollectReadsOriginMainNotLocalMain(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 12, 3, 0, 0, 0, time.UTC)

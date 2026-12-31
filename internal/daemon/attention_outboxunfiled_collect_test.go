@@ -20,7 +20,7 @@ func outboxUnfiledItems(t *testing.T, s *attentionSources) []attention.Item {
 
 // TestOutboxUnfiledCollectRaisesThresholdSeatAndClears: a source holding a seat
 // at two failed polls and another at one raises one item, for the first seat;
-// the item clears on the tick after the source drops it (gt-zulw5c).
+// the item clears on the tick after the source drops it.
 func TestOutboxUnfiledCollectRaisesThresholdSeatAndClears(t *testing.T) {
 	t.Parallel()
 	fails := []attention.OutboxUnfiled{
@@ -45,7 +45,7 @@ func TestOutboxUnfiledCollectRaisesThresholdSeatAndClears(t *testing.T) {
 
 // TestOutboxUnfiledCollectNilSourceRaisesNothing: a sources value without the
 // outbox source raises nothing and returns no error, so the other collectors'
-// tests see no change (gt-zulw5c).
+// tests see no change.
 func TestOutboxUnfiledCollectNilSourceRaisesNothing(t *testing.T) {
 	t.Parallel()
 	s := &attentionSources{}
@@ -61,7 +61,7 @@ func TestOutboxUnfiledCollectNilSourceRaisesNothing(t *testing.T) {
 // TestOutboxUnfiledProductionSourceMapsRig: the production source maps each
 // failed seat to the rig its sandbox record names. A seat with no record and a
 // seat whose record cannot be parsed keep an empty rig, and their items still
-// raise (gt-zulw5c).
+// raise.
 func TestOutboxUnfiledProductionSourceMapsRig(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()

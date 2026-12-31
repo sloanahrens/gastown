@@ -88,7 +88,7 @@ func TestQuestionCollectorRaisesNewForAQuestionNobodyHasCommentedOn(t *testing.T
 	}
 }
 
-// A filer's or other agent's comment clears nothing: question.new stays raised (gt-50a5c0).
+// A filer's or other agent's comment clears nothing: question.new stays raised.
 func TestQuestionCollectorKeepsNewRaisedForAgentComments(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 14, 12, 0, 0, 0, time.UTC)

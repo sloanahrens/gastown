@@ -282,7 +282,7 @@ func riskItems(st attention.State) []attention.Item {
 // A landings file with a line the read cannot parse is a partial risk-path
 // read, not a short one: the count under it would put 9 open at 1, under half
 // the threshold, so a read that reported it would clear the standing backlog
-// and drop the 8 items it did not read (gt-8mm0g).
+// and drop the 8 items it did not read.
 func TestAttentionReviewBacklogPartialReadHoldsTheStandingItem(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 16, 12, 0, 0, 0, time.UTC)

@@ -13,12 +13,12 @@ import (
 	"github.com/steveyegge/gastown/internal/attention"
 )
 
-// outboxApplyOn is a daemon on the town root that logs to nowhere (gt-a6yrpt).
+// outboxApplyOn is a daemon on the town root that logs to nowhere.
 func outboxApplyOn(root string) *Daemon {
 	return &Daemon{config: &Config{TownRoot: root}, logger: log.New(io.Discard, "", 0)}
 }
 
-// outboxApplyItems runs the registered collector for the kind (gt-eduqxx).
+// outboxApplyItems runs the registered collector for the kind.
 func outboxApplyItems(t *testing.T, s *attentionSources) []attention.Item {
 	t.Helper()
 	items, err := collectorFor(t, s, attention.KindOutboxApplyFailed).collect(t.Context())
@@ -29,7 +29,7 @@ func outboxApplyItems(t *testing.T, s *attentionSources) []attention.Item {
 }
 
 // TestAttentionOutboxApplyNotedFailureRaisesHighItem: a noted seat raises one
-// high item keyed by the seat, carrying the apply error text (gt-eduqxx).
+// high item keyed by the seat, carrying the apply error text.
 func TestAttentionOutboxApplyNotedFailureRaisesHighItem(t *testing.T) {
 	t.Parallel()
 	d := &Daemon{}
@@ -42,7 +42,7 @@ func TestAttentionOutboxApplyNotedFailureRaisesHighItem(t *testing.T) {
 }
 
 // TestAttentionOutboxApplyRepeatNoteKeepsOneItemWithNewestCause: a second note for
-// the seat keeps one item at the higher count, with the newest cause (gt-eduqxx).
+// the seat keeps one item at the higher count, with the newest cause.
 func TestAttentionOutboxApplyRepeatNoteKeepsOneItemWithNewestCause(t *testing.T) {
 	t.Parallel()
 	d := &Daemon{}
@@ -55,7 +55,7 @@ func TestAttentionOutboxApplyRepeatNoteKeepsOneItemWithNewestCause(t *testing.T)
 }
 
 // TestAttentionOutboxApplyClearedSeatRemovesItem: clearing the seat removes its
-// item on the next tick (gt-eduqxx).
+// item on the next tick.
 func TestAttentionOutboxApplyClearedSeatRemovesItem(t *testing.T) {
 	t.Parallel()
 	d := &Daemon{}
@@ -71,7 +71,7 @@ func TestAttentionOutboxApplyClearedSeatRemovesItem(t *testing.T) {
 }
 
 // TestAttentionOutboxApplyNilSourceRaisesNothing: a nil source raises nothing
-// and returns no error (gt-eduqxx).
+// and returns no error.
 func TestAttentionOutboxApplyNilSourceRaisesNothing(t *testing.T) {
 	t.Parallel()
 	if items := outboxApplyItems(t, &attentionSources{}); len(items) != 0 {
@@ -80,7 +80,7 @@ func TestAttentionOutboxApplyNilSourceRaisesNothing(t *testing.T) {
 }
 
 // TestAttentionOutboxApplyFailureSurvivesRestart: a failure noted on one daemon is
-// returned by a second daemon on the same town root, as after a roll (gt-a6yrpt).
+// returned by a second daemon on the same town root, as after a roll.
 func TestAttentionOutboxApplyFailureSurvivesRestart(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -92,7 +92,7 @@ func TestAttentionOutboxApplyFailureSurvivesRestart(t *testing.T) {
 }
 
 // TestAttentionOutboxApplyClearSurvivesRestart: a clear on a restarted daemon is
-// kept by the next one, so the seat stays gone (gt-a6yrpt).
+// kept by the next one, so the seat stays gone.
 func TestAttentionOutboxApplyClearSurvivesRestart(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -107,7 +107,7 @@ func TestAttentionOutboxApplyClearSurvivesRestart(t *testing.T) {
 	}
 }
 
-// corruptStoreRoot is a town root whose store file holds corrupt JSON (gt-mz2duj).
+// corruptStoreRoot is a town root whose store file holds corrupt JSON.
 func corruptStoreRoot(t *testing.T) (root, path string) {
 	t.Helper()
 	root = t.TempDir()
@@ -123,7 +123,7 @@ func corruptStoreRoot(t *testing.T) (root, path string) {
 
 // TestAttentionOutboxApplyStoreCorruptFileRaisesItem: a corrupt store file raises one
 // store item naming the file, not its content; the next note replaces the file and the
-// item clears, for this daemon and one started after it (gt-mz2duj, gt-c03uzu).
+// item clears, for this daemon and one started after it.
 func TestAttentionOutboxApplyStoreCorruptFileRaisesItem(t *testing.T) {
 	t.Parallel()
 	root, path := corruptStoreRoot(t)
@@ -151,7 +151,7 @@ func TestAttentionOutboxApplyStoreCorruptFileRaisesItem(t *testing.T) {
 }
 
 // TestAttentionOutboxApplyStoreFailedWriteKeepsCorruptItem: a write that fails keeps the
-// corrupt-file item standing, and the next write that lands clears it (gt-c03uzu).
+// corrupt-file item standing, and the next write that lands clears it.
 func TestAttentionOutboxApplyStoreFailedWriteKeepsCorruptItem(t *testing.T) {
 	t.Parallel()
 	root, path := corruptStoreRoot(t)
@@ -180,7 +180,7 @@ func TestAttentionOutboxApplyStoreFailedWriteKeepsCorruptItem(t *testing.T) {
 }
 
 // TestAttentionOutboxApplyStoreUnreadableFileHoldsWrites: an unreadable store raises the
-// store item, holds writes and retries the read; the notes made meanwhile are kept (gt-mz2duj).
+// store item, holds writes and retries the read; the notes made meanwhile are kept.
 func TestAttentionOutboxApplyStoreUnreadableFileHoldsWrites(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -213,7 +213,7 @@ func TestAttentionOutboxApplyStoreUnreadableFileHoldsWrites(t *testing.T) {
 }
 
 // TestAttentionOutboxApplyStoreClearWhileUnreadableStaysCleared: a seat cleared while the
-// store cannot be read does not return once it reads again; the file's other seat stays (gt-cqi7li).
+// store cannot be read does not return once it reads again; the file's other seat stays.
 func TestAttentionOutboxApplyStoreClearWhileUnreadableStaysCleared(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -238,7 +238,7 @@ func TestAttentionOutboxApplyStoreClearWhileUnreadableStaysCleared(t *testing.T)
 
 // TestAttentionOutboxApplyStoreNoteAfterClearWhileUnreadableStands: a seat cleared and then
 // noted again while the store cannot be read keeps the new note's cause and its own count
-// once it reads again, not the file's old count added on top (gt-cqi7li).
+// once it reads again, not the file's old count added on top.
 func TestAttentionOutboxApplyStoreNoteAfterClearWhileUnreadableStands(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -263,7 +263,7 @@ func TestAttentionOutboxApplyStoreNoteAfterClearWhileUnreadableStands(t *testing
 }
 
 // TestAttentionOutboxApplyStoreUnreadableLogsOnceAndRecovers: failed reads log the
-// unreadable line once, and the first read that works again logs the readable-again line once (gt-cqi7li).
+// unreadable line once, and the first read that works again logs the readable-again line once.
 func TestAttentionOutboxApplyStoreUnreadableLogsOnceAndRecovers(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -293,7 +293,7 @@ func TestAttentionOutboxApplyStoreUnreadableLogsOnceAndRecovers(t *testing.T) {
 }
 
 // TestAttentionOutboxApplyEmptyTownRootStaysInMemory: a daemon with no town root
-// notes and snapshots in memory and writes no state file (gt-a6yrpt).
+// notes and snapshots in memory and writes no state file.
 func TestAttentionOutboxApplyEmptyTownRootStaysInMemory(t *testing.T) {
 	t.Parallel()
 	fresh := t.TempDir()

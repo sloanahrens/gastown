@@ -11,7 +11,7 @@ import (
 	"github.com/steveyegge/gastown/internal/townhealth"
 )
 
-// The silent-overseer rule (gt-3a6h6): when the overseer's heartbeat is older
+// The silent-overseer rule: when the overseer's heartbeat is older
 // than overseer.silent_after while dispatchable work or a question waits on it,
 // the collector raises overseer.silent as info. It texts no one, and it acts on
 // no session: it restarts, kills and unhooks nothing.

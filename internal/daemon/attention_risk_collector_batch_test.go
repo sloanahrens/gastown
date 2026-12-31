@@ -42,7 +42,7 @@ func itemKeys(items []attention.Item) string {
 
 // 40 qualifying landing records over 3 rigs naming 30 distinct beads are read
 // in one batched call per rig, with no single read, and the items equal the
-// per-bead collector's (gt-12mix).
+// per-bead collector's.
 func TestRiskCollectorReadsOneBatchPerRig(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
@@ -166,7 +166,7 @@ func TestRiskCollectorKeepsFailedReadSemantics(t *testing.T) {
 
 // A source without a batch read reads each id on its own, and a context that
 // ends mid-way stops the loop: the ids after it are not asked for and the
-// error is the context's (gt-5req0).
+// error is the context's.
 func TestRiskIssuesBatchStopsWhenTheContextEnds(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)

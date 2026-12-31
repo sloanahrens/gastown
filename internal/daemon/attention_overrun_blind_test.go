@@ -12,7 +12,7 @@ import (
 
 // TestOverrunBlindAttention: the collector list's KindOverrunBlind entry raises
 // the blind guard's one item at a streak of three, names its seats and first
-// error, and raises none at zero or with no daemon (gt-0vl1d4).
+// error, and raises none at zero or with no daemon.
 func TestOverrunBlindAttention(t *testing.T) {
 	t.Parallel()
 	collect := func(t *testing.T, s *attentionSources) []attention.Item {
