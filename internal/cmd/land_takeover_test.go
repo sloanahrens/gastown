@@ -197,7 +197,7 @@ func TestNoBeadAccessLandTakeoverWritesTheSharedBlock(t *testing.T) {
 // (markReadyToLand) and gt land takeover (takeOverLanding) both call it, and the
 // host path that writes the block from an outbox calls it too, so a change here
 // is a change to what all three write. It lives in this package so the gate
-// selector `go test ./internal/cmd -run 'NoBeadAccess'` runs it (gt-pfbl34).
+// selector `go test ./internal/cmd -run 'NoBeadAccess'` runs it.
 func TestNoBeadAccessSharedBuilderWritesTheDoneText(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 11, 16, 18, 34, 25, 0, time.UTC)

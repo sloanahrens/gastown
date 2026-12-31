@@ -9,7 +9,7 @@ import (
 // TestLandOmStatsOutputUnchanged pins what gt land om-stats prints without
 // --classes, text and --json, byte for byte. The goldens were captured by
 // running landOmStatsReportFrom over this fixture on origin/main 40906496e,
-// before the single-read change, so that change is held to them (gt-gck6py).
+// before the single-read change, so that change is held to them.
 // The output does not follow the host's zone: it is identical under TZ=UTC,
 // Asia/Tokyo and America/Los_Angeles, so the fixture's local-zone days are kept.
 func TestLandOmStatsOutputUnchanged(t *testing.T) {

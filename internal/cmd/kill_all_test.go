@@ -74,7 +74,7 @@ func TestKillAllTownSetsEstopAndKillsThroughTheSupervisor(t *testing.T) {
 		t.Fatalf("killAll: %v\n%s", err, out.String())
 	}
 	// The hq-mayor fixture session is a leftover: its role retired, so it no
-	// longer names a seat and the kill-all passes over it (gt-rwp7z).
+	// longer names a seat and the kill-all passes over it.
 	if got, want := strings.Join(k.killed, ","), "gt-crew-operator,gt-flint,do-toast"; got != want {
 		t.Errorf("killed %s, want %s", got, want)
 	}

@@ -8,7 +8,7 @@ import (
 // TestLandOmStatsClassesSharesTheSnapshot: --classes prints the class-rate table
 // after the report from the same read of the records: the records path is opened
 // once, the report's own unparseable-line sentence is there once, and a run
-// without the flag prints no class table (gt-izivy6).
+// without the flag prints no class table.
 func TestLandOmStatsClassesSharesTheSnapshot(t *testing.T) {
 	t.Parallel()
 	records, log := omStatsFixtureLines(t)

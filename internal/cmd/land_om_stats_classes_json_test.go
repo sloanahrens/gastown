@@ -12,7 +12,7 @@ import (
 
 // TestLandOmStatsClassesJSONAgreesWithTheTable: --classes --json carries the
 // same rows as the text table for two ISO weeks, and every other field is the
-// one a run without the flag prints (gt-9ofql6).
+// one a run without the flag prints.
 func TestLandOmStatsClassesJSONAgreesWithTheTable(t *testing.T) {
 	t.Parallel()
 	records := strings.Join([]string{

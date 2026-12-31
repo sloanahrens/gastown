@@ -273,7 +273,7 @@ func TestLandReviewsScrubSurfacesAWriteError(t *testing.T) {
 }
 
 // TestLandReviewsScrubJSON: --json prints the figures as one object with the bead ids,
-// an empty list as [], and no part of the planted token (gt-2eh81l).
+// an empty list as [], and no part of the planted token.
 func TestLandReviewsScrubJSON(t *testing.T) {
 	t.Parallel()
 	clean := filepath.Join(t.TempDir(), land.ReviewsFileName)
@@ -481,8 +481,8 @@ func TestLandReviewsScrubOversizeLineJoinsIdsAndCount(t *testing.T) {
 
 // TestLandReviewsScrubOversizeOnlyReportsAndFailsApply: a scrub that skipped no bead
 // and met one oversize row names the oversize row on the skipped beads line in both
-// modes and the JSON path, and only --apply exits 1: the exit counts oversize alone
-// (gt-axehgm). The result is built directly: a real oversize row is a 16 MiB line.
+// modes and the JSON path, and only --apply exits 1: the exit counts oversize alone.
+// The result is built directly: a real oversize row is a 16 MiB line.
 func TestLandReviewsScrubOversizeOnlyReportsAndFailsApply(t *testing.T) {
 	t.Parallel()
 	res := land.ScrubResult{Rows: 3, Oversize: 1}
