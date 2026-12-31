@@ -9,7 +9,7 @@ import (
 
 // hookedSlowHints shows a polecat the town's top prior records on slow or
 // timed-out tests when its hooked bead's text mentions one, so it reads the
-// town's standard before writing a fix (gt-jamix). The hint is advice: every
+// town's standard before writing a fix. The hint is advice: every
 // failure prints nothing and the start goes on.
 func (p primeTools) hookedSlowHints(ctx RoleContext, hookedBead *beads.Issue) {
 	if p.skipHints || ctx.Role != RolePolecat || hookedBead == nil {

@@ -1,5 +1,5 @@
 // Package cmd — "Memories for this bead", the per-bead memory section a
-// polecat's prime can carry (gt-jhf24).
+// polecat's prime can carry.
 //
 // A polecat starts every bead without the town's cross-issue context, and its
 // prime payload has no room to carry a whole memory corpus: the crew memory
@@ -94,7 +94,7 @@ func (p primeTools) polecatBeadMemories(ctx RoleContext, cwd string, hookedBead 
 // Keys is the memories the section carried, not the candidates it scored. The
 // log's reader is the memory hygiene audit, which needs the recalled set to
 // tell a memory polecats keep getting from one that has never been worth
-// selecting (gt-k7t18).
+// selecting.
 type recallRecord struct {
 	TS    string   `json:"ts"`
 	Bead  string   `json:"bead"`
@@ -145,7 +145,7 @@ func recalledKeys(rows []memrecall.Ranked) []string {
 // appendRecallRecord appends rec to path as one JSON line: a single O_APPEND
 // write, mode 0600, the directory created when absent.
 //
-// One write and no fsync or read-back is the point (gt-k7t18): the line is an
+// One write and no fsync or read-back is the point: the line is an
 // audit record, and prime pays for it one syscall at a time. A crash between
 // the write and the next line leaves the record, which is all the log claims.
 func appendRecallRecord(path string, rec recallRecord) error {

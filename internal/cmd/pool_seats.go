@@ -30,13 +30,13 @@ import (
 // The town's polecat-seat picture: which seats a spawn could take. The spec
 // dispatcher's roster and the pool's own admission read the same helpers, so
 // a seat one process calls taken is taken in the other. It lived in
-// daemon_dispatch.go until the idle-seat dispatch check was deleted
-// (gt-rwp7z.3); the picture itself outlives the patrol.
+// daemon_dispatch.go until the idle-seat dispatch check was deleted;
+// the picture itself outlives the patrol.
 
 // sandboxDeadSamples is the patrol's configured dead-sample threshold: the
 // number of consecutive dead samples its intent record has to reach before the
 // patrol acts on it. The roster's dead-seat read confirms at the same count, so
-// a seat the patrol is still waiting on stays live here (gt-4rxdi). An
+// a seat the patrol is still waiting on stays live here. An
 // unreadable block reads as the compiled default, which is the count the patrol
 // itself falls back to.
 func sandboxDeadSamples(townRoot string) int {
@@ -48,25 +48,25 @@ func sandboxDeadSamples(townRoot string) int {
 }
 
 // poolSeatSessions lists the seats the pool counts as taken: the live polecat
-// sessions, the seats whose session is gone while their bead is still hooked
-// (gt-tldj4), the in-flight seat claims a sling writes before its session
-// exists (gt-t8q5), and the seats mid-landing (gt-thy6r).
+// sessions, the seats whose session is gone while their bead is still hooked,
+// the in-flight seat claims a sling writes before its session
+// exists, and the seats mid-landing.
 //
 // All of them belong in the count. The pool's own admission path counts sessions
 // and claims (choosePoolAgent), so a picture taken from live sessions alone can
-// name a seat free that the very next sling refuses (gt-59o9). A crashed seat
+// name a seat free that the very next sling refuses. A crashed seat
 // waiting for its supervised restart is the same lie one step earlier: its
 // session is gone but the polecat is coming back within minutes, so dropping
-// the seat lets the restart itself push the town past its cap (gt-tldj4). A
+// the seat lets the restart itself push the town past its cap. A
 // seat mid-landing is the lie one stage later: the polecat that ran `gt done`
 // has no session and has dropped its claim, so an accounting that read live
 // sessions alone would sling a second bead into a pool class that was still
-// occupied (gt-2z8k1). The seat is not free until the landing worker records
+// occupied. The seat is not free until the landing worker records
 // the result.
 //
 // A seat can appear in more than one source at once — the seconds between
 // `gt done` writing its Submitted record and the session exiting leave it live
-// and mid-landing together (gt-xmcyk). Each source skips the seats an earlier
+// and mid-landing together. Each source skips the seats an earlier
 // one already named, so a seat is one seat however many of them describe it.
 func poolSeatSessions(t sessionLister, townRoot string, pool *config.PolecatPool) ([]poolSession, error) {
 	return poolSeatSessionsWith(t, townRoot, poolDispositionFor(townRoot), poolSeatWorkFor(townRoot), pool)
@@ -84,7 +84,7 @@ func poolSeatSessionsWith(t sessionLister, townRoot string, disposition polecatD
 // poolSeatSessionsProbedWith is poolSeatSessionsWith with the number of seats
 // its dead-hooked walk ran the full state read (the worktree probe) for. The
 // roster logs it, so a tick that stopped probing worktrees no seat holds shows
-// it next to the tick's timing (gt-gg9hv.73).
+// it next to the tick's timing.
 func poolSeatSessionsProbedWith(t sessionLister, townRoot string, disposition polecatDispositionFunc, work poolSeatWorkFunc, pool *config.PolecatPool) ([]poolSession, int, error) {
 	sessions, probed, err := poolOccupiedSessionsProbed(t, townRoot, disposition, work, pool, time.Now, sandboxSeatDeathsFor(townRoot))
 	if err != nil {
@@ -93,22 +93,22 @@ func poolSeatSessionsProbedWith(t sessionLister, townRoot string, disposition po
 	claims, err := poolSeatClaimSessions(townRoot, "")
 	if err != nil {
 		// A claim set that cannot be read is not an empty claim set: reading it
-		// as one is what makes the picture lie (gt-t8q5).
+		// as one is what makes the picture lie.
 		return nil, probed, err
 	}
-	// A sling's claim and the seat its spawn already hooks are one seat
-	// (gt-il6mm7): withSeatClaims leaves out the claim a seat covers.
+	// A sling's claim and the seat its spawn already hooks are one seat:
+	// withSeatClaims leaves out the claim a seat covers.
 	return withSeatClaims(sessions, claims), probed, nil
 }
 
 // poolOccupiedSessions lists the seats the pool already holds: the live polecat
-// sessions, the seats whose session is gone while their bead is still hooked
-// (gt-tldj4), and the seats mid-landing (gt-thy6r). It is the one occupancy
+// sessions, the seats whose session is gone while their bead is still hooked,
+// and the seats mid-landing. It is the one occupancy
 // source the pool's own admission decision (poolRouter.route) and the spec
 // dispatcher's roster both read, so a seat one counts as taken is taken in the
 // other — admission that counted live sessions alone admits past the cap while
-// a seat is mid-landing (gt-3o7zk), and a crashed polecat waiting for its
-// supervised restart would let a restart push the town over the cap (gt-tldj4).
+// a seat is mid-landing, and a crashed polecat waiting for its
+// supervised restart would let a restart push the town over the cap.
 //
 // The seat claims are deliberately not folded in here: route decides from the
 // claims it reads under the seat-decision lock (poolSeatLedger.begin), and
@@ -119,7 +119,7 @@ func poolSeatSessionsProbedWith(t sessionLister, townRoot string, disposition po
 // A failure carries which read failed (poolOccupancyError), so a caller can
 // keep its own words for a lister it cannot talk to without parsing the error.
 //
-// deadSandbox is the liveness read a live session is dropped by (gt-tj446): a
+// deadSandbox is the liveness read a live session is dropped by: a
 // sandbox seat the patrol has recorded as dead is not a working seat, and the
 // dead read below then counts it as held while its bead is hooked.
 func poolOccupiedSessions(t sessionLister, townRoot string, disposition polecatDispositionFunc, work poolSeatWorkFunc, pool *config.PolecatPool, now func() time.Time, deadSandbox sandboxSeatDeadFunc) ([]poolSession, error) {
@@ -128,14 +128,14 @@ func poolOccupiedSessions(t sessionLister, townRoot string, disposition polecatD
 }
 
 // poolOccupiedSessionsProbed is poolOccupiedSessions with the number of seats
-// the dead-hooked walk probed returned beside the seats (gt-gg9hv.73). Both
+// the dead-hooked walk probed returned beside the seats. Both
 // seat reads run before either failure returns, so a failed landing read still
 // answers with the walk's probed count; only a failure before the walk (the
 // session list) reports 0.
 func poolOccupiedSessionsProbed(t sessionLister, townRoot string, disposition polecatDispositionFunc, work poolSeatWorkFunc, pool *config.PolecatPool, now func() time.Time, deadSandbox sandboxSeatDeadFunc) ([]poolSession, int, error) {
 	// A sandboxed seat whose GT_ROLE read fails with an error other than
 	// not-found is answered from its sandbox record when the record names a
-	// role, so it is counted live (gt-cv3tf8). A not-found read and a seat with
+	// role, so it is counted live. A not-found read and a seat with
 	// no record are left as the read gave them.
 	t = recordRoleListerFor(townRoot, t)
 	// One record read serves both seat reads of the picture, so the seat-class
@@ -150,7 +150,7 @@ func poolOccupiedSessionsProbed(t sessionLister, townRoot string, disposition po
 	// through the town store, which routes it to the database it lives in. Read
 	// after the dead-hooked walk, it would find the bead already in the tick's
 	// ledger and never reach the town, so this order keeps the landing read's
-	// own routed read (gt-ejojbn).
+	// own routed read.
 	landing, landingErr := poolLandingSessions(townRoot, pool, work, live)
 	dead, probed, err := poolDeadHookedSessions(townRoot, pool, disposition, live, now())
 	if err != nil {
@@ -162,17 +162,17 @@ func poolOccupiedSessionsProbed(t sessionLister, townRoot string, disposition po
 	// A sessionless seat can be read two ways — the dead walk reads its agent
 	// bead, the landing read confirms its intent record against its work bead —
 	// and it is one seat. The landing read owns it when it names it: it carries
-	// the work bead the roster matches running slings against (gt-75fma5).
+	// the work bead the roster matches running slings against.
 	dead = withoutSeatsNamed(dead, landing)
 	occupied, err := withoutLandedSeats(townRoot, seatRecords, append(append(live, dead...), landing...))
 	if err != nil {
 		return nil, probed, &poolOccupancyError{err: err}
 	}
 	// A submitted sandbox seat runs no worker, so it holds no cap slot whether
-	// or not its sandbox record exists: the cap bounds running agents
-	// (gt-nmqgwt). Another dead-hooked sandbox seat that runs nothing is freed
+	// or not its sandbox record exists: the cap bounds running agents.
+	// Another dead-hooked sandbox seat that runs nothing is freed
 	// only when its record read answers false with no error, since an
-	// unreadable registry is not evidence the seat is free (gt-z276ne).
+	// unreadable registry is not evidence the seat is free.
 	if townRoot != "" {
 		occupied = withoutSandboxlessSeats(occupied, poolSandboxAgentRead(townRoot, os.Stderr), poolSandboxRecordRead(townRoot))
 	}
@@ -199,7 +199,7 @@ func poolSeatRecordFor(townRoot string) poolSeatRecordFunc {
 // this read do with the failure. It is written once per read: a reader serves
 // one occupancy read, so a bad record warns once per read rather than once per
 // session, and a picture that reads the same seat for its class and for its
-// landing warns once (gt-5h87d7).
+// landing warns once.
 func poolSeatRecordTo(townRoot string, warnOut io.Writer) poolSeatRecordFunc {
 	if townRoot == "" {
 		return nil
@@ -226,7 +226,7 @@ func poolSeatRecord(read poolSeatRecordFunc, rigName, polecatName string) (inten
 }
 
 // withoutLandedSeats drops the polecat seats whose submitted work is recorded
-// as landed (gt-jhz3t0). Every occupancy source — a live session, a dead hook,
+// as landed. Every occupancy source — a live session, a dead hook,
 // a seat mid-landing — passes through this one filter, so a landed seat is free
 // whichever of them named it. A landing seat is already decided by
 // poolLandingSessions and is kept as it is. A seat that names no polecat holds
@@ -247,7 +247,7 @@ func withoutLandedSeats(townRoot string, read poolSeatRecordFunc, sessions []poo
 		}
 		if s.agentWorking {
 			// A stale landed record does not free a seat the agent bead says is
-			// working: the list reads it as WORKING too (gt-v5n2be).
+			// working: the list reads it as WORKING too.
 			out = append(out, s)
 			continue
 		}
@@ -301,9 +301,9 @@ func liveSeatKeys(live []poolSession) map[string]bool {
 
 // poolSeatBatch answers the seat reads of one tick from batched reads per rig:
 // the rig's assigned work and the references its intent records name, which
-// readSourceIssues prefetches so the seat read follows them without a live read
-// (gt-u8rbh, gt-4efmk). The seat's own fields come from its intent record as
-// they do in the per-seat read, and no agent bead is read (gt-fqlkmr). The
+// readSourceIssues prefetches so the seat read follows them without a live read.
+// The seat's own fields come from its intent record as
+// they do in the per-seat read, and no agent bead is read. The
 // per-seat read spends two bd calls on every polecat directory, idle ones
 // included. A polecat the batch did not answer, or a rig whose batch
 // failed, is read per seat through the rig's own store, so a failure costs calls
@@ -315,7 +315,7 @@ func liveSeatKeys(live []poolSession) map[string]bool {
 // A rig is read the first time one of its seats is asked about, unless readRigs
 // reads it first: the roster calls that with the rigs its seat read will ask
 // about, so the tick pays their bd calls at once instead of one rig after
-// another (gt-0mzpm). Rigs are independent — each reads its own directory and
+// another. Rigs are independent — each reads its own directory and
 // its own store — so the reads run on separate goroutines. rigSlot makes each
 // rig's slot under mu, and the rig's read fills that slot once and closes its
 // ready channel; a batch handed out before its read has finished is not yet in
@@ -337,8 +337,8 @@ type poolSeatBatch struct {
 
 // poolSeatRigReads is how many rigs the roster reads at once. Dolt answers
 // every one of them, so the fan-out is a bound on load as much as a width: four
-// reads overlap the roster's bd calls without asking a busy Dolt for more
-// (gt-0mzpm). Lower it if the phase does not fall by a third.
+// reads overlap the roster's bd calls without asking a busy Dolt for more.
+// Lower it if the phase does not fall by a third.
 const poolSeatRigReads = 4
 
 // rigSeatBatch is one rig's reads. store is the rig's client, which the
@@ -365,7 +365,7 @@ type rigSeatBatch struct {
 
 	// seatMu guards seats, the bead half disposition read for each seat. A later
 	// ask about the same seat continues from it rather than reading the same
-	// beads again for the seat the dead-hooked walk then probes (gt-gg9hv.73).
+	// beads again for the seat the dead-hooked walk then probes.
 	seatMu sync.Mutex
 	seats  map[string]poolSeatBeadRead
 }
@@ -386,8 +386,8 @@ func newPoolSeatBatch(townRoot string, store func(rigName string) beads.Client, 
 }
 
 // seatReads is the polecat's seat reads this batch answers for rigName: the
-// seat's fields from its intent record, as the non-batch constructor reads them
-// (gt-fqlkmr), and the rig's batched assigned work and held beads, with the
+// seat's fields from its intent record, as the non-batch constructor reads them,
+// and the rig's batched assigned work and held beads, with the
 // per-seat read behind them for whatever the batch did not answer.
 func (b *poolSeatBatch) seatReads(rigName string) poolSeatReads {
 	rb := b.rig(rigName)
@@ -417,10 +417,10 @@ func (b *poolSeatBatch) seatReads(rigName string) poolSeatReads {
 // disposition is the polecatDispositionFunc the batch answers. The seat read it
 // makes is kept in the cache, so the same batch asks the beads about a seat
 // once: a seat already in the cache answers from that read rather than a second
-// one (gt-ac14z9). A seat whose intent record names a different work bead is read
+// one. A seat whose intent record names a different work bead is read
 // once more with that bead in place of the record's hook; the batch's lists
 // still answer the seat's assigned work, and the chosen bead is read by id from
-// the batch's held beads or the rig's store (gt-ejojbn).
+// the batch's held beads or the rig's store.
 func (b *poolSeatBatch) disposition(rigName, polecatName string) (poolSeatState, error) {
 	rb := b.rig(rigName)
 	reads := b.seatReads(rigName)
@@ -448,8 +448,8 @@ func (b *poolSeatBatch) disposition(rigName, polecatName string) (poolSeatState,
 }
 
 // seatWorkBeadRead re-reads the seat with the work bead its intent record names
-// in place of the record's own hook (gt-ejojbn). poolSeatWorkBead makes the
-// choice (gt-lsrs78); an empty answer keeps the hook the seat read answered,
+// in place of the record's own hook. poolSeatWorkBead makes the
+// choice; an empty answer keeps the hook the seat read answered,
 // since the record's work_bead is written only at submission and an empty one
 // never means the seat holds no work (ruled 11-30). An unreadable record, or a
 // work_bead not shaped like a bead id, is an error that holds the seat. A town
@@ -462,7 +462,7 @@ func (b *poolSeatBatch) seatWorkBeadRead(rigName, polecatName string, reads pool
 	if readErr == nil {
 		// The record read here is the seat's own: keep it on the seat so the
 		// silent-seat rule reads this one rather than a second read, and the
-		// cached seat answers a later ask with it (gt-7ce4d8).
+		// cached seat answers a later ask with it.
 		seat.record, seat.recordRead = facts, true
 	}
 	workBead, err := poolSeatWorkBead(facts, readErr, seat.hookBead)
@@ -500,7 +500,7 @@ func seatFieldsWithHook(read seatFieldsFunc, hook string) seatFieldsFunc {
 // landingWork is the poolSeatWorkFunc the landing seats are confirmed with: the
 // beads the tick's batch already holds, and one town-level ShowMultiple for the
 // rest. A landing bead is live work in its rig's database, so a rig whose work
-// list the tick has already read answers it with no read of its own (gt-4efmk).
+// list the tick has already read answers it with no read of its own.
 // A rig the tick has not asked about yet is not searched — the landing read runs
 // before every seat is asked, so which rigs are in the batch depends on the seat
 // order — and its bead, like one of another database (an hq- bead slung from the
@@ -597,7 +597,7 @@ func (b *poolSeatBatch) rigSlot(rigName string) *rigSeatBatch {
 // readRigs reads each named rig's batches concurrently, at most bound at a
 // time, and returns after every one has finished. It is the roster's fan-out:
 // the seat read would otherwise ask the batch about each rig in turn and pay
-// that rig's bd calls there (gt-0mzpm). Call it before the seats are read; a
+// that rig's bd calls there. Call it before the seats are read; a
 // rig it did not name stays lazily read by rig.
 //
 // A rig whose polecat directory cannot be listed is reported by the first rig
@@ -756,7 +756,7 @@ func polecatIntentSeat(rigName, polecatName string) intent.Seat {
 //
 // fallback is unrecordedSeatAgent. A seat slung before the record existed, or
 // one a sling left on the role default (which the record stores as no agent at
-// all), is counted on it (gt-2q283).
+// all), is counted on it.
 func slungAgent(rec intent.Record, fallback string) string {
 	if agent := strings.TrimSpace(rec.Agent); agent != "" {
 		return agent
@@ -766,7 +766,7 @@ func slungAgent(rec intent.Record, fallback string) string {
 
 // poolSeatAgentFunc reads the agent a seat's record names. It is the pool's one
 // read of that fact for a live seat too: a sandboxed seat's GT_AGENT cannot be
-// read from the host, while the record outlives any session (gt-5h87d7). An
+// read from the host, while the record outlives any session. An
 // error means the record cannot be read.
 type poolSeatAgentFunc func(rigName, polecatName string) (string, error)
 
@@ -781,7 +781,7 @@ func poolSeatAgentFor(townRoot string) poolSeatAgentFunc {
 //
 // The record is the one source for a live seat's class. A record that names no
 // agent leaves the agent empty, which the roster counts as unrecorded and
-// never on a class the record does not say (gt-mukgk). A record that does not
+// never on a class the record does not say. A record that does not
 // exist is different: the seat is live, so it holds a seat the pool must
 // count, and nothing in the town says which class it is. That seat is counted
 // under config.UnknownSeatAgent, which fills no seat and keeps its place in
@@ -845,7 +845,7 @@ type seatBackendResolver func(agent string) (session.Backend, error)
 // polecat_pool.seats picks sandbox or host, and an agent that is no seat gets
 // the host's tmux. An unreadable settings file, or an openshell backend that
 // cannot be built, is an error: the restart refuses rather than start a
-// sandboxed seat on the host unfenced (gt-da3ea). A missing settings file reads
+// sandboxed seat on the host unfenced. A missing settings file reads
 // as the defaults, and nothing is written.
 func townSeatBackend(townRoot string, host *tmux.Tmux) seatBackendResolver {
 	return func(agent string) (session.Backend, error) {
@@ -868,12 +868,12 @@ func townSeatBackend(townRoot string, host *tmux.Tmux) seatBackendResolver {
 // the seat's TASK.md. Issue or TaskBead, when set, is kept as given.
 //
 // The backend follows that agent too, so a sandboxed seat never starts on host
-// tmux (gt-da3ea). backendFor answers the error that refuses such a restart.
+// tmux. backendFor answers the error that refuses such a restart.
 //
 // A restart is a resume: once the session starts and there is a town root, the
 // seat's intent record is marked resumed (intent.MarkResumed), so after a
 // DEFERRED or ESCALATED recovery restart the record does not still say the old
-// turn (gt-hzl57b). A failed start marks nothing. The mark is best-effort — the
+// turn. A failed start marks nothing. The mark is best-effort — the
 // session has already started — so its error is a warning naming the seat and
 // the restart still returns nil.
 func restartPolecatOnSlungAgent(mgr polecatStarter, backendFor seatBackendResolver, townRoot, rigName, polecatName string, opts polecat.SessionStartOptions) error {
@@ -953,7 +953,7 @@ func unrecordedSeatAgent(townRoot string, pool *config.PolecatPool) func(rigName
 
 // poolDeadHookedSessions lists the sessionless seats whose measured read still
 // counts toward capacity: a polecat that crashed with work in flight and whose
-// supervised restart is due (gt-tldj4), and since gt-v5n2be any sessionless
+// supervised restart is due, and since gt-v5n2be any sessionless
 // seat `gt polecat list` counts, which is the seat most likely to hold unsaved
 // work. Such a seat keeps holding the pool's seat while it waits — the
 // supervisor brings the polecat back within minutes, so dropping the seat in
@@ -968,8 +968,7 @@ func unrecordedSeatAgent(townRoot string, pool *config.PolecatPool) func(rigName
 // shared seat-state read (polecatDispositionFunc), so a seat whose bead is
 // terminal, or whose work names nothing live — the bead assigned to it and the
 // hook reference its agent bead carries, read the way the list path reads both
-// (gt-bc9b6) — is not counted here any more than it is by a live session
-// (gt-b9ud0).
+// — is not counted here any more than it is by a live session.
 //
 // Every sessionless directory is read, hooked or not, so the pool counts what
 // `gt polecat list` counts for it: a dead seat whose git check failed is the
@@ -981,7 +980,7 @@ func unrecordedSeatAgent(townRoot string, pool *config.PolecatPool) func(rigName
 // The probe is the expensive half of this read and the list pays one per dead
 // directory as well, so the walk runs each directory's full read at most once
 // per pass. The seat's disposition is its whole read: one answer says whether
-// the seat counts and which work it holds (gt-j8elkb). The count returned beside
+// the seat counts and which work it holds. The count returned beside
 // the seats is how many ran the full read, which the roster logs.
 //
 // A seat whose state read fails is not proven free, so it stays counted, and
@@ -995,7 +994,7 @@ func unrecordedSeatAgent(townRoot string, pool *config.PolecatPool) func(rigName
 // (unrecordedSeatAgent): the pool's own seat, which is what every dead seat was
 // counted on before the record existed, and the polecat role default in a map
 // of several seats. A seat slung before then, or one a sling left on the role
-// default, reads as it did (gt-2q283).
+// default, reads as it did.
 //
 // The agent read is best-effort where the seat-state read above is not: it
 // decides only which seat the polecat is counted against, never whether it
@@ -1005,7 +1004,7 @@ func unrecordedSeatAgent(townRoot string, pool *config.PolecatPool) func(rigName
 //
 // A seat parked longer than agentpause.ParkedSeatRelease stops holding its seat:
 // it comes back as a parkedStale session instead of a dead-hooked one, which the
-// roster lists apart from Live and poolHeldCount does not count (gt-t7k92).
+// roster lists apart from Live and poolHeldCount does not count.
 func poolDeadHookedSessions(townRoot string, pool *config.PolecatPool, disposition polecatDispositionFunc, live []poolSession, now time.Time) ([]poolSession, int, error) {
 	if townRoot == "" || !poolOwnsSeats(pool) {
 		return nil, 0, nil
@@ -1065,23 +1064,23 @@ func poolDeadSeatCounted(state poolSeatState) bool {
 }
 
 // deadClassUnread and deadClassWorking are the dead-hooked classes that are not
-// a reuse status (gt-fp32o8): unread when the state read failed or never
+// a reuse status: unread when the state read failed or never
 // measured the seat, working when the disposition reads WORKING.
 const (
 	deadClassUnread  = "unread"
 	deadClassWorking = "working"
 	// deadClassEnding names a recovery seat whose one blocker is git state in a
 	// sandbox the daemon is still ending: it clears itself, where
-	// deadClassNeedsRecovery waits for a person (gt-mge5pt).
+	// deadClassNeedsRecovery waits for a person.
 	deadClassEnding        = "ending"
 	deadClassNeedsRecovery = "needs-recovery"
-	// deadClassAwaitingPatrol is a needs-recovery seat the patrol has yet to judge (gt-8t1s66).
+	// deadClassAwaitingPatrol is a needs-recovery seat the patrol has yet to judge.
 	deadClassAwaitingPatrol = "awaiting-patrol"
 )
 
 // recoveryClass names the class a reuse status prints: ending for a recovery
 // seat whose one blocker is a failed git check and needs-recovery for any other
-// idle-recovery seat, every other status naming itself (gt-mge5pt).
+// idle-recovery seat, every other status naming itself.
 func recoveryClass(d polecat.WorkstateDisposition) string {
 	if d.ReuseStatus != "idle-recovery-needed" {
 		return d.ReuseStatus
@@ -1095,7 +1094,7 @@ func recoveryClass(d polecat.WorkstateDisposition) string {
 // deadSeatClass is the disposition class a counted dead-hooked seat names: a
 // WORKING verdict even with the reuse status of the bead it held before a
 // re-sling, a reuse status by recoveryClass, a measured seat with no reuse
-// status by its verdict, and unread when no class is measurable (gt-fp32o8).
+// status by its verdict, and unread when no class is measurable.
 func deadSeatClass(state poolSeatState) string {
 	d := state.DeadDisposition
 	switch {
@@ -1115,8 +1114,8 @@ func deadSeatClass(state poolSeatState) string {
 // deadHookedSeat is the dead-hooked session a seat counts as. The seat's own
 // record is read here, once the seat is counted: only an occupant's agent is
 // worth a read. hookedBead is the live work the seat's disposition read names
-// for its hook, so a running sling for that bead and this seat count once
-// (gt-75fma5); a seat whose disposition could not be read passes "". class is
+// for its hook, so a running sling for that bead and this seat count once;
+// a seat whose disposition could not be read passes "". class is
 // the seat's disposition class as deadSeatClass names it, and a seat whose
 // state read failed passes deadClassUnread. runsNothing is the seat's measured
 // answer from seatRunsNothing, false for a seat whose read failed.
@@ -1201,14 +1200,14 @@ func poolSeatWorkFor(townRoot string) poolSeatWorkFunc {
 // cleared by the landing worker when it records the result, or by the next
 // sling onto the seat. The record alone is not trusted — it can outlive a
 // submission that was pulled back for rework, and the patrol scan corrects
-// that a tick later (gt-xs1ni) — so the seats it names are confirmed against
+// that a tick later — so the seats it names are confirmed against
 // the bead in ONE batched read, and a seat whose bead no longer reads as
 // submitted is a free seat.
 //
 // A record whose polecat directory is gone is left out, the way townhealth
 // reads the same directory: the seat is gone, and its record outlived it.
 //
-// A record for a seat live names is left out too (gt-xmcyk): `gt done` writes
+// A record for a seat live names is left out too: `gt done` writes
 // the record before its session exits, so for those seconds one seat is live
 // and mid-landing at once, and counting both read 4/3 on a full pool and
 // refused the tick a seat (2026-10-04 19:17:35). Live already holds the seat;
@@ -1216,7 +1215,7 @@ func poolSeatWorkFor(townRoot string) poolSeatWorkFunc {
 //
 // pool is the seat the town's polecats run, and the record's own agent field is
 // the agent the seat was slung on — which is the seat a landing polecat is
-// counted against, whatever the pool runs (gt-2q283). A record that names no
+// counted against, whatever the pool runs. A record that names no
 // agent, from a seat slung before that field existed, keeps the seat its
 // restart lands on (unrecordedSeatAgent), the pool's own seat as it read then.
 // A nil pool (or one with no agent) owns no seat, so nothing
@@ -1253,7 +1252,7 @@ func poolLandingSessions(townRoot string, pool *config.PolecatPool, work poolSea
 		if rerr != nil {
 			// A record that cannot be read is not a seat that is free: the
 			// picture fails rather than undersell the occupied seats, as the
-			// claim set does (gt-t8q5).
+			// claim set does.
 			return fmt.Errorf("reading intent record for %s/%s: %w", rig, name, rerr)
 		}
 		if !rec.Submitted() || rec.WorkBead == "" {
@@ -1306,7 +1305,7 @@ func poolLandingSessions(townRoot string, pool *config.PolecatPool, work poolSea
 		}
 		// The landing log decides a seat whose bead still carries the label: a
 		// landing recorded before the label came off is the landing's, not a
-		// submission still waiting (gt-jhz3t0). An unreadable log fails the
+		// submission still waiting. An unreadable log fails the
 		// picture, as an unreadable record does above.
 		landed, err := polecat.SubmissionLanded(townRoot, c.rig, c.record)
 		if err != nil {

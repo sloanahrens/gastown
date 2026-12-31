@@ -351,7 +351,7 @@ func recordSessionStartEmitted(workDir, sessionID string) {
 }
 
 // shouldEmitSessionStart reports whether this `gt prime --hook` run records a
-// session_start for sessionID. (gt-da73)
+// session_start for sessionID.
 //
 // The startup beacon tells every agent to run `gt prime --hook` for context, so
 // a session's hook recorded a start and the agent's own re-prime recorded a
@@ -392,14 +392,14 @@ func emitSessionEvent(ctx RoleContext) {
 	// Get session ID from multiple sources
 	sessionID := resolveSessionIDForPrime(actor)
 
-	// One session_start per session (gt-da73).
+	// One session_start per session.
 	if !shouldEmitSessionStart(sessionID) {
 		return
 	}
 
 	topic := ""
 
-	// Emit the event, attributed with why and at whose request (gt-uj9k).
+	// Emit the event, attributed with why and at whose request.
 	payload := events.SessionPayload(events.SessionStartInfo{
 		SessionID: sessionID,
 		Role:      actor,
@@ -526,7 +526,7 @@ type SessionState struct {
 }
 
 // sessionStateSeam lets a test read a town of fake rig databases; the command
-// passes none, so production reads the real town (gt-o9qli9).
+// passes none, so production reads the real town.
 type sessionStateSeam struct {
 	open rigBeadsOpener
 }
@@ -565,7 +565,7 @@ func detectSessionState(ctx RoleContext, seams ...sessionStateSeam) SessionState
 	}
 
 	// Check for hooked work (autonomous state) by assignee in the town and
-	// every rig's database, never the agent bead's hook (gt-5xgeq6, gt-o9qli9).
+	// every rig's database, never the agent bead's hook.
 	// A lookup error leaves the state normal. Unlike the old code, which also
 	// tried the agent bead and the town database separately, one unreadable
 	// database or rig registry now hides all work (accepted risk, overseer
