@@ -87,8 +87,7 @@ func TestVerdictReuseApplyBarMatchesReviewOnce(t *testing.T) {
 }
 
 // TestApplyBarRework: a rework round keeps an approve below the bar when every
-// finding is minor or info; a major, critical or unknown severity refuses it
-// (gt-fez0de).
+// finding is minor or info; a major, critical or unknown severity refuses it.
 func TestApplyBarRework(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -115,7 +114,7 @@ func TestApplyBarRework(t *testing.T) {
 // TestVerdictReuseReworkBar: a rework round is judged the same fresh
 // (reviewOnce) and reused (reuseAhead); a stored verdict without Rework is
 // judged by the ordinary bar even with prior findings in the input, and one
-// with Rework stays an approval through the store (gt-fez0de).
+// with Rework stays an approval through the store.
 func TestVerdictReuseReworkBar(t *testing.T) {
 	t.Parallel()
 	prior := []Finding{{ID: "f-3c4d", Severity: "major", Title: "the retry runs on a canceled context"}}
@@ -173,7 +172,7 @@ func TestVerdictReuseReworkBar(t *testing.T) {
 
 // TestReviewOnceColdWhenPriorFindingsWriteFails: a round whose prior findings
 // file cannot be written is reviewed cold: no --prior-findings, Rework false,
-// and the ordinary bar refuses a below-bar minors-only approval (gt-fez0de).
+// and the ordinary bar refuses a below-bar minors-only approval.
 func TestReviewOnceColdWhenPriorFindingsWriteFails(t *testing.T) {
 	t.Parallel()
 	var argv []string
@@ -210,8 +209,7 @@ func reusedRecord(now time.Time) AheadRecord {
 }
 
 // TestVerdictReuseCommentKeepsHeadMarker: the comment a reused verdict leaves is
-// recognized by the verdict-comment check, so a second call writes nothing
-// (gt-eyzgl6).
+// recognized by the verdict-comment check, so a second call writes nothing.
 func TestVerdictReuseCommentKeepsHeadMarker(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -238,7 +236,7 @@ func TestVerdictReuseCommentKeepsHeadMarker(t *testing.T) {
 // TestVerdictReuseCommentNamesBaseAndAge: the comment names the verdict and its
 // score, the landing's merged head, the reviewed base and how long ago the
 // verdict was stored, in the stage line's duration form. A stored verdict dated
-// after the landing's clock keeps its sign (gt-eyzgl6).
+// after the landing's clock keeps its sign.
 func TestVerdictReuseCommentNamesBaseAndAge(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -273,7 +271,7 @@ func TestVerdictReuseCommentNamesBaseAndAge(t *testing.T) {
 
 // TestVerdictReuseCommentRefusesIncompleteInput: a reused verdict with no merged
 // head, no reviewed base or no review time would name something that is not
-// there, so it writes nothing and logs the refusal (gt-eyzgl6).
+// there, so it writes nothing and logs the refusal.
 func TestVerdictReuseCommentRefusesIncompleteInput(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -309,7 +307,7 @@ func TestVerdictReuseCommentRefusesIncompleteInput(t *testing.T) {
 
 // TestVerdictReuseCommentQueuesAFailedWrite: a reused verdict's comment is tried
 // once; one whose write fails is logged and queued under the merged head's
-// marker, holding the reused text, for a later pass (gt-eyzgl6).
+// marker, holding the reused text, for a later pass.
 func TestVerdictReuseCommentQueuesAFailedWrite(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)

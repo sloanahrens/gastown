@@ -27,7 +27,7 @@ func reusedDuration(d time.Duration) string {
 // commentReused writes the review record a landing that reused a stored om
 // verdict leaves on its work bead, in place of commentVerdict's: the verdict
 // and its score, the merged head the landing records, and the reviewed base and
-// how long ago the verdict was stored (gt-eyzgl6). The head marker and the
+// how long ago the verdict was stored. The head marker and the
 // verdict word are the ones commentVerdict writes, so the verdict-comment dedupe
 // recognizes this comment, and a second call writes nothing.
 //
@@ -40,8 +40,7 @@ func reusedDuration(d time.Duration) string {
 //
 // It reports whether it adopted the reused form. False writes nothing, and the
 // landing comments the bead through commentVerdict instead: a refused record is
-// still a review the bead must name, just one whose base and age it cannot
-// (gt-bydaep).
+// still a review the bead must name, just one whose base and age it cannot.
 func (l *Lander) commentReused(w Work, v Verdict, rec AheadRecord) bool {
 	if w.CandidateHead == "" || rec.Base == "" || rec.ReviewedAt.IsZero() {
 		l.logf("%s: the reused om verdict is not commented: the merged head, the reviewed base or the review time is missing", w.BeadID)
@@ -76,8 +75,8 @@ func (l *Lander) commentReused(w Work, v Verdict, rec AheadRecord) bool {
 // applyBar applies the rig's bar to v: an approve scored below bar becomes a
 // request for changes, with the summary prefix reviewOnce writes. Any other
 // verdict is returned unchanged. A follow-up (followup) or rework-round
-// (v.Rework) approve below the bar is kept when every finding is minor or info
-// (gt-rta88o, gt-fez0de). reviewOnce and reuseAhead both call this, so a reused
+// (v.Rework) approve below the bar is kept when every finding is minor or info.
+// reviewOnce and reuseAhead both call this, so a reused
 // verdict is judged the way a fresh one is and
 // TestVerdictReuseApplyBarMatchesReviewOnce pins them.
 func applyBar(v Verdict, bar float64, followup bool) Verdict {
@@ -94,8 +93,7 @@ func applyBar(v Verdict, bar float64, followup bool) Verdict {
 
 // onlyMinorOrInfoFindings reports whether every finding is one a follow-up or
 // rework approval below the bar may stand on: a minor, info, or nothing. A
-// major, a critical, or a severity this review does not know refuses the land
-// (gt-rta88o).
+// major, a critical, or a severity this review does not know refuses the land.
 func onlyMinorOrInfoFindings(findings []Finding) bool {
 	for _, f := range findings {
 		switch omSeverity(f.Severity) {

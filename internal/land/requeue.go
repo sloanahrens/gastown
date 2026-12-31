@@ -11,13 +11,13 @@ import (
 // This file is what a re-queue writes to, and reads off, a rejected bead: the
 // rejected head and whether that head is still the one the branch carries. gt
 // land requeue uses both to decide whether an unchanged landing can go back in
-// the queue (gt-3e1z4), and gt done uses the head to tell a polecat it has
+// the queue, and gt done uses the head to tell a polecat it has
 // nothing new to submit.
 
 // RequeueCommentMarker opens the comment gt land requeue records on a bead it
 // puts back in the queue. Its Attempt: and Blocks: lines are what tell a
 // requeued block from one an interrupted pass left, both of which leave the
-// bead ready with the refusal label gone (gt-en9gs, gt-kwe1l).
+// bead ready with the refusal label gone.
 const RequeueCommentMarker = "REQUEUED:"
 
 // FormatRequeueComment renders gt land requeue's comment: who re-queued the
@@ -40,7 +40,7 @@ type Requeued struct {
 // NewestRequeue reads the newest REQUEUED comment on a bead; ok is false when
 // there is none, or it names no attempt (written before the Attempt: line).
 // The first Attempt: and Blocks: lines are the ones the writer recorded; a
-// later line of either name cannot override them (gt-apu6f).
+// later line of either name cannot override them.
 func NewestRequeue(comments []beads.Comment) (Requeued, bool) {
 	for i := len(comments) - 1; i >= 0; i-- {
 		text := comments[i].Text

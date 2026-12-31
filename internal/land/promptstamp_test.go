@@ -8,8 +8,8 @@ import (
 )
 
 // The prompt hash a review records is the one the author seat stamped on the
-// work bead (gt-2lu00), and nothing else the bead's comments say about a
-// prompt (gt-b9j3o.16). The stamp and its author are built with the spawn's
+// work bead, and nothing else the bead's comments say about a
+// prompt. The stamp and its author are built with the spawn's
 // own rule (promptstamp), so this test cannot pass while the landing reads a
 // format no spawn writes.
 func TestPromptStampSHATable(t *testing.T) {

@@ -7,7 +7,7 @@ import (
 )
 
 // reuseAhead answers whether the landing may reuse the review stored for w
-// instead of running om again (gt-5cfuf2). A nil Ahead turns the question off:
+// instead of running om again. A nil Ahead turns the question off:
 // no key is computed and no record is read.
 //
 // hit is true only when the store has a record, its outcome is a verdict,
@@ -16,8 +16,8 @@ import (
 // bar, so a stored approve below it comes back as request_changes, unless the
 // input is a follow-up (in.FollowUp), or the stored review was itself a rework
 // round (Verdict.Rework: its om argv carried --prior-findings), approved with
-// only minor and info findings, as reviewOnce makes (gt-dz7a2d, gt-rta88o,
-// gt-fez0de). The previous round's open blocking findings are carried into
+// only minor and info findings, as reviewOnce makes.
+// The previous round's open blocking findings are carried into
 // it too (openPriors).
 // rec is that record, so a caller reads the verdict and a miss can name the
 // record it refused. key is the work's current key whenever it could be
@@ -58,7 +58,7 @@ func (l *Lander) reuseAhead(ctx context.Context, g, wt Repo, w Work, in ReviewIn
 		l.logf("%s: the stored review is not reused: %s", w.BeadID, reason)
 		// The base ancestry and diff checks are git reads: a failure there is
 		// an unknown answer, so the caller must neither reuse nor delete the
-		// record (gt-dreojy).
+		// record.
 		switch reason {
 		case missBaseUnreadable:
 			return rec, key, false, fmt.Errorf("the base ancestry read failed (%s)", reason)
@@ -77,7 +77,7 @@ func (l *Lander) reuseAhead(ctx context.Context, g, wt Repo, w Work, in ReviewIn
 }
 
 // storedOnlyConflictBeforeMerge answers, before a stored-only landing's merge,
-// what the store's conflict record means for this pass (gt-1yvte7). current is
+// what the store's conflict record means for this pass. current is
 // true for a dated conflict record naming this bead and head and not dated after
 // now: the merge then decides whether the conflict is still there. A conflict
 // record for another head, an undated one, or one dated after now, cannot answer
@@ -89,7 +89,7 @@ func (l *Lander) reuseAhead(ctx context.Context, g, wt Repo, w Work, in ReviewIn
 // loses nothing.
 //
 // A missing record, a verdict record and a lander with no store all answer
-// (false, nil), so the landing runs as it did before (gt-6r4exl).
+// (false, nil), so the landing runs as it did before.
 func (l *Lander) storedOnlyConflictBeforeMerge(w Work) (current bool, err error) {
 	if !w.StoredOnly || l.Ahead == nil {
 		return false, nil
@@ -114,8 +114,8 @@ func (l *Lander) storedOnlyConflictBeforeMerge(w Work) (current bool, err error)
 
 // storedConflictCurrent reports whether rec, a stored conflict, may answer for
 // w's landing: Get has already checked it names w's bead, so it must name w's
-// head and carry a review time not after now. Age is no reason to refuse it
-// (gt-81wlri); an undated record or one dated in the future is not trusted, the
+// head and carry a review time not after now. Age is no reason to refuse it;
+// an undated record or one dated in the future is not trusted, the
 // fail-closed reading ReuseMiss gives the same fields.
 func storedConflictCurrent(rec AheadRecord, w Work, now time.Time) bool {
 	if rec.Head != w.Head || rec.ReviewedAt.IsZero() {

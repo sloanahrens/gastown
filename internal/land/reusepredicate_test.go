@@ -94,7 +94,7 @@ func TestVerdictReusePredicateUnusableVersion(t *testing.T) {
 
 // TestVerdictReusePredicateAge: a record's age is no reason to refuse it. One
 // reviewed 30 days earlier that matches the key, on an ancestor base with no
-// overlap, is reused (gt-81wlri). An age check that refuses it turns this red.
+// overlap, is reused. An age check that refuses it turns this red.
 func TestVerdictReusePredicateAge(t *testing.T) {
 	t.Parallel()
 	rec, cur := reuseTestRecord(), reuseTestKey()
@@ -108,7 +108,7 @@ func TestVerdictReusePredicateAge(t *testing.T) {
 
 // TestVerdictReusePredicateUndated: a record with no review time is refused as
 // "undated" by its own check, before the future check: a zero date is neither
-// old nor future, so without that check it would be reused (gt-81wlri). Removing
+// old nor future, so without that check it would be reused. Removing
 // the zero check turns this red with a reuse.
 func TestVerdictReusePredicateUndated(t *testing.T) {
 	t.Parallel()

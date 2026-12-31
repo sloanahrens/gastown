@@ -31,7 +31,7 @@ func (r *numstatRepo) DiffNumstat(base, head string) (string, error) {
 	return r.out, r.err
 }
 
-// CommitLineStatsInRange answers only the canned log or error; a fake with neither fails (gt-dhun8o).
+// CommitLineStatsInRange answers only the canned log or error; a fake with neither fails.
 func (r *numstatRepo) CommitLineStatsInRange(revRange string, limit int) ([]git.CommitLineStats, error) {
 	if r.commits == nil && r.commitErr == nil {
 		return nil, errors.New("no commit log canned")
@@ -63,7 +63,7 @@ func (f *landFixture) sizeLander(t *testing.T, repo *numstatRepo, out *bytes.Buf
 // TestRunawayBeadLandingRecordsItsSize: the landing record carries the added
 // lines and file count of the landed diff, summed from its numstat. A binary
 // file's "-" adds no lines and still counts as a file, and a quoted path (a
-// space or a non-ASCII name) counts as one file (gt-8ldz1g).
+// space or a non-ASCII name) counts as one file.
 func TestRunawayBeadLandingRecordsItsSize(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -114,8 +114,7 @@ func TestRunawayBeadLandingRecordsItsSize(t *testing.T) {
 }
 
 // TestRunawayBeadUnreadableDiffLeavesSizeZero: a diff that cannot be read
-// leaves both zero, is logged, and the landing is recorded all the same
-// (gt-8ldz1g).
+// leaves both zero, is logged, and the landing is recorded all the same.
 func TestRunawayBeadUnreadableDiffLeavesSizeZero(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -148,7 +147,7 @@ func TestRunawayBeadUnreadableDiffLeavesSizeZero(t *testing.T) {
 
 // TestLandingRecordCountsItsRangeCommits: the record carries how many commits
 // the risk-path file list covers, base..head; two landings in a row each
-// record their own head, count and files (gt-dhun8o).
+// record their own head, count and files.
 func TestLandingRecordCountsItsRangeCommits(t *testing.T) {
 	t.Parallel()
 	f := newLandFixture(t)
@@ -193,8 +192,7 @@ func TestLandingRecordCountsItsRangeCommits(t *testing.T) {
 }
 
 // TestLandingRecordHasNoCommitCountWhenTheRangeIsUncountable: a failed log
-// read, and a walk its limit stops, record no count and the landing stands
-// (gt-dhun8o).
+// read, and a walk its limit stops, record no count and the landing stands.
 func TestLandingRecordHasNoCommitCountWhenTheRangeIsUncountable(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

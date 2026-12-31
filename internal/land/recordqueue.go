@@ -17,7 +17,7 @@ import (
 )
 
 // PendingRecord is one landing record a landing could not write to its bead
-// after its retries, waiting for a later pass (gt-1951uw).
+// after its retries, waiting for a later pass.
 type PendingRecord struct {
 	Bead string    `json:"bead"`
 	Kind string    `json:"kind"`
@@ -37,7 +37,7 @@ const (
 type RecordQueue struct{ Path string }
 
 // TownRecordQueue is <town>/.runtime/landings/records.jsonl, in the private
-// landings directory the backoff and reviews files use (gt-r2rmz6).
+// landings directory the backoff and reviews files use.
 func TownRecordQueue(townRoot string) *RecordQueue {
 	return &RecordQueue{Path: filepath.Join(constants.TownRuntimePath(townRoot), "landings", "records.jsonl")}
 }
@@ -149,7 +149,7 @@ func (q RecordQueue) Remove(rec PendingRecord) error {
 	})
 }
 
-// queueRecord keeps rec in the record queue once its bead write failed (gt-r2rmz6).
+// queueRecord keeps rec in the record queue once its bead write failed.
 func (l *Lander) queueRecord(rec PendingRecord) error {
 	if l.Records == nil {
 		return nil
@@ -160,7 +160,7 @@ func (l *Lander) queueRecord(rec PendingRecord) error {
 
 // AnnotationQueued reports whether a comment on the bead already carries the
 // queued annotation's exact trimmed text, so a drained annotation is not posted
-// twice (gt-xickh9).
+// twice.
 func AnnotationQueued(comments []beads.Comment, rec PendingRecord) bool {
 	text := strings.TrimSpace(rec.Text)
 	if text == "" {

@@ -37,7 +37,7 @@ func reuseAskSetup(t *testing.T, f *landFixture, l *Lander, wt Repo) (*AheadStor
 }
 
 // TestVerdictReuseAskHit: a stored approve whose record matches the work's key
-// is reused, and the verdict comes back as it was stored (gt-5cfuf2).
+// is reused, and the verdict comes back as it was stored.
 func TestVerdictReuseAskHit(t *testing.T) {
 	t.Parallel()
 	f, l, wt := keyFixture(t)
@@ -73,7 +73,7 @@ func (reuseTouchedRepo) DiffNameOnly(_, _ string) ([]string, error) { return []s
 // TestVerdictReuseAskMisses: every answer other than a matching stored verdict
 // is a miss. A corrupt record and a key that cannot be computed are errors, so
 // the caller knows neither to reuse nor to delete, and each other row is hit
-// false with a nil error (gt-5cfuf2). Ignoring ReuseMiss makes the another-head
+// false with a nil error. Ignoring ReuseMiss makes the another-head
 // row a hit.
 func TestVerdictReuseAskMisses(t *testing.T) {
 	t.Parallel()
@@ -167,7 +167,7 @@ func TestVerdictReuseAskMisses(t *testing.T) {
 // it returns text, and the read numbered failFrom (1-based; 0 for none) and
 // every read after it fail. reviewKey reads the file twice, once for the bar and
 // once for the config om is given, so failFrom 3 lets the key compute and fails
-// the bar reuseAhead re-reads on a hit (gt-dz7a2d).
+// the bar reuseAhead re-reads on a hit.
 type barRepo struct {
 	Repo
 	text     string
@@ -189,7 +189,7 @@ func (r *barRepo) ShowFileAtRev(ref, path string) (string, error) {
 // TestVerdictReuseAskAppliesBar: a hit applies today's bar at base to the stored
 // verdict, so an approve below a raised bar comes back as request_changes, an
 // approve at the bar stays approve, and a bar that cannot be read makes the
-// answer unknown: hit false with an error (gt-dz7a2d).
+// answer unknown: hit false with an error.
 func TestVerdictReuseAskAppliesBar(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -236,7 +236,7 @@ func TestVerdictReuseAskAppliesBar(t *testing.T) {
 
 // TestVerdictReuseAskLogsTheReason: every miss that had a record and every error
 // logs exactly one line through l.Out naming the bead and the reason. A missing
-// record and a nil Ahead log nothing (gt-dz7a2d).
+// record and a nil Ahead log nothing.
 func TestVerdictReuseAskLogsTheReason(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -335,7 +335,7 @@ func TestVerdictReuseAskLogsTheReason(t *testing.T) {
 }
 
 // reuseLandReviewer answers om's version probe and runs the fixture's fake
-// review, so a test counts the reviews a landing runs (gt-er929x).
+// review, so a test counts the reviews a landing runs.
 type reuseLandReviewer struct {
 	*fakeReviewer
 	version string
@@ -378,7 +378,7 @@ func reuseLandKey(t *testing.T, f *landFixture, l *Lander, wt Repo) ReviewKey {
 
 // TestVerdictReuseLandApproveSkipsOM: a landing whose work has a matching stored
 // approve runs no om review, does not call UsageSink, and lands on the stored
-// verdict stamped with the om its key names (gt-er929x). Ignoring the hit runs
+// verdict stamped with the om its key names. Ignoring the hit runs
 // one review, which turns the review count red.
 func TestVerdictReuseLandApproveSkipsOM(t *testing.T) {
 	t.Parallel()
@@ -409,7 +409,7 @@ func TestVerdictReuseLandApproveSkipsOM(t *testing.T) {
 // TestVerdictReuseLandOldRecordSkipsOM: a stored approve reviewed 30 days
 // earlier is reused on what it was judged on, not its age: the landing runs no
 // om review, does not call UsageSink, and lands on the stored verdict stamped
-// with the om its key names (gt-81wlri). Refusing the record by its age runs om
+// with the om its key names. Refusing the record by its age runs om
 // once, which turns the review count red.
 func TestVerdictReuseLandOldRecordSkipsOM(t *testing.T) {
 	t.Parallel()
@@ -440,7 +440,7 @@ func TestVerdictReuseLandOldRecordSkipsOM(t *testing.T) {
 // TestVerdictReuseLandMissRunsInline: a stored review that does not answer for
 // this landing (another head) and an answer reuseAhead could not give (an
 // unreadable record) each leave the om stage to run om once, and the landing
-// still lands (gt-er929x).
+// still lands.
 func TestVerdictReuseLandMissRunsInline(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -489,7 +489,7 @@ func TestVerdictReuseLandMissRunsInline(t *testing.T) {
 
 // TestVerdictReuseLandFindingsStillReject: a stored approve whose findings
 // refuse the landing is refused as a review rejection with no gate run, exactly
-// as an inline approve is (gt-vu18r, gt-oi4je). Ignoring findingsRejection on
+// as an inline approve is. Ignoring findingsRejection on
 // the reuse path lands the approve and turns the rejection red.
 func TestVerdictReuseLandFindingsStillReject(t *testing.T) {
 	t.Parallel()
@@ -528,7 +528,7 @@ func TestVerdictReuseLandFindingsStillReject(t *testing.T) {
 // TestVerdictReuseLandRejectingRecordRejects: a stored request_changes is
 // refused as a review rejection carrying its score and findings, and its
 // findings are written to the MERGE REJECTION note, with no om run and no gate
-// run (gt-er929x).
+// run.
 func TestVerdictReuseLandRejectingRecordRejects(t *testing.T) {
 	t.Parallel()
 	f, l, store, key := reuseLandSetup(t)
@@ -558,7 +558,7 @@ func TestVerdictReuseLandRejectingRecordRejects(t *testing.T) {
 // or a stored request_changes writes one reviews-log line and one rounds entry
 // for it, runs no om review, and numbers the entry as the line's attempt. The
 // line names the landing's merged commit as the judged head; the rounds entry
-// keeps the submitted head an inline landing writes (gt-jdkzo2). A hit that
+// keeps the submitted head an inline landing writes. A hit that
 // skips the log leaves both empty and turns this red.
 func TestVerdictReuseLandLogsTheReviewOnce(t *testing.T) {
 	t.Parallel()
@@ -626,7 +626,7 @@ func TestVerdictReuseLandLogsTheReviewOnce(t *testing.T) {
 // and the gate-rejection path. The cost is the record's ReviewSecs and the age is
 // the landing's clock less the record's ReviewedAt. om did not run, so the line
 // holds no om duration. A path that drops the suffix leaves its row's line
-// without "om reused (" and turns that row red (gt-nf79k4).
+// without "om reused (" and turns that row red.
 func TestVerdictReuseLandStageLineSaysReused(t *testing.T) {
 	t.Parallel()
 	const want = ", om reused (2m31s, 14m0s old)"
@@ -686,7 +686,7 @@ func TestVerdictReuseLandStageLineSaysReused(t *testing.T) {
 // noBaseRepo is the repository a stored record with no reviewed base is read
 // through: it reports an empty base as an ancestor of any commit and as touching
 // nothing, so such a record reaches the landing's comment routing rather than a
-// base-unreadable miss. The reuse predicate's own tests own the miss (gt-bydaep).
+// base-unreadable miss. The reuse predicate's own tests own the miss.
 type noBaseRepo struct{ Repo }
 
 func (r noBaseRepo) IsAncestor(ancestor, descendant string) (bool, error) {
@@ -709,7 +709,7 @@ func (r noBaseRepo) DiffNameOnly(base, head string) ([]string, error) {
 // store could not be read, writes commentVerdict's comment with no "reused
 // from"; a reused record commentReused refuses gets that same comment rather
 // than none. Taking the reused form out of the routing turns the hit row red,
-// and letting a refused record write nothing turns its row red (gt-bydaep).
+// and letting a refused record write nothing turns its row red.
 func TestVerdictReuseLandCommentSaysReused(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -843,8 +843,7 @@ func reuseLandFetchProbeAt(t *testing.T, f *landFixture, l *Lander) *reuseLandFe
 // TestVerdictReuseLandFetchTakesTheLock: the landing's target fetch runs with
 // the lander's gitMu held, so a pool review's ref or worktree lock cannot
 // collide with it. The probe observes the lock from inside the fetch, so a
-// fetch made without the helper leaves the lock free and turns this red
-// (gt-eyxqnk).
+// fetch made without the helper leaves the lock free and turns this red.
 func TestVerdictReuseLandFetchTakesTheLock(t *testing.T) {
 	t.Parallel()
 	f, l, _, _ := reuseLandSetup(t)
@@ -864,7 +863,7 @@ func TestVerdictReuseLandFetchTakesTheLock(t *testing.T) {
 // leaves gitMu takable, so the next landing or review is not blocked forever.
 // The probe shows the lock was held while the fetch ran, so the release is the
 // helper's and not an untaken lock's. A helper that locks without a deferred
-// unlock leaves the lock held and turns this red (gt-eyxqnk).
+// unlock leaves the lock held and turns this red.
 func TestVerdictReuseLandLockReleasedOnFetchError(t *testing.T) {
 	t.Parallel()
 	f, l, _, _ := reuseLandSetup(t)
@@ -936,7 +935,7 @@ func reuseLandBranchFetchProbeAt(t *testing.T, f *landFixture, l *Lander) *reuse
 // the next landing or review is not blocked forever. The probe observes the
 // lock from inside the fetch; a branch fetch made without the helper leaves the
 // lock free and turns both rows red, and a helper that locks without a deferred
-// unlock leaves the lock held after the error row (gt-d9pvf6).
+// unlock leaves the lock held after the error row.
 func TestVerdictReuseLandBranchFetchTakesTheLock(t *testing.T) {
 	t.Parallel()
 	branchErr := errors.New("the branch is unreachable")
@@ -985,7 +984,7 @@ func TestVerdictReuseLandBranchFetchTakesTheLock(t *testing.T) {
 // lock with TryLock and reports a lock it could not take on a guard channel,
 // and the test fails on the report instead of hanging. A landing that holds
 // the lock over the review turns it red, and so does one that never runs the
-// review the guard observes (gt-l4j79d).
+// review the guard observes.
 func TestVerdictReuseLandLockNotHeldAcrossReview(t *testing.T) {
 	t.Parallel()
 	f, l, _, _ := reuseLandSetup(t)
@@ -1023,7 +1022,7 @@ func TestVerdictReuseLandLockNotHeldAcrossReview(t *testing.T) {
 // it forever, so the gate takes the lock with TryLock and reports a lock it
 // could not take on a guard channel, and the test fails on the report instead
 // of hanging. A landing that holds the lock over the gate turns it red, and so
-// does one that never runs the gate the guard observes (gt-havcnw).
+// does one that never runs the gate the guard observes.
 func TestVerdictReuseLandLockNotHeldAcrossGate(t *testing.T) {
 	t.Parallel()
 	f, l, _, _ := reuseLandSetup(t)
@@ -1060,7 +1059,7 @@ func TestVerdictReuseLandLockNotHeldAcrossGate(t *testing.T) {
 // block it forever, so the merger takes the lock with TryLock and reports a
 // lock it could not take on a guard channel, and the test fails on the report
 // instead of hanging. A landing that holds the lock over the merge turns it
-// red, and so does one that never runs the merge the guard observes (gt-6unboc).
+// red, and so does one that never runs the merge the guard observes.
 func TestVerdictReuseLandLockNotHeldAcrossMerge(t *testing.T) {
 	t.Parallel()
 	f, l, _, _ := reuseLandSetup(t)
@@ -1139,7 +1138,7 @@ func reuseLandWorktreeProbeAt(t *testing.T, f *landFixture, l *Lander) *reuseLan
 // leaves gitMu takable, so the next landing or review is not blocked forever.
 // The probe shows the lock was held while the add ran, so the release is the
 // helper's and not an untaken lock's. A helper that locks without a deferred
-// unlock leaves the lock held after the failure and turns this red (gt-havcnw).
+// unlock leaves the lock held after the failure and turns this red.
 func TestVerdictReuseLandLockReleasedAfterWorktreeError(t *testing.T) {
 	t.Parallel()
 	f, l, _, _ := reuseLandSetup(t)
@@ -1163,7 +1162,7 @@ func TestVerdictReuseLandLockReleasedAfterWorktreeError(t *testing.T) {
 // cleanup that removes it run with the lander's gitMu held, so a pool review's
 // ref or worktree lock cannot collide with them. The probe fails the test on
 // any worktree call made without the lock, and the call list shows the cleanup
-// ran before Land returned (gt-havcnw).
+// ran before Land returned.
 func TestVerdictReuseLandWorktreeTakesTheLock(t *testing.T) {
 	t.Parallel()
 	f, l, _, _ := reuseLandSetup(t)
@@ -1220,8 +1219,7 @@ func reuseOffVolatile(s string) string {
 // clock, the durations, the host load and the ids are blanked, and equal the
 // literals below, which are the strings main prints for this fixture that the
 // approve-landing tests assert the shape of. A reused verdict's log line,
-// comment or "om reused" suffix reaching either path turns that path's row red
-// (gt-bmcjpa).
+// comment or "om reused" suffix reaching either path turns that path's row red.
 func TestVerdictReuseLandOffIsToday(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -1330,7 +1328,7 @@ func TestVerdictReuseLandOffIsToday(t *testing.T) {
 
 // unreadableReuseRepo is the repository a stored review is read through when the
 // base it names cannot be checked: IsAncestor and DiffNameOnly fail for that
-// base and every other read goes to the real repository (gt-dreojy).
+// base and every other read goes to the real repository.
 type unreadableReuseRepo struct {
 	Repo
 	base        string
@@ -1359,7 +1357,7 @@ func (r unreadableReuseRepo) DiffNameOnly(base, head string) ([]string, error) {
 // reuseAhead returns an error with hit false and the record is neither reused
 // nor deleted. An ordinary mismatch keeps its nil-error miss. A stored-only
 // landing on the unreadable base ends with ErrNoStoredVerdict and keeps the
-// record (gt-dreojy).
+// record.
 func TestVerdictReuseAheadUnreadableReadIsUnknown(t *testing.T) {
 	t.Parallel()
 	// unreadableBase is a stored review's base that is not the landing's.

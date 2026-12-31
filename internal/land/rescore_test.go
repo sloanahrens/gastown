@@ -12,7 +12,7 @@ import (
 // one om run and 0.80 in another, and 0.76 against 0.72 in another pair. A
 // rejection with no major finding that scored within rescoreMargin of the bar is
 // therefore re-scored once on the same head, and the landing stands on the
-// higher of the two scores (gt-cz07b).
+// higher of the two scores.
 
 // barFixture is the land fixture under a rig's review bar: .om.json rides the
 // target and the work branch branches from it, so the merged tree the review and
@@ -37,7 +37,7 @@ type reviewStep struct {
 
 // sequenceReviewer answers each review with the next step and records the input
 // it was given. A review past the end of its steps fails the test: how many
-// times om ran is what the re-score rules are about (gt-cz07b).
+// times om ran is what the re-score rules are about.
 type sequenceReviewer struct {
 	t      *testing.T
 	steps  []reviewStep
@@ -61,7 +61,7 @@ func (r *sequenceReviewer) next(in ReviewInput) (Verdict, error) {
 	return r.steps[i].verdict, r.steps[i].err
 }
 
-// TestBorderlineRejection: which rejections earn a second run (gt-cz07b).
+// TestBorderlineRejection: which rejections earn a second run.
 func TestBorderlineRejection(t *testing.T) {
 	t.Parallel()
 	minor := []Finding{{Severity: "minor", Path: "a.go", Line: 1, Title: "unclear"}}
@@ -99,8 +99,7 @@ func TestBorderlineRejection(t *testing.T) {
 
 // TestLandRescoresABorderlineRejection: a rejection within the margin of the bar
 // with no major finding runs om once more on the same head, and the higher score
-// decides: the landing lands, and the verdict comment carries both scores
-// (gt-cz07b).
+// decides: the landing lands, and the verdict comment carries both scores.
 func TestLandRescoresABorderlineRejection(t *testing.T) {
 	t.Parallel()
 	f := barFixture(t, "0.8")
@@ -156,7 +155,7 @@ func TestLandRescoresABorderlineRejection(t *testing.T) {
 
 // TestLandTakesTheHigherScoreOfTwoRejections: a rerun that also rejects can
 // still be the better of the two, and the refusal carries the score the landing
-// stood on (gt-cz07b).
+// stood on.
 func TestLandTakesTheHigherScoreOfTwoRejections(t *testing.T) {
 	t.Parallel()
 	f := barFixture(t, "0.8")
@@ -194,8 +193,8 @@ func TestLandTakesTheHigherScoreOfTwoRejections(t *testing.T) {
 }
 
 // TestLandDoesNotRescoreARejectionWithAMajor: a major finding is om's judgment
-// about the diff, not noise about the score, so the refusal stands on one run
-// (gt-cz07b). The score is inside the margin, so only the finding's severity
+// about the diff, not noise about the score, so the refusal stands on one run.
+// The score is inside the margin, so only the finding's severity
 // keeps the rerun from happening: at the 0.70 a major usually scores, the
 // margin alone would stop it and this test would pass with the severity rule
 // gone.
@@ -221,8 +220,7 @@ func TestLandDoesNotRescoreARejectionWithAMajor(t *testing.T) {
 
 // TestLandKeepsTheFirstVerdictWhenTheRerunErrors: the rerun is a second opinion,
 // and one that reaches none leaves the review that decided the landing where it
-// was — as does one that answers with something that is not a verdict at all
-// (gt-cz07b).
+// was — as does one that answers with something that is not a verdict at all.
 func TestLandKeepsTheFirstVerdictWhenTheRerunErrors(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
