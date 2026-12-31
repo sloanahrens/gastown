@@ -37,7 +37,7 @@ func unnamedStop(age time.Duration) *fakeEnv {
 // TestUnnamedEscalationFiledAfterTheGrace: a seat that stopped on ESCALATED with no escalation
 // naming its bead is reported to the overseer once its record is older than the grace; the seat
 // stays skipped either way, a filer error is in the detail, and a record inside the grace or
-// with no write time files nothing (gt-7046im).
+// with no write time files nothing.
 func TestUnnamedEscalationFiledAfterTheGrace(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -74,7 +74,7 @@ func TestUnnamedEscalationFiledAfterTheGrace(t *testing.T) {
 
 // TestUnnamedEscalationLeavesTheOtherVerdictsAlone: an escalation that names the bead, open or
 // closed, and a host without the filer leave the rule uncalled and today's skip or restart as
-// it was (gt-7046im).
+// it was.
 func TestUnnamedEscalationLeavesTheOtherVerdictsAlone(t *testing.T) {
 	t.Parallel()
 	old := unnamedEscalationGrace + time.Hour
@@ -122,7 +122,7 @@ func unnamedTick(env *filerEnv, ledger Ledger) Report {
 // TestUnnamedEscalationIsFiledOncePerExit: after a successful filing the filer is not called on
 // the next ticks (the seat stays unnamed, since the daemon raised the escalation, not the seat),
 // the seat is skipped as filed already, and a later ESCALATED exit (a newer record write) files
-// again (gt-5wmwv4).
+// again.
 func TestUnnamedEscalationIsFiledOncePerExit(t *testing.T) {
 	t.Parallel()
 	env := &filerEnv{fakeEnv: unnamedStop(unnamedEscalationGrace + time.Minute)}
@@ -150,7 +150,7 @@ func TestUnnamedEscalationIsFiledOncePerExit(t *testing.T) {
 
 // TestUnnamedEscalationFailuresAreNotMarked: a failed filing marks nothing, so the next tick
 // calls the filer again with the failure in the detail; a mark that fails is named in the detail
-// and the next tick calls the filer again too (gt-5wmwv4).
+// and the next tick calls the filer again too.
 func TestUnnamedEscalationFailuresAreNotMarked(t *testing.T) {
 	t.Parallel()
 	t.Run("a failed filing", func(t *testing.T) {
@@ -188,7 +188,7 @@ func TestUnnamedEscalationFailuresAreNotMarked(t *testing.T) {
 // just reported, which for this rule would skip the filer and say it was filed when nothing was.
 // On a corrupt ledger file the filer is called ONCE per exit (the rule marks in memory, shared
 // across ticks through Options.MemoryLedger), every tick's detail names the ledger error, and a
-// later exit files again; a corrupt ledger never turns the per-tick refiling back on (gt-5wmwv4).
+// later exit files again; a corrupt ledger never turns the per-tick refiling back on.
 func TestUnnamedEscalationOnAnUnreadableLedger(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "ledger.json")
@@ -232,7 +232,7 @@ func TestUnnamedEscalationOnAnUnreadableLedger(t *testing.T) {
 
 // TestUnnamedEscalationMarkIsNotPrunedByAnotherSeat: the filing is marked at the time it was
 // reported, so another key marked a few days later does not prune it; past the ledger's keep
-// (7 days) a seat still stuck is reminded once and marked again (gt-5wmwv4).
+// (7 days) a seat still stuck is reminded once and marked again.
 func TestUnnamedEscalationMarkIsNotPrunedByAnotherSeat(t *testing.T) {
 	t.Parallel()
 	// The record was written 20 days ago: marked at that write time instead of the filing's, the

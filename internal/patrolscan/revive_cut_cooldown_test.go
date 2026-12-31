@@ -12,7 +12,7 @@ import (
 // TestReviveCutCooldownHoldsASecondCut: a seat revived because its model stream was cut and cut
 // again 10 minutes later is skipped with the cooldown's detail and restarted no second time, so
 // only the overrun stop (which measures from the revival, 20 minutes on) ends a seat that keeps
-// getting cut; once the 30-minute cooldown has passed the seat is revived again (gt-08vkyk).
+// getting cut; once the 30-minute cooldown has passed the seat is revived again.
 func TestReviveCutCooldownHoldsASecondCut(t *testing.T) {
 	t.Parallel()
 	base := newFake()

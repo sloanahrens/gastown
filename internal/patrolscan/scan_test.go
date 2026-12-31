@@ -160,7 +160,7 @@ type fakeEnv struct {
 	seatCapErr error
 	// census, when set, answers SeatCap the way the daemon does: the live
 	// polecat sessions by name, counted against censusLimit with the asked
-	// seat's own session left out (gt-zwiww). It replaces seatCap.
+	// seat's own session left out. It replaces seatCap.
 	census      map[string]bool
 	censusLimit int
 	capAsked    []string // "rig/name" per SeatCap read
@@ -586,7 +586,7 @@ func TestDeadSeatWithHookedWorkIsRestarted(t *testing.T) {
 // TestConfirmedDeadSeatClosesItsSpanAtTheLastTimeItWasSeen: a seat that died
 // without an end cannot close its own attempt, so the tick that confirms the
 // death closes it — at the last time the seat was seen, not at the
-// confirmation, which would count the dead ticks as work (gt-dz78b). The
+// confirmation, which would count the dead ticks as work. The
 // record's own last write dates the seat when no liveness sample does.
 func TestConfirmedDeadSeatClosesItsSpanAtTheLastTimeItWasSeen(t *testing.T) {
 	t.Parallel()
@@ -626,7 +626,7 @@ func TestConfirmedDeadSeatClosesItsSpanAtTheLastTimeItWasSeen(t *testing.T) {
 // TestDeferredSeatThatRanDoneClosesItsSpanAsDone: a DEFERRED seat whose own
 // last event is a done for its bead ended its turn itself, so the attempt it
 // left open (a gt done whose span write failed) closes as done, not as a death
-// the seat did not have (gt-dz78b).
+// the seat did not have.
 func TestDeferredSeatThatRanDoneClosesItsSpanAsDone(t *testing.T) {
 	t.Parallel()
 	seen := now.Add(-4 * time.Minute)
@@ -945,7 +945,7 @@ func TestCrashRestartUnderTheCapKeepsItsTiming(t *testing.T) {
 	}
 }
 
-// A seat inside its closed window is held like a closed cap (gt-her01), and
+// A seat inside its closed window is held like a closed cap, and
 // the skip line names the window and its opening hour rather than claiming a
 // cap of 0 the seat does not have.
 func TestClosedWindowSeatNamesItsWindow(t *testing.T) {
@@ -1118,7 +1118,7 @@ func TestSpawnGrace(t *testing.T) {
 // the bead stays hooked with the polecat's commits still in the worktree. The
 // stuck bead is an exit artifact, not a polecat holding the seat, so the tick
 // has to restart the seat on its preserved branch instead of skipping it
-// forever while townhealth reports it dead (gt-ks62m).
+// forever while townhealth reports it dead.
 func TestDeferredExitSeatIsRestartedNotSkipped(t *testing.T) {
 	t.Parallel()
 	env := newFake()
@@ -1141,7 +1141,7 @@ func TestDeferredExitSeatIsRestartedNotSkipped(t *testing.T) {
 
 // A report-only run that ran gt done for its bead without closing it is a
 // finished turn, not a crash: the restart waits for the close to arrive, and
-// goes ahead once the grace has passed with the bead still hooked (gt-iwgbd).
+// goes ahead once the grace has passed with the bead still hooked.
 func TestDeferredExitSeatWaitsOutTheDoneCloseGrace(t *testing.T) {
 	t.Parallel()
 	const grace = 5 * time.Minute
@@ -1189,7 +1189,7 @@ func TestDeferredExitSeatWaitsOutTheDoneCloseGrace(t *testing.T) {
 
 // Only a done for the bead the seat still holds buys the wait, and only a
 // DEFERRED seat reads the event log at all: a seat with no done event restarts
-// as it always did, and a crash restart never asks (gt-iwgbd).
+// as it always did, and a crash restart never asks.
 func TestDeferredExitSeatWithoutADoneRestartsAtOnce(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -1251,7 +1251,7 @@ func TestDeferredExitSeatWaitsOutTheFirstSample(t *testing.T) {
 // A seat the last turn left stuck after an ESCALATED exit is the operator's,
 // and nothing ever clears it: gt done wrote agent_state=stuck and exit_type=
 // ESCALATED and no pass reads them back, so `gt polecat list` keeps reporting
-// recovery-needed on a seat with nothing at risk (gt-fn9e6.33). The case is
+// recovery-needed on a seat with nothing at risk. The case is
 // beads/rust, whose escalated bead closed when the work it was raised on
 // landed; here the seat is measured with everything resolved, and only then
 // is the record reset.
@@ -1421,7 +1421,7 @@ func TestFinishedReportOnlyDeferredExitReturnsToIdle(t *testing.T) {
 
 // The clear must not touch a DEFERRED exit that still has work behind it: the
 // bead is hooked, so the seat is restarted on its preserved branch as before
-// (gt-ks62m) and its record stays stuck until the successor's turn starts.
+// and its record stays stuck until the successor's turn starts.
 func TestDeferredExitWithHookedBeadIsStillRestartedNotCleared(t *testing.T) {
 	t.Parallel()
 	env := newFake()
@@ -1455,7 +1455,7 @@ func stoppedOnEscalation(env *fakeEnv, p string) {
 // otherwise stuck forever: nothing restarts it, and its work bead is still
 // held so the no-work path never sees it. Measured on beads/guzzle 2026-10-05:
 // the operator answered the decision and closed hq-wisp-36g1ez, and the seat
-// sat skipped on every tick for 14 hours (gt-4hduq). Once the escalation that
+// sat skipped on every tick for 14 hours. Once the escalation that
 // turn raised for the bead is closed, the seat is resumed on its preserved
 // branch like a DEFERRED exit's.
 func TestEscalatedSeatIsReleasedByItsClosedEscalation(t *testing.T) {
@@ -1484,7 +1484,7 @@ func TestEscalatedSeatIsReleasedByItsClosedEscalation(t *testing.T) {
 }
 
 // The third failed restart of an ESCALATED seat reopens its bead with the kept
-// branch, but only for a seat a fresh read finds dead (gt-946wwq).
+// branch, but only for a seat a fresh read finds dead.
 func TestEscalatedRestartThirdFailureReopensOnlyADeadSeat(t *testing.T) {
 	t.Parallel()
 	const branch = "polecat/ruby/gt-ruby+x"
@@ -1649,8 +1649,8 @@ func TestEscalatedSeatHoldsWhileItsDecisionStands(t *testing.T) {
 }
 
 // An idle polecat — session gone, no work — is not a crash, and its record
-// must stop asking for a session or townhealth reports the seat dead forever
-// (gt-613vw). The retirement is reported once, then the record reads as
+// must stop asking for a session or townhealth reports the seat dead forever.
+// The retirement is reported once, then the record reads as
 // stopped and the next tick says nothing.
 func TestIdleSeatIsRetiredToStop(t *testing.T) {
 	t.Parallel()
@@ -1672,7 +1672,7 @@ func TestIdleSeatIsRetiredToStop(t *testing.T) {
 
 // A zero Options.DeadSamples is the default New fills, not "confirm on the
 // first dead sample": the idle seat waits one sample short of the default and
-// is retired at it (gt-76dmy).
+// is retired at it.
 func TestZeroDeadSamplesConfirmsAtTheDefault(t *testing.T) {
 	t.Parallel()
 	env := newFake()
@@ -1696,7 +1696,7 @@ func TestZeroDeadSamplesConfirmsAtTheDefault(t *testing.T) {
 // A seat whose gt done wrote gt:ready-to-land but lost its intent-record write
 // is mid-landing, not dead. The tick brings the record up to the label, or the
 // record says run for the whole of the landing and townhealth reports the seat
-// dead (gt-2z8k1).
+// dead.
 func TestMidLandingSeatRecordIsBroughtUpToTheLabel(t *testing.T) {
 	t.Parallel()
 	env := newFake()
@@ -1856,8 +1856,8 @@ func TestNoRestartCases(t *testing.T) {
 }
 
 // A seat whose record says done over a live, unsubmitted bead ended its turn
-// without finishing (gt-tvxjjv), so patrol_scan restarts it as a recovery
-// (gt-xj115u): the done close grace holds, and a death not yet confirmed waits.
+// without finishing, so patrol_scan restarts it as a recovery:
+// the done close grace holds, and a death not yet confirmed waits.
 func TestDoneRecordOverLiveBeadRestartsAsRecovery(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -2141,7 +2141,7 @@ func TestSubmittedSeatWithClosedBeadIsNotRestarted(t *testing.T) {
 // Held and submitted seats are decided from the intent record alone: no
 // liveness sample, no bd read. A submitted record that names no work_bead
 // keeps that shortcut — nothing says which bead to check, so it is taken at
-// its word (gt-xs1ni).
+// its word.
 func TestHeldSeatReadsNothingElse(t *testing.T) {
 	t.Parallel()
 	t.Run("held", func(t *testing.T) {
@@ -2254,7 +2254,7 @@ func strandedFinding(t *testing.T, r Report, id string) Finding {
 }
 
 // A gone holder's bead goes back to the ready queue with the branch its work
-// survives on recorded, so the dispatcher resumes that branch (gt-gzhin.2).
+// survives on recorded, so the dispatcher resumes that branch.
 func TestGoneHolderWithBranchIsReopened(t *testing.T) {
 	t.Parallel()
 	env := newFake()
@@ -2326,8 +2326,8 @@ func TestReopenLosesTheRaceOnTheAssigneeGuard(t *testing.T) {
 	}
 }
 
-// TestResumeBranchFromNotes pins the reader the spec dispatcher uses
-// (gt-gzhin.3): the last line wins, and anything that is not the line is not
+// TestResumeBranchFromNotes pins the reader the spec dispatcher uses:
+// the last line wins, and anything that is not the line is not
 // a branch.
 func TestResumeBranchFromNotes(t *testing.T) {
 	t.Parallel()
@@ -2728,7 +2728,7 @@ func leakedRoot(id, status string, age time.Duration) Wisp {
 
 // The steps of a molecule whose root was never assigned leak under that root:
 // the root has no holder for the rule to read, so the steps decide and the
-// root closes with them (gt-0tead).
+// root closes with them.
 func TestLeakedStepsUnderAnUnassignedRootCloseWithTheRoot(t *testing.T) {
 	t.Parallel()
 	env := newFake()

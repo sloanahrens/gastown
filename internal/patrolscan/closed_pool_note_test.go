@@ -7,7 +7,7 @@ import (
 
 // TestClosedPoolResumeNote pins the note a recovery restart appends about its
 // pool: a closed pool is named, an open or absent cap says nothing, and a
-// failed read is named rather than read as an open pool (gt-anlj5v).
+// failed read is named rather than read as an open pool.
 func TestClosedPoolResumeNote(t *testing.T) {
 	t.Parallel()
 	const key = "polecat_pool.seats.deepseek-flash.cap"

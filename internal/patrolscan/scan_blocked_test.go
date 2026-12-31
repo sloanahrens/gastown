@@ -9,8 +9,7 @@ import (
 // A recovery's restart decision is the bead's own blocking dependencies over
 // the death's confirmation: a seat that may still come back is left alone, an
 // unblocked bead is resumed on its preserved branch, and a blocked bead
-// releases the seat instead of spawning a session that would defer again
-// (gt-otb5m3).
+// releases the seat instead of spawning a session that would defer again.
 func TestDecideRestart(t *testing.T) {
 	t.Parallel()
 	const confirmedAt = 2
@@ -87,7 +86,7 @@ func TestDeferredBlockerNote(t *testing.T) {
 // A DEFERRED or ESCALATED exit hands the seat's bead back rather than restarting
 // the seat when the bead has an unresolved blocker: the nux seat restarted on
 // gt-xz6b9v three times on a bead blocked by gt-8r17fp, each turn deferring
-// within minutes (gt-otb5m3). An escalation the turn stopped on still wins while
+// within minutes. An escalation the turn stopped on still wins while
 // it is open, and the rows here are the restart decision end to end.
 func TestBlockedRecoveryReleasesTheSeat(t *testing.T) {
 	t.Parallel()

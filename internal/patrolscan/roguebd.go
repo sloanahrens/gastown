@@ -10,8 +10,8 @@ import (
 	"strings"
 )
 
-// Rogue bd check, ported from the deacon patrol's rogue-bd-check step
-// (gt-li4t, gt-5zsc, gt-19zn). A `bd` executable inside an agent worktree can
+// Rogue bd check, ported from the deacon patrol's rogue-bd-check step.
+// A `bd` executable inside an agent worktree can
 // shadow the town's bd release and migrate a production database behind the
 // town's back. The check walks the agent aggregate directories to a bounded
 // depth, sorts each executable `bd` into build output (by design) or a
