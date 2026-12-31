@@ -24,12 +24,12 @@ var controlLimaDir = filepath.Join(limaHome, "colima-"+profileControl)
 // registryRestartArgv restarts the sandbox VM's registry container, which reads
 // the port at startup. It is a package-level list, as the DNS repair's restarts
 // are, because the caller's Runner runs it: this package starts no process
-// itself (gt-6imyon).
+// itself.
 var registryRestartArgv = []string{"docker", "--context", "colima-" + profileSandbox, "restart", "gt-registry"}
 
 // registryWaitReads and registryWaitPause bound the wait for a starting
 // registry before the repair judges it: six pauses of ten seconds, at most a
-// minute (gt-hdhtid).
+// minute.
 const (
 	registryWaitReads = 7
 	registryWaitPause = 10 * time.Second
@@ -38,7 +38,7 @@ const (
 // waitRegistrySettled reads the registry port's owner until the registry
 // answers behind the sandbox forward, or a gt-control forward owns the port,
 // which waiting cannot fix. It returns the last read at the bound, and a
-// failed read ends the wait with that error (gt-hdhtid).
+// failed read ends the wait with that error.
 func waitRegistrySettled(ctx context.Context, run Runner, sleep func(time.Duration)) (Owner, error) {
 	for read := 1; ; read++ {
 		owner, err := RegistryOwner(ctx, run)
@@ -58,7 +58,7 @@ func waitRegistrySettled(ctx context.Context, run Runner, sleep func(time.Durati
 // RepairRegistry reads who owns the Mac's registry port, then cancels the
 // gt-control VM's ssh forward of the port, when one holds it, and restarts
 // gt-registry, returning the commands that ran, running nothing when the gt-sbx
-// forward owns the port and the registry answers there (gt-77zpql).
+// forward owns the port and the registry answers there.
 func RepairRegistry(ctx context.Context, run Runner, home string) ([]Step, error) {
 	if run == nil {
 		return nil, errors.New("RepairRegistry: nil runner")
@@ -74,8 +74,7 @@ func RepairRegistry(ctx context.Context, run Runner, home string) ([]Step, error
 }
 
 // repairRegistryOwner repairs the registry forward from an owner the caller has
-// already read, so a caller that waited on the owner does not read it again
-// (gt-hdhtid).
+// already read, so a caller that waited on the owner does not read it again.
 func repairRegistryOwner(ctx context.Context, run Runner, home string, owner Owner) ([]Step, error) {
 	if owner.Profile == profileSandbox && owner.Healthy {
 		return nil, nil
@@ -83,7 +82,7 @@ func repairRegistryOwner(ctx context.Context, run Runner, home string, owner Own
 	var repair [][]string
 	// An unhealthy gt-sbx forward holds the port itself, so no gt-control
 	// forward is there to cancel and no port is read: the restart alone is the
-	// repair, and a limactl list with no port must not stop it (gt-77zpql).
+	// repair, and a limactl list with no port must not stop it.
 	if owner.Profile != profileSandbox {
 		listArgv := []string{"env", "LIMA_HOME=" + filepath.Join(home, limaHome), "limactl", "list", "--json"}
 		out, err := run(ctx, listArgv[0], listArgv[1:]...)
@@ -97,8 +96,7 @@ func repairRegistryOwner(ctx context.Context, run Runner, home string, owner Own
 			return nil, fmt.Errorf("read the %s ssh port from limactl list: %w", profileControl, err)
 		}
 		// -O cancel drops the forward the gt-control ssh master opened on the
-		// Mac's registry port; the gt-sbx forward cannot bind it while held
-		// (gt-6imyon).
+		// Mac's registry port; the gt-sbx forward cannot bind it while held.
 		repair = append(repair, []string{"ssh", "-S", filepath.Join(home, controlLimaDir, "ssh.sock"), "-O", "cancel",
 			"-L", fmt.Sprintf("127.0.0.1:%d:127.0.0.1:%d", registryPort, registryPort),
 			"-p", port, "127.0.0.1"})

@@ -11,7 +11,7 @@ import (
 
 // startTries is how many times Start tries one VM before it records the step as
 // failed, and startPause the wait between failed tries: the launchd job's
-// inline loop tried three times, 20 seconds apart (gt-igzpx9).
+// inline loop tried three times, 20 seconds apart.
 const (
 	startTries = 3
 	startPause = 20 * time.Second
@@ -20,29 +20,29 @@ const (
 // containerStartArgv starts the sandbox VM's kind nodes and registry. The
 // docker context is named here because colima start switches Docker's global
 // context to the VM it started, so the global one cannot be trusted to reach
-// the sandbox VM (gt-igzpx9).
+// the sandbox VM.
 var containerStartArgv = []string{"docker", "--context", "colima-" + profileSandbox,
 	"start", "gt-sbx-control-plane", "gt-sbx-worker", "gt-sbx-worker2", "gt-registry"}
 
 // databaseStartArgv starts the town's database containers on Docker Desktop.
 // The context is named because colima start switches Docker's global context,
-// so the global one cannot be trusted to reach Docker Desktop (gt-igzpx9).
+// so the global one cannot be trusted to reach Docker Desktop.
 var databaseStartArgv = []string{"docker", "--context", "desktop-linux", "start",
 	"gt-dolt", "hm-postgres", "forgejo-db-1", "tracker-tracker-db-1"}
 
 // profileKind is the VM started last, and only when colima lists it: a colima
-// start of a missing profile would create a default-sized VM (gt-na3ujb).
+// start of a missing profile would create a default-sized VM.
 const profileKind = "gt-kind"
 
 var kindListArgv = []string{"colima", "list", "--json"}
 
 // kindNodeStartArgv starts the gt-kind node after its VM; the docker context is
-// named because the global one cannot be trusted, and the node holds the cluster (gt-r4cgp0).
+// named because the global one cannot be trusted, and the node holds the cluster.
 var kindNodeStartArgv = []string{"docker", "--context", "colima-" + profileKind, "start", "gt-local-control-plane"}
 
 // A failed repair's report row names the repair rather than a command: the
 // error it carries already names the command that failed, and a repair that
-// failed in a read ran no repair command at all (gt-4eig1r).
+// failed in a read ran no repair command at all.
 const (
 	dnsRepairRow      = "repair DNS"
 	registryRepairRow = "repair the registry forward"
@@ -57,7 +57,7 @@ type Row struct {
 }
 
 // Report is what Start ran, in order: one row per step run, so a retried start
-// shows each attempt (gt-igzpx9).
+// shows each attempt.
 type Report []Row
 
 func (r *Report) add(profile, command string, err error) {
@@ -90,11 +90,11 @@ type StartStep struct {
 }
 
 // startPlan is every step a start runs, in the order Start runs them, so the
-// order the dry run prints cannot disagree with the run (gt-dzduz6). The
+// order the dry run prints cannot disagree with the run. The
 // databases go first because they do not depend on the VMs, and Forgejo and the
 // bd gateway in gt-control need them. The sandbox VM goes before gt-control
 // because the launchd job started gt-control first, which let its 5001 forward
-// loop while the sandbox registry had not yet bound the port (gt-igzpx9).
+// loop while the sandbox registry had not yet bound the port.
 var startPlan = []StartStep{
 	{Name: "databases", run: (*startRun).startDatabases},
 	{Name: profileSandbox, profile: profileSandbox, run: (*startRun).startVM},
@@ -105,7 +105,7 @@ var startPlan = []StartStep{
 	{Name: profileKind, run: (*startRun).startKind},
 }
 
-// StartPlan returns the steps a start runs, in order, as a copy (gt-2dbzp1).
+// StartPlan returns the steps a start runs, in order, as a copy.
 func StartPlan() []StartStep {
 	return append([]StartStep(nil), startPlan...)
 }
@@ -128,8 +128,8 @@ type startRun struct {
 // Start runs the steps of StartPlan() in order and returns the report of every
 // step run; a failed step is recorded and the later steps that can still run are
 // still tried, and Start returns one error naming each failed step at the end,
-// never a success (gt-igzpx9, gt-4eig1r). A canceled context stops the run
-// before the next step or try (gt-v6trh9).
+// never a success. A canceled context stops the run
+// before the next step or try.
 func Start(ctx context.Context, run Runner, sleep func(time.Duration), now func() time.Time, home string) (Report, error) {
 	if run == nil {
 		return nil, errors.New("Start: nil runner")
@@ -160,7 +160,7 @@ func (s *startRun) startVM(step StartStep) {
 }
 
 // startWithRetries runs a start up to startTries times, a report row per try and
-// startPause between failed tries; a canceled context stops it (gt-v6trh9).
+// startPause between failed tries; a canceled context stops it.
 func (s *startRun) startWithRetries(profile string, argv []string) (err error) {
 	for try := 1; try <= startTries; try++ {
 		_, err = s.run(s.ctx, argv[0], argv[1:]...)
@@ -174,7 +174,7 @@ func (s *startRun) startWithRetries(profile string, argv []string) (err error) {
 }
 
 // startDatabases starts the database containers on Docker Desktop, retried as a
-// VM start is: the launchd job can run before Docker Desktop answers (gt-72mtsr).
+// VM start is: the launchd job can run before Docker Desktop answers.
 func (s *startRun) startDatabases(StartStep) {
 	if err := s.startWithRetries("desktop-linux", databaseStartArgv); err != nil {
 		s.failed = append(s.failed, fmt.Errorf("%s: %w", strings.Join(databaseStartArgv, " "), err))
@@ -190,7 +190,7 @@ func (s *startRun) startContainers(StartStep) {
 }
 
 // repairDNS repairs each VM the plan starts, in plan order, so the repairs
-// follow the starts (gt-4eig1r).
+// follow the starts.
 func (s *startRun) repairDNS(StartStep) {
 	for _, step := range s.plan {
 		if step.profile == "" {
@@ -210,7 +210,7 @@ func (s *startRun) repairDNS(StartStep) {
 // repairRegistry waits for a starting registry to settle, then repairs the
 // registry forward once from the owner the wait read, for the sandbox VM whose
 // registry the repair restarts; canceling gt-control's forward of the port is
-// part of that same repair (gt-4eig1r, gt-hdhtid). A failed owner read fails
+// part of that same repair. A failed owner read fails
 // the step with that error and runs no repair.
 func (s *startRun) repairRegistry(StartStep) {
 	owner, err := waitRegistrySettled(s.ctx, s.run, s.sleep)
@@ -232,7 +232,7 @@ func (s *startRun) repairRegistry(StartStep) {
 
 // startKind starts the gt-kind VM when colima lists it, then its control-plane
 // node once the VM started. A failed list, or output that is empty or does not
-// decode, is a failed step, never read as "not listed" (gt-na3ujb, gt-r4cgp0).
+// decode, is a failed step, never read as "not listed".
 func (s *startRun) startKind(StartStep) {
 	listed, err := kindListed(s.ctx, s.run)
 	if err != nil {
@@ -252,7 +252,7 @@ func (s *startRun) startKind(StartStep) {
 	}
 }
 
-// startKindNode starts the gt-kind VM's control-plane node (gt-r4cgp0).
+// startKindNode starts the gt-kind VM's control-plane node.
 func (s *startRun) startKindNode() {
 	_, err := s.run(s.ctx, kindNodeStartArgv[0], kindNodeStartArgv[1:]...)
 	s.report.add(profileKind, strings.Join(kindNodeStartArgv, " "), err)

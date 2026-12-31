@@ -11,7 +11,7 @@ import (
 
 // registryPort is the Mac loopback port the gt-sbx VM's Lima forward publishes
 // the sandbox registry on; the gt-control node-local forwarder binds the same
-// port, so only one of the two can own it (gt-8e43fp).
+// port, so only one of the two can own it.
 const registryPort = 5001
 
 // Profile names as they appear in the path of a Lima ssh control socket.
@@ -56,7 +56,7 @@ func RegistryOwner(ctx context.Context, run Runner) (Owner, error) {
 	}
 	// The registry URL is built through config.ImageRegistryBase, as every
 	// consumer of an image registry is, so the two cannot disagree on the
-	// scheme (gt-vv9ir0).
+	// scheme.
 	base := config.ImageRegistryBase(fmt.Sprintf("127.0.0.1:%d", registryPort))
 	code, err := run(ctx, "curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", base+"/v2/")
 	answer := strings.TrimSpace(string(code))

@@ -188,7 +188,7 @@ func TestVMStartPlanOrder(t *testing.T) {
 
 // TestVMStartRunOrder: a run where every step passes takes the steps in plan
 // order, sleeps nowhere, and reports one row per step. It checks that order
-// rather than the whole call list (gt-2dbzp1).
+// rather than the whole call list.
 func TestVMStartRunOrder(t *testing.T) {
 	t.Parallel()
 	r := &queueRunner{queues: startQueues(startStarts())}
@@ -411,7 +411,7 @@ func TestVMStartDatabasesError(t *testing.T) {
 
 // TestVMStartDatabasesRetries: a database start that fails twice then starts
 // sleeps 20 seconds twice and is no error; one that fails all three tries makes
-// Start name it, and the VM steps still run (gt-72mtsr).
+// Start name it, and the VM steps still run.
 func TestVMStartDatabasesRetries(t *testing.T) {
 	t.Parallel()
 	exit := errors.New("exit status 1")
@@ -467,7 +467,7 @@ func TestVMStartRepairsOrder(t *testing.T) {
 // until the registry answers or a gt-control forward owns the port, which
 // waiting cannot fix. A registry still unhealthy at the bound is repaired once
 // with no further retry, and a failed read fails the step with that error and
-// runs no repair (gt-hdhtid).
+// runs no repair.
 func TestVMStartRegistryWaits(t *testing.T) {
 	t.Parallel()
 	readErr := errors.New("the listener read failed")
