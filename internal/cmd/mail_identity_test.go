@@ -53,8 +53,7 @@ func TestDetectSenderFromCwdUsesAgentFileRefineryIdentity(t *testing.T) {
 // set — see liveFireProbeEnv in internal/doctor/hooks_live_fire_check.go):
 // detectSender must never fall through to detectSenderFromCwd's "overseer"
 // default here, or a probe running from its disposable sandbox cwd would
-// have `gt mail check --inject` read and ACK the real human operator's mail
-// (gt-wyia).
+// have `gt mail check --inject` read and ACK the real human operator's mail.
 func TestDetectSenderPolecatWithoutRoleNeverFallsToOverseer(t *testing.T) {
 	t.Parallel()
 	got := detectSenderWith(envMap(map[string]string{"GT_POLECAT": "live-fire"}), t.TempDir())
@@ -77,9 +76,9 @@ func TestDetectSenderPolecatWithoutRoleUsesRigWhenPresent(t *testing.T) {
 
 // TestDetectSenderDaemonActorNeverFallsToOverseer pins the environment the
 // daemon gives every gt it forks: daemonGTEnv drops the identity variables
-// and sets BD_ACTOR=daemon (gt-kyik6), so gt escalate run from there must
+// and sets BD_ACTOR=daemon, so gt escalate run from there must
 // attribute the escalation to the daemon, not to the human operator the cwd
-// fallback names (gt-bw6ai). The daemon runs from the town root, which no
+// fallback names. The daemon runs from the town root, which no
 // agent-directory rule matches, so this is the exact shape that regressed.
 func TestDetectSenderDaemonActorNeverFallsToOverseer(t *testing.T) {
 	t.Parallel()
@@ -92,7 +91,7 @@ func TestDetectSenderDaemonActorNeverFallsToOverseer(t *testing.T) {
 // TestDetectSenderAgentIdentityWinsOverDaemonActor: an agent session carries
 // both its own role and, in some spawn paths, a BD_ACTOR set to that same
 // address; the agent's own identity must win either way, so escalations
-// raised by agents still record the agent (gt-bw6ai).
+// raised by agents still record the agent.
 func TestDetectSenderAgentIdentityWinsOverDaemonActor(t *testing.T) {
 	t.Parallel()
 	got := detectSenderWith(envMap(map[string]string{
@@ -107,8 +106,7 @@ func TestDetectSenderAgentIdentityWinsOverDaemonActor(t *testing.T) {
 // TestDetectSenderPolecatWinsOverDaemonActor: the hooks live-fire probe keeps
 // BD_ACTOR from the session it runs in while setting its synthetic GT_POLECAT
 // (liveFireProbeEnv strips GT_ROLE and GT_RIG). The synthetic polecat must
-// still win, or the probe would name whatever actor it inherited instead
-// (gt-wyia, gt-bw6ai).
+// still win, or the probe would name whatever actor it inherited instead.
 func TestDetectSenderPolecatWinsOverDaemonActor(t *testing.T) {
 	t.Parallel()
 	got := detectSenderWith(envMap(map[string]string{

@@ -17,7 +17,7 @@ import (
 )
 
 // The verdict command reads what the landing worker stored, and falls back to
-// the bead's notes (gt-lh0sc). These tests drive landVerdict over an in-memory
+// the bead's notes. These tests drive landVerdict over an in-memory
 // store and a beadsfake, and the town lookup through fakes, so no town, om or
 // host state is read.
 

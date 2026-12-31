@@ -47,7 +47,7 @@ func TestMailAndNudgeHelpSayNothingReadsOtherSessions(t *testing.T) {
 
 // TestMailSendHelpNamesNoRetiredRole: gt mail send's address list must name no
 // retired role, so the help cannot advertise an address the town no longer
-// has (gt-wusjq).
+// has.
 func TestMailSendHelpNamesNoRetiredRole(t *testing.T) {
 	t.Parallel()
 	lower := strings.ToLower(mailSendCmd.Long)

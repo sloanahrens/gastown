@@ -40,8 +40,8 @@ func splitNonEmpty(s string) []string {
 }
 
 // TestLogSessionWakeWritesWakeEvent covers the record `gt session start` and
-// `gt session restart` used to write to town.log: the events log carries it now
-// (gt-i057g), which is what keeps a restarted session attributable (gt-tcrgb).
+// `gt session restart` used to write to town.log: the events log carries it now,
+// which is what keeps a restarted session attributable.
 func TestLogSessionWakeWritesWakeEvent(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -66,7 +66,7 @@ func TestLogSessionWakeWritesWakeEvent(t *testing.T) {
 }
 
 // TestLogSessionKillWritesKillEvent covers the record `gt session stop` and
-// `gt crew stop` used to write to town.log (gt-i057g).
+// `gt crew stop` used to write to town.log.
 func TestLogSessionKillWritesKillEvent(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -88,7 +88,7 @@ func TestLogSessionKillWritesKillEvent(t *testing.T) {
 }
 
 // TestLogCrashExitClassesAreAuditOnlyExceptCrashes covers the pane-died hook's
-// three exit classes now that events is the only log (gt-i057g). A crash is a
+// three exit classes now that events is the only log. A crash is a
 // feed event, as it always was; a normal or interrupted exit is recorded for
 // `gt log` without adding a session_death to the feed for every clean session
 // end.
