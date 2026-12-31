@@ -25,7 +25,7 @@ var raceArgs = []string{"-race", "-tags", "integration", "-run", "^TestCommandTr
 // name as a path and refuses a space or bracket (tierSweepUnitRE).
 var raceLabelRE = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 
-// raceTrialFile is the file that switches the integration-tagged race trial.
+// raceTrialFile switches the integration-tagged race trial; the file says how.
 const raceTrialFile = "internal/tiersweep/race-trial.txt"
 
 // raceRun is one entry of the race tier: the packages it runs with its own go

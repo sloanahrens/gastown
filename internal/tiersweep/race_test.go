@@ -680,8 +680,7 @@ func TestRaceTrial(t *testing.T) {
 				o.Opts.SkipList = c.skip
 				o.Src = trialRepo{o.Src.(*fakeRepo), "# off\n", nil}
 				l, r := o.Race()
-				same := strings.ReplaceAll(line, s.Opts.LogDir, "") == strings.ReplaceAll(l, o.Opts.LogDir, "")
-				if !same || r != red {
+				if strings.ReplaceAll(l, o.Opts.LogDir, s.Opts.LogDir) != line || r != red {
 					t.Errorf("failing trial = %q, %v; trial off = %q, %v; want the same", line, red, l, r)
 				}
 			}
