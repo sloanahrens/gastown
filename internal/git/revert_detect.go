@@ -21,11 +21,11 @@ import (
 // the fresh tip while leaving the index and working tree exactly as the old
 // checkout had them, so the resulting commit records (old tree) - (new tip) —
 // a revert of everything merged in between, under a message describing
-// unrelated work (gt-63sz). In the second, a shared-worktree reuse left a
+// unrelated work. In the second, a shared-worktree reuse left a
 // polecat's working tree holding stale pre-merge content for six files it
 // never touched, and the checkpoint_dog daemon staged and nearly committed
 // that content under a generic "WIP: checkpoint (auto)" subject before the
-// commit — no ancestry check would have seen it there either (gt-2bp8).
+// commit — no ancestry check would have seen it there either.
 //
 // Nothing about ancestry can see either shape: `git merge-base target HEAD`
 // is target itself or an ancestor of it, and the branch is exactly as many
@@ -40,7 +40,7 @@ import (
 // neighboring position — deletes those lines where the commit put them and
 // adds re-indented, often re-commented copies elsewhere in the package. That
 // is indistinguishable from a revert by line containment alone, and it
-// refused a branch whose behavior was intact (gt-x748o). So an observation
+// refused a branch whose behavior was intact. So an observation
 // only counts as a revert when the removed code does not survive anywhere
 // else in its package at the candidate tip; the ones whose code survives are
 // reported as relocations (RevertReport.Relocated) rather than refused.
@@ -53,7 +53,7 @@ import (
 // like. Reading the deletion as that inversion refused two branches that were
 // doing what their beads said — retiring internal/townlog, and moving
 // internal/cmd's slot tests into internal/slot — and both needed a hand
-// override (gt-mdyds). So a path the candidate no longer has is read against
+// override. So a path the candidate no longer has is read against
 // the candidate's own tree instead: content that survives at a path the
 // candidate added is a move (git's rename rule, and git's rename threshold),
 // and a package the candidate no longer holds at all is a retirement.
@@ -66,25 +66,25 @@ import (
 // question). Crossing the boundary also rewrites the qualifiers around the
 // code: params.BeadID lands as opts.BeadID, a local type arrives exported. So
 // a removed hunk is read as moved when one file the candidate's own work wrote
-// holds its lines with those qualifiers compared away (gt-bbk1f). That reading
+// holds its lines with those qualifiers compared away. That reading
 // is the loosest of the five, so it also asks for volume: a removed hunk of a
 // line or two is what a one-line fix looks like, and such a line turns up in
 // any unrelated file, so only a hunk of minMovedCodeLines substantial lines is
-// excused by it (gt-s5eou).
+// excused by it.
 //
 // A sixth shape inverts the premise: not a candidate undoing a change but one
 // SUPERSEDING it. A branch that rewrites the merged reads into one combined call
 // deletes the lines the change added while the behavior they carried lives on in
 // the line beside them, and where the change only added lines nothing weighed
 // against the deletion — the other containment is vacuous for such a change — so
-// the branch was refused for doing what its bead asked (gt-gas9g). A change with
+// the branch was refused for doing what its bead asked. A change with
 // nothing to restore now has to have been removed in full.
 //
 // A seventh shape is the sixth's other edge. A branch that rewrites an added
 // line in place — the same line, its text edited, as a docs table row reworded
 // in its cell — removes exactly the line the change added, so the sixth shape's
 // equality holds and the rewrite reads as a revert. Nothing was taken back; the
-// line is there, updated (gt-qw70y). A pure addition whose lines the branch
+// line is there, updated. A pure addition whose lines the branch
 // replaces one-for-one with modifications of themselves has been superseded,
 // and only a removal the branch leaves nothing comparable in place of takes the
 // change back.
@@ -114,12 +114,12 @@ type RevertReport struct {
 
 	// Relocated are changes the candidate moves instead of undoing: every line
 	// of code the target commit added still exists at the candidate tip, at a
-	// new position or in a sibling file (gt-x748o), and the candidate's own work
-	// put that copy there — a copy the merge base already held does not count
-	// (gt-m0v8xb). Or it is in a file the candidate's own work wrote anywhere in
-	// the tree with the qualifiers the move rewrote compared away (gt-bbk1f), or
+	// new position or in a sibling file, and the candidate's own work
+	// put that copy there — a copy the merge base already held does not count.
+	// Or it is in a file the candidate's own work wrote anywhere in
+	// the tree with the qualifiers the move rewrote compared away, or
 	// the path the target commit wrote has been carried to a path the candidate
-	// added (gt-mdyds). Either way the behavior those lines carry survives the
+	// added. Either way the behavior those lines carry survives the
 	// submission. These are reported for the operator's benefit and are not a
 	// reason to refuse.
 	Relocated []RevertedMerge
@@ -173,14 +173,14 @@ var _ RevertReader = (*Git)(nil)
 //
 // Each detection is then classified against the rest of the tree: an
 // observation whose added code survives elsewhere is a relocation, and every
-// observation is one or the other (gt-x748o, gt-bbk1f). The search starts with
+// observation is one or the other. The search starts with
 // the path's own package — a Go package is one directory — and, when the code
 // is not there, asks every file the candidate's own work wrote, wherever it
 // is, comparing lines with the qualifiers a move rewrites taken out.
 //
 // A path headTreeRef no longer has is classified against its tree rather than
-// its package: content carried to a path headTreeRef added is a relocation
-// (gt-mdyds), and a package headTreeRef holds no file of is a retirement, which
+// its package: content carried to a path headTreeRef added is a relocation,
+// and a package headTreeRef holds no file of is a retirement, which
 // is reported as neither — the candidate is not reverting the package, it is
 // deleting it, which is a thing its own bead has to say and not something a
 // stale tree can be distinguished from here.
@@ -244,7 +244,7 @@ func DetectRevertedMergesFrom(g RevertReader, target, headCommit, headTreeRef st
 		// headTreeRef does not have this path at all. Read that against
 		// headTreeRef's own tree before the package the path came from, which
 		// is what separates a deletion from a stale tree that never saw the
-		// commit (gt-mdyds).
+		// commit.
 		if head == "" {
 			renamed, err := content.changeRenamed(ch.Path, base)
 			if err != nil {
@@ -323,14 +323,14 @@ func addPath(bucket []RevertedMerge, at map[string]int, commit, path string) []R
 // removed, is not reverting it. A commit that only added lines has nothing to
 // restore, which makes the second direction vacuous; the first one then has to
 // hold as equality, or a branch that deletes the lines while writing a
-// replacement of its own would read as undoing them (gt-gas9g).
+// replacement of its own would read as undoing them.
 //
 // Blank lines take no part in either direction. BlobDiffLines keys a blank line
 // as "" like any other, so a commit that only strips blank lines reads as
 // changeRemoved = {"": n} — which any branch whose diff adds n blank lines
 // contains, while changeAdded empty makes the other containment vacuous. That
-// pair refused a branch for undoing a commit that changed no content
-// (gt-cqzm3). Filtering every side keeps both containments about content.
+// pair refused a branch for undoing a commit that changed no content.
+// Filtering every side keeps both containments about content.
 func changeIsInvertedBy(g RevertReader, preImage, postImage, base, head string) (bool, error) {
 	branchAdded, branchRemoved, err := g.BlobDiffLines(base, head)
 	if err != nil {
@@ -344,7 +344,7 @@ func changeIsInvertedBy(g RevertReader, preImage, postImage, base, head string) 
 	// was moved, not removed; counting the removal alone makes a move look like
 	// deletion, and for a commit that only added lines (nothing to restore, so
 	// the second containment below is vacuously true) that made any relocation
-	// of the added lines read as a revert (gt-tlw9u).
+	// of the added lines read as a revert.
 	branchAdded, branchRemoved = netLines(branchAdded, branchRemoved)
 	changeAdded, changeRemoved = netLines(changeAdded, changeRemoved)
 	branchAdded, branchRemoved = nonBlankLines(branchAdded), nonBlankLines(branchRemoved)
@@ -360,14 +360,14 @@ func changeIsInvertedBy(g RevertReader, preImage, postImage, base, head string) 
 	// over the lines it deletes, deleting them reads as an inversion. That
 	// refused a branch whose edit SUPERSEDED the change instead of undoing it —
 	// the PreloadIssues call deleted beside the single combined call that now
-	// does its work, which is what the bead asked for (gt-gas9g). With nothing
+	// does its work, which is what the bead asked for. With nothing
 	// to restore, the removal must be the whole of the addition: a revert takes
 	// back everything the commit put there, while a superseding edit keeps the
 	// lines its replacement also needs — the warning, the closing brace — and
 	// rewrites the ones it replaces. The replacement that is an edit OF the line
 	// it replaces removes that line in full, so it meets the equality too: a line
 	// the branch wrote that reads as a removed one rewritten is that line
-	// surviving rather than taken back (gt-qw70y).
+	// surviving rather than taken back.
 	if len(changeRemoved) == 0 {
 		if !multisetContains(branchRemoved, changeAdded) || !multisetContains(changeAdded, branchRemoved) {
 			return false, nil
@@ -375,7 +375,7 @@ func changeIsInvertedBy(g RevertReader, preImage, postImage, base, head string) 
 		// The removal is the whole of the addition, but it may still not be a
 		// removal: a line edited in place leaves the branch with exactly the line
 		// the change added taken out and a modification of it written back, which
-		// is the same reading (gt-qw70y). What separates the two is the branch's
+		// is the same reading. What separates the two is the branch's
 		// own additions — a line it wrote that reads as a removed line rewritten
 		// is that line surviving, not undone.
 		return !rewritesEveryLine(branchRemoved, branchAdded), nil
@@ -439,7 +439,7 @@ func indexOfRewrite(candidates []string, line string) int {
 // Both floors refuse more than they excuse. A branch that recasts a line past
 // half its fields, or that writes a line sharing only its keyword with the line
 // it dropped (return err against return nil), is read as reverting it — an
-// override to grant, where the other reading costs the merged fix (gt-s5eou).
+// override to grant, where the other reading costs the merged fix.
 func isRewrite(a, b string) bool {
 	fieldsA, fieldsB := strings.Fields(a), strings.Fields(b)
 	common := commonFields(fieldsA, fieldsB)
@@ -588,11 +588,11 @@ func (p *candidateContent) packageRetired(filePath string) bool {
 // that moved rather than content that was deleted.
 //
 // Two readings, the second the first widened. A move within the path's own
-// package lands in a file that package holds, so the directory is asked first
-// (gt-x748o). A move OUT of the package — the thin cobra slice handing its
+// package lands in a file that package holds, so the directory is asked first.
+// A move OUT of the package — the thin cobra slice handing its
 // engine to a leaf package, internal/cmd/<x>.go into internal/<leaf>/ — leaves
 // nothing there, and is asked of every file the candidate's own work wrote,
-// anywhere in the tree (gt-bbk1f).
+// anywhere in the tree.
 //
 // The two are compared differently, because what a move preserves differs.
 // Within a package the lines arrive as they were (at most re-indented, which
@@ -655,8 +655,8 @@ type codeLine struct {
 // filePath's directory at the tree under search: some file of it holds more
 // copies than the same file did at the merge base, or the directory holds at
 // least one and no fewer than the merge base did, or filePath still holds the
-// line between the neighbors it had in postImage as many times (gt-0wy03). A
-// copy the merge base already held accounts for nothing (gt-m0v8xb).
+// line between the neighbors it had in postImage as many times. A
+// copy the merge base already held accounts for nothing.
 func (p *candidateContent) survivesInPackage(filePath, preImage, postImage string, code []codeLine) (bool, error) {
 	dir := path.Dir(filePath)
 	now, err := p.dirCounts(p.blobs, p.dirs, dir)
@@ -710,7 +710,7 @@ func (p *candidateContent) survivesInPackage(filePath, preImage, postImage strin
 // compared with the qualifiers a move rewrites taken out (moveLine). A line
 // counts only when that file holds more copies of it than the same path held at
 // the merge base, and as many more as the commit added: a copy that was already
-// there was not carried (gt-m0v8xb).
+// there was not carried.
 func (p *candidateContent) survivesInWrittenFile(filePath string, code []codeLine) (bool, error) {
 	needed := make(map[string]int, len(code))
 	for _, line := range code {
@@ -868,7 +868,7 @@ func (p *candidateContent) contextsOf(blob string) (map[lineContext]int, error) 
 // which is why the line containment changeMoved asks for cannot answer this,
 // and why a whole file is what may cross a package boundary: a block of code
 // leaving a package whose file survives is the revert gt-x748o keeps refusing,
-// and this is git's rename, whatever directory it lands in (gt-mdyds).
+// and this is git's rename, whatever directory it lands in.
 //
 // blob is the content the path held in the tree the candidate deleted it from.
 func (p *candidateContent) changeRenamed(filePath, blob string) (bool, error) {
@@ -986,11 +986,11 @@ func squashLine(line string) string {
 // dot — a local variable or receiver renamed on the way (params.BeadID leaves
 // as opts.BeadID), a package's own type arriving exported, a symbol the new
 // package reaches for gaining that package's name, and the reverse for the one
-// it left (gt-bbk1f).
+// it left.
 //
 // The chains collapse before the whitespace goes: squashed first, `defer
 // mu.Unlock()` reads as the identifier defermu and its keyword is stripped as
-// a qualifier, leaving a line equal to the one the fix removed (gt-s5eou).
+// a qualifier, leaving a line equal to the one the fix removed.
 func moveLine(line string) string {
 	return squashLine(stripQualifiers(line))
 }
@@ -1000,7 +1000,7 @@ func moveLine(line string) string {
 // one-line fix and two can be a coincidence of an unrelated file; three
 // matching in a single file is a block that was carried. Refusing a smaller
 // real move costs an operator override, excusing a stale revert costs the
-// merged fix (gt-s5eou).
+// merged fix.
 const minMovedCodeLines = 3
 
 // minLineNames is how many identifiers a line needs to be substantial. A

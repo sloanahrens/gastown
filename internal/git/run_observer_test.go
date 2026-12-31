@@ -83,7 +83,7 @@ func TestSlingCallsTwoHandlesCountSeparately(t *testing.T) {
 
 // TestSlingCallsSparseCheckoutCountsThroughTheHandle drives InitSparseCheckout
 // on an observed handle: the town-root guard's rev-parse and the two
-// sparse-checkout calls each count (gt-74tzuk).
+// sparse-checkout calls each count.
 func TestSlingCallsSparseCheckoutCountsThroughTheHandle(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

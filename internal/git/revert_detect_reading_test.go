@@ -67,7 +67,7 @@ func subtractLines(from, minus map[string]int) map[string]int {
 // TestDetectRevertedMergesWindow: the scan reads back to the branch's cut when
 // that is further than revertScanCommits, never fewer, and notes it when the cut
 // cannot be counted instead of failing the check, with the error's text on one
-// line (gt-3pmcxi, gt-ppl5lo).
+// line.
 func TestDetectRevertedMergesWindow(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
@@ -99,7 +99,7 @@ func TestDetectRevertedMergesWindow(t *testing.T) {
 
 // TestRevertWindow: the window reaches back from the older of mergeBase's
 // committer time and the oldest commit of target..head, less a day, and is
-// passed to log --since, whose commit lines are counted (gt-3pmcxi).
+// passed to log --since, whose commit lines are counted.
 func TestRevertWindow(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
@@ -126,7 +126,7 @@ func TestRevertWindow(t *testing.T) {
 }
 
 // TestRevertWindowRefusesUnreadableHistory: a cut or a count git cannot read is
-// an error, never a guessed window (gt-3pmcxi).
+// an error, never a guessed window.
 func TestRevertWindowRefusesUnreadableHistory(t *testing.T) {
 	t.Parallel()
 	const mergeBase = "2026-09-30T13:36:05-05:00\n"
@@ -173,8 +173,7 @@ func detectFixReverted(t *testing.T, before, fixed, other string) RevertReport {
 }
 
 // A one-line fix that a stale branch undoes stays a revert when the branch also
-// wrote an unrelated file holding a look-alike of the line the fix added
-// (gt-s5eou).
+// wrote an unrelated file holding a look-alike of the line the fix added.
 func TestDetectRevertedMergesRefusesAnUnlockFixUndoneBesideAnUnrelatedFile(t *testing.T) {
 	t.Parallel()
 	const before = `package pkg
@@ -294,7 +293,7 @@ func blankLines(n int) string { return strings.Repeat("\n", n) }
 // undo. With a blank line keyed as "" the strip reads as changeRemoved = {"": 5},
 // and a branch whose diff adds ten blank lines to the same test file contains
 // it — so the branch was refused for reverting a commit that removed no
-// content (gt-cqzm3).
+// content.
 func TestDetectRevertedMergesIgnoresBlankLinesAsContent(t *testing.T) {
 	t.Parallel()
 	const configTest = "internal/cmd/config_test.go"
@@ -439,8 +438,7 @@ func supersededPreloadTree(candidateBlob string) fakeRevertTree {
 // A branch that SUPERSEDES a merged change is not undoing it. The read this
 // branch deletes was added on its own, so the change has nothing to restore and
 // nothing in the second containment weighed against the deletion — it was
-// refused for doing what its bead asked, merging the two reads into one call
-// (gt-gas9g).
+// refused for doing what its bead asked, merging the two reads into one call.
 func TestDetectRevertedMergesReadsASupersedingEditAsNoRevert(t *testing.T) {
 	t.Parallel()
 	report, err := DetectRevertedMerges(supersededPreloadTree("combined"), "main", "tree")
@@ -456,7 +454,7 @@ func TestDetectRevertedMergesReadsASupersedingEditAsNoRevert(t *testing.T) {
 // The other edge of that reading: the same tree dropping the added read and
 // writing an edit of its own is still undoing the change. Nothing covers the
 // deleted lines, so the removal is the whole of the addition and the
-// observation stands (gt-gas9g).
+// observation stands.
 func TestDetectRevertedMergesStillRefusesADeletedAdditionBesideAnEdit(t *testing.T) {
 	t.Parallel()
 	report, err := DetectRevertedMerges(supersededPreloadTree("edited"), "main", "tree")
@@ -510,7 +508,7 @@ func rewordedTableTree(candidateBlob string) fakeRevertTree {
 
 // A branch that edits an added line in place is superseding it, not undoing
 // it: the line the change added is gone from the branch's tree because the
-// branch wrote its reworded copy in the same place (gt-qw70y).
+// branch wrote its reworded copy in the same place.
 func TestDetectRevertedMergesReadsARewordedAdditionAsNoRevert(t *testing.T) {
 	t.Parallel()
 	report, err := DetectRevertedMerges(rewordedTableTree("reworded"), "main", "tree")
@@ -554,7 +552,7 @@ func runDetect(t *testing.T, g fakeRevertTree) RevertReport {
 }
 
 // A sibling that held the line before the commit is no copy of the commit's, so
-// restoring the file the commit changed undoes the commit (gt-m0v8xb).
+// restoring the file the commit changed undoes the commit.
 func TestDetectRevertedMergesRefusesARestoredLineASiblingStillHolds(t *testing.T) {
 	t.Parallel()
 	before := pkgFile("func put() {", "\ts.items = 1", "}")
@@ -576,7 +574,7 @@ func TestDetectRevertedMergesRefusesARestoredLineASiblingStillHolds(t *testing.T
 
 // A file of another package that already held the reverted lines in the merge
 // base excuses nothing when the candidate's edit to it adds none of them: the
-// branch did not carry them there (gt-m0v8xb).
+// branch did not carry them there.
 func TestDetectRevertedMergesRefusesACopyTheMergeBaseAlreadyHeld(t *testing.T) {
 	t.Parallel()
 	if r := runDetect(t, heldElsewhereTree()); len(r.Reverted) != 1 || len(r.Relocated) != 0 {
@@ -602,7 +600,7 @@ func heldElsewhereTree() fakeRevertTree {
 }
 
 // Code the candidate carried into a sibling file it added is still the commit's
-// code, wherever in the package it landed (gt-x748o).
+// code, wherever in the package it landed.
 func TestDetectRevertedMergesRelocatesLinesMovedToASiblingFile(t *testing.T) {
 	t.Parallel()
 	before := pkgFile("func run(path string) {", "\tstate.mu.Lock()", "}")
@@ -624,7 +622,7 @@ func TestDetectRevertedMergesRelocatesLinesMovedToASiblingFile(t *testing.T) {
 
 // A candidate that re-indents the commit's line inside its own file, in a change
 // the detector observes, is not reverting it: the file holds as many copies as
-// the merge base did (gt-x748o).
+// the merge base did.
 func TestDetectRevertedMergesReadsAReindentedLineAsKept(t *testing.T) {
 	t.Parallel()
 	before := pkgFile("func run(path string) {", "\tstate.ready = markReady(path)", "}")
@@ -647,7 +645,7 @@ func TestDetectRevertedMergesReadsAReindentedLineAsKept(t *testing.T) {
 // Two copies of a line stand in one file, and the commit added the one in
 // func one. Dropping the older copy in func two keeps the commit's line where it
 // stood; dropping the commit's own copy reverts it, though an identical line
-// still stands a function away (gt-0wy03, gt-m0v8xb).
+// still stands a function away.
 func TestDetectRevertedMergesCountsALineByWhereItStands(t *testing.T) {
 	t.Parallel()
 	before := pkgFile("func one() {", "\tcheckGot(t, want, got)", "}", "func two() {", "\tt.Parallel()", "\tcheckGot(t, want, got)", "}")
@@ -676,7 +674,7 @@ func TestDetectRevertedMergesCountsALineByWhereItStands(t *testing.T) {
 
 // The commit adds a line in two functions, beside an older copy in a third, and
 // the candidate keeps only the first: the kept copy does not excuse the dropped
-// one, whatever order the contexts are read in (gt-m0v8xb).
+// one, whatever order the contexts are read in.
 func TestDetectRevertedMergesRefusesOneOfTwoAddedCopiesDropped(t *testing.T) {
 	t.Parallel()
 	before := pkgFile("func one() {", "\topen()", "}", "func two() {", "\tread()", "}", "func three() {", "\tcheck()", "\tshut()", "}")
@@ -737,7 +735,7 @@ func TestDetectRevertedMergesReportsAFailedBlobRead(t *testing.T) {
 }
 
 // A sibling that gained the commit's line carries it, though the candidate also
-// dropped an older copy and the directory holds fewer than before (gt-m0v8xb).
+// dropped an older copy and the directory holds fewer than before.
 func TestDetectRevertedMergesRelocatesAMovedLineBesideADroppedOldCopy(t *testing.T) {
 	t.Parallel()
 	before, fixed := pkgFile("func put() {", "}"), pkgFile("func put() {", "\tcheck()", "}")
@@ -756,7 +754,7 @@ func TestDetectRevertedMergesRelocatesAMovedLineBesideADroppedOldCopy(t *testing
 }
 
 // Two added lines that differ only in their qualifier need two copies in the
-// other package's file: one carried copy does not stand for both (gt-m0v8xb).
+// other package's file: one carried copy does not stand for both.
 func TestDetectRevertedMergesNeedsACarriedCopyForEachAddedLine(t *testing.T) {
 	t.Parallel()
 	before := pkgFile("func run(path string) {", "}")

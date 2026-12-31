@@ -372,7 +372,7 @@ func TestRemoteRefsContaining(t *testing.T) {
 
 // TestRemoteForRefRecognisesKnownRemotes: a rig whose landing remote is not
 // named origin must still have its remote-tracking refs read as remotes, not
-// mistaken for local branches (gt-fn9e6.9).
+// mistaken for local branches.
 func TestRemoteForRefRecognisesKnownRemotes(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
