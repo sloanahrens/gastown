@@ -863,7 +863,7 @@ func TestClusterOmClassRowFromPriorWindow(t *testing.T) {
 	if row.ID != "om-"+land.FindingClassDesign || !row.NoRow || row.Prior != (ClassCounts{Findings: 1, Beads: 1}) {
 		t.Errorf("prior om class row = %+v, want %q with prior findings 1 and beads 1", row, "om-"+land.FindingClassDesign)
 	}
-	want := []UnclassifiedTitle{{Title: "a finding with no om class", Current: 1}, {Title: "a finding from an unknown om class", Current: 1}}
+	want := []UnclassifiedTitle{{Title: "a finding from an unknown om class", Current: 1}, {Title: "a finding with no om class", Current: 1}}
 	if !reflect.DeepEqual(rep.Unclassified, want) {
 		t.Errorf("unclassified = %+v, want %+v", rep.Unclassified, want)
 	}

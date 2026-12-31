@@ -488,8 +488,8 @@ func (e *omLessonsFilingError) Unwrap() []error {
 // fileOmLessonsProposals files one bead for each proposal with enough findings
 // to draft an edit, at most once per class and ISO week. The bead wears
 // overseer-only and hold:decision, and its text is unshaped prose, so the
-// shape lint refuses it and the dispatcher holds it. A too-few
-// class or a NoSeatAction class has no draft and files nothing. The counts
+// shape lint refuses it and the dispatcher holds it. A too-few class, a
+// NoSeatAction class or a NoRow row has no draft and files nothing. The counts
 // named in each bead are read over a window of days ending on at's day, the
 // window the pass read.
 //
