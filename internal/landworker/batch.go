@@ -110,11 +110,15 @@ func (w *Worker) flushBatch(ctx context.Context, rep *Report) {
 // that clears it. A mark made while beadID is already active owns nothing: it
 // reports nothing and its function does nothing, so only the call that
 // reported the id clears it and a landing started while the bead's own
-// processing holds it folds into that window.
+// processing holds it folds into that window. A mark with no bead id owns
+// nothing either. A mark for another bead made inside an open window reports
+// its own id and, when it ends, hands Active back to the bead that held it,
+// so the outer window is never cleared from inside.
 func (w *Worker) markActive(beadID string) func() {
-	if w.Active == nil || w.activeBead == beadID {
+	if w.Active == nil || beadID == "" || w.activeBead == beadID {
 		return func() {}
 	}
+	outer := w.activeBead
 	w.activeBead = beadID
 	w.Active(beadID)
 	ended := false
@@ -123,8 +127,8 @@ func (w *Worker) markActive(beadID string) func() {
 			return
 		}
 		ended = true
-		w.activeBead = ""
-		w.Active("")
+		w.activeBead = outer
+		w.Active(outer)
 	}
 }
 

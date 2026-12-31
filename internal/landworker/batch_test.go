@@ -474,14 +474,22 @@ func TestBatchActiveNestedMark(t *testing.T) {
 	h, _, _ := newBatchDrainHarness(t, "gt-a")
 	var reports []string
 	h.w.Active = func(id string) { reports = append(reports, id) }
-	work := land.Work{Branch: batchBranch("gt-a"), Head: noteHead, Target: "main", Worker: "opal", Submitted: time.Date(2026, 9, 30, 10, 0, 0, 0, time.UTC)}
+	work := land.Work{BeadID: "gt-a", Branch: batchBranch("gt-a"), Head: noteHead, Target: "main", Worker: "opal", Submitted: time.Date(2026, 9, 30, 10, 0, 0, 0, time.UTC)}
 	end := h.w.markActive("gt-a")
 	h.w.landOneActive(context.Background(), work, &Report{})
 	if got := strings.Join(reports, ","); got != "gt-a" {
 		t.Fatalf("Active reports under the outer mark = %q; want gt-a with no clear while the outer mark holds", got)
 	}
+	// A work with no bead id, and a mark for another bead, never clear the
+	// outer window: the first reports nothing, the second hands Active back.
+	work.BeadID = ""
+	h.w.landOneActive(context.Background(), work, &Report{})
+	h.w.markActive("gt-b")()
+	if got := strings.Join(reports, ","); got != "gt-a,gt-b,gt-a" {
+		t.Fatalf("Active reports after an unnamed work and a nested gt-b = %q; want gt-a,gt-b,gt-a", got)
+	}
 	end()
-	if got := strings.Join(reports, ","); got != "gt-a," {
-		t.Fatalf("Active reports after the outer mark ends = %q; want gt-a then cleared", got)
+	if got := strings.Join(reports, ","); got != "gt-a,gt-b,gt-a," {
+		t.Fatalf("Active reports after the outer mark ends = %q; want the window cleared once, last", got)
 	}
 }
