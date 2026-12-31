@@ -16,7 +16,7 @@ import (
 // questions — "which hooked beads are formula wisps?" and "close this wisp and
 // everything under it" — and both must shell out under the same bd
 // subprocess environment policy, so the logic lives here instead of being
-// forked per package and drifting (gt-da2x).
+// forked per package and drifting.
 
 // bdKillGrace bounds how long Wait waits for a bd subprocess's output pipes to
 // close after the context is canceled. util.SetProcessGroup SIGKILLs the
@@ -96,8 +96,8 @@ type WispStep struct {
 // Children are read with `bd show <id> --children --json`, not the obvious
 // `bd children` (an alias for `bd list --parent`): the latter walks only the
 // persistent dependencies table and silently misses ephemeral wisp children,
-// whose parent-child edges live in the separate wisp_dependencies table
-// (gt-43t7). Finding no children that way is indistinguishable from a
+// whose parent-child edges live in the separate wisp_dependencies table.
+// Finding no children that way is indistinguishable from a
 // finished wisp, which is what makes it a dangerous answer here.
 //
 // A failed child read aborts rather than truncating the tree: callers close
@@ -148,7 +148,7 @@ func wispChildren(ctx context.Context, dir string, env []string, parentID string
 // number of beads force-closed.
 //
 // Children are closed before their parents so no bead is ever closed while a
-// child of it survives (gt-7lx3). WispTree is breadth-first, so reversing its
+// child of it survives. WispTree is breadth-first, so reversing its
 // order is enough to get that: every child precedes its parent in the queue.
 func CloseWispTree(ctx context.Context, dir string, env []string, reason string, tree []WispStep) (int, error) {
 	var ids []string
