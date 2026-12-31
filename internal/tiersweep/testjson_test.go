@@ -95,7 +95,7 @@ func TestParseTestJSONTimes(t *testing.T) {
 			fixture: "testjson_interleave.jsonl",
 			want: []TestTime{
 				{Test: "TestFast", Package: "example.com/fixture/c", Elapsed: 0.1, Action: "pass"},
-				{Test: "TestSkipped", Package: "example.com/fixture/c", Elapsed: 0, Action: "skip"},
+				{Test: "TestSkipped", Package: "example.com/fixture/c", Elapsed: 0, Action: "skip", Skips: []Skip{{Test: "TestSkipped", Reason: "no reason given"}}},
 				{Test: "TestSlow", Package: "example.com/fixture/c", Elapsed: 2.5, Action: "pass"},
 			},
 		},
@@ -281,5 +281,39 @@ func TestParseTestJSONReadError(t *testing.T) {
 	}
 	if text != "" || tests != nil {
 		t.Errorf("text = %q, tests = %+v, want none", text, tests)
+	}
+}
+
+// TestParseTestJSONSkipReasons: a skipped test, subtest included, carries its
+// last plain output line as its reason with the file:line prefix removed, and
+// a skip that printed no reason carries "no reason given".
+func TestParseTestJSONSkipReasons(t *testing.T) {
+	t.Parallel()
+	const pkg = "example.com/fixture/s"
+	out := func(test, line string) testEvent {
+		return testEvent{Action: "output", Package: pkg, Test: test, Output: line}
+	}
+	stream := jsonRun(t,
+		out("TestTop", "=== RUN   TestTop\n"),
+		out("TestTop", "    s_test.go:12: first reason\n"),
+		out("TestTop", "    s_test.go:13: needs docker\n"),
+		testEvent{Action: "skip", Package: pkg, Test: "TestTop"},
+		out("TestParent/sub", "=== RUN   TestParent/sub\n"),
+		out("TestParent/sub", "    sub_test.go:9: no database\n"),
+		testEvent{Action: "skip", Package: pkg, Test: "TestParent/sub"},
+		testEvent{Action: "pass", Package: pkg, Test: "TestParent", Elapsed: 0.1},
+		testEvent{Action: "skip", Package: pkg, Test: "TestBare"},
+	)
+	_, tests, err := ParseTestJSON(strings.NewReader(stream))
+	if err != nil {
+		t.Fatalf("ParseTestJSON: %v", err)
+	}
+	want := []TestTime{
+		{Test: "TestTop", Package: pkg, Action: "skip", Skips: []Skip{{Test: "TestTop", Reason: "needs docker"}}},
+		{Test: "TestParent", Package: pkg, Elapsed: 0.1, Action: "pass", Skips: []Skip{{Test: "TestParent/sub", Reason: "no database"}}},
+		{Test: "TestBare", Package: pkg, Action: "skip", Skips: []Skip{{Test: "TestBare", Reason: "no reason given"}}},
+	}
+	if got := withoutRaw(tests); !reflect.DeepEqual(got, want) {
+		t.Errorf("tests = %+v, want %+v", got, want)
 	}
 }

@@ -200,7 +200,9 @@ func (s *Sweep) Integration() (line string, red bool) {
 		skipped += c.Skipped
 		names = append(names, c.FailedNames...)
 	}
-	fmt.Fprintln(s.Stderr, skippedLine(TierIntegration, runner.SkippedTests()))
+	for _, line := range runner.SkipLines(TierIntegration) {
+		fmt.Fprintln(s.Stderr, line)
+	}
 	if len(docker.FailedNames) > 0 {
 		names = append(names, "untagged:"+docker.FailedNames[0])
 		names = append(names, docker.FailedNames[1:]...)
