@@ -145,6 +145,7 @@ func (l *Lander) gateCar(ctx context.Context, c *car, r reviewed) (gated, error)
 		// base is the target tip the merged tree was built on: the gate judged
 		// that tree, so a later target tip is what lifts a resubmission.
 		rej := &Rejection{Kind: RejectGate, Rework: true, Reason: reason, GateTail: tail, GateLog: candRes.GateLog,
+			FailedTests: candRes.FailedTests, FailedTestsDropped: candRes.FailedTestsDropped, FailedTestsRead: candRes.FailedTestsRead,
 			Findings: r.verdict.Findings, Approved: r.verdict.Verdict == VerdictApprove, TargetTip: base}
 		return gated{}, l.reject(ctx, issue, c.w, rej, nil)
 	}

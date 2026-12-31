@@ -2161,6 +2161,27 @@ func TestLandLandsThroughTheCandidateGate(t *testing.T) {
 	}
 }
 
+// TestLandCandidateRedNoteCarriesFailedTests: a red candidate verdict's failed
+// tests, their two facts and the dropped count are written into the rejection
+// note the bead carries.
+func TestLandCandidateRedNoteCarriesFailedTests(t *testing.T) {
+	t.Parallel()
+	f := newLandFixture(t)
+	l := f.lander()
+	l.Candidate = &fakeCandidate{res: CandidateResult{
+		State: CandidateFailed, Context: "ci / gate (push)", Tail: "--- FAIL: TestThing\n", Pushed: true,
+		FailedTests:     []FailedTest{{Pkg: "github.com/x/a", Test: "TestThing", OnBase: "no", FileChanged: "yes"}},
+		FailedTestsRead: FailedTestsNamed,
+	}}
+
+	_, err := l.Land(context.Background(), f.work)
+	f.assertRejected(t, err, RejectGate, LabelRework)
+	want := "\nFailed test: github.com/x/a TestThing (on base: no; file changed by branch: yes)\n"
+	if notes := f.bead().Notes; !strings.Contains(notes, want) {
+		t.Fatalf("the rejection note lacks the failed test %q:\n%s", want, notes)
+	}
+}
+
 // TestLandCandidateRedNoteRecordsTheTargetItBuiltOn: a red gate's rejection note
 // names the target tip the merged tree was built on, so gt done can tell later
 // whether the target has moved past the tip the gate ran on.

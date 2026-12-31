@@ -418,6 +418,11 @@ type Rejection struct {
 	// names it so the excerpt can be checked against the full log.
 	GateLog  string
 	Findings []Finding
+	// FailedTests, FailedTestsDropped and FailedTestsRead are the tests the
+	// rejected gate's job log named, carried into the note as GateLog is.
+	FailedTests        []FailedTest
+	FailedTestsDropped int
+	FailedTestsRead    string
 	// Approved is set on a gate refusal that followed an om approve, so the
 	// note records that om answered this round even when it raised no findings.
 	Approved    bool
@@ -2440,6 +2445,7 @@ func (l *Lander) reject(_ context.Context, issue *beads.Issue, w Work, rej *Reje
 		GateTail:    rej.GateTail,
 		GateLog:     rej.GateLog,
 	}
+	note.FailedTests, note.FailedTestsDropped, note.FailedTestsRead = rej.FailedTests, rej.FailedTestsDropped, rej.FailedTestsRead
 	if verdict != nil {
 		rej.Findings = verdict.Findings
 		rej.ReviewSummary = verdict.Summary
@@ -2463,6 +2469,7 @@ func (l *Lander) reject(_ context.Context, issue *beads.Issue, w Work, rej *Reje
 	if l.Rejected != nil {
 		cp := *rej
 		cp.Findings, cp.Conflicting = slices.Clone(rej.Findings), slices.Clone(rej.Conflicting)
+		cp.FailedTests = slices.Clone(rej.FailedTests)
 		l.Rejected(w, cp)
 	}
 	if !repeat {
