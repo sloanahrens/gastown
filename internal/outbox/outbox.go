@@ -108,7 +108,7 @@ type Result struct {
 // Submission is what a seat pushed for landing: the branch, its head on the
 // seat's remote and the branch it lands onto. The worker that submitted it is
 // not part of it: the host names the seat the outbox is applied for, so a
-// result.json cannot claim another worker's submission (gt-1m9gr).
+// result.json cannot claim another worker's submission.
 type Submission struct {
 	Branch string
 	Head   string
@@ -214,7 +214,7 @@ func Validate(raw []byte, notes []byte, beadID string) (Result, error) {
 	}
 	// A title of nothing leaves the bead unnamed, and an acceptance of nothing
 	// replaces the criteria with none, which gt done reads as every box
-	// satisfied (gt-9smgr). The seat's own update refuses both, and a hand-built
+	// satisfied. The seat's own update refuses both, and a hand-built
 	// result must not get past the decoder with them either.
 	if wire.Title != nil && strings.TrimSpace(*wire.Title) == "" {
 		return Result{}, errors.New("outbox: result.json title is empty")
@@ -280,8 +280,7 @@ func Validate(raw []byte, notes []byte, beadID string) (Result, error) {
 // ready to land for a branch or target git would refuse or a head that is not a
 // commit sha: the block's values reach git as a ref to fetch and a commit to
 // merge, and a seat is not the authority on what git accepts. A host calls it
-// before it reads origin, so a branch a result.json wrote never reaches git
-// (gt-e1sd0v).
+// before it reads origin, so a branch a result.json wrote never reaches git.
 func SubmissionProblem(s *Submission, status Status) error {
 	if s == nil {
 		return nil

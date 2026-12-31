@@ -16,8 +16,7 @@ var originHoldsTheSubmission = OriginTip{Head: "0123456789abcdef0123456789abcdef
 // TestNoBeadAccessApplyWritesTheReadyBlockFromASubmittedOutbox: a result.json
 // that says what it submitted has the READY TO LAND block written for the bead,
 // so the landing worker finds it: branch, head and target from the outbox, the
-// worker the host names the seat by, and the seat's own submitted stamp
-// (gt-qk3ppr).
+// worker the host names the seat by, and the seat's own submitted stamp.
 func TestNoBeadAccessApplyWritesTheReadyBlockFromASubmittedOutbox(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -68,8 +67,7 @@ func TestNoBeadAccessApplyWritesTheReadyBlockFromASubmittedOutbox(t *testing.T) 
 
 // TestNoBeadAccessApplyRefusesABadSubmission: a submission the decoder refused,
 // a hand-built one, or one origin does not confirm marks no bead ready to land,
-// and the writes around it are still made. Only a failed read is retried
-// (gt-qk3ppr, gt-e1sd0v).
+// and the writes around it are still made. Only a failed read is retried.
 func TestNoBeadAccessApplyRefusesABadSubmission(t *testing.T) {
 	t.Parallel()
 	submitted := &Submission{Branch: "polecat/capable/gt-swfo9e", Head: "0123456789abcdef", Target: "main"}
@@ -175,7 +173,7 @@ func TestNoBeadAccessApplyRefusesABadSubmission(t *testing.T) {
 // TestMarkReadyHostRefusal: a host refusal in OriginTip is final once origin's
 // tip matches: no block, and the refusal's text returned. A failed read stays an
 // OriginReadError, origin's own refusal keeps its text, and an empty refusal
-// writes the block (gt-k20xw2).
+// writes the block.
 func TestMarkReadyHostRefusal(t *testing.T) {
 	t.Parallel()
 	const hostRefusal = "the host refuses the submission: its revert recheck failed"
@@ -215,8 +213,7 @@ func TestMarkReadyHostRefusal(t *testing.T) {
 }
 
 // TestNoBeadAccessApplyFailedReadyWriteIsReported: a block the store refused is
-// the failure Apply returns, and the note written before it stays written
-// (gt-qk3ppr).
+// the failure Apply returns, and the note written before it stays written.
 func TestNoBeadAccessApplyFailedReadyWriteIsReported(t *testing.T) {
 	t.Parallel()
 	readyErr := errors.New("the label store is read-only")
@@ -243,7 +240,7 @@ func TestNoBeadAccessApplyFailedReadyWriteIsReported(t *testing.T) {
 }
 
 // TestNoBeadAccessValidateRefusesABadSubmission: a submission result.json cannot
-// answer for is refused whole, so the host applies nothing from it (gt-qk3ppr).
+// answer for is refused whole, so the host applies nothing from it.
 func TestNoBeadAccessValidateRefusesABadSubmission(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -309,7 +306,7 @@ func TestNoBeadAccessValidateRefusesABadSubmission(t *testing.T) {
 		{
 			// The worker is the host's to name: an outbox that names one is
 			// refused as an unknown field, so it cannot claim another worker's
-			// submission (gt-1m9gr).
+			// submission.
 			name:    "a submission that names its own worker",
 			raw:     `{"bead_id": "gt-swfo9e", "status": "done", "submission": {"branch": "b", "head": "h", "target": "main", "worker": "other"}}`,
 			wantErr: `unknown field "worker"`,
@@ -334,8 +331,7 @@ func TestNoBeadAccessValidateRefusesABadSubmission(t *testing.T) {
 
 // TestNoBeadAccessApplyRefusesASubmissionTheStoreCannotWrite: a store that
 // applies an outbox but cannot mark a bead ready to land refuses the submission
-// with an error, so the host never records a landing nothing picks up
-// (gt-qk3ppr).
+// with an error, so the host never records a landing nothing picks up.
 func TestNoBeadAccessApplyRefusesASubmissionTheStoreCannotWrite(t *testing.T) {
 	t.Parallel()
 	store := storeWithoutReady{f: &fakeStore{}}
@@ -351,7 +347,7 @@ func TestNoBeadAccessApplyRefusesASubmissionTheStoreCannotWrite(t *testing.T) {
 // TestMarkReadyWritesTheSeatGateLine: a seat submits without a local gate, so the
 // block MarkReady writes says so as its last line, and land.ParseReadyNote reads
 // that Gate back. A block with no Gate line would read as one whose record was
-// lost (gt-3tg1va).
+// lost.
 func TestMarkReadyWritesTheSeatGateLine(t *testing.T) {
 	t.Parallel()
 	const wantGate = "sandbox seat: Go parse and format only; presubmit not run"
