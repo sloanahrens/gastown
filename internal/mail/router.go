@@ -798,16 +798,6 @@ func (r *Router) sendToListVisited(msg *Message, expanding map[string]bool) erro
 	return nil
 }
 
-// ExpandListAddress expands a list:name address to its recipients.
-// Returns ErrUnknownList if the list is not found.
-// This is exported for use by commands that want to show fan-out details.
-func (r *Router) ExpandListAddress(address string) ([]string, error) {
-	if !isListAddress(address) {
-		return nil, fmt.Errorf("not a list address: %s", address)
-	}
-	return r.expandList(parseListName(address))
-}
-
 // sendToQueue delivers a message to a queue for worker claiming.
 // Unlike sendToList, this creates a SINGLE message (no fan-out).
 // The message is stored in town-level beads with queue metadata.
