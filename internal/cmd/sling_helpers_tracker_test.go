@@ -54,7 +54,7 @@ func (tr trackerRoundTrip) RoundTrip(r *http.Request) (*http.Response, error) {
 
 // TestMoleculeDepsOnATrackerStoreReadsEveryBondThroughDepListUp: the tracker
 // answers a bead's dependents through DepListUp and offers no SQL, so sling
-// reads every bond through the seam and skips none of them (gt-etvxc). The
+// reads every bond through the seam and skips none of them. The
 // tracks relation is not a bond.
 //
 // A dependent the tracker matched through an external:<rig>:<id> target comes

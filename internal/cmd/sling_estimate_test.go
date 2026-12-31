@@ -122,7 +122,7 @@ func TestSlingEstimateRefusesWithoutHook(t *testing.T) {
 type slingCtxKey struct{}
 
 // TestSlingEstimateRunsOnCallerContext: the estimate runs on the context the
-// sling was given, not a fresh Background, on either route (gt-8oi0dz).
+// sling was given, not a fresh Background, on either route.
 func TestSlingEstimateRunsOnCallerContext(t *testing.T) {
 	t.Parallel()
 	for _, route := range slingEstimateRoutes {
@@ -148,7 +148,7 @@ func TestSlingEstimateRunsOnCallerContext(t *testing.T) {
 }
 
 // TestSlingRigTargetReadsBeadOnce: a rig-target sling reads the bead once: the
-// held check and the estimate answer from the same read (gt-8oi0dz).
+// held check and the estimate answer from the same read.
 func TestSlingRigTargetReadsBeadOnce(t *testing.T) {
 	t.Parallel()
 	h := newSlingHarness(t)

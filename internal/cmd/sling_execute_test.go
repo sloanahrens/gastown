@@ -48,16 +48,16 @@ func TestExecuteSlingRefusals(t *testing.T) {
 		{name: "operator", bead: &beadInfo{Labels: []string{dispatch.OperatorLabel}}, errSub: dispatch.SlingRefusalMarker, errMsg: "operator-reserved"},
 		// Work gt done submitted to the landing worker stays its work, for the
 		// automatic dispatchers too — and --force, which every one of them
-		// passes, does not open it (gt-v4ssj.2).
+		// passes, does not open it.
 		{name: "submitted for landing", bead: &beadInfo{Labels: []string{land.LabelReadyToLand}},
 			errSub: "the landing worker owns it", errMsg: "ready-to-land"},
 		{name: "submitted for landing under force", bead: &beadInfo{Labels: []string{land.LabelReadyToLand}},
 			params: func(p *SlingParams) { p.Force = true },
 			errSub: "the landing worker owns it", errMsg: "ready-to-land"},
 		// A bead whose title is a CLI flag is a garbage bead from a flag-parsing
-		// bug; dispatching one bounces the work between polecats (gt-e0kx5).
+		// bug; dispatching one bounces the work between polecats.
 		{name: "flag-like title", bead: &beadInfo{Title: "--force"}, errSub: "looks like a CLI flag", errMsg: "flag-like title"},
-		// An e-stop refuses every sling, explicit ones included (gt-4k3fj.4),
+		// An e-stop refuses every sling, explicit ones included,
 		// and wins over a parked rig.
 		{name: "town e-stop", bead: &beadInfo{}, setup: func(h *slingHarness) {
 			h.estops[""] = true
@@ -160,9 +160,9 @@ func TestExecuteSlingSuccess(t *testing.T) {
 		"hook gt-abc123 gastown/polecats/Toast",
 		"clear orphan labels gt-abc123",
 		"start session Toast",
-		// The sling event is logged once the session runs (gt-i6recg).
+		// The sling event is logged once the session runs.
 		"feed sling",
-		// The pool note follows the session, at the commit point (gt-fvak3).
+		// The pool note follows the session, at the commit point.
 		"note dispatched",
 		"unlock assignee gastown/polecats/Toast",
 		"unlock bead gt-abc123",
@@ -256,14 +256,14 @@ func TestExecuteSlingRollsBackAfterTheSpawn(t *testing.T) {
 				h.wantNo("rollback")
 				h.wantCalls("hook", "hook gt-abc123 gastown/polecats/Toast")
 				// The pool note marks the bead hooked for the rest of the tick,
-				// and a committed sling is the only one that can take it (gt-fvak3).
+				// and a committed sling is the only one that can take it.
 				h.wantCalls("note dispatched", "note dispatched")
 				return
 			}
 			wantSlingErr(t, err, tc.errSub)
 			// A rolled-back sling leaves no pool note behind: the note outlives
 			// the rollback, so the bead would read as hooked work the tick had
-			// already given back (gt-fvak3).
+			// already given back.
 			h.wantNo("note dispatched")
 			var undo []string
 			undo = append(undo, h.matching("rollback")...)
@@ -278,7 +278,7 @@ func TestExecuteSlingRollsBackAfterTheSpawn(t *testing.T) {
 	}
 }
 
-// TestExecuteSlingDuplicateContent (gt-mcq): a blocking overlap is refused
+// TestExecuteSlingDuplicateContent: a blocking overlap is refused
 // with the duplicate error kind; SkipDuplicateCheck and Force skip the check.
 func TestExecuteSlingDuplicateContent(t *testing.T) {
 	t.Parallel()

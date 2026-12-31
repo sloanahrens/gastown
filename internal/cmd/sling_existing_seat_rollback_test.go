@@ -54,7 +54,7 @@ func (s *lostReplyStore) Update(id string, opts beads.UpdateOptions) error {
 // re-read: bd commits the update, the connection dies before the reply, and
 // the next attempt fails fast on the dead connection. For a seat that already
 // existed the hand-back was then skipped, leaving the bead hooked to a crew
-// seat that never ran it (gt-lanz0).
+// seat that never ran it.
 func TestSlingOntoExistingSeatRollsBackALostHookReply(t *testing.T) {
 	t.Parallel()
 	const beadID = "gt-abc"
@@ -104,7 +104,7 @@ func TestSlingOntoExistingSeatRollsBackALostHookReply(t *testing.T) {
 // is a claim this sling wrote, and with no spawn to roll back nothing else
 // gives it back: without the hand-back the bead stays hooked or in_progress to
 // a seat that never runs it, and the dispatcher never re-slings an in_progress
-// bead (gt-moxlb).
+// bead.
 func TestSlingOntoExistingSeatHandsBackHookAfterFailure(t *testing.T) {
 	t.Parallel()
 	const beadID = "gt-abc"
@@ -129,7 +129,7 @@ func TestSlingOntoExistingSeatHandsBackHookAfterFailure(t *testing.T) {
 			want: [2]string{"hooked", "gastown/polecats/granite"}},
 		// Another sling's force unhook leaves open/unassigned, the state the
 		// unhook restore is guarded on; restoring the old holder here would
-		// take the bead back from the sling that unhooked it (gt-moxlb).
+		// take the bead back from the sling that unhooked it.
 		{name: "a bead another sling unhooks is left alone",
 			original: [2]string{"hooked", "gastown/polecats/pearl"}, force: true,
 			thief: func(b *beadInfo) { b.Status, b.Assignee = "open", "" },
@@ -186,7 +186,7 @@ func TestSlingOntoExistingSeatHandsBackHookAfterFailure(t *testing.T) {
 
 // A bead submitted for landing belongs to the landing worker, so the hand-back
 // leaves it alone even though the seat still holds it in the status the read
-// found (gt-moxlb).
+// found.
 func TestHandBackHeldLeavesABeadSubmittedForLanding(t *testing.T) {
 	t.Parallel()
 	const beadID = "gt-abc"
@@ -236,8 +236,7 @@ type submissionReleaser struct {
 func (r submissionReleaser) SubmittedForLanding(string) (bool, error) { return r.submitted, r.err }
 
 // The hand-back needs a town root to reach bd. Without one it cannot run, and
-// it says so instead of leaving the bead hooked to the seat in silence
-// (gt-moxlb).
+// it says so instead of leaving the bead hooked to the seat in silence.
 //
 //testpolicy:allow parallel — swaps os.Stdout to read the one line handBackHook prints
 func TestHandBackHookWarnsWithoutATownRoot(t *testing.T) {
@@ -270,7 +269,7 @@ func TestHandBackHookWarnsWithoutATownRoot(t *testing.T) {
 }
 
 // A force re-sling that fails before its hook still gives the stolen bead back
-// through the unhook restore (gt-ct2ob). The hand-back only covers a hook this
+// through the unhook restore. The hand-back only covers a hook this
 // sling wrote; until that write lands the bead is open and unassigned, which is
 // the unhook restore's state.
 func TestSlingOntoExistingSeatHandBackLeavesTheUnhookRestoreAlone(t *testing.T) {
@@ -309,7 +308,7 @@ func TestSlingOntoExistingSeatHandBackLeavesTheUnhookRestoreAlone(t *testing.T) 
 
 // The spawn path keeps its own rollback: a sling that spawns a polecat and
 // fails after the hook still rolls the spawn back, which is what releases the
-// bead (gt-7evi4). The hand-back is for the seat that already existed.
+// bead. The hand-back is for the seat that already existed.
 func TestSlingOntoExistingSeatHandBackLeavesSpawnRollbackAlone(t *testing.T) {
 	t.Parallel()
 	const beadID = "gt-abc"
@@ -355,7 +354,7 @@ func (s *closedSeatStore) Update(string, beads.UpdateOptions) error { s.updates+
 
 // A bead closed after its sling began is refused by the hook step: the sling
 // returns errSlingBeadMoved, rolls back the spawned seat, tries no hand-back,
-// writes nothing, and leaves the bead closed (gt-4ssplj).
+// writes nothing, and leaves the bead closed.
 func TestSlingRollsBackASeatWhoseBeadClosedMidSling(t *testing.T) {
 	t.Parallel()
 	const beadID = "gt-abc"
@@ -392,7 +391,7 @@ func TestSlingRollsBackASeatWhoseBeadClosedMidSling(t *testing.T) {
 // A --force sling of a pinned bead onto an existing seat restores the pin only
 // through the guarded hand-back. When that declines — another actor claimed the
 // bead or closed it after this sling's hook landed — the unguarded pin restore
-// must not run over their state (gt-idly3).
+// must not run over their state.
 func TestSlingForcedPinnedOntoExistingSeatDeclinedHandBackKeepsThePinRestoreOff(t *testing.T) {
 	t.Parallel()
 	const beadID = "gt-abc"
@@ -436,8 +435,7 @@ func TestSlingForcedPinnedOntoExistingSeatDeclinedHandBackKeepsThePinRestoreOff(
 }
 
 // The pin restore writes only over the open, unassigned bead the rollback's
-// release leaves; a bead another actor claimed or closed since is theirs
-// (gt-idly3).
+// release leaves; a bead another actor claimed or closed since is theirs.
 func TestRestorePinnedOnLeavesABeadAnotherActorHolds(t *testing.T) {
 	t.Parallel()
 	const owner = "gastown/crew/operator"

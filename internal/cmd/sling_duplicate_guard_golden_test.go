@@ -19,7 +19,7 @@ var updateDuplicateGuardGolden = flag.Bool("update-duplicate-guard-golden", fals
 
 // duplicateGuardGoldenPath is the overlap guard's decisions over one fixed
 // pool, written before the pool's design/notes reads went through a cache
-// across ticks (gt-l0vlf): the cache may change what a tick reads, never what
+// across ticks: the cache may change what a tick reads, never what
 // the guard decides or prints.
 const duplicateGuardGoldenPath = "duplicate_guard_decisions.golden"
 
@@ -129,7 +129,7 @@ func readDuplicateGuardGolden(t *testing.T) string {
 }
 
 // TestDuplicateGuardDecisionsGolden pins the guard's decisions and every
-// printed reason over the fixture pool (gt-l0vlf).
+// printed reason over the fixture pool.
 func TestDuplicateGuardDecisionsGolden(t *testing.T) {
 	t.Parallel()
 	db := duplicateGuardFixture(t)

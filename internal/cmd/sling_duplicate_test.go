@@ -89,8 +89,7 @@ func TestExtractContentRefs(t *testing.T) {
 		},
 		{
 			// fr-zdzs named the file this way while fr-z64c spelled its path,
-			// and the guard compared neither spelling against the other
-			// (gt-n6jbw).
+			// and the guard compared neither spelling against the other.
 			name:      "a bare test-file name counts",
 			text:      "wanderHops.test.ts: keep the per-hop assertions",
 			wantFiles: []string{"wanderHops.test.ts"},
@@ -144,7 +143,7 @@ func TestExtractContentRefs(t *testing.T) {
 		},
 		{
 			// Every package's test binary defines TestMain, so citing it
-			// names no defect; a real test beside it still counts (gt-a0gk).
+			// names no defect; a real test beside it still counts.
 			name:      "the package entrypoint is not a test reference",
 			text:      "TestMain (internal/cmd/main_test.go) panics; TestSlingRetriesHookWrite is unaffected",
 			wantTests: []string{"TestSlingRetriesHookWrite"},
@@ -173,7 +172,7 @@ func TestExtractContentRefs(t *testing.T) {
 	}
 }
 
-// The overlap guard reads a plan document as context, not work (gt-4wb27):
+// The overlap guard reads a plan document as context, not work:
 // every child of an epic cites the plan it implements, so a shared docs/plans
 // path says nothing about two children colliding. Code paths still count.
 func TestExtractOverlapRefsIgnoresPlanDocuments(t *testing.T) {
@@ -544,7 +543,7 @@ func TestCheckSlingDuplicatesSkipsBareBead(t *testing.T) {
 }
 
 // A bead whose only file reference is a plan document has nothing left to
-// compare once the plan is dropped (gt-4wb27), so it is not guarded: no
+// compare once the plan is dropped, so it is not guarded: no
 // candidate, no pool fetch. This is the intended cost of letting siblings share
 // a plan, pinned so a change to it is deliberate.
 func TestCheckSlingDuplicatesSkipsBeadNamingOnlyAPlan(t *testing.T) {
@@ -644,12 +643,12 @@ func TestDuplicateIntraBatchDetection(t *testing.T) {
 	}
 }
 
-// TestCheckSlingDuplicatesReadiesTheCandidate (gt-mknmb): the row the sling's
+// TestCheckSlingDuplicatesReadiesTheCandidate: the row the sling's
 // check hands to noteDispatched carries the readiness half a bd show gave the
 // sling, so it answers the dispatcher's hold question exactly as the stored
 // record does — read from a row that never was, the shape lint refuses the bead
 // for a description it does not have. The row is filed back as hooked once the
-// hook lands (gt-dzjtz), so the next bead of the same burst is refused by the
+// hook lands, so the next bead of the same burst is refused by the
 // seat the first one holds.
 func TestCheckSlingDuplicatesReadiesTheCandidate(t *testing.T) {
 	t.Parallel()
@@ -990,7 +989,7 @@ func newDuplicateCandidate(id, title, status string, parts ...string) duplicateC
 
 // ranked sets the dispatch-order keys the overlap guard ranks unstarted beads
 // by, so a fixture states which of two open beads the ready board reaches
-// first (gt-nlkba) instead of leaving it to the ID tie-break.
+// first instead of leaving it to the ID tie-break.
 func ranked(c duplicateCandidate, priority int, createdAt string) duplicateCandidate {
 	c.Priority = priority
 	c.CreatedAt = createdAt
@@ -1109,7 +1108,7 @@ func TestListDuplicateCandidates_EnrichmentSuccessIsQuiet(t *testing.T) {
 // TestDuplicateOverlapRefusalByStatus: in_progress and hooked beads refuse a
 // sling outright; closed (the gt-bivxl case) and parked statuses warn. An open
 // bead is neither — it refuses only on rank, which
-// TestOpenClusterDispatchesOneAtATime covers (gt-nlkba) — so here, where the
+// TestOpenClusterDispatchesOneAtATime covers — so here, where the
 // candidate comes first on the board, it does not refuse.
 func TestDuplicateOverlapRefusalByStatus(t *testing.T) {
 	t.Parallel()
@@ -1209,8 +1208,8 @@ func TestOpenClusterDispatchesOneAtATime(t *testing.T) {
 // that head. A head the dispatcher holds for a reason of its own is never slung
 // at all, and ranking it first refused the other two for as long as the hold
 // lasted. Every hold the dispatcher takes a bead over is one of those reasons,
-// which is what extends the bar past the shape gate to the rest of them
-// (gt-mknmb): a hold label, a bead routed to a person, and a bead the ready
+// which is what extends the bar past the shape gate to the rest of them:
+// a hold label, a bead routed to a person, and a bead the ready
 // query never lists because a dependency of it is still open.
 func TestOpenClusterDispatchesPastAHeldHead(t *testing.T) {
 	t.Parallel()
@@ -1261,8 +1260,7 @@ func TestOpenClusterDispatchesPastAHeldHead(t *testing.T) {
 	// bead the overlap guard lets past is slung. The pool is the pass's own
 	// snapshot, so a bead slung mid-pass still reads as open in it — which is
 	// what the bead behind it compares against, exactly as the burst path does.
-	// The dispatcher's own hold question reads the peer's row in that same pool
-	// (gt-mknmb).
+	// The dispatcher's own hold question reads the peer's row in that same pool.
 	dispatched := func(db *beadsfake.Fake) []string {
 		pools := newDuplicatePools(
 			func(_ slingStores, beadsDir string) ([]duplicateCandidate, error) {
@@ -1367,10 +1365,10 @@ func TestOpenClusterDispatchesPastAHeldHead(t *testing.T) {
 // reaches the beads behind it only as the row noteDispatched files back into
 // that pool. The row records the hook that landed, so the peer reads as work in
 // flight and sling.Blocking refuses on the seat alone, whatever the two beads'
-// ranks (gt-dzjtz). Filed under its pre-sling status instead, the peer read as
+// ranks. Filed under its pre-sling status instead, the peer read as
 // unstarted work, and the refusal fell to the dispatcher's hold question, which
 // took the stale open row as dispatchable — so the next bead of the tick went
-// onto a seat the first one already held (gt-mcq, gt-bvvab).
+// onto a seat the first one already held.
 //
 // The cluster is the gt-nlkba shape — two ready beads naming one test, sharing
 // no path — slung in board order, the way the gt-3vr/gt-rl0 double dispatch was
@@ -1437,7 +1435,7 @@ func TestOpenClusterBurstKeepsRefusingANotedDispatchedPeer(t *testing.T) {
 	}
 
 	// The lead's sling lands: the hook write makes it work in flight, and the
-	// burst files its row back into the pool as hooked (gt-dzjtz).
+	// burst files its row back into the pool as hooked.
 	status, assignee := "hooked", "gastown/polecats/x"
 	if err := db.Update("gt-lead", beads.UpdateOptions{Status: &status, Assignee: &assignee}); err != nil {
 		t.Fatalf("hook gt-lead: %v", err)
@@ -1501,7 +1499,7 @@ func TestNoteDispatchedMarksCachedPeerHooked(t *testing.T) {
 		t.Errorf("the cached peer reads %q after its sling landed, want %q: an open row is work that may not precede the candidate weighing it, so the guard lets a second seat onto the defect", row.Status, beads.StatusHooked)
 	}
 	// The whole row is corrected, not just its status: a snapshot field left
-	// behind is as stale as the status the note repairs (gt-fvak3).
+	// behind is as stale as the status the note repairs.
 	if row.Title != landed.Title || row.Priority != landed.Priority || row.CreatedAt != landed.CreatedAt {
 		t.Errorf("the cached peer reads %+v after its sling landed, want the landed row %+v: the note corrects the whole row, not only its status", row, landed)
 	}
@@ -1624,8 +1622,8 @@ func poolRow(t *testing.T, pool []duplicateCandidate, id string) duplicateCandid
 }
 
 // TestSpecPeerHeldFrom covers the rule the guard reads a peer's dispatchability
-// from: the questions the dispatcher asks a candidate before it spends a seat
-// (gt-00gee), read off the peer's own pool row (gt-mknmb). "" means the
+// from: the questions the dispatcher asks a candidate before it spends a seat,
+// read off the peer's own pool row. "" means the
 // dispatcher would sling the bead, so the guard must count it; anything else is
 // a hold, so the guard must not.
 func TestSpecPeerHeldFrom(t *testing.T) {
@@ -1639,7 +1637,7 @@ func TestSpecPeerHeldFrom(t *testing.T) {
 	off.ShapeGate = specdispatch.ShapeGateOff
 	// resting is the town's answer for a peer whose last sling failed at
 	// session start: a throttle the bead's own fields do not carry, so the
-	// guard has to be told it (gt-mqa3r).
+	// guard has to be told it.
 	resting := off
 	resting.Backoff = func(beadID string) string {
 		if beadID == "gt-peer" {
@@ -1700,9 +1698,9 @@ func TestSpecPeerHeldFrom(t *testing.T) {
 		{"an open blocking dependency is not on the ready board", beadsfake.New(),
 			peer(func(p *duplicateCandidate) { p.Ready.OpenBlockers = []string{"gt-x"} }), knobs, "peer blocked by gt-x"},
 		// The tick skips a bead whose formula declaration it cannot read, so the
-		// bead is never slung with it (gt-j5cr2). Read as slingable, such a head
+		// bead is never slung with it. Read as slingable, such a head
 		// refused every lower-ranked bead sharing its test while it stayed
-		// broken and was itself never dispatched (gt-7cmjp).
+		// broken and was itself never dispatched.
 		{"a formula declaration the tick cannot read holds its bead", beadsfake.New(),
 			peer(func(p *duplicateCandidate) {
 				p.Ready.Labels = []string{specdispatch.FormulaLabelPrefix + "mol-a", specdispatch.FormulaLabelPrefix + "mol-b"}
@@ -1731,7 +1729,7 @@ func TestSpecPeerHeldFrom(t *testing.T) {
 // The peer-hold answer and the tick's skip line are read by different rules —
 // the guard weighs the first as a verdict, the dispatch.idle rule matches the
 // second by prefix — so giving them one prefix let a peer's answer count as a
-// candidate's skip (gt-mz7v7).
+// candidate's skip.
 func TestPeerHoldAnswerDoesNotWearTheCandidatesSkipPrefix(t *testing.T) {
 	t.Parallel()
 	knobs := specHoldKnobs{MaxPriority: 2, ShapeGate: specdispatch.ShapeGateOff, Warn: io.Discard}
@@ -1749,7 +1747,7 @@ func TestPeerHoldAnswerDoesNotWearTheCandidatesSkipPrefix(t *testing.T) {
 
 // An urgent peer is not held by an overlap: the dispatcher would sling it
 // anyway, so the guard reads it as the cluster's next move and refuses the
-// bead behind it instead of letting both go (gt-iydx1). A P2 peer keeps the
+// bead behind it instead of letting both go. A P2 peer keeps the
 // hold and lets the cluster past.
 func TestSpecPeerHeldFromUrgentPeerSkipsTheOverlapHold(t *testing.T) {
 	t.Parallel()
@@ -1791,8 +1789,8 @@ func TestSpecPeerHeldFromUrgentPeerSkipsTheOverlapHold(t *testing.T) {
 // sling for up to an hour (dispatch.StartupBackoff). Read as the cluster's next
 // move, it refused every bead sharing its test for the length of its rest: on
 // devops 2026-10-25 that was 180 deferred slings in twenty minutes, each with a
-// charged seat and a 7-8 second attempt, and no bead of the cluster dispatched
-// (gt-mqa3r). The peer-hold question answers the rest, so the guard lets the
+// charged seat and a 7-8 second attempt, and no bead of the cluster dispatched.
+// The peer-hold question answers the rest, so the guard lets the
 // cluster's next bead through.
 func TestOverlapGuardLetsTheClusterPastAPeerInStartupBackoff(t *testing.T) {
 	t.Parallel()
@@ -1848,7 +1846,7 @@ func TestOverlapGuardLetsTheClusterPastAPeerInStartupBackoff(t *testing.T) {
 	// The answer is worth exactly the rest. Once the window has run out the
 	// head is the dispatcher's next move again, so the guard refuses the tail
 	// on its rank as it did before the failure: the exemption must not outlive
-	// the record it reads (gt-36qvt).
+	// the record it reads.
 	aged := fmt.Sprintf(`{"bead_id":%q,"count":1,"last_failure":%q,"reason":"session start failed"}`,
 		peer.ID, time.Now().Add(-dispatch.StartupBackoffBase-time.Minute).UTC().Format(time.RFC3339))
 	record := filepath.Join(townRoot, ".runtime", "sling-startup-failures", peer.ID+".json")
@@ -1866,7 +1864,7 @@ func TestOverlapGuardLetsTheClusterPastAPeerInStartupBackoff(t *testing.T) {
 	// The answer excuses a bead with no session, never one working the defect:
 	// a head that took the seat is refused as live work on the shared test
 	// even while a backoff record rests it. That refusal is sling.Blocking's
-	// in-flight rule, not the backoff answer outliving its window (gt-36qvt).
+	// in-flight rule, not the backoff answer outliving its window.
 	if err := dispatch.RecordStartupFailure(townRoot, peer.ID, "session start failed again"); err != nil {
 		t.Fatalf("recording the second startup failure: %v", err)
 	}
@@ -1887,9 +1885,9 @@ func TestOverlapGuardLetsTheClusterPastAPeerInStartupBackoff(t *testing.T) {
 // defect is not the cluster's next move, however eligible it is. Without that
 // question the peer-hold answer lapsed as soon as a rest ended: the head was
 // next again, so the guard refused its cluster while the live work that held
-// the head could run for hours — a refusal outliving the rest it replaced
-// (gt-36qvt). An urgent head is the exception: a P0 or P1 head skips the
-// overlap hold, so it is the next move and the tail waits behind it (gt-iydx1).
+// the head could run for hours — a refusal outliving the rest it replaced.
+// An urgent head is the exception: a P0 or P1 head skips the
+// overlap hold, so it is the next move and the tail waits behind it.
 func TestOverlapGuardAnswersAPeerLiveWorkHoldsByPriority(t *testing.T) {
 	t.Parallel()
 	// The head names two tests, one of which the live seat holds. The tail
@@ -2006,7 +2004,7 @@ func TestSpecHoldKnobsFromReadsTheTown(t *testing.T) {
 // TestPrecedesIsTheReadyBoardOrder pins the guard's ranking to the dispatcher's
 // (specdispatch.Order): lower priority number, then earlier creation, then bead
 // ID. If the two drift, the bead the guard lets through is not the one the
-// board would sling first, and the cluster deadlocks again (gt-nlkba).
+// board would sling first, and the cluster deadlocks again.
 func TestPrecedesIsTheReadyBoardOrder(t *testing.T) {
 	t.Parallel()
 	rows := []struct {
@@ -2045,7 +2043,7 @@ func TestPrecedesIsTheReadyBoardOrder(t *testing.T) {
 			t.Fatalf("guard order %v, board order %v", guardOrder, specOrder)
 		}
 	}
-} // TestDuplicateOverlapSkipsEpics (gt-fudap): an epic's prose enumerates its
+} // TestDuplicateOverlapSkipsEpics: an epic's prose enumerates its
 // children's tests and files rather than naming one defect, so a shared test
 // name against an epic says nothing about duplication. The seat-refill failure
 // behind this bead slung task gt-idv8s, which shares TestIntegration with open
@@ -2082,7 +2080,7 @@ func TestDuplicateOverlapSkipsEpics(t *testing.T) {
 	}
 }
 
-// TestListDuplicateCandidatesCarriesIssueType (gt-fudap): the pool must keep
+// TestListDuplicateCandidatesCarriesIssueType: the pool must keep
 // each bead's issue type, or the epic exclusion above cannot fire on real data
 // — bd list carries the type and the candidate reduction dropped it.
 func TestListDuplicateCandidatesCarriesIssueType(t *testing.T) {
