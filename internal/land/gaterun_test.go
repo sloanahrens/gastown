@@ -33,6 +33,42 @@ func TestParseGateRunLog(t *testing.T) {
 	}
 }
 
+// TestParseGateRunLogLintBesideTheTier reads a log in the gate's new order, where lint runs
+// beside the unit tier so its output follows the tier: setup ends at the build line, build ends
+// at the unit-tier line, and lint's seconds come from the "gate: check lint" line rather than
+// the line order.
+func TestParseGateRunLogLintBesideTheTier(t *testing.T) {
+	t.Parallel()
+	log := "2026-11-19T10:00:00Z " + runnerTaskLine + "\r\n" +
+		"2026-11-19T10:00:16Z gate: build (go build ./...)\r\n" +
+		"2026-11-19T10:00:20Z gate: unit tier (every package)\r\n" +
+		"2026-11-19T10:00:21Z lint: golangci-lint run --timeout=5m\r\n" +
+		"2026-11-19T10:01:00Z gate: check lint 25s\r\n" +
+		"2026-11-19T10:01:00Z gate: check machinecheck 12s\r\n" +
+		"2026-11-19T10:02:30Z gate: PASSED in 150s wall\r\n"
+
+	want := GateRun{SetupS: 16, LintS: 25, BuildS: 4, UnitWallS: 150, Passed: true,
+		Checks: map[string]float64{"lint": 25, "machinecheck": 12}}
+	if got := ParseGateRunLog(log); !reflect.DeepEqual(got, want) {
+		t.Errorf("ParseGateRunLog() = %+v, want %+v", got, want)
+	}
+}
+
+// TestParseGateRunLogSetupWithNoBuildLine reads a log with a lint line and no build line, as a
+// lint failure on the old recipe leaves: setup still runs from the task line to the first lint
+// line, and lint has no span of its own.
+func TestParseGateRunLogSetupWithNoBuildLine(t *testing.T) {
+	t.Parallel()
+	log := "2026-11-19T10:00:00Z " + runnerTaskLine + "\r\n" +
+		"2026-11-19T10:00:16Z lint: golangci-lint run --timeout=5m\r\n" +
+		"2026-11-19T10:00:21Z gate: FAILED at lint\r\n"
+
+	want := GateRun{SetupS: 16, FailedCheck: "lint"}
+	if got := ParseGateRunLog(log); !reflect.DeepEqual(got, want) {
+		t.Errorf("ParseGateRunLog() = %+v, want %+v", got, want)
+	}
+}
+
 // TestParseGateRunLogFailed reads a failed gate's verdict: the wall comes from the line and passed
 // is false.
 func TestParseGateRunLogFailed(t *testing.T) {
