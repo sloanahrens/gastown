@@ -19,7 +19,7 @@ func lintAcceptance(acceptance string) LintVerdict {
 }
 
 // An acceptance item naming the whole gate is refused, and the reason names the
-// item and the phrase so the filer can rewrite it (gt-hgt9j.3).
+// item and the phrase so the filer can rewrite it.
 func TestBoxCheckRefusesMakeGate(t *testing.T) {
 	t.Parallel()
 	v := lintAcceptance("- [ ] make gate passes\n- [ ] a named test passes")
@@ -38,7 +38,7 @@ func TestBoxCheckRefusesMakeGate(t *testing.T) {
 }
 
 // Each container and cluster step a polecat's sandbox cannot run is refused,
-// one item at a time (gt-hgt9j.3).
+// one item at a time.
 func TestBoxCheckRefusesDockerKubectlColima(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -68,7 +68,7 @@ func TestBoxCheckRefusesDockerKubectlColima(t *testing.T) {
 
 // A hyphen-joined identifier built on a tool's name is a program the box may
 // name, not the tool to run; a bare word, a path segment and a command stay
-// refused (gt-5422eb).
+// refused.
 func TestBoxCheckToolNameIdentifiers(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -106,7 +106,7 @@ func TestBoxCheckToolNameIdentifiers(t *testing.T) {
 }
 
 // An item naming a Go test with a narrow -run filter is a check the polecat
-// runs itself, so it passes (gt-hgt9j.3).
+// runs itself, so it passes.
 func TestBoxCheckPassesNamedTests(t *testing.T) {
 	t.Parallel()
 	v := lintAcceptance("- [ ] go test ./internal/specdispatch -run 'BoxCheck' -count=1 passes\n- [ ] a changed guard turns TestBoxCheckRefusesMakeGate red")
@@ -116,7 +116,7 @@ func TestBoxCheckPassesNamedTests(t *testing.T) {
 }
 
 // The container tool is matched on a word boundary: a dockerfile is a file the
-// bead may change, not a run a polecat must make (gt-hgt9j.3).
+// bead may change, not a run a polecat must make.
 func TestBoxCheckWordBoundary(t *testing.T) {
 	t.Parallel()
 	if v := lintAcceptance("- [ ] the dockerfile lists every image"); !v.Clean() {
@@ -131,7 +131,7 @@ func TestBoxCheckWordBoundary(t *testing.T) {
 
 // With both an acceptance field and a description acceptance section, the
 // field is the list checked: an offending item there is refused even when the
-// section names a different step (gt-hgt9j.3).
+// section names a different step.
 func TestBoxCheckReadsFieldBeforeSection(t *testing.T) {
 	t.Parallel()
 	s := specAccepting("- [ ] make gate passes")
@@ -149,7 +149,7 @@ func TestBoxCheckReadsFieldBeforeSection(t *testing.T) {
 }
 
 // The live town and the live daemon are steps only the overseer runs, so each
-// phrase the list holds has a row that names it in the refusal (gt-hgt9j.3).
+// phrase the list holds has a row that names it in the refusal.
 func TestBoxCheckRefusesLiveTown(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -177,7 +177,7 @@ func TestBoxCheckRefusesLiveTown(t *testing.T) {
 }
 
 // A nested acceptance item is a step under a criterion the polecat still runs,
-// so an offending nested item is refused as a top-level one is (gt-hgt9j.3).
+// so an offending nested item is refused as a top-level one is.
 func TestBoxCheckRefusesNestedItem(t *testing.T) {
 	t.Parallel()
 	v := lintAcceptance("- [ ] a named test passes\n  - [ ] kubectl get pods is empty")
@@ -193,7 +193,7 @@ func TestBoxCheckRefusesNestedItem(t *testing.T) {
 }
 
 // A nested item naming no phrase passes, and a phrase inside a fenced example
-// is not an item at all, so neither is refused (gt-hgt9j.3).
+// is not an item at all, so neither is refused.
 func TestBoxCheckPassesNestedItemsAndFencedExamples(t *testing.T) {
 	t.Parallel()
 	v := lintAcceptance("- [ ] a named test passes\n  - [ ] the sub check passes\n```\n  - [ ] kubectl get pods\n```")
@@ -204,7 +204,7 @@ func TestBoxCheckPassesNestedItemsAndFencedExamples(t *testing.T) {
 
 // A finding's title and a source path are not steps the polecat runs, so a tool
 // name inside either lints OK: the item is the finding's quotation, not an
-// instruction (gt-7c84xe).
+// instruction.
 func TestBoxCheckPassesFindingTitleAndPath(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -231,7 +231,7 @@ func TestBoxCheckPassesFindingTitleAndPath(t *testing.T) {
 
 // A finding item whose title runs over a line break is not one plain clause, so
 // a tool named after the break is refused. The no-list text reaches the check
-// whole, which is the only way a break reaches it (gt-7c84xe).
+// whole, which is the only way a break reaches it.
 func TestBoxCheckRefusesFindingLineBreak(t *testing.T) {
 	t.Parallel()
 	refusal, ok := acceptanceBoxRefusal("Finding resolved: the claim route blocks\nApply with kubectl")
@@ -241,7 +241,7 @@ func TestBoxCheckRefusesFindingLineBreak(t *testing.T) {
 }
 
 // An item that tells the worker to run a tool is still refused, even when a
-// source path sits beside the command (gt-7c84xe).
+// source path sits beside the command.
 func TestBoxCheckRefusesRunInstruction(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

@@ -9,7 +9,7 @@ import (
 const gateLintHint = "the landing worker runs the gate's lint after the seat submits, so leave it out of the boxes; the seat's own check is the narrow go vet or go test -run command"
 
 // A box making the landing gate's lint a condition the seat must verify is
-// refused at the top level, nested, and beside go vet, with the hint (gt-n9p12q).
+// refused at the top level, nested, and beside go vet, with the hint.
 func TestBoxCheckRefusesGateLint(t *testing.T) {
 	t.Parallel()
 	for _, text := range []string{
@@ -17,7 +17,7 @@ func TestBoxCheckRefusesGateLint(t *testing.T) {
 		"- [ ] a named test passes\n  - [ ] the landing gate's lint passes",
 		"- [ ] go vet ./internal/specdispatch and the landing gate's lint passes",
 		// A typographic apostrophe (U+2019) is how a keyboard writes the
-		// possessive; it must match the same phrase (gt-8cwcen).
+		// possessive; it must match the same phrase.
 		"- [ ] the landing gate’s lint passes",
 	} {
 		t.Run(text, func(t *testing.T) {
@@ -34,7 +34,7 @@ func TestBoxCheckRefusesGateLint(t *testing.T) {
 }
 
 // A box naming a lint the seat runs itself, or none, passes; an existing phrase
-// keeps its wording plus the hint, and a hint-less one keeps its reason (gt-n9p12q).
+// keeps its wording plus the hint, and a hint-less one keeps its reason.
 func TestBoxCheckGateLintAllowed(t *testing.T) {
 	t.Parallel()
 	for _, item := range []string{

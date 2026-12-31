@@ -23,7 +23,7 @@ func boxWarnSpec(items int, labels ...string) Spec {
 // A bead carrying four acceptance items is not warned; five and six get one
 // line naming their count, and a bead the overseer waived with size-ok is not
 // warned at all. Every row goes through Lint, so removing the warning from the
-// lint turns the 5 and 6 rows red (gt-7hrz5i).
+// lint turns the 5 and 6 rows red.
 func TestAcceptanceWarnings(t *testing.T) {
 	t.Parallel()
 
@@ -61,8 +61,7 @@ func TestAcceptanceWarnings(t *testing.T) {
 
 // The acceptance-count warning is advisory: a six-item bead dispatches with
 // the same route and the same one-line verdict as a four-item bead, and an
-// epic with six items — not work a worker takes — gets no warning
-// (gt-7hrz5i).
+// epic with six items — not work a worker takes — gets no warning.
 func TestLintWarnsOnManyAcceptanceItems(t *testing.T) {
 	t.Parallel()
 

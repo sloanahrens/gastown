@@ -89,7 +89,7 @@ func TestAdviceExcludedLabelWarns(t *testing.T) {
 }
 
 // otherRigAdviceSpec is adviceSpec as a bead of the gastown rig in a town of the
-// rigs named (gt-qotsst).
+// rigs named.
 func otherRigAdviceSpec(constraints string, rigs ...string) Spec {
 	s := adviceSpec("Fix the parser.", constraints, "- [ ] the parser reads the file")
 	s.Rig = "gastown"

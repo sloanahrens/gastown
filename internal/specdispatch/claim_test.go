@@ -219,7 +219,7 @@ func TestClaimBareNameAndUnreadClaimDoNotHold(t *testing.T) {
 		{
 			// The list row can still carry the path while design and notes go
 			// unread. The rule must read the flag, not the leftover path: an
-			// unread claim is unknown, so it holds nothing (gt-dnp9c).
+			// unread claim is unknown, so it holds nothing.
 			name:      "an unread peer whose row still spells the file",
 			candidate: fullPath,
 			peer:      Claimant{ID: "fr-z64c", Status: "in_progress", Assignee: seat, ClaimUnread: true, Paths: []string{claimTestFile}},
@@ -243,7 +243,7 @@ func TestClaimBareNameAndUnreadClaimDoNotHold(t *testing.T) {
 // TestUnreadClaimPeers names the peers whose unknown claim must be reported:
 // one in flight, or one the tick slates ahead, holds nothing in
 // TargetClaimHold, so the tick says which peer it could not read rather than
-// letting the unknown claim look idle (gt-dnp9c).
+// letting the unknown claim look idle.
 func TestUnreadClaimPeers(t *testing.T) {
 	t.Parallel()
 	const seat = "fractals/polecats/cantor"
@@ -410,7 +410,7 @@ func TestClaimHandoffBeadIsNotAPeer(t *testing.T) {
 		{name: "the runtime spelling", labels: []string{"gt:handoff"}, assignee: "town/crew/dipper"},
 		{name: "a handoff note among other labels", labels: []string{"gt:task", "handoff"}, assignee: "town/crew/dipper"},
 		// The label alone marks the note: a polecat's own handoff bead is
-		// still not work on the file (gt-asvow).
+		// still not work on the file.
 		{name: "a polecat's handoff note", labels: []string{"handoff"}, assignee: "gastown/polecats/dipper"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -431,7 +431,7 @@ func TestClaimHandoffBeadIsNotAPeer(t *testing.T) {
 // held by a crew or bird identity is not work on the file, while the same bead
 // on a polecat seat still holds the candidate and the reason names the seat. An
 // assignee the rule cannot read is not a crew session, so it keeps holding
-// rather than release the file on a record that lost its seat (gt-d5f5q).
+// rather than release the file on a record that lost its seat.
 func TestClaimCrewAssigneeIsNotAPeer(t *testing.T) {
 	t.Parallel()
 	const path = "internal/bdshim/differential_helpers_test.go"
