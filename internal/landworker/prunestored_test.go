@@ -10,8 +10,7 @@ import (
 // TestPruneStored: the worker prunes the review-ahead store once, on its first
 // successful ready list and before any review is offered, and never again. A
 // failed list leaves the call for a later pass, a failed prune is one log line
-// not repeated, a removal logs how many, and a nil field does nothing
-// (gt-vlecqo).
+// not repeated, a removal logs how many, and a nil field does nothing.
 func TestPruneStored(t *testing.T) {
 	t.Parallel()
 

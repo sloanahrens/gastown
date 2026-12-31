@@ -16,7 +16,7 @@ var skippedRun = combinedFor(statusContext, forgejo.StateSkipped)
 
 // TestPostLandPerCommitSkippedEntryCoveredByNewerGreen: a per-commit runner
 // drops a skipped older entry when a newer commit it is an ancestor of reads
-// success in the same pass; other entries and unproven ancestry wait (gt-ziilat).
+// success in the same pass; other entries and unproven ancestry wait.
 func TestPostLandPerCommitSkippedEntryCoveredByNewerGreen(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -75,7 +75,7 @@ func TestPostLandPerCommitSkippedEntryCoveredByNewerGreen(t *testing.T) {
 
 // TestPostLandPerCommitLateVerdictFires: with PerCommit set, a late red or green
 // for an older commit fires (OnRed, OnGreen); without it the same verdicts move
-// nothing (gt-9gxuo7).
+// nothing.
 func TestPostLandPerCommitLateVerdictFires(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -112,7 +112,7 @@ func TestPostLandPerCommitLateVerdictFires(t *testing.T) {
 
 // TestPostLandPerCommitCanceledEntrySurvivesANewerGreen: a newer green covers a
 // canceled entry for an older commit unless PerCommit is set. With it the entry
-// stays, and Alarms reports it once its timeout passes (gt-9gxuo7).
+// stays, and Alarms reports it once its timeout passes.
 func TestPostLandPerCommitCanceledEntrySurvivesANewerGreen(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

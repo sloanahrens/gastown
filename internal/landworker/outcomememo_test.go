@@ -46,7 +46,7 @@ func TestOutcomeMemoHoldsOnlyARowItCanProveIsUnchanged(t *testing.T) {
 }
 
 // countingStore counts the bd calls a pass makes, by verb as the census does,
-// and moves a bead's updated_at on a comment when bd would (gt-r9pj9).
+// and moves a bead's updated_at on a comment when bd would.
 type countingStore struct {
 	*beadsfake.Fake
 	bumpOnComment bool
@@ -151,7 +151,7 @@ func refuseEveryPass(t *testing.T) (*harness, *countingStore, *readingLander) {
 }
 
 // A held bead whose row has not moved is one the worker already judged: a
-// second pass pays for the list and nothing else (gt-r9pj9).
+// second pass pays for the list and nothing else.
 func TestPassReadsAHeldBeadOnlyOnceWhileItsRowStandsStill(t *testing.T) {
 	t.Parallel()
 	h, cs, l := refuseEveryPass(t)
@@ -180,7 +180,7 @@ func TestPassReadsAHeldBeadOnlyOnceWhileItsRowStandsStill(t *testing.T) {
 }
 
 // A bead someone changed is read on the next pass, so a resubmission or a
-// human's note never waits out the hold (gt-r9pj9).
+// human's note never waits out the hold.
 func TestPassReadsAHeldBeadAgainOnceItsRowMoves(t *testing.T) {
 	t.Parallel()
 	h, cs, l := refuseEveryPass(t)
@@ -208,7 +208,7 @@ func TestPassReadsAHeldBeadAgainOnceItsRowMoves(t *testing.T) {
 }
 
 // A bead the landing finds not ready is held on the same wait a refusal gets,
-// never re-read or re-landed on every pass (gt-r9pj9).
+// never re-read or re-landed on every pass.
 func TestPassHoldsABeadTheLandingFindsNotReady(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -234,7 +234,7 @@ func TestPassHoldsABeadTheLandingFindsNotReady(t *testing.T) {
 
 // The refusal a held bead carries is posted once, and the pass that posts it
 // learns where its own comment left the row: the passes inside the hold pay
-// neither a read of the bead nor another landing attempt (gt-r9pj9).
+// neither a read of the bead nor another landing attempt.
 func TestPassPostsTheRefusalAnnotationOnce(t *testing.T) {
 	t.Parallel()
 	h, cs, l := refuseEveryPass(t)
@@ -262,7 +262,7 @@ func TestPassPostsTheRefusalAnnotationOnce(t *testing.T) {
 
 // An annotation is posted once per reason even when a bead's outcomes
 // alternate: one remembered key would let an infrastructure notice and a
-// refusal take turns re-posting each other (gt-r9pj9).
+// refusal take turns re-posting each other.
 func TestPassDoesNotRepostAnAnnotationWhenOutcomesAlternate(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -302,7 +302,7 @@ func TestPassDoesNotRepostAnAnnotationWhenOutcomesAlternate(t *testing.T) {
 }
 
 // The census-style count: three held beads over ten passes cost the list call
-// each pass plus what the first pass read, and nothing else (gt-r9pj9).
+// each pass plus what the first pass read, and nothing else.
 func TestPassOverHeldBeadsCostsOnlyTheListAfterTheFirstRead(t *testing.T) {
 	t.Parallel()
 	h, cs, l := refuseEveryPass(t)
@@ -330,8 +330,7 @@ func TestPassOverHeldBeadsCostsOnlyTheListAfterTheFirstRead(t *testing.T) {
 
 // A resubmission after a human rejection is landed by the ready pass even
 // when a stored-only sweep meets it first: the sweep consumes nothing, which
-// sets no wait, so the earlier wait must not move onto the new row
-// (gt-o5xinv).
+// sets no wait, so the earlier wait must not move onto the new row.
 func TestPassLandsAResubmissionAfterASweepWithNoStoredVerdict(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)

@@ -687,7 +687,7 @@ func TestPostLandStatusFailedSavesRaiseTheStoreFailure(t *testing.T) {
 var canceledRun = &forgejo.CombinedStatus{Statuses: []forgejo.CommitStatus{{Context: statusContext, Status: forgejo.StateFailure, Description: postLandCancelledDescription}}}
 
 // TestPostLandStatusCoveredEntryRaisesNothing: a canceled run's entry raised an unknown
-// item an hour later though a newer commit passed; a green on a descendant drops it (gt-82n9ew).
+// item an hour later though a newer commit passed; a green on a descendant drops it.
 func TestPostLandStatusCoveredEntryRaisesNothing(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -738,7 +738,7 @@ func TestPostLandStatusCoveredEntryRaisesNothing(t *testing.T) {
 }
 
 // TestPostLandStatusCoveredOrphanClears: a green on a descendant clears an
-// orphaned entry's item; with no descendant green the item stays (gt-qr1msg).
+// orphaned entry's item; with no descendant green the item stays.
 func TestPostLandStatusCoveredOrphanClears(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
