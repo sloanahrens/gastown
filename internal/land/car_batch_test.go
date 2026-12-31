@@ -441,10 +441,15 @@ func TestStackBatchResetFailureEndsTheStack(t *testing.T) {
 		unrev := bw.addWork(t, "gt-one", "polecat/one/gt-one+x1", bw.f.base, map[string]string{"g1.txt": "one\n"}, false)
 		g1 := bw.addWork(t, "gt-two", "polecat/two/gt-two+x1", bw.f.base, map[string]string{"g2.txt": "two\n"}, true)
 		g2 := bw.addWork(t, "gt-three", "polecat/three/gt-three+x1", bw.f.base, map[string]string{"g3.txt": "three\n"}, true)
+		var out strings.Builder
+		bw.l.Out = &out
 		members, outcomes, cleanup := bw.l.stackBatch(context.Background(), []Work{unrev, g1, g2})
 		defer cleanup()
 		if len(outcomes) != 1 || outcomes[0].Work.BeadID != unrev.BeadID || !outcomes[0].Left || outcomes[0].Err != nil {
 			t.Fatalf("outcomes = %+v; want one Left outcome for %s", outcomes, unrev.BeadID)
+		}
+		if !strings.Contains(out.String(), "gt-one: batch: the worktree could not be reset (git reset: failed)") {
+			t.Errorf("log does not record the failed reset of %s in the no-member case", unrev.BeadID)
 		}
 		if len(members) != 2 || members[0].car.w.BeadID != g1.BeadID || members[1].car.w.BeadID != g2.BeadID {
 			t.Fatalf("members = %d; want %s then %s stacked", len(members), g1.BeadID, g2.BeadID)
