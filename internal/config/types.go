@@ -43,7 +43,7 @@ type TownConfig struct {
 	// ResolveForgeOwner.
 	Forge *ForgeConfig `json:"forge,omitempty"`
 	// Registry is the rig registry, mayor/rigs.json's whole document, once
-	// gt config migrate moved it here (layout.go, gt-y3pgh.7). Its presence
+	// gt config migrate moved it here (layout.go). Its presence
 	// marks the two-file layout. Read it with LoadRigsConfig on the
 	// mayor/rigs.json path, which follows it here.
 	Registry *RigsConfig `json:"registry,omitempty"`
@@ -61,8 +61,7 @@ type TownConfig struct {
 // the local machine. ContainerHost is the name the same server answers to from
 // inside the daemon's container, which reaches the host's loopback-bound
 // server by another name; it stands in for Host only there, and a town that
-// sets it runs the same server named both ways (ResolveDoltEndpointFor,
-// gt-qpeei.17).
+// sets it runs the same server named both ways (ResolveDoltEndpointFor).
 type DoltEndpoint struct {
 	Host          string `json:"host,omitempty"`
 	ContainerHost string `json:"container_host,omitempty"`
@@ -207,10 +206,10 @@ type TownSettings struct {
 	Operational *OperationalConfig `json:"operational,omitempty"`
 
 	// Secrets sets how the town treats a literal token in an agent's env
-	// (secrets.go, gt-y3pgh.5).
+	// (secrets.go).
 	Secrets *SecretsConfig `json:"secrets,omitempty"`
 
-	// Ring names the key that signs the One (ring_key.go, gt-6mlik.2).
+	// Ring names the key that signs the One (ring_key.go).
 	Ring *RingConfig `json:"ring,omitempty"`
 
 	// Prime configures gt prime's optional sections ("prime" in
@@ -232,7 +231,7 @@ type TownSettings struct {
 
 	// Daemon is the daemon patrol document (heartbeat, patrols):
 	// settings/config.json's "daemon" section on the two-file layout
-	// (layout.go, gt-y3pgh.7). Read it with LoadDaemonPatrolConfig on the
+	// (layout.go). Read it with LoadDaemonPatrolConfig on the
 	// mayor/daemon.json path.
 	Daemon *DaemonPatrolConfig `json:"daemon,omitempty"`
 	// Escalation is the escalation routing document:
@@ -250,7 +249,7 @@ type TownSettings struct {
 
 	// Operator names the human operator's identities: the author strings a
 	// decision comment may carry, and the handles a bead's assignee may hold
-	// (operator.names, gt-ywuip). Absent, no name is entitled: the setting
+	// (operator.names). Absent, no name is entitled: the setting
 	// fails closed, and the overseer sets it before the install that reads it.
 	Operator *OperatorConfig `json:"operator,omitempty"`
 }
@@ -275,7 +274,7 @@ func (c *DashboardConfig) NewsEnabled() bool {
 }
 
 // OperatorConfig is the human operator's identities (settings/config.json's
-// "operator" section, gt-ywuip).
+// "operator" section).
 type OperatorConfig struct {
 	// Names are the author identities the operator writes a bead's comments
 	// under: a name listed here is entitled to record a decision, and an
@@ -345,7 +344,7 @@ type OperationalConfig struct {
 	ContainerGate *ContainerGateThresholds `json:"container_gate,omitempty"`
 
 	// Health holds every threshold of the town health signal
-	// (internal/townhealth, gt-s3rec.2); absent keys keep its defaults.
+	// (internal/townhealth); absent keys keep its defaults.
 	Health *townhealth.Settings `json:"health,omitempty"`
 
 	// Overseer holds the silent-overseer rule's knobs (gt-3a6h6).
@@ -380,7 +379,7 @@ type OverseerThresholds struct {
 type DoltThresholds struct {
 	// CommitsPerDayWarn is the per-database count of Dolt commits in the
 	// last 24h above which gt doctor warns and gt status marks the database
-	// (default 500, the D3 target after bd batches its writes; gt-8z769.4).
+	// (default 500, the D3 target after bd batches its writes).
 	CommitsPerDayWarn *int `json:"commits_per_day_warn,omitempty"`
 
 	// The seven server tunables below are settings facts (gt-y3pgh.2.3).
@@ -432,7 +431,7 @@ type ContainerGateThresholds struct {
 	// YieldToGate makes a new non-gate suite (crew, polecat) wait while a
 	// gate holds a gate-reserved slot, so the merge gate never shares the
 	// machine with a suite that started after it. Running suites are never
-	// preempted and gates never yield (default true, gt-22hdp.29).
+	// preempted and gates never yield (default true).
 	YieldToGate *bool `json:"yield_to_gate,omitempty"`
 	// MaxGateYield caps how long one non-gate acquisition yields to running
 	// gates in total, so a hung gate or back-to-back gates cannot starve it
@@ -529,7 +528,7 @@ type DaemonThresholds struct {
 	// CPUClassSize is how many CPU-heavy host builds (go build, go vet and
 	// go test from a crew checkout) may run at once townwide. A build past the
 	// cap queues in arrival order for a free slot instead of piling onto the
-	// host beside the others (default 3, gt-bq68w).
+	// host beside the others (default 3).
 	CPUClassSize *int `json:"cpu_class_size,omitempty"`
 }
 
@@ -685,7 +684,7 @@ type RigEntry struct {
 	BeadsConfig *BeadsConfig `json:"beads,omitempty"`
 	// Parked is set while the rig is parked: dispatch and the daemon start
 	// nothing for it. gt rig park and gt rig unpark are its only writers
-	// (gt-y3pgh.4, D5 Q5); everything else reads it through townconfig.
+	// (D5 Q5); everything else reads it through townconfig.
 	Parked *RigParked `json:"parked,omitempty"`
 	// DispatchHold is set while new automatic dispatches skip the rig. gt rig
 	// hold and gt rig release are its only writers (gt-vty1v); automatic
@@ -1373,7 +1372,7 @@ type MergeQueueConfig struct {
 	// time per rig, coalescing landings that finish while one runs; a red
 	// run comments on the landed bead and, when the landing is the sole
 	// change since the last green commit, reverts it through a revert bead
-	// (`RevertLanded`, gt-v4ssj.4.1; gt-0jgnd is one). Only a direct push with
+	// (`RevertLanded`). Only a direct push with
 	// no work bead is never reverted. An UNKNOWN verdict reverts nothing.
 	// Empty disables it. Read only from the rig's own settings/config.json,
 	// so merged repo content cannot choose it.
@@ -1399,7 +1398,7 @@ type MergeQueueConfig struct {
 	// off. A red status files a bead and never reverts.
 	PostLandIntegrationStatusContext string `json:"post_land_integration_status_context,omitempty"`
 
-	// Forgejo is the rig's Forgejo landing block (gt-fn9e6.3, slice 3 of
+	// Forgejo is the rig's Forgejo landing block (slice 3 of
 	// docs/design/forgejo-primary-landing.md): where its remote is, which
 	// gate workflow tests a candidate, which bot logins act for it, and
 	// where main is mirrored. Nil means the rig has none, which is every rig
@@ -1894,8 +1893,7 @@ type SandboxProfile struct {
 	ControlPlaneHost string   `json:"control_plane_host"`     // default "host.docker.internal"
 	ForgejoHost      string   `json:"forgejo_host,omitempty"` // the sandbox's Forgejo host; "" = ControlPlaneHost
 	// ForgejoPerSeat asks the sandbox create request to attach the seat's own
-	// forgejo-seat-<polecat> provider in place of forgejo-polecat (gt-qxgxom;
-	// the swap lands with gt-9x9wv8). Validate requires providers to list
+	// forgejo-seat-<polecat> provider in place of forgejo-polecat. Validate requires providers to list
 	// forgejo-polecat.
 	ForgejoPerSeat bool   `json:"forgejo_per_seat,omitempty"`
 	CacheVolume    string `json:"cache_volume,omitempty"` // "{rig}" expands to the rig name
@@ -2355,7 +2353,7 @@ type PolecatPool struct {
 	// decodes.
 	Mode string `json:"mode,omitempty"`
 	// ShapeGate is what the dispatcher does with a candidate's shape lint
-	// (`gt spec lint`, gt-mmsr2) before it slings it: "off" runs no lint;
+	// (`gt spec lint`) before it slings it: "off" runs no lint;
 	// "warn" holds a refused bead with one SHAPE comment and no label, and
 	// holds a bead that needs planning under needs-planning; "refuse" holds
 	// a refused bead and labels it needs-shape (gt-cq5gb). A bead labeled

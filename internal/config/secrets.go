@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-// Secrets by reference (gt-y3pgh.5, D5 Q6). A token lives in
+// Secrets by reference (D5 Q6). A token lives in
 // settings/daemon.env (mode 0600) and an agent's env block in
 // settings/config.json names it as a ${VAR} reference:
 //

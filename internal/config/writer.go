@@ -16,7 +16,7 @@ import (
 // for a writer that refuses rather than queues behind it (UpdateConfigJSONNoWait).
 var ErrConfigLocked = errors.New("the config file's lock is held by another writer")
 
-// The one writer for town config files (gt-y3pgh.1, D5). Every write:
+// The one writer for town config files (D5). Every write:
 //
 //   - holds an exclusive flock on <file>.lock for the whole read-modify-write,
 //     so two gt processes never lose each other's update;

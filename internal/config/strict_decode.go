@@ -16,7 +16,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// Strict decoding for town config files (gt-y3pgh.1, D5). A config file
+// Strict decoding for town config files (D5). A config file
 // decodes only when it is one JSON value whose every object key is declared
 // by the Go type it decodes into. An unknown key is a parse error, not a
 // silently ignored setting (G3-17): a misspelled or retired knob must be

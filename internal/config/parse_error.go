@@ -11,7 +11,7 @@ import (
 
 // ErrUnparseable marks a town config file that exists but does not decode
 // into its Go type. gt fails closed on it: the town does not start, no
-// session spawns, and no writer replaces the file (gt-fcxe9.10, G3-03, G3-04).
+// session spawns, and no writer replaces the file (G3-03, G3-04).
 // A missing file is a different answer and is not this error.
 var ErrUnparseable = errors.New("config file does not parse")
 
