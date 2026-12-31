@@ -3029,7 +3029,7 @@ func (d *Daemon) heartbeat(state *State) {
 
 	// The standby (the town E-stop, a Waned Ring, or the boot gate while
 	// infrastructure is not answering) holds dispatch and restarts, not upkeep:
-	// Dolt stays supervised and the logs keep rotating (gt-4k3fj.8). It holds
+	// Dolt stays supervised and the logs keep rotating. It holds
 	// the lifecycle steps in heartbeatSteps; the operator's dispatch hold file
 	// is not a standby, so the drain runs under that alone.
 	reason := d.standbyReason(d.clk().Now())
@@ -3059,7 +3059,7 @@ type heartbeatStep struct {
 
 // heartbeatSteps is the recovery work of one heartbeat, in order.
 var heartbeatSteps = []heartbeatStep{
-	// Reload the patrol config when its file changed (gt-6frjqf). It runs first,
+	// Reload the patrol config when its file changed. It runs first,
 	// so the rest of the heartbeat reads the edit. It only reads, so it is not
 	// lifecycle: an E-stopped town still picks the config up.
 	{name: "patrol-config", run: (*Daemon).reloadPatrolConfig},
@@ -3072,7 +3072,7 @@ var heartbeatSteps = []heartbeatStep{
 
 	// Reload prefix registry so new/changed rigs get correct session names.
 	// Without this, rigs added after daemon startup get the "gt" default prefix,
-	// causing ghost sessions like gt-witness instead of ti-witness. (hq-ouz, hq-eqf, hq-3i4)
+	// causing ghost sessions like gt-witness instead of ti-witness.
 	{name: "prefix-registry", run: func(d *Daemon) {
 		if err := session.InitRegistry(d.config.TownRoot); err != nil {
 			d.logger.Printf("Warning: failed to reload prefix registry: %v", err)
@@ -3084,7 +3084,7 @@ var heartbeatSteps = []heartbeatStep{
 	{name: "dolt", run: (*Daemon).ensureDoltServerRunning},
 
 	// Compare the Dolt container's image with the newest Dolt release, once an
-	// hour (gt-goda5m). It reads only, so it is not lifecycle: an E-stopped town
+	// hour. It reads only, so it is not lifecycle: an E-stopped town
 	// still gets the report.
 	{name: "dolt-image", run: (*Daemon).checkDoltImage},
 
@@ -3094,21 +3094,21 @@ var heartbeatSteps = []heartbeatStep{
 	{name: "dolt-grants", run: (*Daemon).checkDoltGrants},
 
 	// Compare the published image pair with the running commit, every quarter
-	// hour (gt-4nlpw8). It reads only, so it is not lifecycle: an E-stopped town
+	// hour. It reads only, so it is not lifecycle: an E-stopped town
 	// still gets the report.
 	{name: "pair-ready", run: (*Daemon).checkPairReady},
 
-	// Evaluate the tier sweep records and publish the dispatch red hold
-	// (gt-bm4erq). It reads records and writes one file, so it is not lifecycle.
+	// Evaluate the tier sweep records and publish the dispatch red hold.
+	// It reads records and writes one file, so it is not lifecycle.
 	{name: "red-hold", run: (*Daemon).checkRedHold},
 
 	// Save the closed Claude plan weeks from the claude_plan rows into the weekly
-	// history (gt-xj0cmy). It reads the store and writes one file, so it is not
+	// history. It reads the store and writes one file, so it is not
 	// lifecycle: an E-stopped town keeps its history.
 	{name: "claude-weeks", run: (*Daemon).recordClaudeWeeks},
 
 	// Append this heartbeat's one-minute load to the town's load history, the
-	// trend the dashboard draws (gt-63actu). It reads the host and writes one
+	// trend the dashboard draws. It reads the host and writes one
 	// file, so it is not lifecycle: an E-stopped town keeps its trend.
 	{name: "load-history", run: (*Daemon).recordLoadSample},
 
@@ -3143,7 +3143,7 @@ var heartbeatSteps = []heartbeatStep{
 	{name: "orphan-processes", lifecycle: true, run: (*Daemon).cleanupOrphanedProcesses},
 
 	// Lower the CPU request of each ended seat's sandbox pod once, so a sandbox
-	// waiting for its landing stops reserving a seat-sized request (gt-y3lxve).
+	// waiting for its landing stops reserving a seat-sized request.
 	// lifecycle: it changes the seats the scheduler places, which the town
 	// E-stop holds.
 	{name: "sandbox-request", lifecycle: true, outside: true, run: (*Daemon).sandboxRequestStep},
@@ -3168,7 +3168,7 @@ var heartbeatSteps = []heartbeatStep{
 	// daemon.log uses lumberjack for automatic rotation; this handles Dolt server logs.
 	{name: "log-rotation", run: (*Daemon).rotateOversizedLogs},
 
-	// Prune the raw event log (.events.jsonl) when due (gt-ori5j).
+	// Prune the raw event log (.events.jsonl) when due.
 	{name: "events-prune", run: (*Daemon).pruneEventsLog},
 
 	// Clean merged and orphaned branches and gc the rig repos when due
@@ -3176,7 +3176,7 @@ var heartbeatSteps = []heartbeatStep{
 	{name: "git-hygiene", run: (*Daemon).triggerGitHygiene},
 
 	// Release the question-held beads no open question lists, so work a closed
-	// question held is dispatched again (gt-oel22l). It writes labels only, so
+	// question held is dispatched again. It writes labels only, so
 	// it is not lifecycle: an E-stopped town still gets its work back.
 	{name: "question-hold-release", run: (*Daemon).releaseQuestionHolds},
 
@@ -3186,8 +3186,8 @@ var heartbeatSteps = []heartbeatStep{
 	{name: "rebuild-gt", lifecycle: true, run: (*Daemon).triggerRebuildGT},
 
 	// Read the update job's state and raise or clear its stale, overrun and
-	// last-run-failed alerts (gt-o4sk8.15), then start the dev tag step after a
-	// rolled-back run (gt-8s0cyr). Non-lifecycle: it reads and alerts, and the dev
+	// last-run-failed alerts, then start the dev tag step after a
+	// rolled-back run. Non-lifecycle: it reads and alerts, and the dev
 	// tag step writes only the registry, never dispatches or restarts, and a job
 	// that died is exactly what the operator needs to see while the town is
 	// E-stopped or Ringed.
@@ -3196,44 +3196,44 @@ var heartbeatSteps = []heartbeatStep{
 		d.republishDevTagAfterRollback()
 	}},
 
-	// Decide whether `gt update` is due and launch it detached when it is
-	// (gt-o4sk8.14). Off until daemon.patrols.update.enabled is set, so this
+	// Decide whether `gt update` is due and launch it detached when it is.
+	// Off until daemon.patrols.update.enabled is set, so this
 	// changes nothing by default. lifecycle: the job it launches installs a
 	// binary and restarts the daemon, which the town E-stop holds.
 	{name: "update", lifecycle: true, run: (*Daemon).triggerUpdate},
 
-	// Keep the installed om at the om origin's main (gt-0f228). lifecycle: an
+	// Keep the installed om at the om origin's main. lifecycle: an
 	// install changes a binary on the machine, which the town E-stop holds.
 	{name: "rebuild-om", lifecycle: true, run: (*Daemon).triggerRebuildOM},
 
 	// Install the hm origin's main when the hm-skew monitor reads the installed
-	// hm as behind (gt-bllo8). Opt-in. lifecycle: the swap changes the hm binary
+	// hm as behind. Opt-in. lifecycle: the swap changes the hm binary
 	// on the machine, which the town E-stop holds.
 	{name: "rebuild-hm", lifecycle: true, run: (*Daemon).triggerRebuildHM},
 
-	// Sweep the tiers `make gate` does not run against origin/main
-	// (gt-vsct7.5). Non-lifecycle: it runs tests and files beads, and an
+	// Sweep the tiers `make gate` does not run against origin/main.
+	// Non-lifecycle: it runs tests and files beads, and an
 	// E-stopped town still wants to know its main is red.
 	{name: "tier-sweep", run: (*Daemon).triggerTierSweep},
 
 	// Keep the landing hold the overseer's landing.hold file asks for, so the
-	// landing workers start no new pass while it stands (gt-ckc93z). It reads
+	// landing workers start no new pass while it stands. It reads
 	// the file and stops no work, so it is not lifecycle. Before townhealth,
 	// which reports the pause.
 	{name: "landing-hold-file", run: (*Daemon).checkLandingHoldFile},
 
 	// Compute the town health report and write the one health file gt
-	// status --line reads (gt-s3rec.2). Last, so it sees this tick's Dolt
+	// status --line reads. Last, so it sees this tick's Dolt
 	// check and the steps' records.
 	{name: "townhealth", run: (*Daemon).writeTownHealth},
 
-	// Write the attention queue from the collectors (gt-vsct7.2). After
+	// Write the attention queue from the collectors. After
 	// townhealth, so the bd-slow collector can read this tick's Dolt verdict;
 	// non-lifecycle, so an E-stopped town still gets its queue. The tick runs
 	// in the background, one at a time (attention_background.go).
 	{name: "attention", run: (*Daemon).startAttention},
 
-	// Email the owed red hold (gt-e678p8); non-lifecycle, so the E-stop does not hold it.
+	// Email the owed red hold; non-lifecycle, so the E-stop does not hold it.
 	{name: "red-hold-push", outside: true, run: (*Daemon).pushRedHold},
 }
 
@@ -3296,8 +3296,8 @@ func (d *Daemon) hostnameOrOS() (string, error) {
 // heartbeat completes about a minute later, so LastHeartbeat starts at the
 // start time with count 0: the health line then reads a young daemon as
 // fresh instead of "no heartbeat recorded", and a daemon that never beats
-// still ages past the heartbeat threshold from its start (gt-v9oug). The
-// owner comes from saveState (gt-qpeei.12).
+// still ages past the heartbeat threshold from its start. The
+// owner comes from saveState.
 func startState(pid int, now time.Time, commit string) *State {
 	return &State{
 		Running:       true,
@@ -3310,7 +3310,7 @@ func startState(pid int, now time.Time, commit string) *State {
 
 // saveState writes the daemon's state under the owner it named at its start,
 // so no writer can drop it: the start, every heartbeat and the shutdown save
-// here (gt-qpeei.12). A daemon that named no owner writes the state as given.
+// here. A daemon that named no owner writes the state as given.
 func (d *Daemon) saveState(state *State) error {
 	if d.owner != nil {
 		state.Owner = d.owner
@@ -3346,7 +3346,7 @@ func (d *Daemon) heartbeatWork(state *State, lifecycle bool) {
 
 	// Update state. A heartbeat that outlived a shutdown signal writes nothing:
 	// shutdown has recorded the daemon as stopped, and a late save would undo
-	// it (gt-lbqgz).
+	// it.
 	d.hb.stateMu.Lock()
 	if d.heartbeatCanceled() {
 		d.hb.stateMu.Unlock()
@@ -3403,7 +3403,7 @@ func (d *Daemon) ensureDoltServerRunning() {
 // errDoltBringUpSkipped is what ensureDoltServerUp returns when it left Dolt
 // alone because the daemon is shutting down. It is neither a failure to start
 // the server nor "Dolt is up": a caller that needs the server skips its pass
-// on it (gt-84o0a).
+// on it.
 var errDoltBringUpSkipped = errors.New("dolt bring-up skipped: daemon is shutting down")
 
 // ensureDoltServerUp brings the Dolt server up and reports a failure to do so.
@@ -3411,14 +3411,14 @@ var errDoltBringUpSkipped = errors.New("dolt bring-up skipped: daemon is shuttin
 //
 // ensureDoltServerRunning is the heartbeat's step 0 and does more than this: it
 // reports Dolt warnings from state the heartbeat goroutine owns. A patrol cycle running on its own goroutine takes this bare
-// bring-up instead of reaching into that state (gt-ox6c).
+// bring-up instead of reaching into that state.
 func (d *Daemon) ensureDoltServerUp() error {
 	if d.doltServer == nil || !d.doltServer.IsEnabled() {
 		return nil
 	}
 	// shutdown() cancels d.ctx before it stops Dolt, so a canceled context
 	// says the daemon is leaving: a server started here is one no daemon is
-	// left to manage or adopt (gt-govth).
+	// left to manage or adopt.
 	if d.shuttingDown() {
 		d.logger.Println("Dolt server not started: daemon is shutting down")
 		return errDoltBringUpSkipped
@@ -3449,7 +3449,7 @@ func (d *Daemon) reportDoltWarnings(warnings []string) {
 }
 
 // checkSeatMap loads the town settings and the seat map in them through the
-// loader, and returns the loader's message when either is rejected (gt-mukgk).
+// loader, and returns the loader's message when either is rejected.
 // A town with no seats key passes.
 func checkSeatMap(townRoot string) error {
 	ts, err := agentconfig.LoadOrCreateTownSettings(agentconfig.TownSettingsPath(townRoot))
@@ -3602,7 +3602,7 @@ func (d *Daemon) prefixRegistry() *session.PrefixRegistry {
 // Results are memoized per heartbeat tick to coalesce the ~10 per-tick callers
 // into a single rig registry read (mayor/town.json's "registry" section on a
 // two-file town, mayor/rigs.json on a five-file one). The cache is invalidated
-// at the start of each heartbeat. Callable from any goroutine (gt-f18v).
+// at the start of each heartbeat. Callable from any goroutine.
 //
 // The lock is held across the disk read rather than only around the fields:
 // the file is a few hundred bytes, the callers are a handful per tick, and a
@@ -3675,15 +3675,14 @@ func (d *Daemon) getPatrolRigs(patrol string) []string {
 // "registry" section on a two-file town, mayor/rigs.json on a five-file
 // one), read through the config kernel on every call (a few small files, no
 // subprocess), so `gt rig park` takes effect on the next evaluation. It
-// fails closed: a rig whose park state cannot be read is not operational
-// (gt-y3pgh.4).
+// fails closed: a rig whose park state cannot be read is not operational.
 //
 // Docked is the identity bead's status:docked label, and reading it costs a
 // bd subprocess, so that read is memoized for a window (rigOperationalCacheTTL)
 // - see internal/daemon/rig_status.go for why. This function is evaluated per
 // rig per heartbeat by the patrol rig filters and witness and refinery
 // auto-start, and each of those used to repeat the subprocess read, whose 60s
-// budget a CPU-starved host spends in full (gt-4nu3). `gt rig dock` and
+// budget a CPU-starved host spends in full. `gt rig dock` and
 // `gt rig undock` stamp the rig's dock stamp, which drops the memo, so the
 // window only bounds a label edited on the bead by hand.
 //
@@ -3771,8 +3770,7 @@ func (d *Daemon) rigBeadVerdict(rigName string) (rigBeadEntry, bool) {
 	if err != nil {
 		// The category is in the line on purpose: "assuming not operational"
 		// alone left a starved-host timeout and a missing identity bead looking
-		// identical in daemon.log, and they call for different responses
-		// (gt-4nu3).
+		// identical in daemon.log, and they call for different responses.
 		category := rigStatusFailureCategory(err)
 		d.logger.Printf("Warning: failed to check rig bead %s for docked status: %s — assuming not operational (rig %s): %v",
 			rigBeadID, category, rigName, err)
@@ -3796,7 +3794,7 @@ func (d *Daemon) queryRigBead(rigName string) (string, rigBeadVerdict, error) {
 
 	// Try to get prefix from rig config.json, fall back to rigs.json registry.
 	// A config.json that does not decode is reported once rather than read as
-	// unconfigured (gt-8xk9k).
+	// unconfigured.
 	var prefix string
 	rigCfg, cfgErr := rig.LoadRigConfigIfPresent(rigPath)
 	if cfgErr != nil {
@@ -3862,7 +3860,7 @@ func (d *Daemon) shutdown(state *State) error { //nolint:unparam // error return
 	// dispatch, the patrol scans and plugin scripts stop on d.ctx.Done(), and
 	// the compactor dog brings Dolt up itself, so a
 	// cancel that waited for the stop would leave them starting passes against
-	// a server on its way down for the whole doltServerStopBudget (gt-govth).
+	// a server on its way down for the whole doltServerStopBudget.
 	if d.cancel != nil {
 		d.cancel()
 	}
@@ -3872,13 +3870,13 @@ func (d *Daemon) shutdown(state *State) error { //nolint:unparam // error return
 
 	// The start-time smoke launch runs on its own goroutine and stops on that
 	// cancel too; join it, bounded, so the goroutine that writes its record is
-	// finished before shutdown goes on (gt-jtlw8o).
+	// finished before shutdown goes on.
 	d.waitForSweepSmoke()
 
 	// A queued bookkeeping job runs on the queue's own goroutine and does not
 	// watch d.ctx, so the cancel does not stop it: wait for the queues too,
 	// bounded, and name the rigs still busy. This is before the Dolt stop,
-	// which a job that writes a bead record needs (gt-yzgory).
+	// which a job that writes a bead record needs.
 	d.waitForBookQueues()
 
 	// Join the sandbox seat ends the cancel just stopped (their remaining
@@ -3902,7 +3900,7 @@ func (d *Daemon) shutdown(state *State) error { //nolint:unparam // error return
 
 	// The final record is a value copy taken and saved under stateMu, the lock
 	// every other writer of *state holds (heartbeatWork's update), so a heartbeat
-	// abandoned at the grace cannot change what is saved (gt-lbqgz).
+	// abandoned at the grace cannot change what is saved.
 	d.hb.stateMu.Lock()
 	state.Running = false
 	final := *state
@@ -3960,7 +3958,7 @@ func (d *Daemon) isShutdownInProgress() bool {
 // the answer; a non-nil probeLock is a *shared* lock on the file that the
 // caller owns until it has settled what it read under it.
 //
-// Shared, not exclusive (gt-fsgb1): an exclusive probe is indistinguishable
+// Shared, not exclusive: an exclusive probe is indistinguishable
 // from a daemon to every other probe, so two checks racing each other each
 // report a daemon that is not there. A daemon's exclusive hold still fails a
 // shared probe, which is the answer a probe is after.
@@ -3987,7 +3985,7 @@ func probeDaemonLock(lockPath string) (held bool, probeLock *flock.Flock, err er
 // settleFreeDaemonLock removes the pid file of a town no daemon holds the lock
 // of, and releases the probe lock only afterwards.
 //
-// The order is the point (gt-fsgb1): released first, the two steps leave a
+// The order is the point: released first, the two steps leave a
 // window for a starting daemon to take the lock and write its pid file, which
 // the removal then deletes — after which nothing rewrites the file until that
 // daemon restarts, and StopDaemon refuses with "pid is not known yet".
@@ -3999,7 +3997,7 @@ func settleFreeDaemonLock(pidFile string, release func() error) {
 // containerTown reports whether townRoot's daemon runs in a container. A
 // readable daemon.supervisor naming container says so, and one naming any other
 // kind says it does not. A town that sets no kind is not a container town and
-// takes the host path it had before this check existed (gt-qpeei.19).
+// takes the host path it had before this check existed.
 //
 // A setting that cannot be read, or names a kind this binary does not know,
 // cannot say either way, and both answers fail somewhere: reading it as a host
@@ -4013,7 +4011,7 @@ func settleFreeDaemonLock(pidFile string, release func() error) {
 // Even then a host path is not a license to signal a container's PID: the
 // signal still runs through verifyGTDaemonPID, which proves the process is this
 // town's `gt daemon run` on this host. The cmd layer reads the kind to decide
-// the direct signal itself and refuses it on an unreadable setting (gt-qpeei.10).
+// the direct signal itself and refuses it on an unreadable setting.
 func containerTown(townRoot string) bool {
 	cfg, err := ReadPatrolConfig(townRoot)
 	if err != nil {
@@ -4033,8 +4031,7 @@ func containerTown(townRoot string) bool {
 //
 // A town whose daemon.supervisor is container runs its daemon in another
 // namespace, where a pid means nothing here: the answer still comes from the
-// lock, but the PID is always 0 and the pid file is never consulted
-// (gt-qpeei.19).
+// lock, but the PID is always 0 and the pid file is never consulted.
 //
 // A running container town answers (true, 0): 0 is not a daemon PID here, and
 // as a signal target it names this process group, so a caller that gets it
@@ -4056,7 +4053,7 @@ func isRunningOn(townRoot string, container bool, probe func(lockPath string) (b
 		if container {
 			// The pid-file fallback is the one place a pid for another
 			// namespace could come from, so a container town has none:
-			// the unreadable lock is reported instead (gt-qpeei.19).
+			// the unreadable lock is reported instead.
 			return false, 0, fmt.Errorf("checking %s: %w", lockPath, err)
 		}
 		// Can't check lock — fall back to PID file + signal check
@@ -4075,9 +4072,9 @@ func isRunningOn(townRoot string, container bool, probe func(lockPath string) (b
 	}
 
 	// A container town's daemon runs in another namespace and writes no pid
-	// file at all (gt-qpeei.12), so whatever daemon.pid holds is stale and
+	// file at all, so whatever daemon.pid holds is stale and
 	// names a process on this host only by accident. The lock still answers
-	// that the daemon runs; the pid stays unknown (gt-qpeei.19).
+	// that the daemon runs; the pid stays unknown.
 	if container {
 		return true, 0, nil
 	}
@@ -4124,7 +4121,7 @@ func isRunningFromPID(townRoot string) (bool, int, error) {
 // shutdown() before it sends SIGKILL: ShutdownBudget, the ceiling on that
 // shutdown, plus stopWaitMargin for the steps that run after Dolt's stop.
 // Killing sooner lands before SaveState(Running=false) and the dolt.pid
-// cleanup, leaving a stale state file behind (gt-dhlm4).
+// cleanup, leaving a stale state file behind.
 const StopWaitBudget = ShutdownBudget + stopWaitMargin
 
 // stopWaitMargin covers the in-process steps shutdown() runs after the Dolt
@@ -4150,8 +4147,8 @@ type daemonStopWait struct {
 
 // run returns once the daemon has exited or SIGKILL has been sent, and reports
 // whether it is gone. The false cases are the ones the pid file has to survive:
-// a daemon that outlives its budget with a PID that no longer verifies
-// (gt-p7zy0), or one that has not gone in the grace after the SIGKILL.
+// a daemon that outlives its budget with a PID that no longer verifies,
+// or one that has not gone in the grace after the SIGKILL.
 func (w *daemonStopWait) run() bool {
 	if !w.alive() {
 		return true
@@ -4223,8 +4220,7 @@ func stopDaemonWith(townRoot string, sigs daemonStopSignals) error {
 	// bind mount, and daemon.pid names a process in the container's
 	// namespace. Answering "not running" here would be a claim about the
 	// container this has no evidence for, and answering with the lock's PID
-	// is how a host process gets signaled in the container's place
-	// (gt-qpeei.19).
+	// is how a host process gets signaled in the container's place.
 	container := containerTown(townRoot)
 	if container {
 		return errContainerStopDaemon
@@ -4244,14 +4240,14 @@ func stopDaemonWith(townRoot string, sigs daemonStopSignals) error {
 		// lock is taken before the pid file is written) or one whose pid file
 		// is damaged. Unlinking the lock file would let the next gt up lock a
 		// fresh inode and start a second daemon beside it, so leave both files
-		// alone and let the caller retry (gt-dicyp).
+		// alone and let the caller retry.
 		return fmt.Errorf("daemon holds %s but its pid is not known yet (still starting, or its pid file is damaged); retry in a few seconds",
 			filepath.Join(townRoot, "daemon", "daemon.lock"))
 	}
 
 	// The lock proves a daemon is running; the pid file only claims which PID
-	// it is. Never signal that PID until it is shown to be `gt daemon run`
-	// (gt-p7zy0). Nothing is removed on refusal: the lock holder is live.
+	// it is. Never signal that PID until it is shown to be `gt daemon run`.
+	// Nothing is removed on refusal: the lock holder is live.
 	if err := verifyGTDaemonPID(townRoot, pid); err != nil {
 		return fmt.Errorf("refusing to signal PID %d from %s: %w",
 			pid, filepath.Join(townRoot, "daemon", "daemon.pid"), err)
@@ -4263,7 +4259,7 @@ func stopDaemonWith(townRoot string, sigs daemonStopSignals) error {
 	}
 
 	// Tell the daemon this stop is deliberate before signaling it: a signal
-	// without the marker makes it exit 75 so launchd relaunches it (gt-swsqm).
+	// without the marker makes it exit 75 so launchd relaunches it.
 	if err := writeStopRequested(townRoot, pid, time.Now()); err != nil {
 		return fmt.Errorf("recording the stop request: %w", err)
 	}
@@ -4284,7 +4280,7 @@ func stopDaemonWith(townRoot string, sigs daemonStopSignals) error {
 		poll:   stopPollInterval,
 		alive:  func() bool { return isProcessAlive(process) },
 		// Re-verified: the PID may have exited and been reused during the
-		// wait (gt-p7zy0).
+		// wait.
 		verify: func() error { return verifyGTDaemonPID(townRoot, pid) },
 		kill:   func() error { return sigs.kill(process) },
 	}).run()
@@ -4293,7 +4289,7 @@ func stopDaemonWith(townRoot string, sigs daemonStopSignals) error {
 }
 
 // finishStopDaemon clears the pid file of a daemon whose stop has settled, and
-// reports a daemon that is still running instead of clearing it (gt-fsgb1).
+// reports a daemon that is still running instead of clearing it.
 //
 // A pid file removed while its daemon still runs takes the PID with it:
 // IsRunning then answers (true, 0), and every later stop refuses with "pid is
@@ -4384,7 +4380,7 @@ func KillOrphanedDaemons(townRoot string) (int, error) {
 	for _, pid := range pids {
 		// FindOrphanedDaemons reports PIDs whose process looked dead: any
 		// live process now holding that number is someone else unless it
-		// is provably `gt daemon run` (gt-p7zy0).
+		// is provably `gt daemon run`.
 		if verifyGTDaemonPID(townRoot, pid) != nil {
 			continue
 		}
@@ -4435,14 +4431,13 @@ func (d *Daemon) checkPolecatSessionHealth() {
 	}
 	// The whole pass's session reads go to the seat-unreachable tracker at
 	// once: it names the seats a run of unreadable checks has kept silent, and
-	// a read of only part of the town would read the unsampled seats as gone
-	// (gt-q6hafz).
+	// a read of only part of the town would read the unsampled seats as gone.
 	d.seatUnreachable.observe(d.clk().Now(), reads)
 }
 
 // checkRigPolecatHealth checks polecat session health for a specific rig,
 // collecting the seats' session reads into reads for the seat-unreachable
-// watch the pass takes at its end (gt-q6hafz).
+// watch the pass takes at its end.
 func (d *Daemon) checkRigPolecatHealth(rigName string, times *seatTimes, reads *seatReadSet) {
 	// Get polecat directories for this rig
 	polecatsDir := filepath.Join(d.config.TownRoot, rigName, "polecats")
@@ -4466,12 +4461,12 @@ func (d *Daemon) checkRigPolecatHealth(rigName string, times *seatTimes, reads *
 		case seatSkipped:
 			// The seat was listed and left before its session check: the pass
 			// has no read for it, and the tracker must not read that quiet
-			// seat as released (gt-q6hafz).
+			// seat as released.
 			reads.skip(rigName, polecatName)
 		case seatUnhooked:
 			// The seat holds no hooked bead: nothing rests on its session, so
 			// the pass tells the tracker nothing and any outage kept for it
-			// ends (gt-b0y45y).
+			// ends.
 		}
 		took := d.clk().Since(start)
 		times.add(rigName, polecatName, took)
@@ -4515,8 +4510,7 @@ func parkedAge(d time.Duration) string {
 // The rig LED glyphs the crash-skip line quotes, as `gt rig list` prints them.
 // Their meanings are GetRigLED's (internal/cmd); this package cannot import
 // that one without a cycle, so the two states a paused seat can be confused
-// with are named once here instead of spelled into the log's format string
-// (gt-v7jod).
+// with are named once here instead of spelled into the log's format string.
 const (
 	rigLEDParked  = "🅿️"
 	rigLEDStopped = "⚫"
@@ -4536,17 +4530,17 @@ func (d *Daemon) checkPolecatHealth(rigName, polecatName string) {
 }
 
 // checkPolecatHealthTimed is checkPolecatHealth charging its tmux and bd calls
-// to tm (gt-2a5z6). read and state say what the seat-unreachable tracker is
+// to tm. read and state say what the seat-unreachable tracker is
 // told for this seat: its session read when the check asked the session, a
 // skip when the pass left the seat first, and nothing at all for a seat that
 // holds no hooked bead — a failing session read for such a seat is no read,
-// since nothing rests on it (gt-q6hafz, gt-b0y45y).
+// since nothing rests on it.
 func (d *Daemon) checkPolecatHealthTimed(rigName, polecatName string, tm *seatTimer) (read seatRead, state seatCheck) {
 	// The seat's intent record says whether it is held and, when a writer
 	// set it, what work it holds. It is read before tmux and never from
 	// Dolt, and an unreadable record is a hold (fail closed). A polecat the
 	// operator parked — gt agent pause, or the deliberate stop gt session
-	// stop records (gt-fojqs) — has a dead session on purpose.
+	// stop records — has a dead session on purpose.
 	seat := supervisor.SeatIn(d.prefixRegistry(), rigName, constants.RolePolecat, polecatName)
 	// The name is computed here, not at the tmux check below, because the
 	// parked branch asks tmux whether the seat still has a session.
@@ -4587,14 +4581,14 @@ func (d *Daemon) checkPolecatHealthTimed(rigName, polecatName string, tm *seatTi
 
 	// gt done recorded desired=submitted: the branch is on origin for the
 	// landing worker and the session ended on purpose. The hook still holds
-	// the bead until it lands, which would read as a crash (gt-obbx2).
+	// the bead until it lands, which would read as a crash.
 	//
 	// The record is a wait, and the wait is real only while the bead it names
 	// still reads as submitted. gt done writes the label before the record,
 	// so a bead that no longer carries it was pulled after the submission —
 	// for rework, or by a human — and only the record outlived it. That seat
-	// has to fall through to the ordinary path, or nothing ever restarts it
-	// (gt-xs1ni). An unreadable bead keeps the skip: a failed read proves
+	// has to fall through to the ordinary path, or nothing ever restarts it.
+	// An unreadable bead keeps the skip: a failed read proves
 	// nothing, and falling through on it would call a landing still in flight
 	// a crash.
 	if rec.Submitted() {
@@ -4622,7 +4616,7 @@ func (d *Daemon) checkPolecatHealthTimed(rigName, polecatName string, tm *seatTi
 			// The seat holds no hooked bead: nothing rests on its session, so
 			// it is not named and any outage kept for it ends. A bead read
 			// that could not answer is not this — it keeps the seat, named
-			// without a bead (gt-b0y45y, gt-q6hafz).
+			// without a bead.
 			return read, seatUnhooked
 		}
 		return read, seatChecked
@@ -4673,7 +4667,7 @@ func (d *Daemon) checkPolecatHealthTimed(rigName, polecatName string, tm *seatTi
 	// Submitted work: gt done pushed the branch and labeled the bead
 	// gt:ready-to-land; the hook stays on it until the landing worker lands
 	// it. This is the label half of the intent-record check above, for a seat
-	// whose record was never written (gt-obbx2).
+	// whose record was never written.
 	if submitted {
 		skipped = true
 		d.crashSkipLog.logf(d.logger.Printf, rigName+"/"+polecatName, "Skipping crash detection for %s/%s: hook_bead %s is submitted for landing",
@@ -4683,7 +4677,7 @@ func (d *Daemon) checkPolecatHealthTimed(rigName, polecatName string, tm *seatTi
 
 	// A seat whose own last event is a `done` for the bead it holds has ended
 	// its turn; the bead's close trails that event, and a report-only run that
-	// skipped its close leaves the bead hooked over a dead session (gt-0p9pv).
+	// skipped its close leaves the bead hooked over a dead session.
 	// The window is bounded, so a done whose bead never closes falls through to
 	// the crash below rather than hiding the seat for good.
 	if age, ok := d.seatLastDoneAge(rigName, polecatName, hookBead, d.clk().Now()); ok && age < polecatDoneCloseGrace {
@@ -4693,18 +4687,18 @@ func (d *Daemon) checkPolecatHealthTimed(rigName, polecatName string, tm *seatTi
 		return
 	}
 
-	// Spawn grace (gt-6hby3): gt sling hooks the work bead before the tmux
+	// Spawn grace: gt sling hooks the work bead before the tmux
 	// session exists, so a bead hooked moments ago with no session yet may be
 	// a polecat starting up, and reporting it would double-spawn (issue
 	// #1752). A slung seat's record reads working, not spawning, and its own
 	// time dates the dispatch: seatStartingUp holds the seat while its record
-	// and work bead were both written inside the window (gt-uc58f9). A
+	// and work bead were both written inside the window. A
 	// running polecat keeps writing its own work bead, so that write alone
 	// says nothing about a dispatch. The agent record is read lazily, inside
 	// the window only, and never to find the work (G1-01); one that cannot
 	// be read proves no dispatch.
 	// A record older than the window
-	// earns nothing (gt-i3ky2).
+	// earns nothing.
 	if !workUpdated.IsZero() {
 		if age := time.Since(workUpdated); age < polecatSpawnGrace {
 			var rec patrolscan.AgentRecord
@@ -4730,7 +4724,7 @@ func (d *Daemon) checkPolecatHealthTimed(rigName, polecatName string, tm *seatTi
 
 	// A polecat that stopped on purpose to raise a decision is not a crash: it
 	// exited ESCALATED, and the bead it holds is waiting on the escalation that
-	// turn raised for it (gt-4hduq). patrol_scan owns the seat and resumes it
+	// turn raised for it. patrol_scan owns the seat and resumes it
 	// on its preserved branch once that escalation closes, so this pass says so
 	// once and stops there: reporting it every heartbeat buried the log, and
 	// nothing here restarts a seat. The record is read only to refuse.
@@ -4741,7 +4735,7 @@ func (d *Daemon) checkPolecatHealthTimed(rigName, polecatName string, tm *seatTi
 		return
 	}
 
-	// The cause belongs on the line (gt-s76jzi): a re-ask on the server that
+	// The cause belongs on the line: a re-ask on the server that
 	// serves the session says whether the server is gone, the session alone is
 	// gone, or the earlier read was wrong. It is charged to the seat like the
 	// other tmux calls and runs only on this crash path, so a healthy pass pays
@@ -4761,7 +4755,7 @@ func (d *Daemon) checkPolecatHealthTimed(rigName, polecatName string, tm *seatTi
 	}
 
 	// A sandbox seat whose readable record and outbox probe say it left a
-	// result is skipped for patrol_scan to apply (gt-epmgy4); a missing or
+	// result is skipped for patrol_scan to apply; a missing or
 	// unreadable record and a failed probe prove no result, so the crash stands.
 	sandboxRec, sandboxed, sandboxErr := d.readSandboxRecordFor(d.config.TownRoot, sessionName)
 	if sandboxErr != nil {
@@ -4802,7 +4796,7 @@ func (d *Daemon) checkPolecatHealthTimed(rigName, polecatName string, tm *seatTi
 		return
 	}
 
-	// The patrol_scan tick owns the restart (gt-4k3fj.6); a rig it does not
+	// The patrol_scan tick owns the restart; a rig it does not
 	// cover gets no automatic restart.
 	if d.patrolScanActiveForRig(rigName) {
 		d.logger.Printf("Crash of %s/%s left to patrol_scan (restart through the supervisor)", rigName, polecatName)
@@ -4815,7 +4809,7 @@ func (d *Daemon) checkPolecatHealthTimed(rigName, polecatName string, tm *seatTi
 // seatHeldOnEscalation reports whether a polecat's own record says it stopped
 // on an escalation (agent_state stuck, exit ESCALATED) that is not resolved,
 // and the line to say so: such a seat is waiting on a human decision, not
-// crashed, and patrol_scan releases it once the escalation closes (gt-4hduq).
+// crashed, and patrol_scan releases it once the escalation closes.
 //
 // Anything else is not held and crash detection goes on as before: another
 // exit type, a seat that never escalated, or a record that could not be read.
@@ -4906,7 +4900,7 @@ type workBeadReader interface {
 // reads run on the daemon's per-rig pool worker, so a bd that has hung would
 // hold the whole reap tick for the rig open until it returned. At the deadline
 // bd is killed and the read fails, which the reaper reads as "unknown, do not
-// reap" (gt-vfr9r).
+// reap".
 const workBeadReadTimeout = 30 * time.Second
 
 // workBeads returns the client for one work-bead read: the daemon's resolved
@@ -4939,7 +4933,7 @@ func (d *Daemon) workBeadsEnv(rigName string) []string {
 // both are false, erring toward crash detection rather than silently
 // suppressing alerts. It also returns the bead's last write, zero when the
 // read failed or the timestamp does not parse, which is what the spawn grace
-// dates the dispatch against (gt-6hby3).
+// dates the dispatch against.
 func (d *Daemon) beadFinished(beadID string) (closed, submitted bool, updated time.Time) {
 	closed, submitted, updated, _ = d.beadFinishedLabels(beadID)
 	return closed, submitted, updated
@@ -4966,12 +4960,12 @@ type workBeadState struct {
 	labels            []string
 	// submittedAt is the time on the bead's last READY TO LAND block, zero when
 	// it carries none. It is the end of the run that made the submission, which
-	// the overrun guard dates a rework from (gt-chd44).
+	// the overrun guard dates a rework from.
 	submittedAt time.Time
 	// escalatedAt is the time on the bead's last ESCALATED RUN END block, zero
 	// when it carries none. gt done writes it when a seat exits ESCALATED, the
 	// exit that submits nothing for a lost done event to be repaired from; the
-	// overrun guard dates the next dispatch from it (gt-ntvac).
+	// overrun guard dates the next dispatch from it.
 	escalatedAt time.Time
 }
 
@@ -5029,7 +5023,7 @@ func (d *Daemon) assignedWork(rigName, assignee, status string) ([]*beads.Issue,
 //
 // A query that fails and finds nothing is an error, not "no work": the failed
 // status may be the one holding the work, so a caller must read the error as
-// unknown and not reap (gt-vfr9r). assignedActiveWorkBead answers by the same
+// unknown and not reap. assignedActiveWorkBead answers by the same
 // rule. A bead found by any query is work, whatever else failed.
 func (d *Daemon) hasAssignedOpenWork(rigName, assignee string) (bool, error) {
 	var lastErr error
@@ -5094,7 +5088,7 @@ const polecatSpawnGrace = 5 * time.Minute
 
 // polecatDoneCloseGrace is how long after its own `done` event a seat over a
 // bead that has not closed is read as a finished turn rather than a crash: the
-// window the bead's close has to arrive in (gt-0p9pv).
+// window the bead's close has to arrive in.
 const polecatDoneCloseGrace = 5 * time.Minute
 
 // seatLastDoneAge returns how long ago the seat's own most recent event was,
@@ -5139,7 +5133,7 @@ func (d *Daemon) seatLastDoneAge(rigName, polecatName, hookBead string, now time
 // be read at all: false for a seat with no bead and for a failed read, either
 // of which proves no dispatch. It reads through the patrol scan's own reader,
 // so the crash detector and the tick that owns the restart ask the same
-// question of the same record (gt-6hby3).
+// question of the same record.
 func (d *Daemon) polecatAgentRecord(rigName, polecatName string) (patrolscan.AgentRecord, bool) {
 	rec, err := (&patrolScanHost{d: d}).AgentRecord(rigName, polecatName)
 	if err != nil {
@@ -5149,7 +5143,7 @@ func (d *Daemon) polecatAgentRecord(rigName, polecatName string) (patrolscan.Age
 }
 
 // reapIdlePolecats kills polecat tmux sessions that have been idle too long.
-// The persistent polecat model (gt-4ac) keeps sessions alive after gt done for reuse,
+// The persistent polecat model keeps sessions alive after gt done for reuse,
 // but idle sessions consume API slots (Claude Code process stays alive at 0% CPU).
 // This reaper checks heartbeat state and kills sessions idle longer than the threshold.
 func (d *Daemon) reapIdlePolecats() {
@@ -5185,9 +5179,8 @@ func (d *Daemon) reapRigIdlePolecats(rigName string, timeout time.Duration) {
 //
 // Unfinished assigned work suspends the reap in every state. A heartbeat cannot
 // separate a finished polecat from one that is deliberately waiting, so the reap
-// reads the work bead (gt-7lwft). A work read that fails suspends it too: an
-// unanswerable read is unknown, and killing on unknown strands live work
-// (gt-vfr9r).
+// reads the work bead. A work read that fails suspends it too: an
+// unanswerable read is unknown, and killing on unknown strands live work.
 func (d *Daemon) reapIdlePolecat(rigName, polecatName string, timeout time.Duration) {
 	sessionName := session.PolecatSessionName(d.prefixRegistry().PrefixForRig(rigName), polecatName)
 
@@ -5228,7 +5221,7 @@ func (d *Daemon) reapIdlePolecat(rigName, polecatName string, timeout time.Durat
 	// exits 15 on a red local gate (or 10/11/14 on a failed push or rebase)
 	// never writes anything else on the way out, so "exiting" covers both the
 	// polecat that submitted and the one sitting on committed, unpushed work
-	// waiting for the gate to go green (gt-7lwft). The work bead is the
+	// waiting for the gate to go green. The work bead is the
 	// discriminator the rest of the town already applies to this question:
 	// patrol scan will not retire a seat that holds work, and the "working"
 	// branch below has always stopped here. The trade is that a session wedged
@@ -5272,7 +5265,7 @@ func (d *Daemon) reapIdlePolecat(rigName, polecatName string, timeout time.Durat
 		res := d.assessSeat(seat, liveness.Input{Session: sessionName})
 		switch res.Verdict {
 		case liveness.Unknown:
-			// Never acted on (gt-fcxe9.1).
+			// Never acted on.
 			d.logger.Printf("Not reaping %s/%s: agent liveness unknown (%v)", rigName, polecatName, res.Err)
 			return
 		case liveness.Dead:
@@ -5311,7 +5304,7 @@ func (d *Daemon) killIdlePolecat(rigName, polecatName, sessionName string, idleD
 func (d *Daemon) cleanupOrphanedProcesses() {
 	results, err := util.CleanupOrphanedClaudeProcesses()
 	if err != nil {
-		// No tmux server is the sweep refusing to signal, not a failure (gt-r2kvf).
+		// No tmux server is the sweep refusing to signal, not a failure.
 		if errors.Is(err, util.ErrTmuxNoServer) {
 			return
 		}
@@ -5324,7 +5317,7 @@ func (d *Daemon) cleanupOrphanedProcesses() {
 		for _, r := range results {
 			// ppid makes the kill attributable: ppid 0/1 is a genuine orphan
 			// reparented to launchd/init, anything else means the parent died
-			// between the scan and the signal (gt-h1tq).
+			// between the scan and the signal.
 			if r.Signal == "UNKILLABLE" {
 				d.logger.Printf("  WARNING: PID %d (%s) ppid=%d survived SIGKILL", r.Process.PID, r.Process.Cmd, r.Process.PPID)
 			} else {
@@ -5335,7 +5328,7 @@ func (d *Daemon) cleanupOrphanedProcesses() {
 }
 
 // dispatchQueuedWork dispatches scheduled beads through internal/schedulerrun,
-// the same code `gt scheduler run` runs, in this process (gt-638go.9). The
+// the same code `gt scheduler run` runs, in this process. The
 // deps it needs live in package cmd and arrive through SetSchedulerDeps.
 //
 // Timeout safety: if the timeout fires mid-dispatch, a bead may be left with
@@ -5345,8 +5338,8 @@ func (d *Daemon) cleanupOrphanedProcesses() {
 // limits how many beads are in-flight per heartbeat, reducing the timeout window.
 func (d *Daemon) dispatchQueuedWork() {
 	// Scheduled dispatch slings queued beads (executeSling); the operator's
-	// town-wide hold parks it like every other automatic dispatcher
-	// (gt-ifijm). ESTOP holds this heartbeat step (heartbeatSteps); the
+	// town-wide hold parks it like every other automatic dispatcher.
+	// ESTOP holds this heartbeat step (heartbeatSteps); the
 	// hold file does not, so it is checked here.
 	reason := dispatch.OperatorHold(d.config.TownRoot)
 	if d.queuedWorkHold.Changed(reason) {
@@ -5366,8 +5359,8 @@ func (d *Daemon) dispatchQueuedWork() {
 
 // autoDispatchers names the automatic dispatchers the operator hold parks and
 // whether each is on, for the hold-lifted line: an operator reading it learns
-// what came back without a second lookup (gt-xiw7o). The spec dispatcher is
-// the only one (gt-gzhin.6).
+// what came back without a second lookup. The spec dispatcher is
+// the only one.
 func (d *Daemon) autoDispatchers() string {
 	return fmt.Sprintf("spec_dispatch %s", onOff(d.isPatrolActive("spec_dispatch")))
 }
