@@ -9,7 +9,7 @@ import (
 
 // serialText is the shrink-only list of packages whose tests share fixed ports,
 // temporary paths or process state, so no other package runs beside them. The
-// shards of one such package do run beside each other (gt-0kestr).
+// shards of one such package do run beside each other.
 //
 //go:embed serial.txt
 var serialText string
@@ -42,7 +42,7 @@ var serialSet = func() map[string]bool {
 
 // serialPackage reports whether name must run alone. A race-tier task's name
 // carries "~label", which no serial.txt line has, so the lookup judges the
-// package part alone (gt-70xr8m).
+// package part alone.
 func serialPackage(name string) bool {
 	name, _, _ = strings.Cut(strings.TrimPrefix(name, "./"), "~")
 	return serialSet[name]
@@ -52,8 +52,7 @@ func serialPackage(name string) bool {
 // wall time the previous run took for this tier, and a package with no wall
 // after the ones with one, in list order. A wall the previous run recorded as
 // zero is still a wall, so that package keeps its place ahead of an unmeasured
-// one. The sort is stable, so a run with no walls starts in list order
-// (gt-0rtgc).
+// one. The sort is stable, so a run with no walls starts in list order.
 func startOrder(tasks []*task, walls map[string]int64, tier string) []*task {
 	ordered := append([]*task(nil), tasks...)
 	sort.SliceStable(ordered, func(i, j int) bool {
@@ -87,7 +86,7 @@ func splitSerial(tasks []*task) (parallel, serial []*task) {
 // handed out in plan order even inside the first wave. The Began hook runs
 // before that handshake, so its order is the plan order too. The caller reports
 // each package as its command finishes, so a failure's excerpt appears while
-// the rest of the pool still runs (gt-0rtgc).
+// the rest of the pool still runs.
 func (r *Runner) pool(tier, dir string, prefix, args []string, tasks []*task) {
 	if len(tasks) == 0 {
 		return
