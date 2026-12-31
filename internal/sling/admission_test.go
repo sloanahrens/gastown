@@ -12,7 +12,7 @@ import (
 )
 
 // blockedBead is an open bead with the given dependency edges: what a show
-// answers for a bead bd's ready board leaves off (gt-e3hl2).
+// answers for a bead bd's ready board leaves off.
 func blockedBead(deps ...beads.IssueDep) *Bead {
 	return &Bead{Status: "open", Dependencies: deps}
 }
@@ -130,7 +130,7 @@ func TestRunIgnoreBlockersDispatchesAndRecordsTheOverride(t *testing.T) {
 // TestRunIgnoreBlockersRecordsTheOperatorNotTheQueue: a queued sling is
 // dispatched by the daemon, so the Actor dep names the daemon. The person who
 // passed --ignore-blockers is the one the comment must name, and the operator
-// arrives in its own field for exactly that reason (gt-e3hl2).
+// arrives in its own field for exactly that reason.
 func TestRunIgnoreBlockersRecordsTheOperatorNotTheQueue(t *testing.T) {
 	t.Parallel()
 	f := &fakeSlingDeps{reads: []holdTestRead{{bead: blockedBead(blocks("gt-block", "open"))}}}

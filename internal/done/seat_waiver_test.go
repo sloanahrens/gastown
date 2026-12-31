@@ -12,7 +12,7 @@ import (
 // TestReadSeatWaiver: a present waiver file is a claimed waiver with its text,
 // an absent one is no waiver, an empty one is a claim with an empty
 // description, and a path that reads as a directory refuses naming the file
-// rather than reading as no waiver (gt-dc8qe3).
+// rather than reading as no waiver.
 func TestReadSeatWaiver(t *testing.T) {
 	t.Parallel()
 	const waiver = ".gt/task/" + taskfile.WaiverFile

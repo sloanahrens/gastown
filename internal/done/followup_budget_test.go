@@ -98,7 +98,7 @@ func TestFollowupBudgetPaths(t *testing.T) {
 // TestFollowupBudgetRefusesOverBudgetSubmission drives the budget through
 // checkBranchForSubmit: a labelled bead over either limit is refused, an
 // unlabelled bead never reads the diff, the rig config's raised limit lets a
-// larger change submit, and a failed git read refuses naming it (gt-c9cp26).
+// larger change submit, and a failed git read refuses naming it.
 func TestFollowupBudgetRefusesOverBudgetSubmission(t *testing.T) {
 	t.Parallel()
 	labelled := &beads.Issue{Labels: []string{land.FollowUpLabel}}

@@ -10,7 +10,7 @@ import (
 // TestAdmit pins which blocker edges refuse a dispatch and what each refusal
 // names. The deferred rows answer the admission contract directly — Admit
 // refuses a bead waiting on a deferred blocker — so they go red if the rule
-// they delegate to ever stops counting deferred as unresolved (gt-o70a9).
+// they delegate to ever stops counting deferred as unresolved.
 func TestAdmit(t *testing.T) {
 	t.Parallel()
 	edge := func(id, status, depType string) beads.IssueDep {

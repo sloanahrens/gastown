@@ -9,7 +9,7 @@ import (
 	"github.com/steveyegge/gastown/internal/testutil"
 )
 
-// TestMain runs done's unit tier under the hermetic harness (gt-lwi): GT_*/
+// TestMain runs done's unit tier under the hermetic harness: GT_*/
 // BD_* env scrubbed, HOME and town root redirected to a sandbox, and Dolt
 // ports poisoned so nothing reaches the production server. The integration
 // tier's TestMain is in testmain_integration_test.go.

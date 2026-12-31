@@ -8,7 +8,7 @@ import (
 
 // TestLineLimitDeclaredForms: DeclaredLineLimits reads the worded and
 // hyphenated forms a bead states its added-line limit in, and reads no other
-// count as one (gt-obyuam).
+// count as one.
 func TestLineLimitDeclaredForms(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -73,7 +73,7 @@ func TestLineLimitTwoNumbers(t *testing.T) {
 
 // TestLineLimitBudgetSentence: a bead stating both about 120 and a budget of
 // 300 added lines is judged at 300, so 261 added lines is not refused and 601
-// is (gt-uq5b9u).
+// is.
 func TestLineLimitBudgetSentence(t *testing.T) {
 	t.Parallel()
 	const desc = "About 120 added lines. The budget is 300 added lines."

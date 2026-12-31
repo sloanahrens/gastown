@@ -14,7 +14,7 @@ import (
 // TestFollowupBudgetRefusalAsksForAnEscalation drives a follow-up bead past the
 // diff budget through checkBranchForSubmit and reads the refusal the seat is
 // handed: it asks for an escalation naming the bead before the ESCALATED run
-// end, because a seat that ends only ESCALATED raises nothing (gt-f1mj9p).
+// end, because a seat that ends only ESCALATED raises nothing.
 func TestFollowupBudgetRefusalAsksForAnEscalation(t *testing.T) {
 	t.Parallel()
 	g := git.NewGitWithExec(t.TempDir(), func(c git.ExecCall) (string, string, error) {

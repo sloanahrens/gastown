@@ -45,7 +45,7 @@ func wantGateRefusal(t *testing.T, err error, wants ...string) {
 
 // TestGateSelectsAPatternThatNamesATest: a -run pattern whose lister names a
 // test passes the branch check, and the lister is asked for that line's
-// pattern and packages (gt-ez5xmi).
+// pattern and packages.
 func TestGateSelectsAPatternThatNamesATest(t *testing.T) {
 	t.Parallel()
 	var asked []GateRun
@@ -63,7 +63,7 @@ func TestGateSelectsAPatternThatNamesATest(t *testing.T) {
 
 // TestGateSelectsListsWithTheGateTags: the lister is asked for the Gate line's
 // -tags list when the line names one, so an integration-tagged test is listed;
-// a line with no tags asks with none (gt-fztxxa, gt-ez5xmi).
+// a line with no tags asks with none.
 func TestGateSelectsListsWithTheGateTags(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -94,7 +94,7 @@ func TestGateSelectsListsWithTheGateTags(t *testing.T) {
 
 // TestGateSelectsRefusesATaggedPatternThatNamesNoTest: a tagged Gate line
 // whose listing, with its tags, still names no test refuses with the check's
-// own text (gt-fztxxa, gt-ez5xmi).
+// own text.
 func TestGateSelectsRefusesATaggedPatternThatNamesNoTest(t *testing.T) {
 	t.Parallel()
 	description := "## Goal\nx\n\n## Gate\ngo test -tags integration ./internal/done -run 'TestGateSelects' -count=1\n"
@@ -105,7 +105,7 @@ func TestGateSelectsRefusesATaggedPatternThatNamesNoTest(t *testing.T) {
 }
 
 // TestGateSelectsRefusesAPatternThatNamesNoTest: a -run pattern whose lister
-// names no test refuses, naming the Gate line and the package (gt-ez5xmi).
+// names no test refuses, naming the Gate line and the package.
 func TestGateSelectsRefusesAPatternThatNamesNoTest(t *testing.T) {
 	t.Parallel()
 	list := func(_ string, _ GateRun) ([]string, error) { return nil, nil }
@@ -116,7 +116,7 @@ func TestGateSelectsRefusesAPatternThatNamesNoTest(t *testing.T) {
 
 // TestGateSelectsRefusesAListThatFails: a lister that fails refuses, naming
 // the Gate line and carrying its error, so a failed listing never passes as a
-// clean one (gt-hx8f5i, gt-ez5xmi).
+// clean one.
 func TestGateSelectsRefusesAListThatFails(t *testing.T) {
 	t.Parallel()
 	list := func(_ string, _ GateRun) ([]string, error) {
@@ -138,7 +138,7 @@ func TestGateSelectsRefusesAMissingRunner(t *testing.T) {
 // TestGateSelectsWiringConfiguresTheLister: useRealSubmitDeps wires the static
 // lister, so a submitted Gate line's -run pattern is checked without a test
 // binary starting. The wiring stores function values only, so calling it reads
-// no host state (gt-hx8f5i, gt-ez5xmi).
+// no host state.
 func TestGateSelectsWiringConfiguresTheLister(t *testing.T) {
 	t.Parallel()
 	r := &doneRun{out: new(bytes.Buffer), env: func(string) string { return "" }}
@@ -175,7 +175,7 @@ const staticSelectsGate = "go test ./internal/done -run 'TestGateStaticSelects' 
 
 // staticListerFor is a fake gateTestLister: every call returns names and err, and the Gate line
 // it was asked about is appended to asked, so a test reads what the check passed with no go list
-// running (gt-uhqzic).
+// running.
 func staticListerFor(names []string, err error, asked *[]GateRun) gateTestLister {
 	return func(_ string, gr GateRun) ([]string, error) {
 		*asked = append(*asked, gr)
@@ -184,7 +184,7 @@ func staticListerFor(names []string, err error, asked *[]GateRun) gateTestLister
 }
 
 // TestGateStaticSelectsPassesAPatternThatSelects: a Gate line whose lister lists a test passes, and
-// the lister is asked for that line's pattern and packages (gt-uhqzic).
+// the lister is asked for that line's pattern and packages.
 func TestGateStaticSelectsPassesAPatternThatSelects(t *testing.T) {
 	t.Parallel()
 	var asked []GateRun
@@ -198,7 +198,7 @@ func TestGateStaticSelectsPassesAPatternThatSelects(t *testing.T) {
 }
 
 // TestGateStaticSelectsRefusesAPatternThatSelectsNone: a lister that lists no test, nil or empty,
-// refuses the Gate line with today's text, naming the line and its packages (gt-uhqzic).
+// refuses the Gate line with today's text, naming the line and its packages.
 func TestGateStaticSelectsRefusesAPatternThatSelectsNone(t *testing.T) {
 	t.Parallel()
 	for _, names := range [][]string{nil, {}} {
@@ -212,7 +212,7 @@ func TestGateStaticSelectsRefusesAPatternThatSelectsNone(t *testing.T) {
 
 // TestGateStaticSelectsRefusesAListerError: a lister that cannot list refuses, naming the Gate line
 // and carrying its error, even when it also returns names, so a failed listing never passes as a
-// clean one (gt-uhqzic).
+// clean one.
 func TestGateStaticSelectsRefusesAListerError(t *testing.T) {
 	t.Parallel()
 	var asked []GateRun
@@ -223,7 +223,7 @@ func TestGateStaticSelectsRefusesAListerError(t *testing.T) {
 }
 
 // TestGateStaticSelectsRefusesAMissingLister: a nil lister refuses a Gate line with the check's text
-// for an unwired runner, never a pass (gt-uhqzic).
+// for an unwired runner, never a pass.
 func TestGateStaticSelectsRefusesAMissingLister(t *testing.T) {
 	t.Parallel()
 	wantGateRefusal(t, checkGateStaticSelects(nil, "/w", staticSelectsGate),
@@ -232,7 +232,7 @@ func TestGateStaticSelectsRefusesAMissingLister(t *testing.T) {
 }
 
 // TestGateStaticSelectsChecksEveryLine: a second -run line that selects no test refuses even when
-// the first selects one, and the refusal names that second line (gt-uhqzic).
+// the first selects one, and the refusal names that second line.
 func TestGateStaticSelectsChecksEveryLine(t *testing.T) {
 	t.Parallel()
 	const gate = "go test ./internal/done -run 'TestGateStaticSelects' -count=1\ngo test ./internal/done -run 'Nothing' -count=1\n"
@@ -246,7 +246,7 @@ func TestGateStaticSelectsChecksEveryLine(t *testing.T) {
 }
 
 // TestGateStaticSelectsPassesAGateWithNoCheckedLine: a Gate with no -run line the check reads has
-// nothing to list, so it passes without a lister (gt-uhqzic).
+// nothing to list, so it passes without a lister.
 func TestGateStaticSelectsPassesAGateWithNoCheckedLine(t *testing.T) {
 	t.Parallel()
 	if err := checkGateStaticSelects(nil, "/w", "make gate\ngo vet ./internal/done\n"); err != nil {

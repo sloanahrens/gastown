@@ -65,7 +65,7 @@ func TestIntegrationListBoundedEndsOnAHungLister(t *testing.T) {
 
 // TestIntegrationStaticGateListerAppliesTheBuildTags: the same Gate line without its -tags lists
 // nothing on the real go, because the test file sits behind the integration build constraint,
-// which go list applies and a text scan of the directory could not (gt-ssmxte).
+// which go list applies and a text scan of the directory could not.
 func TestIntegrationStaticGateListerAppliesTheBuildTags(t *testing.T) {
 	const line = "go test ./internal/cmd -run 'TestIntegrationAcceptanceTickRetriesAGuardMissOnRealBd' -count=1"
 	runs := gateRunLines(line)
@@ -87,7 +87,7 @@ func TestIntegrationStaticGateListerAppliesTheBuildTags(t *testing.T) {
 
 // TestIntegrationStaticGateListerListsAPackageWhoseTestMainStartsAContainer: the real go list and
 // the parser list the one test of internal/cmd's integration tier, under its tag. No test binary
-// starts, so the TestMain that starts a container never runs (gt-8uqh1g).
+// starts, so the TestMain that starts a container never runs.
 func TestIntegrationStaticGateListerListsAPackageWhoseTestMainStartsAContainer(t *testing.T) {
 	gr := GateRun{
 		Pattern:  "TestIntegrationAcceptanceTickRetriesAGuardMissOnRealBd",
