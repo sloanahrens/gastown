@@ -546,6 +546,44 @@ func TestSectionsIgnoresHeadingsInsideACodeFence(t *testing.T) {
 	}
 }
 
+// A "## " line indented four spaces or by a tab is an indented code example,
+// not a heading: it stays in the enclosing section, so the section's text is
+// not cut short (gt-xmkll3).
+func TestSectionsIndentedHeadingLine(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name    string
+		heading string
+		opens   bool
+	}{
+		{"no indent opens a section", "## Example", true},
+		{"three spaces open a section", "   ## Example", true},
+		{"four spaces are body text", "    ## Example", false},
+		{"a tab is body text", "\t## Example", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			markdown := "## Constraints\nkeep this\n" + tc.heading + "\ntext after\n## Size\none worker\n"
+			sections := Sections(markdown)
+			_, opened := sections["example"]
+			if opened != tc.opens {
+				t.Fatalf("%q opened a section = %v, want %v: %v", tc.heading, opened, tc.opens, sections)
+			}
+			if tc.opens {
+				if got := sections["example"]; got != "text after" {
+					t.Errorf("example section = %q, want %q", got, "text after")
+				}
+				return
+			}
+			want := "keep this\n" + tc.heading + "\ntext after"
+			if got := sections["constraints"]; got != want {
+				t.Errorf("constraints section = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
 // Fenced example bullets and nested bullets are not acceptance criteria: only
 // top-level list items count, or a fenced example inflates the item count
 // toward the planner route (gt-2czgm).
