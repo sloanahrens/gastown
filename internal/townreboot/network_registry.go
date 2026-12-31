@@ -16,7 +16,7 @@ type exitCoder interface {
 
 // registryProfile is the VM whose Lima forward must own the Mac's registry
 // port; the control VM's node-local forwarder binds the same port, so only one
-// of the two can own it (gt-8e43fp).
+// of the two can own it.
 const registryProfile = "gt-sbx"
 
 // registryFix is the repair when the registry forward is wrong: the same
@@ -24,14 +24,14 @@ const registryProfile = "gt-sbx"
 const registryFix = "gt town vms start"
 
 // RegistryCheck reads who owns the Mac's registry port and passes when the
-// gt-sbx forward owns it and the registry answers there (gt-yrcdtw).
+// gt-sbx forward owns it and the registry answers there.
 func RegistryCheck(run Runner) Check {
 	return Check{
 		Name: "registry",
 		Run: func(ctx context.Context) Result {
 			if run == nil {
 				// A check built without a runner is a wiring bug; a panic here
-				// would hide every check after it (gt-yrcdtw).
+				// would hide every check after it.
 				return Result{Detail: "no runner configured"}
 			}
 			owner, err := vmstart.RegistryOwner(ctx, vmstart.Runner(run))
@@ -46,7 +46,7 @@ func RegistryCheck(run Runner) Check {
 			held := false
 			if owner.Profile == "" && !owner.Healthy {
 				// The owner read gives the same value for a free port and for a
-				// listener it cannot name, so the port is read again (gt-cfj6f7).
+				// listener it cannot name, so the port is read again.
 				held, err = listenerHeld(ctx, run)
 				if err != nil {
 					return Result{Detail: fmt.Sprintf("read the registry forward: %v", err)}
@@ -59,7 +59,7 @@ func RegistryCheck(run Runner) Check {
 
 // listenerHeld reports whether any process listens on the registry port. lsof
 // exits 1 when nothing matches, which is a free port; any other failure is an
-// error, so an unreadable port is never reported as free (gt-cfj6f7).
+// error, so an unreadable port is never reported as free.
 func listenerHeld(ctx context.Context, run Runner) (bool, error) {
 	_, err := run(ctx, "lsof", "-nP", "-iTCP:5001", "-sTCP:LISTEN", "-Fp")
 	if err == nil {
@@ -92,7 +92,7 @@ func registryDetail(owner vmstart.Owner, held bool) string {
 
 // NetworkChecks returns the checks that read the network path a reboot breaks,
 // in the order the report runs them: the DNS resolver in both VMs, then the
-// registry forward on the Mac (gt-yrcdtw).
+// registry forward on the Mac.
 func NetworkChecks(run Runner) []Check {
 	return []Check{DNSCheck(run), RegistryCheck(run)}
 }

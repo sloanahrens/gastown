@@ -54,7 +54,7 @@ func registryFake(calls *[][]string, resp registryResponse) Runner {
 // only when the gt-sbx forward owns port 5001 and the registry answers; every
 // other owner, including nothing listening and a read error, is a not-OK row
 // that names what was found and the start fix; and no row runs a write verb or
-// file redirect of the expanded set (gt-yrcdtw, gt-40i6it).
+// file redirect of the expanded set.
 func TestRebootCheckNetworkRegistryRows(t *testing.T) {
 	t.Parallel()
 	noListener := exitStatus(1)
@@ -144,7 +144,7 @@ func TestRebootCheckNetworkRegistryRows(t *testing.T) {
 				t.Errorf("Fix = %q, want %q", row.Fix, tt.wantFix)
 			}
 			// The registry check only reads: over the expanded scan no call it
-			// ran may carry a write verb or a file redirect (gt-40i6it).
+			// ran may carry a write verb or a file redirect.
 			if verb, call, found := firstWrite(calls); found {
 				t.Errorf("registry read ran the write %q in %q", verb, call)
 			}
@@ -178,7 +178,7 @@ func networkFake(calls *[][]string) Runner {
 
 // TestRebootCheckNetworkRegistryOrder pins that NetworkChecks returns the DNS
 // check then the registry check, and that on a healthy host the Runner ran only
-// reads with no write verb in any argv word (gt-yrcdtw).
+// reads with no write verb in any argv word.
 func TestRebootCheckNetworkRegistryOrder(t *testing.T) {
 	t.Parallel()
 	var calls [][]string
