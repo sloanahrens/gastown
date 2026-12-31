@@ -308,7 +308,7 @@ func TestReuseIdlePolecatForSling_VerifyFailureReleasesSlot(t *testing.T) {
 // TestReuseIdlePolecatForSling_CarriesAgentIntoAddOptions guards gt-smab3: the
 // agent a sling was told to spawn the seat on has to reach the manager in the
 // same AddOptions as the hook bead, because the manager writes both to the
-// agent bead in one write (gt-y6cja). A sling that names no agent passes none
+// agent bead in one write. A sling that names no agent passes none
 // through, leaving the manager to apply the role's default.
 func TestReuseIdlePolecatForSling_CarriesAgentIntoAddOptions(t *testing.T) {
 	t.Parallel()
@@ -348,7 +348,7 @@ func TestReuseIdlePolecatForSling_CarriesAgentIntoAddOptions(t *testing.T) {
 // TestSlingAddOptionsCarriesAgent covers the same field on the fresh-allocation
 // path, which builds its AddOptions through the same helper: a sling that
 // allocates a new polecat records the agent on its agent bead exactly as a
-// reuse does (gt-smab3).
+// reuse does.
 func TestSlingAddOptionsCarriesAgent(t *testing.T) {
 	t.Parallel()
 	reused := slingAddOptions(

@@ -41,7 +41,7 @@ func poolDraws(t *testing.T, n int) []string {
 // TestSlingAvoidsStuckSandboxNames: a hand sling that draws a pool name passes
 // over a name whose gateway sandbox is stale, and when it cannot tell (an
 // unreadable listing, or no sandbox profile) it draws the first name and says
-// the check was skipped in one line (gt-y113l8).
+// the check was skipped in one line.
 func TestSlingAvoidsStuckSandboxNames(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 26, 10, 0, 0, 0, time.UTC)

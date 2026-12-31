@@ -7,7 +7,7 @@ import (
 )
 
 // TestPolecatSeatAgent pins where a seat's agent comes from: its intent record,
-// the one source for a seat's facts (gt-kztn5c). A record that names the agent
+// the one source for a seat's facts. A record that names the agent
 // answers it whatever the session environment says; a seat with no record, or
 // with a record that cannot be read, answers empty, which both the list and the
 // dashboard's dash already display as an unknown agent.

@@ -193,7 +193,7 @@ func TestIntegrationPruneRemotePolecatBranchesNeverPrunesFreshNoCommitBranch(t *
 	// A branch generated moments ago, with zero commits ahead of main, is
 	// trivially "preserved" by ancestry alone — indistinguishable from a
 	// truly stale, already-merged branch. This is exactly the shape of a
-	// freshly spawned polecat's branch during a dispatch burst (gt-527j).
+	// freshly spawned polecat's branch during a dispatch burst.
 	branch := polecat.FormatGeneratedBranchName("freshcat", "gt-fresh", freshSuffix())
 	pushNoCommitPolecatBranch(t, localDir, mainBranch, branch)
 	if err := repoGit.FetchPrune("origin"); err != nil {
@@ -265,7 +265,7 @@ func TestIntegrationPruneRemotePolecatBranchesPrunesTrulyStaleMergedBranch(t *te
 }
 
 // TestPruneRemotePolecatBranchesLeavesBranchWithOpenPR covers the hazard
-// gas-fk4 closed on gt mq post-merge's deletion path (gt-o5rx): a branch that
+// gas-fk4 closed on gt mq post-merge's deletion path: a branch that
 // clears every other prune gate — old enough, owner retired, its work already
 // preserved on the target — is still not deletable while an open pull request
 // points at it, because deleting the branch makes GitHub auto-close the PR as

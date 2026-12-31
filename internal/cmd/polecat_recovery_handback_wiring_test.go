@@ -13,7 +13,7 @@ import (
 
 // A starting seat carries its hook_bead from spawn until its sling claim, so an
 // open, unassigned bead under it is not a handback: check-recovery keeps the
-// hook-still-set blocker the nuke gate reads (gt-srtykn). The paused state that
+// hook-still-set blocker the nuke gate reads. The paused state that
 // marks a handback is one a seat record cannot hold, so that branch is pinned
 // where the state is a plain string instead: TestRecoveryHookHandedBack.
 func TestCheckRecoveryHandedBackHook(t *testing.T) {

@@ -185,8 +185,7 @@ func TestPruneRemotePolecatBranchesDeletesOnlyWhatEveryGateClears(t *testing.T) 
 
 // TestPruneRemotePolecatBranchesNeverPrunesAFreshBranch: a branch generated
 // moments ago with nothing ahead of main looks exactly like a merged stale
-// one; the age gate is a hard backstop even when no identity owns it
-// (gt-527j).
+// one; the age gate is a hard backstop even when no identity owns it.
 func TestPruneRemotePolecatBranchesNeverPrunesAFreshBranch(t *testing.T) {
 	t.Parallel()
 	fresh := polecat.FormatGeneratedBranchName("freshcat", "gt-fresh", freshSuffix())

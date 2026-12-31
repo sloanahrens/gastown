@@ -82,7 +82,7 @@ func TestResolvePolecatSeatsPassesDecidedRowsThrough(t *testing.T) {
 // appended. This is the rig-level analogue of
 // TestResolvePolecatSeatsPreservesOutputOrder, and it exists because the pool
 // is a genuinely new concurrent path in a command whose output order
-// downstream code depends on (gt-92zx).
+// downstream code depends on.
 func TestBuildAllRigSeatsPreservesOutputOrder(t *testing.T) {
 	t.Parallel()
 	// Deliberately not sorted: an implementation that sorted the rows, or
@@ -137,7 +137,7 @@ func TestBuildAllRigSeatsRunsEveryRigExactlyOnce(t *testing.T) {
 }
 
 // TestBuildAllRigSeatsOverlapsRigsUpToThePoolSize is the regression test for the
-// pool itself (gt-92zx). The order and exactly-once tests above pass just as
+// pool itself. The order and exactly-once tests above pass just as
 // well for a serial loop, and a serial loop is the very thing the pool
 // replaced: `--all` paid every rig's Dolt round trips one after another and
 // timed out on a many-rig town. So this asserts the mechanism, not a duration

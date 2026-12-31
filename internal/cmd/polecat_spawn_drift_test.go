@@ -81,8 +81,7 @@ func TestImageDriftStartGivesBackTheRespawn(t *testing.T) {
 			}
 			// finishStart records the failed start against the bead as well as
 			// handing the count back; that record is what makes an automatic
-			// dispatcher back off instead of re-slinging on its next tick
-			// (gt-wacl).
+			// dispatcher back off instead of re-slinging on its next tick.
 			if dispatch.StartupBackoff(townRoot, bead) == "" {
 				t.Error("the failed start left no startup-failure record for the bead")
 			}
