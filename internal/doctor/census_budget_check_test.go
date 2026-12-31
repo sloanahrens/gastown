@@ -193,7 +193,7 @@ func TestCensusBudgetCheckNamesACallerTheTableDropped(t *testing.T) {
 
 // TestCensusBudgetCheckFailsTheStepOverTheWrapperBudget: the census now names
 // the landing step that decided to read, so a step's reads must trip the
-// wrapper row's budget rather than going ungated (gt-krmal).
+// wrapper row's budget rather than going ungated.
 func TestCensusBudgetCheckFailsTheStepOverTheWrapperBudget(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -244,7 +244,7 @@ func TestCensusBudgetCheckPassesTheStepsUnderTheWrapperBudgets(t *testing.T) {
 // busiest rows, so a folded wrapper sum below the window's total is a partial
 // fold. The check reports the window incomplete and neither passes nor fails
 // the wrapper row on the partial sum; a window whose rows account for its total
-// folds as before (gt-krmal). Mutation: drop the incomplete branch and the
+// folds as before. Mutation: drop the incomplete branch and the
 // first case reads OK.
 func TestCensusBudgetCheckReportsAnIncompleteWindow(t *testing.T) {
 	t.Parallel()
@@ -507,7 +507,7 @@ func TestTailLinesReportsEveryReadFailure(t *testing.T) {
 
 // TestCensusBudgetCheckWarnsOnAnUnreadableLog: a log that exists and cannot be
 // read is a fault in the town, not a census that has not run yet, so it warns
-// with its own message rather than sharing the no-data skip (gt-gojo0).
+// with its own message rather than sharing the no-data skip.
 func TestCensusBudgetCheckWarnsOnAnUnreadableLog(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -548,7 +548,7 @@ func TestCensusBudgetCheckSkipsAMissingLog(t *testing.T) {
 // TestCensusBudgetCheckCountsTheRecordsItCannotPlace: a census record written
 // above the log's first stamped line has no instant to be averaged over. The
 // read leaves it out and says how many it left out, so a rate is never taken
-// over records the operator cannot see (gt-gojo0).
+// over records the operator cannot see.
 func TestCensusBudgetCheckCountsTheRecordsItCannotPlace(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()

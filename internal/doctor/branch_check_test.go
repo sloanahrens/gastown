@@ -78,7 +78,7 @@ func TestCloneDivergenceCheck_CrewWithoutCloneReportsNoClones(t *testing.T) {
 // TestCloneDivergenceCheck_UnreadableCloneIsSkipped: a crew clone whose git state
 // cannot be read is skipped, not fatal. Its .git is a directory the fake
 // repository does not hold, so reading its branch fails. The check then reports
-// 'No valid git clones found', the wording gt-9gnar changed without a test (gt-jx8sh).
+// 'No valid git clones found', the wording gt-9gnar changed without a test.
 func TestCloneDivergenceCheck_UnreadableCloneIsSkipped(t *testing.T) {
 	t.Parallel()
 	f := gitfake.New()

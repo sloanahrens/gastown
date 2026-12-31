@@ -24,7 +24,7 @@ type DaemonCheck struct {
 	// running reports whether a daemon holds the lock, with its pid; nil is
 	// daemon.IsRunning. A container town never reaches it, and the container
 	// tests replace it with one that fails the test, so a pid read coming
-	// back on that path is red (gt-qpeei.20).
+	// back on that path is red.
 	running func(townRoot string) (bool, int, error)
 	// containerReading is the container-town reading; nil is
 	// readContainerDaemon.
@@ -82,7 +82,7 @@ func pidIfRunning(running bool, pid int) int {
 // Run checks if the daemon is running.
 func (c *DaemonCheck) Run(ctx *CheckContext) *CheckResult {
 	// A container town's daemon is judged by its container and its own state,
-	// never by the pid the lock file names (gt-qpeei.20).
+	// never by the pid the lock file names.
 	if v := judgeContainerDaemon(c.Name(), ctx.TownRoot, c.containerReading); v.isContainer {
 		if v.result != nil {
 			return v.result
@@ -106,8 +106,7 @@ func (c *DaemonCheck) Run(ctx *CheckContext) *CheckResult {
 
 	// A provisioned job the service manager no longer knows is a failure
 	// whether or not a daemon is up: nothing restarts the daemon if it dies,
-	// and a hand-started one beside the job is the crash loop gt-3jrm closed
-	// (gt-4k3fj.11).
+	// and a hand-started one beside the job is the crash loop gt-3jrm closed.
 	if kind, missing := c.sup().JobMissing(ctx.TownRoot); missing {
 		msg := "Daemon supervisor job is not loaded (" + kind + ")"
 		if running {
@@ -154,7 +153,7 @@ func (c *DaemonCheck) Run(ctx *CheckContext) *CheckResult {
 	}
 }
 
-// DestructiveFix marks this repair as destructive (gt-638go.3): it restarts (terminates) the running daemon.
+// DestructiveFix marks this repair as destructive: it restarts (terminates) the running daemon.
 func (c *DaemonCheck) DestructiveFix() bool { return true }
 
 // Fix starts the daemon.
@@ -166,7 +165,7 @@ func (c *DaemonCheck) Fix(ctx *CheckContext) error {
 	// A container town's daemon starts only through its container supervisor,
 	// so the repair is the operator's command: a process started here would
 	// be a second daemon on this host, reading the town beside the
-	// container's own (gt-qpeei.20).
+	// container's own.
 	if v := judgeContainerDaemon(c.Name(), ctx.TownRoot, c.containerReading); v.isContainer {
 		return fmt.Errorf("this town's daemon runs under its container supervisor, so nothing is started here: run 'gt daemon restart' in %s", ctx.TownRoot)
 	}
@@ -179,7 +178,7 @@ func (c *DaemonCheck) Fix(ctx *CheckContext) error {
 
 	// With a supervisor job provisioned, the daemon is brought up through it
 	// by gt daemon start / restart — a hand spawn beside a job that is not
-	// loaded leaves the daemon unsupervised (gt-4k3fj.11). Restart is the
+	// loaded leaves the daemon unsupervised. Restart is the
 	// one that also replaces a daemon already up outside the job.
 	if _, missing := c.sup().JobMissing(ctx.TownRoot); missing {
 		verb := "start"

@@ -57,7 +57,7 @@ func (c *CloneDivergenceCheck) Run(ctx *CheckContext) *CheckResult {
 
 	if len(infos) == 0 {
 		// The wording this check has reported since it was added; gt-9gnar
-		// reworded it as an unrelated edit (gt-jx8sh).
+		// reworded it as an unrelated edit.
 		return &CheckResult{
 			Name:    c.Name(),
 			Status:  StatusOK,
@@ -118,7 +118,7 @@ func (c *CloneDivergenceCheck) Run(ctx *CheckContext) *CheckResult {
 // purpose, not repointed: buildsrc.Ensure makes that checkout a job-owned build
 // checkout, detached at the daemon's own commit, and nobody works in it, so a
 // stale clone cannot ship stale plugins. Whether the installed binary
-// is behind main is the stale-binary check's question (gt-3lvcjz.23, gt-3lvcjz.31),
+// is behind main is the stale-binary check's question,
 // not clone-divergence's.
 func (c *CloneDivergenceCheck) findAllClones(townRoot string) []string {
 	var clones []string

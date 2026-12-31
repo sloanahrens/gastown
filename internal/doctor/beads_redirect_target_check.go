@@ -304,7 +304,7 @@ func refuseLegacyRedirect(townRoot, worktreePath, redirectContent string) error 
 }
 
 // recomputeRedirect rewrites a worktree's .beads/redirect to the target
-// beads.ComputeRedirectTarget gives, so this check and the stale-redirect check agree (gt-7po79).
+// beads.ComputeRedirectTarget gives, so this check and the stale-redirect check agree.
 func recomputeRedirect(townRoot, worktreePath string) error {
 	redirectContent, err := beads.ComputeRedirectTarget(townRoot, worktreePath)
 	if err != nil {

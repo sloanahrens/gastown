@@ -736,7 +736,7 @@ func TestRecomputeRedirectMatchesComputeRedirectTarget(t *testing.T) {
 	t.Parallel()
 	// A rig .beads with only config.yaml and a database under mayor/rig/.beads:
 	// the doctor fix must write the target beads.ComputeRedirectTarget gives,
-	// or doctor and stale-redirect checks disagree on the same rig (gt-7po79).
+	// or doctor and stale-redirect checks disagree on the same rig.
 	townRoot := t.TempDir()
 	rigDir := filepath.Join(townRoot, "myrig")
 	rigBeadsDir := filepath.Join(rigDir, ".beads")

@@ -33,8 +33,7 @@ func (f fakeSupervisor) StatusLine(_ string, lockPID int) string {
 }
 
 // A provisioned supervisor job the service manager does not know is an error
-// even when a daemon is up: nothing restarts that daemon if it dies
-// (gt-4k3fj.11).
+// even when a daemon is up: nothing restarts that daemon if it dies.
 func TestDaemonCheck_Run_FailsWhenTheProvisionedJobIsNotLoaded(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -77,13 +76,13 @@ func TestDaemonCheck_Run_SurfacesSupervisedStatus(t *testing.T) {
 
 // TestDaemonCheck_Run_HeartbeatsAreDecimal pins the heartbeat detail to the
 // decimal count. string(rune(n)) printed the code point instead — 65 as "A" —
-// so a healthy run surfaced a glyph where the count belongs (gt-abbr).
+// so a healthy run surfaced a glyph where the count belongs.
 func TestDaemonCheck_Run_HeartbeatsAreDecimal(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
 
 	// IsRunning reports a daemon only while the lock is held, so the test
-	// plays the daemon and holds it (gt-utuk).
+	// plays the daemon and holds it.
 	if err := os.MkdirAll(filepath.Join(townRoot, "daemon"), 0o755); err != nil {
 		t.Fatal(err)
 	}
