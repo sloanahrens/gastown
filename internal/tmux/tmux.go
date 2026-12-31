@@ -2341,9 +2341,9 @@ func containsWorkspaceTrustDialog(content string) bool {
 // The phrase also appears in the workspace-trust warning's prose, so a
 // dismissed trust dialog above a live prompt matches the text with no dialog on
 // screen — and its option list still parses, so the keys go out and no later
-// check notices (gt-g1f9s). A live dialog renders at the bottom of the pane, so
+// check notices. A live dialog renders at the bottom of the pane, so
 // the stale check comes first, the rule selectTrustDialogOption applies to the
-// trust dialog (gt-sd1o).
+// trust dialog.
 func containsBypassPermissionsDialog(content string) bool {
 	return strings.Contains(content, "Bypass Permissions mode") &&
 		!promptAppearsAfterStartupBlocker(content)
@@ -2433,7 +2433,7 @@ func lastPromptIndicatorLine(content string) int {
 // whose options are "Yes, I accept" and "No, exit". The dialog renders cancel first
 // and focused, so the selection has to be moved onto "Yes, I accept" before Enter —
 // and because that order is not guaranteed across Claude Code releases, it is read
-// from the pane rather than assumed (gt-nc1t).
+// from the pane rather than assumed.
 // This function checks if the warning is present before sending keys to avoid interfering
 // with sessions that don't show the warning (e.g., already accepted or different config).
 //
@@ -2453,7 +2453,7 @@ func (t *Tmux) AcceptBypassPermissionsWarning(session string) error {
 		}
 
 		// Look for the characteristic warning text, live only: the trust
-		// dialog's prose carries the same phrase (gt-g1f9s).
+		// dialog's prose carries the same phrase.
 		if containsBypassPermissionsDialog(content) {
 			key, presses, navErr := trustNavigation(content)
 			if navErr != nil {
@@ -2461,7 +2461,7 @@ func (t *Tmux) AcceptBypassPermissionsWarning(session string) error {
 				// a blind Enter picks whichever option is focused, and today that is
 				// the exit option. Down+Enter is what this function sent before the
 				// option list was read, and it is correct for the current dialog
-				// ordering, so keep it when the pane cannot be read (gt-nc1t).
+				// ordering, so keep it when the pane cannot be read.
 				key, presses = "Down", 1
 			}
 			for i := 0; i < presses; i++ {
@@ -2498,7 +2498,7 @@ func (t *Tmux) AcceptBypassPermissionsWarning(session string) error {
 //
 // Step 1 cannot be blind: it used to send Enter to "the pre-selected option",
 // but current Claude Code focuses "No, exit" first, so that Enter quit Claude and
-// killed the pane this function exists to rescue (gt-nc1t). The dialog is read and
+// killed the pane this function exists to rescue. The dialog is read and
 // the selection moved, or nothing is sent.
 //
 // Step 2 stays blind. Down+Enter is what the bypass dialog has always needed and
@@ -2558,13 +2558,13 @@ func (t *Tmux) GetPaneCommand(session string) (string, error) {
 // active/focused pane, which may not be the agent pane. This method returns
 // the pane ID (e.g., "%5") of the one running the agent.
 //
-// ZFC (gt-qmsx): Reads declared GT_PANE_ID from session environment first.
+// ZFC: Reads declared GT_PANE_ID from session environment first.
 // Falls back to scanning all panes for legacy sessions without GT_PANE_ID.
 //
 // Returns ("", nil) if the session has only one pane (no disambiguation needed),
 // or if no agent pane can be identified (caller should fall back to session targeting).
 func (t *Tmux) FindAgentPane(session string) (string, error) {
-	// ZFC: read declared pane identity set at session startup (gt-qmsx).
+	// ZFC: read declared pane identity set at session startup.
 	// This replaces process-tree inference for sessions that record GT_PANE_ID.
 	if declaredPane, err := t.GetEnvironment(session, "GT_PANE_ID"); err == nil && declaredPane != "" {
 		targetSession := session
@@ -2588,7 +2588,7 @@ func (t *Tmux) FindAgentPane(session string) (string, error) {
 
 // findAgentPaneByScan enumerates all panes across all windows (-s) and returns
 // the pane ID of the one running the agent. This is the legacy path for sessions
-// that predate GT_PANE_ID (gt-qmsx).
+// that predate GT_PANE_ID.
 func (t *Tmux) findAgentPaneByScan(session string) (string, error) {
 	out, err := t.run("list-panes", "-s", "-t", session, "-F", "#{pane_id}\t#{pane_current_command}\t#{pane_pid}")
 	if err != nil {
@@ -2659,7 +2659,7 @@ func (t *Tmux) GetPaneWorkDir(session string) (string, error) {
 // returning the active pane's PID when a non-agent window is focused, and matches the
 // session exactly: a bare name also matches a longer session's name, so asking for the
 // PID of a dead "kx" would answer with live "kx-b"'s pane and hand its process tree to
-// the caller to kill (gt-u4lr9). When target is a pane ID (e.g., "%5"), uses it directly.
+// the caller to kill. When target is a pane ID (e.g., "%5"), uses it directly.
 func (t *Tmux) GetPanePID(target string) (string, error) {
 	tmuxTarget := target
 	if !strings.HasPrefix(target, "%") {
@@ -2722,7 +2722,7 @@ func (t *Tmux) GetWindowActivity(session string) (time.Time, error) {
 // the same name, and the name is the only thing the town reuses — a worktree's
 // refinery comes back as "gastown/refinery" every time. Callers that persist
 // per-session state across processes use it to tell a live run from a stamp an
-// older session left behind (gt-afa7).
+// older session left behind.
 func (t *Tmux) SessionID(session string) (string, error) {
 	out, err := t.run("display-message", "-t", session, "-p", "#{session_id}")
 	if err != nil {
@@ -2747,7 +2747,7 @@ const (
 	// AgentUnknown means a query could not be answered — the existence probe
 	// (has-session) or the agent-liveness query (show-environment) failed
 	// (e.g. timed out under load). It is not a zombie: callers must report it
-	// and never kill or restart on it (gt-fcxe9.1, gt-i3okp).
+	// and never kill or restart on it.
 	AgentUnknown
 )
 
@@ -2772,7 +2772,7 @@ func (z ZombieStatus) String() string {
 // CountsAsRunning reports whether callers asking "is this agent running?"
 // should answer yes: healthy, or unknown because the liveness query failed.
 // A false answer leads callers to start a second agent into the session, so
-// unknown must not read as not-running (gt-fcxe9.1).
+// unknown must not read as not-running.
 func (z ZombieStatus) CountsAsRunning() bool {
 	return z == SessionHealthy || z == AgentUnknown
 }
@@ -2790,8 +2790,7 @@ func (z ZombieStatus) IsZombie() bool {
 //  3. Activity staleness (GetWindowActivity — checks tmux pane output timestamp)
 //
 // A failed query at level 1 or 2 returns AgentUnknown, never a dead status:
-// only a positive answer (no session, or no agent process) reads as dead
-// (gt-fcxe9.1, gt-i3okp).
+// only a positive answer (no session, or no agent process) reads as dead.
 //
 // The maxInactivity parameter controls how long a session can be idle before
 // being considered hung. Pass 0 to skip activity checking (only check process
@@ -2821,7 +2820,7 @@ func (t *Tmux) CheckSessionHealth(session string, maxInactivity time.Duration) Z
 	// answers — ErrSessionNotFound and ErrNoServer — to (false, nil), so a
 	// non-nil error here is exactly the unanswerable case: a query tmux could
 	// not answer (runner timeout, server hung). That is not evidence the
-	// session is gone, so it reads AgentUnknown, never SessionDead (gt-i3okp).
+	// session is gone, so it reads AgentUnknown, never SessionDead.
 	alive, err := t.HasSession(session)
 	if err != nil {
 		return AgentUnknown
@@ -3022,8 +3021,7 @@ func (t *Tmux) CapturePane(session string, lines int) (string, error) {
 
 // PaneCurrentPath returns the working directory of the session's active pane.
 // Callers use this to locate things that live outside the repo — most notably
-// the agent's Claude Code transcript, which is keyed by working directory
-// (gt-xb27).
+// the agent's Claude Code transcript, which is keyed by working directory.
 func (t *Tmux) PaneCurrentPath(session string) (string, error) {
 	out, err := t.run("display-message", "-t", session, "-p", "#{pane_current_path}")
 	if err != nil {
@@ -3039,7 +3037,7 @@ const paneVolatileGlyphs = `✻✢✳✶✷✸✹✺✽✾✱✲✴⏺◐◓◑�
 var (
 	// paneDurationRe matches a parenthesized elapsed-time counter, e.g.
 	// "(8h 54m 38s)" or "(45s · ↓ 1.2k tokens)". These tick on a timer while a
-	// turn is in flight, so they change without any work happening (gt-xb27).
+	// turn is in flight, so they change without any work happening.
 	paneDurationRe = regexp.MustCompile(`\(\s*\d+[hms][\d\s·↑↓a-zA-Z.,%]*\)`)
 	// paneSpinnerRe matches a bare spinner line: an animation glyph, a status
 	// word, and an ellipsis ("✻ Imagining…", "· Churning…"). The ellipsis is
@@ -3054,7 +3052,7 @@ var (
 
 // isVolatilePaneLine reports whether a captured pane line redraws on a timer
 // rather than in response to work. Such lines must not be treated as output
-// when judging whether an agent is stalled (gt-xb27): Claude Code's per-turn
+// when judging whether an agent is stalled: Claude Code's per-turn
 // spinner renders "Imagining… (8h 54m)" for a turn that is a few minutes old in
 // wall-clock terms, and any detector that reads it as "no output for 8h" kills
 // healthy agents.
@@ -3088,7 +3086,7 @@ func paneContentSignature(captured string) string {
 // "esc to interrupt" hint are stripped before hashing (see isVolatilePaneLine).
 //
 // This is the correct "did the screen change?" signal for an unattended agent
-// (gt-xb27) — unlike the rendered elapsed labels themselves, which measure a
+// — unlike the rendered elapsed labels themselves, which measure a
 // single turn. Compare signatures from two captures at least a full stall
 // window apart; equal signatures plus a stale transcript is positive evidence
 // of a stall. An unchanged signature ALONE is not: agents legitimately sit on
@@ -3124,7 +3122,7 @@ func (t *Tmux) CapturePaneLines(session string, lines int) ([]string, error) {
 // pane. On a pane taller than N rows that returns the ENTIRE visible screen
 // plus N lines of history — not the last N lines — so a caller asking for
 // "the last 20 lines" to scan for a busy marker actually receives the whole
-// screen (e.g. 40-63 visible rows) plus 20 history rows on top (gt-dq6pi). A
+// screen (e.g. 40-63 visible rows) plus 20 history rows on top. A
 // quoted busy-spinner readout sitting anywhere in that much older transcript
 // content then reads as live and never ages out.
 //
@@ -3323,7 +3321,7 @@ Run: gt mail inbox
 // single-quoted echo argument. An embedded single quote is escaped so it
 // cannot close the argument and start a command, and every control character
 // is dropped so a subject cannot deliver ESC or Ctrl-C to the shell as a
-// keystroke (gt-5scr2).
+// keystroke.
 func bannerField(s string) string {
 	var b strings.Builder
 	b.Grow(len(s))
@@ -3370,7 +3368,7 @@ func (t *Tmux) IsAgentRunning(session string, expectedPaneCommands ...string) bo
 
 // IsRuntimeRunning checks if a runtime appears to be running in the session.
 //
-// ZFC (gt-qmsx): Reads declared GT_PANE_ID from session environment first,
+// ZFC: Reads declared GT_PANE_ID from session environment first,
 // then checks only that pane. Falls back to scanning all panes for legacy
 // sessions without GT_PANE_ID.
 func (t *Tmux) IsRuntimeRunning(session string, processNames []string) bool {
@@ -3386,7 +3384,7 @@ func (t *Tmux) IsRuntimeRunningChecked(session string, processNames []string) (b
 		return false, nil
 	}
 
-	// ZFC: check declared pane identity set at session startup (gt-qmsx).
+	// ZFC: check declared pane identity set at session startup.
 	if declaredPane, ok, err := t.getEnvironmentOptional(session, "GT_PANE_ID"); err != nil {
 		return false, err
 	} else if ok && declaredPane != "" {
@@ -3540,7 +3538,7 @@ func (t *Tmux) matchesPaneRuntimeChecked(cmd, pid string, processNames []string)
 // matched against the pane command and its descendants.
 //
 // A non-nil error means the answer is UNKNOWN, not dead. Callers that kill,
-// restart, respawn or send keys act only on (false, nil) (gt-fcxe9.1).
+// restart, respawn or send keys act only on (false, nil).
 func (t *Tmux) IsAgentAliveChecked(session string) (bool, error) {
 	if rt := t.routeFor(session); rt != nil {
 		return rt.IsAgentAliveChecked(session)
@@ -3550,7 +3548,7 @@ func (t *Tmux) IsAgentAliveChecked(session string) (bool, error) {
 	// a missing session's show-environment with "no such session", which is
 	// neither a missing variable (getEnvironmentOptional) nor ErrSessionNotFound
 	// (wrapError) — so the query came back an error, and a caller that fails
-	// safe on an error read the exited session as alive (gt-7jblf).
+	// safe on an error read the exited session as alive.
 	exists, err := t.HasSession(session)
 	if err != nil {
 		return false, err
@@ -3605,7 +3603,7 @@ func (t *Tmux) resolveSessionProcessNamesChecked(session string) ([]string, erro
 // WaitForCommand polls until the pane is NOT running one of the excluded commands.
 // Useful for waiting until a shell has started a new process (e.g., claude).
 // Returns nil when a non-excluded command is detected, or error on timeout.
-// A gone tmux server is reported at once, since it cannot answer a later poll (gt-gvo7xi).
+// A gone tmux server is reported at once, since it cannot answer a later poll.
 //
 // ZFC fallback: when the pane command IS a shell (e.g., bash), checks for the
 // GT_AGENT_READY env var set by the agent's SessionStart hook (gt prime --hook).
@@ -3623,7 +3621,7 @@ func (t *Tmux) WaitForCommand(session string, excludeCommands []string, timeout 
 	for t.clk().Now().Before(deadline) {
 		cmd, err := t.GetPaneCommand(session)
 		if err != nil {
-			// A gone server won't answer a later poll; any other error is transient (gt-gvo7xi).
+			// A gone server won't answer a later poll; any other error is transient.
 			if errors.Is(err, ErrNoServer) {
 				return fmt.Errorf("waiting for the agent command in %s: %w", session, err)
 			}
@@ -3757,7 +3755,7 @@ var busyTokenSpinnerPattern = regexp.MustCompile(`↓\s*[0-9][0-9,.]*\s*[kKmM]?\
 // prose that merely quotes another pane's spinner text (e.g. a relayed nudge
 // rendering `live turn "Sautéing… 8m16s · ↓14.6k tokens"`) contains the same
 // token-count substring but opens like a sentence, not a status line, so it
-// must not be read as busy (gt-dq6pi).
+// must not be read as busy.
 func looksLikeProseLine(trimmed string) bool {
 	if trimmed == "" {
 		return true
@@ -3788,8 +3786,7 @@ func hasBusyIndicator(line string) bool {
 		}
 	}
 	// The token-count pattern alone is not enough: it must appear on the live
-	// spinner line itself, not on transcript content that quotes one
-	// (gt-dq6pi).
+	// spinner line itself, not on transcript content that quotes one.
 	return busyTokenSpinnerPattern.MatchString(trimmed) && !looksLikeProseLine(trimmed)
 }
 
@@ -3808,7 +3805,7 @@ func hasBusyIndicator(line string) bool {
 // into history and still ends at the bottom of the visible pane, so it
 // returns the whole visible screen plus N history lines rather than the last
 // N lines — letting old transcript content that merely quotes a busy marker
-// sit inside the scanned window indefinitely (gt-dq6pi).
+// sit inside the scanned window indefinitely.
 const busyCaptureLines = 20
 
 // shouldSendEscapeForLines reports whether the vim-mode Escape keystroke
@@ -4032,12 +4029,12 @@ func (t *Tmux) idleFromPaneLines(session string, lines []string) bool {
 // line repaints about once a second while the agent works (the elapsed counter
 // and token readout both advance), so silence this long means the marker
 // outlived the turn that drew it. Ten seconds is ten repaint periods of slack.
-// Tests move past it on a fake clock. (gt-z4gs)
+// Tests move past it on a fake clock.
 const isBusyStaleAfter = 10 * time.Second
 
 // busyMarkerStalenessApplies reports whether a busy marker in this session may
 // be discounted for age. Only Claude Code qualifies: its working panes were
-// measured advancing #{window_activity} continuously (gt-ncon), which is the
+// measured advancing #{window_activity} continuously, which is the
 // only evidence any harness repaints under a marker. Every other harness — and
 // every session whose harness cannot be resolved — keeps the marker
 // authoritative, because a TUI that does not repaint while it works would
@@ -4053,11 +4050,11 @@ func (t *Tmux) busyMarkerStalenessApplies(session string) bool {
 //
 // Used to gate --mode=immediate nudge delivery: rather than sending straight
 // into a target that is mid-tool-call, the caller refuses and falls back to
-// wait-idle/queue delivery (gt-cyyg).
+// wait-idle/queue delivery.
 //
 // A Claude Code marker is discounted when the pane holding it has been silent
 // for isBusyStaleAfter, so a marker left over from an ended turn cannot veto
-// delivery indefinitely (gt-z4gs). See busyMarkerStalenessApplies for why the
+// delivery indefinitely. See busyMarkerStalenessApplies for why the
 // discount is confined to that one harness.
 //
 // On capture failure, or when activity cannot be read, returns true (fail
