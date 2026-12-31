@@ -332,8 +332,8 @@ func rawBdScanProblems(scan func() (map[rawBdKey]int, int, error), baseline map[
 	return rawBdProblemsOf(counts, files, baseline, floor)
 }
 
-// TestNoNewRawBdSites is the ratchet half of the one-interface rule
-// (gt-7iwy0.4.1): outside internal/beads, code reaches bd through
+// TestNoNewRawBdSites is the ratchet half of the one-interface rule:
+// outside internal/beads, code reaches bd through
 // beads.Client and the other typed methods, not argv. The sites still
 // waiting to move are counted per file and kind in raw-bd-baseline.txt,
 // which may only shrink.

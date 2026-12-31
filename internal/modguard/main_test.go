@@ -11,7 +11,7 @@ import (
 )
 
 // tree is the module's source, read and parsed once for every test in the
-// package (gt-lckrgk).
+// package.
 var tree = gosrc.For(moduleRoot())
 
 // moduleRoot is the directory holding go.mod, above the test's working directory.

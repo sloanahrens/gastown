@@ -10,7 +10,7 @@
 // <town>/.runtime/metrics/forgejo-sizes/<UTC date>.jsonl.
 //
 // Samples takes an fs.FS rooted at <town>/.runtime/metrics. Its caller is the
-// invoice command bead (gt-ehbgh). Neither nightly writer has a scheduler yet,
+// invoice command bead. Neither nightly writer has a scheduler yet,
 // so a month may have missing days; export.Month counts a day with no sample as
 // zero.
 package storagesrc

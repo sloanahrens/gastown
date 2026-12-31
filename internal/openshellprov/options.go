@@ -1,5 +1,5 @@
 // Package openshellprov parses the command line of openshell-providers and
-// resolves the directories a run reads (gt-tpg0p.53), and runs the import of
+// resolves the directories a run reads, and runs the import of
 // the OpenShell profiles and the providers built from them.
 package openshellprov
 

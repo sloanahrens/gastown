@@ -85,8 +85,8 @@ func (s *Sandbox) Rig(name string) (first, second string) {
 }
 
 // Bare clones the rig's checkout into <town>/<rig>/.repo.git, the bare
-// repository a real rig carries and the seed reads each rig's history from
-// (gt-3lvcjz.20), with main at the checkout's HEAD as the landing worker leaves
+// repository a real rig carries and the seed reads each rig's history from,
+// with main at the checkout's HEAD as the landing worker leaves
 // it. Call it after the checkout's last commit.
 func (s *Sandbox) Bare(rig string) string {
 	bare := s.Path(rig, ".repo.git")
@@ -137,7 +137,7 @@ func (s *Sandbox) SeedMake(build string, args ...string) (string, error) {
 // caller's repository, and the caller's global config or GIT_CONFIG_PARAMETERS
 // would decide what the fixture commits; an inherited make flag would decide
 // whether the seed recipe's commands run. The config pins shut the global and
-// system files the dropped variables would have named (gt-n8354).
+// system files the dropped variables would have named.
 func sandboxEnv() []string {
 	env := []string{
 		"GIT_CONFIG_NOSYSTEM=1",
@@ -256,7 +256,7 @@ fi
 	gateStubGo = "#!/bin/sh\n" + gateStubHead + gateStubGoPlusLintpin + gateStubGoPlusCPUQuota + gateStubGoPlusMachinecheck + gateStubGoPlusVetAndVerdict + gateStubTail
 
 	// gateStubGoPlusVetAndVerdict makes the vet stage real: the vet exits with
-	// STUB_VET_FAIL, and the verdict runs the real gateverdict (gt-0h1w5j).
+	// STUB_VET_FAIL, and the verdict runs the real gateverdict.
 	gateStubGoPlusVetAndVerdict = `if [ "$1" = run ] && [ "$2" = ./internal/testpolicy/cmd/integrationvet ]; then
 	echo "integrationvet" >>"$STUB_LOG"
 	exit "${STUB_VET_FAIL:-0}"
@@ -380,7 +380,7 @@ func newGateSandbox(t *testing.T) *GateSandbox {
 }
 
 // gateverdictShared is the real verdict printer, built once per test process:
-// the gate's last line and its exit status are that command's (gt-0h1w5j).
+// the gate's last line and its exit status are that command's.
 var gateverdictShared struct {
 	sync.Once
 	bin string
@@ -534,7 +534,7 @@ func (g *GateSandbox) gateEnv(vars []string) []string {
 // calls act on the sandbox checkout while the caller's environment names
 // another repository. Mutation: run the fixture's git with the inherited
 // environment, and the commits land in the caller's GIT_DIR, leaving the
-// sandbox checkout without a repository of its own (gt-n8354).
+// sandbox checkout without a repository of its own.
 func TestIntegrationSandboxGitIgnoresACallerGitDir(t *testing.T) {
 	t.Setenv("GIT_DIR", filepath.Join(t.TempDir(), "elsewhere"))
 	s := newSandbox(t)
@@ -549,7 +549,7 @@ func TestIntegrationSandboxGitIgnoresACallerGitDir(t *testing.T) {
 // TestIntegrationSandboxIgnoresACallerGlobalGitConfig checks that the caller's
 // global git config does not reach the fixture's commits. Mutation: inherit the
 // environment, and the global core.hooksPath runs a failing pre-commit hook,
-// so the fixture cannot make its second commit (gt-n8354).
+// so the fixture cannot make its second commit.
 func TestIntegrationSandboxIgnoresACallerGlobalGitConfig(t *testing.T) {
 	hooks := t.TempDir()
 	if err := os.WriteFile(filepath.Join(hooks, "pre-commit"), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
@@ -574,7 +574,7 @@ func TestIntegrationSandboxIgnoresACallerGlobalGitConfig(t *testing.T) {
 // calls act on the sandbox checkouts while the caller's environment names
 // another repository. Mutation: pass the inherited environment to make, and
 // the stage's git calls fail against the caller's GIT_DIR before anything is
-// staged (gt-n8354).
+// staged.
 func TestIntegrationSeedMakeIgnoresACallerGitDir(t *testing.T) {
 	s := newSandbox(t)
 	build, _ := s.Rig("gastown")
