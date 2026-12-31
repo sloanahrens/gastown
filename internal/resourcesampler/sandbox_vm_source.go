@@ -44,7 +44,7 @@ type VMReading struct {
 }
 
 // VMRow builds the one schema v1 row the gt-sbx VM's proc text describes, and
-// returns the reading to pass as previous on the next sample (gt-9y0kii).
+// returns the reading to pass as previous on the next sample.
 // previous is nil for the first sample, whose cpu_pct is null: /proc/stat
 // carries a counter, not a share, so the first reading is a baseline and not a
 // measurement. The returned reading is the baseline only when the error is nil:
@@ -145,8 +145,8 @@ func (t *VMTick) skip(seat string, err error) {
 }
 
 // VMSource reads the five proc files the VM row is built from through one live
-// seat: it tries the live seats in name order until one read produces the row
-// (gt-2qe2m6). It keeps the last reading that wrote a row, so cpu_pct is the
+// seat: it tries the live seats in name order until one read produces the row.
+// It keeps the last reading that wrote a row, so cpu_pct is the
 // delta over the VM's previous sample. Tick is not safe for concurrent use: the
 // patrol ticks it serially.
 type VMSource struct {

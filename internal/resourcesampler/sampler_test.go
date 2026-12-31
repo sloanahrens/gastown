@@ -25,7 +25,7 @@ func TestMain(m *testing.M) {
 }
 
 // rowKeys is the order a host row encodes: the schema's fields to workspace,
-// with no sampling field, since a host row carries none (gt-caj962). A row
+// with no sampling field, since a host row carries none. A row
 // written in another order still reads, but two samplers writing one file
 // should differ in values only.
 var rowKeys = []string{
@@ -36,7 +36,7 @@ var rowKeys = []string{
 
 // samplingRowKeys is the order a row carrying the sandbox sampling fields
 // encodes: the host fields, then the fields the design appends after workspace,
-// whose names are the keys the reader takes (gt-caj962).
+// whose names are the keys the reader takes.
 var samplingRowKeys = []string{
 	"v", "ts", "interval_s", "source", "class", "component", "name",
 	"rig", "polecat", "bead", "cpu_pct", "mem_bytes", "mem_limit_bytes",
@@ -730,7 +730,7 @@ func TestParsePSTime(t *testing.T) {
 }
 
 // A component whose process list has a process with no CPU delta reports
-// cpu_pct as null, not the sum over the processes that have one (gt-bojte).
+// cpu_pct as null, not the sum over the processes that have one.
 func TestCPUNullWhenAComponentHasAnUnmeasuredProcess(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -757,8 +757,7 @@ func TestCPUNullWhenAComponentHasAnUnmeasuredProcess(t *testing.T) {
 }
 
 // ps output with no process the sampler can read is an error, so a tick that
-// read garbage writes nothing; noise lines beside real processes are skipped
-// (gt-bojte).
+// read garbage writes nothing; noise lines beside real processes are skipped.
 func TestParseProcessListRejectsOutputWithNoProcess(t *testing.T) {
 	t.Parallel()
 	for _, out := range []string{"", "\n", "not a process line\n  x  1000 00:00:10 01:00:00 bad-pid\n"} {
@@ -836,7 +835,7 @@ func TestRowWorkspaceField(t *testing.T) {
 func measure(value float64) *float64 { return &value }
 
 // TestRowEncoding drives a row's encoding: the keys it writes and their order,
-// the values it writes, and that it decodes back to itself (gt-caj962). The
+// the values it writes, and that it decodes back to itself. The
 // rows cover every sampling field set, a measured zero pressure (a reading, not
 // an unknown), no sampling field set (no keys), and an empty cluster (its key
 // written rather than omitted).
@@ -932,8 +931,7 @@ func TestRowEncoding(t *testing.T) {
 }
 
 // A host tick's rows encode byte for byte what they encoded before the sandbox
-// sampling fields existed, so a town with only the host source sees no new key
-// (gt-caj962).
+// sampling fields existed, so a town with only the host source sees no new key.
 func TestHostTickRowBytesUnchanged(t *testing.T) {
 	t.Parallel()
 	const header = `{"v":1,"ts":"2026-10-24T12:00:00Z","interval_s":30,"source":"host",`

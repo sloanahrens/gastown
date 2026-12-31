@@ -73,7 +73,7 @@ type seatCgroup struct {
 // returns the reading to pass as previous on the seat's next sample. previous
 // is nil for the seat's first sample. An error, not a row, is what a text that
 // does not read as a live seat produces: a seat that cannot be read writes no
-// row rather than one of zeros (gt-kuncsk).
+// row rather than one of zeros.
 //
 // The text is what one read of the seat's cgroup files prints: for each file in
 // seatCgroupFiles, a marker line naming it and then its contents, and a closing
@@ -145,8 +145,7 @@ func seatCPU(reading SeatReading, previous *SeatReading) (float64, *float64) {
 
 // DefaultSeatTimeout bounds one seat's read. A cgroup read prints a handful of
 // small files, so a seat that takes longer is a wedged gateway call, and the
-// bound leaves the patrol's own minute (B3) room for a cluster of them
-// (gt-a24bcc).
+// bound leaves the patrol's own minute (B3) room for a cluster of them.
 const DefaultSeatTimeout = 2 * time.Second
 
 // seatCgroupRoot is where a sandbox's own cgroup is mounted: the v2 unified
@@ -174,9 +173,9 @@ type SeatTick struct {
 }
 
 // SeatSource reads each live seat's cgroup files into one row per seat, the
-// seats being the sandbox records under the town (gt-a24bcc). It keeps each
+// seats being the sandbox records under the town. It keeps each
 // seat's last good reading between ticks, so cpu_pct is the delta over the
-// seat's own previous sample (gt-bru6l7). Tick is not safe for concurrent use:
+// seat's own previous sample. Tick is not safe for concurrent use:
 // the patrol ticks serially, and the readings are not locked.
 type SeatSource struct {
 	townRoot string
@@ -215,7 +214,7 @@ func (s *SeatSource) Tick(ctx context.Context) (SeatTick, error) {
 	}
 	// The map is read before any seat, so a bad map costs no exec and no row:
 	// a row stamped with an id the operator did not ask for cannot be told from
-	// a real one (gt-3mrzx). It is also what refuses an empty town root.
+	// a real one. It is also what refuses an empty town root.
 	workspaces, err := workspaceid.Load(s.townRoot)
 	if err != nil {
 		return SeatTick{}, fmt.Errorf("sandbox source: %w", err)

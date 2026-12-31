@@ -1,5 +1,5 @@
 // Package resourcesampler_test checks the package's exported row writer from
-// where its caller stands: a source outside resourcesampler (gt-6bmp5y).
+// where its caller stands: a source outside resourcesampler.
 package resourcesampler_test
 
 import (
