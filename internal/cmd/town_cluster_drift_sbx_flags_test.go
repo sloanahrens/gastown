@@ -487,7 +487,7 @@ const sbxChartFixturePath = "../../deploy/k8s/sbx/testdata/openshell-trimmed.yam
 // returns and the chart objects the production OpenShell parses from the chart
 // fixture, whose hook documents and Secret it drops, so they are not checked. A
 // kind a fixture gains fails here rather than at run time, where the guarded
-// read runner refuses any kind the table does not name (gt-e79lff).
+// read runner refuses any kind the table does not name.
 func TestClusterDriftSbxRenderedKindsAreOnTheKindTable(t *testing.T) {
 	t.Parallel()
 	static, err := k8s.SbxStatic()

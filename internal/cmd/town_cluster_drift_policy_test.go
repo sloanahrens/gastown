@@ -10,7 +10,7 @@ import (
 
 // TestClusterShapeDriftPolicyReportsADifference moves one field of a hand-applied
 // admission or RBAC object away from its embedded document, so the run must exit
-// 1 and name the object and the path (gt-aar839).
+// 1 and name the object and the path.
 func TestClusterShapeDriftPolicyReportsADifference(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -123,8 +123,7 @@ func TestClusterShapeDriftPolicyReportsADifference(t *testing.T) {
 
 // TestClusterShapeDriftPolicyHoldsAnObjectInStep drives the compare over the
 // hand-applied objects with the live objects in step: it exits 0 and prints
-// nothing, so the difference the case above reports is not the compare's default
-// (gt-aar839).
+// nothing, so the difference the case above reports is not the compare's default.
 func TestClusterShapeDriftPolicyHoldsAnObjectInStep(t *testing.T) {
 	t.Parallel()
 	d, out, town := driftTestSeams(t, nil)
@@ -144,7 +143,7 @@ func TestClusterShapeDriftPolicyHoldsAnObjectInStep(t *testing.T) {
 
 // TestClusterShapeDriftPolicyRefusesAnUnreadableObject holds a live admission
 // policy and a live Role the cluster does not hold to the unreadable exit status,
-// never 0 or 1 (gt-aar839).
+// never 0 or 1.
 func TestClusterShapeDriftPolicyRefusesAnUnreadableObject(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -184,7 +183,7 @@ func TestClusterShapeDriftPolicyRefusesAnUnreadableObject(t *testing.T) {
 // document can fail the compare: a document with no kind or name, a document
 // the spec names and the bytes do not hold, a document held twice, a document
 // that is not YAML, a compared field that is missing, a kind the compare does
-// not read, and a namespaced object whose namespace is not gt (gt-aar839).
+// not read, and a namespaced object whose namespace is not gt.
 func TestClusterShapeDriftPolicyRefusesABrokenEmbed(t *testing.T) {
 	t.Parallel()
 	const file = "deploy/k8s/test.yaml"
@@ -290,8 +289,7 @@ func TestClusterShapeDriftPolicyRefusesABrokenEmbed(t *testing.T) {
 
 // TestClusterShapeDriftPolicyRefusesAnInconsistentScope holds a target whose
 // scope and namespace disagree to an error before any cluster read: a
-// cluster-scoped object named in a namespace, and a namespaced object with none
-// (gt-aar839).
+// cluster-scoped object named in a namespace, and a namespaced object with none.
 func TestClusterShapeDriftPolicyRefusesAnInconsistentScope(t *testing.T) {
 	t.Parallel()
 	object := map[string]any{
@@ -332,7 +330,7 @@ func TestClusterShapeDriftPolicyRefusesAnInconsistentScope(t *testing.T) {
 // TestClusterShapeDriftPolicyRefusesAnUnreadableEmbed holds a builder that cannot
 // read the embedded documents, and a deps value that never got the builder, to
 // the unreadable exit status before any cluster read: a run that cannot read the
-// documents must not report a cluster in step (gt-aar839).
+// documents must not report a cluster in step.
 func TestClusterShapeDriftPolicyRefusesAnUnreadableEmbed(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -380,7 +378,7 @@ func TestClusterShapeDriftPolicyRefusesAnUnreadableEmbed(t *testing.T) {
 // TestClusterShapeDriftPolicyComparesLabelsAndAnnotations holds the metadata labels
 // and annotations a document names to the live object: a label or annotation the
 // document names must be held with its value, and a label only the live object
-// carries is not drift (gt-cd1iso).
+// carries is not drift.
 func TestClusterShapeDriftPolicyComparesLabelsAndAnnotations(t *testing.T) {
 	t.Parallel()
 	const file = "deploy/k8s/test.yaml"

@@ -38,7 +38,7 @@ func driftForgejoSeams(t *testing.T, live map[string]any, exit int) (clusterDrif
 
 // TestTownClusterDriftForgejo runs the control compare through the Forgejo seam:
 // a changed image prints one line and exits 1, and a failing read or an unwired
-// seam ends the run as unreadable, each with its own error (gt-soum17).
+// seam ends the run as unreadable, each with its own error.
 func TestTownClusterDriftForgejo(t *testing.T) {
 	t.Parallel()
 	t.Run("a changed Forgejo image prints one line and exits 1", func(t *testing.T) {

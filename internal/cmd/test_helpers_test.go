@@ -12,7 +12,7 @@ import (
 // gtBinaryOnce guards the single build of the gt binary that the CLI-level
 // tests in this package share.
 //
-// Why a sync.Once and not just a cached string (gt-fo3h): linking ./cmd/gt
+// Why a sync.Once and not just a cached string: linking ./cmd/gt
 // pulls in the whole dependency tree, dolt included, and Go does not cache
 // the link step — measured 2026-09-19 at ~100-120s per invocation on a loaded
 // host, warm build cache and identical inputs included. A bare `var` cache

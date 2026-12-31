@@ -33,7 +33,7 @@ func forgejoDriftNamed(name, image string) map[string]any {
 }
 
 // TestCompareForgejoDrift runs the compare over one Deployment against a fake
-// kubectl that answers with the live object (gt-51i8oi, gt-31jbuc).
+// kubectl that answers with the live object.
 func TestCompareForgejoDrift(t *testing.T) {
 	t.Parallel()
 	// live is the object the cluster answers with: the same fields, plus the
@@ -119,7 +119,7 @@ func TestCompareForgejoDrift(t *testing.T) {
 }
 
 // TestCompareForgejoDriftAbsentIsDrift: an object the cluster does not hold is one
-// line and sets differed, and the object after it is still compared (gt-31jbuc).
+// line and sets differed, and the object after it is still compared.
 func TestCompareForgejoDriftAbsentIsDrift(t *testing.T) {
 	t.Parallel()
 	changed, err := json.Marshal(forgejoDriftNamed("forgejo-proxy", "forgejo:15"))
@@ -157,7 +157,7 @@ func TestCompareForgejoDriftAbsentIsDrift(t *testing.T) {
 }
 
 // TestForgejoDriftTarget checks each of the four kinds gives its resource,
-// namespace, scope and object (gt-1r0cgm).
+// namespace, scope and object.
 func TestForgejoDriftTarget(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -184,7 +184,7 @@ func TestForgejoDriftTarget(t *testing.T) {
 }
 
 // TestForgejoDriftTargetRefuses checks each refused object is an error naming its
-// cause, with no target (gt-1r0cgm).
+// cause, with no target.
 func TestForgejoDriftTargetRefuses(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
