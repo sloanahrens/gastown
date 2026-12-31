@@ -8,7 +8,7 @@ import (
 
 // TestTierSweepCPUMillis: runner_cpu_request_m and dind_cpu_request_m ask the
 // Kubernetes scheduler for fractions of a core, each 0 for the whole share or
-// 100 to the share it splits, and not alongside runner_cpu_request (gt-svprjl).
+// 100 to the share it splits, and not alongside runner_cpu_request.
 func TestTierSweepCPUMillis(t *testing.T) {
 	t.Parallel()
 	const k8s = `"image":"i","jobs":4,"output_root":"/out","context":"gt-control","backend":"kubernetes","memory":8`

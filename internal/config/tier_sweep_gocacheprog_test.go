@@ -9,7 +9,7 @@ import (
 // TestGoCacheProgConfig holds go_cache_prog_max_bytes to its refusals: a
 // positive cap on the Kubernetes backend loads, zero and an omitted key are
 // off, and a negative value or a positive one on the Docker backend is refused
-// naming the key (gt-7gezj1).
+// naming the key.
 func TestGoCacheProgConfig(t *testing.T) {
 	t.Parallel()
 	const k8s = `"image":"i","jobs":4,"output_root":"/out","context":"gt-control","backend":"kubernetes","memory":8,"cpus":8`

@@ -8,7 +8,7 @@ import (
 
 // TestSquashKeys: every squash setting is a key under the scheduled_maintenance
 // section the archive's keys sit in, so a refusal names the daemon.json path an
-// operator edits (gt-f1or4z).
+// operator edits.
 func TestSquashKeys(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
@@ -31,7 +31,7 @@ func TestSquashKeys(t *testing.T) {
 
 // TestSquashDefaultsWhenKeysAreAbsent: a block that names only its databases
 // reads the design's defaults, and a zero or empty entry reads the same default
-// as an absent one (gt-f1or4z).
+// as an absent one.
 func TestSquashDefaultsWhenKeysAreAbsent(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
@@ -70,7 +70,7 @@ func TestSquashDefaultsWhenKeysAreAbsent(t *testing.T) {
 }
 
 // TestSquashSettingsFromDaemonJSON: each setting decodes from the daemon.json
-// name the operator writes into the value ParseSquash returns (gt-f1or4z).
+// name the operator writes into the value ParseSquash returns.
 func TestSquashSettingsFromDaemonJSON(t *testing.T) {
 	t.Parallel()
 	s := parseSquashBlock(t, `{"enabled":true,"databases":["gt","be"],"keep_days":3,`+
@@ -101,7 +101,7 @@ func TestSquashSettingsFromDaemonJSON(t *testing.T) {
 
 // TestSquashAbsentOrDisabledBuildsNothing: an absent section, an absent squash
 // block, and enabled false all read as no settings and no error, which is how
-// the daemon knows to build no squash step (gt-f1or4z).
+// the daemon knows to build no squash step.
 func TestSquashAbsentOrDisabledBuildsNothing(t *testing.T) {
 	t.Parallel()
 	var absentSection *ScheduledMaintenanceConfig
@@ -128,7 +128,7 @@ func TestSquashAbsentOrDisabledBuildsNothing(t *testing.T) {
 }
 
 // TestSquashRefusesAValueOutOfBounds: every setting refuses a value outside its
-// bounds, and the error names the daemon.json key to fix (gt-f1or4z).
+// bounds, and the error names the daemon.json key to fix.
 func TestSquashRefusesAValueOutOfBounds(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
@@ -182,7 +182,7 @@ func TestSquashRefusesAValueOutOfBounds(t *testing.T) {
 // TestSquashAcceptsDatabaseNameOfTheIdentifierShape: letters, digits, underscore
 // and hyphen are the identifier shape internal/beadsql accepts, so the guard
 // refuses a separator or a quote without refusing the names databases are
-// given (gt-u53z9u).
+// given.
 func TestSquashAcceptsDatabaseNameOfTheIdentifierShape(t *testing.T) {
 	t.Parallel()
 	s := parseSquashBlock(t, `{"enabled":true,"databases":["gt","my-rig","gt_2"]}`)
@@ -192,7 +192,7 @@ func TestSquashAcceptsDatabaseNameOfTheIdentifierShape(t *testing.T) {
 }
 
 // TestSquashAcceptsItsBounds: the floor and ceiling of each setting are allowed,
-// so a run is refused only outside them and not on them (gt-f1or4z).
+// so a run is refused only outside them and not on them.
 func TestSquashAcceptsItsBounds(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {

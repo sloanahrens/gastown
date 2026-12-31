@@ -10,7 +10,7 @@ import (
 // The sweep's priority preflight protects Forgejo's namespace unless the town
 // settings name others: the setting round-trips through settings/config.json,
 // an unset list reads as the default, and an empty or malformed list is refused
-// naming the setting, never read as "check nothing" (gt-gg9hv.39).
+// naming the setting, never read as "check nothing".
 func TestSweepProtectedNamespacesIsReadFromTownSettings(t *testing.T) {
 	t.Parallel()
 
@@ -78,7 +78,7 @@ func TestSweepProtectedNamespacesIsReadFromTownSettings(t *testing.T) {
 
 // The sweep's namespace is read from tier_sweep.runner.namespace: set, it is
 // used as typed; unset, it reads as DefaultSweepNamespace; a value that is not a
-// namespace name is refused naming the key (gt-42xdun).
+// namespace name is refused naming the key.
 func TestSweepRunnerNamespaceIsReadFromTownSettings(t *testing.T) {
 	t.Parallel()
 

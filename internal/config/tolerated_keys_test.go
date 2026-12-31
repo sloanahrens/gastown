@@ -9,7 +9,7 @@ import (
 )
 
 // runner_idle_command and runner_idle_wait left the schema with the tier
-// sweep's idle wait (gt-qpeei.8). The live settings file still carries them, so
+// sweep's idle wait. The live settings file still carries them, so
 // a load accepts both, reads neither, and names each once per process.
 
 const toleratedTierSweepDoc = `{"type":"daemon-patrol-config","version":1,"patrols":{"tier_sweep":{` +
@@ -85,7 +85,7 @@ func TestToleratedTierSweepKeyWarnsOncePerProcess(t *testing.T) {
 	}
 }
 
-// The polecat's local om round left the schema (gt-i9rw9d). A deployed
+// The polecat's local om round left the schema. A deployed
 // settings file still carries daemon.local_round, so a load accepts it and
 // reads no part of it; the daemon reads the "daemon" section, and a legacy
 // mayor/daemon.json, as a bare patrol document, so both shapes load.
@@ -142,8 +142,8 @@ func TestToleratedLocalRoundKeysDecode(t *testing.T) {
 	})
 }
 
-// The forgejo block left the schema with the power states (gt-a2uug4.17). Its
-// tolerated entry went once no live settings file carried it (gt-x4wnny), so a
+// The forgejo block left the schema with the power states. Its
+// tolerated entry went once no live settings file carried it, so a
 // load now refuses the block as an undeclared key.
 func TestForgejoBlockIsRefusedAsUnknownKey(t *testing.T) {
 	t.Parallel()
