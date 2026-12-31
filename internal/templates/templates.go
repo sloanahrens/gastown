@@ -299,16 +299,6 @@ func (h supervisorHost) systemdUnitPath() (string, error) {
 	return filepath.Join(dataHome, "systemd", "user", "gastown-daemon.service"), nil
 }
 
-// SupervisorStatus reports which external supervisor is configured for the
-// daemon on this host, by checking for the presence of the systemd user unit
-// (Linux). Returns "systemd" or "none"; a macOS host has no supervisor file
-// any longer. Never errors — a path resolution failure is treated as "none".
-// This is the file-presence reading; SupervisorStatusLine is the one that
-// says what the job is doing.
-func SupervisorStatus() string {
-	return realHost.status()
-}
-
 func (h supervisorHost) status() string {
 	path, kind := h.filePath()
 	if path == "" || kind == "" {
