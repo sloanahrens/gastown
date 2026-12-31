@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/atomicfile"
@@ -126,7 +127,8 @@ func (s *healthSources) logPersonHolds(path, bad string, writeErr error, ages ma
 	}
 	switch {
 	case bad != "":
-		s.d.logger.Printf("person-holds: %s: %s", path, bad)
+		msg := errors.Join(errors.New(bad), writeErr).Error()
+		s.d.logger.Printf("person-holds: %s: %s", path, strings.ReplaceAll(msg, "\n", "; "))
 	case writeErr != nil:
 		s.d.logger.Printf("person-holds: %s: write: %v", path, writeErr)
 	case unknown > 0:

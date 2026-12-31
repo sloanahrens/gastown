@@ -205,20 +205,28 @@ func TestPersonHoldAgesFromFirstSeen(t *testing.T) {
 		}
 	})
 
-	for _, tc := range []struct{ name, body string }{
-		{"a file that does not parse", "{not json"},
-		{"a file that is not a JSON object", "null"},
+	for _, tc := range []struct {
+		name, body, logged string
+		write              func(string, any) error
+	}{
+		{"a file that does not parse", "{not json", "invalid character", nil},
+		{"a file that is not a JSON object", "null", "not a JSON object", nil},
+		{"a bad file whose write also fails", "null", "not a JSON object; write failed", failWrite},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			d, _ := personHoldTown(t, now, land.LabelNeedsOverseer, "gt-a")
 			writePersonHoldText(t, d.config.TownRoot, tc.body)
+			d.writePersonHolds = tc.write
 			var logs bytes.Buffer
 			d.logger = log.New(&logs, "", 0)
 			for i, at := range []time.Time{now, now.Add(time.Minute)} {
 				if w := check(t, d, at); !w.Oldest.IsZero() {
 					t.Errorf("tick %d: oldest = %v, want zero for a bad file", i, w.Oldest)
 				}
+			}
+			if got := logs.String(); strings.Count(got, "\n") != 2 || !strings.Contains(got, tc.logged) {
+				t.Errorf("log = %q, want one line a tick holding %q", got, tc.logged)
 			}
 			if n := strings.Count(logs.String(), "person-holds.json"); n != 2 {
 				t.Errorf("logged the file %d times, want one line per tick naming it; log: %q", n, logs.String())
@@ -237,9 +245,15 @@ func TestPersonHoldAgesFromFirstSeen(t *testing.T) {
 		addHold(bd)
 		first := now.Add(time.Minute)
 		d.writePersonHolds = failWrite
+		var logs bytes.Buffer
+		d.logger = log.New(&logs, "", 0)
 		for i, at := range []time.Time{first, first.Add(time.Minute)} {
+			logs.Reset()
 			if w := check(t, d, at); !w.Oldest.IsZero() {
 				t.Errorf("tick %d: oldest = %v, want zero while the write fails", i, w.Oldest)
+			}
+			if got := logs.String(); strings.Count(got, "\n") != 1 || !strings.Contains(got, "person-holds.json: write: write failed") {
+				t.Errorf("tick %d: log = %q, want one line naming the file and the write error", i, got)
 			}
 		}
 		d.writePersonHolds = nil
