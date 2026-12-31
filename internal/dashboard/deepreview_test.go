@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// The dashboard carries no deep review reading (gt-6uow1l): the reader, its
+// The dashboard carries no deep review reading: the reader, its
 // poll and its feed key are gone. An encoded state has no deepreview key, and
 // neither State nor Config names a deep review field for the hub to poll, so a
 // Config a page wires cannot start one. On the unchanged code those fields

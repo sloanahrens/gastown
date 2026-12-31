@@ -123,7 +123,7 @@ func TestMergeForgejoRunsTakesStatsOverTheNewestTwentyCompleted(t *testing.T) {
 }
 
 // A repo the viewer cannot read costs the section that repo's runs and nothing
-// else, the same bargain the feed strikes (gt-faml5).
+// else, the same bargain the feed strikes.
 func TestMergeForgejoRunsNamesTheRepoItCouldNotRead(t *testing.T) {
 	t.Parallel()
 	got := mergeForgejoRuns([]repoRuns{
@@ -180,7 +180,7 @@ func TestShortSHA(t *testing.T) {
 // match it to a commit on main and open it: the hash is the API's sha cut to
 // eight characters, the whole sha rides along for the row's tooltip, and the
 // number is the run's index in its repo. The fields are on the JSON under their
-// own names, for a run still going and for a finished one alike (gt-qes2r).
+// own names, for a run still going and for a finished one alike.
 func TestForgejoActionCarriesTheCommitAndNumber(t *testing.T) {
 	t.Parallel()
 	const running = "645edaf6a1b2c3d4e5f60718293a4b5c6d7e8f90"
@@ -211,7 +211,7 @@ func TestForgejoActionCarriesTheCommitAndNumber(t *testing.T) {
 
 // A run the API sent no commit for carries no hash and no number rather than a
 // zero one: the page reads an absent hash as no link, and a "0" beside it would
-// name a run that does not exist (gt-qes2r).
+// name a run that does not exist.
 func TestForgejoActionWithoutACommitLeavesTheFieldsEmpty(t *testing.T) {
 	t.Parallel()
 	got := newRunRow("operator/beads", testRun(1, "gate: the suite", "success", 0, 1, 5*time.Second)).action()
@@ -247,7 +247,7 @@ func TestForgejoActionStamps(t *testing.T) {
 // The polecat is read off the branch a landing title names, so a row can say
 // who built what. A title with no "polecat/<name>/" segment — a push run, a
 // probe run, a hand push — yields nothing rather than an error, and a title
-// where "polecat/" has no segment after it is one of those (gt-qf6fx).
+// where "polecat/" has no segment after it is one of those.
 func TestForgejoRunPolecat(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -475,7 +475,7 @@ func TestForgejoReaderReadsActionsWithTheFeed(t *testing.T) {
 
 	// The repos are read in parallel, so only each repo's own order is fixed:
 	// its feed first, then one bounded query per current status and one for
-	// every finished status (gt-p7lkd).
+	// every finished status.
 	for _, repo := range []string{"operator/beads", "operator/mango"} {
 		assert.Equal(t, []string{
 			"/api/v1/repos/" + repo + "/activities/feeds?limit=30",
@@ -569,7 +569,7 @@ func TestForgejoReaderWithoutAFreshActionsValueLeavesActionsOut(t *testing.T) {
 // A repo the viewer's token cannot read never reaches the runs: the feed has
 // already named it missing. The readable repo still answers, so the refresh
 // succeeds — with every repo invisible it would read nothing at all and be a
-// failed refresh (gt-p7lkd).
+// failed refresh.
 func TestForgejoReaderSkipsRunsForAMissingRepo(t *testing.T) {
 	t.Parallel()
 	stub := &forgejoActionsStub{repos: []string{"operator/beads"}}
@@ -588,7 +588,7 @@ func TestForgejoReaderSkipsRunsForAMissingRepo(t *testing.T) {
 // TestForgejoActionURLIsHTTPOnly: a row's link comes straight from the API
 // response, so a URL that is not http(s) — a javascript: target in a forged
 // run — leaves the row unlinked rather than becoming its href. The deploys
-// panel already passes its run URLs through the same check (gt-2czgm).
+// panel already passes its run URLs through the same check.
 func TestForgejoActionURLIsHTTPOnly(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ in, want string }{

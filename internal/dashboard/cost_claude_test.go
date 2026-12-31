@@ -72,7 +72,7 @@ func claudeBar(t *testing.T, s *CostClaudeSeries, label string) CostBar {
 
 // Each step between two samples is worth its rise in the seven-day percentage of
 // the week, counted in the bucket of the later sample; a bucket with a sample
-// and no rise is a zero bar, and a bucket with no sample at all is a gap (gt-yxx98).
+// and no rise is a zero bar, and a bucket with no sample at all is a gap.
 func TestBuildCostChartsPutsClaudeDollarsOnTheHourlyBuckets(t *testing.T) {
 	t.Parallel()
 
@@ -120,7 +120,7 @@ func TestBuildCostChartsPutsClaudeDollarsOnTheHourlyBuckets(t *testing.T) {
 // A step is worth its rise in the seven-day percentage and nothing else: the
 // drop across a week's renewal is the limit starting over, not money coming
 // back, so it contributes 0 and the buckets either side of it keep only the
-// rises they measured (gt-yxx98).
+// rises they measured.
 func TestBuildCostChartsChargesRisesAndNeverARenewal(t *testing.T) {
 	t.Parallel()
 
@@ -184,7 +184,7 @@ func TestBuildCostChartsChargesRisesAndNeverARenewal(t *testing.T) {
 // A rise that spans a bucket with no sample in it is priced nowhere: the
 // readings either side straddle time the series did not read, so charging the
 // whole rise to the bucket that closed the gap would bill the missing hours to
-// the one hour that happened to follow them (gt-yxx98).
+// the one hour that happened to follow them.
 func TestBuildCostChartsLeavesARiseAcrossASampleGapUnpriced(t *testing.T) {
 	t.Parallel()
 
@@ -213,7 +213,7 @@ func TestBuildCostChartsLeavesARiseAcrossASampleGapUnpriced(t *testing.T) {
 
 // Samples a few minutes apart that straddle an hour boundary are consecutive
 // readings, not a gap: the rise belongs to the hour of the later sample, so one
-// step an hour is not lost from the chart (gt-yxx98).
+// step an hour is not lost from the chart.
 func TestBuildCostChartsPricesARiseAcrossAnHourBoundary(t *testing.T) {
 	t.Parallel()
 
@@ -236,7 +236,7 @@ func TestBuildCostChartsPricesARiseAcrossAnHourBoundary(t *testing.T) {
 }
 
 // A day the series has no sample for is a gap, so the page hatches it instead of
-// drawing a bar of no spend (gt-yxx98).
+// drawing a bar of no spend.
 func TestBuildCostChartsHatchesTheDaysWithNoClaudeSample(t *testing.T) {
 	t.Parallel()
 
@@ -270,7 +270,7 @@ func TestBuildCostChartsHatchesTheDaysWithNoClaudeSample(t *testing.T) {
 // not written yet, and one with no sample in the window draw no Claude series
 // and each say which they are: a row of zeros would read as a week of no plan
 // spend, and reading a file that was never opened as an empty status line blames
-// the wrong thing (gt-yxx98).
+// the wrong thing.
 func TestBuildCostChartsSaysWhyItHasNoClaudeSeries(t *testing.T) {
 	t.Parallel()
 

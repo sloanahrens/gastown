@@ -94,7 +94,7 @@ func TestBuildCostChartsDailyDrawsTheWeeklyLimitAsALine(t *testing.T) {
 }
 
 // A plan too young to pace draws the weekly limit with no reset figure in its
-// label or its aria text (gt-45bddc).
+// label or its aria text.
 func TestBuildCostChartsOmitsTheProjectionWhenTooYoung(t *testing.T) {
 	t.Parallel()
 	plan := &ClaudePlan{WeeklyValueUSD: 70, ProjectedPctAtReset: 83.4, PaceTooYoung: true}
@@ -172,8 +172,7 @@ func TestSpendPerDayReadsTheReportAndSkipsAnUnsetDay(t *testing.T) {
 }
 
 // The daily chart is always seven calendar days ending today: a day with no
-// figure is a gap, so a fortnight of two-day history still draws seven bars
-// (gt-idfec).
+// figure is a gap, so a fortnight of two-day history still draws seven bars.
 func TestBuildCostChartsDailyIsSevenDaysWithGapsWhenFewerExist(t *testing.T) {
 	t.Parallel()
 	perDay := map[string]float64{"2026-10-24": 1.5, "2026-10-25": 2.0}
@@ -200,7 +199,7 @@ func TestBuildCostChartsDailyIsSevenDaysWithGapsWhenFewerExist(t *testing.T) {
 }
 
 // Malformed ledger lines the read skipped reach the hourly chart: counted on it
-// and named in its aria-label (gt-idfec).
+// and named in its aria-label.
 func TestBuildCostChartsReportsTheSkippedLedgerLines(t *testing.T) {
 	t.Parallel()
 	c := BuildCostCharts(costChartsNow, nil, costChartsHours(), 2, nil, PlanSamples{}).Hourly

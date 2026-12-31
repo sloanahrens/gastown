@@ -20,7 +20,7 @@ func ageOfSec(sec int64) *int64 { return &sec }
 
 // The panel is one list: the escalation beads, the open questions and the
 // attention queue's standing items, each row tagged with the owner who has to
-// move rather than split into a panel per reader (gt-bi6w0).
+// move rather than split into a panel per reader.
 func TestBuildAttentionMergesTheReadersIntoOneTaggedList(t *testing.T) {
 	t.Parallel()
 
@@ -79,7 +79,7 @@ func TestBuildAttentionMergesTheReadersIntoOneTaggedList(t *testing.T) {
 
 	// The question's row carries the question's own words and what answering it
 	// costs, from the payload the reader already built rather than a second
-	// join (gt-0ft4p).
+	// join.
 	q := at.Rows[0]
 	if q.Priority != 0 || q.Question != "retry?" || q.Recommended != "retry twice" ||
 		q.HeldCount != 2 || q.Effort != "quick" || q.State != QuestionAwaiting {
@@ -111,7 +111,7 @@ func TestAttentionPanelSortsTheAlarmsAboveReviewDebt(t *testing.T) {
 	// The levels are the ones the daemon's severities map to, so the rows here
 	// are the rows its events raise. The debt row's level comes from the rule
 	// that decides it rather than being written beside it, so a rule that goes
-	// back to raising every risk-path item loud has to fail this test (gt-i6j2n).
+	// back to raising every risk-path item loud has to fail this test.
 	items := []Alert{
 		{ID: "alert-1", At: attentionNow.Add(-time.Hour), Key: "risk:gt-abc:deadbeef",
 			Level: attentionLevel(attention.RiskPathSeverity(attention.RiskPathEvidence{Failed: true, Priority: 3})),
@@ -179,7 +179,7 @@ func TestAttentionPanelSortsTheAlarmsAboveReviewDebt(t *testing.T) {
 
 // A rejection is a feed line the alerter notices, not a condition the queue
 // holds: it is the Feed's, where the landing worker logged it twice already,
-// and the panel lists only what stands (gt-bi6w0).
+// and the panel lists only what stands.
 func TestARejectionIsNotARowOfThePanel(t *testing.T) {
 	t.Parallel()
 
@@ -196,7 +196,7 @@ func TestARejectionIsNotARowOfThePanel(t *testing.T) {
 // overseer's and never one of the human's: the line the daemon writes for the
 // item is the one the panel reads, and the owner that line carries keeps the
 // row out of the count the strip draws red. The rule keeps its wake, so the row
-// is still there for the overseer to act on (gt-few2w, gt-2f1k2).
+// is still there for the overseer to act on.
 func TestARejectedTwiceRowIsTheOverseersAndNotTheHumans(t *testing.T) {
 	t.Parallel()
 
@@ -234,7 +234,7 @@ func TestARejectedTwiceRowIsTheOverseersAndNotTheHumans(t *testing.T) {
 
 // A queue item of a rule the bead readers draw a richer row for is not listed
 // again as a summary line: the escalation and the question are already rows,
-// with the raiser, the recommended answer and the work they hold (gt-bi6w0).
+// with the raiser, the recommended answer and the work they hold.
 func TestAttentionDoesNotListABeadTwice(t *testing.T) {
 	t.Parallel()
 
@@ -259,7 +259,7 @@ func TestAttentionDoesNotListABeadTwice(t *testing.T) {
 
 // The human's share is a floor when a reader capped rows out of the list: the
 // owner of a capped row is what that read never took, so the count the strip
-// draws says so rather than leaving the capped rows out in silence (gt-bi6w0).
+// draws says so rather than leaving the capped rows out in silence.
 func TestAttentionCountsTheHumanRowsBesideTheCap(t *testing.T) {
 	t.Parallel()
 
@@ -276,7 +276,7 @@ func TestAttentionCountsTheHumanRowsBesideTheCap(t *testing.T) {
 
 // A read that failed, and a read that has not reported, are named rather than
 // drawn as a list with nothing in it: "nothing is waiting" and "the list could
-// not be read" are different things to tell the operator (gt-bi6w0).
+// not be read" are different things to tell the operator.
 func TestBuildAttentionNamesTheReadsBehindTheList(t *testing.T) {
 	t.Parallel()
 
@@ -311,7 +311,7 @@ func TestBuildAttentionNamesTheReadsBehindTheList(t *testing.T) {
 // The panel's rows are split by class into the two groups it draws: what needs
 // a person and what is only waiting on work already in flight. The split is
 // read off the queue's own items, so a pipeline row names who holds it and what
-// it waits on, while a row the queue does not hold is act (gt-tv5v2).
+// it waits on, while a row the queue does not hold is act.
 func TestBuildAttentionSplitsTheRowsIntoNeedsYouAndPipeline(t *testing.T) {
 	t.Parallel()
 
@@ -369,7 +369,7 @@ func TestBuildAttentionSplitsTheRowsIntoNeedsYouAndPipeline(t *testing.T) {
 // The strip's count is the human's rows that need a person and nothing else. A
 // pipeline row clears without them, so one the human's rule owns is left out of
 // both the count and the alarm; a load that counts it is red with nothing for
-// them to do (gt-tv5v2).
+// them to do.
 func TestMineCountsOnlyTheRowsThatNeedAPerson(t *testing.T) {
 	t.Parallel()
 
@@ -408,7 +408,7 @@ func TestMineCountsOnlyTheRowsThatNeedAPerson(t *testing.T) {
 
 // A standing row whose item the queue no longer holds is act: the panel cannot
 // see what the item waits on, and a condition it could not classify is shown
-// rather than filed away (gt-tv5v2).
+// rather than filed away.
 func TestBuildAttentionShowsARowTheQueueCannotClassify(t *testing.T) {
 	t.Parallel()
 
@@ -462,7 +462,7 @@ func attentionOwnerTags(t *testing.T) []string {
 
 // The dashboard serves the owner tag as the row's owner, and the page's chip
 // and item badge read that word, so the JSON a reader gets names the operator:
-// the owner's own value, never a person's name (gt-rujis).
+// the owner's own value, never a person's name.
 func TestTheServedAttentionNamesTheOperator(t *testing.T) {
 	t.Parallel()
 
@@ -498,7 +498,7 @@ func TestTheServedAttentionNamesTheOperator(t *testing.T) {
 
 // The owner tag is drawn in the colour its .own-<owner> rule gives it, so the
 // operator's tag needs that rule under its own name. Without it the tag falls
-// back to the default colour and reads as an ordinary label (gt-rujis).
+// back to the default colour and reads as an ordinary label.
 func TestTheOperatorsTagHasItsColour(t *testing.T) {
 	t.Parallel()
 
@@ -561,8 +561,7 @@ func TestAttentionKeepsUnscoredRowsInArrivalOrder(t *testing.T) {
 
 // The conditions a human acknowledged that still stand ride in the panel's list,
 // oldest first and capped at 100 with the rest counted. They stay out of the
-// rows and every count the panel draws, and a failed queue read lists none
-// (gt-68jqkq).
+// rows and every count the panel draws, and a failed queue read lists none.
 func TestAttentionCarriesAcknowledgedConditions(t *testing.T) {
 	t.Parallel()
 

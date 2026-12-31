@@ -546,7 +546,7 @@ func TestCostProvidersTableDrawsAFailedJevReadAsADimRowWithItsReason(t *testing.
 // fixture written to look like it: BuildCostProviders is run with no Jev reading,
 // its array goes through JSON as the page receives it, and the page's own
 // renderCost draws it. The reason the row shows is the one the Go side set, so a
-// renamed field, a dropped omitempty or a changed reason fails here (gt-p39fq).
+// renamed field, a dropped omitempty or a changed reason fails here.
 func TestCostProvidersTableDrawsTheServersFailedJevRead(t *testing.T) {
 	t.Parallel()
 
@@ -945,7 +945,7 @@ func TestCostProvidersTableScrollsSidewaysInsteadOfClipping(t *testing.T) {
 
 // A narrow panel scrolls the providers table sideways, and the wrapper marks
 // the cut edge with a fade that shows only while the table overflows. This holds
-// the declarations that cue rests on (gt-k21do, gt-vonj4).
+// the declarations that cue rests on.
 func TestCostProvidersTableShowsItsSidewaysScroll(t *testing.T) {
 	t.Parallel()
 

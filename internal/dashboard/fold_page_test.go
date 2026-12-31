@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// The page folds every section of its grid (gt-5de3i): one foldable() owns the
+// The page folds every section of its grid: one foldable() owns the
 // caret, aria-expanded, the keyboard, the saved choice and the one line a
 // closed section shows. These tests drive that through the page itself — the
 // stub browser builds the markup's sections, so each one is a real element with
@@ -24,7 +24,7 @@ var foldDefaultOpen = []string{"news", "landings"}
 
 // newPageDOMOpening is a page whose reader has opened the named sections by
 // hand: a saved choice is the page's own way to start a section open, now that
-// only News and Landings open by default (gt-bqxpz, gt-jh34cr).
+// only News and Landings open by default.
 func newPageDOMOpening(t *testing.T, keys ...string) *pageDOM {
 	t.Helper()
 
@@ -276,8 +276,7 @@ func TestFoldSavedChoiceWinsOverTheDefault(t *testing.T) {
 
 // The Cost panel starts closed on every load: a choice saved by an earlier
 // session, open or closed, does not restore it. The reader's own toggle still
-// works within the page session, and no other panel's default moves
-// (gt-7swd8).
+// works within the page session, and no other panel's default moves.
 func TestFoldCostStartsClosedOnEveryLoad(t *testing.T) {
 	t.Parallel()
 
@@ -300,7 +299,7 @@ func TestFoldCostStartsClosedOnEveryLoad(t *testing.T) {
 // — the old gt-fold map, where true closed a section, and the even older
 // gt-collapsed titles — reads every section exactly as a browser with nothing
 // saved. A choice made before the reset neither opens a panel the new defaults
-// close nor closes Landings, which the new defaults open (gt-3qvtgu).
+// close nor closes Landings, which the new defaults open.
 func TestFoldSavedChoicesFromBeforeTheResetAreIgnored(t *testing.T) {
 	t.Parallel()
 
@@ -387,7 +386,7 @@ func TestFoldSummaryComesFromTheReading(t *testing.T) {
 	// click.
 	dom := newPageDOMOpening(t, "attention")
 	dom.press(t, "attention", "click")
-	// Cost starts closed on every load (gt-7swd8): no click needed.
+	// Cost starts closed on every load: no click needed.
 
 	if _, err := dom.vm.RunString(`state = {
 		summary_at: "2026-10-29T00:00:00Z",
@@ -417,7 +416,7 @@ func TestFoldSummaryComesFromTheReading(t *testing.T) {
 	}
 	// Every field has its own count, so the line proves which figure feeds
 	// which word: one shaped ready bead dispatches of 61 open, and the one
-	// unshaped row other than the 59 cut rows is not dispatchable (gt-vlilx4).
+	// unshaped row other than the 59 cut rows is not dispatchable.
 	if got, want := dom.fold(t, "beads").Summary, "1+ dispatchable · 61 ready (1 not dispatchable) · 5 landing · 29 blocked"; got != want {
 		t.Errorf("the closed beads section reads %q, want %q", got, want)
 	}
@@ -440,7 +439,7 @@ func TestFoldSummaryComesFromTheReading(t *testing.T) {
 
 // A closed Beads header shows its counts line when the note is only ages, as it
 // is when the queue carries the dispatcher's ledger stamp: the tick's age is an
-// age part too, not real text that hides the counts (gt-bsrgpt). A warning part
+// age part too, not real text that hides the counts. A warning part
 // the note can draw is real text, so the note shows in the header's place.
 func TestFoldSummaryBeadsIgnoresTickAge(t *testing.T) {
 	t.Parallel()
@@ -550,7 +549,7 @@ func TestFoldSetupRunTwiceFoldsOnce(t *testing.T) {
 	}
 
 	// Polecats starts closed, so one press opens it; a second handler would
-	// close it again on the same click (gt-jh34cr).
+	// close it again on the same click.
 	dom.press(t, "polecats", "click")
 	wantFold(t, dom.fold(t, "polecats"), "polecats", false)
 }
@@ -574,7 +573,7 @@ func TestFoldAttentionSummaryWhenEveryOwnerChipIsOff(t *testing.T) {
 }
 
 // Polecats and Beads both start closed for a reader with no saved choice, and a
-// choice the reader saved still wins over either (gt-lpo20, gt-jh34cr).
+// choice the reader saved still wins over either.
 func TestPolecatsAndBeadsStartClosedByDefault(t *testing.T) {
 	t.Parallel()
 
@@ -593,8 +592,7 @@ func TestPolecatsAndBeadsStartClosedByDefault(t *testing.T) {
 // The Polecats and Beads headers carry their summary while open as well as
 // closed: Polecats the seats the table folds, Beads the queue's four figures.
 // The counts come from the same reading the panels draw, so the header and the
-// panel cannot disagree, and a queue nobody has read is no line at all
-// (gt-lpo20).
+// panel cannot disagree, and a queue nobody has read is no line at all.
 func TestPolecatsAndBeadsHeadersCarryASummary(t *testing.T) {
 	t.Parallel()
 
@@ -618,7 +616,7 @@ func TestPolecatsAndBeadsHeadersCarryASummary(t *testing.T) {
 
 	dom := newPageDOM(t)
 	// Polecats starts closed, so the reader opens it to read the table with its
-	// summary beside its note (gt-jh34cr).
+	// summary beside its note.
 	dom.press(t, "polecats", "click")
 	renderWorkReading(t, dom, workState(pcs, q))
 
@@ -674,7 +672,7 @@ func TestPolecatsAndBeadsHeadersCarryASummary(t *testing.T) {
 	}
 }
 
-// The Beads fold header names how much of the ready total no dispatcher will take (gt-vlilx4).
+// The Beads fold header names how much of the ready total no dispatcher will take.
 func TestBeadsHeaderNamesReadyBeadsNotDispatchable(t *testing.T) {
 	t.Parallel()
 	claimed := func(id string) map[string]any {
@@ -735,7 +733,7 @@ func renderWorkReading(t *testing.T, dom *pageDOM, st map[string]any) {
 
 // The reader's own choice for the one panel that opens by default, and for one
 // that starts closed, is remembered the way the page remembers every fold: the
-// next load finds each as it was left (gt-bqxpz).
+// next load finds each as it was left.
 func TestFoldStateIsRemembered(t *testing.T) {
 	t.Parallel()
 

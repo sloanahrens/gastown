@@ -731,9 +731,9 @@ func TestKeepNewestAlertsKeepsTheNewestByTime(t *testing.T) {
 }
 
 // The page carries the alert controls the operator uses. Every alert lands in the
-// EVENTS feed (gt-wpgga), and the switch controls the title marker and browser
+// EVENTS feed, and the switch controls the title marker and browser
 // notifications; what is waiting rather than merely noticed is the Attention
-// panel's (gt-bi6w0). There is no JS harness, so this is a presence check.
+// panel's. There is no JS harness, so this is a presence check.
 func TestPageCarriesTheAlertControls(t *testing.T) {
 	t.Parallel()
 	rec := httptest.NewRecorder()

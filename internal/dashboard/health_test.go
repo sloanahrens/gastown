@@ -4,10 +4,9 @@ import "testing"
 
 // TestHealthPillNamesTheFirstCause runs the page's own renderHealth: the header
 // pill is what answers "why is the town not green" at a glance, so it must draw
-// the verdict with the worst cause beside it and keep every cause in its title
-// (gt-70aa6). The page decides nothing here — the reader sends the verdict and
-// its causes — so what the test can check is that the page draws them
-// (gt-tq4ee).
+// the verdict with the worst cause beside it and keep every cause in its title.
+// The page decides nothing here — the reader sends the verdict and
+// its causes — so what the test can check is that the page draws them.
 func TestHealthPillNamesTheFirstCause(t *testing.T) {
 	t.Parallel()
 
@@ -91,7 +90,7 @@ func TestHealthPillNamesTheFirstCause(t *testing.T) {
 // TestHealthMarkPillFollowsTheDeploysMark runs renderHealthMark over the
 // readings the deploys reader sends it: the marker is the header's other
 // health reading, and before this ran, an empty marker and a red one were
-// told apart by matching the function's source (gt-tq4ee).
+// told apart by matching the function's source.
 func TestHealthMarkPillFollowsTheDeploysMark(t *testing.T) {
 	t.Parallel()
 

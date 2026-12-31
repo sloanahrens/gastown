@@ -9,7 +9,7 @@ import (
 // The trend draws the daily estimate against actual under its hourly bars: one
 // row per landing day with the landings counted, the median actual over
 // estimated minutes and the share within 25 percent of the estimate, and "too
-// few" for a day too thin to judge (gt-1xtwib).
+// few" for a day too thin to judge.
 func TestIndexEstimateDayRows(t *testing.T) {
 	t.Parallel()
 
@@ -63,7 +63,7 @@ func TestIndexEstimateDayRows(t *testing.T) {
 }
 
 // A trend with no landing day, and a feed written before the field existed,
-// draw no estimate block at all rather than an empty or zeroed one (gt-1xtwib).
+// draw no estimate block at all rather than an empty or zeroed one.
 func TestIndexEstimateDayRowsDrawNothingWithoutDays(t *testing.T) {
 	t.Parallel()
 

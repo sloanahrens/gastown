@@ -223,7 +223,7 @@ func TestDoltPageDrawsCellsAsTextAndAnEmptySectionAsALine(t *testing.T) {
 // with no panel says so in red, a read that went stale or has not happened says
 // which of the two it is, and a panel the hub kept says above its sections
 // whether the read behind it failed or went stale rather than passing for
-// current (gt-055sfu, gt-pqck0c).
+// current.
 func TestDoltPageSaysWhenTheReadFailed(t *testing.T) {
 	t.Parallel()
 

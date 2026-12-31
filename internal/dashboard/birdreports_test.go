@@ -167,8 +167,8 @@ func TestBirdReportsReadsFreshAndStale(t *testing.T) {
 }
 
 // The reader marks the reporter WithHeadline names, so the page can draw the
-// town's headline report first without carrying a reporter's name of its own
-// (gt-5c4df). The other rows are not marked, and a reader given no name — or a
+// town's headline report first without carrying a reporter's name of its own.
+// The other rows are not marked, and a reader given no name — or a
 // name no bird directory carries — marks none.
 func TestBirdReportsMarksTheHeadlineReporter(t *testing.T) {
 	t.Parallel()
@@ -208,7 +208,7 @@ func TestBirdReportsMarksTheHeadlineReporter(t *testing.T) {
 
 // A row carries WithActivity's instant as its bird's last activity, zero when
 // the source has no answer, and drops an answer ahead of the reader's clock;
-// the report's own age still decides State and Stale (gt-1v8ex4).
+// the report's own age still decides State and Stale.
 func TestBirdReportsLastActive(t *testing.T) {
 	t.Parallel()
 
@@ -793,7 +793,7 @@ func TestBirdReportsDecisionItems(t *testing.T) {
 
 	for _, name := range []string{"missing", "nullitems", "notarray", "wrongtype"} {
 		row := byName[name]
-		// The two malformed shapes say so in the note (gt-tm1fa); the row is
+		// The two malformed shapes say so in the note; the row is
 		// still fresh and keeps its summary.
 		wantNote := map[string]string{"notarray": "decision items could not be read", "wrongtype": "1 decision item could not be read"}[name]
 		if row.State != BirdReportFresh || row.Note != wantNote {
@@ -821,7 +821,7 @@ func TestBirdReportsDecisionItems(t *testing.T) {
 // One element of the wrong type costs the row that element and nothing else:
 // the other questions are shown and the note counts the one that was skipped.
 // A value that is not an array shows nothing and says so; a missing, null or
-// empty list stays silent (gt-tm1fa).
+// empty list stays silent.
 func TestBirdDecisionItemsUnreadable(t *testing.T) {
 	t.Parallel()
 
@@ -1068,7 +1068,7 @@ func TestBirdReportsDecisionItemShortKeysScreened(t *testing.T) {
 // The bird's row lists its other pages: topic pages directly inside the reports
 // directory, regular files only, by their own <title> (the name when there is
 // none or the title looks like a secret), newest first, at most ten. The daily
-// pages and files of another shape are not topic pages (gt-ylswr).
+// pages and files of another shape are not topic pages.
 func TestBirdTopicPagesListed(t *testing.T) {
 	t.Parallel()
 
@@ -1147,7 +1147,7 @@ func TestBirdTopicPagesListed(t *testing.T) {
 
 // Twelve topic pages are candidates, but only the newest ten are listed, so only
 // those ten are read for a title: the cut happens before any page is opened for
-// its <title> (gt-tmhpf).
+// its <title>.
 func TestBirdTopicPagesReadsTitlesOfKeptPagesOnly(t *testing.T) {
 	t.Parallel()
 

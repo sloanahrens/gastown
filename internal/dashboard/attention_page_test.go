@@ -15,12 +15,12 @@ import (
 // The panel's rows and its note are drawn by index.html's own script, so the
 // tests below run that script over the reading the server would send
 // (page_harness_test.go) rather than matching its source: a render function
-// that mentions the right names draws nothing (gt-tq4ee).
+// that mentions the right names draws nothing.
 
 // attnRowsJS is the panel's rows as #attention holds them, in the panel's
 // order, without the group headings the panel draws between them: the headings
 // are the panel's, and a test that counted them as rows would read the two
-// groups as two more items (gt-tv5v2).
+// groups as two more items.
 const attnRowsJS = `Array.from(__byId["attention"].children).filter(c => !c.classList.contains("agroup"))`
 
 // panelDrawn is one row of the panel as the page drew it: the text the operator
@@ -245,7 +245,7 @@ func chipReads(t *testing.T, dom *pageDOM) []string {
 
 // The panel opens on the human's rows — the criterion's 'Needs you' list — and
 // the owner chips are its one filter: switching the overseer's chip draws its
-// rows into the same list rather than into a panel of their own (gt-bi6w0).
+// rows into the same list rather than into a panel of their own.
 func TestThePanelOpensOnTheHumanRowsAndTheChipsAddTheRest(t *testing.T) {
 	t.Parallel()
 
@@ -327,8 +327,7 @@ func TestThePanelDrawsARowNoChipOwns(t *testing.T) {
 
 // One row per thing waiting, each tagged with its owner and carrying what
 // answering it takes: the question's own words and the line that answers it,
-// the escalation's severity and raiser, the queue item's rule and level
-// (gt-bi6w0).
+// the escalation's severity and raiser, the queue item's rule and level.
 func TestThePanelDrawsTheThreeKindsOfRow(t *testing.T) {
 	t.Parallel()
 
@@ -397,7 +396,7 @@ func TestThePanelDrawsTheThreeKindsOfRow(t *testing.T) {
 // person, then what is only waiting on work already in flight, with each
 // group's count in the panel's header. A pipeline row names who holds it and
 // what it waits on, on its one line, so work in flight never reads as a
-// decision nobody made (gt-tv5v2).
+// decision nobody made.
 func TestThePanelGroupsNeedsYouAndInThePipeline(t *testing.T) {
 	t.Parallel()
 
@@ -478,7 +477,7 @@ func TestThePanelGroupsNeedsYouAndInThePipeline(t *testing.T) {
 
 // A row folds on its own: the click takes the words under its header line off
 // the pane and the next click brings them back, one row at a time, so one long
-// question stops taking the pane the rows beside it share (gt-1kaed).
+// question stops taking the pane the rows beside it share.
 func TestARowFoldsOnItsOwnAndUnfolds(t *testing.T) {
 	t.Parallel()
 
@@ -511,7 +510,7 @@ func TestARowFoldsOnItsOwnAndUnfolds(t *testing.T) {
 	}
 
 	// One click folds one row: the escalation beside it keeps every cell it had,
-	// and has none under its header line to fold (gt-1kaed).
+	// and has none under its header line to fold.
 	if e := readRow(t, dom, 1); e.Head != "div" || !strings.Contains(e.Text, "raised by gastown/polecats/opal") {
 		t.Errorf("the escalation row reads %+v after the question folded, want it untouched", e)
 	}
@@ -523,7 +522,7 @@ func TestARowFoldsOnItsOwnAndUnfolds(t *testing.T) {
 }
 
 // The answer line is a line of the row and not part of the button that folds
-// it, so the operator can drag it whole to copy it (gt-1kaed).
+// it, so the operator can drag it whole to copy it.
 func TestTheAnswerLineIsOutsideTheButtonThatFoldsTheRow(t *testing.T) {
 	t.Parallel()
 
@@ -573,7 +572,7 @@ func TestTheAnswerLineIsOutsideTheButtonThatFoldsTheRow(t *testing.T) {
 
 // The fold is the reader's and outlives the drawing of it: the next publish
 // redraws the panel with the row still folded, and a reload reads the fold back
-// out of localStorage. A row that only aged is not a row that changed (gt-1kaed).
+// out of localStorage. A row that only aged is not a row that changed.
 func TestAFoldSurvivesARerenderAndAReload(t *testing.T) {
 	t.Parallel()
 
@@ -614,7 +613,7 @@ func TestAFoldSurvivesARerenderAndAReload(t *testing.T) {
 
 // The header line is the button that folds a row, and only where there is
 // something to fold: a caret on a row that hides nothing promises a fold that
-// never comes (gt-1kaed).
+// never comes.
 func TestTheHeaderLineFoldsOnlyWhereThereIsSomethingToFold(t *testing.T) {
 	t.Parallel()
 
@@ -641,7 +640,7 @@ func TestTheHeaderLineFoldsOnlyWhereThereIsSomethingToFold(t *testing.T) {
 
 // Folding a row folds it where it stands: the button the reader pressed is
 // still on the page and still holding the keyboard, so the next Enter folds the
-// next row (gt-1kaed).
+// next row.
 func TestTheKeyboardStaysOnTheRowTheReaderFolded(t *testing.T) {
 	t.Parallel()
 
@@ -677,7 +676,7 @@ func TestTheKeyboardStaysOnTheRowTheReaderFolded(t *testing.T) {
 }
 
 // A row the reader could not fold is not a row they lost: folding changes what
-// the row shows, and nothing the panel counts off the list (gt-1kaed).
+// the row shows, and nothing the panel counts off the list.
 func TestTheHeaderCountsDoNotMoveWhenARowFolds(t *testing.T) {
 	t.Parallel()
 
@@ -699,7 +698,7 @@ func TestTheHeaderCountsDoNotMoveWhenARowFolds(t *testing.T) {
 
 // Storage the page cannot use leaves every row open: an unreadable store holds
 // no fold to draw, and a store that refuses the write keeps none for the next
-// load. Neither is a reason for the pane to stop drawing (gt-1kaed).
+// load. Neither is a reason for the pane to stop drawing.
 func TestAFoldIsNotKeptWhereStorageFails(t *testing.T) {
 	t.Parallel()
 
@@ -738,7 +737,7 @@ func TestAFoldIsNotKeptWhereStorageFails(t *testing.T) {
 // Two tabs are one reader: a page writes the folds it made over whatever the
 // store holds at that moment, so the second tab folding a row of its own does
 // not write away a fold the first tab set. What the second tab draws is what it
-// read at load, which a reload brings up to date (gt-1kaed).
+// read at load, which a reload brings up to date.
 func TestASecondTabDoesNotUndoTheFirstTabsFold(t *testing.T) {
 	t.Parallel()
 
@@ -775,7 +774,7 @@ func TestASecondTabDoesNotUndoTheFirstTabsFold(t *testing.T) {
 
 // A list that came back empty, or short by a read that failed or has not
 // reported, is not a list an item left, so the folds are kept for the read that
-// has not landed yet (gt-1kaed).
+// has not landed yet.
 func TestAShortOrEmptyListKeepsTheFoldsItCannotAccountFor(t *testing.T) {
 	t.Parallel()
 
@@ -817,7 +816,7 @@ func TestAShortOrEmptyListKeepsTheFoldsItCannotAccountFor(t *testing.T) {
 
 // A fold is set against the words the reader folded, not against the item for
 // good: a question whose answer changed, or whose header line moved, comes back
-// open, and an item that leaves the list takes its fold with it (gt-1kaed).
+// open, and an item that leaves the list takes its fold with it.
 func TestARowThatSaysSomethingNewComesBackOpen(t *testing.T) {
 	t.Parallel()
 
@@ -874,7 +873,7 @@ func TestARowThatSaysSomethingNewComesBackOpen(t *testing.T) {
 
 // A question the reader could not parse is still a row — a question the
 // operator cannot answer from the page is one they should still know about —
-// and it says which part of the bead is missing (gt-bi6w0).
+// and it says which part of the bead is missing.
 func TestThePanelNamesAQuestionItCannotDraw(t *testing.T) {
 	t.Parallel()
 
@@ -898,8 +897,7 @@ func TestThePanelNamesAQuestionItCannotDraw(t *testing.T) {
 
 // Nothing the human owns collapses to one line, and a read that failed or has
 // not reported is named rather than drawn as that line: "nothing needs you" and
-// "the list could not be read" are different things to tell the operator
-// (gt-bi6w0).
+// "the list could not be read" are different things to tell the operator.
 func TestThePanelCollapsesWhenNothingNeedsTheHuman(t *testing.T) {
 	t.Parallel()
 
@@ -967,7 +965,7 @@ func TestThePanelCollapsesWhenNothingNeedsTheHuman(t *testing.T) {
 
 // The conditions a human acknowledged still stand behind "nothing needs you":
 // one line counts them (acked_more included, oldest age, singular for one) and
-// opens to each summary and age, staying open across a redraw (gt-g67zxx).
+// opens to each summary and age, staying open across a redraw.
 func TestAttentionAckedLine(t *testing.T) {
 	t.Parallel()
 
@@ -1020,8 +1018,7 @@ func TestAttentionAckedLine(t *testing.T) {
 
 // The note counts the rows the panel is showing and names the rows the readers
 // capped out of the list, and past four hours it marks how long the oldest
-// question has waited: that question is the row type that stops the town
-// (gt-bi6w0).
+// question has waited: that question is the row type that stops the town.
 func TestThePanelNoteCountsTheRowsAndAgesTheOldestQuestion(t *testing.T) {
 	t.Parallel()
 
@@ -1095,7 +1092,7 @@ func TestThePanelNoteCountsTheRowsAndAgesTheOldestQuestion(t *testing.T) {
 // The strip's "needs you" is the human's share of the same payload the panel
 // draws: a count taken beside rows the readers capped out is a floor the strip
 // draws as one, and a floor of none is a count nobody made rather than a calm
-// zero (gt-bi6w0).
+// zero.
 func TestTheStripDrawsTheHumanCountAsAFloor(t *testing.T) {
 	t.Parallel()
 
@@ -1141,7 +1138,7 @@ func TestTheStripDrawsTheHumanCountAsAFloor(t *testing.T) {
 
 // The strip's needs-you pill counts only the rows that need a person: a row in
 // the pipeline is work already in flight and clears without the human, so a
-// pipeline item leaves the pill's figures where they were (gt-tv5v2).
+// pipeline item leaves the pill's figures where they were.
 func TestTheStripPillCountsOnlyTheRowsThatNeedAPerson(t *testing.T) {
 	t.Parallel()
 
@@ -1198,7 +1195,7 @@ func TestTheStripPillCountsOnlyTheRowsThatNeedAPerson(t *testing.T) {
 	}
 
 	// A pipeline row the human owns is still work in flight: the pill counts it
-	// nowhere (gt-tv5v2).
+	// nowhere.
 	minePipe := map[string]any{"kind": "item", "owner": "operator", "class": "pipeline", "id": "risk:gt-7:deadbeef",
 		"title": "risk", "held_by": "opal", "waiting_on": "the review round"}
 	if value, _ := readPill([]any{minePipe}); value != "0 needs you" {
@@ -1209,7 +1206,7 @@ func TestTheStripPillCountsOnlyTheRowsThatNeedAPerson(t *testing.T) {
 // The strip draws the human's count off the one merged list and off nothing
 // else: a reading behind it that failed or has not come back is named rather
 // than drawn as a zero, and the readers the list was merged from are not a
-// second picture of the same number (gt-ywlei, gt-bi6w0).
+// second picture of the same number.
 func TestTheStripNamesTheReadsBehindTheHumanCount(t *testing.T) {
 	t.Parallel()
 
@@ -1268,7 +1265,7 @@ func TestTheStripNamesTheReadsBehindTheHumanCount(t *testing.T) {
 
 // One panel replaced three: the page holds one section for what is waiting on a
 // decision or an action, and the Questions, Escalations and Alerts sections are
-// gone from it (gt-bi6w0).
+// gone from it.
 func TestOnePanelReplacedTheThree(t *testing.T) {
 	t.Parallel()
 
@@ -1297,8 +1294,7 @@ func TestOnePanelReplacedTheThree(t *testing.T) {
 
 // End to end through the hub: the panel is the readers' own rows — the open
 // escalations, the open questions and the attention items — merged with the
-// owner each of them carries, and the strip counts the human's share of it
-// (gt-bi6w0).
+// owner each of them carries, and the strip counts the human's share of it.
 func TestTheHubMergesTheReadersIntoTheOneList(t *testing.T) {
 	t.Parallel()
 
@@ -1379,7 +1375,7 @@ func TestTheHubMergesTheReadersIntoTheOneList(t *testing.T) {
 // A queue item's age is the instant the list was built against the one it was
 // raised at, so a list that is only rebuilt when one of its own readers moves
 // shows a wait that stopped growing: every publish rebuilds it, whichever
-// reader moved (gt-bi6w0).
+// reader moved.
 func TestTheHubReagesTheListOnEveryPublish(t *testing.T) {
 	t.Parallel()
 
@@ -1431,7 +1427,7 @@ func itemAge(t *testing.T, h *Hub) int64 {
 
 // /api/state carries the panel's two groups with their counts and with the
 // owner and waiting-on a pipeline row names, so a consumer of the feed reads
-// what needs a person apart from what is already in flight (gt-tv5v2).
+// what needs a person apart from what is already in flight.
 func TestTheGroupsReachTheAPI(t *testing.T) {
 	t.Parallel()
 

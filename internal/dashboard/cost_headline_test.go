@@ -28,7 +28,7 @@ func claudeHeadlineSamples(start time.Time, skip ...time.Time) PlanSamples {
 
 // The headline prices the Claude series into today's dollars and the last 24
 // hours' hourly rate: the two figures the DeepSeek tiles beside them answer, so
-// a reader sees both spends in the one row (gt-iazpv).
+// a reader sees both spends in the one row.
 func TestBuildCostChartsHeadlinePricesTodayAndTheLast24Hours(t *testing.T) {
 	t.Parallel()
 
@@ -73,7 +73,7 @@ func ptr(v *float64) any {
 
 // A window the series read only part of prices the rate over the hours it read
 // and counts them, rather than dividing by 24 hours it never saw: a rate over a
-// window nobody read reads as spend that never happened (gt-iazpv).
+// window nobody read reads as spend that never happened.
 func TestBuildCostChartsHeadlineRatesTheHoursItRead(t *testing.T) {
 	t.Parallel()
 
@@ -102,7 +102,7 @@ func TestBuildCostChartsHeadlineRatesTheHoursItRead(t *testing.T) {
 
 // The hourly window is cut on the clock the reader keeps. Truncate counts from
 // the epoch, so in a zone whose offset is not a whole hour it would start half
-// an hour into the hour and label 14:30 as 14:00 (gt-iazpv).
+// an hour into the hour and label 14:30 as 14:00.
 func TestCostHourlyWindowAlignsToTheReadersClock(t *testing.T) {
 	t.Parallel()
 
@@ -121,7 +121,7 @@ func TestCostHourlyWindowAlignsToTheReadersClock(t *testing.T) {
 }
 
 // A day the series has no sample for draws no today figure, so the page can
-// write a dash rather than the zero of a day nobody measured (gt-iazpv).
+// write a dash rather than the zero of a day nobody measured.
 func TestBuildCostChartsHeadlineLeavesAnUnreadTodayUnset(t *testing.T) {
 	t.Parallel()
 
@@ -146,7 +146,7 @@ func TestBuildCostChartsHeadlineLeavesAnUnreadTodayUnset(t *testing.T) {
 }
 
 // A series the charts cannot build draws no figure and says why, so the
-// headline never shows the zero of a plan nobody used (gt-iazpv).
+// headline never shows the zero of a plan nobody used.
 func TestBuildCostChartsHeadlineSaysWhyItHasNoClaudeDollars(t *testing.T) {
 	t.Parallel()
 
