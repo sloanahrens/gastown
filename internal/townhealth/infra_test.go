@@ -45,7 +45,7 @@ func infraFieldOf(t *testing.T, r Report, name, rig string) Field {
 // TestInfraFieldsAreAbsentWithoutAForgejoRig: a town where nothing lands
 // through Forgejo has no forgejo and no runner field — not an unknown one.
 // The question the probes answer is not asked there, and a field nobody can
-// answer would hold the line's verdict down forever (gt-fn9e6.11).
+// answer would hold the line's verdict down forever.
 func TestInfraFieldsAreAbsentWithoutAForgejoRig(t *testing.T) {
 	t.Parallel()
 	// A town whose health computation is not wired to a probe at all.
@@ -110,7 +110,7 @@ func TestForgejoFieldFollowsTheVersionProbe(t *testing.T) {
 // TestRunnerFieldFollowsRunPickup: the runner field reads the run queue,
 // green while nothing waits past the pickup threshold, degraded while a run is
 // late and red once one has waited InfraRunnerRedAfter. A queue the probe
-// cannot read is unknown rather than a verdict (gt-fn9e6.56).
+// cannot read is unknown rather than a verdict.
 func TestRunnerFieldFollowsRunPickup(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -149,7 +149,7 @@ func TestRunnerFieldFollowsRunPickup(t *testing.T) {
 
 // TestRunnerFieldNamesTheWaitingRun: an empty queue says so, and a waiting run
 // puts its age in the value and its id and age in the detail — which is what
-// an operator opens the run with (gt-fn9e6.56).
+// an operator opens the run with.
 func TestRunnerFieldNamesTheWaitingRun(t *testing.T) {
 	t.Parallel()
 	empty := infraFieldOf(t, infraCompute(t, infraReport("gastown", healthyInfra(), InfraProbe{})), FieldRunner, "gastown")
@@ -185,7 +185,7 @@ func TestRunnerFieldGreenAgeIsNotAWait(t *testing.T) {
 // TestInfraProbeThatCannotBeMadeIsNeverRed: an unanswerable probe stays
 // unknown however long it has been unanswerable. A missing token or a rig
 // with no base URL is a configuration question, and paging red on it would
-// report an outage nobody observed (gt-fn9e6.11).
+// report an outage nobody observed.
 func TestInfraProbeThatCannotBeMadeIsNeverRed(t *testing.T) {
 	t.Parallel()
 	p := InfraProbe{Unavailable: "the landing bot's token is unusable", Since: ago(48 * time.Hour)}
@@ -225,8 +225,7 @@ func TestInfraVerdictIsTheRuleTheLineShows(t *testing.T) {
 }
 
 // TestInfraRunnerVerdictIsTheRuleTheLineShows pins the exported runner rule:
-// the patrol escalates on the run pickup thresholds, not the version probe's
-// (gt-fn9e6.56).
+// the patrol escalates on the run pickup thresholds, not the version probe's.
 func TestInfraRunnerVerdictIsTheRuleTheLineShows(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

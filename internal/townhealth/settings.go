@@ -18,8 +18,7 @@ type Settings struct {
 	// one-line signal appended as its last argument. It is a command line
 	// split on spaces, not a shell string, so a pager that needs quoting,
 	// a pipeline or a redirect is a script. Empty (the compiled default)
-	// means the town announces nothing and the daemon files no notice bead
-	// (gt-s3rec.3).
+	// means the town announces nothing and the daemon files no notice bead.
 	NotifyCommand       string  `json:"notify_command,omitempty"`
 	StaleAfter          string  `json:"stale_after,omitempty"`
 	DoltSamples         int     `json:"dolt_samples,omitempty"`
@@ -49,8 +48,8 @@ type Settings struct {
 	DispatchWindow      string  `json:"dispatch_window,omitempty"`
 }
 
-// DefaultSettings is the operator config block gt config migrate writes
-// (gt-s3rec.8): the compiled defaults as explicit values, so every threshold
+// DefaultSettings is the operator config block gt config migrate writes:
+// the compiled defaults as explicit values, so every threshold
 // lives in settings/config.json and an operator can tune it without editing
 // code. Resolving it returns DefaultThresholds and DefaultStaleAfter, so it
 // is the canonical serialization of the defaults, not a second copy of them.

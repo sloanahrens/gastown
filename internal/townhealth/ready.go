@@ -12,7 +12,7 @@ import (
 // (a rehearsal with dispatch off, a backup not yet taken) and not a fault a
 // measurement found. A non-green attention row is ready too: it says a person
 // should look, not that the daemon cannot serve, and a person's queue must not
-// take a working daemon's Service endpoints away (gt-pittz6). Anything else is
+// take a working daemon's Service endpoints away. Anything else is
 // not ready: a stale or unknown report, a measured non-green serving field, an
 // UNKNOWN field, and a red or degraded report with no non-green field to
 // account for it.
@@ -48,8 +48,8 @@ func Ready(r Report, now time.Time, staleAfter time.Duration) (ok bool, reason s
 
 // attention reports whether f is a row that says a person should look, not that
 // the daemon cannot serve: a bead waiting under a person label, or an open
-// escalation. Such a row stays in the status line but does not fail readiness
-// (gt-pittz6). Every other name is a serving row, and one this function does
+// escalation. Such a row stays in the status line but does not fail readiness.
+// Every other name is a serving row, and one this function does
 // not know is not excused. An UNKNOWN attention row is not excused either: its
 // read failed, and an unknown field is not ready.
 func attention(f Field) bool {

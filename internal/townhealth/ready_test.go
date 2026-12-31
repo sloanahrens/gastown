@@ -97,7 +97,7 @@ func TestReadyTable(t *testing.T) {
 	}
 }
 
-// TestReadyAttentionRowDoesNotBlock is the reported incident (gt-pittz6): a
+// TestReadyAttentionRowDoesNotBlock is the reported incident: a
 // bead waits for the overseer, so that row is LIVE and needs no RECORDED tag,
 // and beside healthy serving rows it must leave the town ready. The row keeps
 // showing in the line.
@@ -156,7 +156,7 @@ func TestReadyUnknownAttentionRowBlocks(t *testing.T) {
 }
 
 // TestReadyFieldTable names every health row and whether a non-green one
-// blocks the readiness answer (gt-pittz6). The tag is the one Compute gives
+// blocks the readiness answer. The tag is the one Compute gives
 // the row. A RECORDED row is a state the readiness rule accepts; a LIVE row
 // blocks unless it is an attention row, which says a person should look rather
 // than that the daemon cannot serve; host is green whenever it is read, so it

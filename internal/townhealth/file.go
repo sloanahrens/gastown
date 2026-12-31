@@ -43,7 +43,7 @@ func Parse(data []byte) (Report, error) {
 	var r Report
 	// The landing_passes key decodes beside the report, shadowing the report's
 	// own tag: a report from a daemon before the field has no key, and reads as
-	// passes unknown, not zero (gt-u98suh).
+	// passes unknown, not zero.
 	var f struct {
 		Report
 		LandingPasses *int `json:"landing_passes"`
@@ -84,7 +84,7 @@ func Effective(r Report, now time.Time, staleAfter time.Duration) Verdict {
 //     [R] after a RECORDED field and [?] after an UNKNOWN one (whose value
 //     is "?" and is left out), and "+N" for fields that do not fit in
 //     LineMax. The sweep field's cause replaces its value, which both red
-//     reasons write as "red" (gt-6k21z3).
+//     reasons write as "red".
 //
 // Keys are the field name, /rig on per-rig fields and :subject on per-tick
 // and per-seat ones.
@@ -133,7 +133,7 @@ func token(f Field) string {
 		return sweepToken(f)
 	}
 	// The red hold's kinds are a list to scan, so they keep their spacing
-	// where every other value is compacted (gt-xq3s9u).
+	// where every other value is compacted.
 	if f.Name == FieldDispatch && strings.HasPrefix(f.Value, redHoldPrefix) {
 		return f.Key() + "=" + f.Value + "[R]"
 	}
@@ -148,7 +148,7 @@ func token(f Field) string {
 }
 
 // sweepToken renders the sweep field's cause, which its value does not carry:
-// both red reasons write "red" and put the reason in the detail (gt-6k21z3).
+// both red reasons write "red" and put the reason in the detail.
 func sweepToken(f Field) string {
 	if f.Tag == Unknown {
 		return f.Key() + "=UNKNOWN"
@@ -162,7 +162,7 @@ func sweepToken(f Field) string {
 
 // sweepCause turns the sweep evaluation's detail into the line's cause: "2 red
 // cycles in a row" reads "RED 2 cycles" and "no green sweep in 3h" reads
-// "no green 3h". Any other detail is shown as it stands (gt-6k21z3).
+// "no green 3h". Any other detail is shown as it stands.
 func sweepCause(detail string) string {
 	if n, ok := strings.CutSuffix(detail, " red cycles in a row"); ok {
 		return "RED " + n + " cycles"

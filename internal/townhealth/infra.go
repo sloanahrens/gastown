@@ -6,8 +6,8 @@ import (
 	"time"
 )
 
-// This file is the landing-infrastructure side of the health line
-// (gt-fn9e6.11): whether the Forgejo instance a rig lands through answers, and
+// This file is the landing-infrastructure side of the health line:
+// whether the Forgejo instance a rig lands through answers, and
 // whether CI is picking the runs pushed to it up. Both are what makes a
 // landing wait rather than fail — a down instance or a stalled run queue turns
 // into CI silence, which the landing worker answers with retries and backoff
@@ -26,12 +26,12 @@ const (
 // InfraRedAfter is how long the Forgejo version probe may fail before its
 // field reads RED; under it the field reads DEGRADED. Five minutes is shorter
 // than one landing's gate budget, so an outage is named before the first
-// landing it strands, and long enough that a dropped request does not
-// (gt-fn9e6.11). The runner field judges by run age instead, at the thresholds
+// landing it strands, and long enough that a dropped request does not.
+// The runner field judges by run age instead, at the thresholds
 // below.
 const InfraRedAfter = 5 * time.Minute
 
-// The run pickup thresholds (gt-fn9e6.56). A run nothing has picked up for
+// The run pickup thresholds. A run nothing has picked up for
 // three minutes is late enough to read DEGRADED, and ten minutes means CI is
 // not taking work: a probe's cadence is a minute, so ten is well past any
 // start-up lag a healthy runner has.
@@ -67,8 +67,7 @@ type InfraProbe struct {
 	// Unavailable, when set, is why the probe could not be made at all: no
 	// base URL configured, no readable token file, an endpoint the token
 	// cannot read, no pass run yet. The field reads UNKNOWN with this reason
-	// and is never red — a question nobody could ask is not a bad answer
-	// (gt-fn9e6.11, gt-fn9e6.56).
+	// and is never red — a question nobody could ask is not a bad answer.
 	Unavailable string
 	// OK is the version probe's answer: the endpoint returned 200. The runner
 	// field judges from WaitingSince instead.
@@ -84,15 +83,14 @@ type InfraProbe struct {
 	// the online runner count: an instance-level runner appears in no
 	// repository listing, so the count read "none" for a runner that was
 	// working. An idle runner with an empty queue reads green here until a run
-	// waits, which is the limitation this signal accepts (gt-fn9e6.56).
+	// waits, which is the limitation this signal accepts.
 	WaitingSince time.Time
 	// WaitingRun is that run's id, named in the field's detail.
 	WaitingRun int64
 }
 
 // InfraVerdict is the rule the forgejo field applies, exported so the daemon's
-// probe patrol escalates on exactly the verdicts the health line shows
-// (gt-fn9e6.11):
+// probe patrol escalates on exactly the verdicts the health line shows:
 //
 //	UNKNOWN   the probe could not be made;
 //	GREEN     the probe answered healthy;
@@ -112,7 +110,7 @@ func InfraVerdict(p InfraProbe, now time.Time) Verdict {
 }
 
 // InfraRunnerVerdict is InfraVerdict for the runner field: the age of the
-// oldest run waiting on a runner, at the run pickup thresholds (gt-fn9e6.56).
+// oldest run waiting on a runner, at the run pickup thresholds.
 //
 //	UNKNOWN   the run list could not be read;
 //	GREEN     nothing waits past InfraRunnerDegradedAfter;
@@ -201,7 +199,7 @@ func infraFailValue(name string, p InfraProbe, now time.Time) string {
 }
 
 // infraFailDetail names the failure in one phrase. The runner field names the
-// run that is waiting, so an operator can open it (gt-fn9e6.56).
+// run that is waiting, so an operator can open it.
 func infraFailDetail(name string, p InfraProbe, now time.Time) string {
 	if name != FieldRunner {
 		return p.Detail

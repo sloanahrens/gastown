@@ -10,7 +10,7 @@ import (
 // A landing that keeps failing is a rig's landing field degraded, with the
 // facts that say which landing and why: the bead, the stage, the run of
 // failures, the next retry and the error. One failure is an incident the
-// worker retries on its own (gt-fn9e6.44).
+// worker retries on its own.
 func TestLandingFieldDegradedWhileALandingFails(t *testing.T) {
 	t.Parallel()
 	f := healthy()
@@ -63,7 +63,7 @@ func TestLandingFieldKeepsTheWorseOfWaitAndFailure(t *testing.T) {
 
 // A rig with nothing failing renders exactly as it did before the failing
 // landings were read: the field is a queue's, and its value, detail and
-// verdict are untouched (gt-fn9e6.44).
+// verdict are untouched.
 func TestLandingFieldUnchangedWithNothingFailing(t *testing.T) {
 	t.Parallel()
 	f := healthy()

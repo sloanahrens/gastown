@@ -46,7 +46,7 @@ func TestLineGreen(t *testing.T) {
 
 // TestLineNamesALandingPause: the line says why no landing starts while the
 // overseer's landing hold stands, and the report carries that reason from its
-// inputs (gt-ckc93z).
+// inputs.
 func TestLineNamesALandingPause(t *testing.T) {
 	t.Parallel()
 	r := Report{At: ago(40 * time.Second), Verdict: Green, Landed: intp(7), LandingPaused: "overseer: drain the queue"}
@@ -153,7 +153,7 @@ func TestReadWithoutLandingPassesIsUnknown(t *testing.T) {
 
 // TestParseReadsTheLandingStateFromBytes: the pod's bytes carry the landing
 // state the roll waits on, so Parse reads the pass count, whether it is known,
-// and the pause reason from the report's bytes alone (gt-40q8ju).
+// and the pause reason from the report's bytes alone.
 func TestParseReadsTheLandingStateFromBytes(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -184,7 +184,7 @@ func TestParseReadsTheLandingStateFromBytes(t *testing.T) {
 
 // TestParseRefusesBadBytes: a report with no tick time, a landing_passes that
 // is not a number, or bytes that are not JSON is an error, never a report read
-// as clean (gt-40q8ju).
+// as clean.
 func TestParseRefusesBadBytes(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -251,7 +251,7 @@ func TestLineStaleIsUnknown(t *testing.T) {
 
 // A report the daemon wrote stale-after ago or more is UNKNOWN whatever it
 // recorded, green included, so a green main carried in an old report cannot keep
-// the town green (gt-f701fm).
+// the town green.
 func TestReportAtOrPastStaleAfterIsUnknown(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -305,8 +305,7 @@ func TestLineFitsAndCountsTheRest(t *testing.T) {
 }
 
 // gt status renders a degraded promotion beside the rig's main line, keyed
-// promote/<rig>, with the lag as its value and the wait in the detail line
-// (gt-fn9e6.39).
+// promote/<rig>, with the lag as its value and the wait in the detail line.
 func TestLinesRenderThePromotionField(t *testing.T) {
 	t.Parallel()
 	r := Report{At: ago(time.Minute), Verdict: Degraded, Fields: []Field{
@@ -375,7 +374,7 @@ func TestDefaultSettingsResolveToDefaults(t *testing.T) {
 }
 
 // The running-tick thresholds are the operator's to tune like every other
-// judge limit (gt-daq7br): the health block's own keys resolve over the
+// judge limit: the health block's own keys resolve over the
 // compiled defaults, so a town that wants a slower in-flight red can set one.
 func TestSettingsResolveTickRunFactors(t *testing.T) {
 	t.Parallel()
@@ -393,8 +392,7 @@ func TestSettingsResolveTickRunFactors(t *testing.T) {
 }
 
 // DefaultSettings is what migrate writes into settings/config.json, so the
-// running-tick keys have to be in that JSON for an operator to find them
-// (gt-daq7br).
+// running-tick keys have to be in that JSON for an operator to find them.
 func TestDefaultSettingsWritesTickRunFactors(t *testing.T) {
 	t.Parallel()
 	data, err := json.Marshal(DefaultSettings())

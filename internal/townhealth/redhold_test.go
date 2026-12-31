@@ -9,8 +9,7 @@ import (
 
 // The dispatcher field names the red hold the moment one stands, before the
 // tick window can call a held dispatcher "silent" and before a young daemon
-// reads green; an empty RedHold leaves the operator's hold green as before
-// (gt-xq3s9u).
+// reads green; an empty RedHold leaves the operator's hold green as before.
 func TestHealthRedHold(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -55,7 +54,7 @@ func TestHealthRedHold(t *testing.T) {
 
 // A rig-scoped red hold reddens an otherwise green dispatcher and names the
 // rig, while the town-wide hold, the operator's own hold reason and a worse
-// verdict keep saying what they say (gt-4g0rlu).
+// verdict keep saying what they say.
 func TestHealthRigRedHold(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
