@@ -91,8 +91,7 @@ func eventsExportLines(t *testing.T, dir string) []string {
 }
 
 // TestExportEventsPages: the paged read writes every page as it arrives, in
-// order, stops on a short page, and refuses the inputs it cannot continue from
-// (gt-y77tfo).
+// order, stops on a short page, and refuses the inputs it cannot continue from.
 func TestExportEventsPages(t *testing.T) {
 	t.Parallel()
 	rows := []string{
@@ -236,7 +235,7 @@ func TestExportEventsPages(t *testing.T) {
 
 // TestExportEventsPagesReadError: a page read that fails after a page was
 // written returns the error with the rows already written, reads no further
-// page, and leaves the in-progress state of the rows written (gt-t4eldj).
+// page, and leaves the in-progress state of the rows written.
 func TestExportEventsPagesReadError(t *testing.T) {
 	t.Parallel()
 	rows := []string{
@@ -273,7 +272,7 @@ func TestExportEventsPagesReadError(t *testing.T) {
 
 // TestEventsFirstPageFailureKeepsTheExport: a full export whose first page read
 // fails returns that error with every events shard in dir byte for byte as it
-// was (gt-ncsugp).
+// was.
 func TestEventsFirstPageFailureKeepsTheExport(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -312,7 +311,7 @@ func TestEventsFirstPageFailureKeepsTheExport(t *testing.T) {
 
 // TestExportEventsPagesStops: the paged read stops before a page when its ctx
 // is done, returning the rows already written with the in-progress state of the
-// last page written, so the next cycle reads the table again (gt-lnz787).
+// last page written, so the next cycle reads the table again.
 func TestExportEventsPagesStops(t *testing.T) {
 	t.Parallel()
 	rows := []string{
@@ -500,7 +499,7 @@ func eventsPageReaderDaemon(t *testing.T) (*Daemon, string) {
 }
 
 // TestEventsPageReader: the production page reader exports one events page
-// into the export's staging directory, returns its rows, and removes it (gt-mjw5a7).
+// into the export's staging directory, returns its rows, and removes it.
 func TestEventsPageReader(t *testing.T) {
 	t.Parallel()
 	rows := []string{
@@ -687,7 +686,7 @@ func TestEventsPageReader(t *testing.T) {
 
 // TestEventsPageReaderSharesBudget: the size read and the chunks of one page
 // share the page's budget: each statement is given what the ones before it left
-// on the clock, and a page with none left starts no statement (gt-cqpufa).
+// on the clock, and a page with none left starts no statement.
 func TestEventsPageReaderSharesBudget(t *testing.T) {
 	t.Parallel()
 	const rowBytes = 80 << 20 // two rows this size are two chunks under the 128 MiB bound
@@ -753,7 +752,7 @@ func TestEventsPageReaderSharesBudget(t *testing.T) {
 	}
 }
 
-// TestEventsPageReaderSizeQueryFailsNoFallback: a failed size query or a size row without value_bytes fails the page naming the events table, and no events page statement is sent (gt-65ttwz).
+// TestEventsPageReaderSizeQueryFailsNoFallback: a failed size query or a size row without value_bytes fails the page naming the events table, and no events page statement is sent.
 func TestEventsPageReaderSizeQueryFailsNoFallback(t *testing.T) {
 	t.Parallel()
 	boom := errors.New("the size read timed out")
@@ -845,7 +844,7 @@ func TestEventsFullExportLogsValueBytes(t *testing.T) {
 }
 
 // TestEventsFullExportCarriesTheByteBound: a bound given to a full pass reaches
-// its page loop and is named in the pass's log line; rows are unchanged (gt-5j6k1n).
+// its page loop and is named in the pass's log line; rows are unchanged.
 func TestEventsFullExportCarriesTheByteBound(t *testing.T) {
 	t.Parallel()
 	id := func(n int) string { return fmt.Sprintf("11111111-1111-1111-1111-11111111111%d", n) }
@@ -885,7 +884,7 @@ func TestEventsFullExportCarriesTheByteBound(t *testing.T) {
 // whose value bytes reach the bound and reports the export in progress, and
 // the next call continues it from the checkpoint; a first page over the bound
 // is still appended, and a table that ends on the page reaching the bound
-// completes in that call (gt-xcvoz4).
+// completes in that call.
 func TestEventsFullExportStopsAtTheByteBound(t *testing.T) {
 	t.Parallel()
 	id := func(n int) string { return fmt.Sprintf("11111111-1111-1111-1111-11111111111%d", n) }
@@ -985,7 +984,7 @@ func TestEventsFullExportStopsAtTheByteBound(t *testing.T) {
 // TestEventsFullPassCountsStoredValueBytes: the byte bound takes the size read's
 // answer, each row's stored bytes, not the cut bytes a page sends: 100000 bytes a
 // row stops after the first page of two rows, where 8193 a row would read the
-// third (gt-ib5d21).
+// third.
 func TestEventsFullPassCountsStoredValueBytes(t *testing.T) {
 	t.Parallel()
 	id := func(n int) string { return fmt.Sprintf("11111111-1111-1111-1111-11111111111%d", n) }
@@ -1024,7 +1023,7 @@ func TestEventsFullPassCountsStoredValueBytes(t *testing.T) {
 
 // TestExportAllEventsAtTheByteBound: through exportAllEventsToJsonlWith, the
 // cycle's value bound completes a pass whose full-size last page reaches it and
-// leaves the state in progress when one more row follows (gt-xcvoz4).
+// leaves the state in progress when one more row follows.
 func TestExportAllEventsAtTheByteBound(t *testing.T) {
 	t.Parallel()
 	base := time.Date(2026, 10, 31, 10, 0, 0, 0, time.UTC)
@@ -1107,7 +1106,7 @@ func TestExportAllEventsAtTheByteBound(t *testing.T) {
 }
 
 // TestExportAllEventsPageRows: a full export asks for pages of 500 rows on the
-// page-size read and the page read (gt-2leu30).
+// page-size read and the page read.
 func TestExportAllEventsPageRows(t *testing.T) {
 	t.Parallel()
 	base := time.Date(2026, 10, 31, 10, 0, 0, 0, time.UTC)
@@ -1147,7 +1146,7 @@ func TestExportAllEventsPageRows(t *testing.T) {
 }
 
 // TestExportEventsFullPaged: the full export reads the table page by page into
-// dir's shards, and every page is charged to the one budget (gt-zchz8m).
+// dir's shards, and every page is charged to the one budget.
 func TestExportEventsFullPaged(t *testing.T) {
 	t.Parallel()
 	// A page's keyset id must be an events row id, a UUID.
@@ -1263,7 +1262,7 @@ func TestExportEventsFullPaged(t *testing.T) {
 
 // TestExportEventsFullPagedPageFails: a page that fails mid-read makes the full
 // export return that error, keeps the rows of the pages read before it, and
-// leaves the in-progress state of those rows (gt-5gf9r5, gt-9vzmjf).
+// leaves the in-progress state of those rows.
 func TestExportEventsFullPagedPageFails(t *testing.T) {
 	t.Parallel()
 	// A page's keyset id must be an events row id, a UUID.
@@ -1339,7 +1338,7 @@ func TestExportEventsFullPagedPageFails(t *testing.T) {
 
 // TestExportAllEventsShortReadRefused: a full export whose pages end before the
 // events table's last row fails with the guard's error and writes no state, so
-// the next cycle reads the table again (gt-t3qxlo).
+// the next cycle reads the table again.
 func TestExportAllEventsShortReadRefused(t *testing.T) {
 	t.Parallel()
 	id := func(n int) string { return fmt.Sprintf("11111111-1111-1111-1111-11111111111%d", n) }
@@ -1368,7 +1367,7 @@ func TestExportAllEventsShortReadRefused(t *testing.T) {
 
 // TestExportEventsFullPagedLastRowFails: a last-row read that fails, reports a
 // row it did not stage, or stages two rows fails the export before any page is
-// read (gt-t3qxlo).
+// read.
 func TestExportEventsFullPagedLastRowFails(t *testing.T) {
 	t.Parallel()
 	readErr := errors.New("the dolt read timed out")
@@ -1407,7 +1406,7 @@ func TestExportEventsFullPagedLastRowFails(t *testing.T) {
 }
 
 // TestExportEventsFullPagedEmptyTable: a table with no rows exports no rows,
-// no error, and one empty shard (gt-t3qxlo, gt-ncsugp).
+// no error, and one empty shard.
 func TestExportEventsFullPagedEmptyTable(t *testing.T) {
 	t.Parallel()
 	d, dir := eventsPageReaderDaemon(t)
@@ -1428,8 +1427,7 @@ func TestExportEventsFullPagedEmptyTable(t *testing.T) {
 }
 
 // TestEventsLastRowFailures: every failure branch of eventsLastRow returns no
-// keys and an error naming the database or the bad name, before a page is read
-// (gt-t3qxlo).
+// keys and an error naming the database or the bad name, before a page is read.
 func TestEventsLastRowFailures(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -1754,7 +1752,7 @@ func TestContinuedEventsFullExportIsNotSampled(t *testing.T) {
 	}
 }
 
-// TestEventsFullExportOverBudgetCompletesInCycles: budget-stopped calls partial, other errors ordinary (gt-piquja).
+// TestEventsFullExportOverBudgetCompletesInCycles: budget-stopped calls partial, other errors ordinary.
 func TestEventsFullExportOverBudgetCompletesInCycles(t *testing.T) {
 	t.Parallel()
 	id := func(n int) string { return fmt.Sprintf("11111111-1111-1111-1111-11111111111%d", n) }
@@ -1840,9 +1838,9 @@ func TestEventsFullExportOverBudgetCompletesInCycles(t *testing.T) {
 
 // TestEventsFullExportCountRead: a completed full events export logs its rows
 // beside the live count through its last row, equal or not, and a count read
-// that fails or returns no number is logged while the export still succeeds
-// (gt-yyys42). More live rows and a failed or unreadable check raise the
-// per-database alert; an equal or lower count clears it (gt-dkqkkt).
+// that fails or returns no number is logged while the export still succeeds.
+// More live rows and a failed or unreadable check raise the
+// per-database alert; an equal or lower count clears it.
 func TestEventsFullExportCountRead(t *testing.T) {
 	t.Parallel()
 	const (

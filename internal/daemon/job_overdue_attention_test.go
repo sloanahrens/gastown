@@ -33,7 +33,7 @@ func jobOverdueItems(t *testing.T, f *attentionFixture, readings []JobReading) [
 
 // An overdue wake job raises one item under the wake key, naming its last run
 // age and cadence and resolving through attention.RuleFor to job.overdue_wake;
-// the same job on the next tick, run again, raises none (gt-obe5qp).
+// the same job on the next tick, run again, raises none.
 func TestJobOverdueAttention(t *testing.T) {
 	t.Parallel()
 	f := newAttentionFixture(t, jobOverdueNow)
@@ -67,8 +67,7 @@ func TestJobOverdueAttention(t *testing.T) {
 	}
 
 	// An overdue job with no recorded run has the zero last-run time: its
-	// summary names no run time and keeps its cadence, not an age since year 1
-	// (gt-03w0mb).
+	// summary names no run time and keeps its cadence, not an age since year 1.
 	neverRun := JobReading{Name: "cache_trim", State: "overdue", Cadence: time.Hour}
 	items = jobOverdueItems(t, f, []JobReading{neverRun})
 	if len(items) != 1 {
@@ -81,7 +80,7 @@ func TestJobOverdueAttention(t *testing.T) {
 }
 
 // TestJobOverdueSummaryNamesTheDeadline: a job judged by its recorded next-due
-// time names the missed deadline, never the 24h cadence (gt-clk042).
+// time names the missed deadline, never the 24h cadence.
 func TestJobOverdueSummaryNamesTheDeadline(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 7, 22, 46, 32, 0, time.UTC)
@@ -104,7 +103,7 @@ func TestJobOverdueSummaryNamesTheDeadline(t *testing.T) {
 
 // TestJobOverdueSummaryKeepsCadenceText: a job judged by its cadence keeps the
 // last-run-and-cadence text, and an overdue job with a recorded due but no run
-// keeps the no-run text (gt-clk042).
+// keeps the no-run text.
 func TestJobOverdueSummaryKeepsCadenceText(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 7, 22, 46, 32, 0, time.UTC)
@@ -140,13 +139,13 @@ func TestJobOverdueSummaryKeepsCadenceText(t *testing.T) {
 // The wake key is raised only for the jobs of jobOverdueWakeJobs, and only
 // once now is more than twice their cadence past their last run: one test row
 // per entry of that table, each resolving through attention.RuleFor to
-// job.overdue_wake. Every other key resolves to the info rule (gt-obe5qp).
+// job.overdue_wake. Every other key resolves to the info rule.
 func TestJobOverdueWake(t *testing.T) {
 	t.Parallel()
 
 	// The table is pinned whole: a job added to or removed from it needs this
 	// list and its row changed together, or the job silently loses the wake
-	// key and the overseer is never woken (gt-eajich).
+	// key and the overseer is never woken.
 	if got, want := slices.Sorted(maps.Keys(jobOverdueWakeJobs)), []string{"dolt_gc", "duty:backup", "nightly_backups"}; !slices.Equal(got, want) {
 		t.Fatalf("jobOverdueWakeJobs names %q, want %q: a job added to or removed from the table needs this list and its row changed together", got, want)
 	}
@@ -204,13 +203,13 @@ func TestJobOverdueWake(t *testing.T) {
 		},
 		{
 			// The backup duty an hour short of two cadences keeps the info key: the
-			// wake waits for the second cadence to lapse (gt-tovu8m).
+			// wake waits for the second cadence to lapse.
 			name:    "duty backup before two cadences",
 			reading: JobReading{Name: "duty:backup", State: jobStateOverdue, LastRun: jobOverdueNow.Add(-(2*24*time.Hour - time.Hour)), Cadence: 24 * time.Hour},
 		},
 		{
 			// The retired dolt_backup row names no wake job now, so an overdue
-			// reading of it keeps the info key however late (gt-tovu8m).
+			// reading of it keeps the info key however late.
 			name:    "retired dolt_backup past two cadences",
 			reading: JobReading{Name: "dolt_backup", State: jobStateOverdue, LastRun: jobOverdueNow.Add(-3 * 24 * time.Hour), Cadence: 24 * time.Hour},
 		},
@@ -244,8 +243,7 @@ func TestJobOverdueWake(t *testing.T) {
 }
 
 // An overdue per-database gc duty raises the wake key on its state alone, so
-// the overseer wakes even with a recent last run; an ok one raises nothing
-// (gt-n3cwnr).
+// the overseer wakes even with a recent last run; an ok one raises nothing.
 func TestJobOverdueDutyGCWake(t *testing.T) {
 	t.Parallel()
 
@@ -270,7 +268,7 @@ func TestJobOverdueDutyGCWake(t *testing.T) {
 		},
 		{
 			// The reconciler judged no backup, so the row is unknown and failed with
-			// no recorded run: the wake raises (gt-tovu8m).
+			// no recorded run: the wake raises.
 			name:    "unknown failed backup duty wakes",
 			reading: JobReading{Name: "duty:backup", State: jobStateUnknown, Outcome: jobOutcomeFailed, Cadence: 24 * time.Hour},
 			key:     jobOverdueWakePrefix + "duty:backup",
@@ -314,7 +312,7 @@ func TestJobOverdueAttentionFailed(t *testing.T) {
 	t.Parallel()
 	f := newAttentionFixture(t, jobOverdueNow)
 	failed := JobReading{Name: "cache_trim", State: "ok", Outcome: "failed", LastRun: jobOverdueNow.Add(-2 * time.Hour), Cadence: 24 * time.Hour}
-	// A recorded due time does not replace the failed text (gt-clk042).
+	// A recorded due time does not replace the failed text.
 	failed.Due = jobOverdueNow.Add(-time.Hour)
 	for _, tc := range []struct {
 		name    string
@@ -356,7 +354,7 @@ func TestJobOverdueAttentionFailed(t *testing.T) {
 // An operator hold parks the spec dispatcher's ticker on purpose, so a lapsed
 // spec_dispatch cadence is the hold and not a fault: an overdue spec_dispatch
 // reading raises nothing under a hold, while a failed one, an overdue reading
-// of another job, an empty hold reason and no hold wired all raise (gt-h3s6hc).
+// of another job, an empty hold reason and no hold wired all raise.
 func TestJobOverdueHeldDispatch(t *testing.T) {
 	t.Parallel()
 	held := func() string { return "operator dispatch hold" }
@@ -395,7 +393,7 @@ func TestJobOverdueHeldDispatch(t *testing.T) {
 	}
 }
 
-// A paused landing worker records no run, so its lapsed cadence is the hold (gt-7zmvjo).
+// A paused landing worker records no run, so its lapsed cadence is the hold.
 func TestJobOverdueHeldLanding(t *testing.T) {
 	t.Parallel()
 	held := func() string { return "overseer: drain the queue" }
@@ -434,7 +432,7 @@ func TestAttentionSourcesCarryTheLandingHold(t *testing.T) {
 	}
 }
 
-// TestAttentionSourcesCarryAnyLandingHold pins the wiring for a non-file hold (gt-ivhcmr).
+// TestAttentionSourcesCarryAnyLandingHold pins the wiring for a non-file hold.
 func TestAttentionSourcesCarryAnyLandingHold(t *testing.T) {
 	t.Parallel()
 	f := newAttentionFixture(t, jobOverdueNow)
@@ -452,7 +450,7 @@ func TestAttentionSourcesCarryAnyLandingHold(t *testing.T) {
 
 // An idle town has nothing to roll, so a fresh nothing-due decision leaves an
 // overdue update reading quiet; a failed reading, a stale decision, another job
-// and a nil updateIdle raise (gt-bvr0cq).
+// and a nil updateIdle raise.
 func TestJobOverdueUpdateIdle(t *testing.T) {
 	t.Parallel()
 	idle := func(now time.Time) bool { return now.Equal(jobOverdueNow) }
@@ -494,7 +492,7 @@ func TestJobOverdueUpdateIdle(t *testing.T) {
 // hold, so it reads overdue by the whole length of the hold. Within the grace
 // that matches the least grace of internal/jobs that is the hold's tail and
 // raises nothing; past it, for a run recorded after the lift, a failed
-// reading, and a nil or zero held time, the job raises as today (gt-87ot1n).
+// reading, and a nil or zero held time, the job raises as today.
 func TestJobOverdueAfterHold(t *testing.T) {
 	t.Parallel()
 	at := func(ts time.Time) func() time.Time { return func() time.Time { return ts } }
@@ -533,7 +531,7 @@ func TestJobOverdueAfterHold(t *testing.T) {
 // the start raises nothing inside jobOverdueHoldGrace after it: the lapsed
 // cadence is the restart, not a fault. Past the grace, for a run recorded after
 // the start, a failed reading, another job's reading, and a nil or zero start
-// the job raises as today (gt-mgdb77).
+// the job raises as today.
 func TestJobOverdueAfterStart(t *testing.T) {
 	t.Parallel()
 	at := func(ts time.Time) func() time.Time { return func() time.Time { return ts } }
@@ -567,7 +565,7 @@ func TestJobOverdueAfterStart(t *testing.T) {
 	}
 }
 
-// A table ticker job last run before the start raises nothing until its first run is late (gt-65583t).
+// A table ticker job last run before the start raises nothing until its first run is late.
 func TestJobOverdueTickerAfterStart(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -593,7 +591,7 @@ func TestJobOverdueTickerAfterStart(t *testing.T) {
 }
 
 // doctor_dog is in the table, so its reading last run before the start raises
-// nothing inside the bound; unlisted_patrol, a job outside the table, raises (gt-puc4qk).
+// nothing inside the bound; unlisted_patrol, a job outside the table, raises.
 func TestJobOverdueTickerTableHoldsDoctorDog(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ job, wantKey string }{
@@ -612,7 +610,7 @@ func TestJobOverdueTickerTableHoldsDoctorDog(t *testing.T) {
 	}
 }
 
-// The exported rule is pinned at the 22:22 case and just past its bound (gt-0923hn).
+// The exported rule is pinned at the 22:22 case and just past its bound.
 func TestTickerQuietAfterStartDirect(t *testing.T) {
 	t.Parallel()
 	start := jobOverdueNow.Add(-17 * time.Minute)
@@ -635,7 +633,7 @@ func TestTickerQuietAfterStartDirect(t *testing.T) {
 }
 
 // The ticker start grace must leave these cases raising: a failed outcome, a
-// zero start, a run after the start, a job outside the table and a wake job (gt-sog7vb).
+// zero start, a run after the start, a job outside the table and a wake job.
 func TestJobOverdueTickerStartGraceLeavesOtherCases(t *testing.T) {
 	t.Parallel()
 	base := JobReading{Name: "image_pins", State: jobStateOverdue, LastRun: jobOverdueNow.Add(-40 * time.Minute), Cadence: 30 * time.Minute, Grace: 10 * time.Minute}
@@ -673,7 +671,7 @@ func TestJobOverdueTickerStartGraceLeavesOtherCases(t *testing.T) {
 // The attention sources are built with the daemon's start time read from the
 // state file it writes at startup, the same source townhealth reads: a saved
 // start is answered, and a missing or unparsable state is the zero time, which
-// skips nothing (gt-h9gvol).
+// skips nothing.
 func TestJobOverdueAfterStartWiring(t *testing.T) {
 	t.Parallel()
 	startedAt := jobOverdueNow.Add(-time.Hour)
@@ -717,7 +715,7 @@ func TestJobOverdueAfterStartWiring(t *testing.T) {
 
 // The daemon records the time its ticker returned on the town hold, and the
 // attention sources it builds read that same time: the skip is wired to the
-// hold the dispatcher honours (gt-87ot1n).
+// hold the dispatcher honours.
 func TestJobOverdueAfterHoldWiring(t *testing.T) {
 	t.Parallel()
 	f := newAttentionFixture(t, jobOverdueNow)
@@ -735,7 +733,7 @@ func TestJobOverdueAfterHoldWiring(t *testing.T) {
 }
 
 // With no list source wired the collector raises nothing and no error: only
-// the daemon start code's wiring (gt-poy10l) can supply the list.
+// the daemon start code's wiring can supply the list.
 func TestJobOverdueAttentionSource(t *testing.T) {
 	t.Parallel()
 	f := newAttentionFixture(t, jobOverdueNow)
@@ -748,7 +746,7 @@ func TestJobOverdueAttentionSource(t *testing.T) {
 // An unreadable list raises one item keyed job-overdue:list naming the read
 // failure, never a list with no overdue jobs, and the item clears on the tick
 // the list reads again. The states that raise nothing are named rows, each
-// with the reason it is silent (gt-1ytq9f).
+// with the reason it is silent.
 func TestJobOverdueAttentionRefusals(t *testing.T) {
 	t.Parallel()
 
@@ -803,7 +801,7 @@ func TestJobOverdueAttentionRefusals(t *testing.T) {
 }
 
 // A maintenance job whose patrol the daemon reports off raises no item even
-// past its cadence; the same reading with the patrol on raises one (gt-9r7i8p).
+// past its cadence; the same reading with the patrol on raises one.
 func TestJobOverdueOffPatrol(t *testing.T) {
 	t.Parallel()
 	overdue := JobReading{Name: "main_branch_test", State: jobStateOverdue, LastRun: jobOverdueNow.Add(-3 * time.Hour), Cadence: time.Hour}
@@ -821,7 +819,7 @@ func TestJobOverdueOffPatrol(t *testing.T) {
 }
 
 // The daemon's builder wires the skip to patrolOffReason: a patrol the town
-// disables reads off and an active one reads on (gt-9r7i8p).
+// disables reads off and an active one reads on.
 func TestJobOverdueOffWiring(t *testing.T) {
 	t.Parallel()
 	f := newAttentionFixture(t, jobOverdueNow)
@@ -834,7 +832,7 @@ func TestJobOverdueOffWiring(t *testing.T) {
 
 // The skip keeps what it must: a nil patrolOff skips nothing, an off job raises
 // nothing even when it failed or is a wake job, and a wake job with no skip
-// still raises its wake key (gt-wenfxj).
+// still raises its wake key.
 func TestJobOverdueOffKeeps(t *testing.T) {
 	t.Parallel()
 	off := func(string) bool { return true }
@@ -905,7 +903,7 @@ func TestJobListFromNilListStaysNil(t *testing.T) {
 
 // An overdue tier_sweep reading raises nothing while a configured sweep rig has
 // a young in-flight mark: the cycle records its run when it ends, so a cycle
-// longer than the cadence is its own work, not a fault (gt-yqd94y). A failed
+// longer than the cadence is its own work, not a fault. A failed
 // reading still raises, and no mark, an old mark or an unreadable mark (logged)
 // raises as today; a nil reader or no configured rigs skips nothing.
 func TestJobOverdueTierSweepInFlight(t *testing.T) {
@@ -964,7 +962,7 @@ func TestJobOverdueTierSweepInFlight(t *testing.T) {
 }
 
 // The collector's in-flight read is wired to the town's mark files: the mark the
-// sweep writes is answered, and a rig with none is fs.ErrNotExist (gt-yqd94y).
+// sweep writes is answered, and a rig with none is fs.ErrNotExist.
 func TestJobOverdueTierSweepInFlightWiring(t *testing.T) {
 	t.Parallel()
 	f := newAttentionFixture(t, jobOverdueNow)

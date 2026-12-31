@@ -15,7 +15,7 @@ import (
 	"github.com/steveyegge/gastown/internal/beadsql"
 )
 
-// TestEventsPageSizesReader: the sizes read exports the size query under event_sizes and returns value_bytes in order (gt-wmmkb0).
+// TestEventsPageSizesReader: the sizes read exports the size query under event_sizes and returns value_bytes in order.
 func TestEventsPageSizesReader(t *testing.T) {
 	t.Parallel()
 	const bound, id = "2026-10-30 10:00:00", "11111111-1111-1111-1111-111111111111"
@@ -56,7 +56,7 @@ func TestEventsPageSizesReader(t *testing.T) {
 	}
 }
 
-// TestEventsPageSizesReaderKeyset: only the After and Group statements are sent, in (created_at, id) order, and a failed statement names the database (gt-5iqgeb).
+// TestEventsPageSizesReaderKeyset: only the After and Group statements are sent, in (created_at, id) order, and a failed statement names the database.
 func TestEventsPageSizesReaderKeyset(t *testing.T) {
 	t.Parallel()
 	const t2 = "2026-10-31 10:00:01"
@@ -91,7 +91,7 @@ func TestParseEventSizesRefusesNonObjectRows(t *testing.T) {
 	}
 }
 
-// TestReadEventsPageSizesRefusals: every refusal names the database and the events table (gt-wmmkb0).
+// TestReadEventsPageSizesRefusals: every refusal names the database and the events table.
 func TestReadEventsPageSizesRefusals(t *testing.T) {
 	t.Parallel()
 	boom := errors.New("the dolt read timed out")
@@ -163,7 +163,7 @@ type eventsChunkCase struct {
 	want     []int
 }
 
-// TestPlanEventsChunks: each chunk stays at or under maxBytes in row order, and no rows give no chunk (gt-hqzxsa).
+// TestPlanEventsChunks: each chunk stays at or under maxBytes in row order, and no rows give no chunk.
 func TestPlanEventsChunks(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []eventsChunkCase{
@@ -178,7 +178,7 @@ func TestPlanEventsChunks(t *testing.T) {
 	}
 }
 
-// TestPlanEventsChunksOversizeRow: an oversize row is a chunk of one row and every row is in exactly one chunk (gt-hqzxsa).
+// TestPlanEventsChunksOversizeRow: an oversize row is a chunk of one row and every row is in exactly one chunk.
 func TestPlanEventsChunksOversizeRow(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []eventsChunkCase{
@@ -212,7 +212,7 @@ func eventsChunkRows(n int) []json.RawMessage {
 	return rows
 }
 
-// TestReadEventsChunks: each chunk reads after the row before it, every row comes back once in order, and no chunks read nothing (gt-zkz0g3).
+// TestReadEventsChunks: each chunk reads after the row before it, every row comes back once in order, and no chunks read nothing.
 func TestReadEventsChunks(t *testing.T) {
 	t.Parallel()
 	const at2, at4, at5 = "2026-10-31 10:00:02", "2026-10-31 10:00:04", "2026-10-31 10:00:05"
@@ -252,7 +252,7 @@ func TestReadEventsChunks(t *testing.T) {
 	}
 }
 
-// TestReadEventsChunksRefusals: an empty, short or long chunk, a failed read and a last row that is not an events row are refused, naming the cause (gt-zkz0g3).
+// TestReadEventsChunksRefusals: an empty, short or long chunk, a failed read and a last row that is not an events row are refused, naming the cause.
 func TestReadEventsChunksRefusals(t *testing.T) {
 	t.Parallel()
 	boom := errors.New("the dolt read timed out")
@@ -292,7 +292,7 @@ func eventsBytesPage(n int, calls *[]eventsChunkCall) func(string, string, int) 
 	}
 }
 
-// TestReadEventsPageByBytes: a page of large rows is read in more than one call, every row comes back once in order, and nothing is logged (gt-ca3dhy).
+// TestReadEventsPageByBytes: a page of large rows is read in more than one call, every row comes back once in order, and nothing is logged.
 func TestReadEventsPageByBytes(t *testing.T) {
 	t.Parallel()
 	var calls []eventsChunkCall
@@ -308,7 +308,7 @@ func TestReadEventsPageByBytes(t *testing.T) {
 	}
 }
 
-// TestReadEventsPageByBytesOversizeRow: a row over maxBytes is read alone, returned once and logged once with its bytes and the bound, and the read ends after it (gt-ca3dhy).
+// TestReadEventsPageByBytesOversizeRow: a row over maxBytes is read alone, returned once and logged once with its bytes and the bound, and the read ends after it.
 func TestReadEventsPageByBytesOversizeRow(t *testing.T) {
 	t.Parallel()
 	var calls []eventsChunkCall
@@ -327,7 +327,7 @@ func TestReadEventsPageByBytesOversizeRow(t *testing.T) {
 	}
 }
 
-// TestReadEventsPageByBytesSizeError: a failed size read, a negative size or a bound under one byte is refused naming the events table, and no sizes is an empty page; no refusal reads a page (gt-ca3dhy).
+// TestReadEventsPageByBytesSizeError: a failed size read, a negative size or a bound under one byte is refused naming the events table, and no sizes is an empty page; no refusal reads a page.
 func TestReadEventsPageByBytesSizeError(t *testing.T) {
 	t.Parallel()
 	boom := errors.New("the dolt read timed out")

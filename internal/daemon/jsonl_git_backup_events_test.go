@@ -246,7 +246,7 @@ func rowQueries(queries []string) []string {
 }
 
 // TestEventsFakeAnswersSizeQuery: a fake given the page-size query writes one size row per page row, in page
-// order, with the summed bytes of its value columns, and honors the page's keyset and limit (gt-2q484d).
+// order, with the summed bytes of its value columns, and honors the page's keyset and limit.
 func TestEventsFakeAnswersSizeQuery(t *testing.T) {
 	t.Parallel()
 	const id1, id2, id3 = "00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000002", "00000000-0000-0000-0000-000000000003"
@@ -316,7 +316,7 @@ func TestFakeExportersAnswerLastRowQuery(t *testing.T) {
 	}
 }
 
-// TestEventsSizeLinesRefusesAMalformedRow: a page line that is not JSON is refused, not sized as an empty row (gt-2q484d).
+// TestEventsSizeLinesRefusesAMalformedRow: a page line that is not JSON is refused, not sized as an empty row.
 func TestEventsSizeLinesRefusesAMalformedRow(t *testing.T) {
 	t.Parallel()
 	if got, err := eventsSizeLines([]string{`{"id":`}); err == nil {
@@ -353,7 +353,7 @@ func eventsExportIDs(t *testing.T, dir string) []string {
 // TestExportEventsAppendsOnlyTheRowsSinceItsBoundary: the second cycle reads
 // from the boundary the first recorded, adds the row stamped in that same
 // second inside the run it belongs to, and leaves every row in the file once,
-// in created_at, id order (gt-l7eeb).
+// in created_at, id order.
 func TestExportEventsAppendsOnlyTheRowsSinceItsBoundary(t *testing.T) {
 	t.Parallel()
 	d, _ := backupTestDaemon(t)
@@ -418,7 +418,7 @@ func TestExportEventsAppendsOnlyTheRowsSinceItsBoundary(t *testing.T) {
 
 // TestExportEventsFallsBackToTheWholeTable: a state it cannot read, and a file
 // whose row count disagrees with it, each send the next export to the whole
-// table — a boundary it does not hold is never appended from (gt-l7eeb).
+// table — a boundary it does not hold is never appended from.
 func TestExportEventsFallsBackToTheWholeTable(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
@@ -563,7 +563,7 @@ func TestExportEventsAppendNeverDuplicatesTheBoundary(t *testing.T) {
 // whose only new rows are stamped at the boundary second grows the run the file
 // ends in, and the ids that run already held stay known to the next cycle. A
 // boundary list replaced by the fresh rows alone reads them as new and appends
-// them a second time (gt-l7eeb).
+// them a second time.
 func TestExportEventsKeepsTheBoundaryRowsWhenAnAppendStaysInTheSecond(t *testing.T) {
 	t.Parallel()
 	d, _ := backupTestDaemon(t)
@@ -673,7 +673,7 @@ func TestAppendEventRowsRefusesABoundaryRunAcrossShards(t *testing.T) {
 // TestAppendNewEventsRefusesARowOlderThanTheBoundary covers the defensive
 // guard alone: Dolt's bound does not return a row stamped before it, but a
 // staged read that did would be unplaceable at the end of the file, so the
-// append refuses it and leaves the export as it was (gt-l7eeb).
+// append refuses it and leaves the export as it was.
 func TestAppendNewEventsRefusesARowOlderThanTheBoundary(t *testing.T) {
 	t.Parallel()
 	d, _ := backupTestDaemon(t)
@@ -699,7 +699,7 @@ func TestAppendNewEventsRefusesARowOlderThanTheBoundary(t *testing.T) {
 
 // TestExportEventsRebuildsTheWholeTableWhenTheAppendFails: an incremental read
 // that fails cannot be built on, so the cycle reads the whole table with what
-// is left of its budget and replaces the export (gt-l7eeb).
+// is left of its budget and replaces the export.
 func TestExportEventsRebuildsTheWholeTableWhenTheAppendFails(t *testing.T) {
 	t.Parallel()
 	d, _ := backupTestDaemon(t)
@@ -794,7 +794,7 @@ func TestFullExportCatchesALateCommittedRow(t *testing.T) {
 // TestEventsExportBoundaryCoversTheRunAcrossShards: the rows sharing the
 // newest created_at can fill a shard and continue into the one before it, and
 // the boundary must name all of them, or the next append adds them a second
-// time (gt-l7eeb).
+// time.
 func TestEventsExportBoundaryCoversTheRunAcrossShards(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -903,8 +903,7 @@ func TestExportAllEventsIsPaged(t *testing.T) {
 // the next append resumes from. The last two rows share a created_at and the
 // page boundary falls between them, so the boundary run is split across two
 // pages: the state must still hold every row and both boundary ids, and the
-// incremental cycle after it must append only the rows newer than the boundary
-// (gt-hlyx5t).
+// incremental cycle after it must append only the rows newer than the boundary.
 func TestExportAllEventsPagedState(t *testing.T) {
 	t.Parallel()
 	// One row more than a page, so the full export reads two pages.
@@ -992,7 +991,7 @@ func TestExportAllEventsPagedState(t *testing.T) {
 // TestExportAllEventsFailedPageWritesNoState: a full paged export whose second
 // page fails returns the error and records no boundary. A partial file with a
 // boundary recorded would be appended to as if it were whole, and a state the
-// failed export never wrote must be left as it was (gt-m4rb7x).
+// failed export never wrote must be left as it was.
 func TestExportAllEventsFailedPageWritesNoState(t *testing.T) {
 	t.Parallel()
 	// One row more than a page: the first page fills, so a second is read.
@@ -1082,7 +1081,7 @@ func bigEventRows(n int) []eventsTestRow {
 }
 
 // TestExportEventsCutsShardsAtEightMiB: both events writers cut at 8 MiB and cut
-// the same rows into the same shards (gt-086stn).
+// the same rows into the same shards.
 func TestExportEventsCutsShardsAtEightMiB(t *testing.T) {
 	t.Parallel()
 	all := bigEventRows(140)
@@ -1123,7 +1122,7 @@ func TestExportEventsCutsShardsAtEightMiB(t *testing.T) {
 }
 
 // TestExportEventsAppendsOntoAnOverCapShard: a last shard over the new cap takes
-// no more rows: the next append re-cuts it and writes a new shard (gt-086stn).
+// no more rows: the next append re-cuts it and writes a new shard.
 func TestExportEventsAppendsOntoAnOverCapShard(t *testing.T) {
 	t.Parallel()
 	rows := bigEventRows(140)

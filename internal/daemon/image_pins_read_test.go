@@ -914,7 +914,7 @@ func TestReadImagePinTipsDevopsTotalCompareFailureIsThePinsErr(t *testing.T) {
 // TestReadImagePinTipsTotalHoldsTheCompareCountForADevopsPin: a devops pin's
 // Behind is the count of commits that touch its inputs, and its Total is the
 // compare's count of every commit it trails, so a pin 54 commits behind whose
-// inputs one commit touched reads Behind 1 and Total 54 (gt-la59lv).
+// inputs one commit touched reads Behind 1 and Total 54.
 func TestReadImagePinTipsTotalHoldsTheCompareCountForADevopsPin(t *testing.T) {
 	t.Parallel()
 	git, cmp, _ := pinsReadAllHealthy()
@@ -931,7 +931,7 @@ func TestReadImagePinTipsTotalHoldsTheCompareCountForADevopsPin(t *testing.T) {
 
 // TestReadImagePinTipsKeepsTheCompareCountForBd: a pin with no input list is
 // counted through the compare alone, so its Total equals its Behind and the path
-// seam is never asked about it (gt-la59lv).
+// seam is never asked about it.
 func TestReadImagePinTipsKeepsTheCompareCountForBd(t *testing.T) {
 	t.Parallel()
 	git, cmp, pathCount := pinsReadAllHealthy()
@@ -951,7 +951,7 @@ func TestReadImagePinTipsKeepsTheCompareCountForBd(t *testing.T) {
 // TestImagePinsReadRefusalsAreTyped: every answer the read judges (a pin URL that is wrong, a
 // tip answer that is not a sha, a count that is not a count, a bd tip without the samples
 // build) is a refusal, so errors.Is(err, daemonimage.ErrPinRefused) holds and its text is
-// unchanged (gt-0ykf85).
+// unchanged.
 func TestImagePinsReadRefusalsAreTyped(t *testing.T) {
 	t.Parallel()
 	bdKey := pinsReadCompareKey(pinsReadBDCommit, pinsReadBDTip)
