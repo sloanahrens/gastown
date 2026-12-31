@@ -124,25 +124,6 @@ func (c *allowStaleCache) supported(path string, probe func() (supported, defini
 	return c.result
 }
 
-// SetBdAllowStaleProbeTimeoutForTest overrides the capability-probe timeout
-// and returns a func restoring the previous value (pass it to t.Cleanup). It
-// exists for other packages' tests whose bd stub must be probed as
-// supporting --allow-stale: the probe fails closed, so on a loaded host a
-// stub that answers after the production bound is cached as unsupported and
-// the call under test drops --allow-stale. Not for parallel tests: the
-// override is process-wide.
-func SetBdAllowStaleProbeTimeoutForTest(d time.Duration) (restore func()) {
-	bdAllowStaleMu.Lock()
-	prev := bdAllowStaleProbeTimeout
-	bdAllowStaleProbeTimeout = d
-	bdAllowStaleMu.Unlock()
-	return func() {
-		bdAllowStaleMu.Lock()
-		bdAllowStaleProbeTimeout = prev
-		bdAllowStaleMu.Unlock()
-	}
-}
-
 // BdSupportsAllowStale returns true if the installed bd binary accepts --allow-stale.
 func BdSupportsAllowStale() bool {
 	return BdSupportsAllowStaleWithEnv(nil)
@@ -211,15 +192,6 @@ func allowStaleAnswer(ctx context.Context, err error, output string) (supported,
 	var exit interface{ ExitCode() int }
 	definitive = err == nil || (errors.As(err, &exit) && (unknownFlag || gatewayRefused))
 	return supported && definitive, definitive
-}
-
-// MaybePrependAllowStale prepends --allow-stale to args if bd supports it.
-// Exported for use by other packages that shell out to bd directly.
-func MaybePrependAllowStale(args []string) []string {
-	if BdSupportsAllowStale() {
-		return append([]string{"--allow-stale"}, args...)
-	}
-	return args
 }
 
 // MaybePrependAllowStaleWithEnv prepends --allow-stale to args if bd supports it,
@@ -4820,11 +4792,6 @@ func (b *Beads) Comments(id string) ([]Comment, error) {
 		return nil, fmt.Errorf("parsing comments: %w", err)
 	}
 	return comments, nil
-}
-
-func (b *Beads) deleteBead(id string) error {
-	_, err := b.run("delete", id, "--force")
-	return err
 }
 
 type closeOptions struct {

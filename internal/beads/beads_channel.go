@@ -199,22 +199,6 @@ func GetChannelByID(c Client, id string) (*Issue, *ChannelFields, error) {
 	return issue, fields, nil
 }
 
-// UpdateChannelSubscribers updates the subscribers list for a channel.
-func UpdateChannelSubscribers(c Client, name string, subscribers []string) error {
-	issue, fields, err := GetChannelBead(c, name)
-	if err != nil {
-		return err
-	}
-	if issue == nil {
-		return fmt.Errorf("channel %q not found", name)
-	}
-
-	fields.Subscribers = subscribers
-	description := FormatChannelDescription(issue.Title, fields)
-
-	return c.Update(issue.ID, UpdateOptions{Description: &description})
-}
-
 // SubscribeToChannel adds a subscriber to a channel if not already subscribed.
 func SubscribeToChannel(c Client, name string, subscriber string) error {
 	issue, fields, err := GetChannelBead(c, name)

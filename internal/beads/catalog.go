@@ -39,47 +39,6 @@ func NewMoleculeCatalog() *MoleculeCatalog {
 	}
 }
 
-// LoadCatalog creates a catalog with all molecule sources loaded.
-// Parameters:
-//   - townRoot: Path to the Gas Town root (e.g., ~/gt). Empty to skip town-level.
-//   - rigPath: Path to the rig directory (e.g., ~/gt/gastown). Empty to skip rig-level.
-//   - projectPath: Path to the project directory. Empty to skip project-level.
-//
-// Molecules are loaded from town, rig, and project levels (no builtin molecules).
-// Each level follows .beads/redirect if present (for shared beads support).
-func LoadCatalog(townRoot, rigPath, projectPath string) (*MoleculeCatalog, error) {
-	catalog := NewMoleculeCatalog()
-
-	// 1. Load town-level molecules (follows redirect if present)
-	if townRoot != "" {
-		townBeadsDir := ResolveBeadsDir(townRoot)
-		townMolsPath := filepath.Join(townBeadsDir, "molecules.jsonl")
-		if err := catalog.LoadFromFile(townMolsPath, "town"); err != nil && !os.IsNotExist(err) {
-			return nil, fmt.Errorf("loading town molecules: %w", err)
-		}
-	}
-
-	// 2. Load rig-level molecules (follows redirect if present)
-	if rigPath != "" {
-		rigBeadsDir := ResolveBeadsDir(rigPath)
-		rigMolsPath := filepath.Join(rigBeadsDir, "molecules.jsonl")
-		if err := catalog.LoadFromFile(rigMolsPath, "rig"); err != nil && !os.IsNotExist(err) {
-			return nil, fmt.Errorf("loading rig molecules: %w", err)
-		}
-	}
-
-	// 3. Load project-level molecules (follows redirect if present)
-	if projectPath != "" {
-		projectBeadsDir := ResolveBeadsDir(projectPath)
-		projectMolsPath := filepath.Join(projectBeadsDir, "molecules.jsonl")
-		if err := catalog.LoadFromFile(projectMolsPath, "project"); err != nil && !os.IsNotExist(err) {
-			return nil, fmt.Errorf("loading project molecules: %w", err)
-		}
-	}
-
-	return catalog, nil
-}
-
 // Add adds or replaces a molecule in the catalog.
 func (c *MoleculeCatalog) Add(mol *CatalogMolecule) {
 	if _, exists := c.molecules[mol.ID]; !exists {
