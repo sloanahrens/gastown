@@ -236,6 +236,7 @@ func writeRespawnCounts(w io.Writer, path string, tail int, match *regexp.Regexp
 type hmEval struct {
 	Date           string  `json:"date"`
 	Cases          int     `json:"cases"`
+	Set            string  `json:"set,omitempty"`
 	K              int     `json:"k"`
 	MeanRecall     float64 `json:"mean_recall"`
 	Seconds        float64 `json:"seconds"`

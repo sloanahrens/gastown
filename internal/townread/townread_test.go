@@ -308,11 +308,13 @@ func TestReadHMEval(t *testing.T) {
 	t.Parallel()
 	const r1 = `{"date":"2026-12-24","cases":1,"k":1,"mean_recall":0.1,"seconds":0.1,"rerank_primary":0,"rerank_fallback":0}`
 	const r2 = `{"date":"2026-12-25","cases":20,"k":5,"mean_recall":0.8,"seconds":1.5,"rerank_primary":9,"rerank_fallback":2,"query":"secret"}`
+	const r3 = `{"date":"2026-12-26","cases":20,"set":"qs-7","k":5,"mean_recall":0.8,"seconds":1.5,"rerank_primary":9,"rerank_fallback":2,"query":"secret"}`
 	tests := []struct {
 		label, content, want, errIn, match string
 		tail                               int // -1: no file written
 	}{
 		{"newest run, listed fields only", r1 + "\n" + r2 + "\n\n", `{"date":"2026-12-25","cases":20,"k":5,"mean_recall":0.8,"seconds":1.5,"rerank_primary":9,"rerank_fallback":2,"dropped":false}` + "\n", "", "2026-12-25", 1},
+		{"newest run keeps its set id, drops unlisted fields", r2 + "\n" + r3 + "\n", `{"date":"2026-12-26","cases":20,"set":"qs-7","k":5,"mean_recall":0.8,"seconds":1.5,"rerank_primary":9,"rerank_fallback":2,"dropped":false}` + "\n", "", "", 1},
 		{"match not matching the printed line writes nothing", r2, "", "", "secret", 10},
 		{"empty file", "", "", "no run is recorded", "", 10},
 		{"last line not JSON after a good line", r1 + "\n{", "", "decode", "", 10},
