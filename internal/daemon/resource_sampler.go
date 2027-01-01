@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/steveyegge/gastown/internal/resourcesampler"
+	"github.com/steveyegge/gastown/internal/workspaceid"
 )
 
 // The resource_sampler patrol appends one row per host component every
@@ -65,6 +66,10 @@ type resourceSamplerPatrol struct {
 	nodeContainers     nodeContainerPrev
 	nodeContainersBusy atomic.Bool
 	nodeContainersLast time.Time
+
+	// controlVM is the control VM reading of the last row written, the baseline
+	// the next row's cpu_pct is measured from; nil before the first row.
+	controlVM *resourcesampler.VMReading
 }
 
 // tick samples the host once when the last sample is due, and reports whether
@@ -129,6 +134,33 @@ func (d *Daemon) resourceSampler() *resourceSamplerPatrol {
 // one.
 func (p *resourceSamplerPatrol) sampleNodeContainers(ctx context.Context, d *Daemon) {
 	p.nodeContainers = d.appendNodeContainerRows(ctx, p.nodeContainers)
+}
+
+// sampleControlVM builds one row from the control VM's proc files and appends it
+// to the resource sampler file, keeping the reading as the next row's cpu_pct
+// baseline. A nil controlVMRead samples nothing and logs nothing. A failed
+// workspace map load, read or append logs one "control vm sample: " line and
+// writes no row.
+func (p *resourceSamplerPatrol) sampleControlVM(d *Daemon) {
+	if d.controlVMRead == nil {
+		return
+	}
+	workspaces, err := workspaceid.Load(d.config.TownRoot)
+	if err != nil {
+		d.logger.Printf("control vm sample: %v", err)
+		return
+	}
+	now := d.clk().Now()
+	row, reading, err := resourcesampler.ControlVMRow(d.controlVMRead, now, p.controlVM, workspaces)
+	if err != nil {
+		d.logger.Printf("control vm sample: %v", err)
+		return
+	}
+	if err := resourcesampler.AppendRow(filepath.Join(d.config.TownRoot, ".runtime", "metrics"), row, now); err != nil {
+		d.logger.Printf("control vm sample: %v", err)
+		return
+	}
+	p.controlVM = &reading
 }
 
 // runnerSamplerTimeout bounds one runner tick, so a stuck kubectl cannot hold it.
