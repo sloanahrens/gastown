@@ -76,6 +76,8 @@ type planRecordFile struct {
 	DryRun          string `json:"dry_run"`
 	Change          string `json:"change"`
 	DryRunDeferred  bool   `json:"dry_run_deferred,omitempty"`
+	// ImageChanges holds the added and removed image lines of the file's diff.
+	ImageChanges []string `json:"image_changes,omitempty"`
 }
 
 // planFlags holds the plan's own flags: policyKubeconfig is phase P's (the
@@ -139,12 +141,14 @@ func phaseKubeconfig(phase string, f planFlags) (string, error) {
 // Created reports whether the dry run printed the created verb for any object.
 // Deferred reports that the dry run failed and planDeferDryRun let it wait for phase
 // P, so Output is the deferral's text and Change is spec.
+// Images holds the image lines of the file's diff, empty when no diff was read.
 // Kubeconfig is the file's phase kubeconfig the dry run ran under.
 type planDryRunResult struct {
 	Name       string
 	Output     string
 	Kubeconfig string
 	Change     planChange
+	Images     []string
 	Created    bool
 	Deferred   bool
 	Err        error
@@ -200,7 +204,7 @@ func planDryRuns(ctx context.Context, kube update.RunFunc, dir string, files []p
 				result.Err = fmt.Errorf("gt town cluster plan: the server-side dry run of %s failed: kubectl exited %d%s", file.Name, exit, planDryRunOutputSuffix(out))
 			}
 		default:
-			result.Change, result.Created, result.Err = planDryRunChange(ctx, kube, byPhase[file.Phase], dir, file.Name, out)
+			result.Change, result.Created, result.Images, result.Err = planDryRunChange(ctx, kube, byPhase[file.Phase], dir, file.Name, out)
 		}
 		results = append(results, result)
 	}
@@ -242,8 +246,10 @@ func planDryRunOutputSuffix(out string) string {
 // the output, so no class is recorded that was not derived. A `Warning: `
 // line, such as kubectl's for an object with no last-applied annotation, names no verb
 // and is skipped; it stays in the recorded output. A serverside-applied
-// line reads as created.
-func planDryRunChange(ctx context.Context, kube update.RunFunc, kubeconfig, dir, name, out string) (planChange, bool, error) {
+// line reads as created. Beside the class and created it returns the added and
+// removed image lines of a configured file's diff (planImageChanges), and none
+// for a file whose diff was not read.
+func planDryRunChange(ctx context.Context, kube update.RunFunc, kubeconfig, dir, name, out string) (planChange, bool, []string, error) {
 	worst := planChange("")
 	created, differs := false, false
 	for _, line := range strings.Split(out, "\n") {
@@ -255,7 +261,7 @@ func planDryRunChange(ctx context.Context, kube update.RunFunc, kubeconfig, dir,
 			continue
 		}
 		if len(fields) != 2 || !strings.Contains(fields[0], "/") {
-			return "", false, fmt.Errorf("gt town cluster plan: the server-side dry run of %s printed no verb the plan knows, so it names no change class", name)
+			return "", false, nil, fmt.Errorf("gt town cluster plan: the server-side dry run of %s printed no verb the plan knows, so it names no change class", name)
 		}
 		switch fields[1] {
 		case "configured":
@@ -266,24 +272,28 @@ func planDryRunChange(ctx context.Context, kube update.RunFunc, kubeconfig, dir,
 		case "unchanged":
 			worst = worsePlanChange(worst, planChangeNone)
 		default:
-			return "", false, fmt.Errorf("gt town cluster plan: the server-side dry run of %s printed no verb the plan knows, so it names no change class", name)
+			return "", false, nil, fmt.Errorf("gt town cluster plan: the server-side dry run of %s printed no verb the plan knows, so it names no change class", name)
 		}
 	}
+	var images []string
 	if differs {
 		diff, exit, err := kube(ctx, "", nil, "kubectl", "--kubeconfig", kubeconfig, "diff", "-f", filepath.Join(dir, name))
 		var change planChange
 		if err == nil {
 			change, err = classifyDiff(exit, diff)
+			if err == nil && exit == 1 {
+				images = planImageChanges(diff)
+			}
 		}
 		if err != nil {
-			return "", false, fmt.Errorf("gt town cluster plan: the server-side diff of %s failed: %w", name, err)
+			return "", false, nil, fmt.Errorf("gt town cluster plan: the server-side diff of %s failed: %w", name, err)
 		}
 		worst = worsePlanChange(worst, change)
 	}
 	if worst == "" {
-		return "", false, fmt.Errorf("gt town cluster plan: the server-side dry run of %s printed no verb the plan knows, so it names no change class", name)
+		return "", false, nil, fmt.Errorf("gt town cluster plan: the server-side dry run of %s printed no verb the plan knows, so it names no change class", name)
 	}
-	return worst, created, nil
+	return worst, created, images, nil
 }
 
 // worsePlanChange is the graver of two classes, none below annotation-only below
@@ -358,8 +368,8 @@ its status.updateRevision names are read with get only, the same way.
 Only --out is written: unlike a replay of the recorded flags, the plan does not
 settle the town's running values file, which a live render writes. Last, the
 plan writes plan.json into --out with the full id, each file's name, phase,
-SHA-256, server-side dry-run output and change class, and the revision the
-cluster holds for each Deployment and StatefulSet, a StatefulSet's being its
+SHA-256, server-side dry-run output, change class, any image lines its diff shows,
+and the revision the cluster holds for each Deployment and StatefulSet, a StatefulSet's being its
 ControllerRevision's number; one the cluster does not hold is recorded absent,
 with no revision. A dry run that fails for any file ends the plan non-zero,
 and no plan.json is written. A plan holding a Secret document deploy/k8s
@@ -1107,6 +1117,7 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 		// dry run of record.Files[i].
 		record.Files[i].DryRun = results[i].Output
 		record.Files[i].Change = string(results[i].Change)
+		record.Files[i].ImageChanges = results[i].Images
 		record.Files[i].DryRunDeferred = results[i].Deferred
 	}
 	// A changed daemon pod template restarts the daemon with no landing hold.

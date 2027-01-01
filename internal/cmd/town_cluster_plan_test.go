@@ -1461,7 +1461,7 @@ func TestClusterShapePlanIdWritesTheFullIdAndPrintsTheShortOne(t *testing.T) {
 	for i, f := range files {
 		sum := sha256.Sum256(f.Data)
 		want := planRecordFile{Name: f.Name, Phase: planWantPhase(t, static, f), SHA256: hex.EncodeToString(sum[:]), Revision: planWantRevision(t, f), ResourceVersion: planWantResourceVersion(t, f), DryRun: "deployment.apps/daemon configured (server dry run)", Change: "none"}
-		if rec.Files[i] != want {
+		if !reflect.DeepEqual(rec.Files[i], want) {
 			t.Errorf("plan.json file %d = %+v, want %+v", i, rec.Files[i], want)
 		}
 	}

@@ -235,6 +235,46 @@ func TestClusterShapeSbxPlanChange(t *testing.T) {
 	}
 }
 
+// TestClusterShapeSbxPlanImageChanges: the gt-sbx plan records image_changes for a
+// file whose diff changes its image, trimming and signing the image lines only, and
+// none for a file whose diff leaves its image alone.
+func TestClusterShapeSbxPlanImageChanges(t *testing.T) {
+	t.Parallel()
+	const diff = "-        image: registry.example/gt:old\n+        image: registry.example/gt:new\n-          value: secret-old\n+          value: secret-new"
+	want := []string{"- image: registry.example/gt:old", "+ image: registry.example/gt:new"}
+	target := ""
+	answer := sbxPlanKube(t, map[string]string{})
+	kube := func(ctx context.Context, cwd string, env []string, name string, args ...string) (string, int, error) {
+		if file, _, ok := planDiffOf(name, args); ok && target == "" {
+			target = filepath.Base(file)
+			return diff, 1, nil
+		}
+		return answer(ctx, cwd, env, name, args...)
+	}
+	dir := t.TempDir()
+	if err := runTownClusterPlan(context.Background(), sbxPlanDeps(t, sbxPlanObjects(t)), kube, io.Discard, dir, sbxPlanFlags(), atomicfile.WriteJSON); err != nil {
+		t.Fatalf("runTownClusterPlan: %v", err)
+	}
+	rec, body := readPlanRecord(t, dir)
+	if target == "" {
+		t.Fatal("the plan ran no diff, want one for the configured file")
+	}
+	for _, f := range rec.Files {
+		if f.Name == target {
+			if !slices.Equal(f.ImageChanges, want) {
+				t.Errorf("%s image_changes = %q, want %q", f.Name, f.ImageChanges, want)
+			}
+			continue
+		}
+		if len(f.ImageChanges) != 0 {
+			t.Errorf("%s image_changes = %q, want none", f.Name, f.ImageChanges)
+		}
+	}
+	if strings.Contains(string(body), "secret-old") || strings.Contains(string(body), "secret-new") {
+		t.Errorf("plan.json kept an env value, want only the image lines: %s", body)
+	}
+}
+
 // TestClusterShapeSbxPlanRefuses: a Secret document, an unknown cluster and the sbx
 // inputs given to control each refuse before any plan.json is written.
 func TestClusterShapeSbxPlanRefuses(t *testing.T) {
