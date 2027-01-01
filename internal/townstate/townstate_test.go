@@ -144,7 +144,6 @@ var newManifestRows = []manifestRow{
 	{path: ".runtime/diskmaint", owner: OwnerDaemon},
 	{path: ".runtime/gate-logs", owner: OwnerDaemon},
 	{path: ".runtime/hm-src", owner: OwnerDaemon},
-	{path: ".runtime/om-src", owner: OwnerDaemon},
 	{path: ".runtime/host", owner: OwnerDaemon},
 	{path: ".runtime/nudge_poller", owner: OwnerDaemon},
 	{path: ".runtime/openshell", owner: OwnerDaemon},
@@ -376,7 +375,7 @@ func TestManifestPrivateRowsKeepTheirModes(t *testing.T) {
 	}{{"the Go data", Default()}, {"the yaml mirror", mirror}} {
 		for _, p := range []string{
 			".runtime/container", ".runtime/sbx-k8s", ".runtime/signing",
-			".runtime/gate-logs", ".runtime/openshell", ".runtime/om-src", ".runtime/hm-src",
+			".runtime/gate-logs", ".runtime/openshell", ".runtime/hm-src",
 		} {
 			e, ok := entryNamed(src.m, p)
 			if !ok {
