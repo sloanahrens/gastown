@@ -10,6 +10,9 @@ import (
 // vmProcsSample adds colima-gt-sbx's VM at 0:30.50 to procsSample.
 const vmProcsSample = procsSample + "  501 0:30.50 /System/Library/Frameworks/Virtualization.framework/Versions/A/Support/com.apple.Virtualization.VirtualMachine\n"
 
+// vmStatSample is `vm_stat` output with the Mac's two compression counts.
+const vmStatSample = "Compressions: 1686967855.\nDecompressions: 234567890.\n"
+
 // cpuRead answers top and ps from its arguments, lsof -p pid from paths, and
 // counts each lsof run so a test can see that a failed ps runs none.
 func cpuRead(top, ps string, topErr, psErr error, paths map[string]string, lsofCalls *int) func(time.Duration, string, ...string) (string, error) {
@@ -23,6 +26,8 @@ func cpuRead(top, ps string, topErr, psErr error, paths map[string]string, lsofC
 				return path, nil
 			}
 			return "", errors.New("exit status 1")
+		case "vm_stat":
+			return vmStatSample, nil
 		}
 		return top, topErr
 	}
@@ -75,6 +80,34 @@ func TestHostCPUCollect(t *testing.T) {
 		vm, vmOK := rec.Seconds["sbx"]
 		if vm != c.wantVM || vmOK != (c.wantVM != 0) || lsofCalls != c.wantLsof {
 			t.Errorf("%s: sbx = %v (recorded %v), lsof runs = %d: want %v, %d", c.why, vm, vmOK, lsofCalls, c.wantVM, c.wantLsof)
+		}
+	}
+}
+
+// TestHostCPUCollectVMStat: a failed vm_stat read or parse gives one error
+// starting "vm_stat: ", leaves both counts nil and keeps idle and memory.
+func TestHostCPUCollectVMStat(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ why, text, want string }{
+		{"failed read", "", "vm_stat: exit status 1"},
+		{"unparsable text", "Pages free: 1.\n", "vm_stat: vm_stat text has no Compressions line"},
+	} {
+		base := cpuRead(topReadSample, procsSample, nil, nil, nil, new(int))
+		var gotTimeout time.Duration
+		read := func(timeout time.Duration, name string, args ...string) (string, error) {
+			if name != "vm_stat" {
+				return base(timeout, name, args...)
+			}
+			gotTimeout = timeout
+			if c.text == "" {
+				return "", errors.New("exit status 1")
+			}
+			return c.text, nil
+		}
+		rec, errs := collectCPU(read)
+		idleKept := rec.IdlePct != nil && *rec.IdlePct == 6.68 && rec.UsedBytes != nil && *rec.UsedBytes == 126<<30 && rec.CompressorBytes != nil && *rec.CompressorBytes == 40<<30
+		if gotTimeout <= 0 || len(errs) != 1 || errs[0].Error() != c.want || rec.Compressions != nil || rec.Decompressions != nil || !idleKept {
+			t.Errorf("%s: timeout %v, errors %v, counts recorded %v, %v, idle and memory kept %v: want a bounded timeout, one %q, both counts nil and top's values kept", c.why, gotTimeout, errs, rec.Compressions != nil, rec.Decompressions != nil, idleKept, c.want)
 		}
 	}
 }
