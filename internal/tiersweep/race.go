@@ -226,6 +226,17 @@ func raceRefusal(s *Sweep, reason string, seconds int) (string, bool) {
 	return Summary(TierRace, s.Opts.LogDir, 0, 0, 0, "", seconds)
 }
 
+// TrialResultLine formats the report-only trial's result line, without a
+// newline, so the daemon parses the same text the sweep prints.
+func TrialResultLine(seconds int, peak int64, passed, failed int, failedNames []string) string {
+	line := fmt.Sprintf("%s: %s: integration-tagged trial: %ds, peak memory %d bytes, passed=%d failed=%d",
+		Name, TierRace, seconds, peak, passed, failed)
+	if failed != 0 {
+		line += " failed: " + strings.Join(failedNames, " ")
+	}
+	return line
+}
+
 // raceTier runs each entry in runs and sums their counts into one summary.
 func (s *Sweep) raceTier(runs []raceRun) (line string, red bool) {
 	start := s.Now()
@@ -302,12 +313,7 @@ func (s *Sweep) raceTier(runs []raceRun) (line string, red bool) {
 			if s.TrialStamp != "" {
 				s.stampTrial(trialStart)
 			}
-			tail := ""
-			if c.Failed != 0 {
-				tail = " failed: " + strings.Join(c.FailedNames, " ")
-			}
-			fmt.Fprintf(s.Stderr, "%s: race: integration-tagged trial: %ds, peak memory %d bytes, passed=%d failed=%d%s\n",
-				Name, int(s.Now().Sub(trialStart)/time.Second), peak, c.Passed, c.Failed, tail)
+			fmt.Fprintf(s.Stderr, "%s\n", TrialResultLine(int(s.Now().Sub(trialStart)/time.Second), peak, c.Passed, c.Failed, c.FailedNames))
 			continue
 		}
 		c := runner.Tier(TierRace, cmp.Or(run.dir, "."), slotPrefix(s.Opts.Nice, s.Opts.NoSlot), run.args, run.pkgs)
