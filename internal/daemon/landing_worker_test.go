@@ -2479,7 +2479,8 @@ func TestLandingStuckAlertRaisesAndClears(t *testing.T) {
 	if want := "landing-stuck:" + rigName; esc.Fingerprint != want {
 		t.Errorf("alert fingerprint = %q, want %q", esc.Fingerprint, want)
 	}
-	for _, want := range []string{"gt-a", rigName, "land/gt-a", landingStuckAfter().String()} {
+	for _, want := range []string{"gt-a", rigName, "land/gt-a", landingStuckAfter().String(),
+		"in a batch landing the candidate is land/<top member>: the daemon log's batch lines name the members"} {
 		if !strings.Contains(esc.Reason, want) {
 			t.Errorf("alert reason %q does not name %q", esc.Reason, want)
 		}
