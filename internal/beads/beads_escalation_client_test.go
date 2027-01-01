@@ -2,6 +2,7 @@ package beads_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -77,7 +78,7 @@ func TestEscalationHelpersOverClientSeverityRaiseInsideWindow(t *testing.T) {
 			t.Parallel()
 			f := beadsfake.New(beadsfake.WithActor("daemon"))
 			issue := notifiedJustNow(t, f, tt.stored)
-			_, renotify, err := beads.BumpEscalation(f, issue.ID, tt.repeat, "still failing", "main_branch_test", time.Hour)
+			_, renotify, err := beads.BumpEscalation(f, issue.ID, tt.repeat, "still failing", "main_branch_test", "", time.Hour)
 			if err != nil {
 				t.Fatalf("BumpEscalation: %v", err)
 			}
@@ -102,14 +103,14 @@ func TestEscalationHelpersOverClientLowerRepeatKeepsNotifiedSeverity(t *testing.
 	t.Parallel()
 	f := beadsfake.New(beadsfake.WithActor("daemon"))
 	issue := notifiedJustNow(t, f, "high")
-	_, renotify, err := beads.BumpEscalation(f, issue.ID, "medium", "cooling", "main_branch_test", time.Hour)
+	_, renotify, err := beads.BumpEscalation(f, issue.ID, "medium", "cooling", "main_branch_test", "", time.Hour)
 	if err != nil {
 		t.Fatalf("BumpEscalation medium: %v", err)
 	}
 	if renotify {
 		t.Error("a medium repeat inside the window must not renotify")
 	}
-	_, renotify, err = beads.BumpEscalation(f, issue.ID, "high", "back up", "main_branch_test", time.Hour)
+	_, renotify, err = beads.BumpEscalation(f, issue.ID, "high", "back up", "main_branch_test", "", time.Hour)
 	if err != nil {
 		t.Fatalf("BumpEscalation high: %v", err)
 	}
@@ -225,7 +226,7 @@ func TestEscalationHelpersOverClientBumpRecordsRepeatOnTheOneBead(t *testing.T) 
 	t.Parallel()
 	f, issue := escalationOnFake(t, "escalation-fp:abc123")
 
-	occurrences, renotify, err := beads.BumpEscalation(f, issue.ID, "high", "still failing", "main_branch_test", time.Hour)
+	occurrences, renotify, err := beads.BumpEscalation(f, issue.ID, "high", "still failing", "main_branch_test", "", time.Hour)
 	if err != nil {
 		t.Fatalf("BumpEscalation: %v", err)
 	}
@@ -246,6 +247,49 @@ func TestEscalationHelpersOverClientBumpRecordsRepeatOnTheOneBead(t *testing.T) 
 	fields := beads.ParseEscalationFields(open[0].Description)
 	if fields.Occurrences != 2 || fields.Reason != "still failing" {
 		t.Errorf("bumped fields = %+v, want the recurrence and the latest reason on the bead", fields)
+	}
+}
+
+// TestEscalationBumpTitle: a changed firing title replaces the bead's title
+// and the description's first line; the same, an empty or a flag-like one
+// leaves the title alone, and the count and first-raised time still advance.
+func TestEscalationBumpTitle(t *testing.T) {
+	t.Parallel()
+	const oldTitle = "main_branch_test: failures"
+	const newTitle = "cloud_check:workflow_drift: devops workflow differs"
+	for _, tc := range []struct {
+		name, firing, want string
+	}{
+		{"changed title replaces it", newTitle, newTitle},
+		{"same title leaves it", oldTitle, oldTitle},
+		{"empty title leaves it", "", oldTitle},
+		{"flag-like title leaves it", "--help", oldTitle},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f, issue := escalationOnFake(t, "escalation-fp:title")
+			firstRaised := beads.ParseEscalationFields(issue.Description).EscalatedAt
+			count, _, err := beads.BumpEscalation(f, issue.ID, "high", "again", "cloud_check", tc.firing, time.Hour)
+			if err != nil {
+				t.Fatalf("BumpEscalation: %v", err)
+			}
+			got, fields, err := beads.GetEscalationBead(f, issue.ID)
+			if err != nil {
+				t.Fatalf("GetEscalationBead: %v", err)
+			}
+			if count != 2 || fields.Occurrences != 2 {
+				t.Errorf("occurrences = %d (persisted %d), want 2", count, fields.Occurrences)
+			}
+			if fields.EscalatedAt != firstRaised {
+				t.Errorf("escalated_at = %q, want %q unchanged", fields.EscalatedAt, firstRaised)
+			}
+			if got.Title != tc.want {
+				t.Errorf("title = %q for firing title %q, want %q", got.Title, tc.firing, tc.want)
+			}
+			if first := strings.Split(got.Description, "\n")[0]; first != tc.want {
+				t.Errorf("description first line = %q, want %q", first, tc.want)
+			}
+		})
 	}
 }
 
@@ -403,7 +447,7 @@ func TestEscalationHelpersOverClientRefuseNonEscalationBeads(t *testing.T) {
 	if err := beads.CloseEscalation(f, plain.ID, "someone", "reason"); err == nil {
 		t.Error("CloseEscalation accepted a bead that is not an escalation")
 	}
-	if _, _, err := beads.BumpEscalation(f, plain.ID, "high", "reason", "source", time.Hour); err == nil {
+	if _, _, err := beads.BumpEscalation(f, plain.ID, "high", "reason", "source", "", time.Hour); err == nil {
 		t.Error("BumpEscalation accepted a bead that is not an escalation")
 	}
 

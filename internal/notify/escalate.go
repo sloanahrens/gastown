@@ -76,6 +76,12 @@ type RaiseResult struct {
 // escalation exists once the bead does.
 func Raise(req EscalationRequest, cfg *config.EscalationConfig) (*RaiseResult, error) {
 	bd := beads.New(beads.ResolveBeadsDir(req.TownRoot))
+	return raiseEscalation(bd, req, cfg)
+}
+
+// raiseEscalation is Raise over the store it is handed: Raise opens the
+// town's client, and a unit test passes beadsfake.
+func raiseEscalation(bd beads.Client, req EscalationRequest, cfg *config.EscalationConfig) (*RaiseResult, error) {
 	actions := cfg.GetRouteForSeverity(req.Severity)
 	res := &RaiseResult{Actions: actions, Targets: MailTargets(actions)}
 
@@ -101,7 +107,7 @@ func Raise(req EscalationRequest, cfg *config.EscalationConfig) (*RaiseResult, e
 			// doesn't spam every channel on every cycle. One that arrives after
 			// the window elapsed must still reach a human, or a persisting
 			// condition would go silent forever after its first alert.
-			occurrences, renotify, err := beads.BumpEscalation(bd, existing.ID, req.Severity, req.Reason, req.Source, cfg.GetRenotifyWindow())
+			occurrences, renotify, err := beads.BumpEscalation(bd, existing.ID, req.Severity, req.Reason, req.Source, req.Description, cfg.GetRenotifyWindow())
 			if err != nil {
 				return nil, fmt.Errorf("recording repeat of escalation %s: %w", existing.ID, err)
 			}
