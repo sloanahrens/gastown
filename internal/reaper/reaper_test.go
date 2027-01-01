@@ -1018,17 +1018,69 @@ func TestReapExcludesAgentBeads(t *testing.T) {
 			checked := 0
 			for _, ops := range state.ops {
 				for _, query := range ops {
-					if !strings.Contains(query, "FROM wisps w ") {
+					wispQuery, lacks := agentExclusion(query)
+					if !wispQuery {
 						continue
 					}
 					checked++
-					if !strings.Contains(query, "w.issue_type != 'agent'") {
+					if lacks {
 						t.Errorf("wisp query lacks the agent exclusion: %s", query)
 					}
 				}
 			}
 			if checked < 3 {
 				t.Errorf("checked %d wisp queries, want at least 3", checked)
+			}
+		})
+	}
+}
+
+// agentExclusion classifies one recorded query. wispQuery is true when it reads
+// the wisps table under the w alias; lacks is true when such a query does not
+// exclude issue_type='agent'. Queries on other tables report (false, false).
+func agentExclusion(query string) (wispQuery, lacks bool) {
+	if !strings.Contains(query, "FROM wisps w ") {
+		return false, false
+	}
+	return true, !strings.Contains(query, "w.issue_type != 'agent'")
+}
+
+// TestReapAgentExclusionCheck pins agentExclusion, the check
+// TestReapExcludesAgentBeads applies to every recorded query.
+func TestReapAgentExclusionCheck(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name      string
+		query     string
+		wantWisp  bool
+		wantLacks bool
+	}{
+		{
+			name:      "wisp query without the exclusion is reported",
+			query:     "SELECT w.id FROM wisps w WHERE w.status = 'open'",
+			wantWisp:  true,
+			wantLacks: true,
+		},
+		{
+			name:      "wisp query with the exclusion is not reported",
+			query:     "SELECT w.id FROM wisps w WHERE w.status = 'open' AND w.issue_type != 'agent'",
+			wantWisp:  true,
+			wantLacks: false,
+		},
+		{
+			name:      "query on another table is ignored",
+			query:     "SELECT COUNT(*) FROM wisps WHERE status IN ('open')",
+			wantWisp:  false,
+			wantLacks: false,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			wispQuery, lacks := agentExclusion(tc.query)
+			if wispQuery != tc.wantWisp || lacks != tc.wantLacks {
+				t.Errorf("agentExclusion(%q) = (%t, %t), want (%t, %t)",
+					tc.query, wispQuery, lacks, tc.wantWisp, tc.wantLacks)
 			}
 		})
 	}
