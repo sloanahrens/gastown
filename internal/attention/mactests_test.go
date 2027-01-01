@@ -50,9 +50,9 @@ func TestMacTestsItems(t *testing.T) {
 		{"green for an abbreviated run commit", "", hostprobe.MacTests{Commit: "abcdef12"}, "", now.Add(-time.Hour), ""},
 		{"green for an abbreviated build commit", "", hostprobe.MacTests{Commit: own}, "abcdef12", now.Add(-time.Hour), ""},
 		{"older commit at 1 hour", "", hostprobe.MacTests{Commit: "111111111111"}, "", now.Add(-time.Hour), ""},
-		{"older commit at 3 hours", "", hostprobe.MacTests{Commit: "111111111111"}, "", now.Add(-3 * time.Hour), `Mac test result is for commit "111111111111", not "abcdef1234567890" (daemon up 3h0m0s)`},
-		{"no result at 3 hours", "", hostprobe.MacTests{}, "", now.Add(-3 * time.Hour), `no Mac test result for commit "abcdef1234567890" (daemon up 3h0m0s)`},
-		{"red and older commit are one item", "", hostprobe.MacTests{Commit: "111111111111", Failed: []string{"pkg TestFail"}}, "", now.Add(-3 * time.Hour), `Mac tests red: failed: pkg TestFail; Mac test result is for commit "111111111111", not "abcdef1234567890" (daemon up 3h0m0s)`},
+		{"older commit at 3 hours", "", hostprobe.MacTests{Commit: "111111111111"}, "", now.Add(-3 * time.Hour), `Mac test result is for commit "111111111111", not "abcdef1234567890" (for 3h0m0s)`},
+		{"no result at 3 hours", "", hostprobe.MacTests{}, "", now.Add(-3 * time.Hour), `no Mac test result for commit "abcdef1234567890" (for 3h0m0s)`},
+		{"red and older commit are one item", "", hostprobe.MacTests{Commit: "111111111111", Failed: []string{"pkg TestFail"}}, "", now.Add(-3 * time.Hour), `Mac tests red: failed: pkg TestFail; Mac test result is for commit "111111111111", not "abcdef1234567890" (for 3h0m0s)`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
