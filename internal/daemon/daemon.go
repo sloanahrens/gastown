@@ -121,6 +121,9 @@ type Daemon struct {
 	// omConfigRead replaces the rig .om.json read in tests; nil reads the production bare repo.
 	omConfigRead func(rig string) ([]byte, error)
 
+	// controlVMRead reads one /proc path of the control VM; nil samples nothing.
+	controlVMRead func(string) ([]byte, error)
+
 	// sandboxRecordCursor is the name the last sandbox record pass ended on; the next starts after it.
 	sandboxRecordCursor string
 
