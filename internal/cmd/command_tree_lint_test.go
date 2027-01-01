@@ -85,7 +85,8 @@ func TestCommandTokensResolve(t *testing.T) {
 	// canary only.
 	// Ahead of gt-5pdg2r, which deletes the .claude skills and leaves .claude/commands/reaper.md
 	// and its 8 invocations as the whole agent source: floor 8.
-	floors := map[string]int{"formulas": 160, "templates": 230, "plugins": 1, "go": 17, "scripts": 1, "agent": 8}
+	// The polecat role dropped its formula checklist commands, so the templates floor is 218.
+	floors := map[string]int{"formulas": 160, "templates": 218, "plugins": 1, "go": 17, "scripts": 1, "agent": 8}
 	counts := map[string]int{}
 	for _, r := range refs {
 		counts[refSource(r.File)]++
