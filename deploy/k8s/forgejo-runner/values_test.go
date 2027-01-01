@@ -20,7 +20,7 @@ func controlClusterValues() Values {
 		Labels: []string{
 			"docker-cli:docker://data.forgejo.org/oci/docker:28.5-cli",
 			"node:docker://data.forgejo.org/oci/node:20.19",
-			"ci-base:docker://forgejo:3000/bot-registry/ci-base@sha256:0bf2ef548f6fe02b0a70ab66795e6fc5e3b011eafbe24d79c1b668f801471040",
+			"ci-base:docker://forgejo:3000/bot-registry/ci-base@sha256:2056c71b9d33b4ebfbbdaa06a05cd91271a10e6f4da047da859ac01f794dda2c",
 		},
 		Capacity:            2,
 		ForgejoHostIP:       "10.43.130.32",
@@ -331,7 +331,7 @@ func TestAuxValuesRender(t *testing.T) {
 		}
 	}
 	cfg := decodeConfig(t, m)
-	if want := []string{"ci-aux:docker://forgejo:3000/bot-registry/ci-base@sha256:0bf2ef548f6fe02b0a70ab66795e6fc5e3b011eafbe24d79c1b668f801471040"}; !reflect.DeepEqual(cfg.Runner.Labels, want) {
+	if want := []string{"ci-aux:docker://forgejo:3000/bot-registry/ci-base@sha256:2056c71b9d33b4ebfbbdaa06a05cd91271a10e6f4da047da859ac01f794dda2c"}; !reflect.DeepEqual(cfg.Runner.Labels, want) {
 		t.Errorf("labels = %q, want %q", cfg.Runner.Labels, want)
 	}
 	if cfg.Runner.Capacity != 2 {
