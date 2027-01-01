@@ -92,11 +92,13 @@ const (
 	cloudCheckOffEnv = "GT_OFF_DIR"
 
 	// cloudCheckLogRelPath is the last-run output file inside the town root,
-	// cloudCheckLogMax the bytes of each stream it keeps, and cloudCheckLogNote
-	// the escalation ending that names it.
-	cloudCheckLogRelPath = ".runtime/cloud-check/last-run.log"
-	cloudCheckLogMax     = 64 << 10
-	cloudCheckLogNote    = "; the last run output is in " + cloudCheckLogRelPath
+	// cloudCheckLogMax the bytes of each stream it keeps, cloudCheckLogNote the
+	// escalation ending that names it, and cloudCheckLogMissingNote that ending
+	// when this run's write failed.
+	cloudCheckLogRelPath     = ".runtime/cloud-check/last-run.log"
+	cloudCheckLogMax         = 64 << 10
+	cloudCheckLogNote        = "; the last run output is in " + cloudCheckLogRelPath
+	cloudCheckLogMissingNote = "; the last run output could not be kept"
 
 	// cloudCheckAlertKey is the one escalation a failing run raises. A repeated
 	// failure refreshes it, not a second one; a run exiting 0 that wrote clears it.
@@ -212,18 +214,32 @@ func cloudCheckLastRunPath(townRoot string) string {
 
 // cloudCheckWriteLastRun replaces the town's last-run log with stdout and
 // stderr, each under a line naming it and each cut to its last cloudCheckLogMax
-// bytes after redaction. A failed write is one log line and leaves the run's
-// result alone.
+// bytes after redaction. A failed write is one log line, marks this run's log
+// as not kept, and leaves the run's result alone; a good write clears the mark.
 func (d *Daemon) cloudCheckWriteLastRun(stdout, stderr []byte) {
 	path := cloudCheckLastRunPath(d.config.TownRoot)
 	body := cloudCheckLogSection("stdout", stdout) + cloudCheckLogSection("stderr", stderr)
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		d.cloudCheckLogFailed.Store(true)
 		d.logger.Printf("cloud_check: writing the last run log %s: %v", path, err)
 		return
 	}
 	if err := atomicfile.WriteFile(path, []byte(body), 0o600); err != nil {
+		d.cloudCheckLogFailed.Store(true)
 		d.logger.Printf("cloud_check: writing the last run log %s: %v", path, err)
+		return
 	}
+	d.cloudCheckLogFailed.Store(false)
+}
+
+// cloudCheckLogEnding is the ending both escalations that name the last-run log
+// carry: the file's path after a good write, or cloudCheckLogMissingNote when
+// this run's write failed, so the reader is not sent to an earlier run's file.
+func (d *Daemon) cloudCheckLogEnding() string {
+	if d.cloudCheckLogFailed.Load() {
+		return cloudCheckLogMissingNote
+	}
+	return cloudCheckLogNote
 }
 
 // cloudCheckLogSection renders one stream under its header. Each line is
@@ -476,7 +492,7 @@ func (d *Daemon) cloudCheckPass(s cloudCheckSeams, started time.Time) {
 		// It never carries the child's output, which is the check's report and
 		// can name an app URL that carries a credential.
 		if raiseErr := s.escalate(cloudCheckAlertKey,
-			fmt.Sprintf("cloud_check: %s %s in %v; the status is in %s%s", command, status, elapsed, statusPath, cloudCheckLogNote)); raiseErr == nil {
+			fmt.Sprintf("cloud_check: %s %s in %v; the status is in %s%s", command, status, elapsed, statusPath, d.cloudCheckLogEnding())); raiseErr == nil {
 			d.cloudCheckAlertRaised.Store(true)
 		}
 		d.logger.Printf("cloud_check: %s: %s in %v", command, status, elapsed)
@@ -577,7 +593,7 @@ func (d *Daemon) cloudCheckWorkflowDrift(s cloudCheckSeams, path, body string) {
 		}
 	}
 	if len(unchecked) > 0 {
-		message := cloudCheckWorkflowMessage("cloud_check: the app workflows could not be compared: ", unchecked) + cloudCheckLogNote
+		message := cloudCheckWorkflowMessage("cloud_check: the app workflows could not be compared: ", unchecked) + d.cloudCheckLogEnding()
 		if raiseErr := s.escalate(cloudCheckWorkflowUncheckedAlertKey, message); raiseErr != nil {
 			d.logger.Printf("cloud_check: escalating %s: %v", cloudCheckWorkflowUncheckedAlertKey, raiseErr)
 		}
