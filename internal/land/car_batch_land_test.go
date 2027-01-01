@@ -332,3 +332,81 @@ func TestLandBatchWritesEachMembersReviewRecords(t *testing.T) {
 		})
 	}
 }
+
+// TestLandBatchRecordsAcceptedRisks: a landed batch records the accepted risk
+// gt-one's reused review was given once, on gt-one alone, and raises one alert
+// for the head it reviewed; a batch whose gate fails records neither.
+func TestLandBatchRecordsAcceptedRisks(t *testing.T) {
+	t.Parallel()
+	pass := CandidateResult{State: CandidatePassed, Context: "ci / gate (push)"}
+	fail := CandidateResult{State: CandidateFailed, Context: "ci / gate (push)", Tail: "--- FAIL: TestThing\n", Pushed: true}
+	tests := []struct {
+		name   string
+		cand   CandidateResult
+		landed bool
+	}{
+		{name: "landed", cand: pass, landed: true},
+		{name: "gate fails", cand: fail},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			bw := newBatchWorld(t)
+			bw.l.Candidate = &fakeCandidate{res: tc.cand}
+			var keys []string
+			bw.l.AcceptedRiskAlert = func(key, _ string) error {
+				keys = append(keys, key)
+				return nil
+			}
+			w1, w2 := addTwoWorks(t, bw)
+			if err := bw.f.bd.AddCommentAs(w1.BeadID, "town/crew/overseer", "ACCEPTED-RISK: the shared lock is approved by design"); err != nil {
+				t.Fatal(err)
+			}
+			// The accepted-risk text is part of the review key, so gt-one's
+			// approve is stored again for the record carrying the comment.
+			if err := bw.store.Put(reuseAskRecord(bw.key(t, w1), bw.f.base, bw.l.now().Add(-time.Minute))); err != nil {
+				t.Fatal(err)
+			}
+			out, err := bw.l.LandBatch(context.Background(), []Work{w1, w2})
+			if err != nil || len(out) != 2 {
+				t.Fatalf("LandBatch = %+v, %v; want one outcome per work and no error", out, err)
+			}
+			for i, o := range out {
+				if o.Left == tc.landed || o.Err != nil || (o.Result.LandedCommit != "") != tc.landed {
+					t.Fatalf("outcome %d = %+v; want landed %v, left %v, no error", i, o, tc.landed, !tc.landed)
+				}
+			}
+			for _, w := range []Work{w1, w2} {
+				want := 0
+				if tc.landed && w.BeadID == w1.BeadID {
+					want = 1
+				}
+				issue := bw.bead(t, w.BeadID)
+				if got := strings.Count(issue.Notes, AcceptedRiskUsedMarker); got != want {
+					t.Errorf("%s carries %d %s notes, want %d; notes:\n%s", w.BeadID, got, AcceptedRiskUsedMarker, want, issue.Notes)
+				}
+			}
+			var wantKeys []string
+			if tc.landed {
+				wantKeys = []string{"accepted-risk:" + w1.BeadID + ":" + shortSHA(w1.Head)}
+			}
+			if !slices.Equal(keys, wantKeys) {
+				t.Errorf("attention keys = %q, want %q", keys, wantKeys)
+			}
+			if !tc.landed {
+				// The member the failed batch left behind lands alone once the
+				// gate passes, and that landing records the risk the batch deferred.
+				bw.l.Candidate = &fakeCandidate{res: pass}
+				if res, err := bw.l.Land(context.Background(), w1); err != nil || res.LandedCommit == "" {
+					t.Fatalf("Land(%s) = %+v, %v; want it landed", w1.BeadID, res, err)
+				}
+				if got := strings.Count(bw.bead(t, w1.BeadID).Notes, AcceptedRiskUsedMarker); got != 1 {
+					t.Errorf("%s carries %d %s notes, want 1", w1.BeadID, got, AcceptedRiskUsedMarker)
+				}
+				if want := []string{"accepted-risk:" + w1.BeadID + ":" + shortSHA(w1.Head)}; !slices.Equal(keys, want) {
+					t.Errorf("attention keys after the fallback = %q, want %q", keys, want)
+				}
+			}
+		})
+	}
+}
