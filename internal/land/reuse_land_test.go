@@ -4,12 +4,15 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/beads/beadsfake"
 )
 
 // reuseAskRecord is the review-ahead record a stored review of key leaves, made
@@ -1623,4 +1626,118 @@ func TestRejectionNoteAddedLines(t *testing.T) {
 			t.Errorf("a repeat pass logged the added-line read:\n%s", out.String())
 		}
 	})
+}
+
+func rekeyAfterRace(t *testing.T) (*batchWorld, Work, AheadRecord, AheadRecord) {
+	t.Helper()
+	bw := newBatchWorld(t)
+	bw.l.RoundsDir = t.TempDir()
+	w := bw.addWork(t, "gt-one", "polecat/one/gt-one+x1", bw.f.base, map[string]string{"g1.txt": "one\n"}, false)
+	before := reuseAskRecord(bw.key(t, w), bw.f.base, bw.l.now().Add(-time.Minute))
+	must(t, bw.store.Put(before))
+	bw.f.merger.fn = func(MergeRequest) error { return &RaceError{Target: "main", Rebuild: true} }
+	var race *RaceError
+	if _, err := bw.l.Land(context.Background(), w); !errors.As(err, &race) {
+		t.Fatalf("first Land error = %v; want *RaceError", err)
+	}
+	bw.f.merger.fn = nil
+	after, ok, err := bw.store.Get(w.BeadID)
+	if err != nil || !ok {
+		t.Fatalf("Get after first Land: %v, ok %v", err, ok)
+	}
+	return bw, w, before, after
+}
+
+// TestVerdictReuseRetriedLandingReusesAgain: a retry after a rebuild race lands with no om run.
+func TestVerdictReuseRetriedLandingReusesAgain(t *testing.T) {
+	t.Parallel()
+	bw, w, before, after := rekeyAfterRace(t)
+	if !reflect.DeepEqual(after.Verdict, before.Verdict) || !after.ReviewedAt.Equal(before.ReviewedAt) || after.InputDigest == before.InputDigest {
+		t.Errorf("want only InputDigest changed: %+v -> %+v, %v -> %v, digest %q -> %q", before.Verdict, after.Verdict, before.ReviewedAt, after.ReviewedAt, before.InputDigest, after.InputDigest)
+	}
+	if res, err := bw.l.Land(context.Background(), w); err != nil || res.LandedCommit == "" {
+		t.Fatalf("second Land = %+v, %v; want it landed", res, err)
+	}
+	if n := len(bw.f.review.calls); n != 0 {
+		t.Errorf("om ran %d time(s) on the retried landing; want 0", n)
+	}
+}
+
+// TestVerdictReuseRekeyMissesDecisionComment: a decision comment added since the review still misses.
+func TestVerdictReuseRekeyMissesDecisionComment(t *testing.T) {
+	t.Parallel()
+	bw, w, before, after := rekeyAfterRace(t)
+	if after.InputDigest == before.InputDigest {
+		t.Fatal("the stored record was not re-keyed on the new rounds text; the comment below would be tested against an un-rekeyed record")
+	}
+	must(t, bw.f.bd.AddCommentAs(w.BeadID, "gastown/polecats/opa", "REBUTTAL: the finding is resolved"))
+	if _, err := bw.l.Land(context.Background(), w); err != nil {
+		t.Fatalf("second Land: %v", err)
+	}
+	if n := len(bw.f.review.calls); n != 1 {
+		t.Errorf("om ran %d time(s) after a decision comment; want 1", n)
+	}
+}
+
+// rekeyArmer arms a row's re-key failure when the second landing writes its
+// verdict comment, which comes after the reuse lookup and before the re-key.
+type rekeyArmer struct {
+	*beadsfake.Fake
+	armed bool
+	arm   func() error
+	err   error
+}
+
+func (a *rekeyArmer) AddComment(id, text string) error {
+	if !a.armed && strings.HasPrefix(text, "om ") {
+		a.armed = true
+		a.err = a.arm()
+	}
+	return a.Fake.AddComment(id, text)
+}
+
+// TestVerdictReuseRekeyFailureLogsAndLands: a record that cannot be read,
+// written or re-keyed, or is deleted before the re-key, logs and lands.
+func TestVerdictReuseRekeyFailureLogsAndLands(t *testing.T) {
+	t.Parallel()
+	tests := map[string]func(*testing.T, *batchWorld, Work) func() error{
+		"read fails": func(_ *testing.T, bw *batchWorld, _ Work) func() error {
+			return func() error {
+				bw.store.readFile = func(string) ([]byte, error) { return nil, errors.New("store unreadable") }
+				return nil
+			}
+		},
+		"write fails": func(_ *testing.T, bw *batchWorld, _ Work) func() error {
+			return func() error {
+				bw.store.writeFile = func(string, []byte, os.FileMode) error { return errors.New("store unwritable") }
+				return nil
+			}
+		},
+		"key fails": func(t *testing.T, bw *batchWorld, _ Work) func() error {
+			dir := t.TempDir()
+			return func() error { bw.l.OMConfigPath = dir; return nil }
+		},
+		"record missing": func(_ *testing.T, bw *batchWorld, w Work) func() error {
+			return func() error { return bw.store.Delete(w.BeadID) }
+		},
+	}
+	for name, stub := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			bw, w, _, _ := rekeyAfterRace(t)
+			armer := &rekeyArmer{Fake: bw.f.bd, arm: stub(t, bw, w)}
+			bw.l.Beads = armer
+			var out bytes.Buffer
+			bw.l.Out = &out
+			if res, err := bw.l.Land(context.Background(), w); err != nil || res.LandedCommit == "" {
+				t.Fatalf("Land = %+v, %v; want it landed", res, err)
+			}
+			if armer.err != nil {
+				t.Fatalf("arming the %s stub: %v", name, armer.err)
+			}
+			if !strings.Contains(out.String(), "could not be re-keyed") {
+				t.Errorf("log = %q; want the re-key failure named", out.String())
+			}
+		})
+	}
 }

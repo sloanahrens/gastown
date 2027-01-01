@@ -26,6 +26,11 @@ func (l *Lander) reviewCar(ctx context.Context, c *car) (reviewed, error) {
 		// deferRecords is set when a stacked member's reused verdict passes: its
 		// review records are handed back for LandBatch to write once the batch merges.
 		deferRecords bool
+		// rekey re-keys a reused verdict's stored record on the rounds text
+		// writeRecords leaves, so a retry after a rebuild race reuses the verdict
+		// again; it is nil unless the verdict was reused, and runs only once the
+		// landing passes.
+		rekey func()
 	)
 	// reusedSuffix is the ", om reused (...)" stage suffix when the om stage
 	// reused a stored review; it is empty when om ran or the head was waived.
@@ -142,6 +147,28 @@ func (l *Lander) reviewCar(ctx context.Context, c *car) (reviewed, error) {
 			verdict.Version = key.OMVersion
 			reusedRec = &rec
 			omDone()
+			// Re-key the stored record on the rounds text writeRecords leaves so
+			// a retry reuses it again; other inputs stay so a new comment misses.
+			rekey = func() {
+				again := in
+				again.RoundsText = l.roundsText(w.BeadID)
+				newKey, _, keyErr := l.reviewKey(ctx, g, wt, w, again, base, merged)
+				if keyErr == nil {
+					stored, ok, getErr := l.Ahead.Get(w.BeadID)
+					// A record deleted since the reuse is a failed re-key.
+					if getErr == nil && !ok {
+						getErr = errors.New("no stored record")
+					}
+					if getErr == nil {
+						stored.InputDigest = newKey.InputDigest
+						getErr = l.Ahead.Put(stored)
+					}
+					keyErr = getErr
+				}
+				if keyErr != nil {
+					l.logf("%s: the stored review could not be re-keyed (%v); a retry will run om", w.BeadID, keyErr)
+				}
+			}
 			// A stacked member whose reused verdict passes writes nothing here: the
 			// batch writes its records after the merge, so a batch that falls back
 			// leaves the rounds text, and the review input it names, unchanged.
@@ -252,6 +279,9 @@ func (l *Lander) reviewCar(ctx context.Context, c *car) (reviewed, error) {
 			writeRecords()
 		}
 		return reviewed{verdict: verdict, omTime: omTime, omRetried: omRetried, waived: waived, reusedSuffix: reusedSuffix, records: records}, nil
+	}
+	if rekey != nil {
+		rekey()
 	}
 	return reviewed{verdict: verdict, omTime: omTime, omRetried: omRetried, waived: waived, reusedSuffix: reusedSuffix}, nil
 }
