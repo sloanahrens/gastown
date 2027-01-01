@@ -26,20 +26,28 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestSubmittedSeatEnd: only a bead wearing gt:ready-to-land with a deleter
-// that succeeds deletes the sandbox and logs one line; every other row keeps it.
+// TestSubmittedSeatEnd: a bead wearing gt:ready-to-land, or a closed bead
+// without the label, deletes the sandbox through a deleter that succeeds and
+// logs one line; every other row keeps it.
 func TestSubmittedSeatEnd(t *testing.T) {
 	t.Parallel()
 	ready := []string{land.LabelReadyToLand}
 	for _, tc := range []struct {
-		name, wantKeep     string
+		name, status       string
+		wantKeep           string
+		wantDeleted        string
 		labels             []string
 		readErr, deleteErr error
 		noDeleter          bool
 		wantCalls          int
 	}{
 		{name: "submitted bead deletes", labels: ready, wantCalls: 1},
+		{name: "closed bead without label deletes", status: string(beads.StatusClosed), wantCalls: 1,
+			wantDeleted: "deleted its sandbox, its bead gt-hook is closed"},
+		{name: "closed bead with label logs as submitted", labels: ready, status: string(beads.StatusClosed), wantCalls: 1},
 		{name: "no label", wantKeep: "its hooked bead gt-hook does not wear gt:ready-to-land"},
+		{name: "hooked bead without label keeps", status: string(beads.StatusHooked), wantKeep: "its hooked bead gt-hook does not wear gt:ready-to-land"},
+		{name: "in progress bead without label keeps", status: string(beads.StatusInProgress), wantKeep: "its hooked bead gt-hook does not wear gt:ready-to-land"},
 		{name: "read error", labels: ready, readErr: errors.New("connection refused"), wantKeep: "cannot read its hooked bead gt-hook: connection refused"},
 		{name: "nil deleter", labels: ready, noDeleter: true, wantKeep: "no sandbox deleter is linked, so its sandbox is kept"},
 		{name: "deleter error", labels: ready, deleteErr: errors.New("gateway refused"), wantKeep: "its sandbox is not deleted: gateway refused", wantCalls: 1},
@@ -47,6 +55,12 @@ func TestSubmittedSeatEnd(t *testing.T) {
 		db := beadsfake.New()
 		if _, err := db.Create(beads.CreateOptions{ID: "gt-hook", Title: "gt-hook", Labels: tc.labels}); err != nil {
 			t.Fatal(err)
+		}
+		if tc.status != "" {
+			status := tc.status
+			if err := db.Update("gt-hook", beads.UpdateOptions{Status: &status}); err != nil {
+				t.Fatal(err)
+			}
 		}
 		db.FailWith("show", tc.readErr)
 		var logs bytes.Buffer
@@ -63,7 +77,11 @@ func TestSubmittedSeatEnd(t *testing.T) {
 		}
 		wantLog := ""
 		if tc.wantKeep == "" {
-			wantLog = "sandbox seat end gastown/toast: deleted its sandbox at submission, its bead gt-hook waits to land\n" +
+			wantDeleted := "deleted its sandbox at submission, its bead gt-hook waits to land"
+			if tc.wantDeleted != "" {
+				wantDeleted = tc.wantDeleted
+			}
+			wantLog = "sandbox seat end gastown/toast: " + wantDeleted + "\n" +
 				"sandbox seat end gastown/toast: its usage record for bead gt-hook is not written: " + errSeatNoTranscriptOnHost.Error() + "\n"
 		}
 		rec := session.SandboxRecord{Session: "gt-sandbox", Rig: "gastown", Polecat: "toast"}

@@ -7,8 +7,10 @@ import (
 )
 
 // submittedSeatEnd deletes the held sandbox of a seat whose hooked bead wears
-// gt:ready-to-land, through deleter, and returns "" once it is deleted. Any other
-// outcome keeps the sandbox and returns the reason; it changes no hook or record.
+// gt:ready-to-land or is closed, through deleter, and returns "" once it is
+// deleted. A closed bead never wears the label and nothing will land it, so its
+// sandbox is given up like a submitted one. Any other outcome keeps the sandbox
+// and returns the reason; it changes no hook or record.
 //
 // Once the sandbox is deleted, the seat's usage record is written for its hooked
 // bead from the transcript copy the delete took before removing the sandbox, so
@@ -21,7 +23,8 @@ func (h *patrolScanHost) submittedSeatEnd(rec session.SandboxRecord, hook string
 	if err != nil {
 		return "cannot read its hooked bead " + hook + ": " + err.Error()
 	}
-	if !beads.HasLabel(issue, land.LabelReadyToLand) {
+	ready := beads.HasLabel(issue, land.LabelReadyToLand)
+	if !ready && !beads.IssueStatus(issue.Status).IsTerminal() {
 		return "its hooked bead " + hook + " does not wear " + land.LabelReadyToLand
 	}
 	if deleter == nil {
@@ -39,7 +42,11 @@ func (h *patrolScanHost) submittedSeatEnd(rec session.SandboxRecord, hook string
 	if err := deleter(h.town(), rec); err != nil {
 		return "its sandbox is not deleted: " + err.Error()
 	}
-	log("deleted its sandbox at submission, its bead %s waits to land", hook)
+	if ready {
+		log("deleted its sandbox at submission, its bead %s waits to land", hook)
+	} else {
+		log("deleted its sandbox, its bead %s is closed", hook)
+	}
 	h.deleteMovedOffBranch(rec, hook, issue.Notes)
 	// The patrol host carries no usage seam, so the write takes the one the
 	// daemon's own seat end wires (sandboxSeatEndHost): the transcript lister and
