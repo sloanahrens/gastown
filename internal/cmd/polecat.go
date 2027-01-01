@@ -2754,10 +2754,10 @@ func recoveryActionsForBlockers(blockers []string) []string {
 		case strings.HasPrefix(blocker, "git_state=has_stash"):
 			return []string{"preserve branch-owned stash entries to auditable recovery refs before cleanup, then rerun check-recovery"}
 		case strings.HasPrefix(blocker, cleanupReconcileFailedBlocker):
-			// The recorded cleanup_status still blocks reuse: the write that
-			// would have cleared it failed, so the seat stays at recovery
-			// until an operator clears it by hand or makes the write succeed.
-			return []string{"write cleanup_status=" + string(polecat.CleanupClean) + " on the agent bead (or rerun check-recovery --reconcile-cleanup once the write succeeds), then rerun check-recovery"}
+			// The reconcile writes the seat's intent record, not the agent
+			// bead, so the seat stays blocked until the cause is fixed and the
+			// reconcile is rerun to write that record.
+			return []string{"fix the cause the blocker names, so the seat's intent record can be written, then rerun gt polecat check-recovery --reconcile-cleanup"}
 		}
 	}
 	return nil
