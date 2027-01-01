@@ -161,6 +161,55 @@ func TestClusterShapePlanImageChangesRecorded(t *testing.T) {
 	}
 }
 
+// TestClusterShapePlanResourceChangesRecorded: a planned Deployment's resource
+// diff records resource_changes signed - and +; beside an env change only the
+// resource lines are recorded; and a diff with no quantity change writes no
+// resource_changes key.
+func TestClusterShapePlanResourceChangesRecorded(t *testing.T) {
+	t.Parallel()
+	memoryDiff := "-          memory: 512Mi\n+          memory: 1Gi"
+	envDiff := "-          value: old-secret-value\n+          value: new-secret-value"
+	wantResources := []string{"- memory: 512Mi", "+ memory: 1Gi"}
+	for _, tc := range []struct {
+		name, diff string
+		want       []string
+	}{
+		{"a memory limit change", "--- a/dashboard.yaml\n+++ b/dashboard.yaml\n@@ -1,2 +1,2 @@\n" + memoryDiff, wantResources},
+		{"a memory change beside an env change", memoryDiff + "\n" + envDiff, wantResources},
+		{"no quantity change", envDiff, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dir, out := planOut(t), &bytes.Buffer{}
+			base := planKubectlRendered(t, dir, planStaticLive(t), nil)
+			target := ""
+			kube := func(ctx context.Context, workdir string, env []string, name string, args ...string) (string, int, error) {
+				if file, _, ok := planDiffOf(name, args); ok {
+					body, err := os.ReadFile(file)
+					if err != nil {
+						t.Fatalf("reading the diffed file %s: %v", file, err)
+					}
+					if planWantDeployment(t, planFile{Name: filepath.Base(file), Data: body}) == "deployment/"+k8sdaemon.DashboardName {
+						target = filepath.Base(file)
+						return tc.diff, 1, nil
+					}
+					return "", 0, nil
+				}
+				return base(ctx, workdir, env, name, args...)
+			}
+			if err := runTownClusterPlan(context.Background(), clusterRenderDepsAt(t, planTownWithDashboardImage(t), io.Discard), kube, out, dir, planTestKubeconfigs, atomicfile.WriteJSON); err != nil {
+				t.Fatalf("runTownClusterPlan: %v", err)
+			}
+			rec, body := readPlanRecord(t, dir)
+			i := slices.IndexFunc(rec.Files, func(rf planRecordFile) bool { return rf.Name == target })
+			if i < 0 || !slices.Equal(rec.Files[i].ResourceChanges, tc.want) || strings.Contains(string(body), "secret-value") ||
+				strings.Contains(string(body), `"resource_changes"`) != (tc.want != nil) {
+				t.Fatalf("resource_changes for %s, want %q; plan.json = %s", target, tc.want, body)
+			}
+		})
+	}
+}
+
 // TestClusterShapePlanImageChangesUnread: a file whose diff is not read records no
 // image_changes: one whose dry run reports it created, and one whose dry run is
 // deferred to phase P.

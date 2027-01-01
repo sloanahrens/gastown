@@ -3,6 +3,7 @@ package cmd
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"unicode/utf8"
 )
@@ -81,6 +82,45 @@ func planImageChanges(diff string) []string {
 			continue
 		}
 		if fields := strings.Fields(value); len(fields) != 1 || !strings.Contains(fields[0], ":") {
+			continue
+		}
+		changes = append(changes, line[:1]+" "+text)
+	}
+	return changes
+}
+
+// planResourceQuantity matches a Kubernetes quantity: digits, an optional decimal
+// part, and an optional suffix m, k, M, G, T, Ki, Mi, Gi or Ti.
+var planResourceQuantity = regexp.MustCompile(`^[0-9]+(\.[0-9]+)?(m|k|M|G|T|Ki|Mi|Gi|Ti)?$`)
+
+// planResourceChanges returns the added and removed resource quantity lines of a
+// diff, trimmed and signed + or -, in diff order. A line counts only when its YAML
+// key is exactly cpu, memory, ephemeral-storage or storage and its value, with
+// surrounding double quotes removed, is a Kubernetes quantity, so an env value or a
+// word named memory never reaches the record. No other line is kept: values can
+// carry tokens.
+func planResourceChanges(diff string) []string {
+	var changes []string
+	for _, line := range strings.Split(diff, "\n") {
+		if !strings.HasPrefix(line, "+") && !strings.HasPrefix(line, "-") ||
+			strings.HasPrefix(line, "+++") || strings.HasPrefix(line, "---") {
+			continue
+		}
+		text := strings.TrimSpace(line[1:])
+		key, value, ok := strings.Cut(strings.TrimPrefix(text, "- "), ":")
+		if !ok {
+			continue
+		}
+		switch strings.TrimSpace(key) {
+		case "cpu", "memory", "ephemeral-storage", "storage":
+		default:
+			continue
+		}
+		value = strings.TrimSpace(value)
+		if len(value) >= 2 && value[0] == '"' && value[len(value)-1] == '"' {
+			value = value[1 : len(value)-1]
+		}
+		if !planResourceQuantity.MatchString(value) {
 			continue
 		}
 		changes = append(changes, line[:1]+" "+text)

@@ -275,6 +275,46 @@ func TestClusterShapeSbxPlanImageChanges(t *testing.T) {
 	}
 }
 
+// TestClusterShapeSbxPlanResourceChanges: the gt-sbx plan records resource_changes
+// for a file whose diff changes a quantity, trimming and signing the quantity lines
+// only, and none for a file whose diff leaves its quantities alone.
+func TestClusterShapeSbxPlanResourceChanges(t *testing.T) {
+	t.Parallel()
+	const diff = "-          memory: 512Mi\n+          memory: 1Gi\n-          value: secret-old\n+          value: secret-new"
+	want := []string{"- memory: 512Mi", "+ memory: 1Gi"}
+	target := ""
+	answer := sbxPlanKube(t, map[string]string{})
+	kube := func(ctx context.Context, cwd string, env []string, name string, args ...string) (string, int, error) {
+		if file, _, ok := planDiffOf(name, args); ok && target == "" {
+			target = filepath.Base(file)
+			return diff, 1, nil
+		}
+		return answer(ctx, cwd, env, name, args...)
+	}
+	dir := t.TempDir()
+	if err := runTownClusterPlan(context.Background(), sbxPlanDeps(t, sbxPlanObjects(t)), kube, io.Discard, dir, sbxPlanFlags(), atomicfile.WriteJSON); err != nil {
+		t.Fatalf("runTownClusterPlan: %v", err)
+	}
+	rec, body := readPlanRecord(t, dir)
+	if target == "" {
+		t.Fatal("the plan ran no diff, want one for the configured file")
+	}
+	for _, f := range rec.Files {
+		if f.Name == target {
+			if !slices.Equal(f.ResourceChanges, want) {
+				t.Errorf("%s resource_changes = %q, want %q", f.Name, f.ResourceChanges, want)
+			}
+			continue
+		}
+		if len(f.ResourceChanges) != 0 {
+			t.Errorf("%s resource_changes = %q, want none", f.Name, f.ResourceChanges)
+		}
+	}
+	if strings.Contains(string(body), "secret-old") || strings.Contains(string(body), "secret-new") {
+		t.Errorf("plan.json kept an env value, want only the resource lines: %s", body)
+	}
+}
+
 // TestClusterShapeSbxPlanRefuses: a Secret document, an unknown cluster and the sbx
 // inputs given to control each refuse before any plan.json is written.
 func TestClusterShapeSbxPlanRefuses(t *testing.T) {

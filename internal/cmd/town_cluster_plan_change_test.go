@@ -82,3 +82,35 @@ func TestClusterShapePlanImageChanges(t *testing.T) {
 		})
 	}
 }
+
+func TestClusterShapePlanResourceChanges(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, diff string
+		want       []string
+	}{
+		{"a memory and cpu change", "-          memory: 512Mi\n+          memory: 1Gi\n-          cpu: 250m\n+          cpu: 500m",
+			[]string{"- memory: 512Mi", "+ memory: 1Gi", "- cpu: 250m", "+ cpu: 500m"}},
+		{"a quoted memory and cpu change", "-          memory: \"512Mi\"\n+          memory: \"1Gi\"\n-          cpu: \"250m\"\n+          cpu: \"500m\"",
+			[]string{`- memory: "512Mi"`, `+ memory: "1Gi"`, `- cpu: "250m"`, `+ cpu: "500m"`}},
+		{"decimal, bare and storage quantities", "-          ephemeral-storage: 1Gi\n+          ephemeral-storage: 1.5Gi\n+          storage: 10\n+          cpu: 0.5\n-          memory: 256k\n+          memory: 2T",
+			[]string{"- ephemeral-storage: 1Gi", "+ ephemeral-storage: 1.5Gi", "+ storage: 10", "+ cpu: 0.5", "- memory: 256k", "+ memory: 2T"}},
+		{"a memory whose value is one word", "-          memory: unlimited\n+          memory: high", nil},
+		{"a memory whose value is two words", "-          memory: plenty of memory\n+          memory: two words", nil},
+		{"an env value line", "-          value: 512Mi\n+          value: 1Gi", nil},
+		{"an unchanged context line", "           memory: 512Mi\n           cpu: 250m", nil},
+		{"a diff header line", "--- a/deploy.yaml\n+++ b/deploy.yaml", nil},
+		{"a value with a trailing token", "-          memory: 512Mi # note\n+          memory: 1Gi token", nil},
+		{"a key that merely holds memory", "-          notmemory: 512Mi\n+          memory-x: 1Gi", nil},
+		{"trailing spaces are trimmed", "-          memory: 512Mi \r\n+          cpu: 500m  ",
+			[]string{"- memory: 512Mi", "+ cpu: 500m"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := planResourceChanges(tt.diff); !slices.Equal(got, tt.want) {
+				t.Fatalf("planResourceChanges() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
