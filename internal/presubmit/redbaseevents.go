@@ -73,9 +73,9 @@ func RedBaseRan(out []byte) RedBaseEvents {
 	return res
 }
 
-// readRunningTests reads one output event for the timeout panic's running-test list: `running tests:` opens it, each `TestName (2m0s)` line adds its top-level name to hung, and any other line closes it.
+// readRunningTests reads one output event for the timeout panic's running-test list: one trailing newline is dropped so a list go test sends one line per event stays open, `running tests:` opens it, each `TestName (2m0s)` line adds its top-level name to hung, and any other line, including a blank line, closes it.
 func readRunningTests(output string, open bool, hung map[string]bool) bool {
-	for _, line := range strings.Split(output, "\n") {
+	for _, line := range strings.Split(strings.TrimSuffix(output, "\n"), "\n") {
 		line = strings.TrimSpace(line)
 		name, dur, found := strings.Cut(line, " (")
 		switch {
