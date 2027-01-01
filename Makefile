@@ -617,7 +617,7 @@ gate-test:
 	@# The budget runner's CPU-measuring exec wrapper bypassed the cache and
 	@# reran every test on every landing; per-package CPU and wall budgets are
 	@# judged by make tier-check, not the landing path. The hourly tier sweep
-	@# (cmd/tier-sweep) runs only the shell, integration and race tiers; the
+	@# (cmd/tier-sweep) runs only the integration and race tiers; the
 	@# daemon runs the same check once a day in a sweep Job, and its verdict
 	@# holds no landing or roll.
 	@# -timeout 20m is the per-package hang detector (gt-ik4a1.1).
