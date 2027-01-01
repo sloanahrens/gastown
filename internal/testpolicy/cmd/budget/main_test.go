@@ -193,6 +193,23 @@ func TestReportOver(t *testing.T) {
 	}
 }
 
+// TestWriteCPULines: -cpu-lines writes a CPU: line for each measured judged
+// package, sorted by package, none for one that was not measured. The two
+// measured packages are given out of order, so dropping the sort fails it.
+func TestWriteCPULines(t *testing.T) {
+	t.Parallel()
+	judged := []testpolicy.PkgTime{
+		{Package: "internal/b", Measured: true, CPU: testpolicy.CPUTime{User: 2*time.Second + 400*time.Millisecond}},
+		{Package: "internal/c"},
+		{Package: "internal/a", Measured: true, CPU: testpolicy.CPUTime{User: 300 * time.Millisecond}},
+	}
+	var out bytes.Buffer
+	writeCPULines(&out, judged)
+	if want := "CPU: internal/a 300ms\nCPU: internal/b 2.4s\n"; out.String() != want {
+		t.Errorf("writeCPULines wrote %q, want %q", out.String(), want)
+	}
+}
+
 // fakeHalf is a half that writes fixed output and returns a fixed result,
 // after waiting for wait (when set) to close; cancelling ctx ends the wait
 // with code -1. A test whose halves never unblock deadlocks, which
