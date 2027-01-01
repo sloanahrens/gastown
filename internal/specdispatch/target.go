@@ -54,6 +54,44 @@ type TargetTree struct {
 	// absent, or a read that failed: the warning is advice, so a failed read
 	// raises none.
 	PinnedBy map[string]string
+	// PinTrustPaths are the rig's trusted pin inputs; PinTrustErr is why they
+	// could not be read, so the warning says the check did not run.
+	PinTrustPaths []string
+	PinTrustErr   string
+}
+
+// The pin-trust WARN lines; pinTrustPhrase in the description exempts the bead.
+const (
+	pinTrustWarnText   = "Constraints name %s, a trusted pin input: the landing cannot copy the pin digests, so the Gate should say the overseer runs `gt-host pin --write`"
+	pinTrustUnreadText = "the pin-trust check did not run: %s"
+	pinTrustPhrase     = "gt-host pin"
+)
+
+// pinTrustWarnings returns one WARN line per Constraints path that is or lies
+// under a trusted pin input, unless the description names the pin rewrite; a
+// Go test file is skipped, as the landing's pin check skips it.
+func pinTrustWarnings(description, constraints string, tree *TargetTree) []string {
+	if tree == nil {
+		return nil
+	}
+	if tree.PinTrustErr != "" {
+		return []string{fmt.Sprintf(pinTrustUnreadText, tree.PinTrustErr)}
+	}
+	if len(tree.PinTrustPaths) == 0 || strings.Contains(description, pinTrustPhrase) {
+		return nil
+	}
+	var out []string
+	for _, p := range constraintFilePaths(constraints) {
+		if strings.HasSuffix(path.Base(p), "_test.go") {
+			continue
+		}
+		if slices.ContainsFunc(tree.PinTrustPaths, func(t string) bool {
+			return p == t || strings.HasPrefix(p, strings.TrimSuffix(t, "/")+"/")
+		}) {
+			out = append(out, fmt.Sprintf(pinTrustWarnText, p))
+		}
+	}
+	return out
 }
 
 // targetPathRe matches a repo-relative file path: at least one directory, and a
