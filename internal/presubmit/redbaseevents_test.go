@@ -48,6 +48,15 @@ func TestRedBaseRanReadsATimeout(t *testing.T) {
 		out  string
 		want RedBaseEvents
 	}{
+		{"newline-terminated events keep the running-tests list open until a newline-only event closes it",
+			panicLine + "\n" +
+				`{"Action":"output","Package":"p","Output":"running tests:\n"}` + "\n" +
+				`{"Action":"output","Package":"p","Output":"CaseOne (2m0s)\n"}` + "\n" +
+				`{"Action":"output","Package":"p","Output":"CaseTwo/sub (2m0s)\n"}` + "\n" +
+				`{"Action":"output","Package":"p","Output":"\n"}` + "\n" +
+				`{"Action":"output","Package":"p","Output":"CaseLate (2m0s)\n"}` + "\n" +
+				`{"Action":"fail","Package":"p"}`,
+			RedBaseEvents{FailedBuild: true, TimedOut: true, HungTests: []string{"CaseOne", "CaseTwo"}}},
 		{"a timed-out run is TimedOut and a failed package", `{"Action":"output","Package":"p","Output":"panic: test timed out after 2m0s\n"}` + "\n" + `{"Action":"fail","Package":"p"}`, RedBaseEvents{FailedBuild: true, TimedOut: true}},
 		{"a run with no panic line is not TimedOut", `{"Action":"fail","Package":"p"}`, RedBaseEvents{FailedBuild: true}},
 		{"a timed-out run names its top-level running tests, sorted and once each", panicLine + "\n" + `{"Action":"output","Package":"p","Output":"running tests:\n\t\tTestB (2m0s)\n\t\tTestA (2m0s)\n\t\tTestA/sub (2m0s)\n"}` + "\n" + `{"Action":"fail","Package":"p"}`, RedBaseEvents{FailedBuild: true, TimedOut: true, HungTests: []string{"TestA", "TestB"}}},
