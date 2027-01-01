@@ -42,7 +42,7 @@ A whole-tree run takes the slot even when it starts no container: the pool caps 
 
 A sweep that makes its own log directory (`tier-sweep.*` in TMPDIR) removes it after a GREEN run and prunes old ones beside it. A command line naming an unknown tier prunes nothing, and when the first tier is unknown the run removes its own directory. A tree that cannot be removed is made writable and tried once more (a Go module cache is read-only); a prune that still fails says how many directories stayed.
 
-Both container targets also write `GT_TEST_DOLT_INIT_CONCURRENCY` at the scheduler town slot count — 8 since gt-ik4a1.4.14, which measured it against 4 — declared by `internal/cmd`'s `schedulerTownSlots`. Package `beads` reads it at `init()`, so it has to be in the environment before the test binary starts, and a town slot cap wider than the pool's default of 4 just queues the inits (gt-ik4a1.4.9, gt-ik4a1.4.12). `TestMakefileHandsTheContainerOptInToTheSuite` and `internal/makegate (the ported cases)` read the count from that declaration, so raising the slot cap without the recipes fails a test.
+Both container targets also write `GT_TEST_DOLT_INIT_CONCURRENCY` at the scheduler town slot count — 8 since gt-ik4a1.4.14, which measured it against 4 — declared by `internal/cmd`'s `schedulerTownSlots`. Package `beads` reads it at `init()`, so it has to be in the environment before the test binary starts, and a town slot cap wider than the pool's default of 4 just queues the inits (gt-ik4a1.4.9, gt-ik4a1.4.12). `TestMakefileHandsTheContainerOptInToTheSuite` and `internal/makegate/testintegration_integration_test.go` read the count from that declaration, so raising the slot cap without the recipes fails a test. That makegate case is in the integration tier, which the landing gate does not run.
 
 The integration tier runs every test in an integration-tagged file; the tag selects the tier, and the name does not. No `-run` name filter, because a filter admits only the names it matches and the tag never says which those are: a file tagged with a second tag, or naming its tests something else, is skipped silently — `-run '^TestIntegration'` left ~120 of them running nowhere (gt-ik4a1.2).
 
@@ -430,6 +430,8 @@ and the same without the option in a `//go:build integration` file. The list onl
 Every other package is held to a baseline instead. `TestRealGit` applies the same detection to the unit tier of each package not in `gitfree.txt`, and every test file it flags must be listed in `internal/testpolicy/realgit.txt`. A new file that runs real git fails the test, and so does a listed file that no longer does: delete its line and lower `maxRealGit` in `internal/testpolicy/realgit_test.go` in the same change. A listed file's package must also be in `unconverted.txt`, and `TestPolicy` keeps a package on `unconverted.txt` while `realgit.txt` lists any of its files, so a package whose unit tier runs git never counts as converted. `go test -run 'TestRealGit$' -v ./internal/testpolicy/` logs the real-git files per package and the converted share of test lines; `-seed-realgit` prints the list the tree needs.
 
 ## Converting a package
+
+The commands in this section are for a person or a crew session. A polecat seat runs none of them: it writes the tests, and the landing gate runs the tests. Where a step asks for a coverage or timing figure a seat cannot take, the seat leaves that figure out and says so in its commit body.
 
 ### 1. Triage every test into one bucket
 
