@@ -24,9 +24,9 @@ var at = time.Date(2026, 11, 20, 16, 24, 0, 0, time.UTC)
 // sampler answers the sampler's reads from its fields; fail names the one step
 // whose read returns an error instead, so one test drives one refusal.
 type sampler struct {
-	load, ncpu, top, ps string
-	fail                string
-	net                 string
+	load, ncpu, top, ps, busy string
+	fail                      string
+	net                       string
 }
 
 func (s *sampler) read(_ time.Duration, name string, args ...string) (string, error) {
@@ -41,7 +41,11 @@ func (s *sampler) read(_ time.Duration, name string, args ...string) (string, er
 	case "top":
 		text = s.top
 	case "ps":
-		text = s.ps
+		if len(args) > 1 && args[1] == "pcpu=,comm=" {
+			step, text = "ps busy", s.busy
+		} else {
+			text = s.ps
+		}
 	case "netstat":
 		text = s.net
 	}
@@ -60,6 +64,9 @@ tcp6       0      0  2001:db8::5.52003      203.0.113.9.80         SYN_SENT
 tcp4       0      0  192.168.1.5.52004      10.0.0.2.443           ESTABLISHED
 `
 
+// busySample is `ps -axo pcpu=,comm=` output: a browser at 10.0% and a shell at 5.0%.
+const busySample = "10.0 /Applications/Browser.app/Contents/MacOS/Browser\n 5.0 /bin/sh\n"
+
 // full answers every read a run makes with the samples; fail names the one step whose read fails instead.
 func full(fail string) *sampler {
 	return &sampler{
@@ -67,6 +74,7 @@ func full(fail string) *sampler {
 		ncpu: "24\n",
 		top:  topReadSample,
 		ps:   procsSample,
+		busy: busySample,
 		net:  netstatSample,
 		fail: fail,
 	}
@@ -289,6 +297,55 @@ func TestHostLoadRunNamesEgressAppend(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
 			t.Errorf("%s not written before the egress append: %v", name, err)
 		}
+	}
+}
+
+// TestHostLoadRunBusy: a full run appends the busiest-commands line under
+// procs, and each refusal returns 1 with one stderr line naming its step while
+// the half-open and egress day files are still written.
+func TestHostLoadRunBusy(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	var stderr bytes.Buffer
+	if code := run([]string{"--dir", dir}, &stderr, func() time.Time { return at }, full("").read, noDial); code != 0 || stderr.Len() != 0 {
+		t.Fatalf("run = %d, stderr %q: want 0 and nothing", code, stderr.String())
+	}
+	procs, err := os.ReadFile(filepath.Join(dir, "procs", "2026-11-20.log"))
+	if want := "2026-11-20T16:24:00Z cores=0.15 Browser=0.10 sh=0.05\n"; err != nil || string(procs) != want {
+		t.Errorf("procs file = %q, %v: want %q", procs, err, want)
+	}
+	badText := full("")
+	badText.busy = "12.5\n"
+	for _, c := range []struct {
+		name, step string
+		sampler    *sampler
+		blockProcs bool
+	}{
+		{"failed busy read", "ps busy", full("ps busy"), false},
+		{"busy text BusyLine refuses", "ps busy", badText, false},
+		{"procs path is a file", "procs append", full(""), true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			if c.blockProcs {
+				if err := os.WriteFile(filepath.Join(dir, "procs"), nil, 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var stderr bytes.Buffer
+			if code := run([]string{"--dir", dir}, &stderr, func() time.Time { return at }, c.sampler.read, noDial); code != 1 {
+				t.Errorf("run = %d, want 1", code)
+			}
+			if want := "gt-hostload: " + c.step + ": "; !strings.HasPrefix(stderr.String(), want) || strings.Count(stderr.String(), "\n") != 1 {
+				t.Errorf("stderr = %q, want one line starting %q", stderr.String(), want)
+			}
+			for _, name := range []string{"2026-11-20.log", "cpu/2026-11-20.log", "halfopen/2026-11-20.log", "egress/2026-11-20.log"} {
+				if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
+					t.Errorf("%s not written before the failure was handled: %v", name, err)
+				}
+			}
+		})
 	}
 }
 
