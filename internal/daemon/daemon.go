@@ -1933,6 +1933,9 @@ func New(config *Config) (*Daemon, error) {
 		containerMode: containerModeFromEnv(os.Getenv),
 		podMode:       sweeprunner.InClusterHost(os.Getenv),
 		envShadowed:   envShadowed,
+		// The daemon pod's /proc is the control VM's, so the sampler reads it
+		// here; a hand-built test Daemon leaves this nil and reads no host.
+		controlVMRead: os.ReadFile,
 	}
 	d.wireRigPoolPanic()
 	d.wireSandboxImagePin(imagevalues.PodPolecatImageFile)
