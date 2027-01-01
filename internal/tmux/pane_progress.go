@@ -9,12 +9,11 @@ import (
 // PaneProgressSignature digests the part of a captured pane that changes when
 // its agent does work: the transcript above the input box.
 //
-// PaneContentSignature is not usable for this. It hashes the whole
-// non-volatile pane, and the input box is not volatile — a nudge typed into a
-// wedged composer is ordinary text to it. Every nudge the town sends to wake a
-// session up would change that signature and restart the very clock those
-// nudges are the evidence for, which is the feedback loop this bead exists to
-// break.
+// A hash of the whole non-volatile pane is not usable for this: the input box
+// is not volatile — a nudge typed into a wedged composer is ordinary text to
+// it. Every nudge the town sends to wake a session up would change that hash
+// and restart the very clock those nudges are the evidence for, which is the
+// feedback loop this bead exists to break.
 //
 // This digest stops at the rule that opens the input box, so nothing landing
 // below it — the composer's own contents, Claude Code's queued-message list and
@@ -26,8 +25,8 @@ import (
 // composer stalled, because pane shape alone cannot separate a wedged composer
 // from a working agent holding a queued nudge.
 //
-// Volatile lines (spinner chrome, elapsed counters) are dropped first, for the
-// reason PaneContentSignature drops them: they redraw on a timer, so they would
+// Volatile lines (spinner chrome, elapsed counters) are dropped first, as
+// isVolatilePaneLine describes: they redraw on a timer, so they would
 // otherwise date themselves as work.
 //
 // Returns "" when the capture has no non-volatile content above the input box,

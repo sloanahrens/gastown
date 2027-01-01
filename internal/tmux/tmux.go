@@ -3,8 +3,6 @@ package tmux
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -3061,39 +3059,6 @@ func isVolatilePaneLine(line string) bool {
 		paneSpinnerRe.MatchString(line) ||
 		paneProgressRe.MatchString(line) ||
 		paneInterruptHintRe.MatchString(line)
-}
-
-// paneContentSignature returns a stable digest of the non-volatile content of a
-// captured pane. Two captures with the same signature show the same screen,
-// spinner chrome aside.
-func paneContentSignature(captured string) string {
-	kept := make([]string, 0, 64)
-	for _, line := range strings.Split(captured, "\n") {
-		if isVolatilePaneLine(line) {
-			continue
-		}
-		kept = append(kept, line)
-	}
-	sum := sha256.Sum256([]byte(strings.Join(kept, "\n")))
-	return hex.EncodeToString(sum[:8])
-}
-
-// PaneContentSignature returns a digest of the pane's non-volatile content:
-// spinner lines, elapsed-time counters, progress percentages and the
-// "esc to interrupt" hint are stripped before hashing (see isVolatilePaneLine).
-//
-// This is the correct "did the screen change?" signal for an unattended agent
-// — unlike the rendered elapsed labels themselves, which measure a
-// single turn. Compare signatures from two captures at least a full stall
-// window apart; equal signatures plus a stale transcript is positive evidence
-// of a stall. An unchanged signature ALONE is not: agents legitimately sit on
-// one screen for many minutes while a long tool call runs.
-func (t *Tmux) PaneContentSignature(session string, lines int) (string, error) {
-	out, err := t.CapturePane(session, lines)
-	if err != nil {
-		return "", err
-	}
-	return paneContentSignature(out), nil
 }
 
 // CapturePaneLines captures the last N lines of a pane as a slice.
