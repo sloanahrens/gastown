@@ -210,10 +210,10 @@ func cloudCheckLastRunPath(townRoot string) string {
 	return filepath.Join(townRoot, filepath.FromSlash(cloudCheckLogRelPath))
 }
 
-// cloudCheckWriteLastRun replaces the town's last-run log with the last
-// cloudCheckLogMax bytes of stdout and stderr, each under a line naming it,
-// redacted and scrubbed line by line. A failed write is one log line and
-// leaves the run's result alone.
+// cloudCheckWriteLastRun replaces the town's last-run log with stdout and
+// stderr, each under a line naming it and each cut to its last cloudCheckLogMax
+// bytes after redaction. A failed write is one log line and leaves the run's
+// result alone.
 func (d *Daemon) cloudCheckWriteLastRun(stdout, stderr []byte) {
 	path := cloudCheckLastRunPath(d.config.TownRoot)
 	body := cloudCheckLogSection("stdout", stdout) + cloudCheckLogSection("stderr", stderr)
@@ -226,12 +226,11 @@ func (d *Daemon) cloudCheckWriteLastRun(stdout, stderr []byte) {
 	}
 }
 
-// cloudCheckLogSection renders one stream under its header: at most its last
-// cloudCheckLogMax bytes, redacted and scrubbed per line so line breaks survive.
+// cloudCheckLogSection renders one stream under its header. Each line is
+// redacted and scrubbed first, so a cut cannot split a URL's userinfo and leave
+// its password behind; then the text keeps at most its last cloudCheckLogMax
+// bytes, starting at a line start. A line longer than the bound keeps nothing.
 func cloudCheckLogSection(name string, b []byte) string {
-	if len(b) > cloudCheckLogMax {
-		b = b[len(b)-cloudCheckLogMax:]
-	}
 	lines := strings.Split(string(b), "\n")
 	for i, line := range lines {
 		lines[i] = land.ScrubText(tierSweepRedactURLs(line))
@@ -239,6 +238,17 @@ func cloudCheckLogSection(name string, b []byte) string {
 	text := strings.Join(lines, "\n")
 	if text != "" && !strings.HasSuffix(text, "\n") {
 		text += "\n"
+	}
+	if len(text) > cloudCheckLogMax {
+		cut := len(text) - cloudCheckLogMax
+		if text[cut-1] != '\n' {
+			if nl := strings.IndexByte(text[cut:], '\n'); nl < 0 {
+				cut = len(text)
+			} else {
+				cut += nl + 1
+			}
+		}
+		text = text[cut:]
 	}
 	return name + " (last 64 KiB):\n" + text
 }

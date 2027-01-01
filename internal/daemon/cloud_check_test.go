@@ -1189,7 +1189,14 @@ func TestCloudCheckLastRunLog(t *testing.T) {
 	}
 }
 
-// TestCloudCheckLastRunLogCutsEachStream: a stream over the bound keeps its last 64 KiB.
+// cloudCheckLineTail is the last cloudCheckLogMax bytes of s from the first line
+// start inside them, the text a stream over the bound keeps.
+func cloudCheckLineTail(s string) string {
+	tail := s[len(s)-cloudCheckLogMax:]
+	return tail[strings.IndexByte(tail, '\n')+1:]
+}
+
+// TestCloudCheckLastRunLogCutsEachStream: a stream over the bound keeps its last 64 KiB, from a line start.
 func TestCloudCheckLastRunLogCutsEachStream(t *testing.T) {
 	t.Parallel()
 	key, stat := cloudCheckPresentKey()
@@ -1205,14 +1212,38 @@ func TestCloudCheckLastRunLogCutsEachStream(t *testing.T) {
 	if len(parts) != 2 {
 		t.Fatalf("last run log has %d stream sections, want 2", len(parts))
 	}
-	if want := "stdout (last 64 KiB):\n" + string(stdout[len(stdout)-cloudCheckLogMax:]); parts[0] != want {
-		t.Errorf("stdout section = %d bytes, want the last %d bytes", len(parts[0]), cloudCheckLogMax)
+	if want := "stdout (last 64 KiB):\n" + cloudCheckLineTail(string(stdout)); parts[0] != want {
+		t.Errorf("stdout section = %d bytes, want the last %d bytes from a line start", len(parts[0]), cloudCheckLogMax)
 	}
-	if want := string(stderr[len(stderr)-cloudCheckLogMax:]); parts[1] != want {
-		t.Errorf("stderr section = %d bytes, want the last %d bytes", len(parts[1]), cloudCheckLogMax)
+	if want := cloudCheckLineTail(string(stderr)); parts[1] != want {
+		t.Errorf("stderr section = %d bytes, want the last %d bytes from a line start", len(parts[1]), cloudCheckLogMax)
 	}
 	if strings.Contains(body, "HEAD-OUT") || strings.Contains(body, "HEAD-ERR") {
 		t.Errorf("last run log holds a stream head, want it dropped")
+	}
+}
+
+// TestCloudCheckLastRunLogRedactsBeforeTheCut: a userinfo URL across the head
+// cut keeps no part of its password in the file. Cutting first would leave
+// "er2secret@..." with no scheme for the redactor to match.
+func TestCloudCheckLastRunLogRedactsBeforeTheCut(t *testing.T) {
+	t.Parallel()
+	const url = "https://user:hunter2secret@app.example.test/run"
+	cutAt := strings.Index(url, "hunter") + len("hunt") // the head cut lands inside the password
+	// The stream is "head\n" + url + "\n" + tail + "\n", so the cut at len-64 KiB lands cutAt bytes into the URL.
+	tail := strings.Repeat("y", cloudCheckLogMax+cutAt-len(url)-2)
+	key, stat := cloudCheckPresentKey()
+	d, _, _ := cloudCheckTestDaemon(t, cloudCheckConfig(true, "10m", "", key),
+		func(*agentconfig.CloudCheckConfig) string { return key }, stat)
+	d.cloudCheck.run = nil
+	stdout := []byte("head\n" + url + "\n" + tail + "\n")
+	d.execCmd = func(*exec.Cmd) ([]byte, []byte, error) { return stdout, nil, cloudCheckExitErr(3) }
+	d.runCloudCheckPatrol()
+	body := cloudCheckLastRunLog(t, d)
+	for _, leak := range []string{"hunter", "secret"} {
+		if strings.Contains(body, leak) {
+			t.Errorf("last run log holds %q from the URL's password, want it redacted before the cut", leak)
+		}
 	}
 }
 
