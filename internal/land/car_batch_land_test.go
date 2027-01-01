@@ -281,13 +281,13 @@ func TestLandBatchFallbackWritesNoReviewRecords(t *testing.T) {
 					t.Errorf("%s after the batch: %d line(s), %d round(s), %d comment(s); want none", w.BeadID, lines, rounds, verdicts)
 				}
 			}
-			// Each member lands in its own turn from its stored review, with no om.
 			bw.l.Candidate, bw.f.merger.fn = &fakeCandidate{res: pass}, nil
 			landing := []Work{w1}
 			if !tc.unstored {
 				landing = append(landing, w2)
 			}
 			for _, w := range landing {
+				bw.f.base = bw.f.originMain()
 				if res, err := bw.l.Land(context.Background(), w); err != nil || res.LandedCommit == "" {
 					t.Errorf("Land(%s) = %+v, %v; want it landed", w.BeadID, res, err)
 				}
