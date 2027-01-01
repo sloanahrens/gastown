@@ -71,10 +71,13 @@ td.n,th.n{text-align:right}
 .hcap{height:4px;background:repeating-linear-gradient(45deg,var(--violet) 0 2px,transparent 2px 4px)}
 /* The landings-per-day bars. Scoped under .ldays: the velocity rows below share
    the .dbars and .dbar class names, and their bars are absolutely placed. */
-.ldays .dbars{display:flex;align-items:stretch;gap:2px;height:150px}
+.ldays .dbars{position:relative;display:flex;align-items:stretch;gap:2px;height:150px}
 .ldays .dbar{position:static;background:none;flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:stretch;min-width:0;text-align:center}
 .ldays .dbar i{display:block;min-height:1px}
-.ldays .dcount,.ldays .dday{font-size:11px;color:var(--dim);white-space:nowrap;overflow:hidden}
+.ldays .dcount,.ldays .dday{font-size:11px;color:var(--dim);white-space:nowrap;overflow:hidden;height:14px;line-height:14px}
+.ldays .dplot{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:stretch;min-height:0}
+.ldays .droll{font-size:11px;color:var(--dim)}
+.ldays .dline{position:absolute;left:0;right:0;top:14px;height:122px;width:100%;pointer-events:none;overflow:visible}
 .ldays .dtoday i{opacity:.5}
 /* The per-rig segments of a day's bar and their legend under the chart, scoped
    under .ldays for the same reason as the bars above. */
@@ -1718,17 +1721,32 @@ function estimateDayRows(days) {
 // (at least 1 percent when landed), and the date as MM-DD. A day carrying its
 // rigs draws a stack in place of the single bar, its hover lists the day's rig
 // counts in series order, and the rigs of the window get a legend under the
-// bars; a day without them draws the single bar as before. Null for no usable
-// day; non-object entries are skipped.
-function landingDayBars(days) {
+// bars; a day without them draws the single bar as before. With a rolling
+// series, its points whose day has a column and whose n is finite draw a line
+// over the plot band on the shared scale (larger of largest day and point),
+// labeled with the first peak's local date and hour. Null for no usable day;
+// non-object entries are skipped.
+function landingDayBars(days, rolling) {
   if (!Array.isArray(days)) return null;
   const cols = days.filter(d => d && typeof d === "object");
   if (!cols.length) return null;
   const counts = cols.map(d => Math.max(0, Number(d.landed) || 0));
-  const top = Math.max(...counts);
+  const colOf = new Map(cols.map((d, i) => [String(d.day || ""), i]));
+  const pts = [];
+  for (const p of Array.isArray(rolling) ? rolling : []) {
+    if (!p || typeof p !== "object" || typeof p.n !== "number" || !Number.isFinite(p.n)) continue;
+    const day = String(p.day || ""), frac = Number(p.frac);
+    if (!colOf.has(day) || !Number.isFinite(frac)) continue;
+    pts.push({i: colOf.get(day), frac, n: p.n, day, at: String(p.at || "")});
+  }
+  const top = Math.max(...counts, ...pts.map(p => p.n));
   const series = landingRigSeries(days);
   const box = el("div", "ldays");
   box.append(el("div", "k title", "landings per day, last 14 days"));
+  if (pts.length) {
+    const pk = pts.reduce((a, p) => p.n > a.n ? p : a);
+    box.append(el("div", "droll", "rolling 24h · peak " + pk.n + " · " + pk.day.slice(5) + " " + pk.at.slice(11, 13) + ":00"));
+  }
   const bars = el("div", "dbars");
   cols.forEach((d, i) => {
     const n = counts[i];
@@ -1744,17 +1762,26 @@ function landingDayBars(days) {
     const col = el("div", "dbar" + (today ? " dtoday" : ""));
     col.title = day + " · " + n + " landed" + (rigCounts.length ? " (" + rigCounts.join(", ") + ")" : "") + (today ? " · today so far" : "");
     col.append(el("span", "dcount", String(n)));
+    const plot = el("div", "dplot");
     const stack = landingDayStack(d.rigs, series, n, top);
     if (stack) {
-      col.append(stack);
+      plot.append(stack);
     } else if (n > 0) {
       const bar = el("i", "hok");
       bar.style.height = Math.max(1, Math.round(n / top * 100)) + "%";
-      col.append(bar);
+      plot.append(bar);
     }
+    col.append(plot);
     col.append(el("span", "dday", day.slice(5)));
     bars.append(col);
   });
+  if (pts.length) {
+    const span = top > 0 ? top : 1, svg = svgEl("svg", {viewBox: "0 0 " + cols.length + " " + span, preserveAspectRatio: "none", class: "dline"});
+    const round = v => String(Math.round(v * 1000) / 1000);
+    const coords = pts.map(p => round(p.i + p.frac) + "," + round(span - p.n)).join(" ");
+    svg.append(svgEl("polyline", {points: coords, fill: "none", stroke: "#f0f6fc", "stroke-width": "1.5", "vector-effect": "non-scaling-stroke"}));
+    bars.append(svg);
+  }
   box.append(bars);
   const legend = landingRigLegend(series);
   if (legend) box.append(legend);
@@ -2034,7 +2061,7 @@ function renderTrend(s) {
   const bands = estimateBandRows(s.mango);
   // Both sit beside the landings-per-day chart as one split. With no
   // chart the split is null, and the two blocks stand one under the other.
-  const split = estimateSplit(est, bands, landingDayBars(t.landing_days || []));
+  const split = estimateSplit(est, bands, landingDayBars(t.landing_days || [], t.landing_rolling));
   if (split) {
     lhbody.append(split);
   } else {
