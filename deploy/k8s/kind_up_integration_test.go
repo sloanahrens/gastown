@@ -172,7 +172,7 @@ func TestIntegrationKindFreshUp(t *testing.T) {
 		name string
 		ok   bool
 	}{
-		{"colima profile is started with its resources, without activating its context", strings.Contains(calls, "colima start gt-sbx --activate=false --cpu 12 --memory 24 --disk 60 --vm-type vz --runtime docker")},
+		{"colima profile is started with its resources, without activating its context", strings.Contains(calls, "colima start gt-sbx --activate=false --cpu 6 --memory 10 --disk 60 --vm-type vz --runtime docker")},
 		{"the registry is started on a loopback port before the cluster", strings.Contains(calls, "run -d --restart=always -p 127.0.0.1:5001:5000 -v gt-registry-data:/var/lib/registry -e REGISTRY_STORAGE_DELETE_ENABLED=true --name gt-registry registry:2") && before(calls, "docker run -d", "kind create cluster")},
 		{"kind lists clusters and the cluster exists before the chart is installed", strings.Contains(calls, "kind get clusters") && before(calls, "kind create cluster", "helm upgrade --install")},
 		{"nodes get the registry mirror and the pool layout is checked with an exact label query", strings.Contains(hosts, `server = "http://gt-registry:5000"`) && strings.Contains(calls, "get nodes -l gt.dev/pool")},
