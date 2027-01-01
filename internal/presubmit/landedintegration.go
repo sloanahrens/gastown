@@ -193,8 +193,8 @@ func nonTestDeclChanged(path string, before, head []byte, print func(io.Writer, 
 	return !slices.Equal(old, cur), nil
 }
 
-// mergeBase returns the commit the branch forked from: the file a removed line
-// is judged against, since the diff is taken from it to HEAD.
+// mergeBase returns the commit the branch forked from: the diff is taken from
+// it to HEAD.
 func mergeBase(run Runner, base string) (string, error) {
 	out, err := run([]string{"merge-base", "--end-of-options", base, "HEAD"})
 	if err != nil {
