@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/beads/beadsfake"
 )
 
 // reuseAskRecord is the review-ahead record a stored review of key leaves, made
@@ -1665,7 +1666,10 @@ func TestVerdictReuseRetriedLandingReusesAgain(t *testing.T) {
 // TestVerdictReuseRekeyMissesDecisionComment: a decision comment added since the review still misses.
 func TestVerdictReuseRekeyMissesDecisionComment(t *testing.T) {
 	t.Parallel()
-	bw, w, _, _ := rekeyAfterRace(t)
+	bw, w, before, after := rekeyAfterRace(t)
+	if after.InputDigest == before.InputDigest {
+		t.Fatal("the stored record was not re-keyed on the new rounds text; the comment below would be tested against an un-rekeyed record")
+	}
 	must(t, bw.f.bd.AddCommentAs(w.BeadID, "gastown/polecats/opa", "REBUTTAL: the finding is resolved"))
 	if _, err := bw.l.Land(context.Background(), w); err != nil {
 		t.Fatalf("second Land: %v", err)
@@ -1675,34 +1679,61 @@ func TestVerdictReuseRekeyMissesDecisionComment(t *testing.T) {
 	}
 }
 
-// TestVerdictReuseRekeyFailureLogsAndLands: an unreadable, unwritable or unkeyable record logs and lands.
+// rekeyArmer arms a row's re-key failure when the second landing writes its
+// verdict comment, which comes after the reuse lookup and before the re-key.
+type rekeyArmer struct {
+	*beadsfake.Fake
+	armed bool
+	arm   func() error
+	err   error
+}
+
+func (a *rekeyArmer) AddComment(id, text string) error {
+	if !a.armed && strings.HasPrefix(text, "om ") {
+		a.armed = true
+		a.err = a.arm()
+	}
+	return a.Fake.AddComment(id, text)
+}
+
+// TestVerdictReuseRekeyFailureLogsAndLands: a record that cannot be read,
+// written or re-keyed, or is deleted before the re-key, logs and lands.
 func TestVerdictReuseRekeyFailureLogsAndLands(t *testing.T) {
 	t.Parallel()
-	for name, stub := range map[string]func(*batchWorld){
-		"read fails": func(bw *batchWorld) {
-			reads := 0
-			bw.store.readFile = func(path string) ([]byte, error) {
-				if reads++; reads == 1 {
-					return os.ReadFile(path)
-				}
-				return nil, errors.New("store unreadable")
+	tests := map[string]func(*testing.T, *batchWorld, Work) func() error{
+		"read fails": func(_ *testing.T, bw *batchWorld, _ Work) func() error {
+			return func() error {
+				bw.store.readFile = func(string) ([]byte, error) { return nil, errors.New("store unreadable") }
+				return nil
 			}
 		},
-		"write fails": func(bw *batchWorld) {
-			bw.store.writeFile = func(string, []byte, os.FileMode) error { return errors.New("store unwritable") }
+		"write fails": func(_ *testing.T, bw *batchWorld, _ Work) func() error {
+			return func() error {
+				bw.store.writeFile = func(string, []byte, os.FileMode) error { return errors.New("store unwritable") }
+				return nil
+			}
 		},
-		"key fails": func(bw *batchWorld) {
-			bw.l.openRepo = func(dir string) Repo { return &barRepo{Repo: bw.f.git.Open(dir), text: keyOMConfig, failFrom: 5} }
+		"key fails": func(t *testing.T, bw *batchWorld, _ Work) func() error {
+			dir := t.TempDir()
+			return func() error { bw.l.OMConfigPath = dir; return nil }
 		},
-	} {
+		"record missing": func(_ *testing.T, bw *batchWorld, w Work) func() error {
+			return func() error { return bw.store.Delete(w.BeadID) }
+		},
+	}
+	for name, stub := range tests {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			bw, w, _, _ := rekeyAfterRace(t)
-			stub(bw)
+			armer := &rekeyArmer{Fake: bw.f.bd, arm: stub(t, bw, w)}
+			bw.l.Beads = armer
 			var out bytes.Buffer
 			bw.l.Out = &out
 			if res, err := bw.l.Land(context.Background(), w); err != nil || res.LandedCommit == "" {
 				t.Fatalf("Land = %+v, %v; want it landed", res, err)
+			}
+			if armer.err != nil {
+				t.Fatalf("arming the %s stub: %v", name, armer.err)
 			}
 			if !strings.Contains(out.String(), "could not be re-keyed") {
 				t.Errorf("log = %q; want the re-key failure named", out.String())
