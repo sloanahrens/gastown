@@ -14,6 +14,8 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/jonboulle/clockwork"
+
 	"github.com/steveyegge/gastown/internal/sweeprunner"
 )
 
@@ -637,4 +639,101 @@ func TestPatrolGuardTierSweepSmoke(t *testing.T) {
 			t.Errorf("heartbeat panics = %+v, want one patrol:tier_sweep_smoke record for the smoke panic", recs)
 		}
 	})
+}
+
+// newSweepSmokeRetryDaemon is a temp-town daemon whose launch seam steps through results, repeating the last.
+func newSweepSmokeRetryDaemon(t *testing.T, now time.Time, results ...tierSweepLaunch) (*Daemon, *clockwork.FakeClock, *int) {
+	t.Helper()
+	d, _, _, _ := newTierSweepDaemon(t, now, "gastown")
+	d.patrolConfig.Patrols.TierSweep.Runner = runnerTestConfig(t)
+	d.tierSweepSeams.localMainSHA = func(string) (string, error) { return runnerTestSHA, nil }
+	launches := 0
+	d.tierSweepSeams.launch = func(context.Context, tierSweepStage, sweeprunner.Spec) tierSweepLaunch {
+		l := results[min(launches, len(results)-1)]
+		launches++
+		return l
+	}
+	return d, d.clk().(*clockwork.FakeClock), &launches
+}
+
+// readSweepSmokeRecord decodes the launch-smoke record from the daemon's town.
+func readSweepSmokeRecord(t *testing.T, d *Daemon) sweepSmokeRecord {
+	t.Helper()
+	data, err := os.ReadFile(sweepSmokeRecordPath(d.config.TownRoot))
+	if err != nil {
+		t.Fatalf("read record: %v", err)
+	}
+	var got sweepSmokeRecord
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatalf("decode record %s: %v", data, err)
+	}
+	return got
+}
+
+// TestSweepSmokeDeclinedRetries pins retry steps, the 3-minute window and first-attempt failures.
+func TestSweepSmokeDeclinedRetries(t *testing.T) {
+	t.Parallel()
+	now := atHour(time.Now(), 15)
+	start := now.Add(-time.Minute)
+	declined := tierSweepLaunch{exitCode: -1, declined: true}
+	for _, tc := range []struct {
+		name     string
+		results  []tierSweepLaunch
+		launches int
+		elapsed  time.Duration
+		want     sweepSmokeRecord
+	}{
+		{"declined then started", []tierSweepLaunch{declined, {exitCode: 0}}, 2, 15 * time.Second,
+			sweepSmokeRecord{Time: now.Add(15 * time.Second), DaemonStart: start, Outcome: "started"}},
+		{"declined throughout", []tierSweepLaunch{declined}, 12, 3 * time.Minute,
+			sweepSmokeRecord{Time: now.Add(165 * time.Second), DaemonStart: start, Outcome: "declined"}},
+		{"failed first", []tierSweepLaunch{{exitCode: -1, err: errors.New("killed\nmore")}}, 1, 0,
+			sweepSmokeRecord{Time: now, DaemonStart: start, Outcome: "failed", Detail: "killed"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			d, clk, launches := newSweepSmokeRetryDaemon(t, now, tc.results...)
+			runOnClock(t, clk, 15*time.Second, func() {
+				d.recordSweepSmokeAtStart(context.Background(), start)
+			})
+			got := readSweepSmokeRecord(t, d)
+			if !got.Time.Equal(tc.want.Time) || !got.DaemonStart.Equal(tc.want.DaemonStart) ||
+				got.Outcome != tc.want.Outcome || got.Detail != tc.want.Detail {
+				t.Errorf("record = %+v, want %+v", got, tc.want)
+			}
+			if *launches != tc.launches || clk.Now().Sub(now) != tc.elapsed {
+				t.Errorf("launches = %d, clock advanced %s; want %d and %s", *launches, clk.Now().Sub(now), tc.launches, tc.elapsed)
+			}
+		})
+	}
+}
+
+// TestSweepSmokeDeclinedRetryStopsOnContextEnd: an ended context records declined and launches no more.
+func TestSweepSmokeDeclinedRetryStopsOnContextEnd(t *testing.T) {
+	t.Parallel()
+	now := atHour(time.Now(), 15)
+	d, clk, launches := newSweepSmokeRetryDaemon(t, now, tierSweepLaunch{exitCode: -1, declined: true})
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		d.recordSweepSmokeAtStart(ctx, now.Add(-time.Minute))
+	}()
+	// The declined launch must be waiting on the clock before the context ends;
+	// a smoke that returned at once has nothing to cancel.
+	waitCtx, stop := context.WithTimeout(context.Background(), signalWait)
+	defer stop()
+	if err := clk.BlockUntilContext(waitCtx, 1); err != nil {
+		cancel()
+		within(t, signalWait, "the smoke after the missing clock wait", done)
+		t.Fatalf("the declined launch did not wait on the daemon's clock: %v", err)
+	}
+	cancel()
+	within(t, signalWait, "the record after the context ended", done)
+	if *launches != 1 {
+		t.Errorf("launches = %d, want 1: an ended context launches no more", *launches)
+	}
+	if got := readSweepSmokeRecord(t, d); got.Outcome != "declined" || !got.Time.Equal(now) {
+		t.Errorf("record = %+v, want declined at %v", got, now)
+	}
 }
