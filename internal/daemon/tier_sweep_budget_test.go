@@ -3,9 +3,11 @@ package daemon
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -191,6 +193,85 @@ func TestTierSweepBudgetStepVerdictLog(t *testing.T) {
 				t.Errorf("log = %q, budget over lines = %d, want %d", logs.String(), got, c.wantOverLines)
 			}
 		})
+	}
+}
+
+// TestTierSweepBudgetKeepsRuns: a budget step whose log was not read keeps the
+// earlier runs in the record it writes.
+func TestTierSweepBudgetKeepsRuns(t *testing.T) {
+	t.Parallel()
+	now := atHour(time.Now(), 15)
+	kept := []map[string]float64{{"internal/a": 2.5}}
+	for _, c := range []struct {
+		name, body string
+		missing    bool
+	}{
+		{"a missing log keeps the earlier runs", "", true},
+		{"an empty log keeps the earlier runs", "", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			d, bd := runnerCycleDaemon(t, now, runnerTestConfig(t), "")
+			d.tierSweepSeams.beads = func(string) tierSweepBeadStore { return bd }
+			path := filepath.Join(filepath.Dir(tierSweepStatePath(d.config.TownRoot, "gastown")), "gastown-budget.json")
+			prev := tiersweep.BudgetRecord{At: now.Add(-25 * time.Hour), SHA: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Runs: kept}
+			if err := tiersweep.WriteBudgetRecord(path, prev); err != nil {
+				t.Fatal(err)
+			}
+			d.tierSweepSeams.launch = func(_ context.Context, _ tierSweepStage, s sweeprunner.Spec) tierSweepLaunch {
+				writeBudgetResult(t, s, now, false)
+				if !c.missing {
+					writeBudgetLog(t, s, c.body)
+				}
+				return tierSweepLaunch{exitCode: -1}
+			}
+			d.TierSweepBudgetStep(context.Background(), "gastown", runnerTestSHA)
+			rec, err := tiersweep.ReadBudgetRecord(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(rec.Runs, kept) || rec.Unreadable == "" {
+				t.Errorf("record = %+v (%v), want the unread record with runs %v", rec, err, kept)
+			}
+		})
+	}
+}
+
+// TestTierSweepBudgetLoadLog: a judged load factor logs its package count and
+// an excused overrun's line says it was excused by load.
+func TestTierSweepBudgetLoadLog(t *testing.T) {
+	t.Parallel()
+	now := atHour(time.Now(), 15)
+	d, bd := runnerCycleDaemon(t, now, runnerTestConfig(t), "")
+	d.tierSweepSeams.beads = func(string) tierSweepBeadStore { return bd }
+	var logs strings.Builder
+	d.logger = log.New(&logs, "", 0)
+	path := filepath.Join(filepath.Dir(tierSweepStatePath(d.config.TownRoot, "gastown")), "gastown-budget.json")
+	prevRuns := map[string]float64{"internal/a": 5}
+	var body strings.Builder
+	for i := 0; i < 10; i++ {
+		pkg := fmt.Sprintf("internal/p%d", i)
+		prevRuns[pkg] = 1
+		fmt.Fprintf(&body, "CPU: %s 1.5s\n", pkg)
+	}
+	body.WriteString("CPU: internal/a 14s\nBUDGET: internal/a used 14s user CPU (sys 1s, wall 99s) (limit 10s user CPU); slowest:\n")
+	prev := tiersweep.BudgetRecord{At: now.Add(-25 * time.Hour), SHA: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Runs: []map[string]float64{prevRuns}}
+	if err := tiersweep.WriteBudgetRecord(path, prev); err != nil {
+		t.Fatal(err)
+	}
+	d.tierSweepSeams.launch = func(_ context.Context, _ tierSweepStage, s sweeprunner.Spec) tierSweepLaunch {
+		writeBudgetResult(t, s, now, false)
+		writeBudgetLog(t, s, body.String())
+		return tierSweepLaunch{exitCode: -1}
+	}
+	d.TierSweepBudgetStep(context.Background(), "gastown", runnerTestSHA)
+	for _, want := range []string{
+		"tier_sweep: gastown: budget load factor 1.50 from 11 packages",
+		"tier_sweep: gastown: budget over: internal/a cpu 14s, firm, excused by load",
+	} {
+		if !strings.Contains(logs.String(), want) {
+			t.Errorf("log = %q, want %q", logs.String(), want)
+		}
 	}
 }
 

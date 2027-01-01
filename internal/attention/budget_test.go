@@ -50,6 +50,9 @@ func TestTierBudgetItem(t *testing.T) {
 			"unit tier time budget: 1 package over: internal/a (cpu 11s); that part of the run could not be read: budget exited 2 after the overruns"},
 		{"unconfirmed and unreadable", tiersweep.BudgetRecord{Over: []tiersweep.BudgetOver{over("internal/a", "cpu", 11, false)}, Unreadable: "budget exited 2 with no overrun line"}, true,
 			"unit tier time budget: CPU over once, not confirmed: internal/a 11s; that part of the run could not be read: budget exited 2 with no overrun line"},
+		{"excused cpu only", tiersweep.BudgetRecord{Over: []tiersweep.BudgetOver{{Package: "internal/a", Kind: "cpu", Firm: true, Excused: true, Seconds: 14}}}, false, ""},
+		{"excused cpu with confirmed cpu", tiersweep.BudgetRecord{Over: []tiersweep.BudgetOver{{Package: "internal/a", Kind: "cpu", Firm: true, Excused: true, Seconds: 14}, over("internal/b", "cpu", 11, true)}}, true,
+			"unit tier time budget: 1 package over: internal/b (cpu 11s)"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
