@@ -94,6 +94,15 @@ func (bw *batchWorld) storeRejection(t *testing.T, w Work) {
 	}
 }
 
+// storeOtherHead stores an approve for w's bead at another head, which does not fit w.
+func (bw *batchWorld) storeOtherHead(t *testing.T, w Work) {
+	t.Helper()
+	w.Head = bw.addWork(t, "gt-other", "polecat/other/gt-other+x1", bw.f.base, map[string]string{"x.txt": "x\n"}, false).Head
+	if err := bw.store.Put(reuseAskRecord(bw.key(t, w), bw.f.base, bw.l.now().Add(-time.Minute))); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // wtPath is the landing worktree the fixture's first slot uses.
 func (bw *batchWorld) wtPath() string { return filepath.Join(bw.f.workRoot, "wt") }
 
@@ -157,6 +166,7 @@ func TestStackBatchLeaves(t *testing.T) {
 		labels   []string
 		conflict bool
 		firstBad bool
+		stale    bool
 		edit     func(*batchWorld, Work)
 		wantLine string
 	}{
@@ -165,9 +175,11 @@ func TestStackBatchLeaves(t *testing.T) {
 		{name: "shared file", files: map[string]string{"g1.txt": "other\n"}, seed: true,
 			wantLine: "gt-two: batch: left for its own turn: it changes g1.txt, which a stacked member changes"},
 		{name: "no stored review", files: map[string]string{"u.txt": "u\n"},
-			wantLine: "gt-two: batch: left for its own turn: it has no stored review to reuse"},
+			wantLine: "gt-two: batch: left for its own turn: no stored review exists (the ahead review has not started or not finished)"},
 		{name: "no stored review first", files: map[string]string{"u.txt": "u\n"}, firstBad: true,
-			wantLine: "gt-two: batch: left for its own turn: it has no stored review to reuse"},
+			wantLine: "gt-two: batch: left for its own turn: no stored review exists (the ahead review has not started or not finished)"},
+		{name: "stored approve for another head", files: map[string]string{"o.txt": "o\n"}, stale: true,
+			wantLine: "gt-two: batch: left for its own turn: its stored review does not fit this landing"},
 		{name: "revert label", files: map[string]string{"r.txt": "r\n"}, seed: true, labels: []string{batchRevertLabel},
 			wantLine: "gt-two: batch: left for its own turn: it is a revert"},
 		{name: "later member conflict", from: func(bw *batchWorld) string { return bw.main0 },
@@ -204,6 +216,9 @@ func TestStackBatchLeaves(t *testing.T) {
 				from = tc.from(bw)
 			}
 			bad := bw.addWork(t, "gt-two", "polecat/two/gt-two+x1", from, tc.files, tc.seed, tc.labels...)
+			if tc.stale {
+				bw.storeOtherHead(t, bad)
+			}
 			if tc.conflict {
 				rec := reuseAskRecord(bw.key(t, bad), bw.f.base, bw.l.now().Add(-time.Minute))
 				rec.Outcome, rec.Verdict = aheadOutcomeConflict, Verdict{}
@@ -251,6 +266,32 @@ func TestStackBatchLeaves(t *testing.T) {
 			}
 			if got := bw.f.originMain(); got != bw.f.base {
 				t.Errorf("origin/main moved to %s; want %s", got, bw.f.base)
+			}
+		})
+	}
+}
+
+// TestStackBatchNoStoredReason: the reason names the store answer that leaves a work.
+func TestStackBatchNoStoredReason(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		edit func(*batchWorld)
+		want string
+	}{
+		{name: "no store", edit: func(bw *batchWorld) { bw.l.Ahead = nil }, want: noStoredReviewAbsent},
+		{name: "record cannot be read", want: "its stored review cannot be read", edit: func(bw *batchWorld) {
+			bw.store.readFile = func(string) ([]byte, error) { return nil, errors.New("record unreadable") }
+		}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			bw := newBatchWorld(t)
+			w := bw.addWork(t, "gt-two", "polecat/two/gt-two+x1", bw.f.base, map[string]string{"u.txt": "u\n"}, false)
+			tc.edit(bw)
+			if got := bw.l.noStoredReviewReason(w); got != tc.want {
+				t.Errorf("reason = %q; want %q", got, tc.want)
 			}
 		})
 	}
