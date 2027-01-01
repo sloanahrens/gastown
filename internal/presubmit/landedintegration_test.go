@@ -167,6 +167,7 @@ func TestChangedIntegrationTests(t *testing.T) {
 		}, map[string]string{"plugins/u_test.go": testSrc("func TestA(t *testing.T) {}")}, nil, nil, nil, ""},
 		{"a failed file list is an error", planGit{fakeGit: fakeGit{diffErr: boom}}, nil, nil, nil, nil, "git diff"},
 		{"a failed merge-base read is an error", planGit{fakeGit: fakeGit{diff: "A\tpkg/a_test.go\n", mergeBase: "abc", mergeErr: boom}}, nil, nil, nil, nil, "merge-base"},
+		{"a merge-base that prints nothing is an error", planGit{fakeGit: fakeGit{diff: "A\tpkg/a_test.go\n"}}, nil, nil, nil, nil, "git merge-base main HEAD: no common ancestor"},
 		{"a failed head read is an error", planGit{fakeGit: fakeGit{diff: "A\tpkg/a_test.go\n", mergeBase: "abc"}}, nil, boom, nil, nil, "reading pkg/a_test.go"},
 		{"a head that does not parse is an error", planGit{fakeGit: fakeGit{diff: "A\tpkg/a_test.go\n", mergeBase: "abc"}}, map[string]string{"pkg/a_test.go": integrationTag + "package x\nfunc (\n"}, nil, nil, nil, "pkg/a_test.go"},
 		{"a failed merge-base file read is an error", planGit{fakeGit: fakeGit{diff: "M\tpkg/a_test.go\n", mergeBase: "abc"}}, map[string]string{"pkg/a_test.go": taggedSrc("func TestA(t *testing.T) {}")}, nil, nil, nil, "merge base"},
