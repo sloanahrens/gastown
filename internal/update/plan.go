@@ -35,6 +35,8 @@ type PlanOptions struct {
 	// carries it as Target.MainSHA for the report. Empty means the target is
 	// main's tip, as it is for every run without a pod target.
 	ImagesCommit string
+	// PreviousOutcome is the last record's outcome, "" when none; non-ok plans verify.
+	PreviousOutcome Outcome
 }
 
 // podMaintenanceReason is the maintenance step's reason for a pod target: the
@@ -61,6 +63,7 @@ const podDrainReason = "the daemon runs as a pod: it drains itself on stop"
 // step is planned not to run for every target, since gt update starts no
 // maintenance cycle. A pod target also plans its drain and lift not to run,
 // since its daemon drains itself on stop and the run takes no dispatch hold.
+// Without an install, an outcome other than ok plans verify alone.
 func BuildPlan(ctx context.Context, p Probes, o PlanOptions) ([]StepRecord, Target, error) {
 	var target Target
 
@@ -110,12 +113,17 @@ func BuildPlan(ctx context.Context, p Probes, o PlanOptions) ([]StepRecord, Targ
 		lift, liftReason = false, podDrainReason
 	}
 
+	verify, verifyReason := install, followReason
+	if !install && o.PreviousOutcome != "" && o.PreviousOutcome != OutcomeOK {
+		verify, verifyReason = true, "the last run did not end ok"
+	}
+
 	steps := []StepRecord{
 		{Name: StepDrain, WillRun: drain, Reason: drainReason},
 		{Name: StepMaintenance, WillRun: false, Reason: maintenanceReason},
 		{Name: StepInstall, WillRun: install, Reason: installReason},
 		{Name: StepRestart, WillRun: install, Reason: followReason},
-		{Name: StepVerify, WillRun: install, Reason: followReason},
+		{Name: StepVerify, WillRun: verify, Reason: verifyReason},
 		{Name: StepLift, WillRun: lift, Reason: liftReason},
 	}
 	applySelection(steps, o)

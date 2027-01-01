@@ -688,3 +688,26 @@ func TestHostTargetStillTargetsMainTip(t *testing.T) {
 		t.Errorf("install reason = %q, want the main wording", reason)
 	}
 }
+
+// TestPlanPreviousOutcome holds verify to the previous record's outcome.
+func TestPlanPreviousOutcome(t *testing.T) {
+	t.Parallel()
+	installed := func() *fakeProbes { return &fakeProbes{installed: "abc1234", main: "abc1234", published: true} }
+	for _, outcome := range []Outcome{OutcomePartial, OutcomeFailed, OutcomeAborted, OutcomeInterrupted, OutcomeRunning} {
+		steps := planFor(t, installed(), PlanOptions{PreviousOutcome: outcome})
+		if v := stepNamed(t, steps, StepVerify); !v.WillRun || v.Reason != "the last run did not end ok" {
+			t.Errorf("%s: verify = (%v, %q), want running with %q", outcome, v.WillRun, v.Reason, "the last run did not end ok")
+		}
+		for _, name := range []StepName{StepDrain, StepMaintenance, StepInstall, StepRestart, StepLift} {
+			if s := stepNamed(t, steps, name); s.WillRun {
+				t.Errorf("%s after %s: WillRun = true, want false", name, outcome)
+			}
+		}
+	}
+	if v := stepNamed(t, planFor(t, installed(), PlanOptions{Only: map[StepName]bool{StepVerify: true}, PreviousOutcome: OutcomePartial}), StepVerify); !v.WillRun {
+		t.Errorf("--only verify turned verify off (reason %q)", v.Reason)
+	}
+	if v := stepNamed(t, planFor(t, installed(), PlanOptions{Skip: map[StepName]bool{StepVerify: true}, PreviousOutcome: OutcomePartial}), StepVerify); v.WillRun || v.Reason != "skipped by --skip" {
+		t.Errorf("--skip verify: verify = (%v, %q), want skipped", v.WillRun, v.Reason)
+	}
+}

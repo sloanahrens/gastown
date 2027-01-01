@@ -1426,3 +1426,51 @@ func TestRunAppendsHistoryOnEveryEnding(t *testing.T) {
 		}
 	})
 }
+
+// TestRunInstalledCommitPlansByPreviousOutcome: partial verifies, ok or none plans nothing.
+func TestRunInstalledCommitPlansByPreviousOutcome(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		previous    Outcome
+		seed        bool
+		wantOutcome Outcome
+		wantVerify  StepResult
+	}{
+		{OutcomePartial, true, OutcomePartial, ResultFailed},
+		{OutcomeOK, true, OutcomeOK, ResultSkipped},
+		{"", false, OutcomeOK, ResultSkipped},
+	} {
+		f := newRunFixture(t)
+		f.probes.installed = runTestSHA
+		f.verify.gt = verifyTestOld
+		if tc.seed {
+			if err := f.store.Write(State{Outcome: tc.previous}); err != nil {
+				t.Fatalf("seed record: %v", err)
+			}
+		}
+		final, err := f.run(context.Background())
+		checks := f.verify.gtCalls > 0
+		if err != nil || final.Outcome != tc.wantOutcome || step(t, final, StepVerify).Result != tc.wantVerify || f.inst.calls != 0 || checks != (tc.previous == OutcomePartial) {
+			t.Errorf("after %q: err %v, outcome %q, verify %q, installs %d, checks %v; want %q, %q, 0, %v", tc.previous, err, final.Outcome, step(t, final, StepVerify).Result, f.inst.calls, checks, tc.wantOutcome, tc.wantVerify, tc.previous == OutcomePartial)
+		}
+	}
+}
+
+// TestRunUnreadableRecordReturnsBeforeWriting: bad state ends the run untouched.
+func TestRunUnreadableRecordReturnsBeforeWriting(t *testing.T) {
+	t.Parallel()
+	f := newRunFixture(t)
+	f.store.Dir = t.TempDir()
+	bad := []byte("{not json")
+	if err := os.WriteFile(f.store.Path(), bad, 0o600); err != nil {
+		t.Fatalf("write unreadable state: %v", err)
+	}
+	_, err := f.run(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "parse update state") {
+		t.Fatalf("Run error = %v, want the read error", err)
+	}
+	after, readErr := os.ReadFile(f.store.Path())
+	if readErr != nil || !bytes.Equal(after, bad) || f.inst.calls != 0 {
+		t.Errorf("unreadable record: state %q (err %v), installs %d; want unchanged", after, readErr, f.inst.calls)
+	}
+}
