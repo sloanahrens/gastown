@@ -400,7 +400,7 @@ func TestRunTrackerReplayRefusalAfterAnAppliedEventNamesBothSeqs(t *testing.T) {
 		{Seq: 5, Op: "updated", IssueID: "gt-1", Comment: strPtr("defer_until")},
 	}
 	var out, errOut bytes.Buffer
-	err := runTrackerReplay(replayFixture(events), &out, &errOut, "gastown", 0, false)
+	err := runTrackerReplay(replayFixture(events), &out, &errOut, "gastown", 2, false)
 	var u *trackerreplay.UnreplayableError
 	if !errors.As(err, &u) {
 		t.Fatalf("runTrackerReplay = %v, want the refusal", err)
