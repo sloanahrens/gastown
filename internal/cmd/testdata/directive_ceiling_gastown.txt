@@ -1,0 +1,7 @@
+# Rendered size of the gastown rig's seat directive in bytes: the ceiling that
+# TestRigDirectiveCeiling holds .gastown/directives/_common.md and
+# .gastown/directives/polecat.md to (internal/cmd/directive_rig_ceiling_test.go).
+# It moves only down. A commit that cuts a rule or merges two lowers this number
+# to the size it renders; no commit raises it. A rule that needs room cuts or
+# merges another first.
+7684
