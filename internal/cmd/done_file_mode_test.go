@@ -1318,6 +1318,98 @@ func TestFileModeDoneRefusesANewFailOpenBranch(t *testing.T) {
 	}
 }
 
+// TestFileModeDoneRefusesAnUnstampedGuardChange: a guard source stamp no corpus
+// row carries refuses the submission, naming each missing guard, the stamp, the
+// corpus and its columns, pushing nothing and writing no result.json; stamped
+// rows for all three guards and a worktree without guard sources are pushed;
+// missing-corpus, stat, read and parse errors refuse naming the cause.
+func TestFileModeDoneRefusesAnUnstampedGuardChange(t *testing.T) {
+	t.Parallel()
+	const (
+		guardFile  = "internal/cmd/tap_guard_fixture.go"
+		parserFile = "internal/shellparse/parse.go"
+		corpusRel  = "internal/cmd/testdata/guard_corpus.tsv"
+		guardSrc   = "package cmd\n\nfunc guardName() string { return \"guard\" }\n"
+		parserSrc  = "package shellparse\n\nfunc parse() {}\n"
+	)
+	row := func(guard, stamp string) string {
+		return guard + "\tpolecat\t\"ls\"\tallow\t\tgt-fixture\t" + stamp + "\n"
+	}
+	stampOf := func(t *testing.T, workDir string) string {
+		t.Helper()
+		stamp, err := guardSourceHash(filepath.Join(workDir, "internal/cmd"), filepath.Join(workDir, "internal/shellparse"))
+		if err != nil {
+			t.Fatalf("guardSourceHash: %v", err)
+		}
+		return stamp
+	}
+	for name, tc := range map[string]struct {
+		setup   func(t *testing.T, workDir string) []string
+		wantErr bool
+	}{
+		"a row for each guard at the stamp is pushed": {setup: func(t *testing.T, workDir string) []string {
+			stamp := stampOf(t, workDir)
+			writeDoneSeatFile(t, filepath.Join(workDir, corpusRel), "# header comment\n\n"+row(corpusContainerSuite, stamp)+row(corpusDangerous, stamp)+row(corpusTestScope, stamp))
+			return nil
+		}},
+		"one guard missing its row refuses and pushes nothing": {wantErr: true, setup: func(t *testing.T, workDir string) []string {
+			stamp := stampOf(t, workDir)
+			writeDoneSeatFile(t, filepath.Join(workDir, corpusRel), row(corpusContainerSuite, stamp)+row(corpusDangerous, stamp))
+			return []string{corpusTestScope, stamp, corpusRel, "guard, context, command, verdict, reason_key, bead, stamp", "tab-separated", "Go-quoted", "command must be new for that guard and context"}
+		}},
+		"two guards missing their rows names both": {wantErr: true, setup: func(t *testing.T, workDir string) []string {
+			stamp := stampOf(t, workDir)
+			writeDoneSeatFile(t, filepath.Join(workDir, corpusRel), row(corpusContainerSuite, stamp))
+			return []string{corpusRel, "for any of: " + corpusDangerous + ", " + corpusTestScope}
+		}},
+		"no guard sources and no corpus passes": {setup: func(t *testing.T, workDir string) []string {
+			if err := os.Remove(filepath.Join(workDir, guardFile)); err != nil {
+				t.Fatal(err)
+			}
+			return nil
+		}},
+		"guard sources without a corpus refuse": {wantErr: true, setup: func(*testing.T, string) []string { return []string{corpusRel, "holds guard sources", "restore it"} }},
+		"a corpus that cannot be read refuses": {wantErr: true, setup: func(t *testing.T, workDir string) []string {
+			mustMkdirAll(t, filepath.Join(workDir, corpusRel))
+			return []string{corpusRel, "reading the guard corpus"}
+		}},
+		"a corpus whose stat fails refuses": {wantErr: true, setup: func(t *testing.T, workDir string) []string {
+			if err := os.RemoveAll(filepath.Join(workDir, "internal/cmd")); err != nil {
+				t.Fatal(err)
+			}
+			writeDoneSeatFile(t, filepath.Join(workDir, "internal/cmd"), "not a directory")
+			return []string{"checking whether the guard stamp applies"}
+		}},
+		"an unparsable guard file refuses": {wantErr: true, setup: func(t *testing.T, workDir string) []string {
+			writeDoneSeatFile(t, filepath.Join(workDir, guardFile), "package cmd\nfunc (\n")
+			writeDoneSeatFile(t, filepath.Join(workDir, corpusRel), "# empty\n")
+			return []string{"computing the guard source stamp", "tap_guard_fixture.go"}
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			g := goFileSeatGit(nil, nil)
+			setGoWorktree(t, &g, map[string][]byte{guardFile: []byte(guardSrc), parserFile: []byte(parserSrc)})
+			mustMkdirAll(t, filepath.Join(g.workDir, "internal/cmd/testdata"))
+			wantText := tc.setup(t, g.workDir)
+			root, worktree := newDoneFileSeat(t, taskfile.ModeFiles)
+			handled, err := runDoneFileMode(worktree, ExitCompleted, &g, passingBranchCheck, io.Discard, "", nil, time.Unix(1, 0).UTC())
+			if !handled || (err != nil) != tc.wantErr || (!tc.wantErr && g.pushes != 1) || (tc.wantErr && g.pushes != 0) {
+				t.Fatalf("runDoneFileMode = (handled %v, err %v, pushes %d), want handled with error %v", handled, err, g.pushes, tc.wantErr)
+			}
+			if !tc.wantErr {
+				return
+			}
+			for _, want := range wantText {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("refusal %q does not name %q", err, want)
+				}
+			}
+			assertNoResult(t, root)
+		})
+	}
+}
+
 // TestFileModeDoneRefusesWhenTheGuardCannotRun: a stat error other than "not exist", a Go file that does not parse and an unreadable baseline each refuse the push.
 func TestFileModeDoneRefusesWhenTheGuardCannotRun(t *testing.T) {
 	t.Parallel()
