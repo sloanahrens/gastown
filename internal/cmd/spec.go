@@ -1504,7 +1504,23 @@ func specLintTarget(townRoot, beadID string, open treeOpener) *specdispatch.Targ
 	if rig == "" {
 		return &specdispatch.TargetTree{Err: "no rig holds " + beadID}
 	}
-	return specTargetTree(filepath.Join(townRoot, rig), open)
+	return specPinTrustTree(townRoot, rig, open)
+}
+
+// specPinTrustTree is specTargetTree with the rig's trusted pin inputs from
+// the town's landing worker config attached through PinCopyFor, the call the
+// landing worker makes. An unlisted rig, an absent config or an empty list
+// gives none; a config that cannot be read gives PinTrustErr so the lint warns
+// the check did not run.
+func specPinTrustTree(townRoot, rig string, open treeOpener) *specdispatch.TargetTree {
+	tree := specTargetTree(filepath.Join(townRoot, rig), open)
+	cfg, err := daemon.ReadPatrolConfig(townRoot)
+	if err != nil {
+		tree.PinTrustErr = firstErrLine(err)
+	} else if cfg != nil && cfg.Patrols != nil {
+		_, tree.PinTrustPaths = cfg.Patrols.LandingWorker.PinCopyFor(rig)
+	}
+	return tree
 }
 
 // cachedSpecTarget is specLintTarget keyed by rig and read once per caller: the
@@ -4942,7 +4958,7 @@ func runSpecDispatchAtWith(townRoot, owner string, dryRun bool) (specDispatchRep
 		if tree, ok := targets[rig]; ok {
 			return tree
 		}
-		tree := specTargetTree(filepath.Join(townRoot, rig), openRigTree)
+		tree := specPinTrustTree(townRoot, rig, openRigTree)
 		targets[rig] = tree
 		return tree
 	}
