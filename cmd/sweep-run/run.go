@@ -68,6 +68,12 @@ const (
 	maxSkipLines = 40
 	// maxSkipReasonBytes bounds a quoted skip reason as kept, quotes included.
 	maxSkipReasonBytes = 120
+	// maxWarnings bounds the warning lines kept for the note, and
+	// maxWarningLineBytes bounds each warning line as it is collected.
+	maxWarnings         = 20
+	maxWarningLineBytes = 300
+	// maxWarningNoteBytes bounds the joined warning note.
+	maxWarningNoteBytes = 2048
 	// failedLabel opens the group a summary line carries its reasons in, as
 	// tiersweep.Summary writes it and the daemon reads it.
 	failedLabel = " failed: "
@@ -268,10 +274,14 @@ func sweepTiers(opts options, work string, d Deps, stdout, stderr io.Writer) (ti
 	captured, sweepErrs := newTail(maxCaptureBytes), newTail(maxStderrCapture)
 	// Read the trial and skip report lines from the stderr stream: the tail can drop them.
 	var trialLine string
+	var warnings []string
 	skips, skipCount := map[string][]string{}, map[string]int{}
 	errLines := &lineFeeder{feed: func(line string) {
-		if strings.HasPrefix(line, trialPrefix) {
+		if trialResultRE.MatchString(line) {
 			trialLine = line
+		}
+		if warningLineRE.MatchString(line) && len(warnings) < maxWarnings {
+			warnings = append(warnings, capRunes(strings.TrimPrefix(line, tiersweep.Name+": "), maxWarningLineBytes))
 		}
 		if tier, kept, ok := skipNoteLine(line); ok {
 			skipCount[tier]++
@@ -324,7 +334,7 @@ func sweepTiers(opts options, work string, d Deps, stdout, stderr io.Writer) (ti
 		fmt.Fprintf(stderr, "%s: the sweep did not exit (%d): it was killed or never started\n", name, code)
 		return nil, false
 	}
-	return tiersFrom(opts.Tiers, reportOf(captured, sweepErrs, trialLine, skips, skipCount), code, opts.logDir()), true
+	return tiersFrom(opts.Tiers, reportOf(captured, sweepErrs, trialLine, skips, skipCount, warnings), code, opts.logDir()), true
 }
 
 // recordProgress writes the progress record into dir. A write that fails is
@@ -481,14 +491,17 @@ type sweepReport struct {
 	// matching line, kept or not.
 	skips     map[string][]string
 	skipCount map[string]int
+	// warnings are the kept sweep warning lines, in arrival order; the first
+	// requested tier's note carries them.
+	warnings []string
 }
 
 // reportOf reads the captures back once the sweep has exited. What the sweep
 // printed beyond the caps is gone, and a run that lost part of its evidence says
 // so in the result rather than reading as if it saw everything. skips and
 // skipCount are the per-tier skip report from the stderr feeder, with their counts.
-func reportOf(stdout, stderrTail *tail, trial string, skips map[string][]string, skipCount map[string]int) sweepReport {
-	rep := sweepReport{stdout: stdout.text(), stderr: stderrTail.text(), trial: trial, skips: skips, skipCount: skipCount}
+func reportOf(stdout, stderrTail *tail, trial string, skips map[string][]string, skipCount map[string]int, warnings []string) sweepReport {
+	rep := sweepReport{stdout: stdout.text(), stderr: stderrTail.text(), trial: trial, skips: skips, skipCount: skipCount, warnings: warnings}
 	if dropped := stdout.dropped + stderrTail.dropped; dropped > 0 {
 		rep.dropped = fmt.Sprintf("output truncated: %d bytes dropped from the head", dropped)
 	}
@@ -538,7 +551,7 @@ func tiersFrom(tiers []string, rep sweepReport, code int, logDir string) []sweep
 		}
 	}
 	out := make([]sweeprunner.Tier, 0, len(tiers))
-	for _, tier := range tiers {
+	for i, tier := range tiers {
 		line, ok := lines[tier]
 		// Every tier of a run that lost output carries the dropped-output note.
 		note := rep.dropped
@@ -556,6 +569,9 @@ func tiersFrom(tiers []string, rep sweepReport, code int, logDir string) []sweep
 		if part := skipNote(rep.skips[tier], rep.skipCount[tier]); part != "" {
 			note = joinNotes(note, part)
 		}
+		if i == 0 && len(rep.warnings) > 0 {
+			note = joinNotes(note, "warnings: "+sanitize(strings.Join(rep.warnings, "; "), maxWarningNoteBytes))
+		}
 		out = append(out, sweeprunner.Tier{Tier: tier, Summary: withinCap(line), Note: note})
 	}
 	return out
@@ -568,6 +584,16 @@ func joinNotes(a, b string) string {
 	}
 	return a + "; " + b
 }
+
+// trialResultRE matches the race trial's result line, the only line of the
+// trial's stderr output the race tier's note carries: the not-due line and a
+// stamp warning are not results.
+var trialResultRE = regexp.MustCompile(`^` + regexp.QuoteMeta(trialPrefix) + `[0-9]+s, peak memory `)
+
+// warningLineRE matches a sweep warning at column 0: a line saying the sweep
+// ran degraded (a missing built gt, resume off, a failed cleanup, the race
+// trial switched off). Progress lines and the trial's result line do not match.
+var warningLineRE = regexp.MustCompile(`^` + tiersweep.Name + `: (build gt: |resume: |prune |remove |timings: |log directory cleanup skipped: |[a-z-]+: engine events: |[a-z-]+: shard plan: |race: trial: |race: read |race: \S+: unknown line |race: integration-tagged trial: (read|parse|write) stamp )`)
 
 // skipLineRE matches one skip report line at column 0: the count-only forms
 // whole, and the quoted-reason form up to test(s). Near misses do not match.

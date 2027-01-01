@@ -1786,6 +1786,84 @@ func TestSweepRunCarriesSkipReport(t *testing.T) {
 	})
 }
 
+// TestSweepRunCarriesSweepWarnings: warning lines on stderr reach the first
+// requested tier's note, so a green sweep that ran degraded says so in its result.
+func TestSweepRunCarriesSweepWarnings(t *testing.T) {
+	t.Parallel()
+	run := func(t *testing.T, stderrText string) map[string]tierRead {
+		t.Helper()
+		h := newHarness(t, nil, func(_ []string, o map[string]string, stdout, stderr io.Writer) int {
+			logDir := o[tiersweep.EnvLogDir]
+			fmt.Fprintf(stdout, "tier-sweep: integration GREEN passed=2 failed=0 skipped=0 (logs %s) in 1s\n", logDir)
+			fmt.Fprintf(stdout, "tier-sweep: race GREEN passed=3 failed=0 skipped=0 (logs %s) in 2s\n", logDir)
+			io.WriteString(stderr, stderrText)
+			return 0
+		})
+		return runAndReadAll(t, h, "integration", "race")
+	}
+	t.Run("fixture B reaches the integration note, leaves race empty and keeps both GREEN", func(t *testing.T) {
+		t.Parallel()
+		const fixtureB = "tier-sweep: build gt: go build ./cmd/gt exited 1; its output is in /x/build.log; TIER_SWEEP_GT_BIN is unset for the tests\n" +
+			"tier-sweep: integration ./a ...\ntier-sweep: pruned /x/old\ntier-sweep: race: trial: list test files: boom\n"
+		const want = "warnings: build gt: go build ./cmd/gt exited 1; its output is in /x/build.log; TIER_SWEEP_GT_BIN is unset for the tests; race: trial: list test files: boom"
+		got := run(t, fixtureB)
+		if got["integration"].Note != want || got["race"].Note != "" {
+			t.Errorf("notes integration=%q race=%q, want %q and empty", got["integration"].Note, got["race"].Note, want)
+		}
+		for _, tier := range []string{"integration", "race"} {
+			if got[tier].Result.Verdict != "GREEN" {
+				t.Errorf("%s = %+v, want GREEN", tier, got[tier].Result)
+			}
+		}
+	})
+	t.Run("every warning alternative reaches the note and progress lines stay out", func(t *testing.T) {
+		t.Parallel()
+		for _, line := range []string{
+			"build gt: missing", "resume: off", "prune old logs: boom", "remove /x: boom",
+			"timings: unreadable", "log directory cleanup skipped: busy", "race: engine events: boom",
+			"integration: shard plan: boom", "race: trial: list test files: boom", "race: read result: boom",
+			"race: ./a: unknown line junk", "race: integration-tagged trial: read stamp failed",
+			"race: integration-tagged trial: parse stamp failed", "race: integration-tagged trial: write stamp failed",
+		} {
+			got := run(t, "tier-sweep: "+line+"\n")
+			if want := "warnings: " + line; got["integration"].Note != want || got["race"].Note != "" {
+				t.Errorf("warning %q: notes integration=%q race=%q, want %q and empty", line, got["integration"].Note, got["race"].Note, want)
+			}
+		}
+		for _, line := range []string{
+			"tier-sweep: integration ./a ...", "tier-sweep: pruned /x/old",
+			"tier-sweep: race: integration-tagged trial: not due, last run 10m ago",
+		} {
+			got := run(t, line+"\n")
+			if got["integration"].Note != "" || got["race"].Note != "" {
+				t.Errorf("progress line %q: notes integration=%q race=%q, want both empty", line, got["integration"].Note, got["race"].Note)
+			}
+		}
+	})
+	t.Run("a warning before the stderr cap still reaches the note", func(t *testing.T) {
+		t.Parallel()
+		noiseLine := "internal/daemon: package still building\n"
+		got := run(t, "tier-sweep: resume: off\n"+strings.Repeat(noiseLine, maxStderrCapture/len(noiseLine)+2))
+		if !strings.HasSuffix(got["integration"].Note, "; warnings: resume: off") {
+			t.Errorf("integration note = %q, want the warning after the dropped-output note", got["integration"].Note)
+		}
+	})
+	t.Run("30 warnings keep the 20th and a 1000-byte line is cut to 300", func(t *testing.T) {
+		t.Parallel()
+		var b strings.Builder
+		for i := 1; i <= 30; i++ {
+			fmt.Fprintf(&b, "tier-sweep: resume: off %02d\n", i)
+		}
+		if got := run(t, b.String()); !strings.Contains(got["integration"].Note, "resume: off 20") || strings.Contains(got["integration"].Note, "resume: off 21") {
+			t.Errorf("30 warnings: integration note = %q, want the 20th and not the 21st", got["integration"].Note)
+		}
+		got := run(t, "tier-sweep: resume: "+strings.Repeat("x", 1000)+"\n")
+		if want := "warnings: resume: " + strings.Repeat("x", 292); got["integration"].Note != want {
+			t.Errorf("1000-byte line: integration note = %q, want %q", got["integration"].Note, want)
+		}
+	})
+}
+
 // TestRunnerTurnsTheContainerTriggerOff: the runner container holds no town, so
 // the container-package trigger cannot keep its state there: every record fails
 // and no skip is ever found, so each container package runs and the run prints a
