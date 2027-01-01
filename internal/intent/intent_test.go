@@ -610,10 +610,12 @@ func TestMarkIdleStopsTheSeatAndDropsItsEvidence(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
 	now := time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC)
+	slungAt := now.Add(-time.Hour)
 	if _, err := Update(town, polecat, func(r *Record) error {
 		r.Desired = DesiredRun
 		r.WorkBead = "gt-abc"
 		r.Progress = &Progress{SampledAt: now, DeadSamples: 796}
+		r.SlungBead, r.SlungAt = "gt-abc", slungAt
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -629,6 +631,9 @@ func TestMarkIdleStopsTheSeatAndDropsItsEvidence(t *testing.T) {
 	}
 	if rec.EffectiveDesired() != DesiredStop || rec.WorkBead != "" || rec.Progress != nil || rec.Actor != "daemon/patrol-scan" {
 		t.Fatalf("record after MarkIdle: %+v", rec)
+	}
+	if rec.SlungBead != "gt-abc" || !rec.SlungAt.Equal(slungAt) || !rec.TurnEndedAt.Equal(now) {
+		t.Fatalf("sling after MarkIdle: bead=%q at=%v ended=%v; want bead and time kept, turn ended at %v", rec.SlungBead, rec.SlungAt, rec.TurnEndedAt, now)
 	}
 	if changed, err := MarkIdle(town, polecat, "daemon/patrol-scan", now); err != nil || changed {
 		t.Fatalf("second MarkIdle = %v, %v; want no change", changed, err)
@@ -654,6 +659,7 @@ func TestMarkIdleLeavesHeldAndSubmittedSeatsAlone(t *testing.T) {
 			if _, err := Update(town, polecat, func(r *Record) error {
 				r.Desired = h.set
 				r.WorkBead = "gt-abc"
+				r.SlungBead, r.SlungAt = "gt-abc", now.Add(-time.Hour)
 				return nil
 			}); err != nil {
 				t.Fatal(err)
@@ -661,8 +667,8 @@ func TestMarkIdleLeavesHeldAndSubmittedSeatsAlone(t *testing.T) {
 			if changed, err := MarkIdle(town, polecat, "daemon/patrol-scan", now); err != nil || changed {
 				t.Fatalf("MarkIdle on a %s seat = %v, %v; want no change", h.name, changed, err)
 			}
-			if rec, _ := Read(town, polecat); rec.EffectiveDesired() != h.set || rec.WorkBead != "gt-abc" {
-				t.Fatalf("seat became %s with work %q", rec.EffectiveDesired(), rec.WorkBead)
+			if rec, _ := Read(town, polecat); rec.EffectiveDesired() != h.set || rec.WorkBead != "gt-abc" || rec.SlungBead != "gt-abc" || !rec.TurnEndedAt.IsZero() {
+				t.Fatalf("seat became %s with work %q slung %q turn_ended_at %v", rec.EffectiveDesired(), rec.WorkBead, rec.SlungBead, rec.TurnEndedAt)
 			}
 		})
 	}

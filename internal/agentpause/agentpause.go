@@ -196,7 +196,9 @@ func clearHold(r *intent.Record, now time.Time) {
 
 // Retire ends any hold on the agent and retires its seat to stop in the one
 // locked write: desired=stop, with the seat's stall evidence dropped and the
-// actor recorded.
+// actor recorded. An open sling (SlungBead set, TurnEndedAt zero) gets
+// TurnEndedAt stamped with now, so the seat stops reading as working on the
+// slung bead; SlungBead and SlungAt stay.
 //
 // It is Resume and intent.MarkIdle fused, for a seat whose own release ends
 // its hold (the overrun guard's). The two must not be separate writes: a hold
@@ -217,6 +219,9 @@ func Retire(townRoot, rig, role, name, actor string) error {
 		r.Desired = intent.DesiredStop
 		r.WorkBead = ""
 		r.Progress = nil
+		if r.SlungBead != "" && r.TurnEndedAt.IsZero() {
+			r.TurnEndedAt = now
+		}
 		r.Actor = actor
 		return nil
 	})

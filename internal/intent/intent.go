@@ -594,9 +594,11 @@ func MarkSandboxOwed(townRoot string, s Seat, owed bool, actor string, now time.
 
 // MarkIdle retires a seat whose session ended without submitting and which
 // holds no work: nothing needs it, so the record goes to stop and its stall
-// evidence is dropped. A hold, a landing wait and an already-stopped seat are
-// left as they are. Dispatching work to the seat clears it (Respawn sets
-// run). It reports whether it changed the record.
+// evidence is dropped. An open sling (SlungBead set, TurnEndedAt zero) gets
+// TurnEndedAt stamped with now, so the seat stops reading as working on the
+// slung bead; SlungBead and SlungAt stay. A hold, a landing wait and an
+// already-stopped seat are left as they are. Dispatching work to the seat
+// clears it (Respawn sets run). It reports whether it changed the record.
 func MarkIdle(townRoot string, s Seat, actor string, now time.Time) (bool, error) {
 	rec, err := Read(townRoot, s)
 	if err != nil || rec.Held() || rec.Submitted() || rec.EffectiveDesired() == DesiredStop {
@@ -611,6 +613,9 @@ func MarkIdle(townRoot string, s Seat, actor string, now time.Time) (bool, error
 		r.WorkBead = ""
 		r.SubmittedAt = time.Time{}
 		r.Progress = nil
+		if r.SlungBead != "" && r.TurnEndedAt.IsZero() {
+			r.TurnEndedAt = now.UTC()
+		}
 		r.Actor, r.UpdatedAt = actor, now.UTC()
 		changed = true
 		return nil
