@@ -31,15 +31,15 @@ type RedMainBeads interface {
 	CloseWithReason(reason string, ids ...string) error
 }
 
-// RedMain owns a rig's red main (gt-v4ssj.4): the PostLandRunner hands it
+// RedMain owns a rig's red main: the PostLandRunner hands it
 // every post-landing verdict. On red it reruns each failing package once at
 // the same commit, except a red status, which has no command: a red package
 // gets one open bead (a new red-main bead, or a comment on the one already
 // open for it). On green it closes the open beads for every package that
 // passed. Each verdict ends in one status line: never an expiring nudge.
 //
-// With State, Landings, Revert and Diff set it also reverts a culprit
-// (gt-v4ssj.4.1): when the red commit's landing was built on the last green
+// With State, Landings, Revert and Diff set it also reverts a culprit:
+// when the red commit's landing was built on the last green
 // commit, that landing is the only change between green and red, and the
 // diff can have moved what failed, a revert of it is filed as a work bead and
 // landed through Land by the worker. With more than one change in between, or
@@ -62,19 +62,19 @@ type RedMain struct {
 	// Revert builds and pushes a revert branch.
 	Revert RevertBuilder
 	// Diff lists the paths a landing changed, so a revert is only filed when
-	// that landing's diff can have moved what failed (gt-40so9). A nil Diff,
+	// that landing's diff can have moved what failed. A nil Diff,
 	// or an error, skips the revert: an unattributable red main is a human's
 	// call, never a landing spent on a guess.
 	Diff func(ctx context.Context, rec land.LandingRecord) ([]string, error)
 	// BirdOwned reports whether an assignee is a bird, a crew or operator
 	// session rather than a polecat seat. A revert keeps a bird-held culprit
-	// with its holder, as it keeps a human-only one (gt-lgg2ag). Nil means no
+	// with its holder, as it keeps a human-only one. Nil means no
 	// assignee is a bird.
 	BirdOwned func(assignee string) bool
-	// Promote fast-forwards the rig's GitHub main on a green verdict
-	// (gt-fn9e6.37). nil leaves the verdict with no promotion path at all: a
+	// Promote fast-forwards the rig's GitHub main on a green verdict.
+	// nil leaves the verdict with no promotion path at all: a
 	// rig with no promote_target, or one whose tier sweep owns the promotion
-	// and promotes from its own fully green cycle instead (gt-fn9e6.38).
+	// and promotes from its own fully green cycle instead.
 	Promote *promote.Promoter
 }
 
@@ -98,7 +98,7 @@ func RedMainTitle(rig, pkg string) string {
 }
 
 // unknownCauseMax bounds the cause a MainState keeps: enough to name why a
-// rerun could not run, never a whole error chain (gt-4nz0bj).
+// rerun could not run, never a whole error chain.
 const unknownCauseMax = 160
 
 // unknownCause is the first line of a rerun error with the credential shapes
@@ -149,7 +149,7 @@ func (r *RedMain) Red(ctx context.Context, cmd string, pl PostLand, res PostLand
 	for _, pkg := range pkgs {
 		if res.NoRevert != "" {
 			// A red status names its packages from the job log and has no
-			// command to rerun: each is filed with the excerpt (gt-9jgomf).
+			// command to rerun: each is filed with the excerpt.
 			stillRed = append(stillRed, pkg)
 			tails[pkg] = res.Tail
 			continue
@@ -210,8 +210,7 @@ func (r *RedMain) Red(ctx context.Context, cmd string, pl PostLand, res PostLand
 	}
 	if len(filed) > 0 {
 		if res.NoRevert != "" {
-			// A verdict no rerun confirmed is a bead, never a revert
-			// (gt-gg9hv.7.1).
+			// A verdict no rerun confirmed is a bead, never a revert.
 			line += "; no revert: " + res.NoRevert
 		} else if did := r.maybeRevert(ctx, pl, redBlame(stillRed)); did != "" {
 			line += "; " + did
@@ -223,14 +222,14 @@ func (r *RedMain) Red(ctx context.Context, cmd string, pl PostLand, res PostLand
 // Infra handles a red status whose run died on the runner, not on a test: the
 // runner lost its docker daemon, so no package ran. The commit gets an UNKNOWN
 // verdict, which files no red-main bead and reverts nothing, so no seat is
-// slung after a runner death; the next post-land run decides main (gt-in3mgx).
+// slung after a runner death; the next post-land run decides main.
 func (r *RedMain) Infra(_ context.Context, _ string, pl PostLand, reason string) {
 	r.recordUnknown(pl, unknownCause(errors.New(reason)))
 	r.status(fmt.Sprintf("main UNKNOWN at %s (%s): the post-land run died, not a test (%s); no red-main bead, no revert, the next post-land run decides", short(pl.Commit), pl.by(), reason))
 }
 
-// superseded records a red run whose reruns the daemon's stop cut short
-// (gt-f2voh). Nothing is filed and no verdict is recorded, so the restarted
+// superseded records a red run whose reruns the daemon's stop cut short.
+// Nothing is filed and no verdict is recorded, so the restarted
 // worker runs the post-landing command again from the last verdict to the
 // tip; that run's verdict stands for this one.
 func (r *RedMain) superseded(pl PostLand, res PostLandResult) {
@@ -271,7 +270,7 @@ func (r *RedMain) promote(commit string) {
 	// The push above runs for seconds against the network while the tier
 	// sweep and another verdict write this same record: re-read it and carry
 	// over only the promotion State, so a verdict written during the push
-	// survives this save (gt-8iq4h).
+	// survives this save.
 	if st, ok = r.loadMainState(); !ok {
 		return
 	}
@@ -362,12 +361,12 @@ func (r *RedMain) fileOrComment(open map[string]string, cmd, pkg string, pl Post
 		pkg, pl.Commit, pl.by(), cmd)
 	if res.NoRevert != "" && pkg != redMainNoPackage {
 		// A red CI status, not a command run: its job log names the failing
-		// package as FAIL, and no command exists to rerun it (gt-9jgomf).
+		// package as FAIL, and no command exists to rerun it.
 		report = fmt.Sprintf("The post-land status %q was red at %s (%s), and the job log names %s as FAIL; nothing was rerun, and no revert follows: %s. Last lines:\n",
 			cmd, pl.Commit, pl.by(), pkg, res.NoRevert)
 	} else if pkg == redMainNoPackage && res.NoRevert != "" {
 		// A red CI status, not a command run: it names no package, and nothing
-		// is reverted on it alone (gt-gg9hv.7.1).
+		// is reverted on it alone.
 		report = fmt.Sprintf("The post-land status %q was red at %s (%s): %s. A red status names no failing Go package; no revert follows from it: %s. Last lines:\n",
 			cmd, pl.Commit, pl.by(), lastLines(tail, 1), res.NoRevert)
 	} else if pkg == redMainNoPackage {
@@ -399,7 +398,7 @@ func (r *RedMain) fileOrComment(open map[string]string, cmd, pkg string, pl Post
 
 // redMainAcceptance is a new red-main bead's one acceptance criterion, in the
 // description's Acceptance section and the bead's field alike: gt done reads the
-// field while the dispatcher's lint reads the section, and they must agree (gt-hgt9j.2).
+// field while the dispatcher's lint reads the section, and they must agree.
 const redMainAcceptance = "- [ ] The diff fixes what made the package red, and the commit body names the cause. The next post-landing run is the proof."
 
 // redMainSpecSections is the shape a new red-main bead must carry for the spec
@@ -415,7 +414,7 @@ func redMainSpecSections() string {
 	}, "\n\n") + "\n"
 }
 
-// redMainBeadDescription is a new red-main bead's description (gt-pmdb01): the
+// redMainBeadDescription is a new red-main bead's description: the
 // report, its fenced log tail, the full-log and direct-push notes, then the sections.
 func redMainBeadDescription(report, tail, trailer string) string {
 	var b strings.Builder
