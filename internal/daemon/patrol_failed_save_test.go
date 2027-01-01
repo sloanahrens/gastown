@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"log"
 	"os"
 	"path/filepath"
@@ -19,7 +18,6 @@ import (
 
 	"github.com/steveyegge/gastown/internal/events"
 	"github.com/steveyegge/gastown/internal/notify/notifyfake"
-	"github.com/steveyegge/gastown/internal/ominstaller"
 )
 
 // The patrols that decide due-ness with a persisted last-run time keep an
@@ -28,8 +26,8 @@ import (
 // and triggers the patrol twice inside its interval, then once after it.
 
 // unwritableLastRun makes the town's last-run record unwritable: a directory
-// stands where the file belongs, so the rest of the daemon directory (the
-// install lock rebuild_om takes there) still works.
+// stands where the file belongs, so the rest of the daemon directory still
+// works.
 func unwritableLastRun(t *testing.T, town string) {
 	t.Helper()
 	if err := os.MkdirAll(patrolLastRunPath(town), 0o755); err != nil {
@@ -406,39 +404,5 @@ func testTierSweepFailedSaveSuppressesTheRerun(t *testing.T) {
 	synctest.Wait()
 	if reads.Load() == first {
 		t.Error("tier_sweep did not run once the interval had passed")
-	}
-}
-
-func TestRebuildOMFailedSaveSuppressesTheRerun(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, testRebuildOMFailedSaveSuppressesTheRerun)
-}
-
-func testRebuildOMFailedSaveSuppressesTheRerun(t *testing.T) {
-	d, _, clk := rebuildOMTown(t)
-	unwritableLastRun(t, d.config.TownRoot)
-	rebuildOMCli(t, d, rebuildOMHeadSHA)
-	inst := fakeOMInstall(d, ominstaller.Result{Event: "installed", Commit: rebuildOMHeadSHA, Prev: rebuildOMStaleSHA}, ominstaller.ExitInstalled)
-	d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{RebuildOM: &PatrolConfig{Enabled: true}}}
-	logs := &bytes.Buffer{}
-	d.logger = log.New(io.MultiWriter(logs), "", 0)
-
-	d.triggerRebuildOM()
-	synctest.Wait()
-	d.triggerRebuildOM()
-	synctest.Wait()
-
-	if n := len(inst.runs); n != 1 {
-		t.Errorf("rebuild_om ran %d installs inside one interval after a failed save, want 1", n)
-	}
-	if !strings.Contains(logs.String(), "cannot persist last-run time") {
-		t.Errorf("log = %q, want the failed save named", logs)
-	}
-
-	clk.Advance(defaultRebuildOMInterval)
-	d.triggerRebuildOM()
-	synctest.Wait()
-	if n := len(inst.runs); n != 2 {
-		t.Errorf("rebuild_om ran %d installs after the interval, want 2", n)
 	}
 }

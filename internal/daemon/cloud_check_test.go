@@ -18,6 +18,7 @@ import (
 	"github.com/steveyegge/gastown/internal/cloudledger"
 	agentconfig "github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/constants"
+	"github.com/steveyegge/gastown/internal/notify/notifyfake"
 )
 
 // cloudCheckNow is a fixed instant: every case that does not move the clock
@@ -55,6 +56,14 @@ type cloudCheckFakes struct {
 	// releasesDir is the release ledgers the town settings name; a test writes
 	// an app's ledger here to drive the off-apps refresh.
 	releasesDir string
+}
+
+func escalationKeys(rec *notifyfake.Recorder) []string {
+	var keys []string
+	for _, c := range rec.Escalations() {
+		keys = append(keys, c.Escalation.Fingerprint)
+	}
+	return keys
 }
 
 // cloudCheckTestDaemon builds a daemon whose patrol runs inline, on the fake

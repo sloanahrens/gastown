@@ -387,14 +387,6 @@ func IsPatrolEnabled(config *DaemonPatrolConfig, patrol string) bool {
 		}
 		return config.Patrols.EventsPrune.Enabled
 	}
-	// rebuild_om is opt-in: it swaps the om binary the landing worker execs,
-	// so only an explicit enabled:true turns it on.
-	if patrol == "rebuild_om" {
-		if config == nil || config.Patrols == nil || config.Patrols.RebuildOM == nil {
-			return false
-		}
-		return config.Patrols.RebuildOM.Enabled
-	}
 	// overseer_report defaults OFF: the operator retires the overseer's cron
 	// prompt before the daemon takes the digest over.
 	if patrol == "overseer_report" {

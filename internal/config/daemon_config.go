@@ -452,9 +452,9 @@ type PatrolsConfig struct {
 	// it by default. Read through UpdateConfig.Settings, which parses durations.
 	Update *UpdateConfig `json:"update,omitempty"`
 
-	// RebuildOM keeps the installed om at the om origin's main. Opt-in: it builds
-	// and swaps a binary the landing worker execs, so the operator turns it on.
-	RebuildOM *PatrolConfig `json:"rebuild_om,omitempty"`
+	// RebuildOM is retired: it is accepted and ignored for one release so a
+	// daemon.json that still carries it parses.
+	RebuildOM json.RawMessage `json:"rebuild_om,omitempty"`
 
 	// RebuildHM is retired: it is accepted and ignored for one release so a
 	// daemon.json that still carries it parses.

@@ -824,7 +824,7 @@ func TestJobsRowPerStep(t *testing.T) {
 	steps := config.DaemonSteps()
 	// The unlisted steps stay in the schema but make no row, so the live steps
 	// and the unknown node disk row make the list.
-	unlisted := []string{retiredStepName, retiredMainBranchStepName, retiredRebuildHMStepName, "town_state_backup"}
+	unlisted := []string{retiredStepName, retiredMainBranchStepName, retiredRebuildHMStepName, retiredRebuildOMStepName, "town_state_backup"}
 	live := make([]config.DaemonStep, 0, len(steps))
 	for _, s := range steps {
 		if !slices.Contains(unlisted, s.Name) {
@@ -885,6 +885,25 @@ func TestListLeavesOutTheRetiredRebuildHM(t *testing.T) {
 	}
 }
 
+// TestListLeavesOutTheRetiredRebuildOM: the retired rebuild_om patrol makes no
+// row, and it has neither a family nor a hover sentence.
+func TestListLeavesOutTheRetiredRebuildOM(t *testing.T) {
+	t.Parallel()
+	rows, err := List(t.TempDir(), Options{}, testNow)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if _, ok := findJob(rows, retiredRebuildOMStepName); ok {
+		t.Errorf("the list has a %q row, want none: the step is retired", retiredRebuildOMStepName)
+	}
+	if got := familyOf(retiredRebuildOMStepName); got != familyOther {
+		t.Errorf("familyOf(%q) = %q, want %q", retiredRebuildOMStepName, got, familyOther)
+	}
+	if got := aboutOf(retiredRebuildOMStepName); got != "" {
+		t.Errorf("aboutOf(%q) = %q, want no sentence", retiredRebuildOMStepName, got)
+	}
+}
+
 // TestListLeavesOutTheRetiredRefinery is bead gt-vaj9q8: the retired refinery
 // makes no row though the schema keeps it, and every other step has its row.
 func TestListLeavesOutTheRetiredRefinery(t *testing.T) {
@@ -896,7 +915,7 @@ func TestListLeavesOutTheRetiredRefinery(t *testing.T) {
 	if _, ok := findJob(rows, retiredStepName); ok {
 		t.Errorf("the list has a %q row, want none: the step is retired", retiredStepName)
 	}
-	unlistedSteps := []string{retiredStepName, retiredMainBranchStepName, retiredRebuildHMStepName, "town_state_backup"}
+	unlistedSteps := []string{retiredStepName, retiredMainBranchStepName, retiredRebuildHMStepName, retiredRebuildOMStepName, "town_state_backup"}
 	unlisted, live := 0, 0
 	for _, s := range config.DaemonSteps() {
 		if slices.Contains(unlistedSteps, s.Name) {
@@ -1316,7 +1335,7 @@ func TestJobsNoPatrolConfig(t *testing.T) {
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
-	unlisted := []string{retiredStepName, retiredMainBranchStepName, retiredRebuildHMStepName, "town_state_backup"}
+	unlisted := []string{retiredStepName, retiredMainBranchStepName, retiredRebuildHMStepName, retiredRebuildOMStepName, "town_state_backup"}
 	for _, s := range config.DaemonSteps() {
 		if slices.Contains(unlisted, s.Name) {
 			if _, ok := findJob(jobs, s.Name); ok {

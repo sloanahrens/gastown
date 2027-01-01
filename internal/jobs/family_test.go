@@ -48,7 +48,7 @@ var wantFamily = map[string]string{
 	"cluster_drift": famReporters, "health_notify": famReporters, "sandbox_sampler": famReporters, "resource_sampler": famReporters,
 	"workspace_reconcile": famReporters, "patrol_config": famReporters,
 	// Builds and updates
-	"update": famBuilds, "rebuild_gt": famBuilds, "rebuild_om": famBuilds,
+	"update": famBuilds, "rebuild_gt": famBuilds,
 	"polecat-image": famBuilds,
 }
 
@@ -96,7 +96,7 @@ func TestJobsFamily(t *testing.T) {
 		}
 	}
 	for _, s := range config.DaemonSteps() {
-		if s.Name == retiredStepName || s.Name == retiredMainBranchStepName || s.Name == retiredRebuildHMStepName || s.Name == "town_state_backup" {
+		if s.Name == retiredStepName || s.Name == retiredMainBranchStepName || s.Name == retiredRebuildHMStepName || s.Name == retiredRebuildOMStepName || s.Name == "town_state_backup" {
 			continue
 		}
 		if _, ok := wantFamily[s.Name]; !ok {
