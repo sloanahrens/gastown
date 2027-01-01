@@ -10,26 +10,32 @@ import (
 
 // BudgetOver is one over-budget line of a budget run's log. Kind is "cpu",
 // "unmeasured" or "wall"; Firm is true only for an enforced CPU overrun;
-// Seconds is the user CPU or wall time named, CPUSeconds and Load1 a wall
-// line's trailing figures, 0 when not recorded. ParseBudgetOvers leaves
-// Confirmed false, reading one log.
+// Excused is true for a CPU overrun the run's load factor brings to its limit
+// or under; Seconds is the user CPU or wall time named, CPUSeconds and Load1 a
+// wall line's trailing figures, 0 when not recorded. ParseBudgetOvers leaves
+// Confirmed and Excused false, reading one log.
 type BudgetOver struct {
 	Package    string  `json:"package"`
 	Kind       string  `json:"kind"`
 	Firm       bool    `json:"firm"`
 	Confirmed  bool    `json:"confirmed"`
+	Excused    bool    `json:"excused,omitempty"`
 	Seconds    float64 `json:"seconds"`
 	CPUSeconds float64 `json:",omitempty"`
 	Load1      float64 `json:",omitempty"`
 }
 
 // BudgetRecord is a budget run's log read: when and what it tested, its
-// over-budget lines, and the text of any part that could not be read.
+// over-budget lines, Runs the user CPU by package (0.5 s or more) of the last
+// runs with CPU lines (newest last), the load Factor and Compared, and Unreadable.
 type BudgetRecord struct {
-	At         time.Time    `json:"at"`
-	SHA        string       `json:"sha"`
-	Over       []BudgetOver `json:"over"`
-	Unreadable string       `json:"unreadable"`
+	At         time.Time            `json:"at"`
+	SHA        string               `json:"sha"`
+	Over       []BudgetOver         `json:"over"`
+	Unreadable string               `json:"unreadable"`
+	Runs       []map[string]float64 `json:"runs,omitempty"`
+	Factor     float64              `json:"factor,omitempty"`
+	Compared   int                  `json:"compared,omitempty"`
 }
 
 // budgetLines are the over-budget line shapes internal/testpolicy/cmd/budget
@@ -55,6 +61,26 @@ func isAlarmLine(line string) bool {
 	return strings.HasPrefix(line, "BUDGET:") ||
 		strings.HasPrefix(line, "BUDGET (reported only") ||
 		strings.HasPrefix(line, "TIER:")
+}
+
+// budgetCPULine matches the CPU: line internal/testpolicy/cmd/budget -cpu-lines prints.
+var budgetCPULine = regexp.MustCompile(`^CPU: (\S+) (\S+)$`)
+
+// parseBudgetCPUs maps CPU: lines to user CPU seconds, skipping lines that do not parse.
+func parseBudgetCPUs(log string) map[string]float64 {
+	cpus := map[string]float64{}
+	for _, line := range strings.Split(log, "\n") {
+		m := budgetCPULine.FindStringSubmatch(line)
+		if m == nil {
+			continue
+		}
+		d, err := time.ParseDuration(m[2])
+		if err != nil || d < 0 {
+			continue
+		}
+		cpus[m[1]] = d.Seconds()
+	}
+	return cpus
 }
 
 // ParseBudgetOvers reads the over-budget lines of a budget run's log. Every
