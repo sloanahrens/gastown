@@ -34,20 +34,26 @@ type BatchOutcome struct {
 	Left   bool
 }
 
-// LandBatch lands a stack of works with one gate run: it stacks the works,
-// gates the top member's merge commit with gateBatch, merges that commit once
-// through Merger, writes each member's review records, reads the commit back
-// and records each member with recordLanded. The records wait for the merge, so
-// a batch that does not merge leaves each stored review for its own landing. It
-// returns one outcome per input work in works order: a work that did not join
-// keeps stackBatch's outcome, and every member of a batch that did not land is
-// Left to land in its own turn. A merge error discards the candidate and
-// returns the error; a forged status also rejects the top member and puts that
-// rejection in its outcome. A failed read-back returns an *InfraError and puts
-// it in every member's outcome. A failed record is a *RecordError in that
-// member's outcome while the others record. DeleteSource then runs for every
-// member but the top one when the Merger is a sourceDeleter.
+// LandBatch lands every work it can stack in one landing; see LandBatchUpTo.
 func (l *Lander) LandBatch(ctx context.Context, works []Work) ([]BatchOutcome, error) {
+	return l.LandBatchUpTo(ctx, works, len(works))
+}
+
+// LandBatchUpTo lands a stack of works with one gate run: it stacks up to
+// maxStack of the works, gates the top member's merge commit with gateBatch,
+// merges that commit once through Merger, writes each member's review records,
+// reads the commit back and records each member with recordLanded. The records
+// wait for the merge, so a batch that does not merge leaves each stored review
+// for its own landing. It returns one outcome per input work in works order: a
+// work that did not join keeps stackUpTo's outcome, and every member of a batch
+// that did not land is Left to land in its own turn. A merge error discards the
+// candidate and returns the error; a forged status also rejects the top member
+// and puts that rejection in its outcome. A failed read-back returns an
+// *InfraError and puts it in every member's outcome. A failed record is a
+// *RecordError in that member's outcome while the others record. DeleteSource
+// then runs for every member but the top one when the Merger is a
+// sourceDeleter.
+func (l *Lander) LandBatchUpTo(ctx context.Context, works []Work, maxStack int) ([]BatchOutcome, error) {
 	out := make([]BatchOutcome, len(works))
 	slots := make(map[string][]int, len(works))
 	for i, w := range works {
@@ -59,7 +65,7 @@ func (l *Lander) LandBatch(ctx context.Context, works []Work) ([]BatchOutcome, e
 		slots[id] = q[1:]
 		return q[0]
 	}
-	members, outcomes, cleanup := l.stackBatch(ctx, works)
+	members, outcomes, cleanup := l.stackUpTo(ctx, works, maxStack)
 	defer cleanup()
 	for _, o := range outcomes {
 		out[take(o.Work.BeadID)] = o
@@ -122,10 +128,17 @@ func (l *Lander) LandBatch(ctx context.Context, works []Work) ([]BatchOutcome, e
 	return out, nil
 }
 
-// stackBatch stacks works as one landing, each merged on the one before and
-// reviewed only from its stored om verdict. It returns the stacked members in
-// order, one outcome per work that did not join, and the worktree cleanup.
+// stackBatch stacks every work that can join; see stackUpTo.
 func (l *Lander) stackBatch(ctx context.Context, works []Work) (members []batchMember, outcomes []BatchOutcome, cleanup func()) {
+	return l.stackUpTo(ctx, works, len(works))
+}
+
+// stackUpTo stacks works as one landing, each merged on the one before and
+// reviewed only from its stored om verdict, and stops at maxStack members. It
+// returns the stacked members in order, one outcome per work that did not join,
+// and the worktree cleanup. Once the stack is full, each later work is Left in
+// list order with no check, merge, review read or log line.
+func (l *Lander) stackUpTo(ctx context.Context, works []Work, maxStack int) (members []batchMember, outcomes []BatchOutcome, cleanup func()) {
 	var (
 		stacked               = map[string]bool{}
 		dir, landing, restore string
@@ -148,6 +161,11 @@ func (l *Lander) stackBatch(ctx context.Context, works []Work) (members []batchM
 		outcomes = append(outcomes, BatchOutcome{Work: w, Result: res, Err: err, Left: left})
 	}
 	for _, w := range works {
+		// The cap comes first, so a full stack reads and logs nothing for the rest.
+		if len(members) >= maxStack {
+			outcomes = append(outcomes, BatchOutcome{Work: w, Left: true})
+			continue
+		}
 		if broken {
 			l.batchLeft(w, "an earlier worktree reset failed")
 			outcomes = append(outcomes, BatchOutcome{Work: w, Left: true})
