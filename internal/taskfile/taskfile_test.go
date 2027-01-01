@@ -491,6 +491,10 @@ func TestLineLimitAssembleWritesTheLineAfterTheHeading(t *testing.T) {
 	if got := Assemble(in); got != head+line+body {
 		t.Errorf("Assemble with declared 45 = %q, want %q", got, head+line+body)
 	}
+	in.Rework = &Rework{}
+	if got := Assemble(in); !strings.Contains(got, "gt done also refuses past 200 added lines, whatever is declared.") || strings.Contains(got, "## Earlier rejections") || strings.Contains(got, "This is a rework") {
+		t.Errorf("Assemble with an empty rework = %q, want the first-pass maximum line and no Earlier rejections heading", got)
+	}
 	const reworkLine = "This is a rework: gt done refuses past 400 added lines, not at twice the limit above."
 	in.Rework = &Rework{Attempts: []Rejection{{Attempt: 1}}}
 	if got := Assemble(in); !strings.Contains(got, reworkLine) || strings.Contains(got, "gt done also refuses past 200") {

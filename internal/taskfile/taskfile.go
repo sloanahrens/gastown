@@ -245,9 +245,11 @@ func assembleLineLimit(in Input) string {
 }
 
 // assembleMaxLine is the line after the limit line naming the town's maximum
-// that applies: a rework's, or a first pass's.
+// that applies: a rework's, or a first pass's. A rework with no attempts
+// renders no Earlier rejections heading, so it states the first-pass maximum
+// the file-mode gate reads from the heading and applies.
 func assembleMaxLine(in Input) string {
-	if in.Rework != nil {
+	if in.Rework != nil && len(in.Rework.Attempts) > 0 {
 		return fmt.Sprintf("This is a rework: gt done refuses past %d added lines, not at twice the limit above.", MaxReworkAddedLines)
 	}
 	return fmt.Sprintf("gt done also refuses past %d added lines, whatever is declared.", MaxAddedLines)
