@@ -192,3 +192,17 @@ func nonTestDeclChanged(path string, before, head []byte, print func(io.Writer, 
 	}
 	return !slices.Equal(old, cur), nil
 }
+
+// mergeBase returns the commit the branch forked from: the file a removed line
+// is judged against, since the diff is taken from it to HEAD.
+func mergeBase(run Runner, base string) (string, error) {
+	out, err := run([]string{"merge-base", "--end-of-options", base, "HEAD"})
+	if err != nil {
+		return "", fmt.Errorf("git merge-base %s HEAD: %w", base, err)
+	}
+	sha := strings.TrimSpace(string(out))
+	if sha == "" {
+		return "", fmt.Errorf("git merge-base %s HEAD: no common ancestor", base)
+	}
+	return sha, nil
+}
