@@ -12,6 +12,57 @@ import (
 	"github.com/steveyegge/gastown/internal/beads"
 )
 
+// deletingMerger embeds a Merger and records each DeleteSource call.
+type deletingMerger struct {
+	Merger
+	calls []Work
+}
+
+func (m *deletingMerger) DeleteSource(_ context.Context, w Work) {
+	m.calls = append(m.calls, w)
+}
+
+// TestLandBatchDeletesLowerSourceBranches: a landed batch hands DeleteSource
+// only gt-one, even when its record fails; a failed gate or read-back none.
+func TestLandBatchDeletesLowerSourceBranches(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name       string
+		cand       CandidateResult
+		merge      func(MergeRequest) error
+		recordFail bool
+		wantErr    bool
+		wantMerge  int
+		wantCalls  int
+	}{
+		{name: "landed", cand: CandidateResult{State: CandidatePassed, Context: "ci / gate (push)"}, wantMerge: 1, wantCalls: 1},
+		{name: "record fails", cand: CandidateResult{State: CandidatePassed, Context: "ci / gate (push)"}, recordFail: true, wantMerge: 1, wantCalls: 1},
+		{name: "gate fails", cand: CandidateResult{State: CandidateFailed, Context: "ci / gate (push)", Tail: "--- FAIL: TestThing\n", Pushed: true}},
+		{name: "read-back fails", cand: CandidateResult{State: CandidatePassed, Context: "ci / gate (push)"}, merge: func(MergeRequest) error { return nil }, wantErr: true, wantMerge: 1},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			bw := newBatchWorld(t)
+			bw.l.Candidate = &fakeCandidate{res: tc.cand}
+			bw.f.merger.fn = tc.merge
+			if tc.recordFail {
+				bw.l.Landings.write = func(*os.File, []byte) (int, error) { return 0, errors.New("disk full") }
+			}
+			w1, w2 := addTwoWorks(t, bw)
+			dm := &deletingMerger{Merger: bw.f.merger}
+			bw.l.Merger = dm
+			_, err := bw.l.LandBatch(context.Background(), []Work{w1, w2})
+			if (err != nil) != tc.wantErr || len(bw.f.merger.calls) != tc.wantMerge {
+				t.Fatalf("LandBatch = %v, merges = %d; want error %v, %d merges", err, len(bw.f.merger.calls), tc.wantErr, tc.wantMerge)
+			}
+			if len(dm.calls) != tc.wantCalls || (tc.wantCalls == 1 && (dm.calls[0].BeadID != w1.BeadID || dm.calls[0].Branch != w1.Branch || dm.calls[0].Head != w1.Head)) {
+				t.Fatalf("DeleteSource calls = %+v; want %d, gt-one at branch %q head %s", dm.calls, tc.wantCalls, w1.Branch, w1.Head)
+			}
+		})
+	}
+}
+
 // addTwoWorks seeds two disjoint stored-approved works on main's tip.
 func addTwoWorks(t *testing.T, bw *batchWorld) (Work, Work) {
 	t.Helper()

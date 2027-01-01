@@ -19,6 +19,11 @@ type batchMember struct {
 	reviewed reviewed
 }
 
+// sourceDeleter is a Merger that deletes a landed member's source branch.
+type sourceDeleter interface{ DeleteSource(context.Context, Work) }
+
+var _ sourceDeleter = (*ForgejoMerger)(nil)
+
 // BatchOutcome is a work that did not join a stack: Left means nothing was
 // written and it lands in its own turn; otherwise Result and Err are what a
 // normal landing would have returned.
@@ -38,7 +43,8 @@ type BatchOutcome struct {
 // returns the error; a forged status also rejects the top member and puts that
 // rejection in its outcome. A failed read-back returns an *InfraError and puts
 // it in every member's outcome. A failed record is a *RecordError in that
-// member's outcome while the others record.
+// member's outcome while the others record. DeleteSource then runs for every
+// member but the top one when the Merger is a sourceDeleter.
 func (l *Lander) LandBatch(ctx context.Context, works []Work) ([]BatchOutcome, error) {
 	out := make([]BatchOutcome, len(works))
 	slots := make(map[string][]int, len(works))
@@ -100,6 +106,11 @@ func (l *Lander) LandBatch(ctx context.Context, works []Work) ([]BatchOutcome, e
 			Verdict: m.reviewed.verdict, Gate: gate, BatchBeads: batch}
 		res, err := l.recordLanded(m.car.g, m.car.w, m.car.base, res)
 		out[take(m.car.w.BeadID)] = BatchOutcome{Work: m.car.w, Result: res, Err: err}
+	}
+	if d, ok := l.Merger.(sourceDeleter); ok {
+		for _, m := range members[:len(members)-1] {
+			d.DeleteSource(ctx, m.car.w)
+		}
 	}
 	return out, nil
 }
