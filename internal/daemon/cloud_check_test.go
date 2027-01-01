@@ -695,7 +695,7 @@ func TestCloudCheckKeyNeverReachesALogEscalationOrStatus(t *testing.T) {
 	f.err = nil
 	f.now = f.now.Add(10 * time.Minute)
 	d.runCloudCheckPatrol()
-	if want := []string{cloudCheckAlertKey, cloudCheckWorkflowDriftAlertKey}; !slices.Equal(f.clears, want) {
+	if want := []string{cloudCheckAlertKey, cloudCheckWorkflowDriftAlertKey, cloudCheckWorkflowUncheckedAlertKey}; !slices.Equal(f.clears, want) {
 		t.Errorf("clears = %q, want %q after a good run", f.clears, want)
 	}
 
@@ -919,16 +919,21 @@ func workflowDriftItem(level, text string) string {
 }
 
 // TestCloudCheckWorkflowDrift: warn or fail app workflow items raise
-// cloud_check:workflow_drift; a short list without warn, fail or off items of
-// the section whose sections list names it clears it, and an off item, a cut
-// list, a missing sections list, garbage and failed runs leave it.
+// cloud_check:workflow_drift, except texts beginning "app workflows not
+// checked:", which raise cloud_check:workflow_unchecked and leave drift alone;
+// a short list without warn, fail, off or not-checked items of the section
+// whose sections list names it clears drift, drift clears unchecked, and an off
+// item, a cut list, a missing sections list, garbage and failed runs leave both.
 func TestCloudCheckWorkflowDrift(t *testing.T) {
 	t.Parallel()
 	const (
-		textOne   = "acme/widget .forgejo/workflows/images.yml differs from the template"
-		textTwo   = "acme/gadget .forgejo/workflows/k8s-test.yml differs from the template"
-		otherText = "acme/other .forgejo/workflows/ci.yml refused"
-		userinfo  = "acme/widget .forgejo/workflows/images.yml https://user:secret@example.com/x differs"
+		textOne         = "acme/widget .forgejo/workflows/images.yml differs from the template"
+		textTwo         = "acme/gadget .forgejo/workflows/k8s-test.yml differs from the template"
+		otherText       = "acme/other .forgejo/workflows/ci.yml refused"
+		userinfo        = "acme/widget .forgejo/workflows/images.yml https://user:secret@example.com/x differs"
+		notCheckedText  = "app workflows not checked: git status failed for acme/widget"
+		notCheckedFail  = "app workflows not checked: the credential for acme/widget could not be read"
+		notCheckedUInfo = "app workflows not checked: acme/widget https://user:secret@example.com/x failed"
 	)
 	// Not a constant: strings.Repeat is a call.
 	longText := "acme/widget .forgejo/workflows/images.yml " + strings.Repeat("x", 300)
@@ -946,32 +951,35 @@ func TestCloudCheckWorkflowDrift(t *testing.T) {
 	driftStatus := cloudCheckStatusAt(cloudCheckNow, workflowDriftItem("warn", textOne))
 	refused := errors.New("refused")
 	cases := []struct {
-		name       string
-		status     string
-		runErr     error
-		noStatus   bool
-		deliverErr error
-		wantRaise  []string // substrings the raise message must hold; nil means no raise
-		noRaise    []string
-		wantClear  bool
-		wantRecord bool
-		wantLog    string
-		noLog      string
-		wantPath   bool
+		name               string
+		status             string
+		runErr             error
+		noStatus           bool
+		deliverErr         error
+		wantRaise          []string // substrings the raise message must hold; nil means no raise
+		noRaise            []string
+		wantUncheckedRaise []string // substrings the unchecked raise must hold; nil means no raise
+		noUncheckedRaise   []string
+		wantClear          bool
+		wantUncheckedClear bool
+		wantRecord         bool
+		wantLog            string
+		noLog              string
+		wantPath           bool
 	}{
-		{name: "warn and fail items raise naming repository and workflow file", status: cloudCheckStatusAt(cloudCheckNow, workflowDriftItem("warn", textOne), workflowDriftItem("fail", textTwo)), wantRaise: []string{textOne, textTwo}, wantRecord: true},
-		{name: "twelve drifts name ten and count two more", status: cloudCheckStatusAt(cloudCheckNow, drifts...), wantRaise: []string{"acme/app01 .forgejo/workflows/w01.yml differs", "acme/app10 .forgejo/workflows/w10.yml differs", "and 2 more"}, noRaise: []string{"acme/app11", "acme/app12"}, wantRecord: true},
-		{name: "sixty items with drifts raise and count the eleventh and later", status: otherItems(48, drifts...), wantRaise: []string{"acme/app10 .forgejo/workflows/w10.yml differs", "and 2 more"}, noRaise: []string{"acme/app11", "acme/app12"}, wantRecord: true},
-		{name: "a long drift text is cut to 240 characters", status: cloudCheckStatusAt(cloudCheckNow, workflowDriftItem("warn", longText)), wantRaise: []string{longText[:240]}, noRaise: []string{longText}, wantRecord: true},
-		{name: "a userinfo URL is redacted before it reaches the raise", status: cloudCheckStatusAt(cloudCheckNow, workflowDriftItem("warn", userinfo)), wantRaise: []string{"acme/widget .forgejo/workflows/images.yml"}, noRaise: []string{"user:secret", "secret", "user@"}, wantRecord: true},
-		{name: "an empty list clears the key", status: cloudCheckStatusAt(cloudCheckNow), wantClear: true, wantRecord: true},
-		{name: "a warning in another section raises nothing and clears", status: cloudCheckStatusAt(cloudCheckNow, fmt.Sprintf(`{"level":"warn","section":"Release bot","text":%q}`, otherText)), wantClear: true, wantRecord: true},
+		{name: "warn and fail items raise naming repository and workflow file", status: cloudCheckStatusAt(cloudCheckNow, workflowDriftItem("warn", textOne), workflowDriftItem("fail", textTwo)), wantRaise: []string{textOne, textTwo}, wantUncheckedClear: true, wantRecord: true},
+		{name: "twelve drifts name ten and count two more", status: cloudCheckStatusAt(cloudCheckNow, drifts...), wantRaise: []string{"acme/app01 .forgejo/workflows/w01.yml differs", "acme/app10 .forgejo/workflows/w10.yml differs", "and 2 more"}, noRaise: []string{"acme/app11", "acme/app12"}, wantUncheckedClear: true, wantRecord: true},
+		{name: "sixty items with drifts raise and count the eleventh and later", status: otherItems(48, drifts...), wantRaise: []string{"acme/app10 .forgejo/workflows/w10.yml differs", "and 2 more"}, noRaise: []string{"acme/app11", "acme/app12"}, wantUncheckedClear: true, wantRecord: true},
+		{name: "a long drift text is cut to 240 characters", status: cloudCheckStatusAt(cloudCheckNow, workflowDriftItem("warn", longText)), wantRaise: []string{longText[:240]}, noRaise: []string{longText}, wantUncheckedClear: true, wantRecord: true},
+		{name: "a userinfo URL is redacted before it reaches the raise", status: cloudCheckStatusAt(cloudCheckNow, workflowDriftItem("warn", userinfo)), wantRaise: []string{"acme/widget .forgejo/workflows/images.yml"}, noRaise: []string{"user:secret", "secret", "user@"}, wantUncheckedClear: true, wantRecord: true},
+		{name: "an empty list clears the key", status: cloudCheckStatusAt(cloudCheckNow), wantClear: true, wantUncheckedClear: true, wantRecord: true},
+		{name: "a warning in another section raises nothing and clears", status: cloudCheckStatusAt(cloudCheckNow, fmt.Sprintf(`{"level":"warn","section":"Release bot","text":%q}`, otherText)), wantClear: true, wantUncheckedClear: true, wantRecord: true},
 		{name: "an off item beside a warn leaves the key as it is", status: cloudCheckStatusAt(cloudCheckNow, workflowDriftItem("off", "checking is off"), workflowDriftItem("warn", textOne)), wantRecord: true, wantLog: "app workflow check is off"},
 		{name: "an off item alone leaves the key as it is", status: cloudCheckStatusAt(cloudCheckNow, workflowDriftItem("off", "checking is off")), wantRecord: true, wantLog: "app workflow check is off"},
-		{name: "a section item at another level clears the key", status: cloudCheckStatusAt(cloudCheckNow, workflowDriftItem("info", "still checking")), wantClear: true, wantRecord: true},
+		{name: "a section item at another level clears the key", status: cloudCheckStatusAt(cloudCheckNow, workflowDriftItem("info", "still checking")), wantClear: true, wantUncheckedClear: true, wantRecord: true},
 		{name: "sixty items with none of the section leave the key as it is", status: otherItems(60), wantRecord: true, wantLog: "cut at 60"},
 		{name: "sixty items with an info item of the section leave the key as it is", status: otherItems(59, workflowDriftItem("info", "still checking")), wantRecord: true, wantLog: "cut at 60"},
-		{name: "fifty-nine items with none of the section clear the key", status: otherItems(59), wantClear: true, wantRecord: true},
+		{name: "fifty-nine items with none of the section clear the key", status: otherItems(59), wantClear: true, wantUncheckedClear: true, wantRecord: true},
 		{name: "a status with no sections key keeps the key", status: fmt.Sprintf(`{"at":%d,"items":[]}`, cloudCheckNow.Unix()), wantRecord: true, wantLog: "lists no sections"},
 		{name: "a null sections list keeps the key", status: fmt.Sprintf(`{"at":%d,"items":[],"sections":null}`, cloudCheckNow.Unix()), wantRecord: true, wantLog: "lists no sections"},
 		{name: "an empty sections list keeps the key", status: fmt.Sprintf(`{"at":%d,"items":[],"sections":[]}`, cloudCheckNow.Unix()), wantRecord: true, wantLog: "did not run"},
@@ -984,8 +992,15 @@ func TestCloudCheckWorkflowDrift(t *testing.T) {
 		{name: "a null items list leaves the key as it is", status: `{"items":null}`, wantRecord: true, wantLog: "has no items list"},
 		{name: "a failed run leaves the key as it is", status: driftStatus, runErr: cloudCheckExitErr(2)},
 		{name: "a run that wrote no status leaves the key as it is", status: driftStatus, noStatus: true},
-		{name: "a failed raise is logged and the pass is recorded", status: driftStatus, deliverErr: refused, wantRaise: []string{textOne}, wantRecord: true, wantLog: "escalating " + cloudCheckWorkflowDriftAlertKey},
-		{name: "a failed clear is logged and the pass is recorded", status: cloudCheckStatusAt(cloudCheckNow), deliverErr: refused, wantClear: true, wantRecord: true, wantLog: "clearing " + cloudCheckWorkflowDriftAlertKey},
+		{name: "a failed raise is logged and the pass is recorded", status: driftStatus, deliverErr: refused, wantRaise: []string{textOne}, wantUncheckedClear: true, wantRecord: true, wantLog: "escalating " + cloudCheckWorkflowDriftAlertKey},
+		{name: "a failed clear is logged and the pass is recorded", status: cloudCheckStatusAt(cloudCheckNow), deliverErr: refused, wantClear: true, wantUncheckedClear: true, wantRecord: true, wantLog: "clearing " + cloudCheckWorkflowDriftAlertKey},
+		{name: "a not-checked warning raises unchecked and leaves drift alone", status: cloudCheckStatusAt(cloudCheckNow, workflowDriftItem("warn", notCheckedText)), wantUncheckedRaise: []string{notCheckedText}, wantRecord: true},
+		{name: "a not-checked fail also raises unchecked", status: cloudCheckStatusAt(cloudCheckNow, workflowDriftItem("fail", notCheckedFail)), wantUncheckedRaise: []string{notCheckedFail}, wantRecord: true},
+		{name: "a not-checked userinfo URL is redacted before it reaches the raise", status: cloudCheckStatusAt(cloudCheckNow, workflowDriftItem("warn", notCheckedUInfo)), wantUncheckedRaise: []string{"acme/widget"}, noUncheckedRaise: []string{"user:secret", "secret", "user@"}, wantRecord: true},
+		{name: "a failed unchecked raise is logged and the pass is recorded", status: cloudCheckStatusAt(cloudCheckNow, workflowDriftItem("warn", notCheckedText)), deliverErr: refused, wantUncheckedRaise: []string{notCheckedText}, wantRecord: true, wantLog: "escalating " + cloudCheckWorkflowUncheckedAlertKey},
+		{name: "a failed unchecked clear is logged and the pass is recorded", status: cloudCheckStatusAt(cloudCheckNow), deliverErr: refused, wantClear: true, wantUncheckedClear: true, wantRecord: true, wantLog: "clearing " + cloudCheckWorkflowUncheckedAlertKey},
+		{name: "a drift text beside a not-checked text raises both keys and clears neither", status: cloudCheckStatusAt(cloudCheckNow, workflowDriftItem("warn", textOne), workflowDriftItem("warn", notCheckedText)), wantRaise: []string{textOne}, noRaise: []string{notCheckedText}, wantUncheckedRaise: []string{notCheckedText}, noUncheckedRaise: []string{textOne}, wantRecord: true},
+		{name: "leading spaces do not turn a not-checked text into a drift", status: cloudCheckStatusAt(cloudCheckNow, workflowDriftItem("warn", "  "+notCheckedText)), wantUncheckedRaise: []string{"compared: " + notCheckedText}, wantRecord: true},
 	}
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1012,8 +1027,30 @@ func TestCloudCheckWorkflowDrift(t *testing.T) {
 					t.Errorf("raises = %q, want it to leave out %q", raised, bad)
 				}
 			}
+			var uncheckedRaised []string
+			for i, k := range f.escalationKeys {
+				if k == cloudCheckWorkflowUncheckedAlertKey {
+					uncheckedRaised = append(uncheckedRaised, f.escalations[i])
+				}
+			}
+			if (len(uncheckedRaised) > 0) != (tt.wantUncheckedRaise != nil) || len(uncheckedRaised) > 1 {
+				t.Fatalf("raises under %s = %q, want raise %v", cloudCheckWorkflowUncheckedAlertKey, uncheckedRaised, tt.wantUncheckedRaise != nil)
+			}
+			for _, want := range tt.wantUncheckedRaise {
+				if len(uncheckedRaised) != 1 || !strings.Contains(uncheckedRaised[0], want) {
+					t.Errorf("unchecked raises = %q, want one holding %q", uncheckedRaised, want)
+				}
+			}
+			for _, bad := range tt.noUncheckedRaise {
+				if len(uncheckedRaised) != 1 || strings.Contains(uncheckedRaised[0], bad) {
+					t.Errorf("unchecked raises = %q, want it to leave out %q", uncheckedRaised, bad)
+				}
+			}
 			if got := slices.Contains(f.clears, cloudCheckWorkflowDriftAlertKey); got != tt.wantClear {
 				t.Errorf("cleared %s = %v, want %v; clears = %q", cloudCheckWorkflowDriftAlertKey, got, tt.wantClear, f.clears)
+			}
+			if got := slices.Contains(f.clears, cloudCheckWorkflowUncheckedAlertKey); got != tt.wantUncheckedClear {
+				t.Errorf("cleared %s = %v, want %v; clears = %q", cloudCheckWorkflowUncheckedAlertKey, got, tt.wantUncheckedClear, f.clears)
 			}
 			if tt.wantLog != "" && !strings.Contains(logs.String(), tt.wantLog) {
 				t.Errorf("log = %q, want %q", logs.String(), tt.wantLog)
@@ -1058,7 +1095,7 @@ func TestCloudCheckFailedAlertRaisesAndClears(t *testing.T) {
 	f.err = nil
 	f.statusBody = cloudCheckStatusAt(f.now)
 	d.runCloudCheckPatrol()
-	if want := []string{cloudCheckAlertKey, cloudCheckWorkflowDriftAlertKey}; !slices.Equal(f.clears, want) {
+	if want := []string{cloudCheckAlertKey, cloudCheckWorkflowDriftAlertKey, cloudCheckWorkflowUncheckedAlertKey}; !slices.Equal(f.clears, want) {
 		t.Fatalf("clears = %q after a good run, want %q", f.clears, want)
 	}
 	if want := []string{cloudCheckAlertKey}; !slices.Equal(f.escalationKeys, want) {
