@@ -26,9 +26,8 @@ import (
 	"github.com/steveyegge/gastown/internal/land"
 )
 
-// InWindow reports whether at lies in the half-open window (after, upTo]: after
-// after and not after upTo. A record exactly at after is outside the window and
-// one exactly at upTo is inside.
+// InWindow reports whether at falls within (after, upTo]: strictly beyond its
+// lower edge, never past that upper bound.
 func InWindow(at, after, upTo time.Time) bool {
 	return at.After(after) && !at.After(upTo)
 }

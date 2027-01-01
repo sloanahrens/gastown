@@ -57,9 +57,10 @@ func TestDashboardTrendRollingCounts(t *testing.T) {
 }
 
 // TestLandingRollingSeries: landing_rolling carries one point per hour boundary
-// from local midnight of the oldest of the 14 chart days through now, each N
-// counting the trailing 24 hours with InWindow, then one point for now
-// truncated to 10 minutes whose N equals Landed24h.
+// strictly before now truncated to 10 minutes, from local midnight of the oldest
+// of the 14 chart days, each N counting the trailing 24 hours with InWindow,
+// then one final point for now truncated to 10 minutes whose N equals Landed24h.
+// Every row's At values are strictly increasing.
 func TestLandingRollingSeries(t *testing.T) {
 	t.Parallel()
 	chicago, err := time.LoadLocation("America/Chicago")
@@ -70,27 +71,32 @@ func TestLandingRollingSeries(t *testing.T) {
 	rec := func(at time.Time) omRecord { return omTestRec("gt-y", "approve", 0.9, "daemon", at) }
 	now := time.Date(2026, 11, 23, 12, 0, 0, 0, zone)
 	late := time.Date(2026, 11, 23, 12, 34, 0, 0, zone)
+	justAfter := time.Date(2026, 11, 23, 12, 3, 0, 0, zone)
 	firstDay := func(h int) time.Time { return time.Date(2026, 11, 10, h, 0, 0, 0, zone) }
+	type wantPoint struct {
+		at time.Time
+		n  int
+	}
 	tests := []struct {
 		name  string
 		recs  []omRecord
 		now   time.Time
 		loc   *time.Location
-		want  map[time.Time]int
+		want  []wantPoint
 		last  int
 		zero  bool
 		check func(t *testing.T, got []dashboard.RollingPoint)
 	}{
 		{name: "empty record list is all zeros", now: now, loc: zone, zero: true},
 		{name: "landing exactly on a boundary", recs: []omRecord{rec(now.Add(-2 * time.Hour))}, now: now, loc: zone,
-			want: map[time.Time]int{now.Add(-26 * time.Hour): 0, now.Add(-2 * time.Hour): 1, now.Add(-time.Hour): 1}, last: 1},
+			want: []wantPoint{{now.Add(-26 * time.Hour), 0}, {now.Add(-2 * time.Hour), 1}, {now.Add(-time.Hour), 1}}, last: 1},
 		{name: "landing exactly 24 hours before a point", recs: []omRecord{rec(now.Add(-26 * time.Hour))}, now: now, loc: zone,
-			want: map[time.Time]int{now.Add(-26 * time.Hour): 1, now.Add(-3 * time.Hour): 1, now.Add(-2 * time.Hour): 0}},
+			want: []wantPoint{{now.Add(-26 * time.Hour), 1}, {now.Add(-3 * time.Hour), 1}, {now.Add(-2 * time.Hour), 0}}},
 		{name: "landing after now is in no point", recs: []omRecord{rec(now.Add(time.Minute))}, now: now, loc: zone, zero: true},
 		{name: "day before the oldest chart day counts in the first points",
 			recs: []omRecord{rec(time.Date(2026, 11, 9, 23, 0, 0, 0, zone)), rec(time.Date(2026, 11, 8, 23, 0, 0, 0, zone))},
 			now:  now, loc: zone,
-			want: map[time.Time]int{firstDay(0): 1, firstDay(1): 1, firstDay(23): 0}},
+			want: []wantPoint{{firstDay(0), 1}, {firstDay(1), 1}, {firstDay(23), 0}}},
 		{name: "25 hour day in America/Chicago", now: time.Date(2026, 11, 2, 12, 0, 0, 0, chicago), loc: chicago, zero: true,
 			check: func(t *testing.T, got []dashboard.RollingPoint) {
 				start := time.Date(2026, 11, 1, 0, 0, 0, 0, chicago)
@@ -109,6 +115,12 @@ func TestLandingRollingSeries(t *testing.T) {
 			}},
 		{name: "last point equals Landed24h", recs: []omRecord{rec(late.Add(-23 * time.Hour)), rec(late.Add(-24 * time.Hour)), rec(late.Add(-30 * time.Hour))},
 			now: late, loc: zone, last: 1},
+		{name: "now at 12:03 ends with one 12:00 point", recs: []omRecord{rec(time.Date(2026, 11, 23, 12, 1, 0, 0, zone))},
+			now: justAfter, loc: zone,
+			want: []wantPoint{{now.Add(-time.Hour), 0}, {now, 1}}, last: 1},
+		{name: "now exactly 12:00 ends with one 12:00 point", recs: []omRecord{rec(now)},
+			now: now, loc: zone,
+			want: []wantPoint{{now.Add(-time.Hour), 0}, {now, 1}}, last: 1},
 	}
 	if b, err := json.Marshal(buildTrendIn(now, nil, nil, nil, nil, zone)); err != nil || !strings.Contains(string(b), `"landing_rolling":[`) {
 		t.Errorf("empty trend JSON has no landing_rolling list (err %v)", err)
@@ -128,16 +140,28 @@ func TestLandingRollingSeries(t *testing.T) {
 			if want := tc.now.Truncate(10 * time.Minute); !last.At.Equal(want) {
 				t.Errorf("last point At = %v, want %v", last.At, want)
 			}
-			byAt := map[time.Time]int{}
+			for i := 1; i < len(got); i++ {
+				if !got[i-1].At.Before(got[i].At) {
+					t.Errorf("point %d At = %v is not after previous At = %v", i, got[i].At, got[i-1].At)
+				}
+			}
 			for _, p := range got {
-				byAt[p.At] = p.N
 				if tc.zero && p.N != 0 {
 					t.Errorf("point %v N = %d, want 0", p.At, p.N)
 				}
 			}
-			for at, want := range tc.want {
-				if n, ok := byAt[at]; !ok || n != want {
-					t.Errorf("point %v N = %d (present %t), want %d", at, n, ok, want)
+			for _, w := range tc.want {
+				found := false
+				for _, p := range got {
+					if p.At.Equal(w.at) {
+						found = true
+						if p.N != w.n {
+							t.Errorf("point %v N = %d, want %d", w.at, p.N, w.n)
+						}
+					}
+				}
+				if !found {
+					t.Errorf("point %v missing", w.at)
 				}
 			}
 			if tc.check != nil {

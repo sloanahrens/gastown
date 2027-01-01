@@ -295,11 +295,12 @@ func landingDays(recs []omRecord, now time.Time, loc *time.Location) []dashboard
 
 // landingRollingSeries folds the landings into the trailing-24-hour count
 // sampled at each hour boundary from local midnight of the oldest of the 14
-// chart days through the last boundary not after now, then once more for now
-// truncated to 10 minutes. Each N counts the landings in the 24 hours ending
-// at its point, so one exactly 24 hours before a point does not count; steps
-// are real hours, so a 23 or 25 hour day keeps its boundaries. The last point
-// is the landed_24h figure.
+// chart days to every boundary strictly before the last point's At, then once
+// for now truncated to 10 minutes. Each N counts the landings in the 24 hours
+// ending at its point, so one exactly 24 hours before a point does not count;
+// steps are real hours, so a 23 or 25 hour day keeps its boundaries. The last
+// point is the landed_24h figure.
+// It scans every record for each point, about 337 times a build; do not optimize it.
 func landingRollingSeries(recs []omRecord, now time.Time, loc *time.Location) []dashboard.RollingPoint {
 	const days = 14
 	y, m, d := now.In(loc).Date()
@@ -325,11 +326,11 @@ func landingRollingSeries(recs []omRecord, now time.Time, loc *time.Location) []
 			N:    n,
 		}
 	}
+	last := now.Truncate(10 * time.Minute)
 	out := make([]dashboard.RollingPoint, 0, days*24+1)
-	for at := time.Date(y, m, d-(days-1), 0, 0, 0, 0, loc); !at.After(now); at = at.Add(time.Hour) {
+	for at := time.Date(y, m, d-(days-1), 0, 0, 0, 0, loc); at.Before(last); at = at.Add(time.Hour) {
 		out = append(out, point(at, count(at)))
 	}
-	last := now.Truncate(10 * time.Minute)
 	return append(out, point(last, count(now)))
 }
 
