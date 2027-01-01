@@ -271,6 +271,53 @@ func TestStackBatchLeaves(t *testing.T) {
 	}
 }
 
+// TestLandBatchUpToRiskPathLeavesIt: with room for two, a risk-path work first
+// in the list is Left and the two works after it land together.
+func TestLandBatchUpToRiskPathLeavesIt(t *testing.T) {
+	t.Parallel()
+	bw := newBatchWorld(t)
+	bw.l.Candidate = &fakeCandidate{res: CandidateResult{State: CandidatePassed, Context: "ci / gate (push)"}}
+	risky := bw.addWork(t, "gt-risk", "polecat/risk/gt-risk+x1", bw.f.base, map[string]string{"risky/x.txt": "x\n"}, false)
+	two := bw.addWork(t, "gt-two", "polecat/two/gt-two+x1", bw.f.base, map[string]string{"g2.txt": "two\n"}, true)
+	three := bw.addWork(t, "gt-three", "polecat/three/gt-three+x1", bw.f.base, map[string]string{"g3.txt": "three\n"}, true)
+	out, err := bw.l.LandBatchUpTo(context.Background(), []Work{risky, two, three}, 2)
+	if err != nil || len(out) != 3 || !out[0].Left || out[0].Work.BeadID != "gt-risk" {
+		t.Fatalf("LandBatchUpTo = %+v, %v; want gt-risk Left and no error", out, err)
+	}
+	batch := []string{"gt-two", "gt-three"}
+	for _, o := range out[1:] {
+		if o.Left || o.Err != nil || o.Result.LandedCommit == "" || !slices.Equal(o.Result.BatchBeads, batch) {
+			t.Errorf("outcome %s = %+v; want a landed member of %v", o.Work.BeadID, o, batch)
+		}
+	}
+	if len(bw.f.merger.calls) != 1 || bw.f.merger.calls[0].Work.BeadID != "gt-three" || bw.f.merger.calls[0].Head != out[2].Result.LandedCommit {
+		t.Errorf("merges = %+v; want one merge of gt-three at %s", bw.f.merger.calls, out[2].Result.LandedCommit)
+	}
+}
+
+// TestLandBatchUpToStopsAtMaxStack: with room for two and three eligible works,
+// the third is Left with no merge of its head and no log line naming it.
+func TestLandBatchUpToStopsAtMaxStack(t *testing.T) {
+	t.Parallel()
+	bw := newBatchWorld(t)
+	cand := &fakeCandidate{res: CandidateResult{State: CandidatePassed, Context: "ci / gate (push)"}}
+	bw.l.Candidate = cand
+	w1, w2 := addTwoWorks(t, bw)
+	w3 := bw.addWork(t, "gt-three", "polecat/three/gt-three+x1", bw.f.base, map[string]string{"g3.txt": "three\n"}, true)
+	var log strings.Builder
+	bw.l.Out = &log
+	out, err := bw.l.LandBatchUpTo(context.Background(), []Work{w1, w2, w3}, 2)
+	if err != nil || len(out) != 3 || out[0].Left || out[1].Left || !out[2].Left || out[2].Err != nil || out[2].Result.LandedCommit != "" {
+		t.Fatalf("LandBatchUpTo = %+v, %v; want gt-one and gt-two landed and gt-three Left", out, err)
+	}
+	if len(cand.calls) != 1 || cand.calls[0].BeadID != "gt-two" || len(bw.f.merger.calls) != 1 || bw.f.merger.calls[0].Work.BeadID != "gt-two" || bw.f.merger.calls[0].Head != out[1].Result.LandedCommit {
+		t.Errorf("gate calls = %+v, merges = %+v; want one of each at gt-two's top %s", cand.calls, bw.f.merger.calls, out[1].Result.LandedCommit)
+	}
+	if strings.Contains(log.String(), "gt-three") {
+		t.Errorf("log = %q; want no line naming gt-three", log.String())
+	}
+}
+
 // TestStackBatchNoStoredReason: the reason names the store answer that leaves a work.
 func TestStackBatchNoStoredReason(t *testing.T) {
 	t.Parallel()
