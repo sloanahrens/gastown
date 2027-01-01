@@ -8,8 +8,8 @@ import (
 	"github.com/steveyegge/gastown/internal/hostprobe"
 )
 
-// macTestsCommitGrace is how long after daemon start a run for another commit
-// is tolerated before it raises the item.
+// macTestsCommitGrace is how long a run for another commit is tolerated after
+// startedAt, the time the result was first unmatched, before it raises the item.
 const macTestsCommitGrace = 2 * time.Hour
 
 // macTestsNameLimit is the most test names a summary lists; the rest are counted.
@@ -18,7 +18,8 @@ const macTestsNameLimit = 5
 // MacTestsItems returns one low host-mac-tests item naming why the Mac test run
 // is red or has no result for this commit. It lists up to five test names, and
 // a commit that does not prefix-match ownCommit (either may be abbreviated)
-// raises only after the daemon has been up more than two hours.
+// raises only once startedAt, the time the result was first unmatched, is more
+// than two hours before now. The caller keeps that time across daemon restarts.
 func MacTestsItems(failure string, run hostprobe.MacTests, ownCommit string, startedAt, now time.Time) []Item {
 	if failure != "" {
 		return []Item{macTestsItem("Mac test run failed: " + failure)}
@@ -27,13 +28,13 @@ func MacTestsItems(failure string, run hostprobe.MacTests, ownCommit string, sta
 	if names := macTestsRedNames(run); names != "" {
 		reasons = append(reasons, "Mac tests red: "+names)
 	}
-	if !macTestsCommitMatches(run.Commit, ownCommit) && now.Sub(startedAt) > macTestsCommitGrace {
+	if !MacTestsCommitMatches(run.Commit, ownCommit) && now.Sub(startedAt) > macTestsCommitGrace {
 		age := now.Sub(startedAt).Truncate(time.Minute)
 		reason := fmt.Sprintf("Mac test result is for commit %q, not %q", run.Commit, ownCommit)
 		if run.Commit == "" {
 			reason = fmt.Sprintf("no Mac test result for commit %q", ownCommit)
 		}
-		reasons = append(reasons, fmt.Sprintf("%s (daemon up %s)", reason, age))
+		reasons = append(reasons, fmt.Sprintf("%s (for %s)", reason, age))
 	}
 	if len(reasons) == 0 {
 		return nil
@@ -45,9 +46,9 @@ func macTestsItem(summary string) Item {
 	return Item{Key: RuleHostMacTests, Kind: KindHostMacTests, Severity: SeverityLow, Summary: summary}
 }
 
-// macTestsCommitMatches treats two commits as one when both are non-empty and
+// MacTestsCommitMatches treats two commits as one when both are non-empty and
 // one is a prefix of the other, since either may be abbreviated.
-func macTestsCommitMatches(commit, ownCommit string) bool {
+func MacTestsCommitMatches(commit, ownCommit string) bool {
 	if commit == "" || ownCommit == "" {
 		return false
 	}

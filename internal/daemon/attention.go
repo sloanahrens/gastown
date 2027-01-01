@@ -470,6 +470,9 @@ type attentionSources struct {
 	// ownCommit is the commit this daemon was built at, passed to the Mac test
 	// duty so a result for another commit is judged against it.
 	ownCommit func() string
+	// macTestsStamp is the file holding when the Mac test result first stopped
+	// matching ownCommit, "" when none is kept (attention_mactests_collect.go).
+	macTestsStamp string
 	// birdReports is the last bird_reports check's items, or nil when the
 	// patrol is off (bird_reports.go).
 	birdReports func() []attention.Item
@@ -1488,6 +1491,7 @@ func (d *Daemon) attentionSources(now time.Time) *attentionSources {
 		return st.StartedAt
 	}
 	s.ownCommit = d.buildCommit
+	s.macTestsStamp = filepath.Join(d.config.TownRoot, ".runtime", "attention", "mac-tests.json")
 	// A patrol that is off raises nothing, so its items clear rather than
 	// outliving the setting that asked for them.
 	if d.isPatrolActive("bird_reports") {
