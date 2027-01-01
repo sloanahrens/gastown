@@ -722,6 +722,24 @@ func isolatedE2EDoltEnv(t *testing.T, homeDir string) ([]string, string) {
 	return env, port
 }
 
+// TestIntegrationIsolatedE2EDoltEnvDisablesEventFlush pins the entry TestMain
+// sets, which keeps a dolt child from writing into the test's temp HOME. The
+// entry must appear exactly once: a copy left inherited, or a value other than
+// true, would reach the server. It checks the entry, not the flush itself.
+func TestIntegrationIsolatedE2EDoltEnvDisablesEventFlush(t *testing.T) {
+	t.Parallel()
+	env, _ := isolatedE2EDoltEnv(t, t.TempDir())
+	var values []string
+	for _, kv := range env {
+		if v, ok := strings.CutPrefix(kv, "DOLT_DISABLE_EVENT_FLUSH="); ok {
+			values = append(values, v)
+		}
+	}
+	if len(values) != 1 || values[0] != "true" {
+		t.Errorf("DOLT_DISABLE_EVENT_FLUSH values = %q, want one value %q", values, "true")
+	}
+}
+
 // configureGitIdentity sets git global config in the test's temp HOME directory.
 // Tests override HOME to a temp dir for isolation, so git/dolt can't find the
 // container's build-time global config. EnsureDoltIdentity copies from git config,
