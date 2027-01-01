@@ -485,35 +485,49 @@ func TestStackBatchResetFailureEndsTheStack(t *testing.T) {
 	})
 }
 
-// TestReuseOnlyStoredRejectionWritesItsRecords: a stored rejection met while
-// stacking writes its records and is refused; only a passing reuse defers them.
+// TestReuseOnlyStoredRejectionWritesItsRecords: a stored rejection, and a
+// stored approve whose major finding rejects it, met while stacking write
+// their records and are refused; only a passing reuse defers them.
 func TestReuseOnlyStoredRejectionWritesItsRecords(t *testing.T) {
 	t.Parallel()
-	f, l, store, _ := reuseLandSetup(t)
-	reviews := reviewsFileIn(t)
-	l.Reviews, l.RoundsDir = reviews, t.TempDir()
-	// The key digests the rounds ledger, so it is computed with the dir set.
-	rec := reuseAskRecord(reuseLandKey(t, f, l, f.git.Open(f.origin)), f.base, l.now().Add(-time.Minute))
-	rec.Verdict = storedOnlyRejection()
-	storedOnlyPut(t, store, rec)
-	p, _, err := l.precheckCar(context.Background(), f.work)
-	if p == nil {
-		t.Fatalf("precheckCar: %v", err)
+	tests := []struct {
+		name    string
+		verdict Verdict
+	}{
+		{name: "stored request_changes", verdict: storedOnlyRejection()},
+		{name: "stored approve with a major finding", verdict: Verdict{Verdict: VerdictApprove, Score: 0.9,
+			Findings: []Finding{{ID: "abc123", Severity: "major", Path: "b.txt", Line: 1, Title: "wrong"}}}},
 	}
-	c, cleanup, _, err := l.mergeCar(context.Background(), p.g, p.issue, f.work, p.base, p.storedConflict, 0)
-	if c == nil {
-		t.Fatalf("mergeCar: %v", err)
-	}
-	defer cleanup()
-	c.reuseOnly = true
-	c.w.CandidateBranch, c.w.CandidateHead = c.w.Candidate(), c.merged
-	_, err = l.reviewCar(WithLandingID(context.Background(), c.landingID), c)
-	var rej *Rejection
-	if !errors.As(err, &rej) || rej.Kind != RejectReview || !rej.Rework {
-		t.Fatalf("reviewCar error = %v; want a rework review rejection", err)
-	}
-	if lines, rounds, verdicts := reviewRecordCounts(t, f, reviews, l.RoundsDir, f.work.BeadID); lines != 1 || rounds != 1 || verdicts != 1 {
-		t.Errorf("records = %d line(s), %d round(s), %d comment(s); want one of each", lines, rounds, verdicts)
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f, l, store, _ := reuseLandSetup(t)
+			reviews := reviewsFileIn(t)
+			l.Reviews, l.RoundsDir = reviews, t.TempDir()
+			// The key digests the rounds ledger, so it is computed with the dir set.
+			rec := reuseAskRecord(reuseLandKey(t, f, l, f.git.Open(f.origin)), f.base, l.now().Add(-time.Minute))
+			rec.Verdict = tc.verdict
+			storedOnlyPut(t, store, rec)
+			p, _, err := l.precheckCar(context.Background(), f.work)
+			if p == nil {
+				t.Fatalf("precheckCar: %v", err)
+			}
+			c, cleanup, _, err := l.mergeCar(context.Background(), p.g, p.issue, f.work, p.base, p.storedConflict, 0)
+			if c == nil {
+				t.Fatalf("mergeCar: %v", err)
+			}
+			defer cleanup()
+			c.reuseOnly = true
+			c.w.CandidateBranch, c.w.CandidateHead = c.w.Candidate(), c.merged
+			_, err = l.reviewCar(WithLandingID(context.Background(), c.landingID), c)
+			var rej *Rejection
+			if !errors.As(err, &rej) || rej.Kind != RejectReview || !rej.Rework {
+				t.Fatalf("reviewCar error = %v; want a rework review rejection", err)
+			}
+			if lines, rounds, verdicts := reviewRecordCounts(t, f, reviews, l.RoundsDir, f.work.BeadID); lines != 1 || rounds != 1 || verdicts != 1 {
+				t.Errorf("records = %d line(s), %d round(s), %d comment(s); want one of each", lines, rounds, verdicts)
+			}
+		})
 	}
 }
 

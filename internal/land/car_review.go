@@ -20,6 +20,7 @@ func (l *Lander) reviewCar(ctx context.Context, c *car) (reviewed, error) {
 		verdict   Verdict
 		reviewErr error
 		comments  []beads.Comment
+		used      []AcceptedRisk
 		omTime    time.Duration
 		omRetried bool
 		// deferRecords is set when a stacked member's reused verdict passes: its
@@ -95,11 +96,12 @@ func (l *Lander) reviewCar(ctx context.Context, c *car) (reviewed, error) {
 		// pool's review is made for the input this stage would hand om.
 		// A lenient read never fails: the read it could not make
 		// is logged and the review still judges the diff.
-		in, readComments, used, err := l.reviewInputFor(issue, w, base, merged, dir, g, false)
+		in, readComments, risks, err := l.reviewInputFor(issue, w, base, merged, dir, g, false)
 		if err != nil {
 			return reviewed{}, &InfraError{Stage: "review input", Err: err}
 		}
 		comments = readComments
+		used = risks
 		// A stored review may stand in for om. On a hit the verdict is
 		// the record's, stamped with the om its key names, and no review runs. A
 		// miss, or an answer reuseAhead could not give, runs om as it does with no
