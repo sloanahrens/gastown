@@ -780,3 +780,61 @@ func TestRaceTrialStamp(t *testing.T) {
 	line, red := s.Race()
 	check(t, s, line, red, fake, trial)
 }
+
+// TestRaceTrialStampBesideTimings: Run keeps the trial stamp beside
+// TIER_SWEEP_TIMINGS, and a run naming no timings file touches no stamp.
+func TestRaceTrialStampBesideTimings(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, time.December, 31, 12, 0, 0, 0, time.UTC)
+	for _, c := range []struct {
+		name string
+		set  bool
+	}{{"timings set", true}, {"timings unset", false}} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			repo := baseRepo()
+			oneTagged(repo)
+			repo.files[raceTrialFile] = "integration-tagged\n"
+			timings := ""
+			if c.set {
+				timings = filepath.Join(t.TempDir(), TimingsName)
+			}
+			env := map[string]string{EnvLogDir: t.TempDir(), EnvTimings: timings}
+			var errw bytes.Buffer
+			var reads, writes []string
+			code := Run([]string{TierRace}, io.Discard, &errw, Deps{
+				CgoEnv: testCgoEnv, Src: repo, Exec: (&fakeTier{head: "abc123"}).exec,
+				Now: func() time.Time { return at },
+				Host: Host{
+					Env:      func(name string) string { return env[name] },
+					MkdirAll: os.MkdirAll,
+					WriteFile: func(name string, data []byte, perm fs.FileMode) error {
+						writes = append(writes, name)
+						return os.WriteFile(name, data, perm)
+					},
+					ReadFile: func(name string) ([]byte, error) {
+						reads = append(reads, name)
+						return os.ReadFile(name)
+					},
+					Rename: os.Rename, AppendFile: appendToFile,
+				},
+			})
+			if code != 0 || !strings.Contains(errw.String(), "integration-tagged trial:") {
+				t.Fatalf("exit %d, stderr %q, want 0 and the trial line", code, errw.String())
+			}
+			stamp := filepath.Join(filepath.Dir(timings), "race-trial.stamp")
+			if !c.set {
+				if slices.ContainsFunc(append(slices.Clone(reads), writes...), func(n string) bool { return filepath.Base(n) == "race-trial.stamp" }) {
+					t.Errorf("reads %v, writes %v, touched a stamp with TIER_SWEEP_TIMINGS unset", reads, writes)
+				}
+				return
+			}
+			if !slices.Contains(reads, stamp) || !slices.Contains(writes, stamp) {
+				t.Errorf("reads %v, writes %v, want the stamp %s read and written", reads, writes, stamp)
+			}
+			if data, err := os.ReadFile(stamp); err != nil || string(data) != at.Format(time.RFC3339) {
+				t.Errorf("stamp = %q, %v; want %q", data, err, at.Format(time.RFC3339))
+			}
+		})
+	}
+}

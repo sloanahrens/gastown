@@ -1,5 +1,6 @@
 # Switches the integration-tagged race trial, which races the packages
 # internal/testpolicy/docker.txt leaves out so the sweep records what that costs
-# against its budget. Its result is the "race: integration-tagged trial:" line
-# in the daemon log. Deleting the integration-tagged line switches the trial off.
+# against its budget. It runs at most once in 24 hours, with a stamp beside
+# TIER_SWEEP_TIMINGS. Its result is the "race: integration-tagged trial:" line in
+# the daemon log. Deleting the integration-tagged line switches the trial off.
 integration-tagged
