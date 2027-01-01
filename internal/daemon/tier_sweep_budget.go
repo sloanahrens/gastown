@@ -74,8 +74,9 @@ func (d *Daemon) tierSweepBudgetCyclesDone() <-chan struct{} {
 //
 // The overruns are judged from the check's own log (tiersweep.BudgetLogName),
 // never the runner result; a log that cannot be read or is empty is recorded
-// unreadable whatever the exit code. A non-zero exit that read no overrun logs
-// the log's failure excerpt and names its failing line in Unreadable.
+// unreadable whatever the exit code and keeps the earlier CPU runs. A non-zero
+// exit that read no overrun logs the log's failure excerpt and names its
+// failing line in Unreadable.
 func (d *Daemon) TierSweepBudgetStep(ctx context.Context, rig, sha string) {
 	if rig != "gastown" {
 		return
@@ -126,6 +127,10 @@ func (d *Daemon) TierSweepBudgetStep(ctx context.Context, rig, sha string) {
 			}
 		}
 	}
+	// A run whose log was not read yields no history, so keep the earlier runs.
+	if len(rec.Runs) == 0 {
+		rec.Runs = prev.Runs
+	}
 	rec.At, rec.SHA = d.clk().Now(), sha
 	rec.Unreadable = tierSweepScrubCause(rec.Unreadable)
 	if err := tiersweep.WriteBudgetRecord(path, rec); err != nil {
@@ -136,8 +141,9 @@ func (d *Daemon) TierSweepBudgetStep(ctx context.Context, rig, sha string) {
 	d.FileTierBudgetBeads(d.tierSweepBeads(rig), rec)
 }
 
-// tierSweepBudgetLog logs a written budget record's verdict and every overrun
-// it holds; an unread record with no overrun logs "no verdict", never a count.
+// tierSweepBudgetLog logs a written budget record's verdict, its judged load
+// factor and every overrun it holds; an excused overrun says it was excused by
+// load, and an unread record with no overrun logs "no verdict", never a count.
 func tierSweepBudgetLog(d *Daemon, rig, sha string, exitCode int, rec tiersweep.BudgetRecord) {
 	confirmed := 0
 	for _, o := range rec.Over {
@@ -155,12 +161,17 @@ func tierSweepBudgetLog(d *Daemon, rig, sha string, exitCode int, rec tiersweep.
 	}
 	d.logger.Printf("tier_sweep: %s: budget check %s finished (exit %d): %s%s",
 		rig, shortSHA(sha), exitCode, verdict, unreadable)
+	if rec.Compared > 0 {
+		d.logger.Printf("tier_sweep: %s: budget load factor %.2f from %d packages", rig, rec.Factor, rec.Compared)
+	}
 	for _, o := range rec.Over {
 		firm, conf := "reported only", "not confirmed"
 		if o.Firm {
 			firm = "firm"
 		}
-		if o.Confirmed {
+		if o.Excused {
+			conf = "excused by load"
+		} else if o.Confirmed {
 			conf = "confirmed"
 		}
 		d.logger.Printf("tier_sweep: %s: budget over: %s %s %gs, %s, %s", rig, o.Package, o.Kind, o.Seconds, firm, conf)

@@ -12,20 +12,24 @@ import (
 // tierBudgetListMax caps the packages each summary list names.
 const tierBudgetListMax = 10
 
-// TierBudgetItem returns an item for a budget run with any overrun or an
-// unreadable log. It lists confirmed non-wall overruns, wall overruns whose
-// package has no confirmed CPU overrun, and every unconfirmed non-wall overrun.
-// It returns false only when Over is empty and the log was readable.
+// TierBudgetItem returns an item for a budget run with any overrun not excused
+// by load or an unreadable log. It lists confirmed non-wall overruns, wall
+// overruns whose package has no confirmed CPU overrun, and every unconfirmed
+// non-wall overrun. It returns false only when every overrun is excused (or
+// there are none) and the log was readable.
 func TierBudgetItem(r tiersweep.BudgetRecord) (Item, bool) {
 	confirmedCPU := map[string]bool{}
 	for _, o := range r.Over {
-		if o.Kind == "cpu" && o.Confirmed {
+		if o.Kind == "cpu" && o.Confirmed && !o.Excused {
 			confirmedCPU[o.Package] = true
 		}
 	}
 	var listed, wallListed, onceListed []string
 	total, wallTotal, onceTotal := 0, 0, 0
 	for _, o := range r.Over {
+		if o.Excused {
+			continue
+		}
 		secs := strconv.FormatFloat(o.Seconds, 'f', -1, 64)
 		switch {
 		case o.Kind == "wall" && confirmedCPU[o.Package]:
