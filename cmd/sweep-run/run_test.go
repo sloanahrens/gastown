@@ -1666,9 +1666,8 @@ func TestSweepRunCarriesTheRaceTrialLine(t *testing.T) {
 	})
 }
 
-// TestSweepRunCarriesSkipReport: the sweep's skip report lines on stderr reach
-// the note of the tier they name, read as they arrive so the stderr tail cannot
-// drop them, and capped so a long report cannot fill the note.
+// TestSweepRunCarriesSkipReport: the skip report lines on stderr reach the note
+// of the tier they name, read as they arrive and capped to fit the note.
 func TestSweepRunCarriesSkipReport(t *testing.T) {
 	t.Parallel()
 	fixtureA := []string{
@@ -1722,35 +1721,67 @@ func TestSweepRunCarriesSkipReport(t *testing.T) {
 			t.Errorf("notes integration=%q race=%q, want %q only in integration", got["integration"].Note, got["race"].Note, want)
 		}
 	})
-	t.Run("a per-package skip line leaves both notes empty", func(t *testing.T) {
+	t.Run("a per-package line and near misses leave both notes empty", func(t *testing.T) {
 		t.Parallel()
 		got := runSkip(t, func(stdout, stderr io.Writer, logDir string) {
 			bothGreen(stdout, logDir)
 			fmt.Fprintln(stderr, "tier-sweep: integration ./a: 1 test(s) skipped: TestA")
+			fmt.Fprintln(stderr, "tier-sweep: integration: skipped tmux: 2 test(s): ./a TestOne")
+			fmt.Fprintln(stderr, "  tier-sweep: race: 0 test(s) skipped in all")
 		})
 		if got["integration"].Note != "" || got["race"].Note != "" {
 			t.Errorf("notes integration=%q race=%q, want both empty", got["integration"].Note, got["race"].Note)
 		}
 	})
-	t.Run("40 long race reasons are cut to the note cap", func(t *testing.T) {
+	t.Run("a reason of 118 bytes is kept whole and one of 119 is cut", func(t *testing.T) {
 		t.Parallel()
-		first := ""
+		got := runSkip(t, func(stdout, stderr io.Writer, logDir string) {
+			bothGreen(stdout, logDir)
+			fmt.Fprintf(stderr, "tier-sweep: race: skipped \"%s\": 1 test(s): ./p TestA\n", strings.Repeat("x", 118))
+			fmt.Fprintf(stderr, "tier-sweep: integration: skipped \"%s\": 1 test(s): ./q TestB\n", strings.Repeat("x", 119))
+		})
+		wantRace := `skipped "` + strings.Repeat("x", 118) + `": 1 test(s)`
+		wantIntegration := `skipped "` + strings.Repeat("x", 115) + `..."` + `: 1 test(s)`
+		if got["race"].Note != wantRace || got["integration"].Note != wantIntegration {
+			t.Errorf("notes race=%q integration=%q, want %q and %q", got["race"].Note, got["integration"].Note, wantRace, wantIntegration)
+		}
+	})
+	t.Run("race reasons are kept up to 40 and counted past that", func(t *testing.T) {
+		t.Parallel()
+		for _, n := range []int{40, 41} {
+			got := runSkip(t, func(stdout, stderr io.Writer, logDir string) {
+				bothGreen(stdout, logDir)
+				for i := 0; i < n; i++ {
+					fmt.Fprintf(stderr, "tier-sweep: race: skipped \"r%02d\": 1 test(s): ./p TestX\n", i)
+				}
+			})
+			var parts []string
+			for i := 0; i < 40; i++ {
+				parts = append(parts, fmt.Sprintf(`skipped "r%02d": 1 test(s)`, i))
+			}
+			want := strings.Join(parts, "; ")
+			if n > 40 {
+				want += "; and 1 more"
+			}
+			if got["race"].Note != want {
+				t.Errorf("%d reasons: race note = %q, want %q", n, got["race"].Note, want)
+			}
+		}
+	})
+	t.Run("40 reasons of 100 bytes keep the 16th and not the 17th", func(t *testing.T) {
+		t.Parallel()
 		got := runSkip(t, func(stdout, stderr io.Writer, logDir string) {
 			bothGreen(stdout, logDir)
 			for i := 0; i < 40; i++ {
-				reason := fmt.Sprintf("%03d%s", i, strings.Repeat("x", 97))
-				if i == 0 {
-					first = fmt.Sprintf("skipped %q: 1 test(s)", reason)
-				}
-				fmt.Fprintf(stderr, "tier-sweep: race: skipped %q: 1 test(s): ./p Test%d\n", reason, i)
+				fmt.Fprintf(stderr, "tier-sweep: race: skipped \"%03d%s\": 1 test(s): ./p TestX\n", i, strings.Repeat("x", 97))
 			}
 		})
-		note := got["race"].Note
-		if len(note) > maxSkipNoteBytes {
-			t.Errorf("race note is %d bytes, want at most %d", len(note), maxSkipNoteBytes)
+		var parts []string
+		for i := 0; i < 16; i++ {
+			parts = append(parts, fmt.Sprintf(`skipped "%03d%s": 1 test(s)`, i, strings.Repeat("x", 97)))
 		}
-		if !strings.HasPrefix(note, first) {
-			t.Errorf("race note %q does not start with the first reason %q", note, first)
+		if want := strings.Join(parts, "; ") + "; and 24 more"; got["race"].Note != want {
+			t.Errorf("race note = %q, want %q", got["race"].Note, want)
 		}
 	})
 }

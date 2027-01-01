@@ -64,6 +64,10 @@ const (
 	maxStderrTail = 512
 	// maxSkipNoteBytes bounds the skip report kept in a tier's note.
 	maxSkipNoteBytes = 2048
+	// maxSkipLines bounds the skip report lines kept per tier; every match is counted.
+	maxSkipLines = 40
+	// maxSkipReasonBytes bounds a quoted skip reason as kept, quotes included.
+	maxSkipReasonBytes = 120
 	// failedLabel opens the group a summary line carries its reasons in, as
 	// tiersweep.Summary writes it and the daemon reads it.
 	failedLabel = " failed: "
@@ -262,16 +266,18 @@ func sweepTiers(opts options, work string, d Deps, stdout, stderr io.Writer) (ti
 	// bounded and the echo is not: the sweep's whole output reaches the container
 	// log, and only the copy the result is built from is capped, at its end.
 	captured, sweepErrs := newTail(maxCaptureBytes), newTail(maxStderrCapture)
-	// Read the trial and skip report lines from the stderr stream: the tail can
-	// drop them.
+	// Read the trial and skip report lines from the stderr stream: the tail can drop them.
 	var trialLine string
-	skips := map[string][]string{}
+	skips, skipCount := map[string][]string{}, map[string]int{}
 	errLines := &lineFeeder{feed: func(line string) {
 		if strings.HasPrefix(line, trialPrefix) {
 			trialLine = line
 		}
 		if tier, kept, ok := skipNoteLine(line); ok {
-			skips[tier] = append(skips[tier], kept)
+			skipCount[tier]++
+			if len(skips[tier]) < maxSkipLines {
+				skips[tier] = append(skips[tier], kept)
+			}
 		}
 	}}
 	// The progress record is written before the sweep starts, with the first tier
@@ -318,7 +324,7 @@ func sweepTiers(opts options, work string, d Deps, stdout, stderr io.Writer) (ti
 		fmt.Fprintf(stderr, "%s: the sweep did not exit (%d): it was killed or never started\n", name, code)
 		return nil, false
 	}
-	return tiersFrom(opts.Tiers, reportOf(captured, sweepErrs, trialLine, skips), code, opts.logDir()), true
+	return tiersFrom(opts.Tiers, reportOf(captured, sweepErrs, trialLine, skips, skipCount), code, opts.logDir()), true
 }
 
 // recordProgress writes the progress record into dir. A write that fails is
@@ -471,15 +477,18 @@ type sweepReport struct {
 	// output, and empty when it kept everything the sweep printed.
 	dropped string
 	trial   string // the last race trial line on stderr, or empty
-	// skips holds each tier's kept skip report lines, in arrival order.
-	skips map[string][]string
+	// skips holds each tier's kept skip report lines; skipCount counts every
+	// matching line, kept or not.
+	skips     map[string][]string
+	skipCount map[string]int
 }
 
 // reportOf reads the captures back once the sweep has exited. What the sweep
 // printed beyond the caps is gone, and a run that lost part of its evidence says
-// so in the result rather than reading as if it saw everything.
-func reportOf(stdout, stderrTail *tail, trial string, skips map[string][]string) sweepReport {
-	rep := sweepReport{stdout: stdout.text(), stderr: stderrTail.text(), trial: trial, skips: skips}
+// so in the result rather than reading as if it saw everything. skips and
+// skipCount are the per-tier skip report from the stderr feeder, with their counts.
+func reportOf(stdout, stderrTail *tail, trial string, skips map[string][]string, skipCount map[string]int) sweepReport {
+	rep := sweepReport{stdout: stdout.text(), stderr: stderrTail.text(), trial: trial, skips: skips, skipCount: skipCount}
 	if dropped := stdout.dropped + stderrTail.dropped; dropped > 0 {
 		rep.dropped = fmt.Sprintf("output truncated: %d bytes dropped from the head", dropped)
 	}
@@ -544,8 +553,8 @@ func tiersFrom(tiers []string, rep sweepReport, code int, logDir string) []sweep
 		if tier == tiersweep.TierRace && rep.trial != "" {
 			note = joinNotes(note, sanitize(rep.trial, maxSummaryBytes))
 		}
-		if kept := rep.skips[tier]; len(kept) > 0 {
-			note = joinNotes(note, sanitize(strings.Join(kept, "; "), maxSkipNoteBytes))
+		if part := skipNote(rep.skips[tier], rep.skipCount[tier]); part != "" {
+			note = joinNotes(note, part)
 		}
 		out = append(out, sweeprunner.Tier{Tier: tier, Summary: withinCap(line), Note: note})
 	}
@@ -560,15 +569,13 @@ func joinNotes(a, b string) string {
 	return a + "; " + b
 }
 
-// skipLineRE matches one skip report line the sweep prints on stderr, keeping
-// the tier and the report text: the count-only forms whole, and the reason form
-// up to test(s) with the test names after it left out. The per-package line has
-// no colon after the tier and does not match.
+// skipLineRE matches one skip report line at column 0: the count-only forms
+// whole, and the quoted-reason form up to test(s). Near misses do not match.
 var skipLineRE = regexp.MustCompile(`^` + tiersweep.Name + `: (` + tiersweep.TierDocker + `|` +
 	tiersweep.TierIntegration + `|` + tiersweep.TierRace + `): ` +
 	`(?:(0 test\(s\) skipped in all)|` +
 	`([0-9]+ more skip reason\(s\) not listed)|` +
-	`(skipped "(?:[^"\\]|\\.)*": [0-9]+ test\(s\)): .+)$`)
+	`skipped ("(?:[^"\\]|\\.)*")(: [0-9]+ test\(s\)): .+)$`)
 
 // skipNoteLine returns the tier a skip report line belongs to and the text the
 // result keeps of it. A docker-tier line belongs to the integration tier and is
@@ -578,11 +585,42 @@ func skipNoteLine(line string) (tier, kept string, ok bool) {
 	if m == nil {
 		return "", "", false
 	}
-	tier, kept = m[1], m[2]+m[3]+m[4]
+	tier, kept = m[1], m[2]+m[3]
+	if m[4] != "" {
+		kept = "skipped " + skipReason(m[4]) + m[5]
+	}
 	if tier == tiersweep.TierDocker {
 		return tiersweep.TierIntegration, "docker: " + kept, true
 	}
 	return tier, kept, true
+}
+
+// skipReason returns a quoted skip reason as the result keeps it: one over
+// maxSkipReasonBytes is cut to 116 bytes and closed with `..."`.
+func skipReason(quoted string) string {
+	if len(quoted) <= maxSkipReasonBytes {
+		return quoted
+	}
+	return capRunes(quoted, maxSkipReasonBytes-4) + `..."`
+}
+
+// skipNote is a tier's skip report part: the largest run of its kept lines, in
+// arrival order, that with the "; and K more" suffix fits maxSkipNoteBytes.
+// Empty when the tier printed no match.
+func skipNote(lines []string, total int) string {
+	best := ""
+	var shown []string
+	for k, line := range lines {
+		shown = append(shown, sanitize(line, maxSkipNoteBytes))
+		part := strings.Join(shown, "; ")
+		if k+1 < total {
+			part += fmt.Sprintf("; and %d more", total-k-1)
+		}
+		if len(part) <= maxSkipNoteBytes {
+			best = part
+		}
+	}
+	return best
 }
 
 // redTiers is every requested tier RED for reason: the run could not start, so
