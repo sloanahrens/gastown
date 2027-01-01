@@ -629,6 +629,10 @@ type Daemon struct {
 	// cloudCheckAlertRaised is set while the patrol's one failure item is open,
 	// so a good run clears it and a key that was never raised clears nothing.
 	cloudCheckAlertRaised atomic.Bool
+	// cloudCheckLogFailed records whether this run's last-run log write failed,
+	// so the escalations say the output was not kept instead of naming a file
+	// an earlier run wrote. Each run sets it again.
+	cloudCheckLogFailed atomic.Bool
 
 	// rigOperational memoizes each rig's docked/parked determination for a short
 	// window, so the many per-rig-per-heartbeat call sites share one lookup

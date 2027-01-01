@@ -1247,7 +1247,7 @@ func TestCloudCheckLastRunLogRedactsBeforeTheCut(t *testing.T) {
 	}
 }
 
-// TestCloudCheckLastRunWriteFailure: a failed write is one log line and leaves the run's escalation as it was.
+// TestCloudCheckLastRunWriteFailure: a failed write is one log line and the run's escalation says the output was not kept, without naming the file.
 func TestCloudCheckLastRunWriteFailure(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -1271,10 +1271,57 @@ func TestCloudCheckLastRunWriteFailure(t *testing.T) {
 			if got := strings.Count(logs.String(), "writing the last run log"); got != 1 {
 				t.Errorf("write-failure log lines = %d, want 1; log = %q", got, logs.String())
 			}
-			if len(f.escalationKeys) != 1 || f.escalationKeys[0] != cloudCheckAlertKey {
-				t.Errorf("escalations under keys %q, want the run's %s escalation unchanged", f.escalationKeys, cloudCheckAlertKey)
+			if len(f.escalations) != 1 || !slices.Equal(f.escalationKeys, []string{cloudCheckAlertKey}) {
+				t.Fatalf("escalations = %q under keys %q, want one under %s", f.escalations, f.escalationKeys, cloudCheckAlertKey)
+			}
+			if strings.Contains(f.escalations[0], cloudCheckLogRelPath) {
+				t.Errorf("escalation = %q, want it not to name %s", f.escalations[0], cloudCheckLogRelPath)
+			}
+			if want := "; the last run output could not be kept"; !strings.HasSuffix(f.escalations[0], want) {
+				t.Errorf("escalation = %q, want it to end with %q", f.escalations[0], want)
 			}
 		})
+	}
+}
+
+// TestCloudCheckWorkflowUncheckedLogWriteFailure: a failed log write reaches
+// the unchecked escalation as the not-kept note without the file's path, and a
+// good write after a failed one names the file again.
+func TestCloudCheckWorkflowUncheckedLogWriteFailure(t *testing.T) {
+	t.Parallel()
+	const note = "app workflows not checked: git status failed for acme/widget"
+	key, stat := cloudCheckPresentKey()
+	d, _, f := cloudCheckTestDaemon(t, cloudCheckConfig(true, "10m", "", key),
+		func(*agentconfig.CloudCheckConfig) string { return key }, stat)
+	d.cloudCheck.run = nil
+	// The log path is a directory, so the write fails while the status can still be written.
+	if err := os.MkdirAll(cloudCheckLastRunPath(d.config.TownRoot), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	d.execCmd = func(*exec.Cmd) ([]byte, []byte, error) {
+		body := cloudCheckStatusAt(f.now, workflowDriftItem("warn", note))
+		if err := os.WriteFile(cloudCheckStatusPath(d.config.TownRoot), []byte(body), 0o600); err != nil {
+			return nil, nil, err
+		}
+		return nil, nil, nil
+	}
+	d.runCloudCheckPatrol()
+	if len(f.escalations) != 1 || !slices.Equal(f.escalationKeys, []string{cloudCheckWorkflowUncheckedAlertKey}) {
+		t.Fatalf("escalations = %q under keys %q, want one under %s", f.escalations, f.escalationKeys, cloudCheckWorkflowUncheckedAlertKey)
+	}
+	if strings.Contains(f.escalations[0], cloudCheckLogRelPath) || !strings.HasSuffix(f.escalations[0], "; the last run output could not be kept") {
+		t.Errorf("escalation = %q, want the not-kept ending and no %s", f.escalations[0], cloudCheckLogRelPath)
+	}
+	if err := os.Remove(cloudCheckLastRunPath(d.config.TownRoot)); err != nil {
+		t.Fatal(err)
+	}
+	f.now = f.now.Add(10 * time.Minute)
+	d.runCloudCheckPatrol()
+	if len(f.escalations) != 2 {
+		t.Fatalf("escalations = %q, want a second after the good write", f.escalations)
+	}
+	if good := f.escalations[1]; strings.Contains(good, "could not be kept") || !strings.HasSuffix(good, cloudCheckLogRelPath) {
+		t.Errorf("escalation after the good write = %q, want it to name %s", good, cloudCheckLogRelPath)
 	}
 }
 
