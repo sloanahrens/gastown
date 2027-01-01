@@ -459,3 +459,103 @@ func TestLandingsDaySplitStyle(t *testing.T) {
 		t.Error("no max-width:900px rule stacks the .estsplit to one column, so a narrow column draws the text and the chart side by side")
 	})
 }
+
+// rollingChart is the landings-per-day chart with its rolling series as a reader sees it.
+type rollingChart struct {
+	Kids       []string `json:"kids"`
+	Label      string   `json:"label"`
+	LabelClass string   `json:"labelClass"`
+	Heights    []string `json:"heights"`
+	Plots      int      `json:"plots"`
+	Line       *struct {
+		Class, ViewBox, Preserve, Points, Stroke, Vector, Fill string
+		Polyline, RigColor                                     bool
+	} `json:"line"`
+}
+
+// rollingChartOf runs landingDayBars over the JavaScript argument list args.
+func rollingChartOf(t *testing.T, p *pageDOM, args string) *rollingChart {
+	t.Helper()
+	v, err := p.vm.RunString(`JSON.stringify((function (b) {
+  function cls(e) { return e.className || e.attr_class || ""; }
+  function has(c, x) { return (" " + c + " ").indexOf(" " + x + " ") >= 0; }
+  var kids = b.children.__arr, out = {kids: kids.map(cls), heights: [], plots: 0, line: null};
+  var bars = kids.filter(function (k) { return has(cls(k), "dbars"); })[0];
+  var label = kids.filter(function (k) { return has(cls(k), "droll"); })[0];
+  out.label = label ? label.textContent : ""; out.labelClass = label ? cls(label) : "";
+  bars.children.__arr.forEach(function (c) {
+    if (has(cls(c), "dbar")) { var bar = __find(c, ".hok"); out.heights.push(bar ? bar.style.height : ""); if (__find(c, ".dplot")) out.plots++; }
+    if (has(cls(c), "dline")) { var pl = c._kids.filter(function (k) { return k.tagName === "POLYLINE"; })[0];
+      out.line = {class: cls(c), viewBox: c.attr_viewBox || "", preserve: c.attr_preserveAspectRatio || "", polyline: !!pl, points: pl ? pl.attr_points || "" : "", stroke: pl ? pl.attr_stroke || "" : "", fill: pl ? pl.attr_fill || "" : "", vector: pl ? pl["attr_vector-effect"] || "" : "", rigColor: pl && (LANDING_RIG_COLORS.some(function (r) { return r[1] === pl.attr_stroke; }) || pl.attr_stroke === LANDING_RIG_OTHER)}; }
+  });
+  return out;
+})(landingDayBars(` + args + `)))`)
+	if err != nil {
+		t.Fatalf("landingDayBars(%s): %v", args, err)
+	}
+	var out rollingChart
+	if err := json.Unmarshal([]byte(v.String()), &out); err != nil {
+		t.Fatalf("reading landingDayBars(%s): %v", args, err)
+	}
+	return &out
+}
+
+func TestLandingDayBarsRollingLine(t *testing.T) {
+	t.Parallel()
+	const days = `[{"day":"2026-11-29","landed":4},{"day":"2026-11-30","landed":8}]`
+	t.Run("no series leaves the bars as before, with each column holding a plot element", func(t *testing.T) {
+		t.Parallel()
+		got := rollingChartOf(t, newPageDOM(t), days)
+		if got.Line != nil || got.Label != "" || !slices.Equal(got.Kids, []string{"k title", "dbars"}) || !slices.Equal(got.Heights, []string{"50%", "100%"}) || got.Plots != 2 {
+			t.Errorf("chart = %+v, want bars 50%%, 100%% in two plot elements and no label or line", got)
+		}
+	})
+	t.Run("an empty series draws no line and no label", func(t *testing.T) {
+		t.Parallel()
+		got := rollingChartOf(t, newPageDOM(t), days+`, []`)
+		if got.Line != nil || got.Label != "" || !slices.Equal(got.Kids, []string{"k title", "dbars"}) {
+			t.Errorf("chart = %+v, want no line and no label", got)
+		}
+	})
+	t.Run("a peak above every day sets the shared scale, so the bars shrink under it", func(t *testing.T) {
+		t.Parallel()
+		got := rollingChartOf(t, newPageDOM(t), days+`, [{"day":"2026-11-29","frac":0.5,"at":"2026-11-29T12:00:00+01:00","n":8},{"day":"2026-11-30","frac":0.25,"at":"2026-11-30T06:00:00+01:00","n":16}]`)
+		if !slices.Equal(got.Heights, []string{"25%", "50%"}) || got.Line == nil || got.Line.Class != "dline" || got.Line.ViewBox != "0 0 2 16" || got.Line.Preserve != "none" || !got.Line.Polyline || got.Line.Points != "0.5,8 1.25,0" || got.Line.Vector != "non-scaling-stroke" || got.Line.Fill != "none" || got.Label != "rolling 24h · peak 16 · 11-30 06:00" {
+			t.Errorf("chart = %+v, line = %+v, want bars 25%%, 50%%, dline viewBox 0 0 2 16 points 0.5,8 1.25,0 and peak 16 at 11-30 06:00", got, got.Line)
+		}
+	})
+	t.Run("a point whose day has no column or whose n is not finite is skipped", func(t *testing.T) {
+		t.Parallel()
+		got := rollingChartOf(t, newPageDOM(t), days+`, [null, 7, {"day":"2026-11-29","frac":0.5,"at":"2026-11-29T05:00:00+01:00","n":2},{"day":"2026-12-05","frac":0.5,"at":"2026-12-05T09:00:00+01:00","n":99},{"day":"2026-11-29","frac":0.1,"at":"2026-11-29T04:00:00+01:00","n":"x"},{"day":"2026-11-30","frac":"x","at":"2026-11-30T10:00:00+01:00","n":6},{"day":"2026-11-30","frac":0.5,"at":"2026-11-30T12:00:00+01:00","n":4},{"day":"2026-11-30","frac":0.9,"at":"2026-11-30T20:00:00+01:00","n":null}]`)
+		if !slices.Equal(got.Heights, []string{"50%", "100%"}) || got.Line == nil || got.Line.ViewBox != "0 0 2 8" || got.Line.Points != "0.5,6 1.5,4" || got.Label != "rolling 24h · peak 4 · 11-30 12:00" {
+			t.Errorf("chart = %+v, line = %+v, want bars 50%%, 100%%, viewBox 0 0 2 8, points 0.5,6 1.5,4 and peak 4", got, got.Line)
+		}
+	})
+	t.Run("a negative n is drawn as 0, as day counts are", func(t *testing.T) {
+		t.Parallel()
+		got := rollingChartOf(t, newPageDOM(t), days+`, [{"day":"2026-11-29","frac":0.5,"at":"2026-11-29T08:00:00+01:00","n":-3},{"day":"2026-11-30","frac":0.5,"at":"2026-11-30T12:00:00+01:00","n":2}]`)
+		if !slices.Equal(got.Heights, []string{"50%", "100%"}) || got.Line == nil || got.Line.ViewBox != "0 0 2 8" || got.Line.Points != "0.5,8 1.5,6" || got.Label != "rolling 24h · peak 2 · 11-30 12:00" {
+			t.Errorf("chart = %+v, line = %+v, want bars 50%%, 100%%, viewBox 0 0 2 8, points 0.5,8 1.5,6 and peak 2", got, got.Line)
+		}
+	})
+	t.Run("the label reads the first point with the largest n, its date and its local hour", func(t *testing.T) {
+		t.Parallel()
+		got := rollingChartOf(t, newPageDOM(t), `[{"day":"2026-11-28","landed":1},{"day":"2026-11-29","landed":2},{"day":"2026-11-30","landed":3}], [{"day":"2026-11-28","frac":0.25,"at":"2026-11-28T07:00:00+01:00","n":5},{"day":"2026-11-29","frac":0.5,"at":"2026-11-29T13:00:00+01:00","n":9},{"day":"2026-11-30","frac":0.75,"at":"2026-11-30T22:00:00+01:00","n":9}]`)
+		if got.Label != "rolling 24h · peak 9 · 11-29 13:00" || got.LabelClass != "droll" || !slices.Equal(got.Kids, []string{"k title", "droll", "dbars"}) {
+			t.Errorf("chart = %+v, want a droll under the title reading the first peak at 11-29 13:00", got)
+		}
+	})
+	t.Run("the line is styled under .ldays over the plot band in a color no rig uses, without taking hover", func(t *testing.T) {
+		t.Parallel()
+		p := newPageDOM(t)
+		got := rollingChartOf(t, p, days+`, [{"day":"2026-11-29","frac":0.5,"at":"2026-11-29T12:00:00+01:00","n":4},{"day":"2026-11-30","frac":0.5,"at":"2026-11-30T12:00:00+01:00","n":8}]`)
+		if got.Line == nil || got.Line.Stroke == "" || got.Line.RigColor {
+			t.Errorf("line = %+v, want a stroke color no rig color uses", got.Line)
+		}
+		line, barRow, counts := dayBarRule(t, ".ldays .dline"), dayBarRule(t, ".ldays .dbars"), dayBarRule(t, ".ldays .dcount,.ldays .dday")
+		top, height, fixed := cssPxValue(t, line["top"]), cssPxValue(t, line["height"]), cssPxValue(t, counts["height"])
+		if line["pointer-events"] != "none" || line["position"] != "absolute" || top != fixed || height != cssPxValue(t, barRow["height"])-2*fixed || dayBarRule(t, ".ldays .dplot")["flex"] != "1" {
+			t.Errorf(".ldays .dline = %v, .ldays .dplot must fill flex:1, want the absolute line over the plot band with no pointer events", line)
+		}
+	})
+}
