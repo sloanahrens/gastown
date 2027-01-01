@@ -133,7 +133,7 @@ func TestDaemonControlVMSample(t *testing.T) {
 					writeTownFile(t, town, workspaceid.File, "{not json")
 				}
 				if tc.blockAppend {
-					dayDir := filepath.Join(town, ".runtime", "metrics", "resources", sandboxSamplerDayFile(t, t0))
+					dayDir := filepath.Join(town, ".runtime", "metrics", sandboxSamplerDayFile(t, t0))
 					if err := os.MkdirAll(dayDir, 0o755); err != nil {
 						t.Fatal(err)
 					}
