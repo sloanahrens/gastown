@@ -76,6 +76,7 @@ func TestLandBatchLandsNothing(t *testing.T) {
 		wantCalls     int
 		wantMerges    int
 		wantDiscarded int
+		wantLine      string
 	}{
 		{name: "gate does not pass", cand: CandidateResult{State: CandidateFailed, Context: "ci / gate (push)", Tail: "--- FAIL: TestThing\n", Pushed: true}, wantCalls: 1, wantDiscarded: 1},
 		{name: "empty gate context", cand: CandidateResult{State: CandidatePassed}, wantErr: "merge pull request", wantCalls: 1},
@@ -83,7 +84,8 @@ func TestLandBatchLandsNothing(t *testing.T) {
 			return &MergeRefusedError{Err: errors.New("not ready to be merged")}
 		}},
 		{name: "read-back fails", cand: pass, wantErr: "read-back", wantCalls: 1, wantMerges: 1, merge: func(MergeRequest) error { return nil }},
-		{name: "fewer than two members", cand: pass, unreviewed: true},
+		{name: "fewer than two members", cand: pass, unreviewed: true,
+			wantLine: "gt-one: batch: left for its own turn: no other work stacked"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -94,6 +96,8 @@ func TestLandBatchLandsNothing(t *testing.T) {
 			bw.f.merger.fn = tc.merge
 			w1 := bw.addWork(t, "gt-one", "polecat/one/gt-one+x1", bw.f.base, map[string]string{"g1.txt": "one\n"}, true)
 			w2 := bw.addWork(t, "gt-two", "polecat/two/gt-two+x1", bw.f.base, map[string]string{"g2.txt": "two\n"}, !tc.unreviewed)
+			var log strings.Builder
+			bw.l.Out = &log
 			out, err := bw.l.LandBatch(context.Background(), []Work{w1, w2})
 			switch tc.wantErr {
 			case "":
@@ -131,6 +135,9 @@ func TestLandBatchLandsNothing(t *testing.T) {
 			}
 			if len(cand.calls) != tc.wantCalls || len(bw.f.merger.calls) != tc.wantMerges || len(cand.discarded) != tc.wantDiscarded {
 				t.Errorf("gate calls = %d, merges = %d, discarded = %v; want %d, %d, %d", len(cand.calls), len(bw.f.merger.calls), cand.discarded, tc.wantCalls, tc.wantMerges, tc.wantDiscarded)
+			}
+			if tc.wantLine != "" && !strings.Contains(log.String(), tc.wantLine) {
+				t.Errorf("log = %q; want %q", log.String(), tc.wantLine)
 			}
 		})
 	}

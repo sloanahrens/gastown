@@ -57,6 +57,9 @@ func (l *Lander) LandBatch(ctx context.Context, works []Work) ([]BatchOutcome, e
 		out[take(o.Work.BeadID)] = o
 	}
 	if len(members) < 2 {
+		if len(members) == 1 {
+			l.batchLeft(members[0].car.w, "no other work stacked")
+		}
 		return out, nil
 	}
 	top := members[len(members)-1]
@@ -128,6 +131,7 @@ func (l *Lander) stackBatch(ctx context.Context, works []Work) (members []batchM
 	}
 	for _, w := range works {
 		if broken {
+			l.batchLeft(w, "an earlier worktree reset failed")
 			outcomes = append(outcomes, BatchOutcome{Work: w, Left: true})
 			continue
 		}
@@ -139,7 +143,20 @@ func (l *Lander) stackBatch(ctx context.Context, works []Work) (members []batchM
 			out(w, false, res, err)
 			continue
 		}
-		if len(p.riskPaths) > 0 || p.storedConflict || beads.HasLabel(p.issue, batchRevertLabel) || l.batchStoredConflict(w) {
+		switch {
+		case len(p.riskPaths) > 0:
+			l.batchLeft(w, "it changes a risk path")
+			out(w, true, Result{}, nil)
+			continue
+		case p.storedConflict:
+			l.batchLeft(w, "it has a stored conflict")
+			out(w, true, Result{}, nil)
+			continue
+		case beads.HasLabel(p.issue, batchRevertLabel):
+			l.batchLeft(w, "it is a revert")
+			out(w, true, Result{}, nil)
+			continue
+		case l.batchStoredConflict(w):
 			out(w, true, Result{}, nil)
 			continue
 		}
@@ -148,8 +165,8 @@ func (l *Lander) stackBatch(ctx context.Context, works []Work) (members []batchM
 			out(w, false, Result{}, &InfraError{Stage: "batch paths", Err: err})
 			continue
 		}
-		shared := slices.ContainsFunc(paths, func(path string) bool { return stacked[path] })
-		if shared {
+		if i := slices.IndexFunc(paths, func(path string) bool { return stacked[path] }); i >= 0 {
+			l.batchLeft(w, fmt.Sprintf("it changes %s, which a stacked member changes", paths[i]))
 			out(w, true, Result{}, nil)
 			continue
 		}
@@ -177,6 +194,7 @@ func (l *Lander) stackBatch(ctx context.Context, works []Work) (members []batchM
 			merged, mergeErr := mergeWork(cur, w, prev)
 			if mergeErr != nil || merged.Rejection != nil {
 				// A later member's conflict or error leaves it, writing no rejection.
+				l.batchLeft(w, "it does not merge onto the stack")
 				out(w, true, Result{}, nil)
 				continue
 			}
@@ -194,6 +212,7 @@ func (l *Lander) stackBatch(ctx context.Context, works []Work) (members []batchM
 		rv, reviewErr := l.reviewCar(WithLandingID(ctx, c.landingID), c)
 		if reviewErr != nil {
 			if errors.Is(reviewErr, ErrNoStoredVerdict) {
+				l.batchLeft(w, "it has no stored review to reuse")
 				out(w, true, Result{}, nil)
 			} else {
 				out(w, false, Result{}, reviewErr)
@@ -219,6 +238,11 @@ func (l *Lander) stackBatch(ctx context.Context, works []Work) (members []batchM
 	return members, outcomes, remove
 }
 
+// batchLeft logs why a work is left to land in its own turn.
+func (l *Lander) batchLeft(w Work, reason string) {
+	l.logf("%s: batch: left for its own turn: %s", w.BeadID, reason)
+}
+
 // batchStoredConflict reports a conflict record for w; an unreadable record is
 // left for its own turn.
 func (l *Lander) batchStoredConflict(w Work) bool {
@@ -230,5 +254,9 @@ func (l *Lander) batchStoredConflict(w Work) bool {
 		l.logf("%s: batch: the stored review could not be read (%v); left for its own turn", w.BeadID, err)
 		return true
 	}
-	return ok && rec.Outcome == aheadOutcomeConflict
+	if ok && rec.Outcome == aheadOutcomeConflict {
+		l.batchLeft(w, "it has a stored conflict")
+		return true
+	}
+	return false
 }
