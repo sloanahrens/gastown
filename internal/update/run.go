@@ -107,11 +107,17 @@ type Options struct {
 }
 
 // Run plans one update, records the plan and every step's progress, and
-// returns the record as the run ended. A dry run returns the state a real run
-// would start with and writes nothing. The error is a failed or invalid plan,
-// or a record that could not be written.
+// returns the record as the run ended. It reads the previous record first: no
+// record is no previous outcome, and any other read error ends the run before
+// anything is written. A dry run returns the state a real run would start with
+// and writes nothing. The error is a failed plan, an unreadable previous
+// record, or a record that could not be written.
 func Run(ctx context.Context, d Deps, o Options) (State, error) {
-	steps, target, err := BuildPlan(ctx, d.Probes, PlanOptions{Skip: o.Skip, Only: o.Only, Force: o.Force, PodTarget: o.PodTarget, ImagesCommit: o.ImagesCommit})
+	prev, err := d.Store.Read()
+	if err != nil && !errors.Is(err, ErrNoState) {
+		return State{}, err
+	}
+	steps, target, err := BuildPlan(ctx, d.Probes, PlanOptions{Skip: o.Skip, Only: o.Only, Force: o.Force, PodTarget: o.PodTarget, ImagesCommit: o.ImagesCommit, PreviousOutcome: prev.Outcome})
 	if err != nil {
 		return State{}, err
 	}
