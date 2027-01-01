@@ -486,7 +486,7 @@ func rollingChartOf(t *testing.T, p *pageDOM, args string) *rollingChart {
   bars.children.__arr.forEach(function (c) {
     if (has(cls(c), "dbar")) { var bar = __find(c, ".hok"); out.heights.push(bar ? bar.style.height : ""); if (__find(c, ".dplot")) out.plots++; }
     if (has(cls(c), "dline")) { var pl = c._kids.filter(function (k) { return k.tagName === "POLYLINE"; })[0];
-      out.line = {class: cls(c), viewBox: c.attr_viewBox || "", preserve: c.attr_preserveAspectRatio || "", polyline: !!pl, points: pl ? pl.attr_points || "" : "", stroke: pl ? pl.attr_stroke || "" : "", fill: pl ? pl.attr_fill || "" : "", vector: pl ? pl.attr_["vector-effect"] || "" : "", rigColor: pl && (LANDING_RIG_COLORS.some(function (r) { return r[1] === pl.attr_stroke; }) || pl.attr_stroke === LANDING_RIG_OTHER)}; }
+      out.line = {class: cls(c), viewBox: c.attr_viewBox || "", preserve: c.attr_preserveAspectRatio || "", polyline: !!pl, points: pl ? pl.attr_points || "" : "", stroke: pl ? pl.attr_stroke || "" : "", fill: pl ? pl.attr_fill || "" : "", vector: pl ? pl["attr_vector-effect"] || "" : "", rigColor: pl && (LANDING_RIG_COLORS.some(function (r) { return r[1] === pl.attr_stroke; }) || pl.attr_stroke === LANDING_RIG_OTHER)}; }
   });
   return out;
 })(landingDayBars(` + args + `)))`)
