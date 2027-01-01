@@ -5,6 +5,9 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/jonboulle/clockwork"
 
 	"github.com/steveyegge/gastown/internal/beads"
 )
@@ -22,11 +25,21 @@ func TestGateBatchPasses(t *testing.T) {
 	}
 	cand := &fakeCandidate{res: CandidateResult{State: CandidatePassed, Context: "ci / gate (push)"}}
 	bw.l.Candidate = cand
+	var out strings.Builder
+	bw.l.Out = &out
+	var stages []string
+	bw.l.Stage = func(beadID, stage string) { stages = append(stages, beadID+":"+stage) }
 	top := members[len(members)-1].car
 	before := aheadBeadWrites(t, bw.f.bd)
 	run, gate, pass := bw.l.gateBatch(context.Background(), members)
 	if !pass {
 		t.Fatalf("gateBatch pass = false (run %+v, gate %+v); want true", run, gate)
+	}
+	if len(stages) != 1 || stages[0] != "gt-two:"+StageCI {
+		t.Errorf("stages = %v; want one %s call for gt-two", stages, StageCI)
+	}
+	if log := out.String(); !strings.Contains(log, "gt-two: batch: gate passed in ") || !strings.Contains(log, " for gt-one,gt-two\n") {
+		t.Errorf("log = %q; want the batch pass line for gt-one,gt-two", log)
 	}
 	if len(cand.calls) != 1 {
 		t.Fatalf("candidate gate ran %d time(s); want once", len(cand.calls))
@@ -54,13 +67,19 @@ func TestGateBatchFails(t *testing.T) {
 	t.Parallel()
 	passRes := CandidateResult{State: CandidatePassed, Context: "ci / gate (push)"}
 	tests := []struct {
-		name string
-		res  CandidateResult
-		edit func(*batchWorld)
-		want string
+		name    string
+		res     CandidateResult
+		edit    func(*batchWorld)
+		want    string
+		notWant string
 	}{
 		{name: "red", res: CandidateResult{State: CandidateFailed, Context: "ci / gate (push)",
 			Tail: "--- FAIL: TestThing\n", Pushed: true}, want: "did not pass"},
+		{name: "red names failed tests", res: CandidateResult{State: CandidateFailed, Context: "ci / gate (push)",
+			Tail: "=== RUN   TestAlpha\n    alpha_test.go:12: secret detail\n--- FAIL: TestAlpha (0.01s)\n" +
+				"--- FAIL: TestB\n--- FAIL: TestC\n--- FAIL: TestD\n--- FAIL: TestE\n--- FAIL: TestF\nFAIL\tgastown/internal/foo\t0.015s\n",
+			Pushed: true}, want: "failed: gastown/internal/foo.TestAlpha, gastown/internal/foo.TestB, gastown/internal/foo.TestC, gastown/internal/foo.TestD, gastown/internal/foo.TestE",
+			notWant: "TestF"},
 		{name: "gate error", res: CandidateResult{State: CandidateSilent, Context: "ci / gate (push)",
 			Err: errors.New("forgejo unreachable"), Pushed: true}, want: "forgejo unreachable"},
 		{name: "another sha", res: CandidateResult{State: CandidatePassed, Context: "ci / gate (push)",
@@ -108,6 +127,14 @@ func TestGateBatchFails(t *testing.T) {
 			if !strings.Contains(out.String(), tc.want) {
 				t.Errorf("log = %q; want it to contain %q", out.String(), tc.want)
 			}
+			if tc.notWant != "" && strings.Contains(out.String(), tc.notWant) {
+				t.Errorf("log = %q; want it not to contain %q", out.String(), tc.notWant)
+			}
+			for _, line := range strings.Split(tc.res.Tail, "\n") {
+				if line = strings.TrimSpace(line); line != "" && strings.Contains(out.String(), line) {
+					t.Errorf("log = %q; it repeats tail line %q", out.String(), line)
+				}
+			}
 			if after := aheadBeadWrites(t, bw.f.bd); after != before {
 				t.Errorf("bead journal grew %d -> %d; gateBatch writes no bead", before, after)
 			}
@@ -152,5 +179,51 @@ func TestGateBatchNoMembers(t *testing.T) {
 	}
 	if got := strings.Count(out.String(), "\n"); got != 1 {
 		t.Errorf("log = %q; want one line", out.String())
+	}
+}
+
+// TestGateBatchSlowAlarm: a batch gate past After files one escalation for gt-two at stage ci.
+func TestGateBatchSlowAlarm(t *testing.T) {
+	t.Parallel()
+	clock := clockwork.NewFakeClockAt(time.Date(2026, 10, 1, 9, 0, 0, 0, time.UTC))
+	escalated := make(chan slowEscalation, 2)
+	gateGo := make(chan struct{})
+	l := &Lander{Slow: &SlowAlarm{
+		After: 8 * time.Minute, Clock: clock,
+		Escalate: func(beadID, stage, _ string) {
+			escalated <- slowEscalation{beadID, stage, ""}
+			close(gateGo)
+		},
+		EvidenceDir: func(context.Context, string) string { return t.TempDir() },
+		run: func(_ context.Context, name string, _ ...string) (string, error) {
+			if out := map[string]string{"ps": cannedPS, "lsof": cannedLsof}[name]; out != "" {
+				return out, nil
+			}
+			return "", errors.New("unexpected command " + name)
+		},
+	}}
+	l.Candidate = stageCandidate(func(ctx context.Context) CandidateResult {
+		defer trackPID(ctx, 4242)()
+		clock.Advance(8 * time.Minute)
+		select {
+		case <-gateGo:
+		case <-ctx.Done():
+		}
+		return CandidateResult{State: CandidateFailed}
+	})
+	members := []batchMember{{car: &car{w: Work{BeadID: "gt-one"}}}, {car: &car{w: Work{BeadID: "gt-two"}, merged: strings.Repeat("ab", 20)}}}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	l.gateBatch(ctx, members)
+	select {
+	case e := <-escalated:
+		if e.bead != "gt-two" || e.stage != StageCI {
+			t.Errorf("escalation = %+v; want gt-two at stage %s", e, StageCI)
+		}
+	case <-ctx.Done():
+		t.Fatal("no escalation filed")
+	}
+	if len(escalated) != 0 {
+		t.Errorf("%d escalations beyond one", len(escalated))
 	}
 }
