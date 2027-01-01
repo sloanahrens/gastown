@@ -427,7 +427,9 @@ func CloseEscalation(c Client, id, closedBy, reason string) error {
 //
 // Severity, reason and source are refreshed to the latest firing when
 // non-empty: an alert that escalates in severity, or whose latest evidence
-// differs from the first firing's, should say so.
+// differs from the first firing's, should say so. A non-empty, non-flag-like
+// title that differs from the bead's replaces both the title and the
+// description's first line.
 //
 // Before this only the bead was ever touched: a repeat firing never re-sent
 // its routed notifications, so a condition that recurred for days notified a
@@ -444,7 +446,7 @@ func CloseEscalation(c Client, id, closedBy, reason string) error {
 // re-notifies at once, whatever the window.
 //
 // Returns the new occurrence count and whether this firing should re-notify.
-func BumpEscalation(c Client, id, severity, reason, source string, renotifyWindow time.Duration) (occurrences int, renotify bool, err error) {
+func BumpEscalation(c Client, id, severity, reason, source, title string, renotifyWindow time.Duration) (occurrences int, renotify bool, err error) {
 	issue, err := c.Show(id)
 	if err != nil {
 		return 0, false, err
@@ -486,8 +488,16 @@ func BumpEscalation(c Client, id, severity, reason, source string, renotifyWindo
 		fields.LastNotifiedSeverity = sent
 	}
 
-	description := FormatEscalationDescription(issue.Title, fields)
-	if err := c.Update(id, UpdateOptions{Description: &description}); err != nil {
+	beadTitle := issue.Title
+	if title != "" && !IsFlagLikeTitle(title) && title != issue.Title {
+		beadTitle = title
+	}
+	description := FormatEscalationDescription(beadTitle, fields)
+	opts := UpdateOptions{Description: &description}
+	if beadTitle != issue.Title {
+		opts.Title = &beadTitle
+	}
+	if err := c.Update(id, opts); err != nil {
 		return 0, false, err
 	}
 	return fields.Occurrences, renotify, nil

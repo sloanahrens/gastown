@@ -158,7 +158,7 @@ func TestBumpEscalation_RecordsRepeatOnTheExistingBead(t *testing.T) {
 	stub.setShowJSON(t, existing)
 
 	b := New(t.TempDir())
-	count, renotify, err := BumpEscalation(b, "hq-e1", "high", "second firing", "main_branch_test", time.Hour)
+	count, renotify, err := BumpEscalation(b, "hq-e1", "high", "second firing", "main_branch_test", "", time.Hour)
 	if err != nil {
 		t.Fatalf("BumpEscalation: %v", err)
 	}
@@ -202,7 +202,7 @@ func TestBumpEscalation_SeedsOccurrencesForPreexistingBeads(t *testing.T) {
 	stub.setShowJSON(t, escalationIssueForTest("hq-old", "escalation-fp:abc123", 0))
 
 	b := New(t.TempDir())
-	count, _, err := BumpEscalation(b, "hq-old", "high", "second firing", "main_branch_test", time.Hour)
+	count, _, err := BumpEscalation(b, "hq-old", "high", "second firing", "main_branch_test", "", time.Hour)
 	if err != nil {
 		t.Fatalf("BumpEscalation: %v", err)
 	}
@@ -219,7 +219,7 @@ func TestBumpEscalation_RejectsNonEscalationBeads(t *testing.T) {
 	stub.setShowJSON(t, plain)
 
 	b := New(t.TempDir())
-	if _, _, err := BumpEscalation(b, "gt-work", "high", "reason", "source", time.Hour); err == nil {
+	if _, _, err := BumpEscalation(b, "gt-work", "high", "reason", "source", "", time.Hour); err == nil {
 		t.Fatal("expected BumpEscalation to refuse a bead that is not an escalation")
 	}
 }
@@ -239,7 +239,7 @@ func TestBumpEscalation_SuppressesWithinRenotifyWindow(t *testing.T) {
 	stub.setShowJSON(t, existing)
 
 	b := New(t.TempDir())
-	count, renotify, err := BumpEscalation(b, "hq-e1", "high", "second firing", "main_branch_test", time.Hour)
+	count, renotify, err := BumpEscalation(b, "hq-e1", "high", "second firing", "main_branch_test", "", time.Hour)
 	if err != nil {
 		t.Fatalf("BumpEscalation: %v", err)
 	}
@@ -273,7 +273,7 @@ func TestBumpEscalation_RenotifiesAfterWindowElapses(t *testing.T) {
 	stub.setShowJSON(t, existing)
 
 	b := New(t.TempDir())
-	_, renotify, err := BumpEscalation(b, "hq-e1", "high", "still failing", "main_branch_test", time.Hour)
+	_, renotify, err := BumpEscalation(b, "hq-e1", "high", "still failing", "main_branch_test", "", time.Hour)
 	if err != nil {
 		t.Fatalf("BumpEscalation: %v", err)
 	}

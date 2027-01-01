@@ -7,8 +7,11 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/steveyegge/gastown/internal/attention"
+	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/beads/beadsfake"
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/mail"
 )
@@ -548,5 +551,47 @@ func TestFormatMailBodyNeutralSubjectStillCarriesStructuredBody(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Errorf("body missing %q: %s", want, body)
 		}
+	}
+}
+
+// TestRaiseRepeatPassesDescriptionAsTitle: a repeat firing shows the request's
+// description as the escalation's title, so the title tracks the current
+// condition instead of the first firing's.
+func TestRaiseRepeatPassesDescriptionAsTitle(t *testing.T) {
+	t.Parallel()
+	const key = "cloud_check:workflow_drift"
+	const oldTitle = "an app workflow differs from the reviewed template"
+	const newDescription = "cloud_check:workflow_drift: devops workflow differs"
+	label := FingerprintLabel(key)
+	f := beadsfake.New(beadsfake.WithActor("daemon"))
+	fields := &beads.EscalationFields{
+		Severity: "high", EscalatedAt: "2026-12-31T00:00:00Z", Fingerprint: label,
+		Occurrences: 1, LastNotifiedAt: time.Now().Format(time.RFC3339),
+	}
+	f.Seed(beads.Issue{
+		ID: "hq-e1", Title: oldTitle, Status: "open",
+		Labels:      []string{"gt:escalation", label},
+		Description: beads.FormatEscalationDescription(oldTitle, fields),
+	})
+	cfg := &config.EscalationConfig{Routes: map[string][]string{"high": {"bead"}}}
+	res, err := raiseEscalation(f, EscalationRequest{
+		TownRoot: t.TempDir(), Severity: "high", Description: newDescription,
+		Reason: "drift in devops", Source: "cloud_check", Fingerprint: key, EscalatedBy: "daemon",
+	}, cfg)
+	if err != nil {
+		t.Fatalf("raiseEscalation: %v", err)
+	}
+	if !res.Duplicate || res.ID != "hq-e1" || res.Occurrences != 2 {
+		t.Fatalf("result = %+v, want a repeat on hq-e1 at occurrence 2", res)
+	}
+	got, err := f.Show("hq-e1")
+	if err != nil {
+		t.Fatalf("Show: %v", err)
+	}
+	if got.Title != newDescription {
+		t.Errorf("title = %q, want the request description %q", got.Title, newDescription)
+	}
+	if first := strings.Split(got.Description, "\n")[0]; first != newDescription {
+		t.Errorf("description first line = %q, want %q", first, newDescription)
 	}
 }
