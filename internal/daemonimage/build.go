@@ -148,9 +148,9 @@ type Builder struct {
 	// BDCommit is the beads commit the image's bd is built from and stamped with:
 	// the commit bdbuild.Commit picks for the polecat image.
 	BDCommit string
-	// OMSrc is the om checkout the image's om is built from: the clone the
-	// rebuild_om job keeps at <town>/.runtime/om-src. om is built at OMCommit in
-	// a clean worktree of it, never at the checkout's HEAD.
+	// OMSrc is the om checkout the image's om is built from: the clone at
+	// <town>/.runtime/om-src. om is built at OMCommit in a clean worktree of
+	// it, never at the checkout's HEAD.
 	OMSrc string
 	// OMCommit is the om commit the image's om is built from: the om pin.
 	OMCommit string

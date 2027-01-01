@@ -48,7 +48,6 @@ To read a patrol's live setting, run `gt config daemon get daemon.patrols.<name>
 | Resource sampler (`resource_sampler`) | Appends the host's CPU and memory rows the metrics snapshot reads. | On | `daemon.patrols.resource_sampler.enabled` |
 | Git hygiene (`git_hygiene`) | Cleans merged and orphaned branches and runs `git gc` in each rig's repository. | On | `daemon.patrols.git_hygiene.enabled` |
 | Rebuild gt (`rebuild_gt`) | Rebuilds the installed `gt` from main when it falls behind. While `daemon.patrols.update.enabled` is on, the update job owns installs and this patrol makes no install decision. | On | `daemon.patrols.rebuild_gt.enabled` |
-| Rebuild om (`rebuild_om`) | Keep the installed `om` at the om origin's main. | Off | `daemon.patrols.rebuild_om.enabled` |
 | Cluster drift (`cluster_drift`) | Compares the live control cluster with a render of the green commit and raises `cluster.drift` when they differ. | Off | `daemon.patrols.cluster_drift.enabled` |
 | Landing infra (`landing_infra`) | Probes the Forgejo instance and the CI runners a rig lands through, so an outage shows on the town health line. | On | `daemon.patrols.landing_infra.enabled` |
 

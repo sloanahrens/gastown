@@ -402,9 +402,8 @@ func (d *Daemon) landingWorkerLoop(rigName string, interval time.Duration, pass 
 				skipLogged = why
 			}
 		} else if d.landingHolds.held() {
-			// Drain: no new pass while a job holds landing passes off, whether
-			// it is an upgrade restart or a rebuild_om about to swap
-			// the om this pass reviews with.
+			// Drain: no new pass while a job holds landing passes off, as the
+			// upgrade restart does before it restarts the daemon.
 			skipLogged = ""
 		} else if d.beginLandingPass() {
 			skipLogged = ""

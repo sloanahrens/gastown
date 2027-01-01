@@ -50,8 +50,8 @@ const (
 	// omSkewRig is the om rig's directory under the town; its bare repository
 	// (<rig>/.repo.git) is where the origin url is read from.
 	omSkewRig = "om"
-	// omSkewRigWorktree is the om rig's canonical worktree. rebuild_om builds
-	// from it; the skew message names the image pin instead.
+	// omSkewRigWorktree is the om rig's canonical worktree. Nothing builds from
+	// it; the skew message names the image pin instead.
 	omSkewRigWorktree = omSkewRig + "/mayor/rig"
 	// omSkewRemoteRef is the branch the installed om is meant to come from.
 	omSkewRemoteRef = "refs/heads/main"
@@ -211,7 +211,7 @@ func (d *Daemon) omSkewRead(townRoot string) omSkewReading {
 	}
 	r := omSkewReading{installed: installed, remote: remote}
 	if installed != remote {
-		d.omSkewRefresh(townRoot) // only this check refreshes the clone it reads; the pod runs no rebuild_om
+		d.omSkewRefresh(townRoot) // only this check refreshes the clone it reads
 		unchanged, answered := d.omSkewBinaryUnchanged(townRoot, installed, remote)
 		r.binaryUnchanged = unchanged
 		// The lag matters only to a diff known to reach the binary.

@@ -8,7 +8,7 @@ import (
 )
 
 // omSkewSrcDir is the om-skew check's own clone under the town; it is never
-// rebuild_om's .runtime/om-src, which nothing in the pod keeps.
+// the om install's checkout at .runtime/om-src.
 const omSkewSrcDir = ".runtime/om-skew-src"
 
 // omSkewRefreshClone refreshes that clone from the om rig's origin, read from

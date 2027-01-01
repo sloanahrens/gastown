@@ -1194,8 +1194,7 @@ type Daemon struct {
 
 	// landingHolds is the set of holds on new landing passes (landing_hold.go).
 	// The upgrade restart takes one while a marker the daemon must act on
-	// exists, so it finds an idle moment; rebuild_om takes one when
-	// a stale om has been blocked too long. The landing workers
+	// exists, so it finds an idle moment. The landing workers
 	// finish the pass in flight and start no new one while any hold is taken.
 	landingHolds landingHolds
 	// landingHoldFile is what the landing.hold file last said, read by the
@@ -1324,31 +1323,11 @@ type Daemon struct {
 	// goroutine is scheduled. It must not block; nil in production.
 	rebuildGTCycleDoneFn func()
 
-	// rebuildOMRunning is the rebuild_om job's single-flight guard, and
-	// rebuildOMBlock is how long the current "om stale and not installed"
-	// episode has run (rebuild_om.go). rebuildOMCycleDoneFn is the test seam
-	// rebuildGTCycleDoneFn is for rebuild_gt.
-	rebuildOMRunning     atomic.Bool
-	rebuildOMBlock       rebuildGTBlock
-	rebuildOMCycleDoneFn func()
-
-	// rebuildOMDrainFn, when non-nil, is called on the cycle's goroutine once
-	// the cycle has taken the landing hold and before it waits for the passes in
-	// flight. Test seam, as landingPassFn is: a test has to know the hold is on
-	// before it ends the pass that holds the cycle. It must not block; nil in
-	// production.
-	rebuildOMDrainFn func()
-
-	// rebuildOMInstallFn replaces the in-process install in tests; nil runs
-	// ominstaller.Run (rebuild_om.go).
-	rebuildOMInstallFn rebuildOMInstallFunc
-
 	// The in-memory last-run times of the patrols below: each outranks the
 	// persisted record when a save failed, so an unwritable daemon directory
 	// cannot make the patrol due on every heartbeat.
 	wispReaperRun      patrolLastRunMemory
 	tierSweepRun       patrolLastRunMemory
-	rebuildOMRun       patrolLastRunMemory
 	jsonlGitBackupRun  patrolLastRunMemory
 	townStateBackupRun patrolLastRunMemory
 	townStateRaised    map[string]struct{} // paths whose refusal item stands
@@ -3207,10 +3186,6 @@ var heartbeatSteps = []heartbeatStep{
 	// changes nothing by default. lifecycle: the job it launches installs a
 	// binary and restarts the daemon, which the town E-stop holds.
 	{name: "update", lifecycle: true, run: (*Daemon).triggerUpdate},
-
-	// Keep the installed om at the om origin's main. lifecycle: an
-	// install changes a binary on the machine, which the town E-stop holds.
-	{name: "rebuild-om", lifecycle: true, run: (*Daemon).triggerRebuildOM},
 
 	// Sweep the tiers `make gate` does not run against origin/main.
 	// Non-lifecycle: it runs tests and files beads, and an

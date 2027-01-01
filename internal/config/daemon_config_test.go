@@ -124,23 +124,14 @@ func TestDoltServerConfig_AutoRestartKey(t *testing.T) {
 	}
 }
 
+// TestDaemonPatrolConfigDecodesRebuildOM: the retired patrols.rebuild_om block,
+// drain_after included, is still accepted so a daemon.json that carries it parses.
 func TestDaemonPatrolConfigDecodesRebuildOM(t *testing.T) {
 	t.Parallel()
 	var cfg DaemonPatrolConfig
-	body := `{"patrols":{"rebuild_om":{"enabled":true,"interval":"30m"}}}`
+	body := `{"patrols":{"rebuild_om":{"enabled":true,"drain_after":"5m"}}}`
 	if err := DecodeJSONFile("daemon.json", []byte(body), &cfg); err != nil {
-		t.Fatalf("patrols.rebuild_om = %v", err)
-	}
-	if got := cfg.Patrols.RebuildOM; got == nil || !got.Enabled || got.Interval != "30m" {
-		t.Fatalf("decoded %+v", got)
-	}
-	// Absent is nil, which the daemon reads as off.
-	var empty DaemonPatrolConfig
-	if err := DecodeJSONFile("daemon.json", []byte(`{"patrols":{}}`), &empty); err != nil {
-		t.Fatal(err)
-	}
-	if empty.Patrols.RebuildOM != nil {
-		t.Errorf("an absent rebuild_om decoded as %+v", empty.Patrols.RebuildOM)
+		t.Fatalf("a daemon.json carrying the retired patrols.rebuild_om was refused: %v", err)
 	}
 }
 
