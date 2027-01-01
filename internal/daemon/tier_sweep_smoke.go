@@ -61,7 +61,7 @@ func (d *Daemon) sweepSmokeLaunch(ctx context.Context, rig string) sweepSmokeRec
 	if mark, err := readTierSweepInFlight(d.config.TownRoot, rig); err == nil && tierSweepMarkYoung(mark, now) {
 		return sweepSmokeRecord{Time: now, Outcome: "busy", Detail: "a sweep of " + mark.SHA + " is still marked in flight"}
 	} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		d.logger.Printf("Warning: tier-sweep mark not read, launching the smoke: %v", err)
+		d.logger.Printf("tier_sweep: mark not read, launching the smoke: %v", err)
 	}
 	l, runID := d.sweepSmokeRun(ctx, rig)
 	rec := classifySweepSmoke(l)
@@ -80,7 +80,7 @@ func (d *Daemon) sweepSmokeLaunch(ctx context.Context, rig string) sweepSmokeRec
 	rec.Time = d.clk().Now()
 	// Only a launch that reached the runner has a run to name.
 	if runID != "" {
-		line := "tier-sweep start-up launch smoke: " + rig + ": run " + runID + " " + rec.Outcome
+		line := "tier_sweep: start-up launch smoke: " + rig + ": run " + runID + " " + rec.Outcome
 		if rec.Detail != "" {
 			line += " (" + rec.Detail + ")"
 		}
@@ -93,8 +93,15 @@ func (d *Daemon) sweepSmokeLaunch(ctx context.Context, rig string) sweepSmokeRec
 		// kept: the outcome line carries the error's first line alone, which
 		// said only "the run did not start".
 		if rec.Outcome == "failed" && l.output != "" {
-			d.logger.Print("tier-sweep start-up launch smoke: " + rig + ": run " + runID + " failed; last lines:\n" + lastLines(l.output))
+			d.logger.Print("tier_sweep: start-up launch smoke: " + rig + ": run " + runID + " failed; last lines:\n" + lastLines(l.output))
 		}
+	} else if rec.Outcome == "failed" {
+		// No run id to name; a failed outcome still belongs beside the launch lines.
+		line := "tier_sweep: start-up launch smoke: " + rig + ": failed"
+		if rec.Detail != "" {
+			line += " (" + rec.Detail + ")"
+		}
+		d.logger.Print(line)
 	}
 	return rec
 }
@@ -117,7 +124,7 @@ func (d *Daemon) sweepSmokeDeclinedBesideASweep(rig string, now time.Time) (stri
 			continue
 		}
 		if !errors.Is(err, fs.ErrNotExist) {
-			d.logger.Printf("Warning: tier-sweep mark of %s not read, the declined launch stands: %v", r, err)
+			d.logger.Printf("tier_sweep: mark of %s not read, the declined launch stands: %v", r, err)
 		}
 	}
 	return "", false
@@ -224,7 +231,7 @@ func (d *Daemon) waitForSweepSmoke() {
 	select {
 	case <-done:
 	case <-timer.C:
-		d.logger.Printf("tier-sweep launch smoke: still running %s after the wait; going on without it", bound)
+		d.logger.Printf("tier_sweep: launch smoke: still running %s after the wait; going on without it", bound)
 	}
 }
 
@@ -243,6 +250,6 @@ func (d *Daemon) recordSweepSmokeAtStart(ctx context.Context, daemonStart time.T
 	rec := d.sweepSmokeUnderGuard(ctx, rigs[0])
 	rec.DaemonStart = daemonStart
 	if err := atomicfile.EnsureDirAndWriteJSON(sweepSmokeRecordPath(d.config.TownRoot), rec); err != nil {
-		d.logger.Printf("Warning: tier-sweep launch smoke record not written: %v", err)
+		d.logger.Printf("tier_sweep: launch smoke record not written: %v", err)
 	}
 }

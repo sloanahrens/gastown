@@ -183,13 +183,50 @@ func TestSweepSmokeLogsItsOutcome(t *testing.T) {
 		next = l
 		logs.Reset()
 		d.sweepSmokeLaunch(context.Background(), "gastown")
-		if got := logs.String(); got != "tier-sweep start-up launch smoke: gastown: run "+wantRun+" "+want+"\n" {
+		if got := logs.String(); got != "tier_sweep: start-up launch smoke: gastown: run "+wantRun+" "+want+"\n" {
 			t.Errorf("log = %q, want one line ending %q", got, want)
 		}
 	}
 	logOf(tierSweepLaunch{exitCode: 0}, "started; run removed")
 	logOf(tierSweepLaunch{exitCode: -1, err: &sweeprunner.ActiveJob{Name: "sweep-x"}}, "busy; run not removed")
 	logOf(tierSweepLaunch{exitCode: -1, err: errors.New("killed\nmore")}, "failed (killed); run removed")
+}
+
+// TestSweepSmokeLogsAFailureBeforeLaunch pins the log of a smoke that fails
+// before the runner: its tier_sweep line names the rig and detail, and other
+// no-run outcomes stay silent.
+func TestSweepSmokeLogsAFailureBeforeLaunch(t *testing.T) {
+	t.Parallel()
+	now := atHour(time.Now(), 15)
+	for _, tc := range []struct {
+		name string
+		busy bool
+		main error
+		want string
+	}{
+		{"failed before launch", false, errors.New("boom\nmore"), "tier_sweep: start-up launch smoke: gastown: failed (boom)\n"},
+		{"busy before launch stays silent", true, nil, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			d, _, _, logs := newTierSweepDaemon(t, now, "gastown")
+			d.patrolConfig.Patrols.TierSweep.Runner = runnerTestConfig(t)
+			d.tierSweepSeams.localMainSHA = func(string) (string, error) { return runnerTestSHA, tc.main }
+			if tc.busy {
+				if err := writeTierSweepInFlight(d.config.TownRoot, "gastown", tierSweepInFlightMark{SHA: "abc123", Started: now.Add(-time.Minute)}); err != nil {
+					t.Fatalf("write mark: %v", err)
+				}
+			}
+			d.tierSweepSeams.launch = func(context.Context, tierSweepStage, sweeprunner.Spec) tierSweepLaunch {
+				return tierSweepLaunch{exitCode: 0}
+			}
+			logs.Reset()
+			d.sweepSmokeLaunch(context.Background(), "gastown")
+			if got := logs.String(); got != tc.want {
+				t.Errorf("log = %q, want %q", got, tc.want)
+			}
+		})
+	}
 }
 
 // TestSweepSmokeLeavesASweepsRunAlone: the smoke's run has a name of its own, so
@@ -485,8 +522,8 @@ func TestRecordSweepSmokeAtStartIsAwaited(t *testing.T) {
 		reached(t, "the smoke launch", launchStarted)
 
 		d.waitForSweepSmoke()
-		if !strings.Contains(logs.String(), "still running 20ms after the wait") {
-			t.Errorf("waitForSweepSmoke returned without naming the launch it left behind:\n%s", logs.String())
+		if got := logs.String(); !strings.HasPrefix(got, "tier_sweep: ") || !strings.Contains(got, "still running 20ms after the wait") {
+			t.Errorf("waitForSweepSmoke returned without naming the tier_sweep line of the launch it left behind:\n%s", got)
 		}
 		// Release and join so the record write finishes inside the test's town.
 		close(release)
@@ -521,8 +558,8 @@ func TestSweepSmokeRecordWriteError(t *testing.T) {
 	if launches != 1 {
 		t.Errorf("launches = %d, want 1: a failed record write must not stop the launch", launches)
 	}
-	if !strings.Contains(logs.String(), "launch smoke record not written") {
-		t.Errorf("log = %q, want the failed record write", logs.String())
+	if got := logs.String(); !strings.HasPrefix(got, "tier_sweep: ") || !strings.Contains(got, "launch smoke record not written") {
+		t.Errorf("log = %q, want a tier_sweep line naming the failed record write", got)
 	}
 }
 

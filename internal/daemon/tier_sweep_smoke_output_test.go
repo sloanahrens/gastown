@@ -54,7 +54,7 @@ func TestSweepSmokeLogsAFailedLaunchesOutputTail(t *testing.T) {
 			runID := tierSweepRunnerRunID("gastown", runnerTestSHA, []string{"integration", "race"}) + "-smoke"
 			logs.Reset()
 			d.sweepSmokeLaunch(context.Background(), "gastown")
-			want := "tier-sweep start-up launch smoke: gastown: run " + runID + " " + tc.want + "\n"
+			want := "tier_sweep: start-up launch smoke: gastown: run " + runID + " " + tc.want + "\n"
 			if tc.lines > 0 {
 				from := tc.lines - tierSweepLogTailLines + 1
 				if from < 1 {
@@ -64,7 +64,7 @@ func TestSweepSmokeLogsAFailedLaunchesOutputTail(t *testing.T) {
 				for i := from; i <= tc.lines; i++ {
 					tail = append(tail, line(i))
 				}
-				want += "tier-sweep start-up launch smoke: gastown: run " + runID + " failed; last lines:\n" + strings.Join(tail, "\n") + "\n"
+				want += "tier_sweep: start-up launch smoke: gastown: run " + runID + " failed; last lines:\n" + strings.Join(tail, "\n") + "\n"
 			}
 			if got := logs.String(); got != want {
 				t.Errorf("log = %q, want %q", got, want)
