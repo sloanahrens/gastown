@@ -115,6 +115,7 @@ func runSbxPlan(ctx context.Context, d clusterRenderDeps, kube update.RunFunc, o
 		record.Files[i].DryRun = results[i].Output
 		record.Files[i].Change = string(results[i].Change)
 		record.Files[i].ImageChanges = results[i].Images
+		record.Files[i].ResourceChanges = results[i].Resources
 	}
 	if err := writeJSON(filepath.Join(outDir, planFileName), record); err != nil {
 		return fmt.Errorf("gt town cluster plan: cannot write %s, so the plan is not whole and no id was printed: %w", filepath.Join(outDir, planFileName), err)
