@@ -230,7 +230,7 @@ func (l *Lander) stackBatch(ctx context.Context, works []Work) (members []batchM
 		rv, reviewErr := l.reviewCar(WithLandingID(ctx, c.landingID), c)
 		if reviewErr != nil {
 			if errors.Is(reviewErr, ErrNoStoredVerdict) {
-				l.batchLeft(w, "it has no stored review to reuse")
+				l.batchLeft(w, l.noStoredReviewReason(w))
 				out(w, true, Result{}, nil)
 			} else {
 				out(w, false, Result{}, reviewErr)
@@ -259,6 +259,25 @@ func (l *Lander) stackBatch(ctx context.Context, works []Work) (members []batchM
 // batchLeft logs why a work is left to land in its own turn.
 func (l *Lander) batchLeft(w Work, reason string) {
 	l.logf("%s: batch: left for its own turn: %s", w.BeadID, reason)
+}
+
+// noStoredReviewAbsent is the reason when no review is stored or pending for the work.
+const noStoredReviewAbsent = "no stored review exists (the ahead review has not started or not finished)"
+
+// noStoredReviewReason names why a work with no stored review is left: no store
+// or record, a record that does not fit this landing, or an unreadable record.
+func (l *Lander) noStoredReviewReason(w Work) string {
+	if l.Ahead == nil {
+		return noStoredReviewAbsent
+	}
+	_, ok, err := l.Ahead.Get(w.BeadID)
+	switch {
+	case err != nil:
+		return "its stored review cannot be read"
+	case !ok:
+		return noStoredReviewAbsent
+	}
+	return "its stored review does not fit this landing"
 }
 
 // batchStoredConflict reports a conflict record for w; an unreadable record is
