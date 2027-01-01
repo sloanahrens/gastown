@@ -88,6 +88,13 @@ func run(args []string, stderr io.Writer, now func() time.Time, read func(timeou
 		fmt.Fprintf(stderr, "gt-hostload: cpu append: %v\n", err)
 		return 1
 	}
+	// A failed busiest-commands read costs only its own line: the half-open and
+	// egress lines are still written, and the run returns 1 at the end.
+	busyFailed := false
+	if step, err := appendBusy(read, *dir, t); err != nil {
+		fmt.Fprintf(stderr, "gt-hostload: %s: %v\n", step, err)
+		busyFailed = true
+	}
 	if step, err := appendHalfOpen(read, *dir, t); err != nil {
 		return fail(stderr, step, err)
 	}
@@ -95,7 +102,7 @@ func run(args []string, stderr io.Writer, now func() time.Time, read func(timeou
 	if step, err := appendEgress(dial, *dir, t, []string{"data.forgejo.org:443", "registry-1.docker.io:443", "auth.docker.io:443"}); err != nil {
 		return fail(stderr, step, err)
 	}
-	if len(errs) > 0 {
+	if len(errs) > 0 || busyFailed {
 		return 1
 	}
 	return 0
