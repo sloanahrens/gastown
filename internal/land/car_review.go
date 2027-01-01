@@ -22,6 +22,9 @@ func (l *Lander) reviewCar(ctx context.Context, c *car) (reviewed, error) {
 		comments  []beads.Comment
 		omTime    time.Duration
 		omRetried bool
+		// deferRecords is set when a stacked member's reused verdict passes: its
+		// review records are handed back for LandBatch to write once the batch merges.
+		deferRecords bool
 	)
 	// reusedSuffix is the ", om reused (...)" stage suffix when the om stage
 	// reused a stored review; it is empty when om ran or the head was waived.
@@ -137,7 +140,13 @@ func (l *Lander) reviewCar(ctx context.Context, c *car) (reviewed, error) {
 			verdict.Version = key.OMVersion
 			reusedRec = &rec
 			omDone()
-			l.recordAcceptedRisks(w, used)
+			// A stacked member whose reused verdict passes writes nothing here: the
+			// batch writes its records after the merge, so a batch that falls back
+			// leaves the rounds text, and the review input it names, unchanged.
+			deferRecords = c.reuseOnly && verdict.Verdict != VerdictRequestChanges && findingsRejection(verdict) == nil
+			if !deferRecords {
+				l.recordAcceptedRisks(w, used)
+			}
 			reusedSuffix = omReusedSuffix(time.Duration(rec.ReviewSecs*float64(time.Second)), l.now().Sub(rec.ReviewedAt))
 		} else {
 			// The usage window opens with the review it measures; it
@@ -205,13 +214,19 @@ func (l *Lander) reviewCar(ctx context.Context, c *car) (reviewed, error) {
 	// findings decide the approval's fate before the line is written, so an
 	// approval they bounce is logged as the rejection it is.
 	findingsRej := findingsRejection(verdict)
-	l.logReview(issue, w, comments, g, base, merged, verdict, findingsRej != nil)
-	l.logRounds(issue, w, comments, verdict)
-	// A reused verdict is commented in the form that names its stored review; a
-	// record too incomplete for that form falls back to commentVerdict's rather
-	// than going uncommented.
-	if reusedRec == nil || !l.commentReused(w, verdict, *reusedRec) {
-		l.commentVerdict(w, verdict, reviewStart, time.Now())
+	reviewEnd := time.Now()
+	writeRecords := func() {
+		l.logReview(issue, w, comments, g, base, merged, verdict, findingsRej != nil)
+		l.logRounds(issue, w, comments, verdict)
+		// A reused verdict is commented in the form that names its stored review; a
+		// record too incomplete for that form falls back to commentVerdict's rather
+		// than going uncommented.
+		if reusedRec == nil || !l.commentReused(w, verdict, *reusedRec) {
+			l.commentVerdict(w, verdict, reviewStart, reviewEnd)
+		}
+	}
+	if !deferRecords {
+		writeRecords()
 	}
 	if verdict.Verdict == VerdictRequestChanges {
 		l.logf("%s: %s", w.BeadID, stageTimesCISkipped(omRejectedStage, omTime, omRetried)+reusedSuffix)
@@ -228,6 +243,13 @@ func (l *Lander) reviewCar(ctx context.Context, c *car) (reviewed, error) {
 	}
 	if err := ctx.Err(); err != nil {
 		return reviewed{}, &InfraError{Stage: "push", Err: err}
+	}
+	if deferRecords {
+		records := func() {
+			l.recordAcceptedRisks(w, used)
+			writeRecords()
+		}
+		return reviewed{verdict: verdict, omTime: omTime, omRetried: omRetried, waived: waived, reusedSuffix: reusedSuffix, records: records}, nil
 	}
 	return reviewed{verdict: verdict, omTime: omTime, omRetried: omRetried, waived: waived, reusedSuffix: reusedSuffix}, nil
 }
