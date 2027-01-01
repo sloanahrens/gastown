@@ -127,6 +127,73 @@ func TestTierSweepBudgetLog(t *testing.T) {
 	}
 }
 
+// TestTierSweepBudgetStepVerdictLog: a written budget record logs its finished
+// line and each overrun, an unreadable record carries its reason, and a record
+// that cannot be written logs no finished line.
+func TestTierSweepBudgetStepVerdictLog(t *testing.T) {
+	t.Parallel()
+	now := atHour(time.Now(), 15)
+	const (
+		firm = "BUDGET: internal/a used 11s user CPU (sys 1s, wall 12s) (limit 10s user CPU); slowest:\n"
+		soft = "BUDGET (reported only, 12.5s > 10s): internal/b used 12.5s user CPU (limit 10s user CPU)\n"
+	)
+	finished := "tier_sweep: gastown: budget check " + runnerTestSHA[:8] + " finished (exit 0): "
+	for _, c := range []struct {
+		name                   string
+		body                   string
+		missingLog, blockWrite bool
+		want, notWant          []string
+		wantOverLines          int
+	}{
+		{"a check with no overrun logs its finished line", "PASS\n", false, false,
+			[]string{finished + "0 over, 0 confirmed"}, []string{"budget over:", "unreadable:"}, 0},
+		{"a firm and a reported-only overrun log one line each", firm + soft, false, false,
+			[]string{finished + "2 over, 1 confirmed",
+				"tier_sweep: gastown: budget over: internal/a cpu 11s, firm, confirmed",
+				"tier_sweep: gastown: budget over: internal/b cpu 12.5s, reported only, not confirmed"},
+			[]string{"unreadable:"}, 2},
+		{"a check whose log cannot be read carries the unreadable reason", "", true, false,
+			[]string{finished + "0 over, 0 confirmed; unreadable: budget log not read:"}, []string{"budget over:"}, 0},
+		{"a record that cannot be written logs no finished line", firm, false, true,
+			[]string{"writing the budget record"}, []string{"finished (exit", "budget over:"}, 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			d, bd := runnerCycleDaemon(t, now, runnerTestConfig(t), "")
+			d.tierSweepSeams.beads = func(string) tierSweepBeadStore { return bd }
+			var logs strings.Builder
+			d.logger = log.New(&logs, "", 0)
+			path := filepath.Join(filepath.Dir(tierSweepStatePath(d.config.TownRoot, "gastown")), "gastown-budget.json")
+			if c.blockWrite {
+				if err := os.MkdirAll(path, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			d.tierSweepSeams.launch = func(_ context.Context, _ tierSweepStage, s sweeprunner.Spec) tierSweepLaunch {
+				writeBudgetResult(t, s, now, false)
+				if !c.missingLog {
+					writeBudgetLog(t, s, c.body)
+				}
+				return tierSweepLaunch{exitCode: -1}
+			}
+			d.TierSweepBudgetStep(context.Background(), "gastown", runnerTestSHA)
+			for _, want := range c.want {
+				if !strings.Contains(logs.String(), want) {
+					t.Errorf("log = %q, want %q", logs.String(), want)
+				}
+			}
+			for _, notWant := range c.notWant {
+				if strings.Contains(logs.String(), notWant) {
+					t.Errorf("log = %q, must not contain %q", logs.String(), notWant)
+				}
+			}
+			if got := strings.Count(logs.String(), "budget over:"); got != c.wantOverLines {
+				t.Errorf("log = %q, budget over lines = %d, want %d", logs.String(), got, c.wantOverLines)
+			}
+		})
+	}
+}
+
 // TestTierSweepBudgetExcerpt: a RED budget check with no overrun line names its
 // failing lines to the daemon log and in Unreadable, with a URL's credentials
 // scrubbed from both.
