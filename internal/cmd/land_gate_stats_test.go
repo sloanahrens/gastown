@@ -3,6 +3,7 @@ package cmd
 import (
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -193,4 +194,73 @@ func TestLandGateStatsJSON(t *testing.T) {
 			t.Fatalf("--json write err = %v, want the report write error", err)
 		}
 	})
+}
+
+func landGateStatsDecode(t *testing.T, town string, since *string) landGateStatsReport {
+	t.Helper()
+	var out strings.Builder
+	if err := landGateStatsRun(func() (string, error) { return town, nil }, &out, since, true); err != nil {
+		t.Fatalf("landGateStatsRun --json: %v", err)
+	}
+	var got landGateStatsReport
+	if err := json.Unmarshal([]byte(out.String()), &got); err != nil {
+		t.Fatalf("decoding JSON: %v\n%s", err, out.String())
+	}
+	return got
+}
+
+func TestLandGateStatsJSONFailedTests(t *testing.T) {
+	t.Parallel()
+	town := landGateStatsWrite(t,
+		`{"ts":"2026-12-31T10:00:00Z","rig":"gastown","failed_tests_read":"named","failed_tests_dropped":2,"failed_tests":[{"pkg":"p/cmd","test":"TestA","on_base":"yes","file_changed":"no"},{"pkg":"p/land","test":"TestB","file_changed":"yes"}]}`,
+		`{"ts":"2026-12-31T11:00:00Z","rig":"gastown","failed_tests_read":"named","failed_tests":[{"pkg":"p/cmd","test":"TestA","file_changed":"yes"}]}`,
+		`{"ts":"2026-12-31T12:00:00Z","rig":"longeye","failed_tests_read":"none_named","failed_tests_dropped":1}`,
+		`{"ts":"2026-12-31T13:00:00Z","rig":"longeye","failed_tests_read":"log_unreadable"}`,
+		`{"ts":"2026-12-31T14:00:00Z","rig":"gastown"}`,
+	)
+	got := landGateStatsDecode(t, town, nil)
+	wantRead := map[string]int{"named": 2, "none_named": 1, "log_unreadable": 1, "not_recorded": 1}
+	if !maps.Equal(got.TestsRead, wantRead) || got.TestsDropped != 3 {
+		t.Errorf("tests_read = %v, tests_dropped = %d; want %v and 3", got.TestsRead, got.TestsDropped, wantRead)
+	}
+	if want := []landGateStatsTest{
+		{Rig: "gastown", Pkg: "p/cmd", Test: "TestA", Runs: 2, OnBaseUnchanged: 1}, {Rig: "gastown", Pkg: "p/land", Test: "TestB", Runs: 1},
+	}; !slices.Equal(got.Tests, want) {
+		t.Errorf("tests = %+v, want %+v", got.Tests, want)
+	}
+}
+
+func TestLandGateStatsJSONFailedTestOrderAndDuplicate(t *testing.T) {
+	t.Parallel()
+	town := landGateStatsWrite(t,
+		`{"ts":"2026-12-31T10:00:00Z","rig":"beta","failed_tests":[{"pkg":"a","test":"TestA"}]}`,
+		`{"ts":"2026-12-31T11:00:00Z","rig":"alpha","failed_tests":[{"pkg":"b","test":"TestA"}]}`,
+		`{"ts":"2026-12-31T12:00:00Z","rig":"alpha","failed_tests":[{"pkg":"a","test":"TestZ"}]}`,
+		`{"ts":"2026-12-31T13:00:00Z","rig":"alpha","failed_tests":[{"pkg":"a","test":"TestA"},{"pkg":"a","test":"TestA"}]}`,
+	)
+	got := landGateStatsDecode(t, town, nil)
+	if want := []landGateStatsTest{
+		{Rig: "alpha", Pkg: "a", Test: "TestA", Runs: 1}, {Rig: "alpha", Pkg: "a", Test: "TestZ", Runs: 1},
+		{Rig: "alpha", Pkg: "b", Test: "TestA", Runs: 1}, {Rig: "beta", Pkg: "a", Test: "TestA", Runs: 1},
+	}; !slices.Equal(got.Tests, want) {
+		t.Errorf("tests = %+v, want %+v", got.Tests, want)
+	}
+}
+
+func TestLandGateStatsJSONFailedTestExcludes(t *testing.T) {
+	t.Parallel()
+	town := landGateStatsWrite(t,
+		`{"ts":"2026-12-30T10:00:00Z","rig":"gastown","failed_tests_read":"named","failed_tests_dropped":4,"failed_tests":[{"pkg":"p","test":"TestOld","on_base":"yes","file_changed":"no"}]}`,
+		`{"ts":"2026-12-31T10:00:00Z","rig":"gastown","passed":true,"failed_tests_read":"named","failed_tests_dropped":5,"failed_tests":[{"pkg":"p","test":"TestPassed","on_base":"yes","file_changed":"no"}]}`,
+		`{"ts":"2026-12-31T11:00:00Z","rig":"gastown","failed_tests_read":"none_named"}`,
+	)
+	since := "2026-12-31T00:00:00Z"
+	got := landGateStatsDecode(t, town, &since)
+	wantRead := map[string]int{"named": 0, "none_named": 1, "log_unreadable": 0, "not_recorded": 0}
+	if got.Failed != 1 || !maps.Equal(got.TestsRead, wantRead) || got.TestsDropped != 0 {
+		t.Errorf("failed = %d, tests_read = %v, tests_dropped = %d; want 1, %v and 0", got.Failed, got.TestsRead, got.TestsDropped, wantRead)
+	}
+	if got.Tests == nil || len(got.Tests) != 0 {
+		t.Errorf("tests = %#v, want an empty list, not null", got.Tests)
+	}
 }
