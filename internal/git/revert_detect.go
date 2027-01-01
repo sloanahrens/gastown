@@ -325,6 +325,16 @@ func addPath(bucket []RevertedMerge, at map[string]int, commit, path string) []R
 // hold as equality, or a branch that deletes the lines while writing a
 // replacement of its own would read as undoing them.
 //
+// A commit that only removed lines leaves the first direction vacuous the same
+// way, since an empty set of additions is contained by every branch. When the
+// removed lines hold fewer than minMovedCodeLines substantial lines, the second
+// direction therefore has to hold as equality: otherwise any branch that adds a
+// generic line such a commit once removed (one t.Parallel(), say) reads as
+// reverting it. A removed block of minMovedCodeLines or more substantial lines
+// keeps the containment reading. The cost is that a stale tree that restores a
+// removed line or two while writing other lines is no longer caught by this
+// reading.
+//
 // Blank lines take no part in either direction. BlobDiffLines keys a blank line
 // as "" like any other, so a commit that only strips blank lines reads as
 // changeRemoved = {"": n} — which any branch whose diff adds n blank lines
@@ -380,7 +390,28 @@ func changeIsInvertedBy(g RevertReader, preImage, postImage, base, head string) 
 		// is that line surviving, not undone.
 		return !rewritesEveryLine(branchRemoved, branchAdded), nil
 	}
+	// A commit that only removed lines has nothing to restore in the other
+	// direction either, so a small removal is inverted only when the branch adds
+	// back exactly those lines: every branch contains a generic removed line.
+	if len(changeAdded) == 0 {
+		if substantialLineCount(changeRemoved) < minMovedCodeLines {
+			return multisetContains(branchAdded, changeRemoved) && multisetContains(changeRemoved, branchAdded), nil
+		}
+		return multisetContains(branchAdded, changeRemoved), nil
+	}
 	return multisetContains(branchRemoved, changeAdded) && multisetContains(branchAdded, changeRemoved), nil
+}
+
+// substantialLineCount counts the lines in one side of a diff that are
+// substantial, counting copies.
+func substantialLineCount(lines map[string]int) int {
+	n := 0
+	for line, count := range lines {
+		if substantialLine(line) {
+			n += count
+		}
+	}
+	return n
 }
 
 // rewritesEveryLine reports whether the branch rewrote the lines it removed
