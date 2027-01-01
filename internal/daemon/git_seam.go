@@ -116,10 +116,11 @@ type daemonGit interface {
 	// Cherry cannot report: it lists non-merge commits only, and a merge can
 	// carry content no patch on the base reproduces.
 	MergeCommitsAhead(base, branch string) (int, error)
-	// MergeBase and PatchID read a change against its target, which is how the
-	// seat end tells a rebased rework's old branch from one holding other work.
+	// MergeBase and PatchIDVerbatim read a change against its target, which is
+	// how the seat end tells a rebased rework's old branch from one holding
+	// other work.
 	MergeBase(a, b string) (string, error)
-	PatchID(base, head string) (string, error)
+	PatchIDVerbatim(base, head string) (string, error)
 	DeleteRemoteBranchIfAt(remote, branch, expectedHash string) error
 	GC() error
 }

@@ -37,6 +37,7 @@ type Repo interface {
 	ShowFileBytesAtRev(ref, path string) ([]byte, error)
 	GrepFilesAtRev(rev string, needles ...string) ([]string, error)
 	PatchID(base, head string) (string, error)
+	PatchIDVerbatim(base, head string) (string, error)
 	PatchIDZeroContext(base, head string) (string, error)
 	FetchRefspecWithTimeout(remote, refspec string, timeout time.Duration) error
 	FetchRefWithoutTracking(remote, ref string, timeout time.Duration) error
@@ -600,16 +601,23 @@ func changedPaths(a, b map[string]string) []string {
 // of context around them, without line numbers or whitespace. The same change
 // on another base has the same id only while its neighbors are unchanged.
 func (h *handle) PatchID(base, head string) (string, error) {
-	return h.patchID(base, head, 3)
+	return h.patchID(base, head, 3, false)
+}
+
+// PatchIDVerbatim hashes the change base..head the way patch-id --verbatim
+// does: the same lines as PatchID with their whitespace kept, so an edit that
+// changes only whitespace gets another id.
+func (h *handle) PatchIDVerbatim(base, head string) (string, error) {
+	return h.patchID(base, head, 3, true)
 }
 
 // PatchIDZeroContext is PatchID over git diff -U0: only the removed and added
 // lines, so the id is the change alone, whatever surrounds it.
 func (h *handle) PatchIDZeroContext(base, head string) (string, error) {
-	return h.patchID(base, head, 0)
+	return h.patchID(base, head, 0, false)
 }
 
-func (h *handle) patchID(base, head string, ctx int) (string, error) {
+func (h *handle) patchID(base, head string, ctx int, verbatim bool) (string, error) {
 	h.f.mu.Lock()
 	defer h.f.mu.Unlock()
 	b, hd, err := h.resolveRange(base, head, "diff", base+".."+head)
@@ -625,7 +633,11 @@ func (h *handle) patchID(base, head string, ctx int) (string, error) {
 	for _, p := range paths {
 		fmt.Fprintf(sum, "%s\x00", p)
 		for _, l := range contextLines(bt[p], ht[p], ctx) {
-			fmt.Fprintf(sum, "%c%s\x00", l[0], strings.Join(strings.Fields(l[1:]), ""))
+			text := strings.Join(strings.Fields(l[1:]), "")
+			if verbatim {
+				text = l[1:]
+			}
+			fmt.Fprintf(sum, "%c%s\x00", l[0], text)
 		}
 	}
 	return hex.EncodeToString(sum.Sum(nil)), nil

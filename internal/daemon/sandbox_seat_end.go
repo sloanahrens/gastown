@@ -1247,11 +1247,17 @@ func (h *patrolScanHost) deleteMovedOffBranch(rec session.SandboxRecord, hook, n
 }
 
 // rebasedSubmission reports whether origin's tip for branch is the rejected head
-// rebased onto target: both carry the same change, so their patch-ids over the
-// diff from each one's merge base with target are equal and not empty. A tip that
-// adds commits to the head, or amends it, has another change and is not the
-// submission. The head must be held by the repository, and an unheld tip is
-// fetched first. A failed read is logged and is not the same change.
+// rebased onto target. Equal verbatim patch-ids over the diffs from each one's
+// merge base with origin/<target> show the two diffs hold the same lines,
+// whitespace included; they do not show the tip is the submission, only that its
+// change from its base is the head's. A tip that adds commits to the head, or
+// amends it, has another change and is not the submission. The head must be held
+// and an unheld tip is fetched first; a failed read is logged and is not the same
+// change. The target is not fetched: equal ids mean every line the tip changes
+// against its base is in the rejected head's diff or already on the target it
+// was taken from, so a stale origin/<target> cannot hide a line found only on
+// the tip; it can make a rebased tip compare unequal, which keeps the branch and
+// escalates as before.
 func rebasedSubmission(g daemonGit, target, branch, tip, head string, log func(string, ...any)) bool {
 	held, err := g.HasObject(head)
 	if err != nil {
@@ -1286,14 +1292,15 @@ func rebasedSubmission(g daemonGit, target, branch, tip, head string, log func(s
 	return tipID != "" && tipID == headID
 }
 
-// rebasedChangeID is the patch-id of the change rev makes over its merge base with
-// origin's target, so two bases of one change give one id.
+// rebasedChangeID is the verbatim patch-id of the change rev makes over its merge
+// base with origin's target, so two bases of one change give one id and a
+// whitespace-only edit gets another.
 func rebasedChangeID(g daemonGit, target, rev string) (string, error) {
 	base, err := g.MergeBase("origin/"+target, rev)
 	if err != nil {
 		return "", err
 	}
-	return g.PatchID(base, rev)
+	return g.PatchIDVerbatim(base, rev)
 }
 
 // seatOutboxWriteSet is the lookup a retry store skips every write outside of.

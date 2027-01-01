@@ -181,13 +181,16 @@ func TestSubmittedSeatEndWritesTheUsageRecord(t *testing.T) {
 }
 
 // movedOffGit is origin for a rework's old branch: the listing answers originRefs and each delete is recorded.
-// PatchID answers from patchIDs, keyed "base head", and patchIDErr fails it; MergeBase is pushStubGit's.
+// PatchID and PatchIDVerbatim answer from their own maps, keyed "base head", and patchIDErr fails both;
+// MergeBase records each first argument and answers pushStubGit's.
 type movedOffGit struct {
 	*pushStubGit
-	deleteErr  error
-	deletes    []string
-	patchIDs   map[string]string
-	patchIDErr error
+	deleteErr        error
+	deletes          []string
+	patchIDs         map[string]string
+	patchIDVerbatims map[string]string
+	patchIDErr       error
+	mergeBases       []string
 }
 
 func (g *movedOffGit) DeleteRemoteBranchIfAt(_, branch, expectedHash string) error {
@@ -196,13 +199,26 @@ func (g *movedOffGit) DeleteRemoteBranchIfAt(_, branch, expectedHash string) err
 }
 
 func (g *movedOffGit) PatchID(base, head string) (string, error) {
+	return g.patchID(g.patchIDs, base, head)
+}
+
+func (g *movedOffGit) PatchIDVerbatim(base, head string) (string, error) {
+	return g.patchID(g.patchIDVerbatims, base, head)
+}
+
+func (g *movedOffGit) patchID(ids map[string]string, base, head string) (string, error) {
 	if g.patchIDErr != nil {
 		return "", g.patchIDErr
 	}
-	return g.patchIDs[base+" "+head], nil
+	return ids[base+" "+head], nil
 }
 
-// TestSubmittedSeatEndDeletesTheMovedOffBranch: the record's branch is deleted only at origin's tip when that tip is the bead's live rejected head, or that head rebased onto the target (the same patch-id); every row ends "".
+func (g *movedOffGit) MergeBase(a, b string) (string, error) {
+	g.mergeBases = append(g.mergeBases, a)
+	return g.pushStubGit.MergeBase(a, b)
+}
+
+// TestSubmittedSeatEndDeletesTheMovedOffBranch: the record's branch is deleted only at origin's tip when that tip is the bead's live rejected head, or that head rebased onto the target (the same verbatim patch-id); every row ends "".
 func TestSubmittedSeatEndDeletesTheMovedOffBranch(t *testing.T) {
 	t.Parallel()
 	const oldBranch, newBranch, rejected, other, submitted, rebased = "polecat/toast/gt-hook+x1", "polecat/toast/gt-hook+x2", "1111111", "2222222", "3333333", "4444444"
@@ -213,18 +229,22 @@ func TestSubmittedSeatEndDeletesTheMovedOffBranch(t *testing.T) {
 		name, recBranch, tip, notes, wantLog string
 		deleteErr, tipErr, escalateErr       string
 		// tipHeld: origin's tip is in the repository; headAbsent: the rejected head is not.
-		// tipID and headID are the patch-ids of the tip's and the head's change.
+		// tipID and headID are the patch-ids of the tip's and the head's change
+		// under PatchID; tipVerbatimID and headVerbatimID under PatchIDVerbatim.
 		tipHeld, headAbsent                bool
 		tipID, headID                      string
+		tipVerbatimID, headVerbatimID      string
 		fetchErr, mergeBaseErr, patchIDErr string
-		wantDeletes                        []string
-		wantEscalations                    int
-		wantGitRepo                        bool
+		// wantMergeBases is the number of MergeBase calls the change read makes, each for origin/main.
+		wantMergeBases  int
+		wantDeletes     []string
+		wantEscalations int
+		wantGitRepo     bool
 	}{
 		{name: "tip is the rejected head: deleted at it", recBranch: oldBranch, tip: rejected, notes: both, wantGitRepo: true,
 			wantDeletes: []string{oldBranch + "@" + rejected}, wantLog: "deleted origin/" + oldBranch + " at " + rejected + ": the submitted head is " + submitted},
 		{name: "tip is not the rejected head: kept, both shas logged, one escalation", recBranch: oldBranch, tip: other, notes: both, wantGitRepo: true,
-			wantEscalations: 1, wantLog: "its tip " + other + " is not the rejected head " + rejected},
+			wantMergeBases: 2, wantEscalations: 1, wantLog: "its tip " + other + " is not the rejected head " + rejected},
 		{name: "submission on the record's own branch deletes nothing", recBranch: newBranch, tip: rejected, notes: both},
 		{name: "no rejection head deletes nothing and logs", recBranch: oldBranch, tip: rejected, notes: ready, wantLog: "names no rejected head"},
 		{name: "origin without the branch deletes nothing", recBranch: oldBranch, notes: both, wantGitRepo: true, wantLog: "is already gone"},
@@ -233,31 +253,34 @@ func TestSubmittedSeatEndDeletesTheMovedOffBranch(t *testing.T) {
 		{name: "failed tip read keeps the branch and logs", recBranch: oldBranch, tip: rejected, notes: both, wantGitRepo: true, tipErr: "listing failed",
 			wantLog: "cannot read its tip"},
 		{name: "failed escalation filing keeps the branch and logs", recBranch: oldBranch, tip: other, notes: both, wantGitRepo: true,
-			escalateErr: "notifier refused", wantEscalations: 1, wantLog: "is not filed"},
+			escalateErr: "notifier refused", wantMergeBases: 2, wantEscalations: 1, wantLog: "is not filed"},
 		{name: "tip differs in sha and shares the rejected head's patch-id: deleted at the tip, no escalation", recBranch: oldBranch, tip: rebased,
-			tipHeld: true, tipID: "p", headID: "p", notes: both, wantGitRepo: true,
-			wantDeletes: []string{oldBranch + "@" + rebased}, wantLog: "deleted origin/" + oldBranch + " at " + rebased},
+			tipHeld: true, tipID: "p", headID: "p", tipVerbatimID: "p", headVerbatimID: "p", notes: both, wantGitRepo: true,
+			wantMergeBases: 2, wantDeletes: []string{oldBranch + "@" + rebased}, wantLog: "deleted origin/" + oldBranch + " at " + rebased},
 		{name: "rebased tip not held is fetched, then deleted at the tip", recBranch: oldBranch, tip: rebased,
-			tipID: "p", headID: "p", notes: both, wantGitRepo: true,
-			wantDeletes: []string{oldBranch + "@" + rebased}, wantLog: "deleted origin/" + oldBranch + " at " + rebased},
+			tipID: "p", headID: "p", tipVerbatimID: "p", headVerbatimID: "p", notes: both, wantGitRepo: true,
+			wantMergeBases: 2, wantDeletes: []string{oldBranch + "@" + rebased}, wantLog: "deleted origin/" + oldBranch + " at " + rebased},
 		{name: "patch-ids differ (a longer or amended attempt): kept, one escalation", recBranch: oldBranch, tip: rebased,
-			tipHeld: true, tipID: "q", headID: "p", notes: both, wantGitRepo: true,
-			wantEscalations: 1, wantLog: "its tip " + rebased + " is not the rejected head " + rejected},
+			tipHeld: true, tipID: "q", headID: "p", tipVerbatimID: "q", headVerbatimID: "p", notes: both, wantGitRepo: true,
+			wantMergeBases: 2, wantEscalations: 1, wantLog: "its tip " + rebased + " is not the rejected head " + rejected},
 		{name: "empty patch-ids are not the same change: kept, one escalation", recBranch: oldBranch, tip: rebased,
 			tipHeld: true, notes: both, wantGitRepo: true,
-			wantEscalations: 1, wantLog: "its tip " + rebased + " is not the rejected head " + rejected},
+			wantMergeBases: 2, wantEscalations: 1, wantLog: "its tip " + rebased + " is not the rejected head " + rejected},
 		{name: "rejected head not held: kept, one escalation", recBranch: oldBranch, tip: rebased,
-			tipHeld: true, headAbsent: true, tipID: "p", headID: "p", notes: both, wantGitRepo: true,
+			tipHeld: true, headAbsent: true, tipID: "p", headID: "p", tipVerbatimID: "p", headVerbatimID: "p", notes: both, wantGitRepo: true,
 			wantEscalations: 1, wantLog: "the rejected head " + rejected + " is not held"},
 		{name: "failed fetch of the tip: kept, one escalation", recBranch: oldBranch, tip: rebased,
-			tipID: "p", headID: "p", fetchErr: "fetch refused", notes: both, wantGitRepo: true,
+			tipID: "p", headID: "p", tipVerbatimID: "p", headVerbatimID: "p", fetchErr: "fetch refused", notes: both, wantGitRepo: true,
 			wantEscalations: 1, wantLog: "cannot fetch its tip " + rebased},
 		{name: "failed merge-base: kept, one escalation", recBranch: oldBranch, tip: rebased,
-			tipHeld: true, tipID: "p", headID: "p", mergeBaseErr: "no merge base", notes: both, wantGitRepo: true,
-			wantEscalations: 1, wantLog: "cannot read the change of its tip " + rebased},
+			tipHeld: true, tipID: "p", headID: "p", tipVerbatimID: "p", headVerbatimID: "p", mergeBaseErr: "no merge base", notes: both, wantGitRepo: true,
+			wantMergeBases: 1, wantEscalations: 1, wantLog: "cannot read the change of its tip " + rebased},
 		{name: "failed patch-id read: kept, one escalation", recBranch: oldBranch, tip: rebased,
-			tipHeld: true, tipID: "p", headID: "p", patchIDErr: "patch-id refused", notes: both, wantGitRepo: true,
-			wantEscalations: 1, wantLog: "cannot read the change of its tip " + rebased},
+			tipHeld: true, tipID: "p", headID: "p", tipVerbatimID: "p", headVerbatimID: "p", patchIDErr: "patch-id refused", notes: both, wantGitRepo: true,
+			wantMergeBases: 1, wantEscalations: 1, wantLog: "cannot read the change of its tip " + rebased},
+		{name: "stable patch-ids match but verbatim patch-ids differ (whitespace-only amendment): kept, one escalation", recBranch: oldBranch, tip: rebased,
+			tipHeld: true, tipID: "p", headID: "p", tipVerbatimID: "q", headVerbatimID: "p", notes: both, wantGitRepo: true,
+			wantMergeBases: 2, wantEscalations: 1, wantLog: "its tip " + rebased + " is not the rejected head " + rejected},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -291,6 +314,7 @@ func TestSubmittedSeatEndDeletesTheMovedOffBranch(t *testing.T) {
 			origin.hasObject = map[string]bool{rejected: !tc.headAbsent}
 			origin.hasObject[tc.tip] = tc.tipHeld
 			origin.patchIDs = map[string]string{pushStubMergeBase + " " + tc.tip: tc.tipID, pushStubMergeBase + " " + rejected: tc.headID}
+			origin.patchIDVerbatims = map[string]string{pushStubMergeBase + " " + tc.tip: tc.tipVerbatimID, pushStubMergeBase + " " + rejected: tc.headVerbatimID}
 			escalations := notifyfake.New()
 			if tc.escalateErr != "" {
 				escalations.Fail(notifyfake.KindEscalate, errors.New(tc.escalateErr))
@@ -313,6 +337,14 @@ func TestSubmittedSeatEndDeletesTheMovedOffBranch(t *testing.T) {
 			}
 			if n := len(escalations.Escalations()); n != tc.wantEscalations {
 				t.Errorf("escalations = %d, want %d", n, tc.wantEscalations)
+			}
+			if len(origin.mergeBases) != tc.wantMergeBases {
+				t.Errorf("MergeBase calls = %v, want %d", origin.mergeBases, tc.wantMergeBases)
+			}
+			for _, base := range origin.mergeBases {
+				if base != "origin/main" {
+					t.Errorf("MergeBase first argument = %q, want origin/main", base)
+				}
 			}
 			var wantPaths []string
 			if tc.wantGitRepo {
