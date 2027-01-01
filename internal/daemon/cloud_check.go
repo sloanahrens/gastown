@@ -40,6 +40,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/steveyegge/gastown/internal/atomicfile"
 	"github.com/steveyegge/gastown/internal/cloudledger"
 	agentconfig "github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/constants"
@@ -89,6 +90,13 @@ const (
 	// cloudCheckOffEnv is the variable naming that directory. The devops
 	// cloudcheck already reads it, so the marker shape is not this code's.
 	cloudCheckOffEnv = "GT_OFF_DIR"
+
+	// cloudCheckLogRelPath is the last-run output file inside the town root,
+	// cloudCheckLogMax the bytes of each stream it keeps, and cloudCheckLogNote
+	// the escalation ending that names it.
+	cloudCheckLogRelPath = ".runtime/cloud-check/last-run.log"
+	cloudCheckLogMax     = 64 << 10
+	cloudCheckLogNote    = "; the last run output is in " + cloudCheckLogRelPath
 
 	// cloudCheckAlertKey is the one escalation a failing run raises. A repeated
 	// failure refreshes it, not a second one; a run exiting 0 that wrote clears it.
@@ -184,16 +192,65 @@ func (d *Daemon) cloudCheckSeamsOf() cloudCheckSeams {
 // cloudCheckRun runs one check through the daemon's exec seam, so a unit test
 // never starts the program. The child inherits the daemon's environment and
 // gets the key path as its one extra entry: the key's value never leaves the
-// mounted file. A failure carries the program's exit status, never its output:
-// the output is the check's report, which the status file already holds.
+// mounted file. Every run's output goes, redacted, to the last-run log; a
+// failure carries the program's exit status, never its output.
 func (d *Daemon) cloudCheckRun(ctx context.Context, name string, args, env []string) error {
 	cmd := exec.CommandContext(ctx, name, args...) //nolint:gosec // G204: the program is the operator's configured command
 	cmd.Env = append(os.Environ(), env...)
-	_, _, err := d.runCmd(cmd)
+	stdout, stderr, err := d.runCmd(cmd)
+	d.cloudCheckWriteLastRun(stdout, stderr)
 	if err != nil {
 		return fmt.Errorf("%s: %w", name, err)
 	}
 	return nil
+}
+
+// cloudCheckLastRunPath is the last-run log for a town.
+func cloudCheckLastRunPath(townRoot string) string {
+	return filepath.Join(townRoot, filepath.FromSlash(cloudCheckLogRelPath))
+}
+
+// cloudCheckWriteLastRun replaces the town's last-run log with stdout and
+// stderr, each under a line naming it and each cut to its last cloudCheckLogMax
+// bytes after redaction. A failed write is one log line and leaves the run's
+// result alone.
+func (d *Daemon) cloudCheckWriteLastRun(stdout, stderr []byte) {
+	path := cloudCheckLastRunPath(d.config.TownRoot)
+	body := cloudCheckLogSection("stdout", stdout) + cloudCheckLogSection("stderr", stderr)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		d.logger.Printf("cloud_check: writing the last run log %s: %v", path, err)
+		return
+	}
+	if err := atomicfile.WriteFile(path, []byte(body), 0o600); err != nil {
+		d.logger.Printf("cloud_check: writing the last run log %s: %v", path, err)
+	}
+}
+
+// cloudCheckLogSection renders one stream under its header. Each line is
+// redacted and scrubbed first, so a cut cannot split a URL's userinfo and leave
+// its password behind; then the text keeps at most its last cloudCheckLogMax
+// bytes, starting at a line start. A line longer than the bound keeps nothing.
+func cloudCheckLogSection(name string, b []byte) string {
+	lines := strings.Split(string(b), "\n")
+	for i, line := range lines {
+		lines[i] = land.ScrubText(tierSweepRedactURLs(line))
+	}
+	text := strings.Join(lines, "\n")
+	if text != "" && !strings.HasSuffix(text, "\n") {
+		text += "\n"
+	}
+	if len(text) > cloudCheckLogMax {
+		cut := len(text) - cloudCheckLogMax
+		if text[cut-1] != '\n' {
+			if nl := strings.IndexByte(text[cut:], '\n'); nl < 0 {
+				cut = len(text)
+			} else {
+				cut += nl + 1
+			}
+		}
+		text = text[cut:]
+	}
+	return name + " (last 64 KiB):\n" + text
 }
 
 // cloudCheckSettings returns the patrol's config block, or nil when the town
@@ -419,7 +476,7 @@ func (d *Daemon) cloudCheckPass(s cloudCheckSeams, started time.Time) {
 		// It never carries the child's output, which is the check's report and
 		// can name an app URL that carries a credential.
 		if raiseErr := s.escalate(cloudCheckAlertKey,
-			fmt.Sprintf("cloud_check: %s %s in %v; the status is in %s", command, status, elapsed, statusPath)); raiseErr == nil {
+			fmt.Sprintf("cloud_check: %s %s in %v; the status is in %s%s", command, status, elapsed, statusPath, cloudCheckLogNote)); raiseErr == nil {
 			d.cloudCheckAlertRaised.Store(true)
 		}
 		d.logger.Printf("cloud_check: %s: %s in %v", command, status, elapsed)
@@ -520,7 +577,7 @@ func (d *Daemon) cloudCheckWorkflowDrift(s cloudCheckSeams, path, body string) {
 		}
 	}
 	if len(unchecked) > 0 {
-		message := cloudCheckWorkflowMessage("cloud_check: the app workflows could not be compared: ", unchecked)
+		message := cloudCheckWorkflowMessage("cloud_check: the app workflows could not be compared: ", unchecked) + cloudCheckLogNote
 		if raiseErr := s.escalate(cloudCheckWorkflowUncheckedAlertKey, message); raiseErr != nil {
 			d.logger.Printf("cloud_check: escalating %s: %v", cloudCheckWorkflowUncheckedAlertKey, raiseErr)
 		}

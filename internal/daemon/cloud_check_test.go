@@ -994,7 +994,7 @@ func TestCloudCheckWorkflowDrift(t *testing.T) {
 		{name: "a run that wrote no status leaves the key as it is", status: driftStatus, noStatus: true},
 		{name: "a failed raise is logged and the pass is recorded", status: driftStatus, deliverErr: refused, wantRaise: []string{textOne}, wantUncheckedClear: true, wantRecord: true, wantLog: "escalating " + cloudCheckWorkflowDriftAlertKey},
 		{name: "a failed clear is logged and the pass is recorded", status: cloudCheckStatusAt(cloudCheckNow), deliverErr: refused, wantClear: true, wantUncheckedClear: true, wantRecord: true, wantLog: "clearing " + cloudCheckWorkflowDriftAlertKey},
-		{name: "a not-checked warning raises unchecked and leaves drift alone", status: cloudCheckStatusAt(cloudCheckNow, workflowDriftItem("warn", notCheckedText)), wantUncheckedRaise: []string{notCheckedText}, wantRecord: true},
+		{name: "a not-checked warning raises unchecked and leaves drift alone", status: cloudCheckStatusAt(cloudCheckNow, workflowDriftItem("warn", notCheckedText)), wantUncheckedRaise: []string{notCheckedText, cloudCheckLogRelPath}, wantRecord: true},
 		{name: "a not-checked fail also raises unchecked", status: cloudCheckStatusAt(cloudCheckNow, workflowDriftItem("fail", notCheckedFail)), wantUncheckedRaise: []string{notCheckedFail}, wantRecord: true},
 		{name: "a not-checked userinfo URL is redacted before it reaches the raise", status: cloudCheckStatusAt(cloudCheckNow, workflowDriftItem("warn", notCheckedUInfo)), wantUncheckedRaise: []string{"acme/widget"}, noUncheckedRaise: []string{"user:secret", "secret", "user@"}, wantRecord: true},
 		{name: "a failed unchecked raise is logged and the pass is recorded", status: cloudCheckStatusAt(cloudCheckNow, workflowDriftItem("warn", notCheckedText)), deliverErr: refused, wantUncheckedRaise: []string{notCheckedText}, wantRecord: true, wantLog: "escalating " + cloudCheckWorkflowUncheckedAlertKey},
@@ -1142,6 +1142,139 @@ func TestCloudCheckFailedRunEscalatesWithItsExitStatus(t *testing.T) {
 		if strings.Contains(s, leak) {
 			t.Errorf("the child's output reached %q", s)
 		}
+	}
+}
+
+// cloudCheckLastRunLog reads the daemon town's last-run log.
+func cloudCheckLastRunLog(t *testing.T, d *Daemon) string {
+	t.Helper()
+	body, err := os.ReadFile(cloudCheckLastRunPath(d.config.TownRoot))
+	if err != nil {
+		t.Fatalf("reading the last run log: %v", err)
+	}
+	return string(body)
+}
+
+// TestCloudCheckLastRunLog: a production run writes both streams redacted, and
+// neither the log nor an escalation holds the output; the escalation names the file.
+func TestCloudCheckLastRunLog(t *testing.T) {
+	t.Parallel()
+	d, logs, f := cloudCheckTestDaemon(t, cloudCheckConfig(true, "10m", "/bin/cloudcheck", ""),
+		func(*agentconfig.CloudCheckConfig) string { return "" }, func(string) (fs.FileInfo, error) { return nil, nil })
+	d.cloudCheck.run = nil
+	d.execCmd = func(*exec.Cmd) ([]byte, []byte, error) {
+		return []byte("stdout-marker https://user:secret@app.example.test/a\nsecond line\n"),
+			[]byte("stderr-marker https://reader:token@app.example.test/b\n"), cloudCheckExitErr(3)
+	}
+	d.runCloudCheckPatrol()
+	body := cloudCheckLastRunLog(t, d)
+	for _, want := range []string{"stdout-marker", "second line", "stderr-marker", "https://app.example.test/a", "https://app.example.test/b"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("last run log = %q, want %q", body, want)
+		}
+	}
+	if strings.Contains(body, "secret") || strings.Contains(body, "token") {
+		t.Errorf("last run log = %q, want URL userinfo stripped", body)
+	}
+	if fi, err := os.Stat(cloudCheckLastRunPath(d.config.TownRoot)); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Errorf("last run log stat = %v, %v, want mode 0600", fi, err)
+	}
+	if len(f.escalations) != 1 || !strings.HasSuffix(f.escalations[0], cloudCheckLogRelPath) {
+		t.Errorf("escalations = %q, want one ending with %s", f.escalations, cloudCheckLogRelPath)
+	}
+	for _, s := range append([]string{logs.String()}, f.escalations...) {
+		if strings.Contains(s, "stdout-marker") || strings.Contains(s, "stderr-marker") {
+			t.Errorf("the child's output reached %q", s)
+		}
+	}
+}
+
+// cloudCheckLineTail is the last cloudCheckLogMax bytes of s from the first line
+// start inside them, the text a stream over the bound keeps.
+func cloudCheckLineTail(s string) string {
+	tail := s[len(s)-cloudCheckLogMax:]
+	return tail[strings.IndexByte(tail, '\n')+1:]
+}
+
+// TestCloudCheckLastRunLogCutsEachStream: a stream over the bound keeps its last 64 KiB, from a line start.
+func TestCloudCheckLastRunLogCutsEachStream(t *testing.T) {
+	t.Parallel()
+	key, stat := cloudCheckPresentKey()
+	d, _, _ := cloudCheckTestDaemon(t, cloudCheckConfig(true, "10m", "", key),
+		func(*agentconfig.CloudCheckConfig) string { return key }, stat)
+	d.cloudCheck.run = nil
+	stdout := []byte("HEAD-OUT\n" + strings.Repeat(strings.Repeat("a", 63)+"\n", 1200) + "TAIL-OUT\n")
+	stderr := []byte("HEAD-ERR\n" + strings.Repeat(strings.Repeat("b", 63)+"\n", 1200) + "TAIL-ERR\n")
+	d.execCmd = func(*exec.Cmd) ([]byte, []byte, error) { return stdout, stderr, cloudCheckExitErr(3) }
+	d.runCloudCheckPatrol()
+	body := cloudCheckLastRunLog(t, d)
+	parts := strings.Split(body, "stderr (last 64 KiB):\n")
+	if len(parts) != 2 {
+		t.Fatalf("last run log has %d stream sections, want 2", len(parts))
+	}
+	if want := "stdout (last 64 KiB):\n" + cloudCheckLineTail(string(stdout)); parts[0] != want {
+		t.Errorf("stdout section = %d bytes, want the last %d bytes from a line start", len(parts[0]), cloudCheckLogMax)
+	}
+	if want := cloudCheckLineTail(string(stderr)); parts[1] != want {
+		t.Errorf("stderr section = %d bytes, want the last %d bytes from a line start", len(parts[1]), cloudCheckLogMax)
+	}
+	if strings.Contains(body, "HEAD-OUT") || strings.Contains(body, "HEAD-ERR") {
+		t.Errorf("last run log holds a stream head, want it dropped")
+	}
+}
+
+// TestCloudCheckLastRunLogRedactsBeforeTheCut: a userinfo URL across the head
+// cut keeps no part of its password in the file. Cutting first would leave
+// "er2secret@..." with no scheme for the redactor to match.
+func TestCloudCheckLastRunLogRedactsBeforeTheCut(t *testing.T) {
+	t.Parallel()
+	const url = "https://user:hunter2secret@app.example.test/run"
+	cutAt := strings.Index(url, "hunter") + len("hunt") // the head cut lands inside the password
+	// The stream is "head\n" + url + "\n" + tail + "\n", so the cut at len-64 KiB lands cutAt bytes into the URL.
+	tail := strings.Repeat("y", cloudCheckLogMax+cutAt-len(url)-2)
+	key, stat := cloudCheckPresentKey()
+	d, _, _ := cloudCheckTestDaemon(t, cloudCheckConfig(true, "10m", "", key),
+		func(*agentconfig.CloudCheckConfig) string { return key }, stat)
+	d.cloudCheck.run = nil
+	stdout := []byte("head\n" + url + "\n" + tail + "\n")
+	d.execCmd = func(*exec.Cmd) ([]byte, []byte, error) { return stdout, nil, cloudCheckExitErr(3) }
+	d.runCloudCheckPatrol()
+	body := cloudCheckLastRunLog(t, d)
+	for _, leak := range []string{"hunter", "secret"} {
+		if strings.Contains(body, leak) {
+			t.Errorf("last run log holds %q from the URL's password, want it redacted before the cut", leak)
+		}
+	}
+}
+
+// TestCloudCheckLastRunWriteFailure: a failed write is one log line and leaves the run's escalation as it was.
+func TestCloudCheckLastRunWriteFailure(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name  string
+		setup func(town string) error
+	}{
+		{"directory cannot be made", func(town string) error { return os.WriteFile(filepath.Join(town, ".runtime"), []byte("x"), 0o600) }},
+		{"log cannot be written", func(town string) error { return os.MkdirAll(cloudCheckLastRunPath(town), 0o755) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			key, stat := cloudCheckPresentKey()
+			d, logs, f := cloudCheckTestDaemon(t, cloudCheckConfig(true, "10m", "", key),
+				func(*agentconfig.CloudCheckConfig) string { return key }, stat)
+			d.cloudCheck.run = nil
+			d.execCmd = func(*exec.Cmd) ([]byte, []byte, error) { return []byte("out"), []byte("err"), cloudCheckExitErr(3) }
+			if err := tc.setup(d.config.TownRoot); err != nil {
+				t.Fatal(err)
+			}
+			d.runCloudCheckPatrol()
+			if got := strings.Count(logs.String(), "writing the last run log"); got != 1 {
+				t.Errorf("write-failure log lines = %d, want 1; log = %q", got, logs.String())
+			}
+			if len(f.escalationKeys) != 1 || f.escalationKeys[0] != cloudCheckAlertKey {
+				t.Errorf("escalations under keys %q, want the run's %s escalation unchanged", f.escalationKeys, cloudCheckAlertKey)
+			}
+		})
 	}
 }
 
