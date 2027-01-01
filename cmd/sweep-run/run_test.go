@@ -1672,9 +1672,9 @@ func TestSweepRunCarriesSkipReport(t *testing.T) {
 	t.Parallel()
 	fixtureA := []string{
 		"tier-sweep: integration-docker: 0 test(s) skipped in all",
-		`tier-sweep: integration: skipped "tmux not installed": 2 test(s): ./a TestOne, ./b TestTwo`,
+		`tier-sweep: integration: skipped "tmux not installed": 2 test(s): ./a CaseOne, ./b CaseTwo`,
 		"tier-sweep: integration: 3 more skip reason(s) not listed",
-		`tier-sweep: race: skipped "a \"quoted\": reason": 1 test(s): ./c TestThree`,
+		`tier-sweep: race: skipped "a \"quoted\": reason": 1 test(s): ./c CaseThree`,
 	}
 	bothGreen := func(stdout io.Writer, logDir string) {
 		fmt.Fprintf(stdout, "tier-sweep: integration GREEN passed=2 failed=0 skipped=0 (logs %s) in 1s\n", logDir)
@@ -1725,8 +1725,8 @@ func TestSweepRunCarriesSkipReport(t *testing.T) {
 		t.Parallel()
 		got := runSkip(t, func(stdout, stderr io.Writer, logDir string) {
 			bothGreen(stdout, logDir)
-			fmt.Fprintln(stderr, "tier-sweep: integration ./a: 1 test(s) skipped: TestA")
-			fmt.Fprintln(stderr, "tier-sweep: integration: skipped tmux: 2 test(s): ./a TestOne")
+			fmt.Fprintln(stderr, "tier-sweep: integration ./a: 1 test(s) skipped: CaseA")
+			fmt.Fprintln(stderr, "tier-sweep: integration: skipped tmux: 2 test(s): ./a CaseOne")
 			fmt.Fprintln(stderr, "  tier-sweep: race: 0 test(s) skipped in all")
 		})
 		if got["integration"].Note != "" || got["race"].Note != "" {
@@ -1737,8 +1737,8 @@ func TestSweepRunCarriesSkipReport(t *testing.T) {
 		t.Parallel()
 		got := runSkip(t, func(stdout, stderr io.Writer, logDir string) {
 			bothGreen(stdout, logDir)
-			fmt.Fprintf(stderr, "tier-sweep: race: skipped \"%s\": 1 test(s): ./p TestA\n", strings.Repeat("x", 118))
-			fmt.Fprintf(stderr, "tier-sweep: integration: skipped \"%s\": 1 test(s): ./q TestB\n", strings.Repeat("x", 119))
+			fmt.Fprintf(stderr, "tier-sweep: race: skipped \"%s\": 1 test(s): ./p CaseA\n", strings.Repeat("x", 118))
+			fmt.Fprintf(stderr, "tier-sweep: integration: skipped \"%s\": 1 test(s): ./q CaseB\n", strings.Repeat("x", 119))
 		})
 		wantRace := `skipped "` + strings.Repeat("x", 118) + `": 1 test(s)`
 		wantIntegration := `skipped "` + strings.Repeat("x", 115) + `..."` + `: 1 test(s)`
@@ -1752,7 +1752,7 @@ func TestSweepRunCarriesSkipReport(t *testing.T) {
 			got := runSkip(t, func(stdout, stderr io.Writer, logDir string) {
 				bothGreen(stdout, logDir)
 				for i := 0; i < n; i++ {
-					fmt.Fprintf(stderr, "tier-sweep: race: skipped \"r%02d\": 1 test(s): ./p TestX\n", i)
+					fmt.Fprintf(stderr, "tier-sweep: race: skipped \"r%02d\": 1 test(s): ./p CaseX\n", i)
 				}
 			})
 			var parts []string
@@ -1773,7 +1773,7 @@ func TestSweepRunCarriesSkipReport(t *testing.T) {
 		got := runSkip(t, func(stdout, stderr io.Writer, logDir string) {
 			bothGreen(stdout, logDir)
 			for i := 0; i < 40; i++ {
-				fmt.Fprintf(stderr, "tier-sweep: race: skipped \"%03d%s\": 1 test(s): ./p TestX\n", i, strings.Repeat("x", 97))
+				fmt.Fprintf(stderr, "tier-sweep: race: skipped \"%03d%s\": 1 test(s): ./p CaseX\n", i, strings.Repeat("x", 97))
 			}
 		})
 		var parts []string
