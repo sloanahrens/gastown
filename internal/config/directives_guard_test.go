@@ -5,7 +5,6 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -146,44 +145,46 @@ func TestDirectoryPathMatcher(t *testing.T) {
 // "directives" fails here. The allowlist starts empty.
 func TestNoDirectivePathBuiltOutsideConfig(t *testing.T) {
 	t.Parallel()
-	root := filepath.Join("..", "..")
-	var offenders []string
-	for _, dir := range []string{"internal", "cmd"} {
-		err := filepath.WalkDir(filepath.Join(root, dir), func(path string, d fs.DirEntry, err error) error {
-			if err != nil {
-				return err
-			}
-			rel, _ := filepath.Rel(root, path)
-			if d.IsDir() {
-				if filepath.ToSlash(rel) == "internal/config" {
-					return fs.SkipDir
-				}
-				return nil
-			}
-			if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
-				return nil
-			}
-			data, err := os.ReadFile(path)
-			if err != nil {
-				return err
-			}
-			lines, err := directoryPathOffences(string(data))
-			if err != nil {
-				return fmt.Errorf("parsing %s: %w", rel, err)
-			}
-			for _, line := range lines {
-				offenders = append(offenders, filepath.ToSlash(rel)+":"+strconv.Itoa(line))
-			}
-			return nil
-		})
-		if err != nil {
-			if os.IsNotExist(err) {
-				continue
-			}
-			t.Fatal(err)
-		}
+	offenders, err := directivePathTreeOffenders(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
 	}
 	if len(offenders) > 0 {
 		t.Errorf("directive paths built outside internal/config (use config.DirectivePaths, DirectiveEditPath or DirectiveTreeRels): %s", strings.Join(offenders, ", "))
+	}
+}
+
+// directivePathTreeOffenders returns one "file:line" entry per directive path built outside internal/config.
+func directivePathTreeOffenders(root string) ([]string, error) {
+	var offenders []string
+	err := walkInternalAndCmd(root, true, func(path, rel string) error {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		lines, err := directoryPathOffences(string(data))
+		if err != nil {
+			return fmt.Errorf("parsing %s: %w", rel, err)
+		}
+		for _, line := range lines {
+			offenders = append(offenders, rel+":"+strconv.Itoa(line))
+		}
+		return nil
+	})
+	return offenders, err
+}
+
+// TestDirectivePathScanReportsAPlantedJoinUnderCmd: a cmd/ join is reported, and a tree without cmd is an error.
+func TestDirectivePathScanReportsAPlantedJoinUnderCmd(t *testing.T) {
+	t.Parallel()
+	offenders, err := directivePathTreeOffenders(guardTree(t, "package main\n\nvar dir = filepath.Join(rig, \"directives\")\n"))
+	if err != nil {
+		t.Fatalf("directivePathTreeOffenders: %v", err)
+	}
+	if len(offenders) != 1 || !strings.HasPrefix(offenders[0], "cmd/x/main.go:") {
+		t.Errorf("offenders = %v, want one in cmd/x/main.go", offenders)
+	}
+	if _, err := directivePathTreeOffenders(guardTree(t, "")); err == nil {
+		t.Fatal("directivePathTreeOffenders returned no error for a tree without cmd")
 	}
 }
