@@ -1440,9 +1440,11 @@ func (d *Daemon) newLandingStuckWatch(rigName string) *landingStuckWatch {
 		raise: func(beadID string) {
 			// The candidate branch is land/<bead> unless the submission named
 			// its own (land.Work.CandidateRef); the alert names the default so
-			// the operator has something to look for in the Forgejo UI.
+			// the operator has something to look for in the Forgejo UI. In a
+			// batch landing the candidate is land/<top member>; the daemon
+			// log's batch lines name the members.
 			d.escalateAlert(key, "landing_worker", fmt.Sprintf(
-				"the landing of %s on rig %s has been in flight longer than the %s CI wait without completing: candidate branch land/%s. Read the Forgejo CI run for that branch and the landing worker's pass log for it.",
+				"the landing of %s on rig %s has been in flight longer than the %s CI wait without completing: candidate branch land/%s (in a batch landing the candidate is land/<top member>: the daemon log's batch lines name the members). Read the Forgejo CI run for that branch and the landing worker's pass log for it.",
 				beadID, rigName, landingStuckAfter(), beadID))
 		},
 		clear: func() {
