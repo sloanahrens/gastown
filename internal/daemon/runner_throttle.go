@@ -65,11 +65,11 @@ func ParseCPUStat(text string) (RunnerThrottle, error) {
 // ReadRunnerThrottle reads the runner pod's cpu.stat through exec, the caller's
 // seam: the pod lookup first, then the read inside the pod it names. A missing
 // seam, a failed lookup or a failed read is an error, never a zero.
-func ReadRunnerThrottle(ctx context.Context, exec func(ctx context.Context, args ...string) (string, error)) (RunnerThrottle, error) {
+func ReadRunnerThrottle(ctx context.Context, exec func(ctx context.Context, args ...string) (string, error), podLabel string) (RunnerThrottle, error) {
 	if exec == nil {
 		return RunnerThrottle{}, errors.New("no exec seam, so the runner's cpu.stat cannot be read")
 	}
-	pod, err := runnerPodName(ctx, exec)
+	pod, err := runnerPodName(ctx, exec, podLabel)
 	if err != nil {
 		return RunnerThrottle{}, fmt.Errorf("reading the runner's cpu.stat: %w", err)
 	}
@@ -83,17 +83,12 @@ func ReadRunnerThrottle(ctx context.Context, exec func(ctx context.Context, args
 	return RunnerThrottle{}, fmt.Errorf("reading the runner's cpu.stat: %w", err)
 }
 
-// runnerPodArgs lists the forgejo-runner pods by the label the CI cache trim selects them with.
-var runnerPodArgs = []string{"get", "pods", "-n", ciCacheNamespace, "-l", ciCachePodLabel, "-o", "name"}
-
-// runnerPodName returns the one forgejo-runner pod the label lookup names through
-// exec, the caller's seam. Zero or several pods is an error naming the count, and
-// a failed lookup is wrapped, never read as a runner that does not exist.
-func runnerPodName(ctx context.Context, exec func(ctx context.Context, args ...string) (string, error)) (string, error) {
+// runnerPodName returns the one pod podLabel selects through exec, the caller's seam; zero or several pods is an error naming the count, and a failed lookup is wrapped, never read as a runner that does not exist.
+func runnerPodName(ctx context.Context, exec func(ctx context.Context, args ...string) (string, error), podLabel string) (string, error) {
 	if exec == nil {
 		return "", errors.New("no exec seam, so the runner pod cannot be found")
 	}
-	out, err := exec(ctx, slices.Clone(runnerPodArgs)...)
+	out, err := exec(ctx, "get", "pods", "-n", ciCacheNamespace, "-l", podLabel, "-o", "name")
 	if err != nil {
 		return "", fmt.Errorf("finding the runner pod: %w", err)
 	}

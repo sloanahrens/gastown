@@ -77,7 +77,7 @@ func TestGateRunRecorderAppends(t *testing.T) {
 	var reports []error
 	const pressureExtra = "/sys/fs/cgroup/io.pressure:some total=9\n"
 	rec := NewGateRunRecorder(recorderExec("usage_usec 9100000\nnr_periods 40\nnr_throttled 7\nthrottled_usec 3100\n", func(context.Context) (string, error) { return pressureOut + pressureExtra, nil }), root, log.logf, func(err error) { reports = append(reports, err) }, nil)
-	rec(land.GateRun{Rig: "gastown", Bead: "gt-a", SHA: "c0ffee", RunID: "bob/42", Passed: true})
+	rec(land.GateRun{Rig: "gastown", Bead: "gt-a", SHA: "c0ffee", RunID: "bob/42", Passed: true, Runner: "ci-base"})
 	if len(reports) != 1 || reports[0] != nil {
 		t.Errorf("the recorder reported %v after a successful append, want one nil (the attention item is cleared by it, gt-nwea8n)", reports)
 	}
@@ -112,7 +112,7 @@ func TestGateRunRecorderBlockedRead(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		rec(land.GateRun{Bead: "gt-a"})
+		rec(land.GateRun{Bead: "gt-a", Runner: "ci-base"})
 	}()
 	select {
 	case <-done:
@@ -151,7 +151,7 @@ func TestGateRunRecorderFailures(t *testing.T) {
 				root = gateRunRecorderRoot(t)
 			}
 			var log recorderLog
-			newGateRunRecorder(tc.exec, root, log.logf, time.Second, nil, nil)(land.GateRun{Bead: "gt-a"})
+			newGateRunRecorder(tc.exec, root, log.logf, time.Second, nil, nil)(land.GateRun{Bead: "gt-a", Runner: "ci-base"})
 			if !log.contains(tc.wantLog) {
 				t.Errorf("the failure was not logged as %q: %v", tc.wantLog, log.lines)
 			}
@@ -179,7 +179,7 @@ func TestPatrolGuardGateRunRecorder(t *testing.T) {
 		rec := newGateRunRecorder(func(context.Context, ...string) (string, error) {
 			panic("exec boom")
 		}, root, log.logf, time.Second, nil, func(r any) { panics = append(panics, r) })
-		rec(land.GateRun{Bead: "gt-a"})
+		rec(land.GateRun{Bead: "gt-a", Runner: "ci-base"})
 	})
 	// synctest.Test waits for the bubble's goroutines to exit, so the onPanic call
 	// made by the helper's defer is read here, after the join.
@@ -225,7 +225,7 @@ func TestGateRunRecorderPressureFailure(t *testing.T) {
 	root := gateRunRecorderRoot(t)
 	var log recorderLog
 	exec := recorderExec(throttledCPUStat, func(context.Context) (string, error) { return "", errors.New("grep refused") })
-	newGateRunRecorder(exec, root, log.logf, time.Second, nil, nil)(land.GateRun{Bead: "gt-a"})
+	newGateRunRecorder(exec, root, log.logf, time.Second, nil, nil)(land.GateRun{Bead: "gt-a", Runner: "ci-base"})
 	runs := gateRunRecorderRows(t, root)
 	want := "gate run recorder: reading the runner pressure: reading the runner's pressure: grep refused"
 	if len(log.lines) != 1 || log.lines[0] != want || len(runs) != 1 || runs[0].RunnerCPUSomeUsec != -1 || runs[0].RunnerCPUFullUsec != -1 || runs[0].RunnerMemorySomeUsec != -1 || runs[0].RunnerMemoryFullUsec != -1 {
@@ -241,7 +241,7 @@ func TestGateRunRecorderFailedThrottleSkipsPressure(t *testing.T) {
 		t.Error("the recorder read the pressure after the throttle read failed")
 		return pressureOut, nil
 	})
-	newGateRunRecorder(exec, root, func(string, ...any) {}, time.Second, nil, nil)(land.GateRun{Bead: "gt-a"})
+	newGateRunRecorder(exec, root, func(string, ...any) {}, time.Second, nil, nil)(land.GateRun{Bead: "gt-a", Runner: "ci-base"})
 	assertUnmeasured(t, gateRunRecorderRows(t, root))
 }
 
@@ -272,7 +272,7 @@ func TestGateRunRecorderPressureOverdue(t *testing.T) {
 			}
 			return pressureOut, nil
 		}), root, log.logf, time.Second, nil, nil)
-		rec(land.GateRun{Bead: "gt-a"})
+		rec(land.GateRun{Bead: "gt-a", Runner: "ci-base"})
 		close(release)
 	})
 	if want := "gate run recorder: reading the runner pressure: context deadline exceeded"; len(log.lines) != 1 || log.lines[0] != want {
@@ -293,7 +293,7 @@ func TestGateRunRecorderPressurePanic(t *testing.T) {
 		rec := newGateRunRecorder(recorderExec(throttledCPUStat, func(context.Context) (string, error) {
 			panic("pressure boom")
 		}), root, log.logf, time.Second, nil, func(r any) { panics = append(panics, r) })
-		rec(land.GateRun{Bead: "gt-a"})
+		rec(land.GateRun{Bead: "gt-a", Runner: "ci-base"})
 	})
 	// synctest.Test waits for the bubble's goroutines to exit, so the onPanic call
 	// made by the helper's defer is read here, after the join.
@@ -304,4 +304,58 @@ func TestGateRunRecorderPressurePanic(t *testing.T) {
 		t.Errorf("onPanic ran with %v, want once with pressure boom", panics)
 	}
 	assertCountersReadPressureUnmeasured(t, gateRunRecorderRows(t, root))
+}
+
+// TestGateRunRecorderReadsTheRunnersOwnPod: each read looks up the pod by the pod label of the row's Runner, and execs into the pod that lookup returned.
+func TestGateRunRecorderReadsTheRunnersOwnPod(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ runner, label string }{
+		{"ci-aux", "app.kubernetes.io/name=forgejo-runner-aux"},
+		{"ci-base", "app.kubernetes.io/name=forgejo-runner"},
+	} {
+		t.Run(tc.runner, func(t *testing.T) {
+			t.Parallel()
+			var calls [][]string
+			exec := func(_ context.Context, args ...string) (string, error) {
+				calls = append(calls, args)
+				if len(calls)%2 == 1 {
+					return fmt.Sprintf("pod/forgejo-runner-pod-%d\n", len(calls)/2+1), nil
+				}
+				if len(calls) == 2 {
+					return throttledCPUStat, nil
+				}
+				return pressureOut, nil
+			}
+			newGateRunRecorder(exec, gateRunRecorderRoot(t), func(string, ...any) {}, time.Second, nil, nil)(land.GateRun{Bead: "gt-a", Runner: tc.runner})
+			if len(calls) != 4 {
+				t.Fatalf("the recorder ran %d call(s), want a lookup and read for the throttle, then for the pressure: %q", len(calls), calls)
+			}
+			for i, at := range []int{0, 2} {
+				if got, want := strings.Join(calls[at], " "), "get pods -n forgejo -l "+tc.label+" -o name"; got != want {
+					t.Errorf("lookup %d ran %q, want %q", i+1, got, want)
+				}
+				if got, want := strings.Join(calls[at+1], " "), fmt.Sprintf("-n forgejo exec forgejo-runner-pod-%d -c dind -- ", i+1); !strings.HasPrefix(got, want) {
+					t.Errorf("exec %d ran %q, want it naming the pod %q its lookup returned", i+1, got, want)
+				}
+			}
+		})
+	}
+}
+
+// TestGateRunRecorderRefusesAnUnknownRunner: a Runner not named in gateRunnerPodLabels makes no cluster call, logs one line, writes -1 in all eight counters and still appends the row.
+func TestGateRunRecorderRefusesAnUnknownRunner(t *testing.T) {
+	t.Parallel()
+	for _, runner := range []string{"", "unknown", "deploy"} {
+		root := gateRunRecorderRoot(t)
+		var log recorderLog
+		exec := func(context.Context, ...string) (string, error) {
+			t.Errorf("the recorder called the cluster for Runner %q", runner)
+			return "", nil
+		}
+		newGateRunRecorder(exec, root, log.logf, time.Second, nil, nil)(land.GateRun{Bead: "gt-a", Runner: runner})
+		if want := fmt.Sprintf("gate run recorder: no runner is known for %q", runner); len(log.lines) != 1 || log.lines[0] != want {
+			t.Errorf("Runner %q: the log holds %q, want exactly %q", runner, log.lines, want)
+		}
+		assertUnmeasured(t, gateRunRecorderRows(t, root))
+	}
 }
