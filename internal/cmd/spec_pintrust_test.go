@@ -44,24 +44,39 @@ func TestSpecPinTrustTreeCarriesListedRigPaths(t *testing.T) {
 	if unlisted := specLintTarget(townRoot, "dv-bead", open); unlisted.Err != "" || unlisted.PinTrustErr != "" || len(unlisted.PinTrustPaths) != 0 {
 		t.Errorf("unlisted rig tree = %+v, want no trust paths and no error", unlisted)
 	}
+	if err := os.Remove(filepath.Join(townRoot, "mayor", "daemon.json")); err != nil {
+		t.Fatal(err)
+	}
+	if absent := specLintTarget(townRoot, "gt-bead", open); absent.PinTrustErr != "" || len(absent.PinTrustPaths) != 0 {
+		t.Errorf("absent config tree = %+v, want no trust paths and no error", absent)
+	}
 }
 
-// TestSpecPinTrustUnreadableConfigWarns checks that an unreadable config warns
-// the check did not run, and never refuses.
+// TestSpecPinTrustUnreadableConfigWarns checks that a config the check cannot
+// read warns the check did not run, and never refuses.
 func TestSpecPinTrustUnreadableConfigWarns(t *testing.T) {
 	t.Parallel()
-	townRoot, open := pinTrustTown(t, "{")
-	s := cleanSpec("gt-bead", 2, "2026-09-29T12:00:00Z")
-	s.Description = strings.Replace(specTestDescription, "Go.", "Change cmd/gt-host/build.go.", 1)
-	s.Target = specLintTarget(townRoot, "gt-bead", open)
-	if s.Target.PinTrustErr == "" {
-		t.Fatal("PinTrustErr = empty, want the unreadable config named")
+	tests := []struct{ name, config string }{
+		{"broken JSON", "{"},
+		{"unclean trust path", `{"type":"daemon-patrol-config","version":1,"patrols":{"landing_worker":{"pin_copy":{"rigs":["gastown"],"trust_paths":["cmd/gt-host/*"]}}}}`},
 	}
-	v := specdispatch.Lint(s, specdispatch.LoadTemplate(""))
-	if v.Route == specdispatch.RouteRefuse {
-		t.Fatalf("lint refused: %q", v.Refusals)
-	}
-	if got := strings.Join(v.Warnings, "\n"); !strings.Contains(got, "the pin-trust check did not run") {
-		t.Errorf("Warnings = %q, want the check named as did not run", v.Warnings)
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			townRoot, open := pinTrustTown(t, tc.config)
+			s := cleanSpec("gt-bead", 2, "2026-09-29T12:00:00Z")
+			s.Description = strings.Replace(specTestDescription, "Go.", "Change cmd/gt-host/build.go.", 1)
+			s.Target = specLintTarget(townRoot, "gt-bead", open)
+			if s.Target.PinTrustErr == "" {
+				t.Fatal("PinTrustErr = empty, want the unreadable config named")
+			}
+			v := specdispatch.Lint(s, specdispatch.LoadTemplate(""))
+			if v.Route == specdispatch.RouteRefuse {
+				t.Fatalf("lint refused: %q", v.Refusals)
+			}
+			if got := strings.Join(v.Warnings, "\n"); !strings.Contains(got, "the pin-trust check did not run") {
+				t.Errorf("Warnings = %q, want the check named as did not run", v.Warnings)
+			}
+		})
 	}
 }

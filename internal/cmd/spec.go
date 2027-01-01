@@ -1518,9 +1518,23 @@ func specPinTrustTree(townRoot, rig string, open treeOpener) *specdispatch.Targe
 	if err != nil {
 		tree.PinTrustErr = firstErrLine(err)
 	} else if cfg != nil && cfg.Patrols != nil {
-		_, tree.PinTrustPaths = cfg.Patrols.LandingWorker.PinCopyFor(rig)
+		on, paths := cfg.Patrols.LandingWorker.PinCopyFor(rig)
+		tree.PinTrustPaths = paths
+		if !on && pinCopyUnclean(cfg.Patrols.LandingWorker, rig) {
+			tree.PinTrustErr = "the rig's pin_copy trust_paths hold an unclean path"
+		}
 	}
 	return tree
+}
+
+// pinCopyUnclean reports whether rig is listed with trust_paths that PinCopyFor
+// refuses, so the trust list is not empty but unreadable.
+func pinCopyUnclean(lw *config.LandingWorkerConfig, rig string) bool {
+	if lw == nil || lw.PinCopy == nil || !slices.Contains(lw.PinCopy.Rigs, rig) || len(lw.PinCopy.TrustPaths) == 0 {
+		return false
+	}
+	on, _ := lw.PinCopyFor(rig)
+	return !on
 }
 
 // cachedSpecTarget is specLintTarget keyed by rig and read once per caller: the
