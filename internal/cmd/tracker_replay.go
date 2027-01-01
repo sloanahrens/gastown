@@ -41,8 +41,9 @@ Rollback: after a rig flips back to Dolt following a soak on the tracker, this
 applies the writes the tracker took since the flip, so none are lost. Each
 event becomes one bd call. The run stops at the first event the feed cannot
 replay (it names the kind and seq; nothing is guessed) or the first bd call
-that fails, and prints the last seq applied. Rerun with --since-seq set to that
-seq to resume.
+that fails, and prints the last seq applied. A refused event is applied by hand
+and the rerun passes --since-seq set to that event's seq; a failed bd call is
+rerun with --since-seq set to the last applied seq.
 
 The feed carries a created issue's title only, so each creation replays with bd's
 defaults for priority, type and description; the run counts them on stderr so
@@ -64,7 +65,7 @@ Examples:
 
 func init() {
 	trackerReplayCmd.Flags().StringVar(&trackerReplayRig, "rig", "", "Rig to replay onto, by its path or beads prefix")
-	trackerReplayCmd.Flags().Int64Var(&trackerReplaySince, "since-seq", 0, "Replay the events after this seq (a resumed run passes the last applied seq)")
+	trackerReplayCmd.Flags().Int64Var(&trackerReplaySince, "since-seq", 0, "Replay the events after this seq (a resumed run passes the last applied seq, or the refused event's seq)")
 	trackerReplayCmd.Flags().BoolVar(&trackerReplayDryRun, "dry-run", false, "Print the bd calls and run none")
 	_ = trackerReplayCmd.MarkFlagRequired("rig")
 
@@ -123,7 +124,7 @@ func runTrackerReplay(env replayEnv, out, errOut io.Writer, rig string, since in
 	replaySkippedNote(errOut, res, target.prefix)
 	replayDefaultedNote(errOut, res)
 	if err != nil {
-		replayStopHint(errOut, res)
+		replayStopHint(errOut, res, err)
 		return err
 	}
 	if dryRun {
@@ -156,10 +157,17 @@ func replayDefaultedNote(w io.Writer, res trackerreplay.Result) {
 	fmt.Fprintf(w, "warning: %d created issue(s) replayed with bd's defaults for priority, type and description (the feed carries only the title); review them in the rig\n", res.Defaulted)
 }
 
-// replayStopHint says how to resume a stopped replay. A run whose first call
-// failed applied nothing, so the hint says so rather than pointing at a seq it
-// never reached: rerunning from there meets the same refusal.
-func replayStopHint(w io.Writer, res trackerreplay.Result) {
+// replayStopHint says how to resume a stopped replay. A refused event is not
+// retried by a rerun from the last applied seq: that reads the same event and
+// stops in the same place, so the hint names the event's own seq after asking
+// for a hand apply. A run whose first call failed applied nothing, so its hint
+// says so rather than pointing at a seq it never reached.
+func replayStopHint(w io.Writer, res trackerreplay.Result, err error) {
+	var refused *trackerreplay.UnreplayableError
+	if errors.As(err, &refused) {
+		fmt.Fprintf(w, "replay stopped: seq %d cannot be replayed (last applied seq %d); apply that event by hand, then rerun with --since-seq %d\n", refused.Seq, res.Applied, refused.Seq)
+		return
+	}
 	if res.Commands == 0 {
 		fmt.Fprintf(w, "replay stopped before applying anything (seq %d); fix the cause, then rerun with --since-seq %d\n", res.Applied, res.Applied)
 		return
