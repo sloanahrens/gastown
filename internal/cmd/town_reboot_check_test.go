@@ -424,7 +424,13 @@ func TestTownRebootCheckContextFlag(t *testing.T) {
 				}
 				return townreboot.Result{OK: true}
 			}}
-			return append(hostRebootChecks(run, "http://registry.example:5000"), other)
+			placeholder := townreboot.Check{Name: "placeholder", Run: func(ctx context.Context) townreboot.Result {
+				if _, err := run(ctx, "kubectl", "--context", townRebootCheckPlaceholderContext, "-n", "gt", "get", "pods"); err != nil {
+					return townreboot.Result{Detail: err.Error()}
+				}
+				return townreboot.Result{OK: true}
+			}}
+			return append(hostRebootChecks(run, "http://registry.example:5000"), other, placeholder)
 		}
 		town := t.TempDir()
 		env.town = func() (string, error) { return town, nil }
@@ -459,12 +465,19 @@ func TestTownRebootCheckContextFlag(t *testing.T) {
 				}
 			}
 		}
-		if kubectl != 6 {
-			t.Errorf("%s: kubectl calls = %d, want 6", tc.name, kubectl)
+		if kubectl != 7 {
+			t.Errorf("%s: kubectl calls = %d, want 7", tc.name, kubectl)
 		}
 		wantOther := []string{"docker", "--context", townRebootCheckDefaultContext, "ps"}
 		if !slices.ContainsFunc(calls, func(c []string) bool { return slices.Equal(c, wantOther) }) {
 			t.Errorf("%s: calls %q lack the unchanged non-kubectl call %q", tc.name, calls, wantOther)
+		}
+		wantPlaceholder := []string{"kubectl", "--context", tc.want, "-n", "gt", "get", "pods"}
+		if tc.kubeconfigEnv == "" && tc.want == townRebootCheckDefaultContext {
+			wantPlaceholder = []string{"kubectl", "--context", tc.want, "--kubeconfig", wantPath, "-n", "gt", "get", "pods"}
+		}
+		if !slices.ContainsFunc(calls, func(c []string) bool { return slices.Equal(c, wantPlaceholder) }) {
+			t.Errorf("%s: calls %q lack the rewritten placeholder call %q", tc.name, calls, wantPlaceholder)
 		}
 	}
 	var got []string

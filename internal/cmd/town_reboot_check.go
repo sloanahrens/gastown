@@ -162,7 +162,7 @@ func runTownRebootCheck(ctx context.Context, env townRebootCheckEnv) error {
 	}
 	run := townRebootCheckContextRun(env.run, env.kube)
 	if env.getenv("KUBECONFIG") == "" && env.kube == townRebootCheckDefaultContext {
-		run = townRebootCheckOpsKubeconfigRun(run, filepath.Join(town, ".runtime", "overseer", "deployer-ops-current", "gt-deployer-ops.kubeconfig"))
+		run = townRebootCheckContextRun(townRebootCheckOpsKubeconfigRun(env.run, filepath.Join(town, ".runtime", "overseer", "deployer-ops-current", "gt-deployer-ops.kubeconfig")), env.kube)
 	}
 	rows := townreboot.RunAll(ctx, env.checks(run, config.ImageRegistryBase(cfg.Registry)))
 	if env.asJSON {
