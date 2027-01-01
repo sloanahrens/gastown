@@ -13,7 +13,9 @@ import (
 // The resource_sampler patrol appends one row per host component every
 // interval to <town>/.runtime/metrics/resources/<UTC date>.jsonl, the file the
 // metrics snapshot's resources group reads. The sampler measures;
-// this patrol only decides when the next tick runs.
+// this patrol only decides when the next tick runs. It also samples the
+// control VM on the node container cadence: the daemon pod's /proc is the
+// control VM's.
 const defaultResourceSamplerInterval = resourcesampler.DefaultInterval
 
 // minResourceSamplerInterval bounds how often a configured interval can sample:
@@ -185,8 +187,9 @@ func (d *Daemon) triggerRunnerSampler(p *resourceSamplerPatrol, now time.Time) {
 	})
 }
 
-// triggerNodeContainerSampler starts one node container sample beside the runner
-// tick: 54 seconds apart, never two at once, none without a control cluster.
+// triggerNodeContainerSampler starts one node container sample and one
+// control VM sample beside the runner tick: 54 seconds apart, never two at
+// once, none without a control cluster.
 func (d *Daemon) triggerNodeContainerSampler(p *resourceSamplerPatrol, now time.Time) {
 	if _, configured, _ := ciCacheTrimContext(d.patrol()); !configured ||
 		(!p.nodeContainersLast.IsZero() && now.Sub(p.nodeContainersLast) < 54*time.Second) {
@@ -201,5 +204,6 @@ func (d *Daemon) triggerNodeContainerSampler(p *resourceSamplerPatrol, now time.
 		ctx, cancel := context.WithTimeout(context.Background(), runnerSamplerTimeout)
 		defer cancel()
 		p.sampleNodeContainers(ctx, d)
+		p.sampleControlVM(d)
 	})
 }

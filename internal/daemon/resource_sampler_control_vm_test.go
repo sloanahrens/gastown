@@ -153,3 +153,33 @@ func TestDaemonControlVMSample(t *testing.T) {
 		}
 	})
 }
+
+// TestTriggerNodeContainerSamplerAppendsControlVM: the node container dispatch
+// samples the control VM too, so one queued run appends a gt-control row.
+func TestTriggerNodeContainerSamplerAppendsControlVM(t *testing.T) {
+	t.Parallel()
+	t0 := time.Date(2026, 12, 31, 23, 0, 0, 0, time.UTC)
+	d := nodeDiskDaemon(t, newFakeCLIFor(func(cliCall) cliReply { return cliReply{} }), nodeDiskPatrol(ciCacheTestContext))
+	d.clock = clockwork.NewFakeClockAt(t0)
+	d.controlVMRead = controlVMReadFiles(controlVMProcFiles())
+	p := d.resourceSampler()
+	var queued []func()
+	d.diskMaint.dispatch = func(fn func()) { queued = append(queued, fn) }
+	d.triggerNodeContainerSampler(p, t0)
+	if len(queued) != 1 {
+		t.Fatalf("dispatches = %d, want 1", len(queued))
+	}
+	for _, fn := range queued {
+		fn()
+	}
+	metrics := filepath.Join(d.config.TownRoot, ".runtime", "metrics")
+	control := 0
+	for _, row := range sandboxSamplerDayRows(t, metrics, t0) {
+		if row.Name == "gt-control" {
+			control++
+		}
+	}
+	if control != 1 {
+		t.Errorf("gt-control rows = %d, want 1", control)
+	}
+}
