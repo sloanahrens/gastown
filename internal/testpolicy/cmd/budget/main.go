@@ -38,6 +38,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"syscall"
@@ -66,6 +67,7 @@ func run() int {
 	overList := flag.String("overbudget", "internal/testpolicy/overbudget.txt", "converted packages exempt from the budget while a bead tracks their overrun; their times are reported on every run")
 	fastTier := flag.Bool("fast-tier", false, "check the unit tier's wall time (make tier-check): warn about any package that ran longer than testpolicy.FastTierMaxWall")
 	strictWall := flag.Bool("strict-wall", false, "with -fast-tier, fail a package over testpolicy.FastTierMaxWall of wall time instead of warning (make tier-check)")
+	cpuLines := flag.Bool("cpu-lines", false, "after the run, write a CPU: line with user CPU for every measured judged package, sorted by package (the daily check reads them)")
 	flag.Parse()
 
 	exempt, err := testpolicy.ReadList(*list)
@@ -149,6 +151,9 @@ func run() int {
 		return fail(err)
 	}
 
+	if *cpuLines {
+		writeCPULines(os.Stderr, res.Judged)
+	}
 	if len(res.SlowWall) > 0 {
 		fmt.Fprintf(os.Stderr, "over %s of wall time (reported only; the budget is on user CPU):\n", *budget)
 		for _, r := range res.SlowWall {
@@ -197,6 +202,24 @@ func round(d time.Duration) time.Duration {
 		return d.Round(100 * time.Millisecond)
 	}
 	return d.Round(time.Millisecond)
+}
+
+// writeCPULines writes a CPU: line for each judged package that has a CPU
+// measurement, sorted by package. The report prints CPU only for outliers, and
+// judging a package against how loaded the run was needs every judged
+// package's user CPU. An unmeasured package has no CPU to print, so it gets no
+// line.
+func writeCPULines(w io.Writer, judged []testpolicy.PkgTime) {
+	measured := make([]testpolicy.PkgTime, 0, len(judged))
+	for _, p := range judged {
+		if p.Measured {
+			measured = append(measured, p)
+		}
+	}
+	sort.Slice(measured, func(i, j int) bool { return measured[i].Package < measured[j].Package })
+	for _, p := range measured {
+		fmt.Fprintf(w, "CPU: %s %s\n", p.Package, p.CPU.User.Round(time.Millisecond))
+	}
 }
 
 // reportOver writes a BUDGET: line for each overrun to w and reports

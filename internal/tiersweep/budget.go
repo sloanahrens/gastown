@@ -17,7 +17,7 @@ const BudgetLogName = "budget.log"
 
 // budgetArgv is the command Budget runs. -count=1 is passed to go test because
 // a cached package runs no binary and has no wall time to judge.
-var budgetArgv = []string{"go", "run", "./internal/testpolicy/cmd/budget", "-fast-tier", "-strict-wall", "--", "-count=1", "-timeout", "20m", "./..."}
+var budgetArgv = []string{"go", "run", "./internal/testpolicy/cmd/budget", "-fast-tier", "-strict-wall", "-cpu-lines", "--", "-count=1", "-timeout", "20m", "./..."}
 
 // Budget runs the unit tier's time-budget check and returns its summary line
 // and whether the tier is RED. Every line the command prints reaches the

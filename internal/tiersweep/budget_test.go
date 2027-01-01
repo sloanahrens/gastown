@@ -31,7 +31,7 @@ func (f *fakeBudget) exec(dir string, env []string, argv []string, out io.Writer
 func TestBudgetTier(t *testing.T) {
 	t.Parallel()
 	out := "BUDGET: ./internal/a 8.2s\nTIER: unit wall budget GREEN\n"
-	wantArgv := []string{"go", "run", "./internal/testpolicy/cmd/budget", "-fast-tier", "-strict-wall", "--", "-count=1", "-timeout", "20m", "./..."}
+	wantArgv := []string{"go", "run", "./internal/testpolicy/cmd/budget", "-fast-tier", "-strict-wall", "-cpu-lines", "--", "-count=1", "-timeout", "20m", "./..."}
 	for _, tc := range []struct {
 		name string
 		code int
