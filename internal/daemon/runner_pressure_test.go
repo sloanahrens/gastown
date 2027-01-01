@@ -23,7 +23,7 @@ func TestRunnerPressureReadsThroughThePod(t *testing.T) {
 		}
 		return pressureOut, nil
 	}
-	got, err := ReadRunnerPressure(context.Background(), exec)
+	got, err := ReadRunnerPressure(context.Background(), exec, ciCacheGateRunner.podLabel())
 	want := RunnerPressure{CPUSome: 11, CPUFull: 22, MemorySome: 33, MemoryFull: 44}
 	if err != nil || got != want {
 		t.Fatalf("ReadRunnerPressure = %+v, %v, want %+v", got, err, want)
@@ -50,7 +50,7 @@ func TestRunnerPressureErrors(t *testing.T) {
 		"a failed read":                {readError(errors.New("exec refused")), "exec refused"},
 	}
 	for name, c := range cases {
-		got, err := ReadRunnerPressure(context.Background(), c.exec)
+		got, err := ReadRunnerPressure(context.Background(), c.exec, ciCacheGateRunner.podLabel())
 		if err == nil || !strings.Contains(err.Error(), c.want) || got != (RunnerPressure{}) {
 			t.Errorf("%s: got %+v, %v, want no totals and an error naming %q", name, got, err, c.want)
 		}
@@ -71,7 +71,7 @@ func TestRunnerPressureCountsUnknownLines(t *testing.T) {
 		{"the same unknown line twice", pressureOut + extra + extra, 2},
 	}
 	for _, c := range cases {
-		got, err := ReadRunnerPressure(context.Background(), runnerExec("pod/"+runnerPod+"\n", c.out))
+		got, err := ReadRunnerPressure(context.Background(), runnerExec("pod/"+runnerPod+"\n", c.out), ciCacheGateRunner.podLabel())
 		want := wantTotals
 		want.UnknownLines = c.unknowns
 		if err != nil || got != want {

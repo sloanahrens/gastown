@@ -60,7 +60,7 @@ func TestRunnerThrottleReadsThroughThePodByLabel(t *testing.T) {
 		}
 		return throttledCPUStat, nil
 	}
-	got, err := ReadRunnerThrottle(context.Background(), exec)
+	got, err := ReadRunnerThrottle(context.Background(), exec, ciCacheGateRunner.podLabel())
 	if err != nil {
 		t.Fatalf("ReadRunnerThrottle: %v", err)
 	}
@@ -134,7 +134,7 @@ func TestRunnerThrottleErrors(t *testing.T) {
 	for _, c := range cases {
 		var err error
 		if c.read {
-			_, err = ReadRunnerThrottle(context.Background(), c.exec)
+			_, err = ReadRunnerThrottle(context.Background(), c.exec, ciCacheGateRunner.podLabel())
 		} else {
 			_, err = ParseCPUStat(c.text)
 		}
@@ -163,7 +163,7 @@ func TestReadRunnerThrottleArgvIsCopied(t *testing.T) {
 		return throttledCPUStat, nil
 	}
 	for range 2 {
-		if _, err := ReadRunnerThrottle(context.Background(), exec); err != nil {
+		if _, err := ReadRunnerThrottle(context.Background(), exec, ciCacheGateRunner.podLabel()); err != nil {
 			t.Fatalf("ReadRunnerThrottle: %v", err)
 		}
 	}
@@ -185,7 +185,7 @@ func TestRunnerPodNameReturnsTheOnePod(t *testing.T) {
 	got, err := runnerPodName(context.Background(), func(_ context.Context, args ...string) (string, error) {
 		argv = args
 		return "pod/forgejo-runner-7d9f6b8c4-x2k9p\n", nil
-	})
+	}, ciCacheGateRunner.podLabel())
 	if err != nil || got != "forgejo-runner-7d9f6b8c4-x2k9p" {
 		t.Fatalf("runnerPodName = %q, %v, want the one pod name", got, err)
 	}
@@ -208,7 +208,7 @@ func TestRunnerPodNameErrors(t *testing.T) {
 		{"a lookup error", func(context.Context, ...string) (string, error) { return "", errors.New("kubectl is unreachable") }, "kubectl is unreachable"},
 	}
 	for _, c := range cases {
-		_, err := runnerPodName(context.Background(), c.exec)
+		_, err := runnerPodName(context.Background(), c.exec, ciCacheGateRunner.podLabel())
 		if err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: got %v, want an error naming %q", c.name, err, c.want)
 		}

@@ -2848,7 +2848,7 @@ func TestLandingWorkerGateRecorderIsSet(t *testing.T) {
 	if gate.Recorder == nil {
 		t.Fatal("gate.Recorder is nil; a Forgejo rig's finished gate runs would record no row")
 	}
-	gate.Recorder(land.GateRun{Rig: "testrig", Bead: "gt-a", SHA: "c0ffee", Passed: true})
+	gate.Recorder(land.GateRun{Rig: "testrig", Bead: "gt-a", SHA: "c0ffee", Passed: true, Runner: "ci-base"})
 	runs := gateRunRecorderRows(t, townRoot)
 	if len(runs) != 1 {
 		t.Fatalf("the gate run log holds %d row(s), want 1", len(runs))
@@ -2902,7 +2902,7 @@ func TestLandingWorkerGateRecorderWithoutControlClusterLeavesCountersUnmeasured(
 	t.Parallel()
 	var argvs [][]string
 	gate, townRoot := recorderLanding(t, nil, throttleKubectl(&argvs))
-	gate.Recorder(land.GateRun{Rig: "testrig", Bead: "gt-a", SHA: "c0ffee", Passed: true})
+	gate.Recorder(land.GateRun{Rig: "testrig", Bead: "gt-a", SHA: "c0ffee", Passed: true, Runner: "ci-base"})
 	runs := gateRunRecorderRows(t, townRoot)
 	if len(runs) != 1 {
 		t.Fatalf("the gate run log holds %d row(s), want 1", len(runs))
@@ -2926,7 +2926,7 @@ func TestLandingWorkerGateRecorderKubectlFailureLeavesCountersUnmeasured(t *test
 		func(*exec.Cmd) ([]byte, []byte, error) {
 			return nil, []byte(stderr), errors.New("exit status 1")
 		})
-	gate.Recorder(land.GateRun{Rig: "testrig", Bead: "gt-a", SHA: "c0ffee", Passed: true})
+	gate.Recorder(land.GateRun{Rig: "testrig", Bead: "gt-a", SHA: "c0ffee", Passed: true, Runner: "ci-base"})
 	runs := gateRunRecorderRows(t, townRoot)
 	if len(runs) != 1 {
 		t.Fatalf("the gate run log holds %d row(s), want 1", len(runs))

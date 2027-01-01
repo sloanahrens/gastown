@@ -72,11 +72,9 @@ func runnerPressureArgs(pod string) []string {
 	return append(args, runnerPressureFiles...)
 }
 
-// ReadRunnerPressure returns the runner pod's four pressure stall totals through
-// exec: the pod lookup first, then one grep of both pressure files in that pod's
-// dind container. A failed lookup, read or parse is an error, never a zero.
-func ReadRunnerPressure(ctx context.Context, exec func(context.Context, ...string) (string, error)) (RunnerPressure, error) {
-	pod, err := runnerPodName(ctx, exec)
+// ReadRunnerPressure returns the four pressure stall totals of the pod podLabel selects through exec: the pod lookup first, then one grep of both pressure files in that pod's dind container. A failed lookup, read or parse is an error, never a zero.
+func ReadRunnerPressure(ctx context.Context, exec func(context.Context, ...string) (string, error), podLabel string) (RunnerPressure, error) {
+	pod, err := runnerPodName(ctx, exec, podLabel)
 	if err == nil {
 		var text string
 		if text, err = exec(ctx, runnerPressureArgs(pod)...); err == nil {
