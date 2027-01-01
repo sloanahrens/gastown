@@ -132,7 +132,39 @@ func (d *Daemon) TierSweepBudgetStep(ctx context.Context, rig, sha string) {
 		d.logger.Printf("tier_sweep: %s: writing the budget record: %v", rig, err)
 		return
 	}
+	tierSweepBudgetLog(d, rig, sha, res.exitCode, rec)
 	d.FileTierBudgetBeads(d.tierSweepBeads(rig), rec)
+}
+
+// tierSweepBudgetLog logs a written budget record's verdict and every overrun
+// it holds; an unread record with no overrun logs "no verdict", never a count.
+func tierSweepBudgetLog(d *Daemon, rig, sha string, exitCode int, rec tiersweep.BudgetRecord) {
+	confirmed := 0
+	for _, o := range rec.Over {
+		if o.Confirmed {
+			confirmed++
+		}
+	}
+	verdict := fmt.Sprintf("%d over, %d confirmed", len(rec.Over), confirmed)
+	if rec.Unreadable != "" && len(rec.Over) == 0 {
+		verdict = "no verdict"
+	}
+	unreadable := ""
+	if rec.Unreadable != "" {
+		unreadable = "; unreadable: " + rec.Unreadable
+	}
+	d.logger.Printf("tier_sweep: %s: budget check %s finished (exit %d): %s%s",
+		rig, shortSHA(sha), exitCode, verdict, unreadable)
+	for _, o := range rec.Over {
+		firm, conf := "reported only", "not confirmed"
+		if o.Firm {
+			firm = "firm"
+		}
+		if o.Confirmed {
+			conf = "confirmed"
+		}
+		d.logger.Printf("tier_sweep: %s: budget over: %s %s %gs, %s, %s", rig, o.Package, o.Kind, o.Seconds, firm, conf)
+	}
 }
 
 // tierBudgetExcerpt logs a failed budget check's scrubbed failure excerpt,
