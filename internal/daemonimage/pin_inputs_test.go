@@ -1,9 +1,34 @@
 package daemonimage
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
+
+// TestPinCloudCheckInputPaths: the cloud check's inputs are exactly the list the
+// patrol counts, each also in the devops input list, and no other source is
+// counted against them: bd, om and hm get nil.
+func TestPinCloudCheckInputPaths(t *testing.T) {
+	t.Parallel()
+	want := []string{
+		"cmd/cloudcheck", "ops/cloud-check.apps", "apps", "internal/workflowdrift", "internal/forgeowner", "internal/release", "internal/gcpnames",
+		"pkg/appregistry", "pkg/manifest", "pkg/releasebot", "pkg/patrol", "proof/phase3-gke", "proof/internal/recordcheck",
+	}
+	if got := PinCloudCheckInputPaths("devops"); !slices.Equal(got, want) {
+		t.Errorf("devops cloud check inputs = %v, want %v", got, want)
+	}
+	for _, p := range PinCloudCheckInputPaths("devops") {
+		if !slices.Contains(devopsInputPaths, p) {
+			t.Errorf("cloud check input %s is not in devopsInputPaths: a devops landing on it would not count toward the devops pin", p)
+		}
+	}
+	for _, name := range []string{"bd", "om", "hm", "unknown"} {
+		if got := PinCloudCheckInputPaths(name); got != nil {
+			t.Errorf("%s cloud check inputs = %v, want nil: only devops is counted against the list", name, got)
+		}
+	}
+}
 
 // devopsBuildPaths are the devops paths tools.go names, which the image build
 // reads: the three command packages, the cloud-check app list and the plugin

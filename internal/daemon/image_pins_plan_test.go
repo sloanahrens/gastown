@@ -563,6 +563,29 @@ func TestPlanImagePinsFilesOnRelevantCommitsOnly(t *testing.T) {
 	}
 }
 
+// TestPlanImagePinsFilesTheCloudCheck: a devops pin one commit behind files when
+// that commit touches the cloud check's inputs, and a failed count files nothing.
+func TestPlanImagePinsFilesTheCloudCheck(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC)
+	devops := func(cloud int) ImagePinState {
+		return ImagePinState{Name: "devops", Pin: "pin-devops", Tip: "tip-devops", Behind: 1, Total: 54, CloudCheck: cloud}
+	}
+	if filed := len(PlanImagePins([]ImagePinState{devops(1)}, nil, at).File) == 1; !filed {
+		t.Errorf("one commit touching the cloud check's inputs: filed = false, want true")
+	}
+	if filed := len(PlanImagePins([]ImagePinState{devops(0)}, nil, at).File) == 1; filed {
+		t.Errorf("one commit touching only other inputs: filed = true, want false")
+	}
+	failed := devops(0)
+	failed.CloudCheckErr = errors.New("git exited 128")
+	got := PlanImagePins([]ImagePinState{failed}, nil, at)
+	want := ImagePinItem{Key: imagePinsUnreadableKey, Pin: "devops", Severity: attention.SeverityMedium, Summary: "image pin devops: the commits touching its cloud check inputs could not be counted, so only its other rules apply"}
+	if len(got.File) != 0 || !slices.Equal(got.Items, []ImagePinItem{want}) {
+		t.Errorf("a failed cloud count: File = %+v, Items = %+v; want no file and only %+v", got.File, got.Items, want)
+	}
+}
+
 // TestPlanImagePinsStaleItemNamesRelevantAndTotalCounts: a devops pin's stale
 // item names both counts; a pin with no Total, or with no input list (whose
 // Total is its Behind), keeps today's text.

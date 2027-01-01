@@ -348,6 +348,8 @@ func (d *Daemon) readImagePinTips(ctx context.Context, data []byte) ([]ImagePinS
 	}
 	tipGit := d.imagePinsTipGit(ctx)
 	pathCount := d.imagePinsPathCount(ctx)
+	// The cloud check's count takes the path count before the gap directories.
+	cloudCount := pathCount
 	// The devops pin also counts the directories the images build's gap note names,
 	// read from the gt source repository whose runs hold it. When that
 	// read fails, each pin with an input list is that error and is never counted.
@@ -371,6 +373,7 @@ func (d *Daemon) readImagePinTips(ctx context.Context, data []byte) ([]ImagePinS
 	urlOf := func(name string) string { return urls[name] }
 	fillImagePinAges(states, urlOf, d.imagePinsAge(ctx), d.logger)
 	fillImagePinBehindSince(states, urlOf, d.imagePinsBehindSince(ctx), d.logger)
+	fillImagePinCloudChecks(states, urlOf, cloudCount, d.logger)
 	d.logImagePinReads(states, d.clk().Now().Sub(start))
 	d.holdFailedImagePins(states)
 	return states, nil
@@ -481,6 +484,26 @@ func fillImagePinBehindSince(states []ImagePinState, urlOf func(name string) str
 			continue
 		}
 		st.BehindSince = since
+	}
+}
+
+// fillImagePinCloudChecks fills each trailing pin's CloudCheck from count over
+// the cloud check's inputs. A failed count is that pin's CloudCheckErr with no
+// count, logged once through logger: unknown, never zero.
+func fillImagePinCloudChecks(states []ImagePinState, urlOf func(name string) string, count PinPathCount, logger *log.Logger) {
+	for i := range states {
+		st := &states[i]
+		paths := daemonimage.PinCloudCheckInputPaths(st.Name)
+		if st.Err != nil || st.Tip == st.Pin || len(paths) == 0 {
+			continue
+		}
+		n, err := count(urlOf(st.Name), st.Pin, st.Tip, paths)
+		if err != nil {
+			st.CloudCheck, st.CloudCheckErr = 0, fmt.Errorf("image pins read: %s pin %s: cannot count the commits it trails %s by that touch its cloud check inputs: %w", st.Name, sha12(st.Pin), pinTipRef, err)
+			logger.Printf("image_pins: the cloud check count of image pin %s could not be read: %v", st.Name, err)
+			continue
+		}
+		st.CloudCheck = n
 	}
 }
 

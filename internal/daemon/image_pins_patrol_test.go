@@ -1770,7 +1770,7 @@ func TestImagePinsPatrolWiresThePathCountSeam(t *testing.T) {
 	want := ImagePinState{
 		Name: "devops", Pin: pinsReadDevopsCommit, Tip: pinsReadDevopsTip,
 		Behind: 3, Total: pinsReadDevopsTotal, Age: 6 * 24 * time.Hour,
-		BehindSince: time.Unix(100, 0),
+		BehindSince: time.Unix(100, 0), CloudCheck: 3,
 	}
 	if len(states) != 4 || states[3] != want {
 		t.Fatalf("the read = %+v, want its four pins with devops as %+v: the patrol must count it through its path count seam", states, want)
@@ -1808,6 +1808,51 @@ func TestImagePinsPatrolWiresThePathCountSeam(t *testing.T) {
 	}
 }
 
+// TestImagePinsPatrolCountsTheCloudCheckInputs: a failed cloud count is the devops
+// pin's CloudCheckErr with no count; its commit count, the first rev-list, stands.
+func TestImagePinsPatrolCountsTheCloudCheckInputs(t *testing.T) {
+	t.Parallel()
+	d := newImagePinsForgejo(t)
+	tips := map[string]string{
+		pinsReadPinURL("beads"):            pinsReadBDCommit,
+		pinsReadPinURL("organic-mechanic"): pinsReadOMCommit,
+		pinsReadPinURL("history-man"):      pinsReadHMCommit,
+		pinsReadPinURL("devops"):           pinsReadDevopsTip,
+	}
+	var counted [][]string // the paths each rev-list counted, in call order
+	d.execCmd = func(cmd *exec.Cmd) ([]byte, []byte, error) {
+		switch {
+		case slices.Contains(cmd.Args, "ls-remote"):
+			return []byte(pinsReadLS(tips[cmd.Args[len(cmd.Args)-2]])), nil, nil
+		case slices.Contains(cmd.Args, "--is-shallow-repository"):
+			return []byte("false\n"), nil, nil
+		case slices.Contains(cmd.Args, "rev-list"):
+			counted = append(counted, cmd.Args[slices.Index(cmd.Args, "--")+1:])
+			if len(counted) == 2 {
+				return nil, []byte("fatal: bad revision\nhint: more\n"), errors.New("git exited 128")
+			}
+			return []byte("5\n"), nil, nil
+		case slices.Contains(cmd.Args, "show"):
+			return []byte("100\n518500\n"), nil, nil
+		case slices.Contains(cmd.Args, "log"):
+			return []byte("100\n"), nil, nil
+		}
+		return nil, nil, nil
+	}
+
+	states, err := d.readImagePinTips(context.Background(), pinsReadFixture(pinsReadPinURL))
+	if err != nil || len(states) != 4 {
+		t.Fatalf("readImagePinTips = %+v, %v; want the file's four pins", states, err)
+	}
+	devops := states[3]
+	if devops.Err != nil || devops.Behind != 5 || devops.CloudCheck != 0 || devops.CloudCheckErr == nil || !strings.Contains(devops.CloudCheckErr.Error(), "its cloud check inputs") {
+		t.Fatalf("devops = %+v, want its commit count of 5 read and its cloud check count failed with no count", devops)
+	}
+	if len(counted) != 2 || !slices.Equal(counted[1], daemonimage.PinCloudCheckInputPaths("devops")) {
+		t.Errorf("rev-list counts = %v, want the devops list, then the cloud check's inputs", counted)
+	}
+}
+
 // TestImagePinsPatrolCountsTheInputListGap: the devops pin's Behind counts the commits
 // that touch its static input list and the directories the images build's gap note
 // names, read from the gt source repository; a failed gap read is that pin's Err with
@@ -1833,7 +1878,7 @@ func TestImagePinsPatrolCountsTheInputListGap(t *testing.T) {
 				pinsReadPinURL("history-man"):      pinsReadHMCommit,
 				pinsReadPinURL("devops"):           pinsReadDevopsTip,
 			}
-			var counted []string // the paths the devops pin's rev-list counted, nil if never counted
+			var counted [][]string // the paths each devops rev-list counted, in call order: the count, then the cloud check's
 			d.execCmd = func(cmd *exec.Cmd) ([]byte, []byte, error) {
 				switch {
 				case slices.Contains(cmd.Args, "ls-remote"):
@@ -1841,7 +1886,7 @@ func TestImagePinsPatrolCountsTheInputListGap(t *testing.T) {
 				case slices.Contains(cmd.Args, "--is-shallow-repository"):
 					return []byte("false\n"), nil, nil
 				case slices.Contains(cmd.Args, "rev-list"):
-					counted = cmd.Args[slices.Index(cmd.Args, "--")+1:]
+					counted = append(counted, cmd.Args[slices.Index(cmd.Args, "--")+1:])
 					return []byte("5\n"), nil, nil
 				case slices.Contains(cmd.Args, "show"):
 					return []byte("100\n518500\n"), nil, nil
@@ -1865,16 +1910,16 @@ func TestImagePinsPatrolCountsTheInputListGap(t *testing.T) {
 				if devops.Err == nil || !strings.Contains(devops.Err.Error(), "reading the images build log for the input list gap") || devops.Name != "devops" || devops.Pin != pinsReadDevopsCommit {
 					t.Errorf("devops = %+v, want its Err naming the failed log read", devops)
 				}
-				if counted != nil {
+				if len(counted) != 0 {
 					t.Errorf("devops was counted over %v after its gap read failed, want no count", counted)
 				}
 				return
 			}
-			if devops.Err != nil || devops.Behind != 5 || devops.Total != pinsReadDevopsTotal {
-				t.Errorf("devops = %+v, want Behind 5 and Total %d", devops, pinsReadDevopsTotal)
+			if devops.Err != nil || devops.Behind != 5 || devops.Total != pinsReadDevopsTotal || devops.CloudCheck != 5 || devops.CloudCheckErr != nil {
+				t.Errorf("devops = %+v, want Behind 5, Total %d and a cloud check count of 5", devops, pinsReadDevopsTotal)
 			}
-			if !slices.Equal(counted, tt.want) {
-				t.Errorf("devops counted paths %v, want %v", counted, tt.want)
+			if len(counted) != 2 || !slices.Equal(counted[0], tt.want) || !slices.Equal(counted[1], daemonimage.PinCloudCheckInputPaths("devops")) {
+				t.Errorf("devops counted paths %v, want %v then the cloud check's inputs with no gap directories", counted, tt.want)
 			}
 		})
 	}

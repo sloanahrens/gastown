@@ -87,6 +87,11 @@ type ImagePinState struct {
 	// still apply to it, and it raises an image-pins-unreadable item for the
 	// pin.
 	AgeErr error
+	// CloudCheck counts the trailed commits touching the cloud check's inputs, for
+	// devops only. CloudCheckErr is that count's failure: the count is unknown, not
+	// zero, so the planner raises image-pins-unreadable and files nothing by it.
+	CloudCheck    int
+	CloudCheckErr error
 	// LacksFloor marks a bd pin whose own commit does not hold the samples
 	// build, read when that commit is not its source's tip. It is
 	// set before the lag read, so a state with an Err may carry it; the planner
@@ -177,14 +182,22 @@ func PlanImagePins(pins []ImagePinState, open *ImagePinRefreshBead, now time.Tim
 				Summary:  fmt.Sprintf("image pin %s: its age could not be read, so only its commit count rules apply", pin.Name),
 			})
 		}
+		if pin.CloudCheckErr != nil {
+			plan.Items = append(plan.Items, ImagePinItem{
+				Key:      imagePinsUnreadableKey,
+				Pin:      pin.Name,
+				Severity: attention.SeverityMedium,
+				Summary:  fmt.Sprintf("image pin %s: the commits touching its cloud check inputs could not be counted, so only its other rules apply", pin.Name),
+			})
+		}
 		// A source that moves rarely ages past the guard's bound with few
 		// commits behind it, so an old commit files too; a pin at its tip has
 		// not aged against it. A pin that has trailed its source for the same
 		// age files however new the tip, so a source that moves in bursts is
 		// not missed by both clocks. A bd pin whose own commit lacks the samples
-		// build files whatever its count and age. Err was handled
-		// above, so a failed read never reaches this rule.
-		if pin.Behind >= imagePinsFileBehind || (pin.Tip != pin.Pin && pin.Age >= imagePinsFileAge) || pin.LacksFloor || pinTrailedTooLong(pin, now) {
+		// build files whatever its count and age, and a devops pin with a commit
+		// touching the cloud check's inputs files at once. Err was handled above.
+		if pin.Behind >= imagePinsFileBehind || (pin.Tip != pin.Pin && pin.Age >= imagePinsFileAge) || pin.LacksFloor || pinTrailedTooLong(pin, now) || pin.CloudCheck >= 1 {
 			plan.File = append(plan.File, pin)
 		}
 	}
