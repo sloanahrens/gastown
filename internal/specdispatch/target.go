@@ -237,9 +237,10 @@ func rewriteList(forms []string, path string) string {
 // pass a path the target branch need not hold, written with the first missing
 // path so the filer can copy the rewrite, and where the cue must sit. With
 // several paths missing the hint is an example, since the same two rewrites
-// fix each of them.
+// fix each of them. It also tells the filer to add no cue for another rig's
+// file, since a polecat reads only its own rig.
 func targetFixHint(path string, several bool) string {
-	fix := fmt.Sprintf("write %s when the bead adds the file, or %s when it only reads it; the cue must sit directly beside the path.", rewriteList(addsRewrites, path), rewriteList(readsRewrites, path))
+	fix := fmt.Sprintf("write %s when the bead adds the file, or %s when it only reads it; the cue must sit directly beside the path. If the file is in another rig's repository, add no cue: a polecat reads only its own rig, so write the fact it needs into the bead.", rewriteList(addsRewrites, path), rewriteList(readsRewrites, path))
 	if several {
 		return "To fix each, for example, " + fix
 	}
