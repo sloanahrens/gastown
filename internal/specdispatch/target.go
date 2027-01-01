@@ -54,6 +54,9 @@ type TargetTree struct {
 	// absent, or a read that failed: the warning is advice, so a failed read
 	// raises none.
 	PinnedBy map[string]string
+	// ExemptByName holds the package directories, relative to the repo root, whose
+	// older tests are excused by name. Nil or empty raises nothing.
+	ExemptByName map[string]bool
 	// PinTrustPaths are the rig's trusted pin inputs; PinTrustErr is why they
 	// could not be read, so the warning says the check did not run.
 	PinTrustPaths []string
