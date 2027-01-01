@@ -1,6 +1,7 @@
 package tiersweep
 
 import (
+	"encoding/json"
 	"math"
 	"os"
 	"path/filepath"
@@ -53,6 +54,26 @@ func TestBudgetRecordDue(t *testing.T) {
 				t.Errorf("Due(%q, %v) = %v, want %v for %+v", c.sha, now, got, c.want, c.rec)
 			}
 		})
+	}
+}
+
+// TestBudgetRecordJSON pins the lower-case JSON names of the record's history
+// fields and the overrun's excused flag, and that empty values are left out.
+func TestBudgetRecordJSON(t *testing.T) {
+	t.Parallel()
+	data, err := json.Marshal(BudgetRecord{Runs: []map[string]float64{{"internal/a": 1.5}}, Factor: 1.2, Compared: 10, Over: []BudgetOver{{Package: "internal/a", Kind: "cpu", Excused: true}}})
+	if err != nil {
+		t.Fatalf("Marshal: %v", err)
+	}
+	if want := `{"at":"0001-01-01T00:00:00Z","sha":"","over":[{"package":"internal/a","kind":"cpu","firm":false,"confirmed":false,"excused":true,"seconds":0}],"unreadable":"","runs":[{"internal/a":1.5}],"factor":1.2,"compared":10}`; string(data) != want {
+		t.Errorf("Marshal = %s, want %s", data, want)
+	}
+	empty, err := json.Marshal(BudgetRecord{Over: []BudgetOver{{}}})
+	if err != nil {
+		t.Fatalf("Marshal: %v", err)
+	}
+	if want := `{"at":"0001-01-01T00:00:00Z","sha":"","over":[{"package":"","kind":"","firm":false,"confirmed":false,"seconds":0}],"unreadable":""}`; string(empty) != want {
+		t.Errorf("empty record Marshal = %s, want %s", empty, want)
 	}
 }
 
