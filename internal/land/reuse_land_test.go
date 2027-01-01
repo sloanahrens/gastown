@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -1623,4 +1625,88 @@ func TestRejectionNoteAddedLines(t *testing.T) {
 			t.Errorf("a repeat pass logged the added-line read:\n%s", out.String())
 		}
 	})
+}
+
+func rekeyAfterRace(t *testing.T) (*batchWorld, Work, AheadRecord, AheadRecord) {
+	t.Helper()
+	bw := newBatchWorld(t)
+	bw.l.RoundsDir = t.TempDir()
+	w := bw.addWork(t, "gt-one", "polecat/one/gt-one+x1", bw.f.base, map[string]string{"g1.txt": "one\n"}, false)
+	before := reuseAskRecord(bw.key(t, w), bw.f.base, bw.l.now().Add(-time.Minute))
+	must(t, bw.store.Put(before))
+	bw.f.merger.fn = func(MergeRequest) error { return &RaceError{Target: "main", Rebuild: true} }
+	var race *RaceError
+	if _, err := bw.l.Land(context.Background(), w); !errors.As(err, &race) {
+		t.Fatalf("first Land error = %v; want *RaceError", err)
+	}
+	bw.f.merger.fn = nil
+	after, ok, err := bw.store.Get(w.BeadID)
+	if err != nil || !ok {
+		t.Fatalf("Get after first Land: %v, ok %v", err, ok)
+	}
+	return bw, w, before, after
+}
+
+// TestVerdictReuseRetriedLandingReusesAgain: a retry after a rebuild race lands with no om run.
+func TestVerdictReuseRetriedLandingReusesAgain(t *testing.T) {
+	t.Parallel()
+	bw, w, before, after := rekeyAfterRace(t)
+	if !reflect.DeepEqual(after.Verdict, before.Verdict) || !after.ReviewedAt.Equal(before.ReviewedAt) || after.InputDigest == before.InputDigest {
+		t.Errorf("want only InputDigest changed: %+v -> %+v, %v -> %v, digest %q -> %q", before.Verdict, after.Verdict, before.ReviewedAt, after.ReviewedAt, before.InputDigest, after.InputDigest)
+	}
+	if res, err := bw.l.Land(context.Background(), w); err != nil || res.LandedCommit == "" {
+		t.Fatalf("second Land = %+v, %v; want it landed", res, err)
+	}
+	if n := len(bw.f.review.calls); n != 0 {
+		t.Errorf("om ran %d time(s) on the retried landing; want 0", n)
+	}
+}
+
+// TestVerdictReuseRekeyMissesDecisionComment: a decision comment added since the review still misses.
+func TestVerdictReuseRekeyMissesDecisionComment(t *testing.T) {
+	t.Parallel()
+	bw, w, _, _ := rekeyAfterRace(t)
+	must(t, bw.f.bd.AddCommentAs(w.BeadID, "gastown/polecats/opa", "REBUTTAL: the finding is resolved"))
+	if _, err := bw.l.Land(context.Background(), w); err != nil {
+		t.Fatalf("second Land: %v", err)
+	}
+	if n := len(bw.f.review.calls); n != 1 {
+		t.Errorf("om ran %d time(s) after a decision comment; want 1", n)
+	}
+}
+
+// TestVerdictReuseRekeyFailureLogsAndLands: an unreadable, unwritable or unkeyable record logs and lands.
+func TestVerdictReuseRekeyFailureLogsAndLands(t *testing.T) {
+	t.Parallel()
+	for name, stub := range map[string]func(*batchWorld){
+		"read fails": func(bw *batchWorld) {
+			reads := 0
+			bw.store.readFile = func(path string) ([]byte, error) {
+				if reads++; reads == 1 {
+					return os.ReadFile(path)
+				}
+				return nil, errors.New("store unreadable")
+			}
+		},
+		"write fails": func(bw *batchWorld) {
+			bw.store.writeFile = func(string, []byte, os.FileMode) error { return errors.New("store unwritable") }
+		},
+		"key fails": func(bw *batchWorld) {
+			bw.l.openRepo = func(dir string) Repo { return &barRepo{Repo: bw.f.git.Open(dir), text: keyOMConfig, failFrom: 5} }
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			bw, w, _, _ := rekeyAfterRace(t)
+			stub(bw)
+			var out bytes.Buffer
+			bw.l.Out = &out
+			if res, err := bw.l.Land(context.Background(), w); err != nil || res.LandedCommit == "" {
+				t.Fatalf("Land = %+v, %v; want it landed", res, err)
+			}
+			if !strings.Contains(out.String(), "could not be re-keyed") {
+				t.Errorf("log = %q; want the re-key failure named", out.String())
+			}
+		})
+	}
 }

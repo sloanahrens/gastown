@@ -26,6 +26,8 @@ func (l *Lander) reviewCar(ctx context.Context, c *car) (reviewed, error) {
 		// deferRecords is set when a stacked member's reused verdict passes: its
 		// review records are handed back for LandBatch to write once the batch merges.
 		deferRecords bool
+		// rekeyIn is the review input a reused verdict re-keys its stored record on.
+		rekeyIn ReviewInput
 	)
 	// reusedSuffix is the ", om reused (...)" stage suffix when the om stage
 	// reused a stored review; it is empty when om ran or the head was waived.
@@ -140,6 +142,7 @@ func (l *Lander) reviewCar(ctx context.Context, c *car) (reviewed, error) {
 		if reused {
 			verdict = rec.Verdict
 			verdict.Version = key.OMVersion
+			rekeyIn = in
 			reusedRec = &rec
 			omDone()
 			// A stacked member whose reused verdict passes writes nothing here: the
@@ -252,6 +255,24 @@ func (l *Lander) reviewCar(ctx context.Context, c *car) (reviewed, error) {
 			writeRecords()
 		}
 		return reviewed{verdict: verdict, omTime: omTime, omRetried: omRetried, waived: waived, reusedSuffix: reusedSuffix, records: records}, nil
+	}
+	if reusedRec != nil {
+		// Re-key the stored record on the new rounds text so a retry reuses it
+		// again; the other inputs stay the review's own so a new comment misses.
+		rekeyIn.RoundsText = l.roundsText(w.BeadID)
+		newKey, _, keyErr := l.reviewKey(ctx, g, wt, w, rekeyIn, base, merged)
+		if keyErr == nil {
+			// A missing record leaves the zero value, which Put refuses.
+			stored, _, getErr := l.Ahead.Get(w.BeadID)
+			if getErr == nil {
+				stored.InputDigest = newKey.InputDigest
+				getErr = l.Ahead.Put(stored)
+			}
+			keyErr = getErr
+		}
+		if keyErr != nil {
+			l.logf("%s: the stored review could not be re-keyed (%v); a retry will run om", w.BeadID, keyErr)
+		}
 	}
 	return reviewed{verdict: verdict, omTime: omTime, omRetried: omRetried, waived: waived, reusedSuffix: reusedSuffix}, nil
 }
