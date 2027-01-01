@@ -39,10 +39,9 @@
 #                          runs. The landing worker runs `make gate` on the
 #                          merged tree, so this is the cheap first look, not
 #                          the gate. No containers, no slot.
-#   make test-slow         the post-landing check: the gate alone, with no
-#                          containers and no slot. The landing worker runs it
-#                          as the rig's merge_queue.post_land_command; the name
-#                          is kept for that setting (gt-ik4a1.9).
+#   make test-slow         an old alias of `make gate`, with no containers and
+#                          no slot. No rig setting runs it: the name outlived
+#                          the slow tier it once ran (gt-ik4a1.9).
 #   make test-integration  the integration tier: -tags integration over ./...,
 #                          then every package in internal/testpolicy/docker.txt
 #                          whole, with GT_TEST_DOCKER=1. It starts containers,
@@ -52,9 +51,10 @@
 #                          the same two commands, each -json -count=1, through
 #                          one tierwall run that prints a line per package,
 #                          slowest first, then the tier's wall against the 90s
-#                          the post-merge cadence waits for (gt-ik4a1.4). -count=1
-#                          keeps it an uncached run, so the wall cannot come
-#                          from the test cache (gt-gq4gl). Nothing fails on
+#                          bar tierwall reports against. Nothing waits for that
+#                          bar and no cadence switches on it. -count=1 keeps it
+#                          an uncached run, so the wall cannot come from the
+#                          test cache (gt-gq4gl). Nothing fails on
 #                          wall unless TIERWALL_FLAGS asks. It starts
 #                          containers, so run it under `gt slot run`.
 #   make test              all three, in that order, for a human. It starts
@@ -800,9 +800,9 @@ presubmit: lint
 	rm -rf "$$gtdir"; \
 	echo "presubmit: PASSED in $$(( $$(date +%s) - $(GATE_START) ))s wall" >&2
 
-# test-slow is the post-landing check: the gate. There is no slow tier any more
-# (gt-ik4a1.9); the name stays because the rig's merge_queue.post_land_command
-# names it.
+# test-slow is an old alias of the gate. There is no slow tier any more
+# (gt-ik4a1.9), and no rig setting runs this name, so nothing runs it after a
+# landing. The name stays for callers that still type it.
 test-slow: gate
 
 # test runs every tier for a human: the gate (test-slow), then
@@ -824,8 +824,9 @@ DOCKER_PKGS := $(addprefix ./,$(shell sed -e 's/\#.*//' internal/testpolicy/dock
 # at init() and otherwise caps test-Dolt inits at its default of 4, so town
 # setup queues as soon as the slot cap rises above that (gt-ik4a1.4.9,
 # gt-ik4a1.4.12). It is a literal, like GT_TEST_DOCKER, so an inherited value
-# cannot decide it; TestMakefileHandsTheContainerOptInToTheSuite and
-# internal/makegate (the ported cases) read schedulerTownSlots and fail on drift.
+# cannot decide it; TestMakefileHandsTheContainerOptInToTheSuite and the
+# slot-count case in internal/makegate/testintegration_integration_test.go
+# (integration tier) read schedulerTownSlots and fail on drift.
 #
 # Before changing this target, read the gate section of docs/testing.md: it
 # holds when each tier runs, and INTEGRATION_GO_TEST, the runner swap CI uses
@@ -840,13 +841,14 @@ test-integration:
 # test-integration-wall is test-integration with the tier's wall measured
 # (gt-ik4a1.4.5): the same two commands, each -json, both through one
 # internal/testpolicy/cmd/tierwall run, which prints a line per package,
-# slowest first, then the tier's own wall against the 90s the post-merge
-# cadence waits for (gt-ik4a1.4). The sweep (cmd/tier-sweep) runs packages one
-# at a time, so this target, not the sweep, measures the tier's wall under
-# make test-integration, where packages run together.
+# slowest first, then the tier's own wall against the 90s bar tierwall reports
+# against. Nothing waits for that bar and no cadence switches on it. The sweep
+# (cmd/tier-sweep) runs each package as its own go test at any job count, so
+# this target, not the sweep, measures the wall of one go test over every
+# package.
 #
-# Both commands also carry -count=1 (gt-gq4gl): the number decides the cadence
-# switch (gt-ik4a1.4), and without it a second run on unchanged source is
+# Both commands also carry -count=1 (gt-gq4gl): the wall is the number this
+# target reports, and without the flag a second run on unchanged source is
 # served from the Go test cache, so a wall measured from the cache can pass
 # the 90s bar a cold run of the same tree would blow. The flag sits after
 # $(INTEGRATION_GO_TEST) so a CI runner swap keeps it.
