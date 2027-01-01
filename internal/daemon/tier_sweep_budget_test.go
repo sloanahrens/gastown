@@ -120,7 +120,7 @@ func TestTierSweepBudgetLog(t *testing.T) {
 			if c.wantUnread != "" {
 				wantLines = 1
 			}
-			if got := strings.Count(logs.String(), "budget log not read"); got != wantLines {
+			if got := strings.Count("\n"+logs.String(), "\ntier_sweep: gastown: budget log not read:"); got != wantLines {
 				t.Errorf("log = %q, want %d line(s) saying the budget log was not read", logs.String(), wantLines)
 			}
 		})
@@ -153,7 +153,7 @@ func TestTierSweepBudgetStepVerdictLog(t *testing.T) {
 				"tier_sweep: gastown: budget over: internal/b cpu 12.5s, reported only, not confirmed"},
 			[]string{"unreadable:"}, 2},
 		{"a check whose log cannot be read carries the unreadable reason", "", true, false,
-			[]string{finished + "0 over, 0 confirmed; unreadable: budget log not read:"}, []string{"budget over:"}, 0},
+			[]string{finished + "no verdict; unreadable: budget log not read:"}, []string{"budget over:", "0 over"}, 0},
 		{"a record that cannot be written logs no finished line", firm, false, true,
 			[]string{"writing the budget record"}, []string{"finished (exit", "budget over:"}, 0},
 	} {

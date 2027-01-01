@@ -137,7 +137,7 @@ func (d *Daemon) TierSweepBudgetStep(ctx context.Context, rig, sha string) {
 }
 
 // tierSweepBudgetLog logs a written budget record's verdict and every overrun
-// it holds; the Unreadable text logged is the scrubbed text the record holds.
+// it holds; an unread record with no overrun logs "no verdict", never a count.
 func tierSweepBudgetLog(d *Daemon, rig, sha string, exitCode int, rec tiersweep.BudgetRecord) {
 	confirmed := 0
 	for _, o := range rec.Over {
@@ -145,12 +145,16 @@ func tierSweepBudgetLog(d *Daemon, rig, sha string, exitCode int, rec tiersweep.
 			confirmed++
 		}
 	}
+	verdict := fmt.Sprintf("%d over, %d confirmed", len(rec.Over), confirmed)
+	if rec.Unreadable != "" && len(rec.Over) == 0 {
+		verdict = "no verdict"
+	}
 	unreadable := ""
 	if rec.Unreadable != "" {
 		unreadable = "; unreadable: " + rec.Unreadable
 	}
-	d.logger.Printf("tier_sweep: %s: budget check %s finished (exit %d): %d over, %d confirmed%s",
-		rig, shortSHA(sha), exitCode, len(rec.Over), confirmed, unreadable)
+	d.logger.Printf("tier_sweep: %s: budget check %s finished (exit %d): %s%s",
+		rig, shortSHA(sha), exitCode, verdict, unreadable)
 	for _, o := range rec.Over {
 		firm, conf := "reported only", "not confirmed"
 		if o.Firm {
