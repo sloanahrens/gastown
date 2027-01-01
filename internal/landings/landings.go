@@ -26,6 +26,13 @@ import (
 	"github.com/steveyegge/gastown/internal/land"
 )
 
+// InWindow reports whether at lies in the half-open window (after, upTo]: after
+// after and not after upTo. A record exactly at after is outside the window and
+// one exactly at upTo is inside.
+func InWindow(at, after, upTo time.Time) bool {
+	return at.After(after) && !at.After(upTo)
+}
+
 // Record is one landing as the landing worker serializes land.LandingRecord.
 type Record struct {
 	Bead         string    `json:"bead"`

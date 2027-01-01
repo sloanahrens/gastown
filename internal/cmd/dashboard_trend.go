@@ -14,6 +14,7 @@ import (
 	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/dashboard"
 	"github.com/steveyegge/gastown/internal/land"
+	"github.com/steveyegge/gastown/internal/landings"
 	"github.com/steveyegge/gastown/internal/polecat/spans"
 	"github.com/steveyegge/gastown/internal/storypoints"
 )
@@ -103,7 +104,7 @@ func buildTrendIn(now time.Time, recs []omRecord, stages []omStage, rejs []omRej
 	dayFloor := now.Add(-24 * time.Hour)
 	landed24, rejected24 := 0, 0
 	for _, rec := range recs {
-		if rec.LandedAt.After(dayFloor) && !rec.LandedAt.After(now) {
+		if landings.InWindow(rec.LandedAt, dayFloor, now) {
 			landed24++
 		}
 	}
@@ -179,6 +180,7 @@ func buildTrendIn(now time.Time, recs []omRecord, stages []omStage, rejs []omRej
 	}
 	tr.EstimateDays = estimateDays(recs, hours[0].Hour, hours[trendHours-1].Hour.Add(time.Hour), loc)
 	tr.LandingDays = landingDays(recs, now, loc)
+	tr.LandingRolling = landingRollingSeries(recs, now, loc)
 	return tr
 }
 
@@ -289,6 +291,46 @@ func landingDays(recs []omRecord, now time.Time, loc *time.Location) []dashboard
 		sort.Slice(rigs, func(a, b int) bool { return rigs[a].Rig < rigs[b].Rig })
 	}
 	return out
+}
+
+// landingRollingSeries folds the landings into the trailing-24-hour count
+// sampled at each hour boundary from local midnight of the oldest of the 14
+// chart days through the last boundary not after now, then once more for now
+// truncated to 10 minutes. Each N counts the landings in the 24 hours ending
+// at its point, so one exactly 24 hours before a point does not count; steps
+// are real hours, so a 23 or 25 hour day keeps its boundaries. The last point
+// is the landed_24h figure.
+func landingRollingSeries(recs []omRecord, now time.Time, loc *time.Location) []dashboard.RollingPoint {
+	const days = 14
+	y, m, d := now.In(loc).Date()
+	count := func(upTo time.Time) int {
+		after := upTo.Add(-24 * time.Hour)
+		n := 0
+		for _, rec := range recs {
+			if landings.InWindow(rec.LandedAt, after, upTo) {
+				n++
+			}
+		}
+		return n
+	}
+	point := func(at time.Time, n int) dashboard.RollingPoint {
+		local := at.In(loc)
+		dy, dm, dd := local.Date()
+		start := time.Date(dy, dm, dd, 0, 0, 0, 0, loc)
+		end := time.Date(dy, dm, dd+1, 0, 0, 0, 0, loc)
+		return dashboard.RollingPoint{
+			Day:  local.Format("2006-01-02"),
+			Frac: float64(local.Sub(start)) / float64(end.Sub(start)),
+			At:   local,
+			N:    n,
+		}
+	}
+	out := make([]dashboard.RollingPoint, 0, days*24+1)
+	for at := time.Date(y, m, d-(days-1), 0, 0, 0, 0, loc); !at.After(now); at = at.Add(time.Hour) {
+		out = append(out, point(at, count(at)))
+	}
+	last := now.Truncate(10 * time.Minute)
+	return append(out, point(last, count(now)))
 }
 
 // estimateMedianRatio is the middle ratio, the mean of the two middle values

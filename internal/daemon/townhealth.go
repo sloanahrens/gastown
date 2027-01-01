@@ -445,8 +445,9 @@ func (s *healthSources) Landings(ctx context.Context, since time.Time) ([]townhe
 	return out, nil
 }
 
-// landingCount reads a rig's landings file and counts how many landed at or
-// after since.
+// landingCount reads a rig's landings file and counts how many landed in the
+// window (since, upTo], where upTo is the source's current time (time.Now when
+// unset). A record exactly at since is outside the window.
 func (s *healthSources) landingCount(rig string, since time.Time) (int, error) {
 	path, err := landings.Path(s.townRoot(), rig)
 	if err != nil {
@@ -456,9 +457,13 @@ func (s *healthSources) landingCount(rig string, since time.Time) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	upTo := s.now
+	if upTo.IsZero() {
+		upTo = time.Now()
+	}
 	n := 0
 	for _, r := range recs {
-		if !r.LandedAt.Before(since) {
+		if landings.InWindow(r.LandedAt, since, upTo) {
 			n++
 		}
 	}

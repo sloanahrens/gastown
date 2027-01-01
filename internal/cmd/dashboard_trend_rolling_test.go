@@ -2,8 +2,12 @@ package cmd
 
 import (
 	"encoding/json"
+	"math"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/steveyegge/gastown/internal/dashboard"
 )
 
 // TestDashboardTrendRollingCounts: landed_24h and rejected_24h count the landings
@@ -47,6 +51,97 @@ func TestDashboardTrendRollingCounts(t *testing.T) {
 				if got, ok := feed[key]; !ok || got != float64(want) {
 					t.Errorf("%s = %v (present %t), want %d", key, got, ok, want)
 				}
+			}
+		})
+	}
+}
+
+// TestLandingRollingSeries: landing_rolling carries one point per hour boundary
+// from local midnight of the oldest of the 14 chart days through now, each N
+// counting the trailing 24 hours with InWindow, then one point for now
+// truncated to 10 minutes whose N equals Landed24h.
+func TestLandingRollingSeries(t *testing.T) {
+	t.Parallel()
+	chicago, err := time.LoadLocation("America/Chicago")
+	if err != nil {
+		t.Fatalf("load America/Chicago: %v", err)
+	}
+	zone := time.FixedZone("test", -5*60*60)
+	rec := func(at time.Time) omRecord { return omTestRec("gt-y", "approve", 0.9, "daemon", at) }
+	now := time.Date(2026, 11, 23, 12, 0, 0, 0, zone)
+	late := time.Date(2026, 11, 23, 12, 34, 0, 0, zone)
+	firstDay := func(h int) time.Time { return time.Date(2026, 11, 10, h, 0, 0, 0, zone) }
+	tests := []struct {
+		name  string
+		recs  []omRecord
+		now   time.Time
+		loc   *time.Location
+		want  map[time.Time]int
+		last  int
+		zero  bool
+		check func(t *testing.T, got []dashboard.RollingPoint)
+	}{
+		{name: "empty record list is all zeros", now: now, loc: zone, zero: true},
+		{name: "landing exactly on a boundary", recs: []omRecord{rec(now.Add(-2 * time.Hour))}, now: now, loc: zone,
+			want: map[time.Time]int{now.Add(-26 * time.Hour): 0, now.Add(-2 * time.Hour): 1, now.Add(-time.Hour): 1}, last: 1},
+		{name: "landing exactly 24 hours before a point", recs: []omRecord{rec(now.Add(-26 * time.Hour))}, now: now, loc: zone,
+			want: map[time.Time]int{now.Add(-26 * time.Hour): 1, now.Add(-3 * time.Hour): 1, now.Add(-2 * time.Hour): 0}},
+		{name: "landing after now is in no point", recs: []omRecord{rec(now.Add(time.Minute))}, now: now, loc: zone, zero: true},
+		{name: "day before the oldest chart day counts in the first points",
+			recs: []omRecord{rec(time.Date(2026, 11, 9, 23, 0, 0, 0, zone)), rec(time.Date(2026, 11, 8, 23, 0, 0, 0, zone))},
+			now:  now, loc: zone,
+			want: map[time.Time]int{firstDay(0): 1, firstDay(1): 1, firstDay(23): 0}},
+		{name: "25 hour day in America/Chicago", now: time.Date(2026, 11, 2, 12, 0, 0, 0, chicago), loc: chicago, zero: true,
+			check: func(t *testing.T, got []dashboard.RollingPoint) {
+				start := time.Date(2026, 11, 1, 0, 0, 0, 0, chicago)
+				n := 0
+				for _, p := range got {
+					if p.Day == "2026-11-01" {
+						n++
+						if want := float64(p.At.Sub(start)) / float64(25*time.Hour); math.Abs(p.Frac-want) > 1e-9 {
+							t.Errorf("point %v Frac = %v, want %v", p.At, p.Frac, want)
+						}
+					}
+				}
+				if n != 25 {
+					t.Errorf("points on 2026-11-01 = %d, want 25", n)
+				}
+			}},
+		{name: "last point equals Landed24h", recs: []omRecord{rec(late.Add(-23 * time.Hour)), rec(late.Add(-24 * time.Hour)), rec(late.Add(-30 * time.Hour))},
+			now: late, loc: zone, last: 1},
+	}
+	if b, err := json.Marshal(buildTrendIn(now, nil, nil, nil, nil, zone)); err != nil || !strings.Contains(string(b), `"landing_rolling":[`) {
+		t.Errorf("empty trend JSON has no landing_rolling list (err %v)", err)
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			tr := buildTrendIn(tc.now, tc.recs, nil, nil, nil, tc.loc)
+			got := tr.LandingRolling
+			if len(got) == 0 {
+				t.Fatal("LandingRolling is empty, want the series")
+			}
+			last := got[len(got)-1]
+			if last.N != tc.last || last.N != tr.Landed24h {
+				t.Errorf("last point N = %d, want %d and Landed24h %d", last.N, tc.last, tr.Landed24h)
+			}
+			if want := tc.now.Truncate(10 * time.Minute); !last.At.Equal(want) {
+				t.Errorf("last point At = %v, want %v", last.At, want)
+			}
+			byAt := map[time.Time]int{}
+			for _, p := range got {
+				byAt[p.At] = p.N
+				if tc.zero && p.N != 0 {
+					t.Errorf("point %v N = %d, want 0", p.At, p.N)
+				}
+			}
+			for at, want := range tc.want {
+				if n, ok := byAt[at]; !ok || n != want {
+					t.Errorf("point %v N = %d (present %t), want %d", at, n, ok, want)
+				}
+			}
+			if tc.check != nil {
+				tc.check(t, got)
 			}
 		})
 	}
