@@ -1813,12 +1813,7 @@ func TestImagePinsPatrolWiresThePathCountSeam(t *testing.T) {
 func TestImagePinsPatrolCountsTheCloudCheckInputs(t *testing.T) {
 	t.Parallel()
 	d := newImagePinsForgejo(t)
-	tips := map[string]string{
-		pinsReadPinURL("beads"):            pinsReadBDCommit,
-		pinsReadPinURL("organic-mechanic"): pinsReadOMCommit,
-		pinsReadPinURL("history-man"):      pinsReadHMCommit,
-		pinsReadPinURL("devops"):           pinsReadDevopsTip,
-	}
+	tips := map[string]string{pinsReadPinURL("beads"): pinsReadBDCommit, pinsReadPinURL("organic-mechanic"): pinsReadOMCommit, pinsReadPinURL("history-man"): pinsReadHMCommit, pinsReadPinURL("devops"): pinsReadDevopsTip}
 	var counted [][]string // the paths each rev-list counted, in call order
 	d.execCmd = func(cmd *exec.Cmd) ([]byte, []byte, error) {
 		switch {

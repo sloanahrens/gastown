@@ -563,6 +563,9 @@ func (d *Daemon) imagePinsEnsureScratch(ctx context.Context, repo string) error 
 // from the pin to the tip that touch the paths, or an error when git cannot count.
 func (d *Daemon) imagePinsPathCount(ctx context.Context) PinPathCount {
 	repo := imagePinsScratchRepo(d.config.TownRoot)
+	// fetched remembers each source url and tip this closure fetched and left
+	// complete; a failed fetch is not remembered.
+	fetched := map[[2]string]bool{}
 	return func(url, pin, tip string, paths []string) (int, error) {
 		// Both shas are refused before any git call: the fetch runs first, and an
 		// option-shaped pin or tip is spliced into the rev-list argument below.
@@ -575,25 +578,29 @@ func (d *Daemon) imagePinsPathCount(ctx context.Context) PinPathCount {
 		if err := d.imagePinsEnsureScratch(ctx, repo); err != nil {
 			return 0, err
 		}
-		if _, err := d.imagePinsGit(ctx, repo, "fetch", "--filter=blob:none", url, "+main:refs/gt/pin-tip"); err != nil {
-			return 0, err
-		}
-		// A shallow clone's boundary commit has no local parent, so rev-list
-		// reads it as a root touching every path. Only a shallow clone is
-		// unshallowed: git refuses --unshallow on a complete one. Any answer
-		// but true or false is an error, never read as either clone.
-		shallow, err := d.imagePinsGit(ctx, repo, "rev-parse", "--is-shallow-repository")
-		if err != nil {
-			return 0, err
-		}
-		switch strings.TrimSpace(string(shallow)) {
-		case "true":
-			if _, err := d.imagePinsGit(ctx, repo, "fetch", "--unshallow", "--filter=blob:none", url, "+main:refs/gt/pin-tip"); err != nil {
+		pair := [2]string{url, tip}
+		if !fetched[pair] {
+			if _, err := d.imagePinsGit(ctx, repo, "fetch", "--filter=blob:none", url, "+main:refs/gt/pin-tip"); err != nil {
 				return 0, err
 			}
-		case "false":
-		default:
-			return 0, fmt.Errorf("git rev-parse --is-shallow-repository answered %q, not true or false", strings.TrimSpace(string(shallow)))
+			// A shallow clone's boundary commit has no local parent, so rev-list
+			// reads it as a root touching every path. Only a shallow clone is
+			// unshallowed: git refuses --unshallow on a complete one. Any answer
+			// but true or false is an error, never read as either clone.
+			shallow, err := d.imagePinsGit(ctx, repo, "rev-parse", "--is-shallow-repository")
+			if err != nil {
+				return 0, err
+			}
+			switch strings.TrimSpace(string(shallow)) {
+			case "true":
+				if _, err := d.imagePinsGit(ctx, repo, "fetch", "--unshallow", "--filter=blob:none", url, "+main:refs/gt/pin-tip"); err != nil {
+					return 0, err
+				}
+			case "false":
+			default:
+				return 0, fmt.Errorf("git rev-parse --is-shallow-repository answered %q, not true or false", strings.TrimSpace(string(shallow)))
+			}
+			fetched[pair] = true
 		}
 		argv := append([]string{"rev-list", "--count", pin + ".." + tip, "--"}, paths...)
 		out, err := d.imagePinsGit(ctx, repo, argv...)

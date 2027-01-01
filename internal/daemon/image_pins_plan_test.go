@@ -586,6 +586,18 @@ func TestPlanImagePinsFilesTheCloudCheck(t *testing.T) {
 	}
 }
 
+// TestPlanImagePinsBothUnreadableCausesRaiseOneItem: a pin whose age read and
+// cloud check count both failed raises one item naming both causes.
+func TestPlanImagePinsBothUnreadableCausesRaiseOneItem(t *testing.T) {
+	t.Parallel()
+	pin := ImagePinState{Name: "devops", Pin: "pin-devops", Tip: "tip-devops", Behind: 1, AgeErr: errors.New("git show: exit status 128"), CloudCheckErr: errors.New("git rev-list: exit status 128")}
+	got := PlanImagePins([]ImagePinState{pin}, nil, time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC))
+	want := []ImagePinItem{{Key: imagePinsUnreadableKey, Pin: "devops", Severity: attention.SeverityMedium, Summary: "image pin devops: its age could not be read and the commits touching its cloud check inputs could not be counted, so only its other rules apply"}}
+	if len(got.File) != 0 || !slices.Equal(got.Items, want) {
+		t.Errorf("File = %+v, Items = %+v; want no file and %+v", got.File, got.Items, want)
+	}
+}
+
 // TestPlanImagePinsStaleItemNamesRelevantAndTotalCounts: a devops pin's stale
 // item names both counts; a pin with no Total, or with no input list (whose
 // Total is its Behind), keeps today's text.
