@@ -36,7 +36,9 @@ type BatchOutcome struct {
 
 // LandBatch lands a stack of works with one gate run: it stacks the works,
 // gates the top member's merge commit with gateBatch, merges that commit once
-// through Merger, reads it back and records each member with recordLanded. It
+// through Merger, writes each member's review records, reads the commit back
+// and records each member with recordLanded. The records wait for the merge, so
+// a batch that does not merge leaves each stored review for its own landing. It
 // returns one outcome per input work in works order: a work that did not join
 // keeps stackBatch's outcome, and every member of a batch that did not land is
 // Left to land in its own turn. A merge error discards the candidate and
@@ -89,6 +91,11 @@ func (l *Lander) LandBatch(ctx context.Context, works []Work) ([]BatchOutcome, e
 			out[take(top.car.w.BeadID)] = BatchOutcome{Work: top.car.w, Err: err}
 		}
 		return out, err
+	}
+	for _, m := range members {
+		if m.reviewed.records != nil {
+			m.reviewed.records()
+		}
 	}
 	if err := top.car.wt.VerifyPushedCommitReachableFromPushTarget(l.remote(), top.car.w.Target, top.car.merged); err != nil {
 		rbErr := &InfraError{Stage: "read-back", Err: fmt.Errorf("%w: %v", ErrReadBack, err)}

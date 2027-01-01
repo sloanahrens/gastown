@@ -7,14 +7,17 @@ import (
 )
 
 // reviewed is what the om review leaves for the gate: its verdict, how long om
-// took and whether it was retried, whether the overseer waived the head, and
-// the reuse suffix of the stage line.
+// took and whether it was retried, whether the overseer waived the head, the
+// reuse suffix of the stage line, and records, which writes the review's
+// records when a stacked batch member's reused verdict passes. records is nil
+// otherwise, because reviewCar wrote them itself.
 type reviewed struct {
 	verdict      Verdict
 	omTime       time.Duration
 	omRetried    bool
 	waived       bool
 	reusedSuffix string
+	records      func()
 }
 
 // gated is what the candidate gate leaves for the finish: its result, the

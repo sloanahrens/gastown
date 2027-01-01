@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
 )
@@ -222,5 +223,112 @@ func TestLandBatchRecordFailure(t *testing.T) {
 	}
 	if b := bw.bead(t, w2.BeadID); b.Status == "closed" || !beads.HasLabel(b, LabelReadyToLand) {
 		t.Errorf("gt-two: status=%s labels=%v; want it left ready to land", b.Status, b.Labels)
+	}
+}
+
+// reviewRecordCounts counts the reviews log lines, rounds and om verdict
+// comments the review left on bead id.
+func reviewRecordCounts(t *testing.T, f *landFixture, reviews *ReviewsFile, roundsDir, id string) (lines, rounds, verdicts int) {
+	t.Helper()
+	recs, err := reviews.Since(time.Time{})
+	comments, cerr := f.bd.Comments(id)
+	if err != nil || cerr != nil {
+		t.Fatalf("review records of %s: %v, %v", id, err, cerr)
+	}
+	for _, rec := range recs {
+		if rec.BeadID == id {
+			lines++
+		}
+	}
+	for _, c := range comments {
+		if strings.HasPrefix(strings.TrimSpace(c.Text), "om ") {
+			verdicts++
+		}
+	}
+	return lines, len(renderedOf(t, &RoundsLedger{OutDir: roundsDir, Bead: id}, 0)), verdicts
+}
+
+// TestLandBatchFallbackWritesNoReviewRecords: a batch that does not land writes
+// no review record for its members, so each one's own landing reuses its stored
+// review and runs no om.
+func TestLandBatchFallbackWritesNoReviewRecords(t *testing.T) {
+	t.Parallel()
+	pass := CandidateResult{State: CandidatePassed, Context: "ci / gate (push)"}
+	tests := []struct {
+		name     string
+		cand     CandidateResult
+		merge    func(MergeRequest) error
+		unstored bool // the second work has no stored review, so one member stacks
+	}{
+		{name: "gate fails", cand: CandidateResult{State: CandidateFailed, Context: "ci / gate (push)", Tail: "--- FAIL: TestThing\n", Pushed: true}},
+		{name: "merge refused", cand: pass, merge: func(MergeRequest) error { return &MergeRefusedError{Err: errors.New("not ready to be merged")} }},
+		{name: "one member stacks", cand: pass, unstored: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			bw := newBatchWorld(t)
+			reviews := reviewsFileIn(t)
+			bw.l.Reviews, bw.l.RoundsDir = reviews, t.TempDir()
+			bw.l.Candidate, bw.f.merger.fn = &fakeCandidate{res: tc.cand}, tc.merge
+			w1 := bw.addWork(t, "gt-one", "polecat/one/gt-one+x1", bw.f.base, map[string]string{"g1.txt": "one\n"}, true)
+			w2 := bw.addWork(t, "gt-two", "polecat/two/gt-two+x1", bw.f.base, map[string]string{"g2.txt": "two\n"}, !tc.unstored)
+			if _, err := bw.l.LandBatch(context.Background(), []Work{w1, w2}); (err != nil) != (tc.merge != nil) {
+				t.Fatalf("LandBatch error = %v; want one only for the refused merge", err)
+			}
+			for _, w := range []Work{w1, w2} {
+				if lines, rounds, verdicts := reviewRecordCounts(t, bw.f, reviews, bw.l.RoundsDir, w.BeadID); lines+rounds+verdicts != 0 {
+					t.Errorf("%s after the batch: %d line(s), %d round(s), %d comment(s); want none", w.BeadID, lines, rounds, verdicts)
+				}
+			}
+			bw.l.Candidate, bw.f.merger.fn = &fakeCandidate{res: pass}, nil
+			landing := []Work{w1}
+			if !tc.unstored {
+				landing = append(landing, w2)
+			}
+			for _, w := range landing {
+				bw.f.base = bw.f.originMain()
+				if res, err := bw.l.Land(context.Background(), w); err != nil || res.LandedCommit == "" {
+					t.Errorf("Land(%s) = %+v, %v; want it landed", w.BeadID, res, err)
+				}
+			}
+			if n := len(bw.f.review.calls); n != 0 {
+				t.Errorf("om ran %d time(s); want 0", n)
+			}
+		})
+	}
+}
+
+// TestLandBatchWritesEachMembersReviewRecords: a batch that merges writes one
+// reviews line, round and verdict comment for each member, and keeps them when
+// the read-back fails after the merge.
+func TestLandBatchWritesEachMembersReviewRecords(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		merge   func(MergeRequest) error
+		wantErr bool
+	}{
+		{name: "landed"},
+		{name: "read-back fails", merge: func(MergeRequest) error { return nil }, wantErr: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			bw := newBatchWorld(t)
+			reviews := reviewsFileIn(t)
+			bw.l.Reviews, bw.l.RoundsDir = reviews, t.TempDir()
+			bw.l.Candidate = &fakeCandidate{res: CandidateResult{State: CandidatePassed, Context: "ci / gate (push)"}}
+			bw.f.merger.fn = tc.merge
+			w1, w2 := addTwoWorks(t, bw)
+			if _, err := bw.l.LandBatch(context.Background(), []Work{w1, w2}); (err != nil) != tc.wantErr {
+				t.Fatalf("LandBatch error = %v; want an error %v", err, tc.wantErr)
+			}
+			for _, w := range []Work{w1, w2} {
+				if lines, rounds, verdicts := reviewRecordCounts(t, bw.f, reviews, bw.l.RoundsDir, w.BeadID); lines != 1 || rounds != 1 || verdicts != 1 {
+					t.Errorf("%s: %d line(s), %d round(s), %d comment(s); want one of each", w.BeadID, lines, rounds, verdicts)
+				}
+			}
+		})
 	}
 }
