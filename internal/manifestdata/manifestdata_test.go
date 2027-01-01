@@ -233,7 +233,6 @@ func TestPeopleEaterTokenEntry(t *testing.T) {
 			"promote-fractals.key",
 			"promote-toolbox.key",
 			"promote-agentlab.key",
-			"promote-beaver.key",
 			"promote-devops.key",
 			"om-daemon-token",
 			"om-daemon-token.meta",

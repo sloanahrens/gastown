@@ -148,10 +148,6 @@ spec:
               mountPath: /run/gt/xdg/gt/promote-agentlab.key
               subPath: promote-agentlab.key
               readOnly: true
-            - name: daemon-promote-beaver-key
-              mountPath: /run/gt/xdg/gt/promote-beaver.key
-              subPath: promote-beaver.key
-              readOnly: true
             - name: daemon-promote-devops-key
               mountPath: /run/gt/xdg/gt/promote-devops.key
               subPath: promote-devops.key
@@ -275,10 +271,6 @@ spec:
         - name: daemon-promote-agentlab-key
           secret:
             secretName: daemon-promote-agentlab.key
-            defaultMode: 384
-        - name: daemon-promote-beaver-key
-          secret:
-            secretName: daemon-promote-beaver.key
             defaultMode: 384
         - name: daemon-promote-devops-key
           secret:
