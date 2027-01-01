@@ -26,6 +26,12 @@ import (
 	"github.com/steveyegge/gastown/internal/land"
 )
 
+// InWindow reports whether at falls within (after, upTo]: strictly beyond its
+// lower edge, never past that upper bound.
+func InWindow(at, after, upTo time.Time) bool {
+	return at.After(after) && !at.After(upTo)
+}
+
 // Record is one landing as the landing worker serializes land.LandingRecord.
 type Record struct {
 	Bead         string    `json:"bead"`

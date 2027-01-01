@@ -724,6 +724,9 @@ type Trend struct {
 	// first, each with every rig's landings that day. The builder
 	// always sets it, so a quiet fortnight carries 14 zero days, not null.
 	LandingDays []LandingDay `json:"landing_days"`
+	// LandingRolling is the trailing-24-hour landing count per hour boundary
+	// over the 14 chart days, plus now; always set, never null.
+	LandingRolling []RollingPoint `json:"landing_rolling"`
 	// Unread names the inputs the trend could not read, such as "daemon log"
 	// when the daemon log, live or rotated, failed to read. A trend
 	// whose inputs all read leaves it out.
@@ -760,6 +763,16 @@ type LandingDay struct {
 type LandingDayRig struct {
 	Rig    string `json:"rig"`
 	Landed int    `json:"landed"`
+}
+
+// RollingPoint is one sample of the trailing-24-hour landing count: N is the
+// landings in the 24 hours ending at At. Day is At's local date and Frac is
+// how far through that day At falls, 0 to 1, by the day's real length.
+type RollingPoint struct {
+	Day  string    `json:"day"`
+	Frac float64   `json:"frac"`
+	At   time.Time `json:"at"`
+	N    int       `json:"n"`
 }
 
 // LandingsPause is the landing hold the Landings pane names. Reason is the hold
