@@ -864,6 +864,11 @@ func (m *ForgejoMerger) deleteSource(parent context.Context, w Work) {
 	m.logf("%s: deleted %s after the merge", w.BeadID, w.Branch)
 }
 
+// DeleteSource removes a landed batch member's source branch under deleteSource's rules.
+func (m *ForgejoMerger) DeleteSource(ctx context.Context, w Work) {
+	m.deleteSource(ctx, w)
+}
+
 // postVerdict posts om's verdict as the required om / review status on the
 // candidate commit.
 func (m *ForgejoMerger) postVerdict(parent context.Context, head string, verdict Verdict) error {
