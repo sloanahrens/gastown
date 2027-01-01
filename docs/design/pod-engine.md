@@ -123,7 +123,6 @@ The `hm-sync` plugin runs the sync, and the daemon reads `hm status` after each 
 - `internal/daemon/health_notify.go` `Daemon.runNotifyCommand`
 - `internal/daemon/hm_sync.go` `Daemon.hmSyncRun`
 - `internal/daemon/om_skew.go` `Daemon.omSkewInstalledSHA`
-- `internal/daemon/rebuild_hm.go` `Daemon.rebuildHMBuiltSHA`
 - `internal/doltserver/doltserver.go` `NewSQLServerCommand`
 - `internal/exectax/exectax.go` `runFile`
 - `internal/imagebuild/supervisor.go` `realSystem`

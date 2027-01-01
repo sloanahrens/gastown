@@ -947,10 +947,9 @@ func TestDaemonImageDockerBuildIgnoresTheShellsDockerEnvironment(t *testing.T) {
 }
 
 // TestDaemonImageBuilderTakesHMsStampSymbolFromTheDaemon: the Builder the command
-// builds with carries the symbol daemon.HMVersionVar names, the one the rebuild
-// job stamps, so a production image build stamps hm and BuildTools refuses an
-// empty symbol. The two are compared, never spelled, so the expectation cannot
-// drift from the daemon's.
+// builds with carries the symbol daemon.HMVersionVar names, so a production image
+// build stamps hm and BuildTools refuses an empty symbol. The two are compared,
+// never spelled, so the expectation cannot drift from the daemon's.
 func TestDaemonImageBuilderTakesHMsStampSymbolFromTheDaemon(t *testing.T) {
 	t.Parallel()
 	r := newImageRig(t)

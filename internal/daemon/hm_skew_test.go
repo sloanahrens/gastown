@@ -26,6 +26,20 @@ const (
 	hmSkewTestURL       = "https://example.invalid/hm.git"
 )
 
+// TestHMVersionVarIsHMsOwnStampTarget pins the -X target to the symbol hm's own
+// Makefile stamps (LDFLAGS in hm/Makefile): hm's module path plus
+// internal/cli.Version. cmd/hm prints cli.Version, so any other symbol,
+// main.Version included, builds a binary that reports "dev". A scratch build of
+// hm with each target showed the cli.Version stamp printing the sha and
+// main.Version printing dev.
+func TestHMVersionVarIsHMsOwnStampTarget(t *testing.T) {
+	t.Parallel()
+	const want = "github.com/sloanahrens/history-man/internal/cli.Version"
+	if got := HMVersionVar(); got != want {
+		t.Fatalf("HMVersionVar() = %q, want hm's stamp target %q", got, want)
+	}
+}
+
 // hmSkewAnswers is what the fake hm and git answer. The zero value answers
 // nothing useful; hmSkewBehindAnswers is the town the tests start from.
 type hmSkewAnswers struct {

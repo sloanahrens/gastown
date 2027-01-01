@@ -14,7 +14,7 @@ var familyRules = []struct {
 	{"Backups and Dolt", []string{"nightly_backups", "duty:backup", "duty:town_state", "duty:archive", "duty:record", "duty:gc:", "dolt_gc", "dolt_archive", "jsonl_git_backup", "scheduled_maintenance", "compactor_dog", "dolt_server"}},
 	{"Disk and nodes", []string{"disk_maintenance", "registry_images_prune", "events_prune", "git_hygiene", "node_disk", "node_disk:", "diskmaint:"}},
 	{"Reporters and metrics", []string{"hm-sync", "hm-eval", "app-promote", "devops-reporter", "release-reporter", "town-metrics", "overseer_report", "bird_reports", "om_lessons", "rework_numbers", "deepseek_balance", "people_eater", "cloud_check", "cloud-check", "image_pins", "image_pin_layers", "cluster_drift", "health_notify", "sandbox_sampler", "resource_sampler", "workspace_reconcile", "patrol_config"}},
-	{"Builds and updates", []string{"update", "rebuild_gt", "rebuild_om", "rebuild_hm", "polecat-image"}},
+	{"Builds and updates", []string{"update", "rebuild_gt", "rebuild_om", "polecat-image"}},
 }
 
 // familyOf returns the family of the first rule that names a job exactly or by

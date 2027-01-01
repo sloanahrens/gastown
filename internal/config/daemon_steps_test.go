@@ -102,3 +102,20 @@ func TestMainBranchTestStepIsRetired(t *testing.T) {
 	}
 	t.Fatal("daemonSteps has no main_branch_test patrol row")
 }
+
+// TestRebuildHMStepIsRetired: the retired rebuild_hm patrol keeps its row, so
+// old settings files load and the rehearsal finds the key classified. The row
+// runs in the container with no program and says it is retired.
+func TestRebuildHMStepIsRetired(t *testing.T) {
+	t.Parallel()
+	for _, s := range DaemonSteps() {
+		if s.Name != "rebuild_hm" || s.Kind != DaemonStepPatrol {
+			continue
+		}
+		if s.Class != DaemonStepRuns || s.Needs != nil || !strings.Contains(s.Why, "retired") {
+			t.Errorf("rebuild_hm row = class %q, needs %v, why %q; want runs-in-container, no needs, marked retired", s.Class, s.Needs, s.Why)
+		}
+		return
+	}
+	t.Fatal("daemonSteps has no rebuild_hm patrol row")
+}

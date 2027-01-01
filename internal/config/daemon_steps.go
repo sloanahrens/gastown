@@ -65,7 +65,7 @@ var daemonSteps = []DaemonStep{
 	{"rebuild_gt", DaemonStepPatrol, DaemonStepHost, nil, "builds cmd/gt-installer from the synced checkout and runs it with --source rebuild-gt, which installs the new gt binary and writes the daemon's restart marker"},
 	{"update", DaemonStepPatrol, DaemonStepHost, nil, "launches the detached gt update --from-daemon run, which installs the new gt build and restarts the daemon"},
 	{"rebuild_om", DaemonStepPatrol, DaemonStepHost, nil, "go build"},
-	{"rebuild_hm", DaemonStepPatrol, DaemonStepHost, nil, "go build"},
+	{"rebuild_hm", DaemonStepPatrol, DaemonStepRuns, nil, "retired and ignored; the key stays in the schema so old files load"},
 	{"disk_maintenance", DaemonStepPatrol, DaemonStepRuns, []string{"kubectl"}, "runs in the container: daemon.log 2026-11-08 12:53:42 'disk_maintenance: cache trim gt-cache in openshell applied: route=shards n=15'; the cache trim execs kubectl (internal/daemon/cache_trim.go)"},
 	{"cloud_check", DaemonStepPatrol, DaemonStepRuns, []string{"cloudcheck"}, "runs in the container: it execs the devops cloudcheck binary the image carries (deploy/daemon/Dockerfile), which writes the status file the dashboard reads from the town state claim (gt-c57pax)"},
 	{"main_branch_test", DaemonStepPatrol, DaemonStepRuns, nil, "retired and ignored; the key stays in the schema so old files load"},

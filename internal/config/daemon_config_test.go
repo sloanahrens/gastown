@@ -144,23 +144,14 @@ func TestDaemonPatrolConfigDecodesRebuildOM(t *testing.T) {
 	}
 }
 
+// TestDaemonPatrolConfigDecodesRebuildHM: the retired patrols.rebuild_hm block
+// is still accepted so a daemon.json that carries it parses.
 func TestDaemonPatrolConfigDecodesRebuildHM(t *testing.T) {
 	t.Parallel()
 	var cfg DaemonPatrolConfig
 	body := `{"patrols":{"rebuild_hm":{"enabled":true,"interval":"30m"}}}`
 	if err := DecodeJSONFile("daemon.json", []byte(body), &cfg); err != nil {
-		t.Fatalf("patrols.rebuild_hm = %v", err)
-	}
-	if got := cfg.Patrols.RebuildHM; got == nil || !got.Enabled || got.Interval != "30m" {
-		t.Fatalf("decoded %+v", got)
-	}
-	// Absent is nil, which the daemon reads as off.
-	var empty DaemonPatrolConfig
-	if err := DecodeJSONFile("daemon.json", []byte(`{"patrols":{}}`), &empty); err != nil {
-		t.Fatal(err)
-	}
-	if empty.Patrols.RebuildHM != nil {
-		t.Errorf("an absent rebuild_hm decoded as %+v", empty.Patrols.RebuildHM)
+		t.Fatalf("a daemon.json carrying the retired patrols.rebuild_hm was refused: %v", err)
 	}
 }
 
