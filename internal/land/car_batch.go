@@ -212,7 +212,7 @@ func (l *Lander) stackBatch(ctx context.Context, works []Work) (members []batchM
 			merged, mergeErr := mergeWork(cur, w, prev)
 			if mergeErr != nil || merged.Rejection != nil {
 				// A later member's conflict or error leaves it, writing no rejection.
-				l.batchLeft(w, "it does not merge onto the stack")
+				l.batchLeft(w, batchMergeReason(merged, mergeErr))
 				out(w, true, Result{}, nil)
 				continue
 			}
@@ -259,6 +259,21 @@ func (l *Lander) stackBatch(ctx context.Context, works []Work) (members []batchM
 // batchLeft logs why a work is left to land in its own turn.
 func (l *Lander) batchLeft(w Work, reason string) {
 	l.logf("%s: batch: left for its own turn: %s", w.BeadID, reason)
+}
+
+// batchMergeReason says why a later member did not merge onto the stack: its
+// first conflicting file, or the stage of the git fault. The error's own text
+// is left out, since it can carry git output.
+func batchMergeReason(merged mergeOutcome, err error) string {
+	if merged.Rejection != nil && len(merged.Rejection.Conflicting) > 0 {
+		files := merged.Rejection.Conflicting
+		return fmt.Sprintf("it conflicts with the stack in %s (%d file(s))", files[0], len(files))
+	}
+	var infra *InfraError
+	if errors.As(err, &infra) {
+		return fmt.Sprintf("it could not be merged onto the stack: the %s step failed", infra.Stage)
+	}
+	return "it could not be merged onto the stack"
 }
 
 // noStoredReviewAbsent is the reason when no review is stored or pending for the work.

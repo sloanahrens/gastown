@@ -184,7 +184,7 @@ func TestStackBatchLeaves(t *testing.T) {
 			wantLine: "gt-two: batch: left for its own turn: it is a revert"},
 		{name: "later member conflict", from: func(bw *batchWorld) string { return bw.main0 },
 			files: map[string]string{"b.txt": "theirs\n"}, seed: true,
-			wantLine: "gt-two: batch: left for its own turn: it does not merge onto the stack"},
+			wantLine: "gt-two: batch: left for its own turn: it conflicts with the stack in b.txt (1 file(s))"},
 		{name: "stored conflict", files: map[string]string{"s.txt": "s\n"}, conflict: true,
 			wantLine: "gt-two: batch: left for its own turn: it has a stored conflict"},
 		{name: "unreadable stored record", files: map[string]string{"un.txt": "un\n"},
@@ -372,13 +372,23 @@ func TestStackBatchStoredRequestChangesRejects(t *testing.T) {
 }
 
 // batchFailRepo makes the stack's path read or ResetHard fail, or PatchID fail
-// for a base other than okBase; when merged is set it records each merge ref.
+// for a base other than okBase, or a merge of failHead fail with git's text and
+// no conflicting files; when merged is set it records each merge ref.
 type batchFailRepo struct {
 	Repo
 	failDiff  bool
 	failReset bool
 	okBase    string
+	failHead  string
 	merged    *[]string
+}
+
+// mergeFault is the error a merge of head returns when failHead names it.
+func (r batchFailRepo) mergeFault(head string) error {
+	if r.failHead != "" && head == r.failHead {
+		return errors.New("git merge: refusing unrelated histories 7f3a9c")
+	}
+	return nil
 }
 
 func (r batchFailRepo) DiffNameOnly(base, head string) ([]string, error) {
@@ -397,11 +407,17 @@ func (r batchFailRepo) MergeNoFF(branch, message string) error {
 	if r.merged != nil {
 		*r.merged = append(*r.merged, branch)
 	}
+	if err := r.mergeFault(branch); err != nil {
+		return err
+	}
 	return r.Repo.MergeNoFF(branch, message)
 }
 func (r batchFailRepo) MergeSquash(branch, message string) error {
 	if r.merged != nil {
 		*r.merged = append(*r.merged, branch)
+	}
+	if err := r.mergeFault(branch); err != nil {
+		return err
 	}
 	return r.Repo.MergeSquash(branch, message)
 }
@@ -450,6 +466,31 @@ func TestStackBatchWorkErrors(t *testing.T) {
 			}
 			bw.cleanupRemovesWorktree(t, cleanup)
 		})
+	}
+}
+
+// TestStackBatchMergeFaultIsNotAConflict: a later member whose merge fails with
+// no conflicting files is left naming the merge stage, and the error's text stays out of the log.
+func TestStackBatchMergeFaultIsNotAConflict(t *testing.T) {
+	t.Parallel()
+	bw := newBatchWorld(t)
+	first := bw.addWork(t, "gt-one", "polecat/one/gt-one+x1", bw.f.base, map[string]string{"g1.txt": "one\n"}, true)
+	later := bw.addWork(t, "gt-two", "polecat/two/gt-two+x1", bw.f.base, map[string]string{"g2.txt": "two\n"}, true)
+	base := bw.l.openRepo
+	bw.l.openRepo = func(dir string) Repo { return batchFailRepo{Repo: base(dir), failHead: later.Head} }
+	var out strings.Builder
+	bw.l.Out = &out
+	members, outcomes, cleanup := bw.l.stackBatch(context.Background(), []Work{first, later})
+	defer cleanup()
+	if len(members) != 1 || len(outcomes) != 1 || outcomes[0].Work.BeadID != later.BeadID ||
+		!outcomes[0].Left || outcomes[0].Err != nil {
+		t.Fatalf("members = %d, outcomes = %+v; want one member and %s Left", len(members), outcomes, later.BeadID)
+	}
+	if want := "gt-two: batch: left for its own turn: it could not be merged onto the stack: the merge step failed"; !strings.Contains(out.String(), want) {
+		t.Errorf("log = %q; want %q", out.String(), want)
+	}
+	if strings.Contains(out.String(), "7f3a9c") {
+		t.Errorf("log = %q; want the merge error's text kept out", out.String())
 	}
 }
 
