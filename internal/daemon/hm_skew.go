@@ -51,7 +51,17 @@ const (
 	// fetch of origin's main into the clone.
 	hmSkewCloneTimeout = 5 * time.Minute
 	hmSkewFetchTimeout = 2 * time.Minute
+
+	// hmVersionVar is the -X target the daemon image build stamps hm's commit
+	// into. It is the one hm's own Makefile uses (LDFLAGS in hm/Makefile): the
+	// Version variable of hm's internal/cli package, whose import path is the
+	// module path of hm's go.mod. cmd/hm prints cli.Version, so a build stamped
+	// with any other symbol reports "dev".
+	hmVersionVar = "github.com/sloanahrens/history-man/internal/cli.Version"
 )
+
+// HMVersionVar returns the -X target hm's build stamps its commit into.
+func HMVersionVar() string { return hmVersionVar }
 
 // hmSkewMonitor is the check's state: the start guard, the test seam for the
 // installed hm's path, the open alert, and the last unreadable reading logged.
@@ -192,7 +202,7 @@ func (d *Daemon) hmSkewBehind(townRoot, url, installed, remote string, minCommit
 	// A binary path can change the hm binary (a test file or testdata path only when a
 	// //go:embed directive names it: hmSkewReachesBinary), and the installed hm is behind
 	// only once it is minCommits or minAge behind: the escalation passes the image-pins
-	// planner's thresholds, rebuild_hm 0 and 0, its own bar.
+	// planner's thresholds as its own bar.
 	// A clone that cannot answer, or a lag that cannot be measured, is an error, not a skew.
 	return d.hmSkewLogUnderThreshold(src, installed, remote, strings.Split(out, "\x00"), minCommits, minAge)
 }
@@ -423,8 +433,8 @@ func (d *Daemon) hmSkewRemote(townRoot string) (url, sha string, err error) {
 }
 
 // hmSkewLogUnderThreshold logs a lag under the planner's thresholds once per
-// change, so a quiet check reads as working; a docs-only diff and rebuild_hm's
-// 0 and 0 bar read no lag. The lag is read here for the
+// change, so a quiet check reads as working; a docs-only diff and a zero bar
+// read no lag. The lag is read here for the
 // figures; hmSkewPastThresholds reads the same two commits again to decide.
 func (d *Daemon) hmSkewLogUnderThreshold(src, installed, remote string, changed []string, minCommits int, minAge time.Duration) (bool, error) {
 	if reaches, err := d.hmSkewReachesBinary(src, remote, changed); err != nil || !reaches || (minCommits == 0 && minAge == 0) {

@@ -1343,20 +1343,12 @@ type Daemon struct {
 	// ominstaller.Run (rebuild_om.go).
 	rebuildOMInstallFn rebuildOMInstallFunc
 
-	// rebuildHMRunning is the rebuild_hm job's single-flight guard.
-	// rebuildHMRenameFn replaces the swap's renames in tests; nil is os.Rename.
-	rebuildHMRunning  atomic.Bool
-	rebuildHMRenameFn rebuildHMRenameFunc
-	// rebuildHMAlert is the job's failure alert state (rebuild_hm.go).
-	rebuildHMAlert rebuildHMAlertState
-
 	// The in-memory last-run times of the patrols below: each outranks the
 	// persisted record when a save failed, so an unwritable daemon directory
 	// cannot make the patrol due on every heartbeat.
 	wispReaperRun      patrolLastRunMemory
 	tierSweepRun       patrolLastRunMemory
 	rebuildOMRun       patrolLastRunMemory
-	rebuildHMRun       patrolLastRunMemory
 	jsonlGitBackupRun  patrolLastRunMemory
 	townStateBackupRun patrolLastRunMemory
 	townStateRaised    map[string]struct{} // paths whose refusal item stands
@@ -3219,11 +3211,6 @@ var heartbeatSteps = []heartbeatStep{
 	// Keep the installed om at the om origin's main. lifecycle: an
 	// install changes a binary on the machine, which the town E-stop holds.
 	{name: "rebuild-om", lifecycle: true, run: (*Daemon).triggerRebuildOM},
-
-	// Install the hm origin's main when the hm-skew monitor reads the installed
-	// hm as behind. Opt-in. lifecycle: the swap changes the hm binary
-	// on the machine, which the town E-stop holds.
-	{name: "rebuild-hm", lifecycle: true, run: (*Daemon).triggerRebuildHM},
 
 	// Sweep the tiers `make gate` does not run against origin/main.
 	// Non-lifecycle: it runs tests and files beads, and an

@@ -17,7 +17,7 @@ func TestJobsAboutOfEveryStep(t *testing.T) {
 	names := []string{"nightly_backups", "dolt_gc", "dolt_archive", "duty:archive", "registry_images_prune",
 		"duty:record", "patrol_config", "node_disk", "duty:gc:hm", "node_disk:control", "diskmaint:registry", "duty:backup", "duty:town_state"}
 	for _, s := range config.DaemonSteps() {
-		if s.Name != retiredStepName && s.Name != retiredMainBranchStepName {
+		if s.Name != retiredStepName && s.Name != retiredMainBranchStepName && s.Name != retiredRebuildHMStepName {
 			names = append(names, s.Name)
 		}
 	}

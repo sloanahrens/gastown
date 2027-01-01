@@ -456,10 +456,9 @@ type PatrolsConfig struct {
 	// and swaps a binary the landing worker execs, so the operator turns it on.
 	RebuildOM *PatrolConfig `json:"rebuild_om,omitempty"`
 
-	// RebuildHM installs the hm origin's main when the hm-skew monitor reads the
-	// installed hm as behind. Opt-in: it swaps the hm binary on the machine, so the
-	// operator turns it on.
-	RebuildHM *PatrolConfig `json:"rebuild_hm,omitempty"`
+	// RebuildHM is retired: it is accepted and ignored for one release so a
+	// daemon.json that still carries it parses.
+	RebuildHM json.RawMessage `json:"rebuild_hm,omitempty"`
 
 	// MainBranchTest is retired: it is accepted and ignored so a
 	// daemon.json that still carries it parses.

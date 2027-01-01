@@ -146,7 +146,7 @@ func (o Options) daemonStart(townRoot string) time.Time {
 }
 
 // List returns one Job per daemon step in config.DaemonSteps except the retired
-// refinery, main_branch_test and town_state_backup, then the Dolt gc row
+// refinery, main_branch_test, rebuild_hm and town_state_backup, then the Dolt gc row
 // when the daemon has recorded one, one per node in the node disk record, one per target in the
 // disk maintenance ledger, and the registry prune's row once the run ledger
 // holds one of its runs, all judged at now. A row named in the run ledger takes
@@ -170,6 +170,9 @@ const retiredStepName = "refinery"
 
 // retiredMainBranchStepName is the retired main_branch_test patrol, which the list leaves out.
 const retiredMainBranchStepName = "main_branch_test"
+
+// retiredRebuildHMStepName is the retired rebuild_hm patrol, which the list leaves out.
+const retiredRebuildHMStepName = "rebuild_hm"
 
 // calendarCadences are the cadences of the patrols that decide by the calendar.
 var calendarCadences = map[string]time.Duration{
@@ -200,7 +203,7 @@ func list(townRoot string, opts Options, steps []config.DaemonStep, now time.Tim
 		// The nightly town-state backup is the duty:town_state row, so the
 		// periodic town_state_backup patrol never gets a row of its own, whether
 		// or not its config block is set.
-		if slices.Contains([]string{retiredStepName, retiredMainBranchStepName, "town_state_backup"}, s.Name) {
+		if slices.Contains([]string{retiredStepName, retiredMainBranchStepName, retiredRebuildHMStepName, "town_state_backup"}, s.Name) {
 			continue
 		}
 		off := patrolOff(cadences, s.Name)
