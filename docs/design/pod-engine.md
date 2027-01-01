@@ -113,9 +113,6 @@ The `hm-sync` plugin runs the sync, and the daemon reads `hm status` after each 
 - `internal/beads/beads.go` `probeAllowStale`
 - `internal/beads/exec.go` `CommandContextWithPath`
 - `internal/beads/exec.go` `CommandWithPath`
-- `internal/binaryinstall/replace.go` `Files.run`
-- `internal/binaryinstall/sign.go` `Signer.run`
-- `internal/binaryinstall/sign.go` `runStdinWith`
 - `internal/config/overseer.go` `runDetectionCommand`
 - `internal/crewfresh/gitexec.go` `realGit`
 - `internal/daemon/cluster_drift_child.go` `startDriftChild` — runs the program its caller passes (the daemon's own binary, for the drift compare); no docker call
@@ -156,6 +153,9 @@ These unresolved programs are in packages the daemon does not reach, so the daem
 
 - `internal/bdshim/osmain.go` `realCommand`
 - `internal/bdshim/recordexec.go` `execRunner`
+- `internal/binaryinstall/replace.go` `Files.run`
+- `internal/binaryinstall/sign.go` `Signer.run`
+- `internal/binaryinstall/sign.go` `runStdinWith`
 - `internal/ci/cmd/imagepreflight/main.go` `jqVersion`
 - `internal/cmd/agents.go` `runAgents`
 - `internal/cmd/daemon.go` `spawnDaemonProcess`
