@@ -124,6 +124,12 @@ func Run(args []string, stdout, stderr io.Writer, d Deps) int {
 		fmt.Fprintln(stderr, err)
 		return UsageExit
 	}
+	// The trial's stamp stands beside TIER_SWEEP_TIMINGS, the runner's
+	// persistent claim on the pipeline; no timings file names no stamp.
+	stamp := ""
+	if opts.TimingsFile != "" {
+		stamp = filepath.Join(filepath.Dir(opts.TimingsFile), "race-trial.stamp")
+	}
 	// Any absolute --root selects the work-tree build, whether it is the tree a
 	// runner gave or a host sweep's own absolute root: the gt binary is built in
 	// a gt-bin directory under it, and the sweep removes that directory after the
@@ -176,7 +182,8 @@ func Run(args []string, stdout, stderr io.Writer, d Deps) int {
 	peak := peakSampler(host)
 	s := &Sweep{Opts: opts, Exec: exec, BuildExec: buildExec, Src: src, Environ: d.Environ, CgoEnv: d.CgoEnv, Stderr: stderr,
 		Now: now, Timings: timings, Walls: walls, Began: d.Began, Resume: resume, Sample: sample, Peak: peak,
-		Shards: shards, ShardErr: shardErr, TestWalls: testWalls}
+		Shards: shards, ShardErr: shardErr, TestWalls: testWalls,
+		TrialStamp: stamp, ReadHostFile: host.ReadFile, WriteHostFile: host.WriteFile}
 	code := runTiers(s, opts.Tiers, stdout, stderr, host)
 	if code == UsageExit {
 		timings.Close()
