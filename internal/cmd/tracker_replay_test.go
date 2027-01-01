@@ -385,9 +385,29 @@ func TestRunTrackerReplaySaysSoWhenARefusalAppliedNothing(t *testing.T) {
 	if !errors.As(err, &u) {
 		t.Fatalf("runTrackerReplay = %v, want the refusal", err)
 	}
-	want := "replay stopped before applying anything (seq 6); fix the cause, then rerun with --since-seq 6\n"
+	want := "replay stopped: seq 7 cannot be replayed (last applied seq 6); apply that event by hand, then rerun with --since-seq 7\n"
 	if errOut.String() != want {
 		t.Errorf("stop hint = %q, want %q", errOut.String(), want)
+	}
+}
+
+// A refusal after an applied event names both seqs: the last one applied and
+// the refused event to apply by hand before the rerun.
+func TestRunTrackerReplayRefusalAfterAnAppliedEventNamesBothSeqs(t *testing.T) {
+	t.Parallel()
+	events := []api.Event{
+		{Seq: 3, Op: "created", IssueID: "gt-1", NewValue: strPtr("a")},
+		{Seq: 5, Op: "updated", IssueID: "gt-1", Comment: strPtr("defer_until")},
+	}
+	var out, errOut bytes.Buffer
+	err := runTrackerReplay(replayFixture(events), &out, &errOut, "gastown", 0, false)
+	var u *trackerreplay.UnreplayableError
+	if !errors.As(err, &u) {
+		t.Fatalf("runTrackerReplay = %v, want the refusal", err)
+	}
+	want := "warning: 1 created issue(s) replayed with bd's defaults for priority, type and description (the feed carries only the title); review them in the rig\nreplay stopped: seq 5 cannot be replayed (last applied seq 3); apply that event by hand, then rerun with --since-seq 5\n"
+	if errOut.String() != want {
+		t.Errorf("stderr = %q, want %q", errOut.String(), want)
 	}
 }
 
