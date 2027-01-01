@@ -38,6 +38,20 @@ func TestPolecatRoleTextMatchesSeatRules(t *testing.T) {
 	}
 }
 
+// propulsionSection returns the rendered Startup Protocol section, from its
+// heading to the next level-two heading, or "" when the heading is absent.
+func propulsionSection(role string) string {
+	start := strings.Index(role, "## Startup Protocol: Propulsion")
+	if start < 0 {
+		return ""
+	}
+	rest := role[start:]
+	if end := strings.Index(rest, "\n## "); end >= 0 {
+		return rest[:end]
+	}
+	return rest
+}
+
 // gt-0ct860: a seat is not sent to a formula checklist it never gets. Its steps
 // are not in TASK.md, so the role must name neither the formula nor a checklist
 // to follow, on the landing path or the fork-backed path.
@@ -68,6 +82,28 @@ func TestPolecatRoleSendsNoSeatToAFormulaChecklist(t *testing.T) {
 			}
 			if !strings.Contains(role, "TASK.md") {
 				t.Error("polecat role lacks TASK.md, the seat's task source")
+			}
+			section := propulsionSection(role)
+			if section == "" {
+				t.Fatal("polecat role lacks the Startup Protocol: Propulsion section")
+			}
+			if tc.fork {
+				if !strings.Contains(section, "PR/no-merge cleanup path") {
+					t.Error("fork-backed startup lacks the PR/no-merge cleanup path")
+				}
+				if strings.Contains(section, "run `gt done`") {
+					t.Error("fork-backed startup tells the seat to run `gt done`")
+				}
+			} else {
+				if !strings.Contains(section, "run `gt done`") {
+					t.Error("landing-rig startup lacks run `gt done`")
+				}
+				if strings.Contains(section, "PR/no-merge") {
+					t.Error("landing-rig startup names the PR/no-merge path")
+				}
+			}
+			if !strings.Contains(role, "TASK.md IS your assignment") {
+				t.Error("polecat role lacks `TASK.md IS your assignment`, the task source in Theory of Operation")
 			}
 		})
 	}
