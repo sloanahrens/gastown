@@ -307,7 +307,11 @@ func command(ev api.Event, prefix string) ([]string, error) {
 			return nil, err
 		}
 		// "--" so a comment that opens with "-" reaches bd as text, not a flag.
-		return []string{"comments", "add", id, "--", text}, nil
+		argv := []string{"comments", "add", id}
+		if ev.Actor != "" {
+			argv = append(argv, "--author="+ev.Actor)
+		}
+		return append(argv, "--", text), nil
 	default:
 		return nil, unreplayable(ev, ev.Op, "no replay for this event kind")
 	}

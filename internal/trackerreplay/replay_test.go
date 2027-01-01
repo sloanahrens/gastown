@@ -167,6 +167,14 @@ func TestCommandMapsEachReplayableEventToItsBdCall(t *testing.T) {
 			ev:   api.Event{Seq: 15, Op: "commented", IssueID: "gt-1", NewValue: str("-x is not a flag")},
 			want: []string{"comments", "add", "gt-1", "--", "-x is not a flag"},
 		},
+		"commented by an actor": {
+			ev:   api.Event{Seq: 14, Op: "commented", IssueID: "gt-1", NewValue: str("working on it"), Actor: "gastown/polecats/nux"},
+			want: []string{"comments", "add", "gt-1", "--author=gastown/polecats/nux", "--", "working on it"},
+		},
+		"comment that opens with a dash by an actor": {
+			ev:   api.Event{Seq: 15, Op: "commented", IssueID: "gt-1", NewValue: str("-x is not a flag"), Actor: "gastown/polecats/nux"},
+			want: []string{"comments", "add", "gt-1", "--author=gastown/polecats/nux", "--", "-x is not a flag"},
+		},
 		"description updated": {
 			ev:   api.Event{Seq: 16, Op: "updated", IssueID: "gt-1", NewValue: str("new body"), Comment: str("description")},
 			want: []string{"update", "gt-1", "--description=new body", "--force", "--actor=tracker-replay"},
