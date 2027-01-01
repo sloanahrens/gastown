@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"io/fs"
 	"path"
 	"strconv"
 	"strings"
@@ -88,6 +89,12 @@ type Sweep struct {
 	// partition balances by. Run sets it from TIER_SWEEP_TIMINGS; nil partitions
 	// by count.
 	TestWalls map[string]float64
+	// TrialStamp is the path of the stamp file holding the RFC 3339 time the
+	// integration-tagged race trial last started; empty runs it on every sweep.
+	TrialStamp string
+	// ReadHostFile and WriteHostFile default to os.ReadFile and os.WriteFile.
+	ReadHostFile  func(name string) ([]byte, error)
+	WriteHostFile func(name string, data []byte, perm fs.FileMode) error
 }
 
 // integrationPlan is what the integration tier runs.

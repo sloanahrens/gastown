@@ -712,3 +712,71 @@ func TestRaceTrial(t *testing.T) {
 		}
 	})
 }
+
+// TestRaceTrialStamp covers the daily trial stamp, its faults, and an empty stamp.
+func TestRaceTrialStamp(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, time.December, 31, 12, 0, 0, 0, time.UTC)
+	today := []string{". ./internal/cmd", ". ./r"}
+	trial := append(slices.Clone(today), ". ./r")
+	seed := func(t *testing.T, now time.Time, ts string) (*Sweep, *fakeTier, *bytes.Buffer) {
+		var stderr bytes.Buffer
+		fake := &fakeTier{}
+		s := raceSweep(t, fake)
+		repo := s.Src.(*fakeRepo)
+		oneTagged(repo)
+		s.Src, s.Stderr, s.TrialStamp, s.Now = trialRepo{repo, "integration-tagged\n", nil}, &stderr, ts, func() time.Time { return now }
+		return s, fake, &stderr
+	}
+	check := func(t *testing.T, s *Sweep, line string, red bool, fake *fakeTier, want []string) {
+		if w := fmt.Sprintf("tier-sweep: race GREEN passed=2 failed=0 skipped=0 (logs %s) in 0s", s.Opts.LogDir); line != w || red {
+			t.Errorf("Race() = %q, %v; want %q, false", line, red, w)
+		}
+		if got := fake.testRuns(); !slices.Equal(got, want) {
+			t.Errorf("ran %q, want %q", got, want)
+		}
+	}
+	stamp := filepath.Join(t.TempDir(), "last")
+	for i, c := range []struct {
+		now    time.Time
+		want   []string
+		stamp  string
+		notDue bool
+	}{
+		{at, trial, at.Format(time.RFC3339), false},
+		{at.Add(time.Hour), today, at.Format(time.RFC3339), true},
+		{at.Add(24 * time.Hour), trial, at.Add(24 * time.Hour).Format(time.RFC3339), false},
+	} {
+		s, fake, out := seed(t, c.now, stamp)
+		line, red := s.Race()
+		check(t, s, line, red, fake, c.want)
+		if data, err := os.ReadFile(stamp); err != nil || string(data) != c.stamp {
+			t.Errorf("step %d stamp = %q, %v; want %q", i, data, err, c.stamp)
+		}
+		if c.notDue != strings.Contains(out.String(), "tier-sweep: race: integration-tagged trial: not due, last run "+at.Format(time.RFC3339)+"\n") {
+			t.Errorf("step %d stderr = %q, notDue = %v", i, out.String(), c.notDue)
+		}
+	}
+	for _, c := range []struct {
+		name, want string
+		read       func(string) ([]byte, error)
+		write      func(string, []byte, fs.FileMode) error
+	}{
+		{"unreadable", "read stamp", func(string) ([]byte, error) { return nil, errors.New("boom") }, nil},
+		{"unparsable", "parse stamp", func(string) ([]byte, error) { return []byte("bogus"), nil }, nil},
+		{"write fails", "write stamp", nil, func(string, []byte, fs.FileMode) error { return errors.New("boom") }},
+	} {
+		s, fake, out := seed(t, at, filepath.Join(t.TempDir(), "last"))
+		s.ReadHostFile, s.WriteHostFile = c.read, c.write
+		line, red := s.Race()
+		check(t, s, line, red, fake, trial)
+		if got := strings.Count(out.String(), c.want); got != 1 {
+			t.Errorf("%s: stderr = %q, want one %q line", c.name, out.String(), c.want)
+		}
+	}
+	s, fake, _ := seed(t, at, "")
+	s.ReadHostFile = func(string) ([]byte, error) { t.Error("read a stamp with TrialStamp empty"); return nil, nil }
+	s.WriteHostFile = func(string, []byte, fs.FileMode) error { t.Error("wrote a stamp with TrialStamp empty"); return nil }
+	line, red := s.Race()
+	check(t, s, line, red, fake, trial)
+}
