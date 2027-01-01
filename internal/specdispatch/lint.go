@@ -893,6 +893,7 @@ func lint(s Spec, t Template, paths bool, opts LintOptions) LintVerdict {
 		v.Warnings = append(v.Warnings, errbranchWarnings(sections["constraints"], acceptanceText(s, sections))...)
 		v.Warnings = append(v.Warnings, sampleTestWarnings(acceptanceText(s, sections))...)
 		v.Warnings = append(v.Warnings, spellingWarnings(s.Description)...)
+		v.Warnings = append(v.Warnings, removalWarnings(s)...)
 	}
 	return v
 }
