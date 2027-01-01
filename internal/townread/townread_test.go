@@ -38,6 +38,7 @@ func listedCases() []listedCase {
 		{"bird-report", []string{"dunlin"}, ".runtime/reports/dunlin/daily.html"},
 		{"hm-eval", nil, ".runtime/hm-eval.jsonl"},
 		{"attention-acks", nil, ".runtime/attention/acks-history.jsonl"},
+		{"cloud-check-log", nil, ".runtime/cloud-check/last-run.log"},
 	}
 }
 
