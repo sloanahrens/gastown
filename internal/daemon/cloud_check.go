@@ -102,7 +102,12 @@ const (
 	// cuts a section header at its first " (", so the section is the short form.
 	cloudCheckWorkflowDriftSection  = "The app workflows"
 	cloudCheckWorkflowDriftAlertKey = "cloud_check:workflow_drift"
-	cloudCheckWorkflowDriftMax      = 10 // drifted workflows a raise names
+	// cloudCheckWorkflowUncheckedAlertKey is raised while the drift section
+	// holds a warn or fail text saying the comparison did not run. That text is
+	// not a drift, so it does not raise the drift key under a false title.
+	cloudCheckWorkflowUncheckedAlertKey = "cloud_check:workflow_unchecked"
+	cloudCheckWorkflowUncheckedPrefix   = "app workflows not checked:"
+	cloudCheckWorkflowDriftMax          = 10 // drifted workflows a raise names
 	// cloudCheckWorkflowDriftTextMax bounds one status text the raise repeats:
 	// the status file is another program's output.
 	cloudCheckWorkflowDriftTextMax = 240
@@ -466,15 +471,17 @@ type cloudCheckStatusReport struct {
 }
 
 // cloudCheckWorkflowDrift raises cloud_check:workflow_drift for warn or fail
-// items in the status file's app workflow section, naming at most
+// items in the app workflow status section, naming at most
 // cloudCheckWorkflowDriftMax texts, each redacted and cut to
-// cloudCheckWorkflowDriftTextMax characters, and counting the rest. The key
-// fails toward keeping the alert: a file that does not parse, has no items
-// list, holds an off item of the section, or lists the writer's full cutoff
-// without a warn or fail item shown keeps it, each logging why. Only a list
-// under the cutoff without warn, fail or off items of the section, whose
-// sections list holds that section, clears it. A failed raise or clear logs
-// one line.
+// cloudCheckWorkflowDriftTextMax characters, and counting the rest. A text
+// beginning cloudCheckWorkflowUncheckedPrefix raises
+// cloud_check:workflow_unchecked instead and leaves drift as it is. The keys
+// fail toward keeping the alert: a file that does not parse, has no items
+// list, holds an off item of the section, lists the full cutoff without a
+// warn or fail item shown, or lacks the section in its sections list keeps
+// them. A short clean list whose sections list holds the section clears drift;
+// unchecked clears only without off or not-checked text, when drift was raised
+// or drift clears.
 func (d *Daemon) cloudCheckWorkflowDrift(s cloudCheckSeams, path, body string) {
 	var rep cloudCheckStatusReport
 	if err := json.Unmarshal([]byte(body), &rep); err != nil {
@@ -492,7 +499,7 @@ func (d *Daemon) cloudCheckWorkflowDrift(s cloudCheckSeams, path, body string) {
 		return
 	}
 	off := false
-	var texts []string
+	var texts, unchecked []string
 	for _, item := range items {
 		if item.Section != cloudCheckWorkflowDriftSection {
 			continue
@@ -501,8 +508,18 @@ func (d *Daemon) cloudCheckWorkflowDrift(s cloudCheckSeams, path, body string) {
 		case "off":
 			off = true
 		case "warn", "fail":
-			text := land.ScrubText(tierSweepRedactURLs(item.Text))
-			texts = append(texts, cloudCheckCutText(text, cloudCheckWorkflowDriftTextMax))
+			text := cloudCheckCutText(land.ScrubText(tierSweepRedactURLs(item.Text)), cloudCheckWorkflowDriftTextMax)
+			if strings.HasPrefix(text, cloudCheckWorkflowUncheckedPrefix) {
+				unchecked = append(unchecked, text)
+				continue
+			}
+			texts = append(texts, text)
+		}
+	}
+	if len(unchecked) > 0 {
+		message := cloudCheckWorkflowMessage("cloud_check: the app workflows could not be compared: ", unchecked)
+		if raiseErr := s.escalate(cloudCheckWorkflowUncheckedAlertKey, message); raiseErr != nil {
+			d.logger.Printf("cloud_check: escalating %s: %v", cloudCheckWorkflowUncheckedAlertKey, raiseErr)
 		}
 	}
 	if off {
@@ -510,14 +527,19 @@ func (d *Daemon) cloudCheckWorkflowDrift(s cloudCheckSeams, path, body string) {
 		return
 	}
 	if len(texts) > 0 {
-		shown := min(len(texts), cloudCheckWorkflowDriftMax)
-		message := "cloud_check: an app workflow differs from the reviewed template: " + strings.Join(texts[:shown], "; ")
-		if more := len(texts) - shown; more > 0 {
-			message += fmt.Sprintf(" and %d more", more)
-		}
+		message := cloudCheckWorkflowMessage("cloud_check: an app workflow differs from the reviewed template: ", texts)
 		if raiseErr := s.escalate(cloudCheckWorkflowDriftAlertKey, message); raiseErr != nil {
 			d.logger.Printf("cloud_check: escalating %s: %v", cloudCheckWorkflowDriftAlertKey, raiseErr)
 		}
+		if len(unchecked) == 0 {
+			if clearErr := s.clear(cloudCheckWorkflowUncheckedAlertKey); clearErr != nil {
+				d.logger.Printf("cloud_check: clearing %s: %v", cloudCheckWorkflowUncheckedAlertKey, clearErr)
+			}
+		}
+		return
+	}
+	if len(unchecked) > 0 {
+		d.logger.Printf("cloud_check: %s: app workflows not checked; keeping %s", path, cloudCheckWorkflowDriftAlertKey)
 		return
 	}
 	if len(items) >= cloudCheckStatusItemCutoff {
@@ -541,6 +563,20 @@ func (d *Daemon) cloudCheckWorkflowDrift(s cloudCheckSeams, path, body string) {
 	if clearErr := s.clear(cloudCheckWorkflowDriftAlertKey); clearErr != nil {
 		d.logger.Printf("cloud_check: clearing %s: %v", cloudCheckWorkflowDriftAlertKey, clearErr)
 	}
+	if clearErr := s.clear(cloudCheckWorkflowUncheckedAlertKey); clearErr != nil {
+		d.logger.Printf("cloud_check: clearing %s: %v", cloudCheckWorkflowUncheckedAlertKey, clearErr)
+	}
+}
+
+// cloudCheckWorkflowMessage names at most cloudCheckWorkflowDriftMax texts
+// under lead and counts the rest.
+func cloudCheckWorkflowMessage(lead string, texts []string) string {
+	shown := min(len(texts), cloudCheckWorkflowDriftMax)
+	message := lead + strings.Join(texts[:shown], "; ")
+	if more := len(texts) - shown; more > 0 {
+		message += fmt.Sprintf(" and %d more", more)
+	}
+	return message
 }
 
 // cloudCheckCutText returns text cut to at most limit characters, counting
