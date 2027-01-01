@@ -308,7 +308,7 @@ dindResources:
 }
 
 // TestAuxValuesRender drives values.aux.yaml through AuxValues and Build: every
-// object carries the aux stem, the runner takes the one ci-aux label at capacity 2
+// object carries the aux stem, the runner takes the ci-aux and ci-browser labels at capacity 2
 // with the file's cpuQuota, each container asks for the shares the file names, and
 // the pod runs at the gate's priority class, which the sweep's preflight requires.
 func TestAuxValuesRender(t *testing.T) {
@@ -331,7 +331,10 @@ func TestAuxValuesRender(t *testing.T) {
 		}
 	}
 	cfg := decodeConfig(t, m)
-	if want := []string{"ci-aux:docker://forgejo:3000/bot-registry/ci-base@sha256:2056c71b9d33b4ebfbbdaa06a05cd91271a10e6f4da047da859ac01f794dda2c"}; !reflect.DeepEqual(cfg.Runner.Labels, want) {
+	if want := []string{
+		"ci-aux:docker://forgejo:3000/bot-registry/ci-base@sha256:2056c71b9d33b4ebfbbdaa06a05cd91271a10e6f4da047da859ac01f794dda2c",
+		"ci-browser:docker://forgejo:3000/bot-registry/ci-browser@sha256:ce30919c1c55a8a460ca66adaa2831d2d21736e7084ff5b25abd101a1f42e51a",
+	}; !reflect.DeepEqual(cfg.Runner.Labels, want) {
 		t.Errorf("labels = %q, want %q", cfg.Runner.Labels, want)
 	}
 	if cfg.Runner.Capacity != 2 {

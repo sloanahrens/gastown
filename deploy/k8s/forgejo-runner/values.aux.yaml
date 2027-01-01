@@ -4,13 +4,14 @@
 # credential.
 name: forgejo-runner-aux
 namespace: forgejo
-# Two jobs at a time: this runner takes only the ci-aux label; both jobs share the
-# engine's 8 cores and 6Gi limit, and each job counts 4 cores (CI_CPU_QUOTA). The
-# control runner keeps the gate.
+# Two jobs at a time: this runner takes the ci-aux and ci-browser labels; both jobs
+# share the engine's 8 cores and 6Gi limit, and each job counts 4 cores
+# (CI_CPU_QUOTA). The control runner keeps the gate.
 capacity: 2
 labels:
-  # The digest names one built image; a rebuild changes it here.
+  # Each digest names one built image; a rebuild changes it here.
   - "ci-aux:docker://forgejo:3000/bot-registry/ci-base@sha256:2056c71b9d33b4ebfbbdaa06a05cd91271a10e6f4da047da859ac01f794dda2c"
+  - "ci-browser:docker://forgejo:3000/bot-registry/ci-browser@sha256:ce30919c1c55a8a460ca66adaa2831d2d21736e7084ff5b25abd101a1f42e51a"
 # The same host gateway the control runner's forgejo alias resolves to.
 forgejoHostIP: "10.43.130.32"
 dindStorage: 20Gi
