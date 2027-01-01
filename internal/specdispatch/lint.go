@@ -842,7 +842,9 @@ func otherRigRefusals(s Spec, sections map[string]string) []Refusal {
 // (docs/design/rework-program.md, lever 2), and so are the change-budget
 // warning for a budget under twenty lines per acceptance box, the
 // acceptance-count warning for five or more items, the gate-coverage
-// warning for a package the Gate runs no test for and the spelling warning for a British word.
+// warning for a package the Gate runs no test for, the spelling warning for a
+// British word and the sample-test warning for a Test-shaped name in acceptance
+// sample text.
 func Lint(s Spec, t Template) LintVerdict {
 	return LintWith(s, t, LintOptions{})
 }
@@ -889,6 +891,7 @@ func lint(s Spec, t Template, paths bool, opts LintOptions) LintVerdict {
 		v.Warnings = append(v.Warnings, taskmapWarnings(sections["goal"], sections["constraints"])...)
 		v.Warnings = append(v.Warnings, hygieneWarnings(sections["constraints"])...)
 		v.Warnings = append(v.Warnings, errbranchWarnings(sections["constraints"], acceptanceText(s, sections))...)
+		v.Warnings = append(v.Warnings, sampleTestWarnings(acceptanceText(s, sections))...)
 		v.Warnings = append(v.Warnings, spellingWarnings(s.Description)...)
 	}
 	return v
