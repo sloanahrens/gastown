@@ -8,6 +8,11 @@ import (
 	"testing"
 )
 
+type exitStatus int
+
+func (e exitStatus) Error() string { return "exit status" }
+func (e exitStatus) ExitCode() int { return int(e) }
+
 func TestRedBaseGoResult(t *testing.T) {
 	t.Parallel()
 	out := []byte("captured-output-7f3a")
