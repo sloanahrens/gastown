@@ -313,14 +313,18 @@ func Checkout(ctx context.Context, dir, repoURL, commit string, run Runner) (str
 // environment), returning its stdout; an error means it did not start or exited non-zero.
 type EnvRunner func(ctx context.Context, dir string, env []string, name string, args ...string) ([]byte, error)
 
-// Run checks out commit into dir/repo, runs each listed package's tests in the
-// scratch environment, writes the record to dir/latest.json and reports whether
-// every run entry passed. A matching latest.json makes it run nothing only when
-// the call passes no list file and the record was written for the default list;
-// a latest.json that is not JSON is reported on stderr and replaced by the run,
-// a failure after the start writes a record with error set, and the scratch
-// directory is removed either way.
+// Run creates dir when it is absent, checks out commit into dir/repo, runs each
+// listed package's tests in the scratch environment, writes the record to
+// dir/latest.json and reports whether every run entry passed. A matching
+// latest.json makes it run nothing only when the call passes no list file and
+// the record was written for the default list; a latest.json that is not JSON
+// is reported on stderr and replaced by the run, a failure after the start
+// writes a record with error set, and the scratch directory is removed either
+// way.
 func Run(ctx context.Context, commit, repoURL, dir, listFile, goBin string, run EnvRunner) (bool, error) {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return false, fmt.Errorf("mactests: creating work directory %s: %w", dir, err)
+	}
 	latest := filepath.Join(dir, "latest.json")
 	var old Record
 	found := false
