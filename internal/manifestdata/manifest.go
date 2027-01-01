@@ -3,7 +3,7 @@
 // the live compose writer and the renderer both name, and the daemon's shutdown
 // budgets (shutdown.go). Its imports are
 // the standard library and the YAML module alone, so a package that renders
-// from it reaches no process and no socket through it (gt-t5tf9g).
+// from it reaches no process and no socket through it.
 package manifestdata
 
 import (
@@ -43,7 +43,7 @@ type Entry struct {
 	// Rollback marks the daemon-owned rows that hold one-way state: what the
 	// daemon writes while it owns the town and the Mac tree cannot rebuild.
 	// `gt town state export --rollback` of this tagged set, imported with
-	// --merge-newer, is the replay half of a rollback (gt-gg9hv.68). Only a
+	// --merge-newer, is the replay half of a rollback. Only a
 	// daemon row can carry it, because only the daemon-owned set travels to
 	// the volume.
 	Rollback bool `yaml:"rollback,omitempty" json:"rollback,omitempty"`
@@ -86,13 +86,13 @@ type DirNames struct {
 // state, the events and feeds, and the maintenance and patrol state under
 // daemon/. The rollback replays them onto the Mac tree with gt town state export
 // --rollback and import --merge-newer. The tag sits on whole rows, so the replay
-// carries all of daemon/, not only the two files named above (gt-gg9hv.68).
+// carries all of daemon/, not only the two files named above.
 //
 // The three sentinel rows (seat-refill.hold, ESTOP, ESTOP.<rig>) share one
 // fact, stated here once: the pod reads the copy in its own town-state claim
 // each tick, so a file in the Mac town directory has no effect on the pod, and
 // the Docker compose container, which binds the host town, sees a Mac write.
-// Each row's why says only what is particular to it (gt-mwt3s5).
+// Each row's why says only what is particular to it.
 func Default(dirs DirNames) *Manifest {
 	return &Manifest{Entries: []Entry{
 		// Town-level state the daemon writes.
@@ -221,8 +221,7 @@ func Default(dirs DirNames) *Manifest {
 // DaemonRuntimeNames returns the names of the daemon-owned directories
 // directly under .runtime — jev, landings, usage, agents and the rest — sorted.
 // A bird's published name may not equal one: the split under .runtime is read
-// by name, so a session directory carrying a daemon name would be owned by two
-// (gt-yjzepk.3).
+// by name, so a session directory carrying a daemon name would be owned by two.
 func (m *Manifest) DaemonRuntimeNames() []string {
 	names := DaemonSubsystemNames(m.Entries)
 	out := make([]string, 0, len(names))

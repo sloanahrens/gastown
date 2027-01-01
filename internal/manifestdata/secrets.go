@@ -32,13 +32,13 @@ type UnclaimedSecret struct {
 
 // SecretsManifest is deploy/daemon/secrets.yaml parsed. The header of that file
 // defines what the lists and fields mean and is the one place they are written
-// down (gt-gg9hv.66).
+// down.
 type SecretsManifest struct {
 	Files     []SecretFile      `yaml:"files"`
 	Unclaimed []UnclaimedSecret `yaml:"unclaimed"`
 }
 
-// OpenShellEntry is the openshell gateway config the pod mounts (gt-nr548n). It is
+// OpenShellEntry is the openshell gateway config the pod mounts. It is
 // a directory tree at ~/.config/openshell, not a file of the town's config
 // directory, so it is not listed in deploy/daemon/secrets.yaml: the compose writer
 // reads that list as files. Its consumer is cited here and held to the same guard

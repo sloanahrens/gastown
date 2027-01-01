@@ -4,7 +4,7 @@ import "time"
 
 // The daemon's shutdown budgets, named once. internal/daemon's SIGTERM drain and
 // the pod's terminationGracePeriodSeconds both size from these values, so the
-// drain and the grace period cannot drift apart (gt-99ys4n).
+// drain and the grace period cannot drift apart.
 
 // LandingStepDrainBound is how long a SIGTERM waits for the landing step and the
 // slings in flight before the daemon shuts down without them.
