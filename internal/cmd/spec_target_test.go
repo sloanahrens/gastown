@@ -3,6 +3,7 @@ package cmd
 import (
 	"errors"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -445,5 +446,44 @@ func TestSpecPeerHeldFromHoldsAPeerNamingAPathAbsentFromTheTarget(t *testing.T) 
 	// would name no branch, and the cluster would wait on the wrong question.
 	if !strings.Contains(got, "absent from main") {
 		t.Errorf("peer held reason = %q, want the branch the path is missing from", got)
+	}
+}
+
+// exemptReadFails returns list text with a read error, so the error branch must drop it.
+type exemptReadFails struct{ fakeRiskTree }
+
+func (f exemptReadFails) ShowFileAtRev(ref, path string) (string, error) {
+	if path == "internal/testpolicy/unconverted.txt" {
+		return "internal/devops/units\n", errors.New("fatal: unable to read blob")
+	}
+	return f.fakeRiskTree.ShowFileAtRev(ref, path)
+}
+
+// TestSpecTargetTreeExemptByName checks ExemptByName fills only with the marker, skipping blank and "#" lines, and stays empty without the marker or on a read error.
+func TestSpecTargetTreeExemptByName(t *testing.T) {
+	t.Parallel()
+	const ref, marker, list = "origin/main", "internal/testpolicy/unconverted-tests.txt", "internal/testpolicy/unconverted.txt"
+	text := "# comment\n\ninternal/devops/units\n"
+	tree := fakeTree{ref: {"internal/cmd/spec.go", marker}}
+	tests := []struct {
+		name   string
+		reader treeReader
+		want   map[string]bool
+	}{
+		{"marker fills the list", fakeRiskTree{fakeTree: tree, content: map[string]string{ref + ":" + list: text}}, map[string]bool{"internal/devops/units": true}},
+		{"no marker leaves it empty", fakeRiskTree{fakeTree: fakeTree{ref: {"internal/cmd/spec.go"}}, content: map[string]string{ref + ":" + list: text}}, map[string]bool{}},
+		{"list read error leaves it empty", exemptReadFails{fakeRiskTree{fakeTree: tree}}, nil},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			target := specTargetTree(rigAt(t), func(string) treeReader { return tc.reader })
+			if target.Err != "" || target.RiskGlobsErr != "" {
+				t.Fatalf("Err = %q, RiskGlobsErr = %q; want no tree error", target.Err, target.RiskGlobsErr)
+			}
+			if !maps.Equal(target.ExemptByName, tc.want) {
+				t.Errorf("ExemptByName = %v, want %v", target.ExemptByName, tc.want)
+			}
+		})
 	}
 }

@@ -1617,6 +1617,7 @@ func specTargetTree(rigPath string, open treeOpener) *specdispatch.TargetTree {
 			}
 		}
 		tree.PinnedBy = specPinnedBy(reader, ref)
+		tree.ExemptByName = specExemptByName(reader, ref, files)
 		return tree
 	}
 	return &specdispatch.TargetTree{Branch: branch, Err: fmt.Sprintf("cannot read %s in %s: %s", branch, repo, firstErrLine(lastErr))}
@@ -1661,6 +1662,24 @@ func specPinnedBy(reader treeReader, ref string) map[string]string {
 		}
 	}
 	return pinned
+}
+
+// specExemptByName reads the packages a rig excuses by name from internal/testpolicy/unconverted.txt when internal/testpolicy/unconverted-tests.txt is in the inventory beside it; a read error leaves it empty, as for PinnedBy.
+func specExemptByName(reader treeReader, ref string, files map[string]struct{}) map[string]bool {
+	if _, ok := files["internal/testpolicy/unconverted-tests.txt"]; !ok {
+		return nil
+	}
+	text, err := reader.ShowFileAtRev(ref, "internal/testpolicy/unconverted.txt")
+	if err != nil {
+		return nil
+	}
+	exempt := map[string]bool{}
+	for _, line := range strings.Split(text, "\n") {
+		if line = strings.TrimSpace(line); line != "" && !strings.HasPrefix(line, "#") {
+			exempt[line] = true
+		}
+	}
+	return exempt
 }
 
 // validTargetBranch reports whether name can be handed to git as one branch
