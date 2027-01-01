@@ -38,6 +38,8 @@ func TestHostBusyLine(t *testing.T) {
 		{"a line with no command", "12.5\n"},
 		{"a negative percentage", "-1.0 foo\n"},
 		{"a NaN percentage", "NaN foo\n"},
+		{"an infinite percentage", "Inf foo\n"},
+		{"a cpu total that overflows", "1e308 a\n1e308 b\n"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()

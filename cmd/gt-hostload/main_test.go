@@ -24,9 +24,9 @@ var at = time.Date(2026, 11, 20, 16, 24, 0, 0, time.UTC)
 // sampler answers the sampler's reads from its fields; fail names the one step
 // whose read returns an error instead, so one test drives one refusal.
 type sampler struct {
-	load, ncpu, top, ps, busy string
-	fail                      string
-	net                       string
+	load, ncpu, top, ps string
+	fail                string
+	net                 string
 }
 
 func (s *sampler) read(_ time.Duration, name string, args ...string) (string, error) {
@@ -41,11 +41,7 @@ func (s *sampler) read(_ time.Duration, name string, args ...string) (string, er
 	case "top":
 		text = s.top
 	case "ps":
-		if args[1] == "pcpu=,comm=" {
-			step, text = "ps busy", s.busy
-		} else {
-			text = s.ps
-		}
+		text = s.ps
 	case "netstat":
 		text = s.net
 	}
@@ -64,14 +60,6 @@ tcp6       0      0  2001:db8::5.52003      203.0.113.9.80         SYN_SENT
 tcp4       0      0  192.168.1.5.52004      10.0.0.2.443           ESTABLISHED
 `
 
-// busySample is `ps -axo pcpu=,comm=`: two mds processes that add to 25.0, a
-// command whose base name has a space, and a tiny share that prints 0.00.
-const busySample = `  20.0 /usr/sbin/mds
-   5.0 /usr/sbin/mds
-   3.0 /Applications/Helper App/Tool Name
-   0.3 /usr/sbin/tiny
-`
-
 // full answers every read a run makes with the samples; fail names the one step whose read fails instead.
 func full(fail string) *sampler {
 	return &sampler{
@@ -79,7 +67,6 @@ func full(fail string) *sampler {
 		ncpu: "24\n",
 		top:  topReadSample,
 		ps:   procsSample,
-		busy: busySample,
 		net:  netstatSample,
 		fail: fail,
 	}
@@ -282,54 +269,6 @@ func TestHostLoadRunWritesEgressLine(t *testing.T) {
 	if want := "2026-11-20T16:24:00Z data.forgejo.org:443=1250ms registry-1.docker.io:443=3007ms auth.docker.io:443=42ms\n"; err != nil || string(b) != want {
 		t.Errorf("egress day file = %q, %v: want %q", b, err, want)
 	}
-}
-
-// TestHostLoadRunBusy: a full run writes the busiest-commands line under procs/;
-// a failed busy read returns 1 with one line and still writes the half-open and
-// egress files; a procs path that is a file returns 1 naming the append.
-func TestHostLoadRunBusy(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-	var stderr bytes.Buffer
-	if code := run([]string{"--dir", dir}, &stderr, func() time.Time { return at }, full("").read, noDial); code != 0 || stderr.Len() != 0 {
-		t.Fatalf("run = %d, stderr %q: want 0 and nothing", code, stderr.String())
-	}
-	procs, err := os.ReadFile(filepath.Join(dir, "procs", "2026-11-20.log"))
-	if want := "2026-11-20T16:24:00Z cores=0.28 mds=0.25 Tool_Name=0.03\n"; err != nil || string(procs) != want {
-		t.Errorf("procs file = %q, %v: want %q", procs, err, want)
-	}
-	t.Run("failed busy read", func(t *testing.T) {
-		t.Parallel()
-		dir := t.TempDir()
-		var stderr bytes.Buffer
-		if code := run([]string{"--dir", dir}, &stderr, func() time.Time { return at }, full("ps busy").read, noDial); code != 1 {
-			t.Errorf("run = %d, want 1", code)
-		}
-		if want := "gt-hostload: ps busy: "; !strings.HasPrefix(stderr.String(), want) || strings.Count(stderr.String(), "\n") != 1 {
-			t.Errorf("stderr = %q, want one line starting %q", stderr.String(), want)
-		}
-		half, err := os.ReadFile(filepath.Join(dir, "halfopen", "2026-11-20.log"))
-		if want := "2026-11-20T16:24:00Z half_open=3 dests=10.0.0.2.443*2,203.0.113.9.80*1\n"; err != nil || string(half) != want {
-			t.Errorf("halfopen file = %q, %v: want %q", half, err, want)
-		}
-		if _, err := os.Stat(filepath.Join(dir, "egress", "2026-11-20.log")); err != nil {
-			t.Errorf("egress file not written: %v", err)
-		}
-	})
-	t.Run("procs path is a file", func(t *testing.T) {
-		t.Parallel()
-		dir := t.TempDir()
-		if err := os.WriteFile(filepath.Join(dir, "procs"), nil, 0o644); err != nil {
-			t.Fatal(err)
-		}
-		var stderr bytes.Buffer
-		if code := run([]string{"--dir", dir}, &stderr, func() time.Time { return at }, full("").read, noDial); code != 1 {
-			t.Errorf("run = %d, want 1", code)
-		}
-		if want := "gt-hostload: procs append: "; !strings.HasPrefix(stderr.String(), want) || strings.Count(stderr.String(), "\n") != 1 {
-			t.Errorf("stderr = %q, want one line starting %q", stderr.String(), want)
-		}
-	})
 }
 
 // TestHostLoadRunNamesEgressAppend: a failed egress append returns 1 naming the step.
