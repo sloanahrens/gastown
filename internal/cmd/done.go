@@ -441,11 +441,11 @@ func runDoneFileMode(cwd, status string, g doneSeatGit, check func(baseRef strin
 	// rework that cannot move to a new branch; SubmitAfterPush's deferred writer
 	// writes nothing for the base fetch, branch check and branch read refusals.
 	var pushFailed error
-	// sizeRefusal is the added-line refusal text past twice the limit, set once
+	// sizeRefusal is the added-line refusal text past the limit, set once
 	// the branch is pushed so the submission write routes to the needs-split result.
 	var sizeRefusal string
 	// A rework seat's TASK.md carries this heading line; prose mentioning it does not.
-	rework := strings.Contains("\n"+string(data)+"\n", "\n## Earlier rejections\n")
+	rework := taskIsRework(string(data))
 	push := func() error {
 		// The base is the target the submission names, else the remote's default
 		// branch. It is fetched before the push so the submission is against the
@@ -506,7 +506,7 @@ func runDoneFileMode(cwd, status string, g doneSeatGit, check func(baseRef strin
 		// The added-line check runs after the push, so the sandbox never holds the
 		// only copy. A count error returned here writes no result.json; a
 		// size refusal is handed to the submission write as the needs-split result.
-		sizeRefusal, err = fileModeLineLimit(warn, g, base, declared, floor, hasLimit)
+		sizeRefusal, err = fileModeLineLimit(warn, g, base, declared, floor, hasLimit, rework)
 		return err
 	}
 	// A file-mode seat gets the same stale-base warning as a dolt seat.
@@ -521,7 +521,7 @@ func runDoneFileMode(cwd, status string, g doneSeatGit, check func(baseRef strin
 			if err := writeNeedsSplitResult(seat, sizeRefusal, branch, done.ShortSHA(head), recorded, warn); err != nil {
 				return err
 			}
-			fmt.Fprintln(warn, "the branch is over twice the limit, so the bead goes back for a split; the result is deferred in the outbox")
+			fmt.Fprintln(warn, "the branch is over the size limit, so the bead goes back for a split; the result is deferred in the outbox")
 			return nil
 		}
 		sub := outbox.Submission{Branch: branch, Head: head, Target: base, SubmittedAt: now}
@@ -578,17 +578,29 @@ func stopOnNewComments(root, taskText string) error {
 	return errors.New(msg + "\n\nAct on them, then run gt done again")
 }
 
-// taskLimitLine names the added-line limit TASK.md states, with the refusal
-// threshold done.RefusalThreshold gives. A declared 0 or a TASK.md with no limit
-// line says no limit applies, as done.SeatLineLimit runs no check for them; any
-// other limit line taskfile.LineLimit cannot read returns "", so the stop adds nothing.
+// taskIsRework reports whether a TASK.md carries the rework heading Assemble
+// writes; prose mentioning it does not count.
+func taskIsRework(text string) bool {
+	return strings.Contains("\n"+text+"\n", "\n## Earlier rejections\n")
+}
+
+// taskLimitLine names the added-line limit TASK.md states and the threshold that
+// applies: the smaller of twice the larger limit and the town's maximum for a
+// first pass, or the rework maximum for a rework. A declared 0 or a TASK.md
+// with no limit line says no limit applies, as done.SeatLineLimit runs no check
+// for them; any other limit line taskfile.LineLimit cannot read returns "", so
+// the stop adds nothing.
 func taskLimitLine(taskText string) string {
 	lines := strings.Split(taskText, "\n")
 	if len(lines) < 3 || !strings.HasPrefix(lines[2], "Added-line limit:") {
 		return "no added-line limit applies"
 	}
 	if declared, floor, ok := taskfile.LineLimit(taskText); ok {
-		return fmt.Sprintf("Added-line limit in force: declared %d, floor %d; gt done refuses past %d added lines.", declared, floor, done.RefusalThreshold(declared, floor))
+		threshold := min(done.RefusalThreshold(declared, floor), taskfile.MaxAddedLines)
+		if taskIsRework(taskText) {
+			threshold = taskfile.MaxReworkAddedLines
+		}
+		return fmt.Sprintf("Added-line limit in force: declared %d, floor %d; gt done refuses past %d added lines.", declared, floor, threshold)
 	}
 	var declared, floor int
 	if _, err := fmt.Sscanf(lines[2], "Added-line limit: declared %d, floor %d.", &declared, &floor); err == nil && declared == 0 {
@@ -620,9 +632,13 @@ var errLineLimitCount = errors.New("added-line count failed")
 // runs no count. A size refusal printed by done.SeatLineLimit is returned as its
 // text with a nil error, so the submission write leaves the needs-split result;
 // a count that fails is returned as an error so no result.json is written.
-func fileModeLineLimit(warn io.Writer, g doneSeatGit, base string, declared, floor int, hasLimit bool) (string, error) {
+func fileModeLineLimit(warn io.Writer, g doneSeatGit, base string, declared, floor int, hasLimit, rework bool) (string, error) {
 	if !hasLimit {
 		return "", nil
+	}
+	var labels []string
+	if rework {
+		labels = []string{"rework"}
 	}
 	err := done.SeatLineLimit(warn, func() (int, error) {
 		added, err := g.CommittedLinesSince("origin/" + base)
@@ -630,7 +646,7 @@ func fileModeLineLimit(warn io.Writer, g doneSeatGit, base string, declared, flo
 			return 0, fmt.Errorf("%w: %w", errLineLimitCount, err)
 		}
 		return added, nil
-	}, declared, floor)
+	}, declared, floor, labels)
 	if errors.Is(err, errLineLimitCount) {
 		return "", err
 	}

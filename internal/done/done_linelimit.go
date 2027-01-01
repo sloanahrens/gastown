@@ -6,20 +6,21 @@ import (
 	"strings"
 
 	"github.com/steveyegge/gastown/internal/specdispatch"
+	"github.com/steveyegge/gastown/internal/taskfile"
 )
 
 // noLimitLine is what the check prints when the bead declares no added-line
 // limit, so the skipped check is visible rather than silent.
 const noLimitLine = "no limit declared in the bead's Size or Constraints: the added-line check did not run"
 
-// overLimitLine is what a refusal past twice the limit tells a finished seat to
+// overLimitLine is what a refusal past the limit tells a finished seat to
 // do: push the commit first so it outlives the seat,
 // report the measured added lines and the limit, and stop for the
 // overseer to decide whether to raise the limit or split the bead.
-const overLimitLine = "The measured added lines are over twice the limit the gate applies. Lock files are not counted. Push the branch first with a plain git push origin HEAD:refs/heads/<your branch> (never --force), read git ls-remote origin <your branch> and check the tip is your HEAD, then comment both shas, the measured added lines and the limit on the bead and stop: the overseer decides whether to raise the limit or split the bead. Do not propose a split and do not run gt done again with the same change. gt done ends your turn as ESCALATED."
+const overLimitLine = "The measured added lines are over the limit the gate applies. Lock files are not counted. Push the branch first with a plain git push origin HEAD:refs/heads/<your branch> (never --force), read git ls-remote origin <your branch> and check the tip is your HEAD, then comment both shas, the measured added lines and the limit on the bead and stop: the overseer decides whether to raise the limit or split the bead. Do not propose a split and do not run gt done again with the same change. gt done ends your turn as ESCALATED."
 
-// RefusalThreshold is the added-line count past which the gate refuses: twice the
-// larger of declared and floor, the limit lineLimitVerdict applies.
+// RefusalThreshold is twice the larger of declared and floor; a first pass is
+// refused past the smaller of it and the town's maximum.
 func RefusalThreshold(declared, floor int) int {
 	return 2 * max(declared, floor)
 }
@@ -27,10 +28,11 @@ func RefusalThreshold(declared, floor int) int {
 // lineLimitVerdict decides whether added is too many for the limit the gate
 // applies — the larger of the limits the bead declares (the largest of several
 // numbers) and floor, the band median specdispatch.LineFloor reads for the
-// bead's estimate — and returns the lines to print: the refusal
-// past twice the limit, a warning past the limit, or the no-limit line.
-// A bead that declares no limit skips the check, floor or not.
-func lineLimitVerdict(limits []int, floor, added int) (refuse bool, lines []string) {
+// bead's estimate — and returns the lines to print. A first pass is refused
+// past twice the limit or the town's maximum, whichever is smaller; a rework
+// is refused only past the rework maximum unless specdispatch.ReworkWaived
+// waives it. A bead that declares no limit skips the check, floor or not.
+func lineLimitVerdict(limits []int, floor, added int, labels []string) (refuse bool, lines []string) {
 	if len(limits) == 0 {
 		return false, []string{noLimitLine}
 	}
@@ -53,9 +55,30 @@ func lineLimitVerdict(limits []int, floor, added int) (refuse bool, lines []stri
 		limit = floor
 		stated += fmt.Sprintf("the sp-minutes band floor of %d is the larger; ", floor)
 	}
-	line := fmt.Sprintf("Change exceeds the %d-added-line constraint: %d added lines against %d declared (%sthe refusal is at twice the limit).",
-		limit, added, declared, stated)
-	if added > RefusalThreshold(declared, floor) {
+	spec := specdispatch.Spec{Labels: labels, KeptBranchAdded: added}
+	if spec.HasLabel(specdispatch.ReworkLabel) {
+		line := fmt.Sprintf("Change exceeds the %d-added-line constraint: %d added lines against %d declared (%sa rework is refused past %d added lines).",
+			limit, added, declared, stated, taskfile.MaxReworkAddedLines)
+		if added > taskfile.MaxReworkAddedLines && !specdispatch.ReworkWaived(spec) {
+			return true, []string{line, overLimitLine}
+		}
+		if added > limit {
+			return false, []string{line}
+		}
+		return false, nil
+	}
+	twice := RefusalThreshold(declared, floor)
+	townMax := min(twice, taskfile.MaxAddedLines)
+	refusal := "the refusal is at twice the limit"
+	if townMax < twice {
+		refusal = fmt.Sprintf("the refusal is past the town's maximum of %d added lines", townMax)
+	}
+	line := fmt.Sprintf("Change exceeds the %d-added-line constraint: %d added lines against %d declared (%s%s).",
+		limit, added, declared, stated, refusal)
+	if added > townMax {
+		if townMax < twice {
+			line = fmt.Sprintf("Change is over the town's maximum of %d added lines: %d added lines against %d declared.", townMax, added, declared)
+		}
 		return true, []string{line, overLimitLine}
 	}
 	if added > limit {
@@ -90,14 +113,13 @@ func unpushedRefusal(refusal sizeRefusalError, pushErr error) sizeRefusalError {
 const crewWarningPrefix = "warning (crew branch, not refused): "
 
 // reportLineLimit prints the added-line check's verdict and returns the refusal
-// for a polecat past twice the limit the gate applies, which is the bead's
-// declared limit or the band floor labels read, whichever is larger;
+// for a polecat past the limit the gate applies;
 // a crew branch is warned on errOut instead, an unreadable count is an error,
 // and no declared limit skips the count and the floor alike.
 func reportLineLimit(out, errOut io.Writer, count func() (int, error), description string, labels []string, polecat bool) error {
 	limits := DeclaredLineLimits(description)
 	if len(limits) == 0 {
-		_, lines := lineLimitVerdict(limits, 0, 0)
+		_, lines := lineLimitVerdict(limits, 0, 0, labels)
 		fmt.Fprintln(out, lines[0])
 		return nil
 	}
@@ -109,7 +131,7 @@ func reportLineLimit(out, errOut io.Writer, count func() (int, error), descripti
 	if err != nil {
 		return fmt.Errorf("added-line check: %w", err)
 	}
-	refuse, lines := lineLimitVerdict(limits, floor, added)
+	refuse, lines := lineLimitVerdict(limits, floor, added, labels)
 	if refuse && !polecat {
 		for _, line := range lines {
 			fmt.Fprintln(errOut, crewWarningPrefix+line)
@@ -126,11 +148,12 @@ func reportLineLimit(out, errOut io.Writer, count func() (int, error), descripti
 }
 
 // SeatLineLimit is the added-line check for a file-mode seat, which has the
-// numbers but no bead: it refuses past twice the larger of declared and floor
-// with only the measured line, since the seat has already pushed and its
+// numbers but no bead: it refuses past the limit the gate applies, with only
+// the measured line, since the seat has already pushed and its
 // gt done submits or returns the bead for a split; a declared 0 prints the
-// no-limit line without calling count.
-func SeatLineLimit(out io.Writer, count func() (int, error), declared, floor int) error {
+// no-limit line without calling count. labels carries the rework label when the
+// seat's task file is a rework's.
+func SeatLineLimit(out io.Writer, count func() (int, error), declared, floor int, labels []string) error {
 	if declared < 0 || floor < 0 {
 		return fmt.Errorf("added-line check: declared limit %d or band floor %d is negative", declared, floor)
 	}
@@ -142,7 +165,7 @@ func SeatLineLimit(out io.Writer, count func() (int, error), declared, floor int
 	if err != nil {
 		return fmt.Errorf("added-line check: %w", err)
 	}
-	refuse, lines := lineLimitVerdict([]int{declared}, floor, added)
+	refuse, lines := lineLimitVerdict([]int{declared}, floor, added, labels)
 	if refuse {
 		// overLimitLine is the host path's push-and-stop instruction and does
 		// not apply to a file-mode seat.

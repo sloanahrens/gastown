@@ -31,6 +31,13 @@ const (
 	maxTextBytes = maxTextKiB * 1024
 )
 
+// MaxAddedLines is the town's maximum added lines for a first-pass change;
+// MaxReworkAddedLines is the most a rework without size-ok may add.
+const (
+	MaxAddedLines       = 200
+	MaxReworkAddedLines = 400
+)
+
 // truncationMarker is the line appended to text that exceeded maxTextBytes. It
 // states the cap so a reader knows the task text they hold is incomplete. The
 // size is read from maxTextKiB rather than written a second time, so the marker
@@ -154,7 +161,7 @@ func Assemble(in Input) string {
 		chunks = append(chunks, head)
 	}
 	if limit := assembleLineLimit(in); limit != "" {
-		chunks = append(chunks, limit)
+		chunks = append(chunks, limit+"\n"+assembleMaxLine(in))
 	}
 	if section := assembleComments(newCommentsHeading, in.NewComments); section != "" {
 		chunks = append(chunks, section)
@@ -235,6 +242,17 @@ func assembleLineLimit(in Input) string {
 		return ""
 	}
 	return fmt.Sprintf("Added-line limit: declared %d, floor %d. gt done refuses past twice the larger.", in.DeclaredLines, in.FloorLines)
+}
+
+// assembleMaxLine is the line after the limit line naming the town's maximum
+// that applies: a rework's, or a first pass's. A rework with no attempts
+// renders no Earlier rejections heading, so it states the first-pass maximum
+// the file-mode gate reads from the heading and applies.
+func assembleMaxLine(in Input) string {
+	if in.Rework != nil && len(in.Rework.Attempts) > 0 {
+		return fmt.Sprintf("This is a rework: gt done refuses past %d added lines, not at twice the limit above.", MaxReworkAddedLines)
+	}
+	return fmt.Sprintf("gt done also refuses past %d added lines, whatever is declared.", MaxAddedLines)
 }
 
 // LineLimit reads the limit Assemble states on the line after the heading. It

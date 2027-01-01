@@ -482,7 +482,7 @@ func TestNoBeadAccessAssembleRejectionUnchanged(t *testing.T) {
 func TestLineLimitAssembleWritesTheLineAfterTheHeading(t *testing.T) {
 	t.Parallel()
 	const head, body = "# TASK gt-abc1: Limit\n\n", "## Description\n\nA description.\n"
-	const line = "Added-line limit: declared 45, floor 99. gt done refuses past twice the larger.\n\n"
+	const line = "Added-line limit: declared 45, floor 99. gt done refuses past twice the larger.\ngt done also refuses past 200 added lines, whatever is declared.\n\n"
 	in := Input{BeadID: "gt-abc1", Title: "Limit", Description: "A description.", FloorLines: 99}
 	if got := Assemble(in); got != head+body {
 		t.Errorf("Assemble with no declared limit = %q, want %q", got, head+body)
@@ -490,6 +490,15 @@ func TestLineLimitAssembleWritesTheLineAfterTheHeading(t *testing.T) {
 	in.DeclaredLines = 45
 	if got := Assemble(in); got != head+line+body {
 		t.Errorf("Assemble with declared 45 = %q, want %q", got, head+line+body)
+	}
+	in.Rework = &Rework{}
+	if got := Assemble(in); !strings.Contains(got, "gt done also refuses past 200 added lines, whatever is declared.") || strings.Contains(got, "## Earlier rejections") || strings.Contains(got, "This is a rework") {
+		t.Errorf("Assemble with an empty rework = %q, want the first-pass maximum line and no Earlier rejections heading", got)
+	}
+	const reworkLine = "This is a rework: gt done refuses past 400 added lines, not at twice the limit above."
+	in.Rework = &Rework{Attempts: []Rejection{{Attempt: 1}}}
+	if got := Assemble(in); !strings.Contains(got, reworkLine) || strings.Contains(got, "gt done also refuses past 200") {
+		t.Errorf("Assemble with a rework = %q, want the rework maximum line and no first-pass line", got)
 	}
 }
 
@@ -533,7 +542,7 @@ func TestAssembleNewCommentsFollowTheLimitLine(t *testing.T) {
 	const section = "## Comments since this seat started\n\n- 2026-12-24 01:10 overseer: after the seat"
 	comments := []Comment{{Author: "overseer", Time: time.Date(2026, 12, 24, 1, 10, 0, 0, time.UTC), Text: "after the seat"}}
 	in := Input{BeadID: "gt-abc1", Title: "Rework", Description: "A description.", DeclaredLines: 45, FloorLines: 99, NewComments: comments}
-	const want = "# TASK gt-abc1: Rework\n\nAdded-line limit: declared 45, floor 99. gt done refuses past twice the larger.\n\n" + section + "\n\n## Description\n\nA description.\n"
+	const want = "# TASK gt-abc1: Rework\n\nAdded-line limit: declared 45, floor 99. gt done refuses past twice the larger.\ngt done also refuses past 200 added lines, whatever is declared.\n\n" + section + "\n\n## Description\n\nA description.\n"
 	if got := Assemble(in); got != want {
 		t.Fatalf("Assemble = %q, want %q", got, want)
 	}

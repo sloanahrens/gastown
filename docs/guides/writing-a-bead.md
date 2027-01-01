@@ -49,6 +49,8 @@ The Size section states the budget on one line:
 Change: at most N added lines in M files.
 ```
 
+`gt done` refuses past 200 added lines on a first pass and past 400 on a rework.
+
 N counts every added line, tests included, and M counts the files the diff
 touches. A bead that cannot fit its budget is split by package or by test
 group, one deliverable each. The lint's maximum is the

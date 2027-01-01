@@ -823,10 +823,11 @@ func TestFileModeLineLimitReport(t *testing.T) {
 	}
 }
 
-// TestFileModeNeedsSplitResult: a count past twice the larger of declared and
-// floor leaves the branch pushed and the deferred needs-split result, with no
-// submission and a note that the bead goes back for a split; a failed write
-// returns its error after the push.
+// TestFileModeNeedsSplitResult: a first-pass count past the limit the gate
+// applies — twice the larger of declared and floor or the town's maximum of
+// 200 added lines, whichever is smaller — leaves the branch pushed and the
+// deferred needs-split result, with no submission and a note that the bead
+// goes back for a split; a failed write returns its error after the push.
 func TestFileModeNeedsSplitResult(t *testing.T) {
 	t.Parallel()
 	const branch = "polecat/furiosa/gt-seat2+abc"
@@ -867,6 +868,28 @@ func TestFileModeNeedsSplitResult(t *testing.T) {
 		t.Errorf("runDoneFileMode = (handled %v, %v, pushes %d), want the failed needs-split write returned after one push", fhandled, ferr, fg.pushes)
 	}
 	assertNoResult(t, froot)
+}
+
+// TestFileModeReworkPastTwiceIsNotRefused: a rework TASK.md is refused only
+// past 400 added lines, so 300 against a declared 110 submits and defers nothing.
+func TestFileModeReworkPastTwiceIsNotRefused(t *testing.T) {
+	t.Parallel()
+	task := taskfile.Assemble(taskfile.Input{BeadID: doneFileSeatBead, Title: "a task", DeclaredLines: 110,
+		Rework: &taskfile.Rework{Attempts: []taskfile.Rejection{{Attempt: 1, Kind: "review"}}}})
+	g := fileModeLimitGit(300, nil)
+	var warn strings.Builder
+	root, handled, err := fileModeLimitRun(t, task, g, &warn)
+	if !handled || err != nil || g.pushes != 1 || g.addedCalls != 1 {
+		t.Fatalf("runDoneFileMode = (handled %v, %v, pushes %d, added %d), want the submission with one count", handled, err, g.pushes, g.addedCalls)
+	}
+	if strings.Contains(warn.String(), "goes back for a split") {
+		t.Errorf("warn = %q, want no deferral for a split", warn.String())
+	}
+	raw, rerr := os.ReadFile(filepath.Join(root, outbox.Dir, outbox.ResultFile))
+	got, verr := outbox.Validate(raw, nil, doneFileSeatBead)
+	if rerr != nil || verr != nil || got.Status != outbox.StatusDone || got.Submission == nil {
+		t.Errorf("result = %+v (read %v, validate %v), want done with a submission", got, rerr, verr)
+	}
 }
 
 // TestFileModeLineLimitCountError: a count error after the push is returned and
@@ -1020,6 +1043,14 @@ func TestFileModeNewCommentsNamesLimit(t *testing.T) {
 		"a stated limit": {
 			task:  taskfile.Assemble(taskfile.Input{BeadID: doneFileSeatBead, Title: "a task", DeclaredLines: 45, FloorLines: 30, NewComments: comments}),
 			limit: "\n\nAdded-line limit in force: declared 45, floor 30; gt done refuses past 90 added lines.",
+		},
+		"a limit over 100 names the maximum": {
+			task:  taskfile.Assemble(taskfile.Input{BeadID: doneFileSeatBead, Title: "a task", DeclaredLines: 150, NewComments: comments}),
+			limit: "\n\nAdded-line limit in force: declared 150, floor 0; gt done refuses past 200 added lines.",
+		},
+		"a rework limit names 400": {
+			task:  taskfile.Assemble(taskfile.Input{BeadID: doneFileSeatBead, Title: "a task", DeclaredLines: 110, NewComments: comments, Rework: &taskfile.Rework{Attempts: []taskfile.Rejection{{Attempt: 1}}}}),
+			limit: "\n\nAdded-line limit in force: declared 110, floor 0; gt done refuses past 400 added lines.",
 		},
 		"no limit":            {task: noLimit, limit: "\n\nno added-line limit applies"},
 		"a declared 0":        {task: withLimitLine("Added-line limit: declared 0, floor 0. gt done refuses past twice the larger."), limit: "\n\nno added-line limit applies"},

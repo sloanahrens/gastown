@@ -38,6 +38,7 @@ import (
 	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/dispatch"
 	"github.com/steveyegge/gastown/internal/revertwaiver"
+	"github.com/steveyegge/gastown/internal/taskfile"
 )
 
 // Labels and types the lint and the dispatcher key on.
@@ -1045,9 +1046,11 @@ const (
 	// wear size-ok past the gate: the overseer's waiver is for a rework already
 	// built on its kept branch.
 	reworkLabel = "rework"
+	// ReworkLabel is reworkLabel for callers outside this package.
+	ReworkLabel = reworkLabel
 	// keptBranchWaiverMaxLines is the most a rework's kept branch may add and
 	// still waive the size gates.
-	keptBranchWaiverMaxLines = 400
+	keptBranchWaiverMaxLines = taskfile.MaxReworkAddedLines
 )
 
 // storyPointsSizeRefusal is the size gate's verdict on a spec: the refusal when
