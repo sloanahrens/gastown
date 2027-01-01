@@ -1722,10 +1722,11 @@ function estimateDayRows(days) {
 // rigs draws a stack in place of the single bar, its hover lists the day's rig
 // counts in series order, and the rigs of the window get a legend under the
 // bars; a day without them draws the single bar as before. With a rolling
-// series, its points whose day has a column and whose n is finite draw a line
-// over the plot band on the shared scale (larger of largest day and point),
-// labeled with the first peak's local date and hour. Null for no usable day;
-// non-object entries are skipped.
+// series, its points whose day has a column and whose n and frac are finite
+// draw a line over the plot band on the shared scale (larger of largest day
+// and point), a negative n counting as 0 as day counts do, labeled with the
+// first peak's local date and hour. Null for no usable day; non-object
+// entries are skipped.
 function landingDayBars(days, rolling) {
   if (!Array.isArray(days)) return null;
   const cols = days.filter(d => d && typeof d === "object");
@@ -1737,7 +1738,7 @@ function landingDayBars(days, rolling) {
     if (!p || typeof p !== "object" || typeof p.n !== "number" || !Number.isFinite(p.n)) continue;
     const day = String(p.day || ""), frac = Number(p.frac);
     if (!colOf.has(day) || !Number.isFinite(frac)) continue;
-    pts.push({i: colOf.get(day), frac, n: p.n, day, at: String(p.at || "")});
+    pts.push({i: colOf.get(day), frac, n: Math.max(0, p.n), day, at: String(p.at || "")});
   }
   const top = Math.max(...counts, ...pts.map(p => p.n));
   const series = landingRigSeries(days);

@@ -531,9 +531,16 @@ func TestLandingDayBarsRollingLine(t *testing.T) {
 			t.Errorf("chart = %+v, line = %+v, want bars 50%%, 100%%, viewBox 0 0 2 8, points 0.5,6 1.5,4 and peak 4", got, got.Line)
 		}
 	})
+	t.Run("a negative n is drawn as 0, as day counts are", func(t *testing.T) {
+		t.Parallel()
+		got := rollingChartOf(t, newPageDOM(t), days+`, [{"day":"2026-11-29","frac":0.5,"at":"2026-11-29T08:00:00+01:00","n":-3},{"day":"2026-11-30","frac":0.5,"at":"2026-11-30T12:00:00+01:00","n":2}]`)
+		if !slices.Equal(got.Heights, []string{"50%", "100%"}) || got.Line == nil || got.Line.ViewBox != "0 0 2 8" || got.Line.Points != "0.5,8 1.5,6" || got.Label != "rolling 24h · peak 2 · 11-30 12:00" {
+			t.Errorf("chart = %+v, line = %+v, want bars 50%%, 100%%, viewBox 0 0 2 8, points 0.5,8 1.5,6 and peak 2", got, got.Line)
+		}
+	})
 	t.Run("the label reads the first point with the largest n, its date and its local hour", func(t *testing.T) {
 		t.Parallel()
-		got := rollingChartOf(t, newPageDOM(t), `[{"day":"2026-11-28","landed":1},{"day":"2026-11-29","landed":2},{"day":"2026-11-30","landed":3}]`, `[{"day":"2026-11-28","frac":0.25,"at":"2026-11-28T07:00:00+01:00","n":5},{"day":"2026-11-29","frac":0.5,"at":"2026-11-29T13:00:00+01:00","n":9},{"day":"2026-11-30","frac":0.75,"at":"2026-11-30T22:00:00+01:00","n":9}]`)
+		got := rollingChartOf(t, newPageDOM(t), `[{"day":"2026-11-28","landed":1},{"day":"2026-11-29","landed":2},{"day":"2026-11-30","landed":3}], [{"day":"2026-11-28","frac":0.25,"at":"2026-11-28T07:00:00+01:00","n":5},{"day":"2026-11-29","frac":0.5,"at":"2026-11-29T13:00:00+01:00","n":9},{"day":"2026-11-30","frac":0.75,"at":"2026-11-30T22:00:00+01:00","n":9}]`)
 		if got.Label != "rolling 24h · peak 9 · 11-29 13:00" || got.LabelClass != "droll" || !slices.Equal(got.Kids, []string{"k title", "droll", "dbars"}) {
 			t.Errorf("chart = %+v, want a droll under the title reading the first peak at 11-29 13:00", got)
 		}
