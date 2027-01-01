@@ -5,7 +5,6 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -14,34 +13,49 @@ import (
 )
 
 // TestImageRegistryBaseNotPrependedInSource: no non-test file under internal/
-// prepends "http://" to an expression that names the registry, so the setting
-// becomes a URL only through ImageRegistryBase.
+// or cmd/ prepends "http://" to an expression that names the registry, so the
+// setting becomes a URL only through ImageRegistryBase.
 func TestImageRegistryBaseNotPrependedInSource(t *testing.T) {
 	t.Parallel()
+	hits, err := registryURLTreeHits(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatalf("reading the internal and cmd source trees: %v", err)
+	}
+	if len(hits) != 0 {
+		t.Errorf("these build a registry URL by hand; use ImageRegistryBase instead:\n%s", strings.Join(hits, "\n"))
+	}
+}
+
+// registryURLTreeHits returns each hand-built registry URL under root's internal and cmd trees.
+func registryURLTreeHits(root string) ([]string, error) {
 	var hits []string
-	err := filepath.WalkDir("..", func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
-			return nil
-		}
+	err := walkInternalAndCmd(root, false, func(path, rel string) error {
 		src, err := os.ReadFile(path)
 		if err != nil {
 			return err
 		}
-		h, err := registryURLHits(path, src)
+		h, err := registryURLHits(rel, src)
 		if err != nil {
 			return err
 		}
 		hits = append(hits, h...)
 		return nil
 	})
+	return hits, err
+}
+
+// TestRegistryURLScanReportsAPlantedURLUnderCmd: a cmd/ URL is reported, and a tree without cmd is an error.
+func TestRegistryURLScanReportsAPlantedURLUnderCmd(t *testing.T) {
+	t.Parallel()
+	hits, err := registryURLTreeHits(guardTree(t, "package main\n\nfunc url(cfg Cfg) string { return \"http://\" + cfg.Registry }\n"))
 	if err != nil {
-		t.Fatalf("reading the internal source tree: %v", err)
+		t.Fatalf("registryURLTreeHits: %v", err)
 	}
-	if len(hits) != 0 {
-		t.Errorf("these build a registry URL by hand; use ImageRegistryBase instead:\n%s", strings.Join(hits, "\n"))
+	if len(hits) != 1 || !strings.HasPrefix(hits[0], "cmd/x/main.go:") {
+		t.Errorf("hits = %v, want one in cmd/x/main.go", hits)
+	}
+	if _, err := registryURLTreeHits(guardTree(t, "")); err == nil {
+		t.Fatal("registryURLTreeHits returned no error for a tree without cmd")
 	}
 }
 
