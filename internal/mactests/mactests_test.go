@@ -680,3 +680,33 @@ func TestRunCallerListAlwaysRuns(t *testing.T) {
 		t.Fatalf("Run() error = %v, want a rerun failing checkout", err)
 	}
 }
+
+func TestRunMakesWorkDirectory(t *testing.T) {
+	t.Parallel()
+	const repoURL = "https://example.test/o.git"
+	t.Run("missing directory", func(t *testing.T) {
+		t.Parallel()
+		dir := filepath.Join(t.TempDir(), "a", "b")
+		f := &fakeRunner{gitFail: "checkout"}
+		ok, err := Run(context.Background(), runSHA[:7], repoURL, dir, "", "/goroot/bin/go", f.run)
+		if ok || err == nil || !strings.Contains(err.Error(), "mactests: checkout") {
+			t.Fatalf("Run() = %v, %v; want false and a checkout error", ok, err)
+		}
+		if rec := readRunRecord(t, dir); !strings.Contains(rec.Error, "checkout") {
+			t.Errorf("record error = %q, want the checkout failure", rec.Error)
+		}
+	})
+	t.Run("regular file", func(t *testing.T) {
+		t.Parallel()
+		dir := filepath.Join(t.TempDir(), "file")
+		must(t, os.WriteFile(dir, []byte("x"), 0o600))
+		f := &fakeRunner{}
+		ok, err := Run(context.Background(), runSHA[:7], repoURL, dir, "", "/goroot/bin/go", f.run)
+		if ok || err == nil || !strings.Contains(err.Error(), "creating work directory") {
+			t.Fatalf("Run() = %v, %v; want false and a creating work directory error", ok, err)
+		}
+		if n := f.gitCalls + f.envCalls + len(f.goTests); n != 0 {
+			t.Errorf("a work directory that cannot be created started %d process(es)", n)
+		}
+	})
+}
