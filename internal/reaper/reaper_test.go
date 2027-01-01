@@ -984,27 +984,54 @@ func sourceBetween(t *testing.T, source, startMarker, endMarker string) string {
 	return source[start : start+end]
 }
 
-// TestReapExcludesAgentBeads verifies that the Reap function excludes agent beads
-// from being closed, regardless of their age. This is a regression test for the bug
-// where the wisp reaper was closing agent beads (hq-deacon, witness, refinery,
-// etc.) after 24 hours, causing doctor to report them as missing.
+// TestReapExcludesAgentBeads checks the wisp queries Reap really sends in its
+// dry-run and live paths: every one selecting FROM wisps must exclude
+// issue_type='agent', so agent beads are neither counted nor closed.
 func TestReapExcludesAgentBeads(t *testing.T) {
 	t.Parallel()
-	// Verify that the WHERE clause in Reap() excludes issue_type='agent'
-	// by checking the source code pattern.
-	// This is a compile-time guard — if the exclusion is removed, this test
-	// will fail when the query pattern doesn't match.
-
-	// The whereClause in Reap() should contain:
-	// "w.issue_type != 'agent'"
-	// This test documents the expected behavior; actual exclusion is tested
-	// in integration tests with a real database.
-
-	// Integration test would require spinning up a Dolt server, which is
-	// beyond the scope of this unit test. The exclusion is verified manually
-	// by checking that agent beads are not closed by the wisp_reaper patrol.
-	t.Log("Agent beads (issue_type='agent') are excluded from wisp reaping")
-	t.Log("This prevents hq-deacon, witness, refinery, etc. from being closed")
+	old := time.Date(2025, 1, 2, 3, 4, 5, 0, time.UTC)
+	tests := []struct {
+		name   string
+		dryRun bool
+	}{
+		{name: "dry-run", dryRun: true},
+		{name: "live", dryRun: false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			state := &fakeReaperState{
+				wisps: map[string]*fakeWisp{
+					"agent-wisp": {id: "agent-wisp", status: "open", issueType: "agent", createdAt: old},
+				},
+				ops: map[int][]string{},
+			}
+			db := openFakeReaperDB(t, state)
+			t.Cleanup(func() { _ = db.Close() })
+			var w Writer
+			if !tc.dryRun {
+				w = state.writer()
+			}
+			if _, err := Reap(db, w, TownRoot(t.TempDir()), "testdb", 24*time.Hour, tc.dryRun); err != nil {
+				t.Fatalf("Reap: %v", err)
+			}
+			checked := 0
+			for _, ops := range state.ops {
+				for _, query := range ops {
+					if !strings.Contains(query, "FROM wisps w ") {
+						continue
+					}
+					checked++
+					if !strings.Contains(query, "w.issue_type != 'agent'") {
+						t.Errorf("wisp query lacks the agent exclusion: %s", query)
+					}
+				}
+			}
+			if checked < 3 {
+				t.Errorf("checked %d wisp queries, want at least 3", checked)
+			}
+		})
+	}
 }
 
 // TestScanExcludesAgentBeads documents that Scan() must use the same eligibility
