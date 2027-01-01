@@ -292,23 +292,26 @@ func TestTargetRefusalHintKeepsFirstSentence(t *testing.T) {
 
 // The appended hint keeps the one-line report one line, for one absent path and
 // for several; with several, the hint is an example written with the first of
-// them.
+// them. Both forms say to add no cue for another rig's file.
 func TestTargetRefusalHintStaysOneLine(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
-		name string
-		body string
-		hint string
+		name     string
+		body     string
+		hint     string
+		otherRig string
 	}{
 		{
-			name: "one path",
-			body: "Change internal/cmd/bird.go.",
-			hint: "To fix, write `create internal/cmd/bird.go`",
+			name:     "one path",
+			body:     "Change internal/cmd/bird.go.",
+			hint:     "To fix, write `create internal/cmd/bird.go`",
+			otherRig: "If the file is in another rig's repository, add no cue: a polecat reads only its own rig, so write the fact it needs into the bead.",
 		},
 		{
-			name: "three paths",
-			body: "Change internal/cmd/bird.go, internal/cmd/owl.go and internal/cmd/hawk.go.",
-			hint: "To fix each, for example, write `create internal/cmd/bird.go`",
+			name:     "three paths",
+			body:     "Change internal/cmd/bird.go, internal/cmd/owl.go and internal/cmd/hawk.go.",
+			hint:     "To fix each, for example, write `create internal/cmd/bird.go`",
+			otherRig: "If the file is in another rig's repository, add no cue: a polecat reads only its own rig, so write the fact it needs into the bead.",
 		},
 	}
 	for _, tc := range tests {
@@ -322,6 +325,9 @@ func TestTargetRefusalHintStaysOneLine(t *testing.T) {
 			}
 			if !strings.Contains(line, tc.hint) {
 				t.Errorf("Line = %q, want %q", line, tc.hint)
+			}
+			if !strings.Contains(line, tc.otherRig) {
+				t.Errorf("Line = %q, want the other-rig advice %q", line, tc.otherRig)
 			}
 		})
 	}
