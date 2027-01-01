@@ -7,11 +7,10 @@
 # in that package's test files, not proof that the package cannot run in the
 # container. The first full runner run confirms or removes each line.
 #
-# Six seed candidates are not listed because the integration tag adds no
+# Five seed candidates are not listed because the integration tag adds no
 # file to them at all, so no sweep ever runs them: internal/templates,
-# internal/resourcesampler, internal/procid, internal/signing,
-# cmd/gt-installer, and internal/ominstaller (whose only match is
-# "//go:build !integration"). Listing one of them fails
+# internal/resourcesampler, internal/procid, internal/signing, and
+# cmd/gt-installer. Listing one of them fails
 # TestSweepHostNamesOnlyExistingPackages, so that paragraph is checked, not
 # asserted.
 internal/cmd # "find /Library" in the dangerous-command guard; darwin steps in git_fixture_clone_darwin_test.go

@@ -11,8 +11,8 @@ import (
 )
 
 // The install receipts: one JSON line per installer run, written under the
-// town's daemon directory by the gt installer (internal/installer) and the om
-// installer (internal/ominstaller). RecordInstallReceipts keeps the regime log
+// town's daemon directory by the gt installer (internal/installer).
+// RecordInstallReceipts keeps the regime log
 // current from them: each applied install becomes one install regime event, so
 // an install is recorded without a person typing it, and a second run records
 // nothing because the event's (kind, ts, after_ref) is already in the log.

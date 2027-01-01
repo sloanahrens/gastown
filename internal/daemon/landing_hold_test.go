@@ -2,6 +2,9 @@ package daemon
 
 import "testing"
 
+// a second hold name for the tests; no production job takes it
+const landingHoldRebuildOM = "rebuild-om"
+
 // TestLandingHoldsReleaseOnlyTheirOwnName pins the shared drain both jobs use:
 // a released hold leaves the other one on, so a restart that gives up does not
 // free a pass while rebuild_om is still swapping the om.

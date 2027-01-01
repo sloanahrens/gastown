@@ -8,11 +8,10 @@ import (
 )
 
 // Names of the holds on new landing passes. Each job releases only its own, so
-// a released upgrade restart does not free a pass while rebuild_om is still
-// swapping the om those passes run against.
+// a released upgrade restart does not free a pass while another job still
+// holds it off.
 const (
 	landingHoldUpgradeRestart = "upgrade-restart"
-	landingHoldRebuildOM      = "rebuild-om"
 	// landingHoldShutdownDrain is the SIGTERM drain's hold (shutdown_drain.go):
 	// the pass in flight finishes and no new one starts while the daemon stops.
 	landingHoldShutdownDrain = "shutdown-drain"
@@ -135,16 +134,16 @@ func (d *Daemon) landingPassCount() int {
 }
 
 // upgradeRestartDrains reports whether an upgrade restart holds the landing
-// passes off. It answers for the restart's own work only: a rebuild_om hold
+// passes off. It answers for the restart's own work only: another job's hold
 // parks no ticker and starts no sling wait.
 func (d *Daemon) upgradeRestartDrains() bool {
 	return d.landingHolds.heldBy(landingHoldUpgradeRestart)
 }
 
 // landingPassDraining reports whether the landing pass in flight must stop
-// claiming beads: any job's hold counts, the upgrade restart's and
-// rebuild_om's alike. A pass that kept claiming under rebuild_om's hold would
-// run the whole queue and the drain would wait out its bound for nothing.
+// claiming beads: any job's hold counts, the upgrade restart's and the
+// maintenance gc's alike. A pass that kept claiming under a hold would run the
+// whole queue and the drain would wait out its bound for nothing.
 func (d *Daemon) landingPassDraining() bool {
 	return d.landingHolds.held()
 }
