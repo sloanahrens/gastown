@@ -152,15 +152,18 @@ func TestRetireEndsTheHoldAndStopsTheSeat(t *testing.T) {
 	if err := Pause(town, "gastown", "polecat", "flint", "overrun (20 minute rule)", "overrun_guard", ""); err != nil {
 		t.Fatal(err)
 	}
+	slungAt := time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC)
 	if _, err := intent.Update(town, seat, func(r *intent.Record) error {
 		r.IncarnationID = "inc-7"
 		r.WorkBead = "gt-abc"
 		r.Progress = &intent.Progress{SampledAt: time.Now().UTC(), DeadSamples: 2}
+		r.SlungBead, r.SlungAt = "gt-abc", slungAt
 		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}
 
+	before := time.Now().UTC()
 	if err := Retire(town, "gastown", "polecat", "flint", "overrun_guard"); err != nil {
 		t.Fatalf("Retire: %v", err)
 	}
@@ -177,6 +180,9 @@ func TestRetireEndsTheHoldAndStopsTheSeat(t *testing.T) {
 	}
 	if rec.Paused || rec.IncarnationID != "inc-7" || rec.Actor != "overrun_guard" {
 		t.Errorf("record after Retire = %+v, want the incarnation kept and the actor recorded", rec)
+	}
+	if rec.SlungBead != "gt-abc" || !rec.SlungAt.Equal(slungAt) || rec.TurnEndedAt.IsZero() || rec.TurnEndedAt.Before(before) {
+		t.Errorf("sling after Retire = %+v, want bead and time kept and turn ended at or after %v", rec, before)
 	}
 
 	// An agent with no record is a no-op, as in Resume: the release must not
