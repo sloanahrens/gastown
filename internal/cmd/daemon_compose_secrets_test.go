@@ -51,7 +51,6 @@ func TestDaemonComposeSecretsManifestParses(t *testing.T) {
 			"promote-beads.key", "promote-mango.key", "promote-fractals.key",
 			"promote-toolbox.key",
 			"promote-agentlab.key",
-			"promote-beaver.key",
 			"promote-devops.key",
 			"om-daemon-token", "om-daemon-token.meta", "jev.env",
 		} {
@@ -66,6 +65,9 @@ func TestDaemonComposeSecretsManifestParses(t *testing.T) {
 			if !strings.HasPrefix(f.Mode, "0") || len(f.Mode) != 4 {
 				t.Errorf("%s mode = %q, want four octal digits", name, f.Mode)
 			}
+		}
+		if _, ok := listed["promote-beaver.key"]; ok {
+			t.Error("the shipped manifest lists promote-beaver.key, which the beaver rig no longer promotes")
 		}
 		unclaimed := map[string]bool{}
 		for _, u := range manifest.Unclaimed {

@@ -88,7 +88,6 @@ func TestRenderSecretNamesRoleGolden(t *testing.T) {
 		"daemon-people-eater-token",
 		"daemon-promote-agentlab.key",
 		"daemon-promote-beads.key",
-		"daemon-promote-beaver.key",
 		"daemon-promote-devops.key",
 		"daemon-promote-fractals.key",
 		"daemon-promote-gastown.key",
