@@ -30,6 +30,8 @@ Reads only the current gate-runs file (.runtime/metrics/gate-runs.jsonl), not
 rotated ones, and prints the oldest and newest timestamp of the runs it counted,
 so the counts cover no more than that span. A failed run that names no
 failed_check counts under "not recorded"; a passed run counts in no check.
+The table also prints the failed-test read counts and, when a failed run names
+a test, the tests with their runs.
 
 --since keeps only the runs at or after an RFC 3339 time. An unparseable
 --since or a failed read is an error, never an empty table.
@@ -203,6 +205,14 @@ func landGateStatsRun(findTown func() (string, error), w io.Writer, since *strin
 	fmt.Fprintln(tw, "Rig\tFailed check\tCount")
 	for _, k := range keys {
 		fmt.Fprintf(tw, "%s\t%s\t%d\n", k.rig, k.check, counts[k])
+	}
+	fmt.Fprintf(tw, "Failed tests read: named %d, none_named %d, log_unreadable %d, not recorded %d; tests dropped %d\n",
+		testsRead[land.FailedTestsNamed], testsRead[land.FailedTestsNoneNamed], testsRead[land.FailedTestsLogUnreadable], testsRead["not_recorded"], testsDropped)
+	if len(tests) > 0 {
+		fmt.Fprintln(tw, "Rig\tPackage\tTest\tRuns\tOn base, file unchanged")
+		for _, ft := range tests {
+			fmt.Fprintf(tw, "%s\t%s\t%s\t%d\t%d\n", ft.Rig, ft.Pkg, ft.Test, ft.Runs, ft.OnBaseUnchanged)
+		}
 	}
 	return tw.Flush()
 }
