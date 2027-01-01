@@ -158,15 +158,23 @@ func TestStackBatchLeaves(t *testing.T) {
 		conflict bool
 		firstBad bool
 		edit     func(*batchWorld, Work)
+		wantLine string
 	}{
-		{name: "risk path", files: map[string]string{"risky/x.txt": "x\n"}},
-		{name: "shared file", files: map[string]string{"g1.txt": "other\n"}, seed: true},
-		{name: "no stored review", files: map[string]string{"u.txt": "u\n"}},
-		{name: "no stored review first", files: map[string]string{"u.txt": "u\n"}, firstBad: true},
-		{name: "revert label", files: map[string]string{"r.txt": "r\n"}, seed: true, labels: []string{batchRevertLabel}},
+		{name: "risk path", files: map[string]string{"risky/x.txt": "x\n"},
+			wantLine: "gt-two: batch: left for its own turn: it changes a risk path"},
+		{name: "shared file", files: map[string]string{"g1.txt": "other\n"}, seed: true,
+			wantLine: "gt-two: batch: left for its own turn: it changes g1.txt, which a stacked member changes"},
+		{name: "no stored review", files: map[string]string{"u.txt": "u\n"},
+			wantLine: "gt-two: batch: left for its own turn: it has no stored review to reuse"},
+		{name: "no stored review first", files: map[string]string{"u.txt": "u\n"}, firstBad: true,
+			wantLine: "gt-two: batch: left for its own turn: it has no stored review to reuse"},
+		{name: "revert label", files: map[string]string{"r.txt": "r\n"}, seed: true, labels: []string{batchRevertLabel},
+			wantLine: "gt-two: batch: left for its own turn: it is a revert"},
 		{name: "later member conflict", from: func(bw *batchWorld) string { return bw.main0 },
-			files: map[string]string{"b.txt": "theirs\n"}, seed: true},
-		{name: "stored conflict", files: map[string]string{"s.txt": "s\n"}, conflict: true},
+			files: map[string]string{"b.txt": "theirs\n"}, seed: true,
+			wantLine: "gt-two: batch: left for its own turn: it does not merge onto the stack"},
+		{name: "stored conflict", files: map[string]string{"s.txt": "s\n"}, conflict: true,
+			wantLine: "gt-two: batch: left for its own turn: it has a stored conflict"},
 		{name: "unreadable stored record", files: map[string]string{"un.txt": "un\n"},
 			edit: func(bw *batchWorld, bad Work) {
 				bw.store.readFile = func(path string) ([]byte, error) {
@@ -212,6 +220,8 @@ func TestStackBatchLeaves(t *testing.T) {
 				works = []Work{bad, first, last}
 			}
 			before := bw.bead(t, bad.BeadID)
+			var out strings.Builder
+			bw.l.Out = &out
 			members, outcomes, cleanup := bw.l.stackBatch(context.Background(), works)
 			defer cleanup()
 			if len(members) != 2 || members[0].car.w.BeadID != first.BeadID || members[1].car.w.BeadID != last.BeadID {
@@ -220,6 +230,13 @@ func TestStackBatchLeaves(t *testing.T) {
 			if len(outcomes) != 1 || outcomes[0].Work.BeadID != bad.BeadID || !outcomes[0].Left ||
 				outcomes[0].Err != nil || outcomes[0].Result.LandedCommit != "" {
 				t.Fatalf("outcomes = %+v; want one Left outcome for %s", outcomes, bad.BeadID)
+			}
+			if tc.wantLine != "" {
+				if !strings.Contains(out.String(), tc.wantLine) {
+					t.Errorf("log = %q; want %q", out.String(), tc.wantLine)
+				}
+			} else if strings.Contains(out.String(), bad.BeadID+": batch: left for its own turn:") {
+				t.Errorf("log = %q; want no left line for %s", out.String(), bad.BeadID)
 			}
 			if p := bw.f.parents(members[1].car.merged); len(p) == 0 || p[0] != members[0].car.merged {
 				t.Errorf("last member parents = %v; want first parent %s", p, members[0].car.merged)
@@ -414,6 +431,8 @@ func TestStackBatchResetFailureEndsTheStack(t *testing.T) {
 		g1 := bw.addWork(t, "gt-one", "polecat/one/gt-one+x1", bw.f.base, map[string]string{"g1.txt": "one\n"}, true)
 		unrev := bw.addWork(t, "gt-two", "polecat/two/gt-two+x1", bw.f.base, map[string]string{"g2.txt": "two\n"}, false)
 		g2 := bw.addWork(t, "gt-three", "polecat/three/gt-three+x1", bw.f.base, map[string]string{"g3.txt": "three\n"}, true)
+		var out strings.Builder
+		bw.l.Out = &out
 		members, outcomes, cleanup := bw.l.stackBatch(context.Background(), []Work{g1, unrev, g2})
 		defer cleanup()
 		if len(members) != 1 || members[0].car.w.BeadID != g1.BeadID {
@@ -421,6 +440,9 @@ func TestStackBatchResetFailureEndsTheStack(t *testing.T) {
 		}
 		if len(outcomes) != 2 || outcomes[0].Work.BeadID != unrev.BeadID || outcomes[1].Work.BeadID != g2.BeadID {
 			t.Fatalf("outcomes = %+v; want left outcomes for %s and %s", outcomes, unrev.BeadID, g2.BeadID)
+		}
+		if want := "gt-three: batch: left for its own turn: an earlier worktree reset failed"; !strings.Contains(out.String(), want) {
+			t.Errorf("log = %q; want %q", out.String(), want)
 		}
 		for _, o := range outcomes {
 			if !o.Left || o.Err != nil {
