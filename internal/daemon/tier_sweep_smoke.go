@@ -251,7 +251,7 @@ func (d *Daemon) waitSweepSmokeRetry(ctx context.Context) bool {
 	select {
 	case <-ctx.Done():
 		return false
-	case <-t.C():
+	case <-t.Chan():
 	}
 	// A timer that fired beside an ending context must not launch again.
 	select {
