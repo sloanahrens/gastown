@@ -31,6 +31,17 @@ const childRunPattern = "^" + childTestName + "$"
 // shared production Dolt data dir.
 func TestMain(m *testing.M) {
 	flag.Parse()
+	// After a dolt command exits, dolt starts a detached "dolt send-metrics"
+	// child that it does not wait for, and that child writes under HOME's
+	// .dolt/eventsData. The owned sql-server's exit starts one too, and the stop
+	// helper waits only for the server, so the child can still write into a
+	// test's temp HOME while cleanup removes it. This switch stops dolt from
+	// starting that child; the env builders copy the process environment, so gt,
+	// its sql-server and their dolt inherit it.
+	if err := os.Setenv("DOLT_DISABLE_EVENT_FLUSH", "true"); err != nil {
+		fmt.Fprintf(os.Stderr, "integration TestMain: %v\n", err)
+		os.Exit(1)
+	}
 	if runsOnlyChild() {
 		// The child proves a bd init is refused before any bd or git call, so
 		// it needs neither the command tree fixture nor the container. It
