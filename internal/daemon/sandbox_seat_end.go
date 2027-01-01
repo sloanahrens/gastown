@@ -20,6 +20,7 @@ import (
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/done"
+	"github.com/steveyegge/gastown/internal/git"
 	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/notify"
@@ -1190,8 +1191,9 @@ func (h *patrolScanHost) submissionOrigin(rig string, r outbox.Result) outbox.Or
 
 // deleteMovedOffBranch deletes the branch a rework moved off: the sandbox record's
 // branch, when the bead's READY TO LAND block names another. origin's tip for it
-// must be the head the live MERGE REJECTION names, and the delete is made at that
-// tip. Any other tip is kept with one escalation; a failed delete is
+// must be the head the live MERGE REJECTION names, or that head rebased onto the
+// READY TO LAND target (rebasedSubmission), and the delete is made at that tip.
+// Any other tip is kept with one escalation; a failed delete is
 // logged and the submission's ready mark stands.
 func (h *patrolScanHost) deleteMovedOffBranch(rec session.SandboxRecord, hook, notes string) {
 	branch := strings.TrimSpace(rec.Branch)
@@ -1215,7 +1217,7 @@ func (h *patrolScanHost) deleteMovedOffBranch(rec session.SandboxRecord, hook, n
 		log("origin/%s is kept: cannot read its tip: %v", branch, err)
 	case !held:
 		log("origin/%s is already gone", branch)
-	case !land.HeadsEqual(tip, head):
+	case !land.HeadsEqual(tip, head) && !rebasedSubmission(g, strings.TrimSpace(ready.Target), branch, tip, head, log):
 		log("keep origin/%s: its tip %s is not the rejected head %s that bead %s names", branch, tip, head, hook)
 		msg := fmt.Sprintf("Bead %s was reworked off %s, but origin's tip %s is not the rejected head %s; nothing is deleted.", hook, branch, tip, head)
 		if err := h.d.escalateAlertErr("sandbox-seat-end-moved-off:"+hook+":"+branch, seatEscalationSource, msg); err != nil {
@@ -1242,6 +1244,56 @@ func (h *patrolScanHost) deleteMovedOffBranch(rec session.SandboxRecord, hook, n
 		}
 		log("deleted origin/%s at %s: the submitted head is %s", branch, tip, ready.Head)
 	}
+}
+
+// rebasedSubmission reports whether origin's tip for branch is the rejected head
+// rebased onto target: both carry the same change, so their patch-ids over the
+// diff from each one's merge base with target are equal and not empty. A tip that
+// adds commits to the head, or amends it, has another change and is not the
+// submission. The head must be held by the repository, and an unheld tip is
+// fetched first. A failed read is logged and is not the same change.
+func rebasedSubmission(g daemonGit, target, branch, tip, head string, log func(string, ...any)) bool {
+	held, err := g.HasObject(head)
+	if err != nil {
+		log("keep origin/%s: cannot read whether the rejected head %s is held: %v", branch, head, err)
+		return false
+	}
+	if !held {
+		log("keep origin/%s: the rejected head %s is not held by the repository", branch, head)
+		return false
+	}
+	held, err = g.HasObject(tip)
+	if err != nil {
+		log("keep origin/%s: cannot read whether its tip %s is held: %v", branch, tip, err)
+		return false
+	}
+	if !held {
+		if err := g.FetchRefspecWithTimeout("origin", "refs/heads/"+branch, git.RemoteQueryTimeout); err != nil {
+			log("keep origin/%s: cannot fetch its tip %s: %v", branch, tip, err)
+			return false
+		}
+	}
+	tipID, err := rebasedChangeID(g, target, tip)
+	if err != nil {
+		log("keep origin/%s: cannot read the change of its tip %s: %v", branch, tip, err)
+		return false
+	}
+	headID, err := rebasedChangeID(g, target, head)
+	if err != nil {
+		log("keep origin/%s: cannot read the change of the rejected head %s: %v", branch, head, err)
+		return false
+	}
+	return tipID != "" && tipID == headID
+}
+
+// rebasedChangeID is the patch-id of the change rev makes over its merge base with
+// origin's target, so two bases of one change give one id.
+func rebasedChangeID(g daemonGit, target, rev string) (string, error) {
+	base, err := g.MergeBase("origin/"+target, rev)
+	if err != nil {
+		return "", err
+	}
+	return g.PatchID(base, rev)
 }
 
 // seatOutboxWriteSet is the lookup a retry store skips every write outside of.
