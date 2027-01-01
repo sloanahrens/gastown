@@ -1248,6 +1248,17 @@ func TestRecoveryActionsForBlockers(t *testing.T) {
 	if actions := recoveryActionsForBlockers([]string{"cleanup_status=has_stash"}); len(actions) != 0 {
 		t.Fatalf("stale cleanup-only blocker actions = %v, want none", actions)
 	}
+	const wantReconcile = "fix the cause the blocker names, so the seat's intent record can be written, then rerun gt polecat check-recovery --reconcile-cleanup"
+	reconcileActions := recoveryActionsForBlockers([]string{cleanupReconcileFailedBlocker + ": seat unavailable"})
+	if len(reconcileActions) != 1 {
+		t.Fatalf("reconcile actions = %v, want one action", reconcileActions)
+	}
+	if reconcileActions[0] != wantReconcile {
+		t.Errorf("reconcile action = %q, want %q", reconcileActions[0], wantReconcile)
+	}
+	if strings.Contains(reconcileActions[0], "agent bead") {
+		t.Errorf("reconcile action = %q, must not mention the agent bead", reconcileActions[0])
+	}
 }
 
 // TestRecoveryActionsOnlyOnRefusingVerdicts: the SUBMITTED and WORKING verdicts
