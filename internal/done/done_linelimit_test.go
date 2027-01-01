@@ -3,6 +3,7 @@ package done
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -28,15 +29,15 @@ func TestLineLimitVerdict(t *testing.T) {
 		{"past twice refuses", []int{70}, 0, 141, true, refusal},
 		{"two numbers read at the larger", []int{45, 60}, 0, 121, true, []string{
 			"Change exceeds the 60-added-line constraint: 121 added lines against 60 declared (the bead states 45 and 60; the refusal is at twice the limit).", overLimitLine}},
-		{"floor under the declared limit does not move it", []int{150}, 109, 300, false, []string{
-			"Change exceeds the 150-added-line constraint: 300 added lines against 150 declared (the refusal is at twice the limit)."}},
+		{"floor under the declared limit does not move it", []int{150}, 109, 200, false, []string{
+			"Change exceeds the 150-added-line constraint: 200 added lines against 150 declared (the refusal is at twice the limit)."}},
 		{"floor over the declared limit is the limit", []int{40}, 109, 219, true, []string{
-			"Change exceeds the 109-added-line constraint: 219 added lines against 40 declared (the sp-minutes band floor of 109 is the larger; the refusal is at twice the limit).", overLimitLine}},
+			"Change is over the town's maximum of 200 added lines: 219 added lines against 40 declared.", overLimitLine}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if refuse, got := lineLimitVerdict(tc.limits, tc.floor, tc.added); refuse != tc.refuse || !reflect.DeepEqual(got, tc.want) {
+			if refuse, got := lineLimitVerdict(tc.limits, tc.floor, tc.added, nil); refuse != tc.refuse || !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("lineLimitVerdict(%v, %d, %d): refuse %v, lines %q; want refuse %v, lines %q",
 					tc.limits, tc.floor, tc.added, refuse, got, tc.refuse, tc.want)
 			}
@@ -161,7 +162,7 @@ func TestLineLimitReadsTheBandFloor(t *testing.T) {
 	}{
 		{"floor binds, at twice", "Change: at most 40 added lines in 2 files.", []string{"sp-minutes:9.5"}, 198, false},
 		{"floor binds, past twice", "Change: at most 40 added lines in 2 files.", []string{"sp-minutes:9.5"}, 199, true},
-		{"declared binds, at twice", "Change: at most 150 added lines in 2 files.", []string{"sp-minutes:9.5"}, 300, false},
+		{"declared binds, at the maximum", "Change: at most 150 added lines in 2 files.", []string{"sp-minutes:9.5"}, 200, false},
 		{"declared binds, past twice", "Change: at most 150 added lines in 2 files.", []string{"sp-minutes:9.5"}, 301, true},
 		{"no label, at twice", "Change: at most 40 added lines in 2 files.", nil, 80, false},
 		{"no label, past twice", "Change: at most 40 added lines in 2 files.", nil, 81, true},
@@ -199,8 +200,9 @@ func TestLineLimitFloorWording(t *testing.T) {
 	}
 }
 
-// TestLineLimitSeatVerdict: the seat's check refuses past twice the larger of
-// declared and floor, and refuses bad input or a count error.
+// TestLineLimitSeatVerdict: the seat's check refuses past the smaller of twice
+// the larger of declared and floor and the town's maximum, and refuses bad
+// input or a count error.
 func TestLineLimitSeatVerdict(t *testing.T) {
 	t.Parallel()
 	countErr := errors.New("numstat failed")
@@ -214,8 +216,8 @@ func TestLineLimitSeatVerdict(t *testing.T) {
 		{"past the limit warns", 70, 0, 71, nil, true, false, "the 70-added-line constraint: 71 added lines", ""},
 		{"at twice the limit warns", 70, 0, 140, nil, true, false, "the 70-added-line constraint: 140 added lines", ""},
 		{"past twice the limit refuses", 70, 0, 141, nil, true, true, "the 70-added-line constraint: 141 added lines", "the 70-added-line constraint: 141 added lines"},
-		{"floor over declared, at twice warns", 40, 109, 218, nil, true, false, "the 109-added-line constraint: 218 added lines", ""},
-		{"floor over declared, past twice refuses", 40, 109, 219, nil, true, true, "the 109-added-line constraint: 219 added lines", "the 109-added-line constraint: 219 added lines"},
+		{"floor over declared, at the maximum warns", 40, 109, 200, nil, true, false, "the 109-added-line constraint: 200 added lines", ""},
+		{"floor over declared, past the maximum refuses", 40, 109, 201, nil, true, true, "Change is over the town's maximum of 200 added lines: 201 added lines against 40 declared", "Change is over the town's maximum of 200 added lines: 201 added lines against 40 declared"},
 		{"declared 0 prints no-limit without counting", 0, 109, 500, nil, false, false, noLimitLine, ""},
 		{"count error is returned wrapped", 70, 0, 0, countErr, true, false, "", "numstat failed"},
 		{"negative declared limit is refused", -70, 0, 0, nil, false, false, "", "declared limit -70"},
@@ -227,7 +229,7 @@ func TestLineLimitSeatVerdict(t *testing.T) {
 			var out bytes.Buffer
 			called := false
 			count := func() (int, error) { called = true; return tc.added, tc.countErr }
-			err := SeatLineLimit(&out, count, tc.declared, tc.floor)
+			err := SeatLineLimit(&out, count, tc.declared, tc.floor, nil)
 			var refusal sizeRefusalError
 			if (err == nil) != (tc.wantErr == "") || err != nil && !strings.Contains(err.Error(), tc.wantErr) ||
 				tc.countErr != nil && !errors.Is(err, tc.countErr) || tc.refuse && !errors.As(err, &refusal) {
@@ -249,7 +251,7 @@ func TestLineLimitSeatVerdict(t *testing.T) {
 func TestSeatLineLimitRefusalHoldsOnlyTheMeasuredLine(t *testing.T) {
 	t.Parallel()
 	var out bytes.Buffer
-	err := SeatLineLimit(&out, func() (int, error) { return 141, nil }, 70, 0)
+	err := SeatLineLimit(&out, func() (int, error) { return 141, nil }, 70, 0, nil)
 	var refusal sizeRefusalError
 	if !errors.As(err, &refusal) {
 		t.Fatalf("SeatLineLimit error = %v, want a sizeRefusalError", err)
@@ -259,5 +261,56 @@ func TestSeatLineLimitRefusalHoldsOnlyTheMeasuredLine(t *testing.T) {
 	}
 	if strings.Contains(out.String(), overLimitLine) || strings.Contains(err.Error(), overLimitLine) {
 		t.Errorf("refusal %q holds the host path's push-and-stop instruction", err)
+	}
+}
+
+// TestLineLimitMaximum: a first pass is refused past 200 added lines whatever
+// its declared limit, and a rework only past 400 unless size-ok, on the bead
+// path and the file-mode seat path alike; a crew branch is only warned.
+func TestLineLimitMaximum(t *testing.T) {
+	t.Parallel()
+	const reworkRule = "(a rework is refused past 400 added lines)."
+	tests := []struct {
+		name      string
+		declared  int
+		added     int
+		labels    []string
+		crew      bool
+		refuse    bool
+		wantPrint string
+	}{
+		{"first pass at the maximum passes", 150, 200, nil, false, false, "the 150-added-line constraint: 200 added lines"},
+		{"first pass past the maximum refuses", 150, 201, nil, false, true, "Change is over the town's maximum of 200 added lines: 201 added lines against 150 declared."},
+		{"declared 300 refuses 250", 300, 250, nil, false, true, "Change is over the town's maximum of 200 added lines: 250 added lines against 300 declared."},
+		{"rework passes 300", 110, 300, []string{"rework"}, false, false, reworkRule},
+		{"rework passes 400", 110, 400, []string{"rework"}, false, false, reworkRule},
+		{"rework refuses 401", 110, 401, []string{"rework"}, false, true, reworkRule},
+		{"size-ok rework passes 450", 110, 450, []string{"rework", "size-ok"}, false, false, reworkRule},
+		{"crew branch is warned at 250", 150, 250, nil, true, false, "Change is over the town's maximum of 200 added lines: 250 added lines against 150 declared."},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			for _, seat := range []bool{false, true} {
+				if tc.crew && seat {
+					continue
+				}
+				var out, errOut bytes.Buffer
+				count := func() (int, error) { return tc.added, nil }
+				var err error
+				if seat {
+					err = SeatLineLimit(&out, count, tc.declared, 0, tc.labels)
+				} else {
+					err = reportLineLimit(&out, &errOut, count, fmt.Sprintf("Change: at most %d added lines in 2 files.", tc.declared), tc.labels, !tc.crew)
+				}
+				printed := out.String()
+				if tc.crew {
+					printed = errOut.String()
+				}
+				if (err != nil) != tc.refuse || !strings.Contains(printed, tc.wantPrint) {
+					t.Errorf("seat %v: err = %v, printed %q; want refuse %v holding %q", seat, err, printed, tc.refuse, tc.wantPrint)
+				}
+			}
+		})
 	}
 }
