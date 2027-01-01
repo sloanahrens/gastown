@@ -264,3 +264,55 @@ func TestLandGateStatsJSONFailedTestExcludes(t *testing.T) {
 		t.Errorf("tests = %#v, want an empty list, not null", got.Tests)
 	}
 }
+
+// landGateStatsLines returns each non-blank table line with its fields joined by one space,
+// so a test can compare a tab-aligned row without counting padding.
+func landGateStatsLines(out string) []string {
+	var lines []string
+	for _, line := range strings.Split(out, "\n") {
+		if f := strings.Fields(line); len(f) > 0 {
+			lines = append(lines, strings.Join(f, " "))
+		}
+	}
+	return lines
+}
+
+func TestLandGateStatsTableFailedTests(t *testing.T) {
+	t.Parallel()
+	town := landGateStatsWrite(t,
+		`{"ts":"2026-12-31T10:00:00Z","rig":"gastown","failed_tests_read":"named","failed_tests":[{"pkg":"p/cmd","test":"TestA","on_base":"yes","file_changed":"no"}]}`,
+		`{"ts":"2026-12-31T11:00:00Z","rig":"gastown","failed_tests_read":"named","failed_tests":[{"pkg":"p/cmd","test":"TestA","on_base":"yes","file_changed":"yes"},{"pkg":"p/land","test":"TestB","on_base":"no","file_changed":"no"}]}`,
+		`{"ts":"2026-12-31T12:00:00Z","rig":"gastown","failed_tests_read":"none_named","failed_tests_dropped":2}`,
+	)
+	lines := landGateStatsLines(landGateStatsOut(t, town, nil))
+	read := "Failed tests read: named 2, none_named 1, log_unreadable 0, not recorded 0; tests dropped 2"
+	i := slices.Index(lines, read)
+	if i < 0 {
+		t.Fatalf("no read line %q in output:\n%s", read, strings.Join(lines, "\n"))
+	}
+	want := []string{
+		read,
+		"Rig Package Test Runs On base, file unchanged",
+		"gastown p/cmd TestA 2 1",
+		"gastown p/land TestB 1 0",
+	}
+	if !slices.Equal(lines[i:], want) {
+		t.Errorf("lines after the read line = %q, want %q", lines[i:], want)
+	}
+}
+
+func TestLandGateStatsTableNoNamedTest(t *testing.T) {
+	t.Parallel()
+	town := landGateStatsWrite(t,
+		`{"ts":"2026-12-31T10:00:00Z","rig":"gastown","failed_check":"lint","failed_tests_read":"log_unreadable"}`,
+		`{"ts":"2026-12-31T11:00:00Z","rig":"longeye","failed_tests_read":"none_named","failed_tests_dropped":1}`,
+	)
+	out := landGateStatsOut(t, town, nil)
+	read := "Failed tests read: named 0, none_named 1, log_unreadable 1, not recorded 0; tests dropped 1"
+	if !slices.Contains(landGateStatsLines(out), read) {
+		t.Errorf("output lacks the read line %q:\n%s", read, out)
+	}
+	if strings.Contains(out, "Package") {
+		t.Errorf("output has a test header with no named test:\n%s", out)
+	}
+}
