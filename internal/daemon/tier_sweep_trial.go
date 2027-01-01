@@ -45,6 +45,9 @@ func (d *Daemon) tierSweepTrialAlert(spec sweeprunner.Spec, res sweeprunner.Resu
 			d.clearAlerts("race trial reports no failed package on "+spec.Rig, key)
 			return
 		}
+		if names == "" {
+			names = "names not reported"
+		}
 		d.escalateAlert(key, "tier_sweep", fmt.Sprintf("race trial on %s at %s: %d failed package(s): %s. The failure changed no verdict; it may be a data race, so file a fix bead for it. Logs: %s",
 			spec.Rig, shortSHA(spec.SHA), failed, names, spec.OutDir))
 		return

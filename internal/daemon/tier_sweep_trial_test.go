@@ -9,11 +9,12 @@ import (
 
 	"github.com/steveyegge/gastown/internal/notify/notifyfake"
 	"github.com/steveyegge/gastown/internal/sweeprunner"
+	"github.com/steveyegge/gastown/internal/tiersweep"
 )
 
-const (
-	trialFailedLine = "tier-sweep: race: integration-tagged trial: 42s, peak memory 1048576 bytes, passed=12 failed=2 failed: ./internal/a ./internal/b"
-	trialPassedLine = "tier-sweep: race: integration-tagged trial: 3s, peak memory 9 bytes, passed=4 failed=0"
+var (
+	trialFailedLine = tiersweep.TrialResultLine(42, 1048576, 12, 2, []string{"./internal/a", "./internal/b"})
+	trialPassedLine = tiersweep.TrialResultLine(3, 9, 4, 0, nil)
 )
 
 // TestTierSweepTrialResult pins what the race trial's result line reads as.
@@ -76,6 +77,12 @@ func TestTierSweepTrialAlert(t *testing.T) {
 	if clears := notes.Clears(); len(clears) != 1 || len(clears[0].Fingerprints) != 1 || clears[0].Fingerprints[0] != key {
 		t.Fatalf("clears after a clean trial = %+v, want one clear of %q", clears, key)
 	}
+
+	d.tierSweepTrialAlert(spec, result("race", tiersweep.TrialResultLine(5, 10, 3, 1, nil)))
+	got = notes.Escalations()
+	if len(got) != 2 || !strings.Contains(got[1].Escalation.Reason, "names not reported") {
+		t.Errorf("escalations after a failed trial with no names = %+v, want the second to say names not reported", got)
+	}
 }
 
 // TestTierSweepTrialStageResult: a failed trial line in the race tier's note
@@ -93,7 +100,9 @@ func TestTierSweepTrialStageResult(t *testing.T) {
 		}
 		res := runnerTestResult(spec, now)
 		res.Tiers[1].Note = trialFailedLine
-		return d.tierSweepRunnerStageResult(st, spec, res, tierSweepLaunch{exitCode: -1}, now), notes
+		staged := d.tierSweepRunnerStageResult(st, spec, res, tierSweepLaunch{exitCode: -1}, now)
+		staged.output = strings.ReplaceAll(staged.output, spec.OutDir, "<out>")
+		return staged, notes
 	}
 
 	alerted, alertedNotes := stage(t, false)
