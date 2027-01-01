@@ -97,10 +97,13 @@ const (
 	// cloudCheckLedgerAlertKey is raised while the ledger receives no rows.
 	cloudCheckLedgerAlertKey = "cloud_check:ledger_stale"
 
-	// cloudCheckWorkflowDriftAlertKey is raised while the status section
-	// cloudCheckWorkflowDriftSection holds a warn or fail item. The status writer
-	// cuts a section header at its first " (", so the section is the short form.
-	cloudCheckWorkflowDriftSection  = "The app workflows"
+	// cloudCheckWorkflowDriftSection is the status section the drift alerts read.
+	// The status writer cuts a section header at its first " (", so the section
+	// is the short form.
+	cloudCheckWorkflowDriftSection = "The app workflows"
+	// cloudCheckWorkflowDriftAlertKey is raised while the section holds a drift
+	// text: a warn or fail text other than a not-checked one, which raises
+	// cloudCheckWorkflowUncheckedAlertKey instead.
 	cloudCheckWorkflowDriftAlertKey = "cloud_check:workflow_drift"
 	// cloudCheckWorkflowUncheckedAlertKey is raised while the drift section
 	// holds a warn or fail text saying the comparison did not run. That text is
@@ -508,7 +511,7 @@ func (d *Daemon) cloudCheckWorkflowDrift(s cloudCheckSeams, path, body string) {
 		case "off":
 			off = true
 		case "warn", "fail":
-			text := cloudCheckCutText(land.ScrubText(tierSweepRedactURLs(item.Text)), cloudCheckWorkflowDriftTextMax)
+			text := cloudCheckCutText(strings.TrimSpace(land.ScrubText(tierSweepRedactURLs(item.Text))), cloudCheckWorkflowDriftTextMax)
 			if strings.HasPrefix(text, cloudCheckWorkflowUncheckedPrefix) {
 				unchecked = append(unchecked, text)
 				continue

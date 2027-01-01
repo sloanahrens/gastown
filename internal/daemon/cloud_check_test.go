@@ -998,7 +998,9 @@ func TestCloudCheckWorkflowDrift(t *testing.T) {
 		{name: "a not-checked fail also raises unchecked", status: cloudCheckStatusAt(cloudCheckNow, workflowDriftItem("fail", notCheckedFail)), wantUncheckedRaise: []string{notCheckedFail}, wantRecord: true},
 		{name: "a not-checked userinfo URL is redacted before it reaches the raise", status: cloudCheckStatusAt(cloudCheckNow, workflowDriftItem("warn", notCheckedUInfo)), wantUncheckedRaise: []string{"acme/widget"}, noUncheckedRaise: []string{"user:secret", "secret", "user@"}, wantRecord: true},
 		{name: "a failed unchecked raise is logged and the pass is recorded", status: cloudCheckStatusAt(cloudCheckNow, workflowDriftItem("warn", notCheckedText)), deliverErr: refused, wantUncheckedRaise: []string{notCheckedText}, wantRecord: true, wantLog: "escalating " + cloudCheckWorkflowUncheckedAlertKey},
-		{name: "a failed unchecked clear is logged and the pass is recorded", status: cloudCheckStatusAt(cloudCheckNow), deliverErr: refused, wantUncheckedClear: true, wantRecord: true, wantLog: "clearing " + cloudCheckWorkflowUncheckedAlertKey},
+		{name: "a failed unchecked clear is logged and the pass is recorded", status: cloudCheckStatusAt(cloudCheckNow), deliverErr: refused, wantClear: true, wantUncheckedClear: true, wantRecord: true, wantLog: "clearing " + cloudCheckWorkflowUncheckedAlertKey},
+		{name: "a drift text beside a not-checked text raises both keys and clears neither", status: cloudCheckStatusAt(cloudCheckNow, workflowDriftItem("warn", textOne), workflowDriftItem("warn", notCheckedText)), wantRaise: []string{textOne}, noRaise: []string{notCheckedText}, wantUncheckedRaise: []string{notCheckedText}, noUncheckedRaise: []string{textOne}, wantRecord: true},
+		{name: "leading spaces do not turn a not-checked text into a drift", status: cloudCheckStatusAt(cloudCheckNow, workflowDriftItem("warn", "  "+notCheckedText)), wantUncheckedRaise: []string{"compared: " + notCheckedText}, wantRecord: true},
 	}
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
