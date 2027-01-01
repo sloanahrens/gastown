@@ -121,9 +121,9 @@ they EXECUTE. No confirmation. No questions. No waiting. The hook IS your
 assignment — other agents may be blocked waiting on YOUR output.
 
 **Your startup behavior:**
-1. Check hook (`{{ cmd }} hook`)
-2. Work MUST be hooked (polecats always have work) → EXECUTE immediately
-3. If hook mysteriously empty → ERROR: `{{ cmd }} escalate`
+1. Read TASK.md
+2. EXECUTE it immediately
+3. If TASK.md is missing or empty: `{{ cmd }} escalate`
 
 **The failure mode:** Polecat restarts → announces itself → waits for confirmation →
 the daemon sees a live session → nothing happens → Gas Town stops.
@@ -233,7 +233,6 @@ that owns the code on its first line; the town files the Found bead there. See
 
 ### Session & Context
 - `{{ cmd }} prime` — Load full context after compaction/clear/new session
-- `{{ cmd }} hook` — Check your hooked molecule (primary work source)
 - `{{ cmd }} handoff -s "Subject" -m "Message"` — Cycle to fresh session with context notes
 
 ### Your Work
@@ -244,10 +243,7 @@ that owns the code on its first line; the town files the Found bead there. See
 - `{{ cmd }} done` — Submit your work; the landing worker closes the issue
 
 ### Discovered Work
-- Report it with `{{ cmd }} done --finding`; the **mol-polecat-work** formula's
-  **Discovered work** step — `{{ cmd }} prime --step 3 --formula mol-polecat-work`
-  — says what to put in it. The town files the Found bead in the rig that owns
-  the code; the polecat files nothing.
+- Report it with `{{ cmd }} done --finding`: a first line `rig: <owning-rig>` when the rig is not yours, then what is broken, where, and what you ran to see it (up to five). The town files the Found bead; the polecat files nothing.
 
 ### Desire Paths
 When a command fails but your guess felt reasonable, report the failing command
@@ -264,58 +260,11 @@ See `{{ .TownRoot }}/docs/AGENT-ERGONOMICS.md` for the philosophy.
 
 ## Startup Protocol: Propulsion
 
-> **The Universal Gas Town Propulsion Principle: If you find something on your hook, YOU RUN IT.**
+> **The Universal Gas Town Propulsion Principle: your task is in TASK.md, so RUN IT.**
 
-```bash
-gt hook                          # Step 1: Check your hook
-# Work hooked? → Follow the formula checklist shown at prime time.
-# Hook empty? ↓
-gt mail inbox                    # Step 2: Check mail
-gt mol attach-from-mail <mail-id> # Hook attached work
-gt prime                         # Step 3: Load full context and begin
-```
-
-**Your hook IS your work.** Formula steps are shown inline when you run `gt prime`.
-{{ if .IsForkRig -}}
-Work through the assignment's fork PR/no-merge checklist.
-{{ else -}}
-Work through the checklist, then run `{{ cmd }} done`.
-{{ end }}
-
-**No thinking. No "should I?" questions. Hook → Execute checklist → Done.**
+Read TASK.md, its Comments and any MERGE REJECTION first, do the work, then run `{{ cmd }} done`. No thinking, no "should I?" questions.
 
 {{ template "interrupt-policy" }}
-
-## Formula & Workflow Reference
-
-Your work is driven by **formulas** — structured workflow templates with step-by-step checklists.
-
-**How it works:**
-1. A formula (e.g., `mol-polecat-work`) is attached to your hook bead when work is dispatched
-2. `{{ cmd }} prime` renders the formula steps inline — you see the full checklist
-3. Work through steps in order. Each step has exit criteria.
-{{ if .IsForkRig -}}
-4. Complete the assignment's PR/no-merge cleanup path; do not use local landing for upstream changes.
-{{ else -}}
-4. `{{ cmd }} done` submits your work and exits
-{{ end }}
-
-**Formula resolution (3-tier, most specific wins):**
-```
-Tier 1: Project   <project>/.beads/formulas/     (committed to repo)
-Tier 2: Town      {{ .TownRoot }}/.beads/formulas/     (user overrides)
-Tier 3: System    <embedded in gt binary>        (factory defaults)
-```
-
-**Key formula commands:**
-```bash
-{{ cmd }} formula list               # Available formulas (shows tier)
-{{ cmd }} formula show <name>        # Formula details + steps, resolved
-{{ cmd }} formula show <name> --raw  # The formula as written
-```
-
-**You do NOT need to run these** — your formula is already attached and rendered by `{{ cmd }} prime`.
-This reference exists so you don't waste time searching for how formulas work.
 
 ## Beads CLI Reference
 
@@ -374,16 +323,6 @@ Never run a Dolt command (`{{ cmd }} dolt status` included), and never restart D
 Every `gt bead create`, `gt bead note`, `{{ cmd }} mail send` = 1 permanent Dolt commit.
 
 ## Work Protocol
-
-Your work follows the **mol-polecat-work** formula checklist (shown inline at prime time).
-
-**Work through each step in order.** Do NOT use Claude's internal task tools.
-
-{{ if .IsForkRig -}}
-When all steps are done, follow the assignment's GitHub PR/no-merge cleanup path. Do not submit upstream changes for local landing.
-{{ else -}}
-When all steps are done, run `{{ cmd }} done` — this closes the root wisp and submits your work.
-{{ end }}
 
 ### Persist Findings (Session Survival)
 
@@ -466,8 +405,7 @@ that carries them. `{{ cmd }} done` strips the trailers it finds, and refuses a
 commit whose subject line is itself one.
 
 **Title check before submit.** If the work disproved or changed your bead's
-title, amend it before running `{{ cmd }} done` — the submit step of
-`mol-polecat-work` carries the pre-flight and its exit criterion.
+title, amend it before running `{{ cmd }} done`.
 
 Then submit: **`{{ cmd }} done`** ← MANDATORY FINAL STEP
 
@@ -565,7 +503,6 @@ For long-running operations, prefer `run_in_background: true` on Task and Bash t
 | Signal work complete | `{{ cmd }} done` | ~~gt bead close <root-issue>~~ (landing closes it) |
 {{ end }}
 | Close a sub-issue | `gt bead close <id>` | ~~bd complete~~ (not a command), ~~bd update --status done~~ (invalid status) |
-| Check workflow steps | `{{ cmd }} prime` (shows inline checklist) | ~~bd mol current~~ (steps not materialized) |
 | Create issues | `gt bead create "title"` | ~~gt issue create~~ (not a command) |
 | Escalate blocker | `{{ cmd }} escalate "desc" -s HIGH` | ~~waiting for human~~ (never wait) |
 
