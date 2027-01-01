@@ -26,6 +26,11 @@ func TestCallWalksParent(t *testing.T) {
 		"filepath.WalkDir(`../x`, f)": true,
 		// A call with fewer arguments than the walker takes is false, not a panic.
 		`filepath.WalkDir()`: false, `os.ReadDir()`: false, `fs.WalkDir(fsys)`: false,
+		// os.DirFS opens the tree its root names, so a parent root counts; a
+		// filepath.Join root counts when its first argument is the parent.
+		`os.DirFS("../..")`: true, `os.DirFS(".")`: false, `os.DirFS(root)`: false,
+		`os.DirFS(filepath.Join("..", ".."))`: true, `os.DirFS(filepath.Join(root, ".."))`: false,
+		`filepath.WalkDir(filepath.Join("..", "x"), f)`: true, `filepath.WalkDir(filepath.Join("x", ".."), f)`: false,
 		// fp aliases path/filepath, but callWalksParent reads the package name
 		// as spelled and does not resolve imports: an aliased walk is not seen.
 		`fp.WalkDir("..", f)`: false,
@@ -187,6 +192,30 @@ func TestScanningTestsFollowsSameFileHelpers(t *testing.T) {
 		"no marker is not parsed": {files(`func (`), nil},
 	} {
 		if got, err := ScanningTests(tc.fsys); err != nil || !slices.Equal(got, tc.want) {
+			t.Errorf("%s: ScanningTests = %v, %v; want %v", name, got, err, tc.want)
+		}
+	}
+}
+
+// TestScanningTestsFindsDirFSOfAParent checks that a test opening a parent with
+// os.DirFS is found, directly or through a same-file helper, and that
+// os.DirFS(".") and a root held in a variable are not.
+func TestScanningTestsFindsDirFSOfAParent(t *testing.T) {
+	t.Parallel()
+	file := func(src string) fstest.MapFS {
+		return fstest.MapFS{"a/a_test.go": {Data: []byte("package p\n\n" + src)}}
+	}
+	for name, tc := range map[string]struct {
+		src  string
+		want []ScanningTest
+	}{
+		"a parent literal":          {`func TestA(t *testing.T) { os.DirFS("../..") }`, []ScanningTest{{"a", "TestA"}}},
+		"a parent joined":           {`func TestA(t *testing.T) { os.DirFS(filepath.Join("..", "..")) }`, []ScanningTest{{"a", "TestA"}}},
+		"a parent through a helper": {`func TestA(t *testing.T) { tree() }; func tree() fs.FS { return os.DirFS(filepath.Join("..", "..")) }`, []ScanningTest{{"a", "TestA"}}},
+		"the package directory":     {`func TestA(t *testing.T) { os.DirFS(".") }`, nil},
+		"a root held in a variable": {`func TestA(t *testing.T) { os.DirFS(root) }`, nil},
+	} {
+		if got, err := ScanningTests(file(tc.src)); err != nil || !slices.Equal(got, tc.want) {
 			t.Errorf("%s: ScanningTests = %v, %v; want %v", name, got, err, tc.want)
 		}
 	}

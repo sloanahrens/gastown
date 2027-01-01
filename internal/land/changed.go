@@ -818,6 +818,47 @@ var treeWideGuards = []treeWideGuard{
 		judges:  func(rel string) bool { return rel == "docs/design/gt-in-container-cutover.md" },
 		removal: true,
 	},
+	{
+		// TestForgejotestOnlyImportedByTests opens the module from its parent
+		// and fails on a non-test Go file under internal/ or cmd/ that imports
+		// the fake, so each of those is its input.
+		pkg:    "internal/forgejotest",
+		tests:  []string{"TestForgejotestOnlyImportedByTests"},
+		judges: underInternalOrCmd,
+	},
+	{
+		// TestRunChildrenBuiltOnlyByScrubbedConstructors walks the production
+		// files of internal/forgejoresync and internal/forgejoprobe, so each
+		// non-test Go file under either is its input. A deletion counts too:
+		// a listed constructor must still make the call it is listed for.
+		pkg:   "internal/forgejoresync",
+		tests: []string{"TestRunChildrenBuiltOnlyByScrubbedConstructors"},
+		judges: func(rel string) bool {
+			return nonTestGo(rel) && (strings.HasPrefix(rel, "internal/forgejoresync/") || strings.HasPrefix(rel, "internal/forgejoprobe/"))
+		},
+		removal: true,
+	},
+	{
+		// TestCheck runs Check over every _test.go in its "real tree passes"
+		// row, so each test file and the list it checks are its input.
+		pkg:   "internal/mactests",
+		tests: []string{"TestCheck"},
+		judges: func(rel string) bool {
+			return strings.HasSuffix(rel, "_test.go") || rel == "internal/mactests/list.txt"
+		},
+		removal: true,
+	},
+	{
+		// TestTreeWideGuardsCoverEverySourceReadingTest scans every _test.go
+		// under internal and deploy for reads of other packages' Go files, so
+		// each Go file under either is its input. A deletion counts too.
+		pkg:   "internal/land",
+		tests: []string{"TestTreeWideGuardsCoverEverySourceReadingTest"},
+		judges: func(rel string) bool {
+			return goFile(rel) && (strings.HasPrefix(rel, "internal/") || strings.HasPrefix(rel, "deploy/"))
+		},
+		removal: true,
+	},
 }
 
 // treeWideGuard is one guard package's inputs: the test functions to run and

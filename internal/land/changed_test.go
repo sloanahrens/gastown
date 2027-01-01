@@ -251,6 +251,11 @@ var guardTriggers = []struct {
 	// exemption list is the completeness guard's other input.
 	{"internal/land", "A\x00internal/foo/x_test.go\x00"},
 	{"internal/land", "M\x00" + scanningExemptionsPath + "\x00"},
+	// A non-test Go file under internal/ and a forgejoprobe file are inputs.
+	{"internal/forgejotest", "M\x00internal/widget/widget.go\x00"},
+	{"internal/forgejoresync", "M\x00internal/forgejoprobe/git.go\x00"},
+	// TestCheck runs over every _test.go, so a changed one is its input.
+	{"internal/mactests", "M\x00internal/mactests/mactests_test.go\x00"},
 	// The always entries run on any non-empty diff; a docs-only path is the
 	// change no predicate names.
 	{"internal/mayorrig", unguarded},
@@ -425,6 +430,31 @@ func TestGuardSelectsTheSweepOnlyPgtestGuard(t *testing.T) {
 		}
 		if got := slices.Contains(selection(sel, "internal/presubmit"), guard); got != tc.want {
 			t.Errorf("GuardSelects(%q) selects internal/presubmit %s = %v, want %v", tc.diff, guard, got, tc.want)
+		}
+	}
+}
+
+// TestGuardSelectsTheParentWalkingGuards: a non-test Go file under internal/ is
+// input to TestForgejotestOnlyImportedByTests, which walks the module from its
+// parent, and a changed _test.go file is input to TestCheck in internal/mactests,
+// which runs over every test file; a docs-only diff is the input of neither.
+func TestGuardSelectsTheParentWalkingGuards(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		diff, pkg, guard string
+		want             bool
+	}{
+		{"M\x00internal/widget/widget.go\x00", "internal/forgejotest", "TestForgejotestOnlyImportedByTests", true},
+		{"M\x00internal/mactests/mactests_test.go\x00", "internal/mactests", "TestCheck", true},
+		{unguarded, "internal/forgejotest", "TestForgejotestOnlyImportedByTests", false},
+		{unguarded, "internal/mactests", "TestCheck", false},
+	} {
+		sel, err := GuardSelects(tc.diff, func(string) bool { return true })
+		if err != nil {
+			t.Fatalf("GuardSelects(%q): %v", tc.diff, err)
+		}
+		if got := slices.Contains(selection(sel, tc.pkg), tc.guard); got != tc.want {
+			t.Errorf("GuardSelects(%q) selects %s %s = %v, want %v", tc.diff, tc.pkg, tc.guard, got, tc.want)
 		}
 	}
 }

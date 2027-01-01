@@ -15,15 +15,16 @@ import (
 )
 
 // walkerRoots gives each tree walk's root argument index; fs.WalkDir takes the
-// file system first.
+// file system first, and os.DirFS opens a tree, so its root counts too.
 var walkerRoots = map[string]int{
 	"filepath.Walk": 0, "filepath.WalkDir": 0, "os.ReadDir": 0, "fs.WalkDir": 1,
+	"os.DirFS": 0,
 }
 
 // callWalksParent reports whether call is a filepath.Walk, filepath.WalkDir,
-// os.ReadDir or fs.WalkDir whose root argument holds a string literal that is
-// ".." or begins "../". A root reached through a variable, a helper or an
-// aliased import is not seen.
+// os.ReadDir, fs.WalkDir or os.DirFS whose root argument is a parent directory
+// as isParentArg reads it. A root reached through a variable, a constant, a
+// helper or an aliased import is not seen.
 func callWalksParent(call *ast.CallExpr) bool {
 	sel, ok := call.Fun.(*ast.SelectorExpr)
 	if !ok {
@@ -37,7 +38,30 @@ func callWalksParent(call *ast.CallExpr) bool {
 	if !ok || root >= len(call.Args) {
 		return false
 	}
-	lit, ok := call.Args[root].(*ast.BasicLit)
+	return isParentArg(call.Args[root])
+}
+
+// isParentArg reports whether arg names a parent directory: a string literal
+// that is ".." or begins "../", or a filepath.Join call whose first argument is
+// such a literal. A variable or constant is not followed, even when its value
+// is a parent, so a root held in one is not seen.
+func isParentArg(arg ast.Expr) bool {
+	call, ok := arg.(*ast.CallExpr)
+	if !ok {
+		return isParentLit(arg)
+	}
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok || len(call.Args) == 0 {
+		return false
+	}
+	pkg, ok := sel.X.(*ast.Ident)
+	return ok && pkg.Name == "filepath" && sel.Sel.Name == "Join" && isParentLit(call.Args[0])
+}
+
+// isParentLit reports whether arg is a string literal that is ".." or begins
+// "../".
+func isParentLit(arg ast.Expr) bool {
+	lit, ok := arg.(*ast.BasicLit)
 	if !ok || len(lit.Value) < 2 || (lit.Value[0] != '"' && lit.Value[0] != '`') {
 		return false
 	}
@@ -52,7 +76,8 @@ func callWalksParent(call *ast.CallExpr) bool {
 }
 
 // bodyWalksParent reports whether any call in body, at any depth including
-// inside a function literal, walks the tree from a parent. A nil body is false.
+// inside a function literal, walks or opens the tree from a parent. A nil body
+// is false.
 func bodyWalksParent(body *ast.BlockStmt) bool {
 	if body == nil {
 		return false
@@ -83,15 +108,16 @@ func bodyListsFiles(body *ast.BlockStmt) bool {
 }
 
 // hasScanMarker reports whether src holds a substring scanFile can match:
-// a walker ("Walk", "ReadDir") or the "ls-files" string literal.
+// a walker ("Walk", "ReadDir"), an opened tree ("DirFS") or the "ls-files"
+// string literal.
 func hasScanMarker(src []byte) bool {
-	return bytes.Contains(src, []byte("Walk")) || bytes.Contains(src, []byte("ReadDir")) || bytes.Contains(src, []byte("ls-files"))
+	return bytes.Contains(src, []byte("Walk")) || bytes.Contains(src, []byte("ReadDir")) || bytes.Contains(src, []byte("DirFS")) || bytes.Contains(src, []byte("ls-files"))
 }
 
 // scanFile returns, in source order, the names of the top-level test functions
-// in src that walk the tree from a parent or hold a string literal containing
-// "ls-files", directly or through a plain-named same-file function, each
-// function once. Names resolve by spelling: a selector call, an undefined name
+// in src that walk or open the tree from a parent or hold a string literal
+// containing "ls-files", directly or through a plain-named same-file function,
+// each function once. Names resolve by spelling: a selector call, an undefined name
 // or another file's helper is not followed.
 func scanFile(name string, src []byte) ([]string, error) {
 	f, err := parseGoFile(name, src)
@@ -170,8 +196,8 @@ type ScanningTest struct{ Pkg, Name string }
 var scanSkipDirs = map[string]bool{"testdata": true, "vendor": true, "node_modules": true}
 
 // ScanningTests returns, sorted by package then name, the tests in fsys that
-// walk the tree from a parent or hold a string literal containing "ls-files",
-// directly or through a same-file helper. It reads every _test.go file except
+// walk or open the tree from a parent or hold a string literal containing
+// "ls-files", directly or through a same-file helper. It reads every _test.go file except
 // under testdata, vendor, node_modules and dot directories, parses only those
 // whose bytes hold a marker scanFile can match, and returns the first error from
 // reading a file or from scanFile.
