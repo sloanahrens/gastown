@@ -403,8 +403,9 @@ func (g *CandidateGate) fillFailedTestFacts(wt Repo, res *CandidateResult) {
 }
 
 // record hands the finished gate run to Recorder. The run is the
-// one that tested res.SHA; its job log gives the stage times, and its timestamps
-// give the queue and run seconds. Passed is res.State, never the log's. A run or
+// one that tested res.SHA; its job log gives the stage times, its timestamps
+// give the queue and run seconds, and its first job's first runs_on label gives
+// Runner. Passed is res.State, never the log's. A run or
 // log that cannot be read is logged and the row is still recorded with what was
 // read, so a failed read never drops a finished gate. A run that cannot be read
 // has no timestamps, so its queue_s and run_s are -1, unmeasured, never 0: a
@@ -430,6 +431,7 @@ func (g *CandidateGate) record(parent context.Context, wf GateWorkflow, w Work, 
 		row.RunID = strconv.FormatInt(run.ID, 10)
 		row.QueueS = secondsBetween(run.Created, run.Started)
 		row.RunS = secondsBetween(run.Started, run.Stopped)
+		row.Runner = g.runnerLabel(parent, run.ID)
 	}
 	row.TS, row.Rig, row.Bead, row.SHA = g.now(), g.RepoName, w.BeadID, res.SHA
 	row.RunningRuns = g.runningRuns(parent, w.BeadID, res.SHA)
@@ -822,18 +824,23 @@ func (g *CandidateGate) CandidateRun(parent context.Context, sha string) (Candid
 	if err != nil {
 		return CandidateRun{}, err
 	}
-	out := CandidateRun{Status: run.Status, Runner: candidateRunUnknown}
+	out := CandidateRun{Status: run.Status, Runner: g.runnerLabel(parent, run.ID)}
 	if started, err := time.Parse(time.RFC3339, run.Started); err == nil {
 		out.Started = started
 	}
+	return out, nil
+}
+
+// runnerLabel is the first runs_on label of the run's first job, or
+// candidateRunUnknown when the job read fails or the label is missing or empty.
+func (g *CandidateGate) runnerLabel(parent context.Context, runID int64) string {
 	ctx, cancel := context.WithTimeout(parent, g.callTimeout())
 	defer cancel()
-	jobs, err := g.Client.ListRunJobs(ctx, g.Owner, g.RepoName, run.ID)
+	jobs, err := g.Client.ListRunJobs(ctx, g.Owner, g.RepoName, runID)
 	if err != nil || len(jobs) == 0 || len(jobs[0].RunsOn) == 0 || jobs[0].RunsOn[0] == "" {
-		return out, nil
+		return candidateRunUnknown
 	}
-	out.Runner = jobs[0].RunsOn[0]
-	return out, nil
+	return jobs[0].RunsOn[0]
 }
 
 // jobLog reads the gate job's log in run, bounded at candidateFullLogBytes: the

@@ -2339,7 +2339,7 @@ func TestCandidateGateRecordsAPass(t *testing.T) {
 	if res.Err != nil || res.State != CandidatePassed {
 		t.Fatalf("Run = state %v err %v; want passed with no error", res.State, res.Err)
 	}
-	want := GateRun{TS: at, Rig: "gastown", Bead: "gt-abc", SHA: sha, RunID: "7",
+	want := GateRun{TS: at, Rig: "gastown", Bead: "gt-abc", SHA: sha, RunID: "7", Runner: "unknown",
 		QueueS: 10, RunS: 140, SetupS: 3, LintS: 2, BuildS: 4, UnitWallS: 139, Passed: true}
 	if len(recs) != 1 || !reflect.DeepEqual(recs[0], want) {
 		t.Fatalf("recorded %+v; want exactly one row %+v", recs, want)
@@ -2368,7 +2368,7 @@ func TestCandidateGateRecordsAPassWithFailedLogRead(t *testing.T) {
 	if res.Err != nil || res.State != CandidatePassed {
 		t.Fatalf("Run = state %v err %v; want passed with no error", res.State, res.Err)
 	}
-	want := GateRun{TS: at, Rig: "gastown", Bead: "gt-abc", SHA: sha, RunID: "7",
+	want := GateRun{TS: at, Rig: "gastown", Bead: "gt-abc", SHA: sha, RunID: "7", Runner: "unknown",
 		QueueS: 10, RunS: 140, Passed: true}
 	if len(recs) != 1 || !reflect.DeepEqual(recs[0], want) {
 		t.Fatalf("recorded %+v; want exactly one row %+v", recs, want)
@@ -2425,7 +2425,7 @@ func TestCandidateGateRecordsARed(t *testing.T) {
 				return &fakeForgejo{runs: []forgejo.ActionRun{recordRun(sha, "failure")},
 					jobs: []forgejo.ActionRunJob{{ID: 9, RunID: 7, Name: "gate", Status: "failure"}}, log: recordLogRed}
 			},
-			want: GateRun{RunID: "7", QueueS: 10, RunS: 140, SetupS: 3, LintS: 2, BuildS: 4, UnitWallS: 139, FailedCheck: "unit tier", FailedTestsRead: FailedTestsNoneNamed},
+			want: GateRun{RunID: "7", Runner: "unknown", QueueS: 10, RunS: 140, SetupS: 3, LintS: 2, BuildS: 4, UnitWallS: 139, FailedCheck: "unit tier", FailedTestsRead: FailedTestsNoneNamed},
 		},
 		{
 			name: "failed log read",
@@ -2433,7 +2433,7 @@ func TestCandidateGateRecordsARed(t *testing.T) {
 				return &fakeForgejo{runs: []forgejo.ActionRun{recordRun(sha, "failure")},
 					jobs: []forgejo.ActionRunJob{{ID: 9, RunID: 7, Name: "gate", Status: "failure"}}, logErr: errors.New("log unreadable")}
 			},
-			want:       GateRun{RunID: "7", QueueS: 10, RunS: 140, FailedCheck: "unknown", FailedTestsRead: FailedTestsLogUnreadable},
+			want:       GateRun{RunID: "7", Runner: "unknown", QueueS: 10, RunS: 140, FailedCheck: "unknown", FailedTestsRead: FailedTestsLogUnreadable},
 			wantLogged: "for its gate record: log unreadable",
 		},
 	}
@@ -2500,6 +2500,47 @@ func TestCandidateGateRecordsFailedRunRead(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "could not be read for its gate record: runs unreadable") {
 		t.Fatalf("output %q; want the failed run read logged", out.String())
+	}
+}
+
+// TestCandidateGateRecordsTheRunnerLabel: the row records the first runs_on label
+// of the run's first job, and a failed job read records "unknown" and keeps the
+// run id.
+func TestCandidateGateRecordsTheRunnerLabel(t *testing.T) {
+	t.Parallel()
+	const sha = "c0ffee"
+	tests := []struct {
+		name   string
+		client *fakeForgejo
+		want   string
+	}{
+		{
+			name: "a job on ci-aux records its label",
+			client: &fakeForgejo{runs: []forgejo.ActionRun{{ID: 7, CommitSHA: sha}},
+				jobs: []forgejo.ActionRunJob{
+					{ID: 9, RunID: 7, Name: "gate", RunsOn: []string{"ci-aux", "ci"}},
+					{ID: 10, RunID: 7, Name: "other", RunsOn: []string{"other-runner"}},
+				},
+				log: recordLogPass},
+			want: "ci-aux",
+		},
+		{
+			name:   "a failed job read records unknown",
+			client: &fakeForgejo{runs: []forgejo.ActionRun{{ID: 7, CommitSHA: sha}}, jobsErr: errors.New("job list unavailable")},
+			want:   "unknown",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var recs []GateRun
+			gate := fastGate(tc.client)
+			gate.Recorder = func(r GateRun) { recs = append(recs, r) }
+			gate.record(context.Background(), GateWorkflow{Job: "gate"}, Work{BeadID: "gt-abc"}, CandidateResult{SHA: sha, State: CandidatePassed})
+			if len(recs) != 1 || recs[0].Runner != tc.want || recs[0].RunID != "7" {
+				t.Fatalf("recorded %+v; want one row with Runner %q and RunID %q", recs, tc.want, "7")
+			}
+		})
 	}
 }
 

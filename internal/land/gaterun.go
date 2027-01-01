@@ -79,6 +79,9 @@ type GateRun struct {
 	FailedTests        []FailedTest `json:"failed_tests,omitempty"`
 	FailedTestsDropped int          `json:"failed_tests_dropped,omitempty"`
 	FailedTestsRead    string       `json:"failed_tests_read,omitempty"`
+	// Runner is the first runs_on label of the run's first job: "unknown" when the
+	// job read failed or the label is missing or empty, and empty when the run was not read.
+	Runner string `json:"runner,omitempty"`
 }
 
 // gateRunPackagesKept is how many packages a row stores: the slowest. The tier lists every
