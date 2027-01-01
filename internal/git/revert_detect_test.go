@@ -236,6 +236,58 @@ func TestSecond(t *testing.T) {
 	}
 }
 
+// A target commit that only removed lines used to be inverted by any branch
+// adding one of those lines anywhere in the file: with nothing added,
+// containment on the removal side was vacuously true. A small removal is now a
+// revert only when the branch adds back exactly the removed lines; a block of
+// at least minMovedCodeLines substantial lines keeps the containment reading.
+func TestDetectRevertedMergesReadsARemovalOnlyCommit(t *testing.T) {
+	t.Parallel()
+	const path = "internal/backend/backend_test.go"
+	const before = "package backend\n\nfunc TestFirst(t *testing.T) {\n\tt.Parallel()\n\tcheckGot(t, want, got)\n}\n"
+	const after = "package backend\n\nfunc TestFirst(t *testing.T) {\n\tcheckGot(t, want, got)\n}\n"
+	const newTest = "package backend\n\nfunc TestNew(t *testing.T) {\n\tt.Parallel()\n\tcheckGot(t, want, got)\n}\n"
+	const withBlock = "package backend\n\nfunc run(path string) {\n\tstate.mu.Lock()\n\tcfg := loadConfig(path)\n\tstate.ready = markReady(cfg)\n\tstate.names = collectNames(cfg)\n\tstate.mu.Unlock()\n}\n"
+	const withoutBlock = "package backend\n\nfunc run(path string) {\n\tstate.mu.Lock()\n\tstate.mu.Unlock()\n}\n"
+	const blockAndMore = withBlock + "\nfunc extra() {\n\tauditSeats(\"backend\")\n}\n"
+	for _, tt := range []struct {
+		name, oldBlob, newBlob, treeBlob string
+		blobs                            map[string]string
+		want                             bool
+	}{
+		{"a new test using a removed line", "before", "after", "newTest",
+			map[string]string{"before": before, "after": after, "newTest": newTest}, false},
+		{"adding back exactly the removed line", "before", "after", "restored",
+			map[string]string{"before": before, "after": after, "restored": before}, true},
+		{"restoring a large block beside other lines", "withBlock", "withoutBlock", "blockAndMore",
+			map[string]string{"withBlock": withBlock, "withoutBlock": withoutBlock, "blockAndMore": blockAndMore}, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			g := fakeRevertTree{
+				blobs: tt.blobs,
+				trees: map[string]map[string]string{
+					"base": {path: tt.newBlob},
+					"main": {path: tt.newBlob},
+					"tree": {path: tt.treeBlob},
+				},
+				changes: []CommitFileChange{{Commit: "remove lines", Path: path, OldBlob: tt.oldBlob, NewBlob: tt.newBlob}},
+			}
+			report, err := DetectRevertedMerges(g, "main", "tree")
+			if err != nil {
+				t.Fatalf("DetectRevertedMerges: %v", err)
+			}
+			reverted := len(report.Reverted) == 1 && report.Reverted[0].Commit == "remove lines"
+			if reverted != tt.want || (!tt.want && len(report.Reverted) != 0) {
+				t.Errorf("Reverted = %+v; want the commit reverted=%t", report.Reverted, tt.want)
+			}
+			if len(report.Relocated) != 0 {
+				t.Errorf("Relocated = %+v; want none", report.Relocated)
+			}
+		})
+	}
+}
+
 // recordingRevertReader records the merge base it was asked for and fails it.
 type recordingRevertReader struct {
 	fakeRevertTree
