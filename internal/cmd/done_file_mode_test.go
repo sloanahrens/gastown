@@ -823,10 +823,11 @@ func TestFileModeLineLimitReport(t *testing.T) {
 	}
 }
 
-// TestFileModeNeedsSplitResult: a count past twice the larger of declared and
-// floor leaves the branch pushed and the deferred needs-split result, with no
-// submission and a note that the bead goes back for a split; a failed write
-// returns its error after the push.
+// TestFileModeNeedsSplitResult: a first-pass count past the limit the gate
+// applies — twice the larger of declared and floor or the town's maximum of
+// 200 added lines, whichever is smaller — leaves the branch pushed and the
+// deferred needs-split result, with no submission and a note that the bead
+// goes back for a split; a failed write returns its error after the push.
 func TestFileModeNeedsSplitResult(t *testing.T) {
 	t.Parallel()
 	const branch = "polecat/furiosa/gt-seat2+abc"

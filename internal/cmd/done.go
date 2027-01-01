@@ -521,7 +521,7 @@ func runDoneFileMode(cwd, status string, g doneSeatGit, check func(baseRef strin
 			if err := writeNeedsSplitResult(seat, sizeRefusal, branch, done.ShortSHA(head), recorded, warn); err != nil {
 				return err
 			}
-			fmt.Fprintln(warn, "the branch is over twice the limit, so the bead goes back for a split; the result is deferred in the outbox")
+			fmt.Fprintln(warn, "the branch is over the size limit, so the bead goes back for a split; the result is deferred in the outbox")
 			return nil
 		}
 		sub := outbox.Submission{Branch: branch, Head: head, Target: base, SubmittedAt: now}

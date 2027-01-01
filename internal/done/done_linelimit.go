@@ -30,8 +30,8 @@ func RefusalThreshold(declared, floor int) int {
 // numbers) and floor, the band median specdispatch.LineFloor reads for the
 // bead's estimate — and returns the lines to print. A first pass is refused
 // past twice the limit or the town's maximum, whichever is smaller; a rework
-// is refused only when specdispatch.ReworkWaived says it is not waived. A bead
-// that declares no limit skips the check, floor or not.
+// is refused only past the rework maximum unless specdispatch.ReworkWaived
+// waives it. A bead that declares no limit skips the check, floor or not.
 func lineLimitVerdict(limits []int, floor, added int, labels []string) (refuse bool, lines []string) {
 	if len(limits) == 0 {
 		return false, []string{noLimitLine}
@@ -59,7 +59,7 @@ func lineLimitVerdict(limits []int, floor, added int, labels []string) (refuse b
 	if spec.HasLabel(specdispatch.ReworkLabel) {
 		line := fmt.Sprintf("Change exceeds the %d-added-line constraint: %d added lines against %d declared (%sa rework is refused past %d added lines).",
 			limit, added, declared, stated, taskfile.MaxReworkAddedLines)
-		if !specdispatch.ReworkWaived(spec) {
+		if added > taskfile.MaxReworkAddedLines && !specdispatch.ReworkWaived(spec) {
 			return true, []string{line, overLimitLine}
 		}
 		if added > limit {
@@ -67,12 +67,17 @@ func lineLimitVerdict(limits []int, floor, added int, labels []string) (refuse b
 		}
 		return false, nil
 	}
-	line := fmt.Sprintf("Change exceeds the %d-added-line constraint: %d added lines against %d declared (%sthe refusal is at twice the limit).",
-		limit, added, declared, stated)
 	twice := RefusalThreshold(declared, floor)
-	if max := min(twice, taskfile.MaxAddedLines); added > max {
-		if max < twice {
-			line = fmt.Sprintf("Change is over the town's maximum of %d added lines: %d added lines against %d declared.", max, added, declared)
+	townMax := min(twice, taskfile.MaxAddedLines)
+	refusal := "the refusal is at twice the limit"
+	if townMax < twice {
+		refusal = fmt.Sprintf("the refusal is past the town's maximum of %d added lines", townMax)
+	}
+	line := fmt.Sprintf("Change exceeds the %d-added-line constraint: %d added lines against %d declared (%s%s).",
+		limit, added, declared, stated, refusal)
+	if added > townMax {
+		if townMax < twice {
+			line = fmt.Sprintf("Change is over the town's maximum of %d added lines: %d added lines against %d declared.", townMax, added, declared)
 		}
 		return true, []string{line, overLimitLine}
 	}

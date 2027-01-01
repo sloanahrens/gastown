@@ -30,7 +30,7 @@ func TestLineLimitVerdict(t *testing.T) {
 		{"two numbers read at the larger", []int{45, 60}, 0, 121, true, []string{
 			"Change exceeds the 60-added-line constraint: 121 added lines against 60 declared (the bead states 45 and 60; the refusal is at twice the limit).", overLimitLine}},
 		{"floor under the declared limit does not move it", []int{150}, 109, 200, false, []string{
-			"Change exceeds the 150-added-line constraint: 200 added lines against 150 declared (the refusal is at twice the limit)."}},
+			"Change exceeds the 150-added-line constraint: 200 added lines against 150 declared (the refusal is past the town's maximum of 200 added lines)."}},
 		{"floor over the declared limit is the limit", []int{40}, 109, 219, true, []string{
 			"Change is over the town's maximum of 200 added lines: 219 added lines against 40 declared.", overLimitLine}},
 	}
@@ -283,6 +283,7 @@ func TestLineLimitMaximum(t *testing.T) {
 		{"first pass past the maximum refuses", 150, 201, nil, false, true, "Change is over the town's maximum of 200 added lines: 201 added lines against 150 declared."},
 		{"declared 300 refuses 250", 300, 250, nil, false, true, "Change is over the town's maximum of 200 added lines: 250 added lines against 300 declared."},
 		{"rework passes 300", 110, 300, []string{"rework"}, false, false, reworkRule},
+		{"rework adding no lines passes", 110, 0, []string{"rework"}, false, false, ""},
 		{"rework passes 400", 110, 400, []string{"rework"}, false, false, reworkRule},
 		{"rework refuses 401", 110, 401, []string{"rework"}, false, true, reworkRule},
 		{"size-ok rework passes 450", 110, 450, []string{"rework", "size-ok"}, false, false, reworkRule},
