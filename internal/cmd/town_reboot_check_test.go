@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -160,6 +161,9 @@ func TestTownRebootCheckIsRegistered(t *testing.T) {
 	}
 	if got, err := cmd.Flags().GetString("context"); err != nil || got != "gt-deployer-ops" {
 		t.Errorf("--context default = %q, %v; want gt-deployer-ops", got, err)
+	}
+	if help := cmd.Flags().Lookup("context").Usage; !strings.Contains(help, "KUBECONFIG") || !strings.Contains(help, "ops kubeconfig") {
+		t.Errorf("--context help = %q, want the ops kubeconfig used when KUBECONFIG is unset", help)
 	}
 }
 
@@ -395,21 +399,42 @@ func TestTownRebootCheckCmdNeedsTheFlag(t *testing.T) {
 	}
 }
 
-// TestTownRebootCheckContextFlag: --context reaches every kubectl call in the host check list, defaults to gt-deployer-ops, refuses empty, leading-dash and missing values before any check runs, and passes other calls unchanged.
+// TestTownRebootCheckContextFlag: --context reaches every kubectl call in the host check list, defaults to gt-deployer-ops (with the ops kubeconfig when KUBECONFIG is unset), refuses empty, leading-dash and missing values before any check runs, and passes other calls unchanged.
 func TestTownRebootCheckContextFlag(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct{ name, args, want, wantErr string }{
-		{"no flag", "", "gt-deployer-ops", ""}, {"--context other", "--context other", "other", ""}, {"empty", "--context=", "", "--context"}, {"leading dash", "--context=-bad", "", "--context"}, {"missing --context", "", "", "--context"},
+	for _, tc := range []struct{ name, args, kubeconfigEnv, want, wantErr string }{
+		{"no flag", "", "", "gt-deployer-ops", ""}, {"--context other", "--context other", "", "other", ""}, {"KUBECONFIG set", "", "test-kubeconfig", "gt-deployer-ops", ""}, {"empty", "--context=", "", "", "--context"}, {"leading dash", "--context=-bad", "", "", "--context"}, {"missing --context", "", "", "", "--context"},
 	} {
 		var calls [][]string
 		env := fakeRebootEnv(t, &bytes.Buffer{}, nil)
+		env.getenv = func(key string) string {
+			if key == "KUBECONFIG" {
+				return tc.kubeconfigEnv
+			}
+			return ""
+		}
 		env.run = func(_ context.Context, name string, args ...string) ([]byte, error) {
 			calls = append(calls, append([]string{name}, args...))
 			return nil, nil
 		}
 		env.checks = func(run townreboot.Runner, _ string) []townreboot.Check {
-			return hostRebootChecks(run, "http://registry.example:5000")
+			other := townreboot.Check{Name: "other", Run: func(ctx context.Context) townreboot.Result {
+				if _, err := run(ctx, "docker", "--context", townRebootCheckDefaultContext, "ps"); err != nil {
+					return townreboot.Result{Detail: err.Error()}
+				}
+				return townreboot.Result{OK: true}
+			}}
+			placeholder := townreboot.Check{Name: "placeholder", Run: func(ctx context.Context) townreboot.Result {
+				if _, err := run(ctx, "kubectl", "--context", townRebootCheckPlaceholderContext, "-n", "gt", "get", "pods"); err != nil {
+					return townreboot.Result{Detail: err.Error()}
+				}
+				return townreboot.Result{OK: true}
+			}}
+			return append(hostRebootChecks(run, "http://registry.example:5000"), other, placeholder)
 		}
+		town := t.TempDir()
+		env.town = func() (string, error) { return town, nil }
+		wantPath := filepath.Join(town, ".runtime", "overseer", "deployer-ops-current", "gt-deployer-ops.kubeconfig")
 		cmd := &cobra.Command{}
 		cmd.Flags().Bool("json", false, "")
 		if tc.name != "missing --context" {
@@ -432,10 +457,27 @@ func TestTownRebootCheckContextFlag(t *testing.T) {
 				if len(c) < 3 || c[1] != "--context" || c[2] != tc.want {
 					t.Errorf("%s: kubectl call %q does not name --context %s", tc.name, c, tc.want)
 				}
+				wantKubeconfig := tc.kubeconfigEnv == "" && tc.want == townRebootCheckDefaultContext
+				if got := slices.Contains(c, "--kubeconfig"); got != wantKubeconfig {
+					t.Errorf("%s: kubectl call %q has --kubeconfig = %v, want %v", tc.name, c, got, wantKubeconfig)
+				} else if wantKubeconfig && (len(c) < 5 || c[3] != "--kubeconfig" || c[4] != wantPath) {
+					t.Errorf("%s: kubectl call %q, want --kubeconfig %s directly after the context pair", tc.name, c, wantPath)
+				}
 			}
 		}
-		if kubectl != 6 {
-			t.Errorf("%s: kubectl calls = %d, want 6", tc.name, kubectl)
+		if kubectl != 7 {
+			t.Errorf("%s: kubectl calls = %d, want 7", tc.name, kubectl)
+		}
+		wantOther := []string{"docker", "--context", townRebootCheckDefaultContext, "ps"}
+		if !slices.ContainsFunc(calls, func(c []string) bool { return slices.Equal(c, wantOther) }) {
+			t.Errorf("%s: calls %q lack the unchanged non-kubectl call %q", tc.name, calls, wantOther)
+		}
+		wantPlaceholder := []string{"kubectl", "--context", tc.want, "-n", "gt", "get", "pods"}
+		if tc.kubeconfigEnv == "" && tc.want == townRebootCheckDefaultContext {
+			wantPlaceholder = []string{"kubectl", "--context", tc.want, "--kubeconfig", wantPath, "-n", "gt", "get", "pods"}
+		}
+		if !slices.ContainsFunc(calls, func(c []string) bool { return slices.Equal(c, wantPlaceholder) }) {
+			t.Errorf("%s: calls %q lack the rewritten placeholder call %q", tc.name, calls, wantPlaceholder)
 		}
 	}
 	var got []string

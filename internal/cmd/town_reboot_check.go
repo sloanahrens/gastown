@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -24,7 +25,8 @@ import (
 const townRebootCheckBound = 20 * time.Second
 
 // townRebootCheckDefaultContext is the --context default: the kubectl context the ops credential
-// names, whose kubeconfig comes from KUBECONFIG.
+// names. Its kubeconfig is the ops kubeconfig under the town when KUBECONFIG is unset, and
+// KUBECONFIG otherwise.
 const townRebootCheckDefaultContext = "gt-deployer-ops"
 
 // townRebootCheckPlaceholderContext is the literal context the kubectl calls internal/townreboot
@@ -45,7 +47,7 @@ row is not OK; --json prints the same rows as one JSON array.`,
 
 func init() {
 	townRebootCheckCmd.Flags().Bool("json", false, "print the rows as one JSON array")
-	townRebootCheckCmd.Flags().String("context", townRebootCheckDefaultContext, "the kubectl context the cluster checks read (default is the ops credential's context; its kubeconfig comes from KUBECONFIG)")
+	townRebootCheckCmd.Flags().String("context", townRebootCheckDefaultContext, "the kubectl context the cluster checks read (default is the ops credential's context; when KUBECONFIG is unset its kubeconfig is the ops kubeconfig under the town)")
 	townCmd.AddCommand(townRebootCheckCmd)
 }
 
@@ -123,6 +125,18 @@ func townRebootCheckContextRun(base townreboot.Runner, contextName string) townr
 	}
 }
 
+// townRebootCheckOpsKubeconfigRun adds the ops kubeconfig right after the --context pair of
+// every kubectl call for the default context, so a run with KUBECONFIG unset reads the cluster
+// whose context the Mac's default kubeconfig lacks.
+func townRebootCheckOpsKubeconfigRun(base townreboot.Runner, kubeconfig string) townreboot.Runner {
+	return func(ctx context.Context, name string, args ...string) ([]byte, error) {
+		if name == "kubectl" && len(args) > 1 && args[0] == "--context" && args[1] == townRebootCheckDefaultContext {
+			args = append([]string{args[0], args[1], "--kubeconfig", kubeconfig}, args[2:]...)
+		}
+		return base(ctx, name, args...)
+	}
+}
+
 // runTownRebootCheck runs every check and prints the rows, then returns exit 1 when any row is not
 // OK, in either form: the text or the JSON array is printed before the error. In a pod it refuses
 // before the runner is built: the checks read the Mac's VMs and processes.
@@ -146,7 +160,11 @@ func runTownRebootCheck(ctx context.Context, env townRebootCheckEnv) error {
 	if err != nil {
 		return err
 	}
-	rows := townreboot.RunAll(ctx, env.checks(townRebootCheckContextRun(env.run, env.kube), config.ImageRegistryBase(cfg.Registry)))
+	run := townRebootCheckContextRun(env.run, env.kube)
+	if env.getenv("KUBECONFIG") == "" && env.kube == townRebootCheckDefaultContext {
+		run = townRebootCheckContextRun(townRebootCheckOpsKubeconfigRun(env.run, filepath.Join(town, ".runtime", "overseer", "deployer-ops-current", "gt-deployer-ops.kubeconfig")), env.kube)
+	}
+	rows := townreboot.RunAll(ctx, env.checks(run, config.ImageRegistryBase(cfg.Registry)))
 	if env.asJSON {
 		return printRebootRowsJSON(env.out, rows)
 	}
