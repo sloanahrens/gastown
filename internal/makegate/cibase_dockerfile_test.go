@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -871,6 +872,80 @@ func TestCIBaseDockerfilePostgres(t *testing.T) {
 			}
 			if tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)) {
 				t.Fatalf("checkCIBasePostgres: got %v, want a refusal naming %q", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+const ciBaseCredentialSection = "## Checking the job image before a push"
+
+var credentialARGName = regexp.MustCompile(`(?i)token|secret|password|key`)
+
+// checkCIBaseCredentialArgs reports why the runner guide's check section does
+// not name every ARG in the ci-base Dockerfile whose name holds token, secret,
+// password or key. An unreadable guide or a missing section is an error.
+func checkCIBaseCredentialArgs(dockerfile, guidePath string) error {
+	guide, err := os.ReadFile(guidePath)
+	if err != nil {
+		return fmt.Errorf("read the runner guide: %w", err)
+	}
+	_, section, ok := strings.Cut("\n"+string(guide), "\n"+ciBaseCredentialSection+"\n")
+	if !ok {
+		return fmt.Errorf("the runner guide has no %q section", ciBaseCredentialSection)
+	}
+	if i := strings.Index(section, "\n## "); i >= 0 {
+		section = section[:i]
+	}
+	for _, in := range parseDockerfile(dockerfile) {
+		if in.keyword != "ARG" {
+			continue
+		}
+		name, _, _ := strings.Cut(strings.TrimSpace(in.args), "=")
+		if name == "" {
+			return fmt.Errorf("ARG at line %d has no name", in.line)
+		}
+		if !credentialARGName.MatchString(name) {
+			continue
+		}
+		ref := regexp.MustCompile(`(^|[^A-Za-z0-9_])` + regexp.QuoteMeta(name) + `([^A-Za-z0-9_]|$)`)
+		if !ref.MatchString(section) {
+			return fmt.Errorf("ARG %s holds a credential word and %q does not name it", name, ciBaseCredentialSection)
+		}
+	}
+	return nil
+}
+
+// TestCIBaseCredentialArgsDocumented checks the runner guide's job-image check
+// names every credential-word ARG of the ci-base Dockerfile, and that an
+// unreadable guide or a document without the section fails.
+func TestCIBaseCredentialArgsDocumented(t *testing.T) {
+	t.Parallel()
+	const guidePath = "../../docs/guides/forgejo-runners.md"
+	dockerfile := readCIBaseDockerfile(t)
+	guide := readRepoFile(t, "docs/guides/forgejo-runners.md")
+	noSection := filepath.Join(t.TempDir(), "forgejo-runners.md")
+	if err := os.WriteFile(noSection, []byte(strings.Replace(guide, ciBaseCredentialSection, "## Something else", 1)), 0o600); err != nil {
+		t.Fatalf("write the guide without the section: %v", err)
+	}
+	tests := []struct {
+		name, dockerfile, guidePath, wantErr string
+	}{
+		{name: "shipped pair", dockerfile: dockerfile, guidePath: guidePath},
+		{name: "added ARG FOO_TOKEN not in the section", dockerfile: mutate(t, dockerfile, "ARG PGDG_KEY_SHA256=", "ARG FOO_TOKEN=1\nARG PGDG_KEY_SHA256="), guidePath: guidePath, wantErr: "FOO_TOKEN"},
+		{name: "added lower-case credential ARG", dockerfile: mutate(t, dockerfile, "ARG PGDG_KEY_SHA256=", "ARG foo_password=1\nARG PGDG_KEY_SHA256="), guidePath: guidePath, wantErr: "foo_password"},
+		{name: "document without the section", dockerfile: dockerfile, guidePath: noSection, wantErr: ciBaseCredentialSection},
+		{name: "unreadable guide", dockerfile: dockerfile, guidePath: filepath.Join(t.TempDir(), "absent"), wantErr: "read the runner guide"},
+		{name: "ARG without a name", dockerfile: dockerfile + "ARG\n", guidePath: guidePath, wantErr: "ARG at line"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			err := checkCIBaseCredentialArgs(tc.dockerfile, tc.guidePath)
+			if tc.wantErr == "" && err != nil {
+				t.Fatalf("checkCIBaseCredentialArgs refused the shipped pair: %v", err)
+			}
+			if tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)) {
+				t.Fatalf("checkCIBaseCredentialArgs: got %v, want a refusal naming %q", err, tc.wantErr)
 			}
 		})
 	}
