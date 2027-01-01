@@ -62,6 +62,8 @@ const (
 	maxStderrCapture = 8 << 10
 	// maxStderrTail bounds the sweep's own words quoted in a RED reason.
 	maxStderrTail = 512
+	// maxSkipNoteBytes bounds the skip report kept in a tier's note.
+	maxSkipNoteBytes = 2048
 	// failedLabel opens the group a summary line carries its reasons in, as
 	// tiersweep.Summary writes it and the daemon reads it.
 	failedLabel = " failed: "
@@ -260,11 +262,16 @@ func sweepTiers(opts options, work string, d Deps, stdout, stderr io.Writer) (ti
 	// bounded and the echo is not: the sweep's whole output reaches the container
 	// log, and only the copy the result is built from is capped, at its end.
 	captured, sweepErrs := newTail(maxCaptureBytes), newTail(maxStderrCapture)
-	// Read the trial line from the stderr stream: the tail can drop it.
+	// Read the trial and skip report lines from the stderr stream: the tail can
+	// drop them.
 	var trialLine string
+	skips := map[string][]string{}
 	errLines := &lineFeeder{feed: func(line string) {
 		if strings.HasPrefix(line, trialPrefix) {
 			trialLine = line
+		}
+		if tier, kept, ok := skipNoteLine(line); ok {
+			skips[tier] = append(skips[tier], kept)
 		}
 	}}
 	// The progress record is written before the sweep starts, with the first tier
@@ -311,7 +318,7 @@ func sweepTiers(opts options, work string, d Deps, stdout, stderr io.Writer) (ti
 		fmt.Fprintf(stderr, "%s: the sweep did not exit (%d): it was killed or never started\n", name, code)
 		return nil, false
 	}
-	return tiersFrom(opts.Tiers, reportOf(captured, sweepErrs, trialLine), code, opts.logDir()), true
+	return tiersFrom(opts.Tiers, reportOf(captured, sweepErrs, trialLine, skips), code, opts.logDir()), true
 }
 
 // recordProgress writes the progress record into dir. A write that fails is
@@ -464,13 +471,15 @@ type sweepReport struct {
 	// output, and empty when it kept everything the sweep printed.
 	dropped string
 	trial   string // the last race trial line on stderr, or empty
+	// skips holds each tier's kept skip report lines, in arrival order.
+	skips map[string][]string
 }
 
 // reportOf reads the captures back once the sweep has exited. What the sweep
 // printed beyond the caps is gone, and a run that lost part of its evidence says
 // so in the result rather than reading as if it saw everything.
-func reportOf(stdout, stderrTail *tail, trial string) sweepReport {
-	rep := sweepReport{stdout: stdout.text(), stderr: stderrTail.text(), trial: trial}
+func reportOf(stdout, stderrTail *tail, trial string, skips map[string][]string) sweepReport {
+	rep := sweepReport{stdout: stdout.text(), stderr: stderrTail.text(), trial: trial, skips: skips}
 	if dropped := stdout.dropped + stderrTail.dropped; dropped > 0 {
 		rep.dropped = fmt.Sprintf("output truncated: %d bytes dropped from the head", dropped)
 	}
@@ -535,6 +544,9 @@ func tiersFrom(tiers []string, rep sweepReport, code int, logDir string) []sweep
 		if tier == tiersweep.TierRace && rep.trial != "" {
 			note = joinNotes(note, sanitize(rep.trial, maxSummaryBytes))
 		}
+		if kept := rep.skips[tier]; len(kept) > 0 {
+			note = joinNotes(note, sanitize(strings.Join(kept, "; "), maxSkipNoteBytes))
+		}
 		out = append(out, sweeprunner.Tier{Tier: tier, Summary: withinCap(line), Note: note})
 	}
 	return out
@@ -546,6 +558,31 @@ func joinNotes(a, b string) string {
 		return a + b
 	}
 	return a + "; " + b
+}
+
+// skipLineRE matches one skip report line the sweep prints on stderr, keeping
+// the tier and the report text: the count-only forms whole, and the reason form
+// up to test(s) with the test names after it left out. The per-package line has
+// no colon after the tier and does not match.
+var skipLineRE = regexp.MustCompile(`^` + tiersweep.Name + `: (` + tiersweep.TierDocker + `|` +
+	tiersweep.TierIntegration + `|` + tiersweep.TierRace + `): ` +
+	`(?:(0 test\(s\) skipped in all)|` +
+	`([0-9]+ more skip reason\(s\) not listed)|` +
+	`(skipped "(?:[^"\\]|\\.)*": [0-9]+ test\(s\)): .+)$`)
+
+// skipNoteLine returns the tier a skip report line belongs to and the text the
+// result keeps of it. A docker-tier line belongs to the integration tier and is
+// kept with a docker: prefix. Any other stderr line is not a skip report line.
+func skipNoteLine(line string) (tier, kept string, ok bool) {
+	m := skipLineRE.FindStringSubmatch(line)
+	if m == nil {
+		return "", "", false
+	}
+	tier, kept = m[1], m[2]+m[3]+m[4]
+	if tier == tiersweep.TierDocker {
+		return tiersweep.TierIntegration, "docker: " + kept, true
+	}
+	return tier, kept, true
 }
 
 // redTiers is every requested tier RED for reason: the run could not start, so

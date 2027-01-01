@@ -1666,6 +1666,95 @@ func TestSweepRunCarriesTheRaceTrialLine(t *testing.T) {
 	})
 }
 
+// TestSweepRunCarriesSkipReport: the sweep's skip report lines on stderr reach
+// the note of the tier they name, read as they arrive so the stderr tail cannot
+// drop them, and capped so a long report cannot fill the note.
+func TestSweepRunCarriesSkipReport(t *testing.T) {
+	t.Parallel()
+	fixtureA := []string{
+		"tier-sweep: integration-docker: 0 test(s) skipped in all",
+		`tier-sweep: integration: skipped "tmux not installed": 2 test(s): ./a TestOne, ./b TestTwo`,
+		"tier-sweep: integration: 3 more skip reason(s) not listed",
+		`tier-sweep: race: skipped "a \"quoted\": reason": 1 test(s): ./c TestThree`,
+	}
+	bothGreen := func(stdout io.Writer, logDir string) {
+		fmt.Fprintf(stdout, "tier-sweep: integration GREEN passed=2 failed=0 skipped=0 (logs %s) in 1s\n", logDir)
+		fmt.Fprintf(stdout, "tier-sweep: race GREEN passed=3 failed=0 skipped=0 (logs %s) in 2s\n", logDir)
+	}
+	runSkip := func(t *testing.T, write func(stdout, stderr io.Writer, logDir string)) map[string]tierRead {
+		t.Helper()
+		h := newHarness(t, nil, func(_ []string, o map[string]string, stdout, stderr io.Writer) int {
+			write(stdout, stderr, o[tiersweep.EnvLogDir])
+			return 0
+		})
+		return runAndReadAll(t, h, "integration", "race")
+	}
+	t.Run("fixture A reaches each tier's note and the verdicts stay GREEN", func(t *testing.T) {
+		t.Parallel()
+		got := runSkip(t, func(stdout, stderr io.Writer, logDir string) {
+			bothGreen(stdout, logDir)
+			for _, line := range fixtureA {
+				fmt.Fprintln(stderr, line)
+			}
+		})
+		wantIntegration := `docker: 0 test(s) skipped in all; skipped "tmux not installed": 2 test(s); 3 more skip reason(s) not listed`
+		wantRace := `skipped "a \"quoted\": reason": 1 test(s)`
+		if got["integration"].Note != wantIntegration || got["race"].Note != wantRace {
+			t.Errorf("notes integration=%q race=%q, want %q and %q", got["integration"].Note, got["race"].Note, wantIntegration, wantRace)
+		}
+		for _, tier := range []string{"integration", "race"} {
+			if got[tier].Result.Verdict != "GREEN" {
+				t.Errorf("%s = %+v, want GREEN", tier, got[tier].Result)
+			}
+		}
+	})
+	t.Run("a skip line before the stderr cap still reaches its tier", func(t *testing.T) {
+		t.Parallel()
+		noiseLine := "internal/daemon: package still building\n"
+		noise := strings.Repeat(noiseLine, maxStderrCapture/len(noiseLine)+2)
+		got := runSkip(t, func(stdout, stderr io.Writer, logDir string) {
+			bothGreen(stdout, logDir)
+			fmt.Fprintln(stderr, fixtureA[2])
+			io.WriteString(stderr, noise)
+		})
+		const want = "3 more skip reason(s) not listed"
+		if !strings.Contains(got["integration"].Note, want) || strings.Contains(got["race"].Note, want) {
+			t.Errorf("notes integration=%q race=%q, want %q only in integration", got["integration"].Note, got["race"].Note, want)
+		}
+	})
+	t.Run("a per-package skip line leaves both notes empty", func(t *testing.T) {
+		t.Parallel()
+		got := runSkip(t, func(stdout, stderr io.Writer, logDir string) {
+			bothGreen(stdout, logDir)
+			fmt.Fprintln(stderr, "tier-sweep: integration ./a: 1 test(s) skipped: TestA")
+		})
+		if got["integration"].Note != "" || got["race"].Note != "" {
+			t.Errorf("notes integration=%q race=%q, want both empty", got["integration"].Note, got["race"].Note)
+		}
+	})
+	t.Run("40 long race reasons are cut to the note cap", func(t *testing.T) {
+		t.Parallel()
+		first := ""
+		got := runSkip(t, func(stdout, stderr io.Writer, logDir string) {
+			bothGreen(stdout, logDir)
+			for i := 0; i < 40; i++ {
+				reason := fmt.Sprintf("%03d%s", i, strings.Repeat("x", 97))
+				if i == 0 {
+					first = fmt.Sprintf("skipped %q: 1 test(s)", reason)
+				}
+				fmt.Fprintf(stderr, "tier-sweep: race: skipped %q: 1 test(s): ./p Test%d\n", reason, i)
+			}
+		})
+		note := got["race"].Note
+		if len(note) > maxSkipNoteBytes {
+			t.Errorf("race note is %d bytes, want at most %d", len(note), maxSkipNoteBytes)
+		}
+		if !strings.HasPrefix(note, first) {
+			t.Errorf("race note %q does not start with the first reason %q", note, first)
+		}
+	})
+}
+
 // TestRunnerTurnsTheContainerTriggerOff: the runner container holds no town, so
 // the container-package trigger cannot keep its state there: every record fails
 // and no skip is ever found, so each container package runs and the run prints a
