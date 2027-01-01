@@ -18,21 +18,24 @@ type batchLander struct {
 	*fakeLander
 }
 
-func (l *batchLander) LandBatch(context.Context, []land.Work) ([]land.BatchOutcome, error) {
+func (l *batchLander) LandBatchUpTo(context.Context, []land.Work, int) ([]land.BatchOutcome, error) {
 	return nil, nil
 }
 
-// recordLander is a batchLander that records each LandBatch call and answers
-// through fn, defaulting to every member landed.
+// recordLander is a batchLander that records each LandBatchUpTo call and
+// answers through fn, defaulting to landing the first maxStack works with
+// BatchBeads set and leaving the rest.
 type recordLander struct {
 	*fakeLander
 	batches [][]land.Work
+	stacks  []int
 	left    []time.Duration
 	fn      func(works []land.Work) ([]land.BatchOutcome, error)
 }
 
-func (l *recordLander) LandBatch(ctx context.Context, works []land.Work) ([]land.BatchOutcome, error) {
+func (l *recordLander) LandBatchUpTo(ctx context.Context, works []land.Work, maxStack int) ([]land.BatchOutcome, error) {
 	l.batches = append(l.batches, slices.Clone(works))
+	l.stacks = append(l.stacks, maxStack)
 	if dl, ok := ctx.Deadline(); ok {
 		l.left = append(l.left, time.Until(dl))
 	}
@@ -40,52 +43,19 @@ func (l *recordLander) LandBatch(ctx context.Context, works []land.Work) ([]land
 		return l.fn(works)
 	}
 	out := make([]land.BatchOutcome, len(works))
+	n := min(maxStack, len(works))
+	batch := make([]string, n)
+	for i := 0; i < n; i++ {
+		batch[i] = works[i].BeadID
+	}
 	for i, w := range works {
-		out[i] = land.BatchOutcome{Work: w, Result: land.Result{LandedCommit: "cccccccccc", PatchID: "pppppppppp"}}
+		if i < n {
+			out[i] = land.BatchOutcome{Work: w, Result: land.Result{LandedCommit: "cccccccccc", PatchID: "pppppppppp", BatchBeads: batch}}
+		} else {
+			out[i] = land.BatchOutcome{Work: w, Left: true}
+		}
 	}
 	return out, nil
-}
-
-func TestChunkWorks(t *testing.T) {
-	t.Parallel()
-	works := make([]land.Work, 5)
-	for i := range works {
-		works[i] = land.Work{BeadID: fmt.Sprintf("gt-%d", i)}
-	}
-	t.Run("five at size 3 give three and two in order", func(t *testing.T) {
-		t.Parallel()
-		got := chunkWorks(works, 3)
-		if len(got) != 2 {
-			t.Fatalf("len(chunks) = %d, want 2", len(got))
-		}
-		if len(got[0]) != 3 || len(got[1]) != 2 {
-			t.Fatalf("chunk sizes = %d, %d, want 3, 2", len(got[0]), len(got[1]))
-		}
-		var ids []string
-		for _, chunk := range got {
-			for _, w := range chunk {
-				ids = append(ids, w.BeadID)
-			}
-		}
-		want := []string{"gt-0", "gt-1", "gt-2", "gt-3", "gt-4"}
-		if !slices.Equal(ids, want) {
-			t.Errorf("order = %v, want %v", ids, want)
-		}
-	})
-	for _, size := range []int{0, 1} {
-		t.Run(fmt.Sprintf("size %d gives five of one", size), func(t *testing.T) {
-			t.Parallel()
-			got := chunkWorks(works, size)
-			if len(got) != 5 {
-				t.Fatalf("len(chunks) = %d, want 5", len(got))
-			}
-			for i, chunk := range got {
-				if len(chunk) != 1 || chunk[0].BeadID != works[i].BeadID {
-					t.Errorf("chunk %d = %v, want [%s]", i, chunk, works[i].BeadID)
-				}
-			}
-		})
-	}
 }
 
 func TestBatchSize(t *testing.T) {
@@ -212,8 +182,75 @@ func TestBatchPass(t *testing.T) {
 	t.Run("five ready land in batches of three and two oldest first", func(t *testing.T) {
 		t.Parallel()
 		h, bl, rep, _ := runBatchPass(t, 3, []string{"gt-a", "gt-b", "gt-c", "gt-d", "gt-e"}, nil)
-		if got := batchIDs(bl.batches); got != "gt-a+gt-b+gt-c|gt-d+gt-e" || len(h.lander.calls) != 0 || rep.Landed != 5 {
-			t.Fatalf("batches=%s Land=%d report=%v; want three then two oldest first", got, len(h.lander.calls), rep)
+		if got := batchIDs(bl.batches); got != "gt-a+gt-b+gt-c+gt-d+gt-e|gt-d+gt-e" || len(h.lander.calls) != 0 || rep.Landed != 5 {
+			t.Fatalf("batches=%s Land=%d report=%v; want five offered, then the two past the cap", got, len(h.lander.calls), rep)
+		}
+	})
+	t.Run("four eligible works land in two offers of two with no work alone", func(t *testing.T) {
+		t.Parallel()
+		h, bl, rep, _ := runBatchPass(t, 2, []string{"gt-a", "gt-b", "gt-c", "gt-d"}, nil)
+		if got := batchIDs(bl.batches); got != "gt-a+gt-b+gt-c+gt-d|gt-c+gt-d" || len(h.lander.calls) != 0 || rep.Landed != 4 || !slices.Equal(bl.stacks, []int{2, 2}) {
+			t.Fatalf("batches=%s stacks=%v Land=%d report=%v; want two offers of two and none alone", got, bl.stacks, len(h.lander.calls), rep)
+		}
+	})
+	t.Run("nine works flush at eight and the ninth lands alone", func(t *testing.T) {
+		t.Parallel()
+		h, bl, rep, _ := runBatchPass(t, 3, []string{"gt-a", "gt-b", "gt-c", "gt-d", "gt-e", "gt-f", "gt-g", "gt-h", "gt-i"}, nil)
+		want := "gt-a+gt-b+gt-c+gt-d+gt-e+gt-f+gt-g+gt-h|gt-d+gt-e+gt-f+gt-g+gt-h|gt-g+gt-h"
+		if got := batchIDs(bl.batches); got != want || landedOrder(h.lander.calls) != "gt-i" || rep.Landed != 9 {
+			t.Fatalf("batches=%s Land=%s report=%v; want eight offered first and the ninth through Land", got, landedOrder(h.lander.calls), rep)
+		}
+	})
+	t.Run("a work left before an eligible one lands alone after the batch", func(t *testing.T) {
+		t.Parallel()
+		h, bl, _ := newBatchDrainHarness(t, "gt-a", "gt-b", "gt-c")
+		h.w.BatchMax = func() int { return 2 }
+		var events []string
+		h.lander.fn = func(_ int, w land.Work) (land.Result, error) {
+			events = append(events, "land "+w.BeadID)
+			return land.Result{LandedCommit: "dddddddddd", PatchID: "pppppppppp"}, nil
+		}
+		bl.fn = func(ws []land.Work) ([]land.BatchOutcome, error) {
+			events = append(events, "batch "+batchIDs([][]land.Work{ws}))
+			out := make([]land.BatchOutcome, len(ws))
+			out[0] = land.BatchOutcome{Work: ws[0], Left: true}
+			batch := []string{ws[1].BeadID, ws[2].BeadID}
+			for i := 1; i < len(ws); i++ {
+				out[i] = land.BatchOutcome{Work: ws[i], Result: land.Result{LandedCommit: "cccccccccc", PatchID: "pppppppppp", BatchBeads: batch}}
+			}
+			return out, nil
+		}
+		rep := h.w.Pass(context.Background())
+		if got := strings.Join(events, "|"); got != "batch gt-a+gt-b+gt-c|land gt-a" || !slices.Equal(bl.stacks, []int{2}) || rep.Landed != 3 {
+			t.Fatalf("events=%s stacks=%v report=%v; want one call with all three and gt-a alone after", got, bl.stacks, rep)
+		}
+	})
+	t.Run("a revert listed last lands alone before the batch offer", func(t *testing.T) {
+		t.Parallel()
+		h, bl, _ := newBatchDrainHarness(t, "gt-a", "gt-b")
+		h.w.BatchMax = func() int { return 2 }
+		br := batchBranch("gt-r")
+		w := land.Work{Branch: br, Head: noteHead, Target: "main", Worker: "opal", Submitted: time.Date(2026, 9, 30, 10, 2, 0, 0, time.UTC)}
+		h.bd.Seed(beads.Issue{ID: "gt-r", Title: "work", Status: "hooked", Type: "task", Assignee: "gastown/polecats/opal",
+			Priority: 2, Labels: []string{land.LabelReadyToLand, LabelRevert}, Notes: land.FormatReadyNote(w), UpdatedAt: seededRowAt})
+		h.remote.tips[br] = tipHead
+		var events []string
+		h.lander.fn = func(_ int, w land.Work) (land.Result, error) {
+			events = append(events, "land "+w.BeadID)
+			return land.Result{LandedCommit: "dddddddddd", PatchID: "pppppppppp"}, nil
+		}
+		bl.fn = func(ws []land.Work) ([]land.BatchOutcome, error) {
+			events = append(events, "batch "+batchIDs([][]land.Work{ws}))
+			batch := []string{ws[0].BeadID, ws[1].BeadID}
+			out := make([]land.BatchOutcome, len(ws))
+			for i, w := range ws {
+				out[i] = land.BatchOutcome{Work: w, Result: land.Result{LandedCommit: "cccccccccc", PatchID: "pppppppppp", BatchBeads: batch}}
+			}
+			return out, nil
+		}
+		rep := h.w.Pass(context.Background())
+		if got := strings.Join(events, "|"); got != "land gt-r|batch gt-a+gt-b" || rep.Landed != 3 {
+			t.Fatalf("events=%s report=%v; want the revert alone before the batch offer", got, rep)
 		}
 	})
 	t.Run("a batch that leaves every member lands each through Land in order", func(t *testing.T) {
@@ -402,12 +439,12 @@ func TestBatchDeadlineScalesWithMembers(t *testing.T) {
 	h := newHarness(t)
 	bl := &recordLander{fakeLander: h.lander}
 	h.w.Lander, h.w.BatchMax, h.w.LandTimeout = bl, func() int { return 3 }, time.Hour
-	for i, id := range []string{"gt-a", "gt-b", "gt-c"} {
+	for i, id := range []string{"gt-a", "gt-b", "gt-c", "gt-d", "gt-e"} {
 		h.seedReadyAt(t, id, 2, fmt.Sprintf("2026-09-30T10:%02d:00Z", i))
 	}
 	h.w.Pass(context.Background())
-	if len(bl.left) != 1 || bl.left[0] <= 2*time.Hour {
-		t.Fatalf("deadline left = %v, want one call over 2h for three one-hour landings", bl.left)
+	if len(bl.left) != 2 || bl.left[0] <= 2*time.Hour || bl.left[1] <= time.Hour || bl.left[1] > 2*time.Hour {
+		t.Fatalf("deadline left = %v, want three hours for the three-member offer and two for the two-member one", bl.left)
 	}
 }
 

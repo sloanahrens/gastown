@@ -10,10 +10,12 @@ import (
 	"github.com/steveyegge/gastown/internal/land"
 )
 
-// batcher lands several waiting works in one pass.
+// batcher lands several waiting works in one pass, stacking at most maxStack.
 type batcher interface {
-	LandBatch(ctx context.Context, works []land.Work) ([]land.BatchOutcome, error)
+	LandBatchUpTo(ctx context.Context, works []land.Work, maxStack int) ([]land.BatchOutcome, error)
 }
+
+var _ batcher = (*land.Lander)(nil)
 
 // batchItem is a collected work and the listed row it came from, whose outcome
 // memo is recorded once the landing settles.
@@ -38,27 +40,24 @@ func (w *Worker) batchSize() int {
 	return n
 }
 
-// chunkWorks cuts works into consecutive chunks of at most size, keeping order; a size under 2 gives one each.
-func chunkWorks(works []land.Work, size int) [][]land.Work {
-	if size < 2 {
-		size = 1
-	}
-	chunks := make([][]land.Work, 0, (len(works)+size-1)/size)
-	for start := 0; start < len(works); start += size {
-		chunks = append(chunks, works[start:min(start+size, len(works))])
-	}
-	return chunks
-}
+// batchCollectLimit is how many collected works handOff holds before it
+// flushes an offer.
+const batchCollectLimit = 8
 
 // handOff lands work now for a stored-only pass, else collects it for the
-// pass's batch and flushes at batchSize; it reports whether it collected.
+// pass's batch and flushes every batchCollectLimit works when batchSize is 2
+// or more, else every work; it reports whether it collected.
 func (w *Worker) handOff(ctx context.Context, work land.Work, issue *beads.Issue, storedOnly bool, rep *Report) bool {
 	if storedOnly {
 		w.landOne(ctx, work, rep)
 		return false
 	}
 	w.batch = append(w.batch, batchItem{work, issue})
-	if len(w.batch) >= w.batchSize() {
+	limit := 1
+	if w.batchSize() >= 2 {
+		limit = batchCollectLimit
+	}
+	if len(w.batch) >= limit {
 		w.flushBatch(ctx, rep)
 	}
 	return true
@@ -70,8 +69,10 @@ func (w *Worker) stopped(ctx context.Context) bool {
 	return w.draining() || ctx.Err() != nil
 }
 
-// flushBatch lands collected works in order, in chunks of batchSize: one goes
-// to landOne, more to landBatch. Once the pass is draining or canceled it
+// flushBatch lands the collected works: first every work labeled LabelRevert
+// lands alone, then the rest go to LandBatchUpTo with batchSize, a lone work
+// or a batch size under 2 through landOne, until none is left; a work left
+// past a full batch is offered again. Once the pass is draining or canceled it
 // starts no further landing and drops the works it has not started: a dropped
 // work keeps its ready label, gets no outcome memo, and a later pass lists it
 // again. Each started work's outcome memo is recorded once its landing settles.
@@ -81,23 +82,35 @@ func (w *Worker) flushBatch(ctx context.Context, rep *Report) {
 	if len(items) == 0 || w.stopped(ctx) {
 		return
 	}
-	works := make([]land.Work, len(items))
-	for i, it := range items {
-		works[i] = it.work
-	}
 	handled := make(map[string]bool, len(items))
-	for _, chunk := range chunkWorks(works, w.batchSize()) {
+	var offer []batchItem
+	for _, it := range items {
+		if !beads.HasLabel(it.issue, LabelRevert) {
+			offer = append(offer, it)
+			continue
+		}
 		if w.stopped(ctx) {
 			break
 		}
-		if len(chunk) == 1 {
-			w.landOneActive(ctx, chunk[0], rep)
-			handled[chunk[0].BeadID] = true
-		} else {
-			for _, id := range w.landBatch(ctx, chunk, rep) {
-				handled[id] = true
+		w.landOneActive(ctx, it.work, rep)
+		handled[it.work.BeadID] = true
+	}
+	for len(offer) > 0 && !w.stopped(ctx) {
+		if len(offer) == 1 || w.batchSize() < 2 {
+			for _, it := range offer {
+				if w.stopped(ctx) {
+					break
+				}
+				w.landOneActive(ctx, it.work, rep)
+				handled[it.work.BeadID] = true
 			}
+			break
 		}
+		ids, next := w.landBatch(ctx, offer, rep)
+		for _, id := range ids {
+			handled[id] = true
+		}
+		offer = next
 	}
 	for _, it := range items {
 		if handled[it.work.BeadID] {
@@ -140,27 +153,36 @@ func (w *Worker) landOneActive(ctx context.Context, work land.Work, rep *Report)
 	w.landOne(ctx, work, rep)
 }
 
-// landBatch calls LandBatch once, settles each non-Left outcome as a landing
-// would, then lands each Left work through landOne in order until the pass is
-// draining or canceled, dropping the Left works it does not start. LandBatch's
-// error rides the one batch log line only; a work with no outcome is Left. It
-// returns the beads it started or settled; the dropped ones are absent.
-func (w *Worker) landBatch(ctx context.Context, works []land.Work, rep *Report) []string {
+// landBatch offers items to LandBatchUpTo once with batchSize, settles each
+// non-Left outcome as a landing would, lands each other Left work through
+// landOne in order until the pass is draining or canceled, and returns the
+// beads it handled and the Left works after a full batch's last member for the
+// next offer. LandBatchUpTo's error rides the one batch log line only; a work
+// with no outcome is Left. A dropped work is absent from both returns.
+func (w *Worker) landBatch(ctx context.Context, items []batchItem, rep *Report) ([]string, []batchItem) {
+	works := make([]land.Work, len(items))
+	for i, it := range items {
+		works[i] = it.work
+	}
 	defer w.recoverLanding(rep, works...)
 	timeout := w.LandTimeout
 	if timeout <= 0 {
 		timeout = DefaultLandTimeout
 	}
-	// Each member gets the time one landing gets alone: a deadline ceiling
-	// for the batch, not a wait, so it is not timed out where its singles pass.
-	lctx, cancel := context.WithTimeout(ctx, timeout*time.Duration(len(works)))
+	size := w.batchSize()
+	// Each work the batch may stack gets the time one landing gets alone: a
+	// deadline ceiling for the batch, not a wait, so it is not timed out where
+	// its singles pass.
+	lctx, cancel := context.WithTimeout(ctx, timeout*time.Duration(min(len(works), size)))
 	end := w.markActive(works[0].BeadID)
 	defer end()
-	outcomes, batchErr := w.Lander.(batcher).LandBatch(lctx, works)
+	outcomes, batchErr := w.Lander.(batcher).LandBatchUpTo(lctx, works, size)
 	cancel()
 	var settled, left []land.BatchOutcome
+	var leftAt []int
 	var top string
-	var landed int
+	var landed, counted int
+	lastBatched := -1
 	ids := make([]string, 0, len(works))
 	for i, work := range works {
 		ids = append(ids, work.BeadID)
@@ -171,8 +193,13 @@ func (w *Worker) landBatch(ctx context.Context, works []land.Work, rep *Report) 
 				o.Work = work
 			}
 		}
+		if len(o.Result.BatchBeads) > 0 {
+			counted++
+			lastBatched = i
+		}
 		if o.Left {
 			left = append(left, o)
+			leftAt = append(leftAt, i)
 			continue
 		}
 		settled = append(settled, o)
@@ -215,12 +242,21 @@ func (w *Worker) landBatch(ctx context.Context, works []land.Work, rep *Report) 
 		w.followTarget(ctx, topMember.Work, res)
 	}
 	end()
-	for _, o := range left {
+	// A full batch that hit its cap left the works listed after its last member
+	// for the next offer; every other Left work lands alone, in order, right
+	// after the batch.
+	full := counted == size
+	var next []batchItem
+	for k, o := range left {
 		if w.stopped(ctx) {
 			break
+		}
+		if full && leftAt[k] > lastBatched {
+			next = append(next, items[leftAt[k]])
+			continue
 		}
 		w.landOneActive(ctx, o.Work, rep)
 		handled = append(handled, o.Work.BeadID)
 	}
-	return handled
+	return handled, next
 }
