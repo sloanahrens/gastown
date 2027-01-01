@@ -235,10 +235,38 @@ func (d *Daemon) waitForSweepSmoke() {
 	}
 }
 
-// recordSweepSmokeAtStart runs the smoke launch once for the first rig when
-// tier_sweep is active with a runner, and writes its record stamped with the
-// daemon's start. startSweepSmoke runs it in its own goroutine, so the launch
-// never holds up the start; a write error is logged and the start goes on.
+// sweepSmokeDeclineRetryStep is the pause between attempts of a start-up smoke
+// launch the capacity preflight declined; sweepSmokeDeclineRetryWindow is how
+// long attempts go on, under the five minutes verify waits for the record.
+const (
+	sweepSmokeDeclineRetryStep   = 15 * time.Second
+	sweepSmokeDeclineRetryWindow = 3 * time.Minute
+)
+
+// waitSweepSmokeRetry waits one retry step on the daemon's clock, returning
+// false at once when ctx has ended so a stopping daemon is not held up.
+func (d *Daemon) waitSweepSmokeRetry(ctx context.Context) bool {
+	t := d.clk().NewTimer(sweepSmokeDeclineRetryStep)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-t.Chan():
+	}
+	// A timer that fired beside an ending context must not launch again.
+	select {
+	case <-ctx.Done():
+		return false
+	default:
+		return true
+	}
+}
+
+// recordSweepSmokeAtStart launches the smoke for the first rig when tier_sweep
+// is active with a runner, retrying a declined launch each retry step until the
+// window passes, and writes the record stamped with the daemon's start once
+// with the last outcome; an ending context stops the wait. startSweepSmoke runs
+// it in its own goroutine so the start is never held up, logging write errors.
 func (d *Daemon) recordSweepSmokeAtStart(ctx context.Context, daemonStart time.Time) {
 	if d.patrolOffReason("tier_sweep") != "" || tierSweepRunnerConfig(d.patrol()) == nil {
 		return
@@ -247,7 +275,15 @@ func (d *Daemon) recordSweepSmokeAtStart(ctx context.Context, daemonStart time.T
 	if len(rigs) == 0 {
 		return
 	}
+	first := d.clk().Now()
 	rec := d.sweepSmokeUnderGuard(ctx, rigs[0])
+	// The guard is released after each attempt; a cycle taking it makes the next outcome busy.
+	for rec.Outcome == "declined" && d.clk().Now().Sub(first) < sweepSmokeDeclineRetryWindow {
+		if !d.waitSweepSmokeRetry(ctx) || d.clk().Now().Sub(first) >= sweepSmokeDeclineRetryWindow {
+			break
+		}
+		rec = d.sweepSmokeUnderGuard(ctx, rigs[0])
+	}
 	rec.DaemonStart = daemonStart
 	if err := atomicfile.EnsureDirAndWriteJSON(sweepSmokeRecordPath(d.config.TownRoot), rec); err != nil {
 		d.logger.Printf("tier_sweep: launch smoke record not written: %v", err)
