@@ -40,6 +40,8 @@ func (s *sampler) read(_ time.Duration, name string, args ...string) (string, er
 		}
 	case "top":
 		text = s.top
+	case "vm_stat":
+		text = vmStatSample
 	case "ps":
 		if len(args) > 1 && args[1] == "pcpu=,comm=" {
 			step, text = "ps busy", s.busy
@@ -102,7 +104,7 @@ func TestHostLoadRunWritesBothLines(t *testing.T) {
 		t.Errorf("load file = %q, %v: want %q", load, err, want)
 	}
 	cpu, err := os.ReadFile(filepath.Join(dir, "cpu", "2026-11-20.log"))
-	if want := "2026-11-20T16:24:00Z idle=6.68 mem_used=135291469824 mem_compressor=42949672960 sbx_cpu_s=- control_cpu_s=- docker_cpu_s=- scanner_cpu_s=125.25\n"; err != nil || string(cpu) != want {
+	if want := "2026-11-20T16:24:00Z idle=6.68 mem_used=135291469824 mem_compressor=42949672960 sbx_cpu_s=- control_cpu_s=- docker_cpu_s=- scanner_cpu_s=125.25 compressions=1686967855 decompressions=234567890\n"; err != nil || string(cpu) != want {
 		t.Errorf("cpu file = %q, %v: want %q", cpu, err, want)
 	}
 }
@@ -153,7 +155,7 @@ func TestHostLoadRunCPUErrorStillWritesBothLines(t *testing.T) {
 		t.Errorf("load file = %q, %v: want %q", load, err, want)
 	}
 	cpu, err := os.ReadFile(filepath.Join(dir, "cpu", "2026-11-20.log"))
-	if want := "2026-11-20T16:24:00Z idle=- mem_used=- mem_compressor=- sbx_cpu_s=- control_cpu_s=- docker_cpu_s=- scanner_cpu_s=125.25\n"; err != nil || string(cpu) != want {
+	if want := "2026-11-20T16:24:00Z idle=- mem_used=- mem_compressor=- sbx_cpu_s=- control_cpu_s=- docker_cpu_s=- scanner_cpu_s=125.25 compressions=1686967855 decompressions=234567890\n"; err != nil || string(cpu) != want {
 		t.Errorf("cpu file = %q, %v: want %q", cpu, err, want)
 	}
 }
@@ -257,7 +259,7 @@ func TestHostLoadHalfOpen(t *testing.T) {
 				t.Errorf("load file = %q, %v: want %q", load, err, want)
 			}
 			cpu, err := os.ReadFile(filepath.Join(dir, "cpu", "2026-11-20.log"))
-			if want := "2026-11-20T16:24:00Z idle=6.68 mem_used=135291469824 mem_compressor=42949672960 sbx_cpu_s=- control_cpu_s=- docker_cpu_s=- scanner_cpu_s=125.25\n"; err != nil || string(cpu) != want {
+			if want := "2026-11-20T16:24:00Z idle=6.68 mem_used=135291469824 mem_compressor=42949672960 sbx_cpu_s=- control_cpu_s=- docker_cpu_s=- scanner_cpu_s=125.25 compressions=1686967855 decompressions=234567890\n"; err != nil || string(cpu) != want {
 				t.Errorf("cpu file = %q, %v: want %q", cpu, err, want)
 			}
 		})

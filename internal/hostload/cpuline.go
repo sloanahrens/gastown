@@ -6,19 +6,19 @@ import (
 	"time"
 )
 
-// CPURecord is one reading of the Mac's CPU: the idle share and memory from
-// top and each consumer's cumulative CPU seconds from ps, nil or absent when
-// its read failed.
+// CPURecord is one reading of the Mac's CPU from top, vm_stat and ps; a value
+// is nil or absent when its read failed.
 type CPURecord struct {
 	IdlePct         *float64
 	UsedBytes       *int64
 	CompressorBytes *int64
+	Compressions    *int64
+	Decompressions  *int64
 	Seconds         map[string]float64
 }
 
 // CPULine renders record as now's RFC3339 time, then idle, used and
-// compressor memory, then the CPU seconds of sbx, control, docker and
-// scanner; a nil or absent reading prints '-', never 0.
+// compressor memory, CPU seconds, compressions, decompressions; nil or absent is '-', never 0.
 func CPULine(now time.Time, r CPURecord) string {
 	parts := []string{
 		now.Format(time.RFC3339),
@@ -33,6 +33,7 @@ func CPULine(now time.Time, r CPURecord) string {
 		}
 		parts = append(parts, name+"_cpu_s="+text)
 	}
+	parts = append(parts, "compressions="+byteText(r.Compressions), "decompressions="+byteText(r.Decompressions))
 	return strings.Join(parts, " ")
 }
 

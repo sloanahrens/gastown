@@ -2,14 +2,19 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"math"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/hostload"
 )
 
+// vmStatTimeout bounds the vm_stat read, which walks the VM's counters once.
+const vmStatTimeout = 10 * time.Second
+
 // collectCPU returns the Mac's CPU record: its idle share and both memory
-// values from top, then the scanner's and each VM's CPU seconds from ps and
+// values from top, the compressor's cumulative compressions and decompressions
+// from vm_stat, then the scanner's and each VM's CPU seconds from ps and
 // lsof. A failed read costs only its own values: the error is recorded and what
 // it could not fill stays nil or absent, so the line prints '-' rather than a
 // made-up 0.
@@ -38,6 +43,13 @@ func collectCPU(read func(timeout time.Duration, name string, args ...string) (s
 		if len(vmSec) > 0 {
 			rec.Seconds = vmSec
 		}
+	}
+	if text, err := read(vmStatTimeout, "vm_stat"); err != nil {
+		errs = append(errs, fmt.Errorf("vm_stat: %w", err))
+	} else if compressions, decompressions, perr := hostload.ParseVMStat(text); perr != nil {
+		errs = append(errs, fmt.Errorf("vm_stat: %w", perr))
+	} else {
+		rec.Compressions, rec.Decompressions = &compressions, &decompressions
 	}
 	return rec, errs
 }
