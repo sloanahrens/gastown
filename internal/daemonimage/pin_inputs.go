@@ -14,6 +14,23 @@ var devopsInputPaths = []string{
 	"internal/workflowdrift", "internal/release", "internal/gcpnames", "proof/phase3-gke", "proof/internal/recordcheck",
 }
 
+// cloudCheckInputPaths is what the devops cloud check is built from: a devops
+// landing on one of these files a pin refresh at once. Each is also in
+// devopsInputPaths.
+var cloudCheckInputPaths = []string{
+	"cmd/cloudcheck", "ops/cloud-check.apps", "apps", "internal/workflowdrift", "internal/forgeowner", "internal/release", "internal/gcpnames",
+	"pkg/appregistry", "pkg/manifest", "pkg/releasebot", "pkg/patrol", "proof/phase3-gke", "proof/internal/recordcheck",
+}
+
+// PinCloudCheckInputPaths returns cloudCheckInputPaths for devops and nil for
+// every other source, so bd, om and hm are never counted against it.
+func PinCloudCheckInputPaths(name string) []string {
+	if name == "devops" {
+		return cloudCheckInputPaths
+	}
+	return nil
+}
+
 // PinInputPaths returns the repository paths the image builds the named pin
 // from, and nil for a source it builds from its whole repository: bd, om, hm and
 // any name it does not know, which then counts every commit.

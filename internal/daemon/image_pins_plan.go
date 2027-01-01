@@ -87,6 +87,11 @@ type ImagePinState struct {
 	// still apply to it, and it raises an image-pins-unreadable item for the
 	// pin.
 	AgeErr error
+	// CloudCheck counts the trailed commits touching the cloud check's inputs, for
+	// devops only. CloudCheckErr is that count's failure: the count is unknown, not
+	// zero, so the planner raises image-pins-unreadable and files nothing by it.
+	CloudCheck    int
+	CloudCheckErr error
 	// LacksFloor marks a bd pin whose own commit does not hold the samples
 	// build, read when that commit is not its source's tip. It is
 	// set before the lag read, so a state with an Err may carry it; the planner
@@ -131,13 +136,17 @@ type ImagePinPlan struct {
 // imagePinsFileBehind commits behind its source tip, below the pins command's
 // threshold so the refresh lands before the guard; a pin that is not at its tip
 // also files once its commit is imagePinsFileAge older than the tip, whatever
-// its count, and a pin whose own commit lacks the samples build files at once.
+// its count, and a pin whose own commit lacks the samples build files at once;
+// a devops pin with a commit touching its cloud check's inputs files at once
+// when CloudCheck is at least 1.
 // A pin whose oldest trailed commit is imagePinsFileAge before now files too,
 // however few commits it trails and however new the tip. A pin whose read
 // failed never files and is named in Unreadable,
 // and raises image-pins-unreadable carrying its read error:
 // its distance is unknown, so it is never treated as fresh. A pin whose age read failed keeps its count rules and
-// raises image-pins-unreadable naming its unreadable age. A pin
+// raises image-pins-unreadable naming its unreadable age. A pin whose cloud
+// check count failed files nothing by that rule and raises image-pins-unreadable
+// naming the failed count; a pin with both raises one item naming both. A pin
 // imagePinsStaleBehind commits behind or more raises image-pins-stale. These
 // pin items are raised whether or not a refresh bead is open. An open refresh
 // bead blocks a second file and raises image-pins-refresh-stuck once it is
@@ -167,14 +176,21 @@ func PlanImagePins(pins []ImagePinState, open *ImagePinRefreshBead, now time.Tim
 				Summary:  fmt.Sprintf("image pin %s is %s its source's origin/main, at or over the %d-commit stale bound", pin.Name, pinBehindPhrase(pin), imagePinsStaleBehind),
 			})
 		}
-		if pin.AgeErr != nil {
-			// The pin's count was read, so the rules above and below still
-			// judge it; only its age is unknown, and the item says so.
+		if pin.AgeErr != nil || pin.CloudCheckErr != nil {
+			// One item per pin: the attention key carries the pin, so a second
+			// item would replace the first and drop one unreadable cause.
+			summary := fmt.Sprintf("image pin %s: its age could not be read, so only its commit count rules apply", pin.Name)
+			if pin.CloudCheckErr != nil {
+				summary = fmt.Sprintf("image pin %s: the commits touching its cloud check inputs could not be counted, so only its other rules apply", pin.Name)
+				if pin.AgeErr != nil {
+					summary = fmt.Sprintf("image pin %s: its age could not be read and the commits touching its cloud check inputs could not be counted, so only its other rules apply", pin.Name)
+				}
+			}
 			plan.Items = append(plan.Items, ImagePinItem{
 				Key:      imagePinsUnreadableKey,
 				Pin:      pin.Name,
 				Severity: attention.SeverityMedium,
-				Summary:  fmt.Sprintf("image pin %s: its age could not be read, so only its commit count rules apply", pin.Name),
+				Summary:  summary,
 			})
 		}
 		// A source that moves rarely ages past the guard's bound with few
@@ -182,9 +198,9 @@ func PlanImagePins(pins []ImagePinState, open *ImagePinRefreshBead, now time.Tim
 		// not aged against it. A pin that has trailed its source for the same
 		// age files however new the tip, so a source that moves in bursts is
 		// not missed by both clocks. A bd pin whose own commit lacks the samples
-		// build files whatever its count and age. Err was handled
-		// above, so a failed read never reaches this rule.
-		if pin.Behind >= imagePinsFileBehind || (pin.Tip != pin.Pin && pin.Age >= imagePinsFileAge) || pin.LacksFloor || pinTrailedTooLong(pin, now) {
+		// build files whatever its count and age, and a devops pin with a commit
+		// touching the cloud check's inputs files at once. Err was handled above.
+		if pin.Behind >= imagePinsFileBehind || (pin.Tip != pin.Pin && pin.Age >= imagePinsFileAge) || pin.LacksFloor || pinTrailedTooLong(pin, now) || pin.CloudCheck >= 1 {
 			plan.File = append(plan.File, pin)
 		}
 	}
