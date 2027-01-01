@@ -372,8 +372,8 @@ func TestLandBatchRecordsAcceptedRisks(t *testing.T) {
 				t.Fatalf("LandBatch = %+v, %v; want one outcome per work and no error", out, err)
 			}
 			for i, o := range out {
-				if o.Left || o.Err != nil || (o.Result.LandedCommit != "") != tc.landed {
-					t.Fatalf("outcome %d = %+v; want landed %v with no error", i, o, tc.landed)
+				if o.Left == tc.landed || o.Err != nil || (o.Result.LandedCommit != "") != tc.landed {
+					t.Fatalf("outcome %d = %+v; want landed %v, left %v, no error", i, o, tc.landed, !tc.landed)
 				}
 			}
 			for _, w := range []Work{w1, w2} {
@@ -392,6 +392,20 @@ func TestLandBatchRecordsAcceptedRisks(t *testing.T) {
 			}
 			if !slices.Equal(keys, wantKeys) {
 				t.Errorf("attention keys = %q, want %q", keys, wantKeys)
+			}
+			if !tc.landed {
+				// The member the failed batch left behind lands alone once the
+				// gate passes, and that landing records the risk the batch deferred.
+				bw.l.Candidate = &fakeCandidate{res: pass}
+				if res, err := bw.l.Land(context.Background(), w1); err != nil || res.LandedCommit == "" {
+					t.Fatalf("Land(%s) = %+v, %v; want it landed", w1.BeadID, res, err)
+				}
+				if got := strings.Count(bw.bead(t, w1.BeadID).Notes, AcceptedRiskUsedMarker); got != 1 {
+					t.Errorf("%s carries %d %s notes, want 1", w1.BeadID, got, AcceptedRiskUsedMarker)
+				}
+				if want := []string{"accepted-risk:" + w1.BeadID + ":" + shortSHA(w1.Head)}; !slices.Equal(keys, want) {
+					t.Errorf("attention keys after the fallback = %q, want %q", keys, want)
+				}
 			}
 		})
 	}
