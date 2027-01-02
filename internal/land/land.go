@@ -1763,7 +1763,9 @@ func asInfraError(stage string, err error) error {
 // lander's and is not a landing to complete.
 //
 // The target's history is the whole evidence: om's verdict and the gate's
-// result were not kept, so the record says so rather than inventing them.
+// result were not kept, so the record says so rather than inventing them. When
+// the land merge commit carries a Batch-Below: line, the record carries the
+// batch member list (BatchBeads) read from it.
 func (l *Lander) completeUnrecordedLanding(g Repo, issue *beads.Issue, w Work) (*Result, error) {
 	remote := l.remote()
 	merged, err := g.FindCommitMatchingSubject(remote+"/"+w.Target, landMergeMarker(w))
