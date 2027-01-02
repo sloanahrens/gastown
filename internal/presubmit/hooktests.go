@@ -12,16 +12,17 @@ import (
 	"strings"
 )
 
-// hookTestRule is one hook change rule: a path prefix and the integration test its change requires.
+// hookTestRule is one branch change rule: a path prefix and the integration test its change requires.
 type hookTestRule struct {
 	prefix  string
 	pkg     string
 	pattern string
 }
 
-// hookTestRules are the hook test rules HookTestArgs selects from a branch's changed paths.
+// hookTestRules are the change rules HookTestArgs selects from a branch's changed paths: a .githooks/ change runs the hook tests and a root Makefile change runs every test in the package.
 var hookTestRules = []hookTestRule{
 	{prefix: ".githooks/", pkg: "./internal/makegate", pattern: "^TestIntegrationPrePush"},
+	{prefix: "Makefile", pkg: "./internal/makegate", pattern: "^Test"},
 }
 
 // HookTestArgs returns the go arguments running each rule's integration test once when base...HEAD touches an A, M or D path under its prefix; an empty base, failed diff, unreadable line or quoted path is an error.

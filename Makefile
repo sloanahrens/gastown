@@ -534,10 +534,12 @@ gate-lint: exec-tax-preflight gate-branch-checks lint
 # gate before lint and the unit tier. testwaits, gomodrationale and hooktests
 # fail the gate, unwired stays advisory as in presubmit, and each prints its
 # wall whatever its outcome. hooktests runs the pre-push hook's tests only when
-# the branch changed something under .githooks/; the command decides, so the
-# Makefile holds no path test. Cost, an estimate and not measured: about 1 s
-# when .githooks/ is unchanged (one go run), 10 to 30 s when it changed (builds
-# the makegate integration tests, runs the hook cases).
+# the branch changed something under .githooks/, and every test in
+# ./internal/makegate with -tags integration when the branch changed the root
+# Makefile; the command decides, so the Makefile holds no path test. Cost, an
+# estimate and not measured: about 1 s when neither changed (one go run), 10 to
+# 30 s when .githooks/ changed (builds the makegate integration tests, runs the
+# hook cases), and 8 to 13 s for the package sweep when the Makefile changed.
 gate-branch-checks:
 	@start=$$(date +%s); go run ./internal/presubmit/cmd/testwaits -base $(PRESUBMIT_BASE); rc=$$?; echo "gate: check testwaits $$(( $$(date +%s) - $$start ))s" >&2; [ $$rc -eq 0 ] || { echo "gate: FAILED at testwaits" >&2; exit 1; }
 	@start=$$(date +%s); go run ./internal/presubmit/cmd/gomodrationale -base $(PRESUBMIT_BASE); rc=$$?; echo "gate: check gomodrationale $$(( $$(date +%s) - $$start ))s" >&2; [ $$rc -eq 0 ] || { echo "gate: FAILED at gomodrationale" >&2; exit 1; }

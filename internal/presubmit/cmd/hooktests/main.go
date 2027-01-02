@@ -1,4 +1,4 @@
-// Command hooktests runs the integration test a branch's .githooks/ change requires.
+// Command hooktests runs the integration tests a branch's .githooks/ or root Makefile change requires.
 package main
 
 import (
@@ -24,7 +24,7 @@ func main() {
 	}))
 }
 
-// run is main without the process: 0 when no hook test is needed or all pass, 1 when the branch cannot be read, a hook rule matches no test or a test fails, 2 on bad flags.
+// run is main without the process: 0 when no rule's test is needed or all pass, 1 when the branch cannot be read, a rule matches no test or a test fails, 2 on bad flags.
 func run(args []string, w io.Writer, repo fs.FS, git presubmit.Runner, goRun func([]string, io.Writer) error) int {
 	flags := flag.NewFlagSet("hooktests", flag.ContinueOnError)
 	flags.SetOutput(w)
@@ -42,7 +42,7 @@ func run(args []string, w io.Writer, repo fs.FS, git presubmit.Runner, goRun fun
 		return 1
 	}
 	if len(lists) == 0 {
-		fmt.Fprintln(w, "hooktests: nothing under .githooks/ changed; no hook test to run")
+		fmt.Fprintln(w, "hooktests: nothing under .githooks/ changed and the Makefile did not change; no test to run")
 		return 0
 	}
 	if err := presubmit.CheckHookTests(repo); err != nil {
