@@ -1458,12 +1458,12 @@ func (l *Lander) recordAcceptedRisks(w Work, used []AcceptedRisk) {
 		case err := <-writes:
 			errs = append(errs, err)
 		case <-timeout:
-			l.logf("%s: recording the accepted risks this review used did not finish in %s; the landing is unaffected", w.BeadID, limit)
+			l.logf("%s: recording the accepted risks sent to this review did not finish in %s; the landing is unaffected", w.BeadID, limit)
 			return
 		}
 	}
 	if err := errors.Join(errs...); err != nil {
-		l.logf("%s: could not record the accepted risks this review used (%v); the landing is unaffected", w.BeadID, err)
+		l.logf("%s: could not record the accepted risks sent to this review (%v); the landing is unaffected", w.BeadID, err)
 	}
 }
 
@@ -1501,7 +1501,7 @@ func wrapErr(what string, err error) error {
 // collapsed onto its line, and the marker defusing keeps an excerpt from
 // opening a record another reader splits on.
 func acceptedRiskNote(head string, used []AcceptedRisk) string {
-	lines := []string{fmt.Sprintf("%s: %d accepted risk(s) reviewed at %s", AcceptedRiskUsedMarker, len(used), shortSHA(head))}
+	lines := []string{fmt.Sprintf("%s: %d accepted-risk comment(s) sent to the review at %s; this does not say the review honoured them", AcceptedRiskUsedMarker, len(used), shortSHA(head))}
 	for _, u := range used {
 		lines = append(lines, fmt.Sprintf("- comment %s by %s on %s: %s",
 			NoteField(u.CommentID), NoteField(u.Author), NoteField(u.Date), defuseMarkers(NoteField(u.Excerpt))))
@@ -1517,7 +1517,7 @@ func acceptedRiskKey(w Work) string {
 
 // acceptedRiskMessage is the one-line summary the overseer reads on the item.
 func acceptedRiskMessage(w Work, used []AcceptedRisk) string {
-	return fmt.Sprintf("om review of %s at %s used %d accepted risk(s); see the bead's ACCEPTED-RISK USED note",
+	return fmt.Sprintf("om review of %s at %s was sent %d accepted risk(s); see the bead's ACCEPTED-RISK USED note",
 		w.BeadID, shortSHA(w.Head), len(used))
 }
 
