@@ -87,6 +87,8 @@ type InfraProbe struct {
 	WaitingSince time.Time
 	// WaitingRun is that run's id, named in the field's detail.
 	WaitingRun int64
+	// NotApplicable is set when the rig is parked or Actions is off: GREEN "not applicable".
+	NotApplicable bool
 }
 
 // InfraVerdict is the rule the forgejo field applies, exported so the daemon's
@@ -113,11 +115,13 @@ func InfraVerdict(p InfraProbe, now time.Time) Verdict {
 // oldest run waiting on a runner, at the run pickup thresholds.
 //
 //	UNKNOWN   the run list could not be read;
-//	GREEN     nothing waits past InfraRunnerDegradedAfter;
+//	GREEN     NotApplicable, or nothing waits past InfraRunnerDegradedAfter;
 //	DEGRADED  a run has waited InfraRunnerDegradedAfter;
 //	RED       a run has waited InfraRunnerRedAfter.
 func InfraRunnerVerdict(p InfraProbe, now time.Time) Verdict {
 	switch {
+	case p.NotApplicable:
+		return Green
 	case p.Unavailable != "":
 		return VerdictUnknown
 	case p.WaitingSince.IsZero():
@@ -182,6 +186,9 @@ func InfraField(name, rig string, p InfraProbe, now time.Time) Field {
 func infraOKValue(name string, p InfraProbe, now time.Time) string {
 	if name != FieldRunner {
 		return "ok"
+	}
+	if p.NotApplicable {
+		return "not applicable"
 	}
 	if p.WaitingSince.IsZero() {
 		return "no waiting runs"

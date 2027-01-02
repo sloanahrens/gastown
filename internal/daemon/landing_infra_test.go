@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -732,4 +735,144 @@ func TestPatrolGuard2LandingInfraSurvivesAPanic(t *testing.T) {
 			t.Errorf("running = %v, panics = %+v, want the flag clear and one patrol:landing_infra record", d.landingInfraRunning.Load(), recs)
 		}
 	})
+}
+
+// actionsForgejo is an httptest Forgejo for the Actions-off tests: Actions reads
+// answer a repo's tasks body or actionsStatus (404); repository reads answer repo.
+type actionsForgejo struct {
+	repo          string
+	actionsStatus int
+	tasks         map[string]string
+	runs          atomic.Int32
+}
+
+func (s *actionsForgejo) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	rest, ok := strings.CutPrefix(r.URL.Path, "/api/v1/repos/")
+	if !ok {
+		_, _ = w.Write([]byte(`{"version":"16.0.5"}`))
+		return
+	}
+	parts := strings.Split(rest, "/")
+	if len(parts) == 2 {
+		if s.repo == "" {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		_, _ = w.Write([]byte(s.repo))
+		return
+	}
+	s.runs.Add(1)
+	if body := s.tasks[parts[1]]; len(parts) == 4 && parts[3] == "tasks" && body != "" {
+		_, _ = w.Write([]byte(body))
+		return
+	}
+	if s.actionsStatus != 0 {
+		http.Error(w, "not found", s.actionsStatus)
+		return
+	}
+	http.Error(w, "not found", http.StatusNotFound)
+}
+
+// rigTownRoot writes the town config ParkState reads, registering rig.
+func rigTownRoot(t *testing.T, rig string, parked bool) string {
+	t.Helper()
+	root := t.TempDir()
+	entry := map[bool]string{true: `{"parked":{"since":"2026-09-07T20:46:21Z","by":"operator"}}`, false: `{}`}[parked]
+	mustWrite(t, filepath.Join(root, "mayor", "town.json"), []byte(`{"type":"town","version":2,"name":"gt"}`))
+	mustWrite(t, filepath.Join(root, "mayor", "rigs.json"), []byte(`{"version":1,"rigs":{"`+rig+`":`+entry+`}}`))
+	return root
+}
+
+// TestLandingInfraRunnerNotApplicable: a parked rig is not asked for its runs
+// and reads GREEN "not applicable"; an unreadable park state is still asked.
+func TestLandingInfraRunnerNotApplicable(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		park, breakPark bool
+		repo            string
+		actionsStatus   int
+		wantRuns        int
+		want            townhealth.Verdict
+		wantErr         string
+	}{
+		"parked rig":            {park: true, repo: `{"has_actions":false}`, wantRuns: 0, want: townhealth.Green},
+		"unreadable park state": {breakPark: true, repo: `{"has_actions":true}`, wantRuns: 1, want: townhealth.VerdictUnknown, wantErr: "404"},
+		"actions off":           {repo: `{"has_actions":false}`, wantRuns: 1, want: townhealth.Green},
+		"actions on":            {repo: `{"has_actions":true}`, wantRuns: 1, want: townhealth.VerdictUnknown, wantErr: "404"},
+		"has_actions absent":    {repo: `{}`, wantRuns: 1, want: townhealth.VerdictUnknown, wantErr: "404"},
+		"repository read fails": {wantRuns: 1, want: townhealth.VerdictUnknown, wantErr: "404"},
+		"not a 404":             {repo: `{"has_actions":false}`, actionsStatus: http.StatusForbidden, wantRuns: 1, want: townhealth.VerdictUnknown, wantErr: "403"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			root := rigTownRoot(t, "beaver", tc.park)
+			if tc.breakPark {
+				mustWrite(t, filepath.Join(root, "mayor", "rigs.json"), []byte("{"))
+			}
+			srv := &actionsForgejo{repo: tc.repo, actionsStatus: tc.actionsStatus}
+			//testpolicy:allow no-network — the rule is the subject, an httptest server answers the probe in-process on loopback, and the daemon reads it through the production prober
+			httpSrv := httptest.NewServer(srv)
+			t.Cleanup(httpSrv.Close)
+			d, _, _ := infraDaemon(t, []landingInfraTarget{{Rig: "beaver", Owner: "gastown", Repo: "beaver", APIBase: httpSrv.URL + "/api/v1", TokenPath: infraTokenFile(t, config.ForgejoRoleLanding, "tok")}}, newForgejoProber())
+			d.config.TownRoot = root
+			d.runLandingInfraProbe(infraNow)
+			r := d.landingInfra.report().Rigs[0].Runner
+			if runs := srv.runs.Load(); runs != int32(tc.wantRuns) {
+				t.Errorf("run reads = %d, want %d", runs, tc.wantRuns)
+			}
+			if got := townhealth.InfraRunnerVerdict(r, infraNow); got != tc.want {
+				t.Errorf("InfraRunnerVerdict = %s, want %s (runner %+v)", got, tc.want, r)
+			}
+			if tc.want == townhealth.Green {
+				if !r.NotApplicable {
+					t.Errorf("NotApplicable = false, want true")
+				}
+				if v := townhealth.InfraField(townhealth.FieldRunner, "beaver", r, infraNow).Value; v != "not applicable" {
+					t.Errorf("runner field value = %q, want %q", v, "not applicable")
+				}
+			} else {
+				if r.NotApplicable {
+					t.Errorf("NotApplicable = true, want false")
+				}
+				if !strings.Contains(r.Unavailable, tc.wantErr) {
+					t.Errorf("Unavailable = %q, want it to contain %q", r.Unavailable, tc.wantErr)
+				}
+			}
+		})
+	}
+}
+
+// TestLandingInfraRunnerEscalationClearsWhenRigIsParked: parking the red rig clears its escalation.
+func TestLandingInfraRunnerEscalationClearsWhenRigIsParked(t *testing.T) {
+	t.Parallel()
+	prober := &fakeProber{versions: map[string]error{}, pickups: map[string]fakeRunPickup{"gastown/gastown": {waiting: true, since: infraNow, runID: 91}}}
+	d, _, rec := infraDaemon(t, infraTargets(t), prober)
+	d.config.TownRoot = rigTownRoot(t, "gastown", false)
+	red := infraNow.Add(townhealth.InfraRunnerRedAfter)
+	d.runLandingInfraProbe(red)
+	if len(rec.Escalations()) != 1 {
+		t.Fatalf("escalations = %+v, want one before the park", rec.Escalations())
+	}
+	d.config.TownRoot = rigTownRoot(t, "gastown", true)
+	d.runLandingInfraProbe(red.Add(time.Minute))
+	if clears := rec.Clears(); len(clears) != 1 || !slices.Contains(clears[0].Fingerprints, alertKeyRunnerOffline) {
+		t.Errorf("clears = %+v, want one for %s", clears, alertKeyRunnerOffline)
+	}
+}
+
+// TestCIEngineRunningTasksSkipsRepositoryWithActionsOff: an Actions-off repo answers no ids.
+func TestCIEngineRunningTasksSkipsRepositoryWithActionsOff(t *testing.T) {
+	t.Parallel()
+	srv := &actionsForgejo{repo: `{"has_actions":false}`, tasks: map[string]string{"beta": `{"total_count":1,"workflow_runs":[{"id":42}]}`}}
+	//testpolicy:allow no-network — the rule is the subject, an httptest server answers the probe in-process on loopback, and the daemon reads it through the production prober
+	httpSrv := httptest.NewServer(srv)
+	t.Cleanup(httpSrv.Close)
+	d, _, _ := infraDaemon(t, []landingInfraTarget{
+		{Rig: "alpha", Owner: "o", Repo: "alpha", APIBase: httpSrv.URL + "/api/v1", ViewerTokenPath: infraTokenFile(t, config.ForgejoRoleViewer, "token")},
+		{Rig: "beta", Owner: "o", Repo: "beta", APIBase: httpSrv.URL + "/api/v1", ViewerTokenPath: infraTokenFile(t, config.ForgejoRoleViewer, "token")},
+	}, newForgejoProber())
+	got, err := d.ciEngineRunningTasks(context.Background())
+	if err != nil || len(got) != 1 || !got[42] {
+		t.Errorf("running tasks = %v, %v; want only 42 and no error", got, err)
+	}
 }
