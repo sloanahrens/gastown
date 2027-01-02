@@ -822,19 +822,24 @@ func (m *ForgejoMerger) deleteCandidate(parent context.Context, w Work) {
 	m.logf("%s: deleted %s after the merge", w.BeadID, branch)
 }
 
-// deleteSource removes the polecat/ or crew/ branch the landing's work came
-// from, once the merge is confirmed: the API merge leaves it on origin, and no
-// other step deletes it. It is deleted only while its tip is still
+// offBranchPrefix is the prefix app-power's OFF branches carry: the landing
+// worker deletes an off/ branch after its merge beside polecat/ and crew/.
+const offBranchPrefix = "off/"
+
+// deleteSource removes the polecat/, crew/ or off/ branch the landing's work
+// came from, once the merge is confirmed: the API merge leaves it on origin,
+// and no other step deletes it. It is deleted only while its tip is still
 // w.Head, the merged commit: a crew bird may push a rework after submitting,
 // and a landing of an earlier head must never delete commits that did not
 // merge. A push between the read and the delete is lost with the branch, and
 // the log names the read tip and the head so the loss can be traced.
 //
 // A read or delete failure is logged and ignored, as deleteCandidate's is. A
-// branch outside the two prefixes, or the candidate, is not read.
+// branch outside those three prefixes, or the candidate, is not read.
 func (m *ForgejoMerger) deleteSource(parent context.Context, w Work) {
 	if !strings.HasPrefix(w.Branch, authorkind.PolecatPrefix) &&
-		!strings.HasPrefix(w.Branch, authorkind.CrewPrefix) {
+		!strings.HasPrefix(w.Branch, authorkind.CrewPrefix) &&
+		!strings.HasPrefix(w.Branch, offBranchPrefix) {
 		return
 	}
 	if w.Branch == w.Candidate() {
