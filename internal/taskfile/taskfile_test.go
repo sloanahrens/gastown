@@ -561,3 +561,30 @@ func TestAssembleNewCommentsFollowTheLimitLine(t *testing.T) {
 		})
 	}
 }
+
+// A description quoting the rework heading is indented on that line alone, so a
+// first pass cannot read as a rework; a real rework still writes its heading.
+func TestAssembleReworkHeadingFromDescription(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, desc, want string
+		rework           bool
+	}{
+		{"heading line among text", "before\n## Earlier rejections\nafter", "before\n ## Earlier rejections\nafter", false},
+		{"heading with trailing text unchanged", "## Earlier rejections here", "## Earlier rejections here", false},
+		{"real rework keeps heading", "A description.", "A description.\n\n## Earlier rejections\n\n### Attempt 1", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			in := Input{BeadID: "gt-abc1", Description: tt.desc}
+			if tt.rework {
+				in.Rework = &Rework{Attempts: []Rejection{{Attempt: 1}}}
+			}
+			want := "# TASK gt-abc1\n\n## Description\n\n" + tt.want + "\n"
+			if got := Assemble(in); got != want {
+				t.Errorf("Assemble() = %q, want %q", got, want)
+			}
+		})
+	}
+}
