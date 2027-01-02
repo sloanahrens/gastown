@@ -15,6 +15,7 @@ import (
 	"github.com/steveyegge/gastown/internal/forgejo"
 	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/rig"
+	"github.com/steveyegge/gastown/internal/townconfig"
 	"github.com/steveyegge/gastown/internal/townhealth"
 )
 
@@ -217,6 +218,20 @@ func (p forgejoProber) Version(ctx context.Context, apiBase string) error {
 	return err
 }
 
+// errActionsOff is forgejoProber.Runs' answer for a repository with Actions
+// off: its Actions API answers 404 and its repository reads has_actions false.
+var errActionsOff = errors.New("actions is switched off on the repository")
+
+// actionsOff reports whether err is a 404 Actions read on a repository reading has_actions false.
+func actionsOff(ctx context.Context, c *forgejo.Client, owner, repo string, err error) bool {
+	var apiErr *forgejo.APIError
+	if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusNotFound {
+		return false
+	}
+	r, rerr := c.Repository(ctx, owner, repo)
+	return rerr == nil && r.HasActions != nil && !*r.HasActions
+}
+
 func (p forgejoProber) Runs(ctx context.Context, apiBase, token, owner, repo string) (forgejo.RunPickup, error) {
 	c, err := forgejo.NewClient("",
 		forgejo.WithBaseURL(apiBase),
@@ -225,7 +240,11 @@ func (p forgejoProber) Runs(ctx context.Context, apiBase, token, owner, repo str
 	if err != nil {
 		return forgejo.RunPickup{}, err
 	}
-	return c.WaitingRun(ctx, owner, repo)
+	pickup, err := c.WaitingRun(ctx, owner, repo)
+	if err != nil && actionsOff(ctx, c, owner, repo, err) {
+		return forgejo.RunPickup{}, errActionsOff
+	}
+	return pickup, err
 }
 
 func (p forgejoProber) HoldingRun(ctx context.Context, apiBase, token, owner, repo string) (forgejo.RunHolder, error) {
@@ -247,7 +266,11 @@ func (p forgejoProber) RunningTaskIDs(ctx context.Context, apiBase, token, owner
 	if err != nil {
 		return nil, err
 	}
-	return c.RunningTaskIDs(ctx, owner, repo)
+	ids, err := c.RunningTaskIDs(ctx, owner, repo)
+	if err != nil && actionsOff(ctx, c, owner, repo, err) {
+		return nil, nil
+	}
+	return ids, err
 }
 
 // infraResult is one probe's raw outcome for one rig, before the recorder
@@ -263,6 +286,8 @@ type infraResult struct {
 	// zero when nothing is waiting. waitingRun is that run's id.
 	waitingSince time.Time
 	waitingRun   int64
+	// notApplicable is set when the rig is parked or its repository has Actions off.
+	notApplicable bool
 }
 
 // unavailable is a probe that could not be made.
@@ -289,6 +314,7 @@ func (o infraObservation) probe() townhealth.InfraProbe {
 	return townhealth.InfraProbe{
 		OK: o.ok, Since: o.since, Detail: o.detail,
 		WaitingSince: o.waitingSince, WaitingRun: o.waitingRun,
+		NotApplicable: o.notApplicable,
 	}
 }
 
@@ -494,6 +520,10 @@ func (d *Daemon) probeLandingInfra(now time.Time, tgts []landingInfraTarget) []i
 	runnerObs := make(map[string]infraResult, len(tgts))
 	for _, t := range tgts {
 		forgejoObs[t.Rig] = probeForgejo(prober, versions, t)
+		if !t.Extra && rigParked(d.config.TownRoot, t.Rig) {
+			runnerObs[t.Rig] = infraResult{available: true, notApplicable: true}
+			continue
+		}
 		runnerObs[t.Rig] = probeRunPickup(prober, t, token, tokenErr)
 	}
 	return d.landingInfra.record(now, tgts, forgejoObs, runnerObs)
@@ -532,6 +562,12 @@ func probeForgejo(prober infraProber, versions map[string]infraResult, t landing
 	return res
 }
 
+// rigParked reports whether rig reads parked; an unreadable park state is not parked.
+func rigParked(townRoot, rig string) bool {
+	p, err := townconfig.ParkState(townRoot, rig)
+	return err == nil && p != nil
+}
+
 // probeRunPickup asks the rig's repository whether a run is waiting on a
 // runner, and for how long. A queue the token cannot read is a question nobody
 // could ask, so it reads UNKNOWN rather than a verdict: an instance-level
@@ -548,6 +584,9 @@ func probeRunPickup(prober infraProber, t landingInfraTarget, token string, toke
 		return unavailable("the landing bot's token file holds no token")
 	}
 	pickup, err := prober.Runs(context.Background(), t.APIBase, token, t.Owner, t.Repo)
+	if errors.Is(err, errActionsOff) {
+		return infraResult{available: true, notApplicable: true}
+	}
 	if err != nil {
 		return unavailable("the run queue could not be read: " + err.Error())
 	}

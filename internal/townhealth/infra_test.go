@@ -119,6 +119,7 @@ func TestRunnerFieldFollowsRunPickup(t *testing.T) {
 		want Verdict
 	}{
 		{"empty queue", InfraProbe{}, Green},
+		{"not applicable", InfraProbe{NotApplicable: true}, Green},
 		{"a run just queued", waitingInfra(30*time.Second, 91), Green},
 		{"a run two minutes", waitingInfra(2*time.Minute, 91), Green},
 		{"a run three minutes", waitingInfra(InfraRunnerDegradedAfter, 91), Degraded},
@@ -237,6 +238,7 @@ func TestInfraRunnerVerdictIsTheRuleTheLineShows(t *testing.T) {
 		{"a short wait", waitingInfra(time.Minute, 7), Green},
 		{"a late run", waitingInfra(InfraRunnerDegradedAfter, 7), Degraded},
 		{"no pickup", waitingInfra(InfraRunnerRedAfter, 7), Red},
+		{"not applicable", InfraProbe{NotApplicable: true}, Green},
 		{"unavailable", InfraProbe{Unavailable: "the run queue could not be read: 403"}, VerdictUnknown},
 	}
 	for _, tc := range cases {

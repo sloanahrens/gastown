@@ -36,6 +36,8 @@ type Repository struct {
 	// SizeKB is the repository's size in kilobytes. It is a pointer because a
 	// reply without the field is an unmeasured size, which is not zero bytes.
 	SizeKB *int64 `json:"size"`
+	// HasActions reports whether Actions is on the repository; nil when absent.
+	HasActions *bool `json:"has_actions"`
 }
 
 // Activity is one entry of a repository's activity feed, the list Forgejo's
