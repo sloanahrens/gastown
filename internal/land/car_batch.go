@@ -226,8 +226,12 @@ func (l *Lander) stackUpTo(ctx context.Context, works []Work, maxStack int) (mem
 				out(w, true, Result{}, nil)
 				continue
 			}
+			below := make([]string, len(members))
+			for i, m := range members {
+				below[i] = m.car.w.BeadID
+			}
 			cur := l.openLanding(dir, env)
-			merged, mergeErr := mergeWork(cur, w, prev)
+			merged, mergeErr := mergeWork(cur, w, prev, below...)
 			if mergeErr != nil || merged.Rejection != nil {
 				// A later member's conflict or error leaves it, writing no rejection.
 				l.batchLeft(w, batchMergeReason(merged, mergeErr))

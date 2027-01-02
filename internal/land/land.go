@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/steveyegge/gastown/internal/authorkind"
@@ -1693,6 +1694,9 @@ func landMergeMarker(w Work) string {
 	return fmt.Sprintf("land: %s (%s) onto %s (", w.Branch, shortSHA(w.Head), w.Target)
 }
 
+// batchBelowPrefix begins mergeWork's line naming a batch's lower members.
+const batchBelowPrefix = "Batch-Below:"
+
 // finishedUnrecordedLanding is completeUnrecordedLanding consulted at a dead
 // end: handled reports that the pass is over, with res and err the values Land
 // returns — the landing it finished, its RecordError, or the recovery's own
@@ -1759,7 +1763,9 @@ func asInfraError(stage string, err error) error {
 // lander's and is not a landing to complete.
 //
 // The target's history is the whole evidence: om's verdict and the gate's
-// result were not kept, so the record says so rather than inventing them.
+// result were not kept, so the record says so rather than inventing them. When
+// the land merge commit carries a Batch-Below: line, the record carries the
+// batch member list (BatchBeads) read from it.
 func (l *Lander) completeUnrecordedLanding(g Repo, issue *beads.Issue, w Work) (*Result, error) {
 	remote := l.remote()
 	merged, err := g.FindCommitMatchingSubject(remote+"/"+w.Target, landMergeMarker(w))
@@ -1828,6 +1834,28 @@ func (l *Lander) completeUnrecordedLanding(g Repo, issue *beads.Issue, w Work) (
 			return nil, nil
 		}
 	}
+	// Read Batch-Below only once the merge is known to be this head's landing,
+	// and only from merged's own entry: base..merged also holds branch commits.
+	msgs, err := g.CommitMessages(base, merged)
+	if err != nil {
+		return nil, &InfraError{Stage: "read the landing's message", Err: err}
+	}
+	var batchBeads []string
+	for _, m := range msgs {
+		if m.SHA != merged {
+			continue
+		}
+		for _, line := range strings.Split(m.Message, "\n") {
+			rest, ok := strings.CutPrefix(strings.TrimSpace(line), batchBelowPrefix)
+			if !ok {
+				continue
+			}
+			batchBeads = append(batchBeads, strings.FieldsFunc(rest, func(r rune) bool { return r == ',' || unicode.IsSpace(r) })...)
+			batchBeads = append(batchBeads, w.BeadID)
+			break
+		}
+		break
+	}
 	// The risk paths are recomputed rather than carried: the label a landed
 	// path puts on the bead is the same read Land does on a live landing.
 	riskPaths, err := RiskPaths(g, base, merged)
@@ -1841,8 +1869,8 @@ func (l *Lander) completeUnrecordedLanding(g Repo, issue *beads.Issue, w Work) (
 	}
 	res := &Result{LandedCommit: merged, PatchID: patchID, Base: base,
 		Verdict: Verdict{Verdict: VerdictUnrecorded}, RiskPaths: riskPaths,
-		RiskPathReviewSkippedBy: skippedBy,
-		GateNote:                "not recorded: this landing merged on the target before its pass could record the gate result (gt-mdet3)"}
+		RiskPathReviewSkippedBy: skippedBy, BatchBeads: batchBeads,
+		GateNote: "not recorded: this landing merged on the target before its pass could record the gate result (gt-mdet3)"}
 	l.logf("%s: %s merged %s on %s/%s but its record was never written; finishing the landing", w.BeadID, remote, shortSHA(merged), remote, w.Target)
 	if err := l.record(g, w, *res); err != nil {
 		return res, &RecordError{Result: *res, Err: err}
@@ -2078,9 +2106,13 @@ type mergeOutcome struct {
 // mergeWork merges the declared head into the worktree at base: --no-ff, or
 // a squash when the range still holds auto-save commits so none reach the
 // target (the refinery's stackMerge behavior). A merge that fails ends as an
-// InfraError.
-func mergeWork(wt Repo, w Work, base string) (mergeOutcome, error) {
+// InfraError. below, when given, names the members a stacked batch already
+// landed beneath w, so the merge commit carries the batch's member list.
+func mergeWork(wt Repo, w Work, base string, below ...string) (mergeOutcome, error) {
 	msg := fmt.Sprintf("land: %s (%s) onto %s (%s)\n\nWork: %s", w.Branch, shortSHA(w.Head), w.Target, shortSHA(base), w.BeadID)
+	if len(below) > 0 {
+		msg += "\n" + batchBelowPrefix + " " + strings.Join(below, ",")
+	}
 	hasAutoSave, err := hasAutoSaveCommits(wt, base, w.Head)
 	if err != nil {
 		return mergeOutcome{}, &InfraError{Stage: "inspect range", Err: err}

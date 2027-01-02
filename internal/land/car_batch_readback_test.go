@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
 )
@@ -58,6 +60,17 @@ func TestLandBatchReadBackThenLand(t *testing.T) {
 	}
 	m1 := bw.f.parents(top)[0]
 	want := map[string]string{w1.BeadID: m1, w2.BeadID: top}
+	msgs, err := bw.f.git.Open(bw.f.origin).CommitMessages(bw.f.base, top)
+	if err != nil {
+		t.Fatalf("CommitMessages: %v", err)
+	}
+	wantTop := fmt.Sprintf("land: %s (%s) onto %s (%s)\n\nWork: %s\nBatch-Below: %s", w2.Branch, shortSHA(w2.Head), w2.Target, shortSHA(m1), w2.BeadID, w1.BeadID)
+	for _, m := range msgs {
+		if (m.SHA == top && m.Message != wantTop) || (m.SHA == m1 && strings.Contains(m.Message, "Batch-Below:")) {
+			t.Errorf("merge message %s = %q; want top %q and no Batch-Below on the first member", shortSHA(m.SHA), m.Message, wantTop)
+		}
+	}
+	wantBatch := map[string][]string{w1.BeadID: nil, w2.BeadID: {w1.BeadID, w2.BeadID}}
 
 	bw.l.openRepo = open
 	for _, w := range []Work{w1, w2} {
@@ -65,8 +78,8 @@ func TestLandBatchReadBackThenLand(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Land(%s) = %v; want the landing finished from the target", w.BeadID, err)
 		}
-		if res.LandedCommit != want[w.BeadID] {
-			t.Errorf("Land(%s) landed %s; want its own merge commit %s", w.BeadID, res.LandedCommit, want[w.BeadID])
+		if res.LandedCommit != want[w.BeadID] || !slices.Equal(res.BatchBeads, wantBatch[w.BeadID]) {
+			t.Errorf("Land(%s) landed %s, batch %v; want its own merge commit %s and batch %v", w.BeadID, res.LandedCommit, res.BatchBeads, want[w.BeadID], wantBatch[w.BeadID])
 		}
 		b := bw.bead(t, w.BeadID)
 		if b.Status != "closed" || strings.Count(b.Notes, LandingNoteMarker) != 1 || RejectionBlocks(b.Notes) != 0 ||
@@ -83,8 +96,8 @@ func TestLandBatchReadBackThenLand(t *testing.T) {
 		if err := json.Unmarshal([]byte(line), &rec); err != nil {
 			t.Fatalf("decoding landing record: %v", err)
 		}
-		if rec.LandedCommit != want[rec.BeadID] {
-			t.Errorf("record for %s names %s; want %s", rec.BeadID, rec.LandedCommit, want[rec.BeadID])
+		if rec.LandedCommit != want[rec.BeadID] || !slices.Equal(rec.BatchBeads, wantBatch[rec.BeadID]) {
+			t.Errorf("record for %s names %s, batch %v; want %s and %v", rec.BeadID, rec.LandedCommit, rec.BatchBeads, want[rec.BeadID], wantBatch[rec.BeadID])
 		}
 	}
 	if len(bw.f.merger.calls) != 1 || bw.f.originMain() != top {
@@ -132,5 +145,71 @@ func TestLandBatchForgedStatusRejectsTheTop(t *testing.T) {
 	}
 	if len(cand.discarded) != 1 || len(bw.f.merger.calls) != 1 {
 		t.Errorf("discarded = %v, merges = %d; want the candidate discarded once after one merge attempt", cand.discarded, len(bw.f.merger.calls))
+	}
+}
+
+// TestLandBatchReadBackSingleLanding: a branch commit's Batch-Below gives a
+// recovered single landing no member list, and a failed read records nothing.
+func TestLandBatchReadBackSingleLanding(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name     string
+		message  string
+		mergeMsg string
+		failLog  bool
+		want     []string
+	}{
+		{name: "branch commit carrying Batch-Below", message: "feat: gt-one\n\nBatch-Below: gt-other"},
+		{name: "merge commit with empty Batch-Below", message: "feat: gt-one", mergeMsg: "Batch-Below: \t", want: []string{"gt-one"}},
+		{name: "merge message read fails", message: "feat: gt-one", failLog: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			bw := newBatchWorld(t)
+			bw.l.Candidate = &fakeCandidate{res: CandidateResult{State: CandidatePassed, Context: "ci / gate (push)"}}
+			w := bw.addWork(t, "gt-one", "polecat/one/gt-one+x1", bw.f.base, map[string]string{"g1.txt": "one\n"}, false)
+			w.Head = bw.f.git.Commit(t, bw.f.origin, w.Branch, tc.message, map[string]string{"g2.txt": "two\n"})
+			if err := bw.store.Put(reuseAskRecord(bw.key(t, w), bw.f.base, bw.l.now().Add(-time.Minute))); err != nil {
+				t.Fatal(err)
+			}
+			bw.f.merger.fn = func(req MergeRequest) error {
+				bw.f.setMain(req.Head)
+				return errors.New("the pass ended after the merge, before the record")
+			}
+			if _, err := bw.l.Land(context.Background(), w); err == nil {
+				t.Fatal("the first pass returned a landing it never recorded")
+			}
+			bw.f.merger.fn = nil
+			if tc.mergeMsg != "" {
+				bw.f.git.SetRef(t, bw.f.origin, "refs/heads/main", bw.f.base)
+				bw.f.git.Commit(t, bw.f.origin, "main",
+					landMergeMarker(w)+shortSHA(w.Head)+")\n\nWork: "+w.BeadID+"\n"+tc.mergeMsg,
+					map[string]string{"g1.txt": "one\n", "g2.txt": "two\n"})
+			}
+			if tc.failLog {
+				open := bw.l.openRepo
+				bw.l.openRepo = func(dir string) Repo { return unreadableRange{Repo: open(dir), err: errors.New("git log failed")} }
+			}
+			res, err := bw.l.Land(context.Background(), w)
+			if tc.failLog {
+				var infra *InfraError
+				if !errors.As(err, &infra) || infra.Stage != "read the landing's message" || res.LandedCommit != "" || len(bw.f.landingLines()) != 0 || bw.bead(t, w.BeadID).Status == "closed" {
+					t.Fatalf("Land = %+v, %T %v, landings=%q; want an *InfraError at the message read and no record", res, err, err, bw.f.landingLines())
+				}
+				return
+			}
+			lines := bw.f.landingLines()
+			if err != nil || !slices.Equal(res.BatchBeads, tc.want) || len(lines) != 1 {
+				t.Fatalf("Land = %+v, %v, landings=%q; want batch %v and one recovered record", res, err, lines, tc.want)
+			}
+			var rec LandingRecord
+			if err := json.Unmarshal([]byte(lines[0]), &rec); err != nil {
+				t.Fatalf("decoding record: %v", err)
+			}
+			if !slices.Equal(rec.BatchBeads, tc.want) {
+				t.Errorf("record BatchBeads = %v; want %v", rec.BatchBeads, tc.want)
+			}
+		})
 	}
 }
