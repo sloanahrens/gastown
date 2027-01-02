@@ -6,6 +6,8 @@ import (
 	"path"
 	"strconv"
 	"strings"
+
+	"github.com/steveyegge/gastown/internal/checkpoint"
 )
 
 // lockFileNames are the package-manager lock files whose added lines are left
@@ -32,9 +34,10 @@ func IsLockFile(p string) bool { return isLockFile(p) }
 // AddedLinesSince returns the number of lines the working tree adds over the
 // merge base of base and HEAD: the added column of `git diff --numstat -z -M
 // --merge-base base` (a binary file's "-" counts 0) plus the line count of
-// every untracked file, or the error of the git command that failed, never a
-// partial count. Lines base deleted after the branch forked are not counted as
-// added by the branch. diff --merge-base needs git 2.30 or later.
+// every untracked file except lock files and throwaway paths
+// (checkpoint.IsThrowawayPath), or the error of the git command that failed,
+// never a partial count. Lines base deleted after the branch forked are not
+// counted as added by the branch. diff --merge-base needs git 2.30 or later.
 func (g *Git) AddedLinesSince(base string) (int, error) {
 	// --merge-base diffs from the merge base of base and HEAD, not from base's
 	// tip, so a line base deleted since the fork is not charged to the branch.
@@ -181,9 +184,9 @@ func NumstatSize(out string) (added, files int, err error) {
 }
 
 // addedLinesInUntrackedFiles counts the lines of the files git reports as
-// untracked, leaving out untracked lock files. A clone with no untracked file
-// adds nothing, and git grep is not run: with no path it would search the
-// worktree.
+// untracked, leaving out untracked lock files and throwaway paths
+// (checkpoint.IsThrowawayPath). A clone with no untracked file adds nothing,
+// and git grep is not run: with no path it would search the worktree.
 func (g *Git) addedLinesInUntrackedFiles() (int, error) {
 	// Raw output, not run's trimmed: a path may begin or end with a space, and
 	// TrimSpace would eat it. -z keeps a name that holds a space, a quote or a
@@ -194,7 +197,7 @@ func (g *Git) addedLinesInUntrackedFiles() (int, error) {
 	}
 	var paths []string
 	for _, p := range strings.Split(out, "\x00") {
-		if p != "" && !isLockFile(p) {
+		if p != "" && !isLockFile(p) && !checkpoint.IsThrowawayPath(p) {
 			paths = append(paths, p)
 		}
 	}
