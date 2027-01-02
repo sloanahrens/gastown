@@ -26,10 +26,10 @@ func TestOverrunSizeCountSandboxRunsOnlyAllowedCalls(t *testing.T) {
 			case len(args) > 0 && args[0] == "diff":
 				return []byte("1\t0\tinternal/foo.go\x00"), nil
 			case len(args) > 0 && args[0] == "--literal-pathspecs":
-				return []byte("scratch/notes.txt\x001\n"), nil
+				return []byte("notes/draft.txt\x001\n"), nil
 			}
 			// The untracked listing: one path, so the grep batch runs.
-			return []byte("scratch/notes.txt\x00"), nil
+			return []byte("notes/draft.txt\x00"), nil
 		}, nil
 	}
 
