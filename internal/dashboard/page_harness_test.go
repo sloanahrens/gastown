@@ -40,21 +40,24 @@ import (
 // stub loads) and the clock only moves under __advance, so nothing redraws or
 // reconnects behind a test that only reads.
 const pageStubJS = `
+// scrollTop stays an own accessor of every element, because a test wraps the
+// element's own descriptor; the getter and setter are written once here and
+// defined per element in __el. The stub has no layout, so the scroll range is
+// modelled the way a browser clamps it: a row is 24px tall, the viewport is
+// 200px, and a scrollTop write lands inside [0, scrollHeight - clientHeight].
+// A write past the end reads back at the end, and a write made before the rows
+// are drawn reads back at 0.
+function __scrollTopGet() { return this._scrollTop; }
+function __scrollTopSet(v) {
+  var max = Math.max(0, this.scrollHeight - this.clientHeight);
+  this._scrollTop = Math.min(Math.max(0, Math.round(Number(v) || 0)), max);
+}
 // __elProto holds an element's methods and accessors once for the whole page,
 // so a boot does not rebuild them for every element it creates; __el below
 // gives each element only its own data fields.
 var __elProto = {
-  // The stub has no layout, so the scroll range is modelled the way a browser
-  // clamps it: a row is 24px tall, the viewport is 200px, and a scrollTop write
-  // lands inside [0, scrollHeight - clientHeight]. A write past the end reads
-  // back at the end, and a write made before the rows are drawn reads back at 0.
   get scrollHeight() { return __rowCount(this) * 24; },
   get clientHeight() { return 200; },
-  get scrollTop() { return this._scrollTop; },
-  set scrollTop(v) {
-    var max = Math.max(0, this.scrollHeight - this.clientHeight);
-    this._scrollTop = Math.min(Math.max(0, Math.round(Number(v) || 0)), max);
-  },
   // children answers what a browser's HTMLCollection does and no more: a length,
   // an index, item() and iteration. It has no map, forEach, filter or find, so a
   // page that calls an array method on it throws here as it would in a browser
@@ -232,6 +235,7 @@ function __el(tag) {
   e.style = Object.create(__styleProto);
   e.style._v = {};
   e._scrollTop = 0;
+  Object.defineProperty(e, "scrollTop", { get: __scrollTopGet, set: __scrollTopSet, enumerable: true, configurable: true });
   // parentNode is what closest walks: the browser fills it in on append, and
   // the fold is the one handler that asks what a click landed on.
   e.parentNode = null;
