@@ -597,9 +597,10 @@ func TestLandAcceptedRiskAuditRecordsOneNoteAndOneAlert(t *testing.T) {
 	rev := &recordBeadReviewer{verdict: Verdict{Verdict: VerdictApprove, Score: 0.9}}
 	l := f.lander()
 	l.Reviewer = rev
-	var keys []string
-	l.AcceptedRiskAlert = func(key, _ string) error {
+	var keys, messages []string
+	l.AcceptedRiskAlert = func(key, message string) error {
 		keys = append(keys, key)
+		messages = append(messages, message)
 		return nil
 	}
 	if _, err := l.Land(context.Background(), f.work); err != nil {
@@ -612,6 +613,11 @@ func TestLandAcceptedRiskAuditRecordsOneNoteAndOneAlert(t *testing.T) {
 	if n := strings.Count(issue.Notes, AcceptedRiskUsedMarker); n != 1 {
 		t.Fatalf("the bead carries %d %s notes, want one; notes:\n%s", n, AcceptedRiskUsedMarker, issue.Notes)
 	}
+	wantNote := fmt.Sprintf("%s: 1 accepted-risk comment(s) sent to the review at %s; this does not say the review honored them",
+		AcceptedRiskUsedMarker, shortSHA(f.work.Head))
+	if !strings.Contains(issue.Notes, wantNote) {
+		t.Errorf("the note does not say the comment was sent and that this does not say it was honored:\n%s", issue.Notes)
+	}
 	c := comments[0]
 	for _, want := range []string{c.ID, c.Author, c.CreatedAt, "the cloud key mount is approved by the design"} {
 		if !strings.Contains(issue.Notes, want) {
@@ -620,6 +626,11 @@ func TestLandAcceptedRiskAuditRecordsOneNoteAndOneAlert(t *testing.T) {
 	}
 	if want := []string{"accepted-risk:" + f.work.BeadID + ":" + shortSHA(f.work.Head)}; !slices.Equal(keys, want) {
 		t.Errorf("attention keys = %q, want %q", keys, want)
+	}
+	wantMessage := fmt.Sprintf("om review of %s at %s was sent 1 accepted risk(s); see the bead's ACCEPTED-RISK USED note",
+		f.work.BeadID, shortSHA(f.work.Head))
+	if !slices.Equal(messages, []string{wantMessage}) {
+		t.Errorf("attention messages = %q, want %q", messages, []string{wantMessage})
 	}
 }
 
