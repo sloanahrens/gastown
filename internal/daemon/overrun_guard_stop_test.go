@@ -16,6 +16,7 @@ import (
 	"github.com/steveyegge/gastown/internal/agentpause"
 	"github.com/steveyegge/gastown/internal/attention"
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/beads/beadsfake"
 	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/estop"
 	"github.com/steveyegge/gastown/internal/events"
@@ -1323,6 +1324,63 @@ func TestCollectOverrunStopped_ItemNamesBeadAndElapsed(t *testing.T) {
 	}
 	if !strings.Contains(it.Summary, "gt-aaa11") || !strings.Contains(it.Summary, "20m3s") {
 		t.Errorf("summary %q lacks the bead or the elapsed time", it.Summary)
+	}
+}
+
+// A needs-overseer bead stopped by the guard raises its item; one with no readable stop raises none; both labels raise only needs-split; a failed list fails the collection.
+func TestCollectOverrunStopped_NeedsOverseer(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, stop, corrupt  string
+		issues               []beads.Issue
+		wantKey, wantSummary string
+		wantErr              bool
+	}{
+		{"stopped overseer", "gt-ovs11", "", []beads.Issue{{ID: "gt-ovs11", Status: "open", Labels: []string{polecat.NeedsOverseerLabel}}}, "overrun:gt-ovs11", "gt-ovs11 stopped after 20m3s; held for the overseer", false},
+		{"no readable stop", "gt-ovs23", "gt-ovs22", []beads.Issue{{ID: "gt-ovs21", Status: "open", Labels: []string{polecat.NeedsOverseerLabel}}, {ID: "gt-ovs22", Status: "open", Labels: []string{polecat.NeedsOverseerLabel}}, {ID: "gt-ovs23", Status: "open", Labels: []string{polecat.NeedsOverseerLabel}}}, "overrun:gt-ovs23", "gt-ovs23 stopped after 20m3s; held for the overseer", false},
+		{"both labels", "gt-both1", "", []beads.Issue{{ID: "gt-both1", Status: "open", Labels: []string{polecat.NeedsSplitLabel, polecat.NeedsOverseerLabel}}}, "overrun:gt-both1", "gt-both1 stopped after 20m3s (20 minute rule); needs a split", false},
+		{"overseer list fails", "gt-ovs31", "", nil, "", "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			d, _ := newOverrunDaemon(t, false)
+			if err := writeOverrunState(d.config.TownRoot, overrunState{Bead: tc.stop, Elapsed: 20*time.Minute + 3*time.Second, StoppedAt: overrunSlung}); err != nil {
+				t.Fatal(err)
+			}
+			if tc.corrupt != "" {
+				path, err := overrunStatePath(d.config.TownRoot, tc.corrupt)
+				if err != nil {
+					t.Fatal(err)
+				}
+				// A directory where the state file belongs cannot be read.
+				if err := os.MkdirAll(path, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			bd := beadsfake.New(beadsfake.WithPrefix("gt"))
+			bd.Seed(tc.issues...)
+			lists := 0
+			d.openWorkBeads = func([]string, time.Duration) workBeadReader {
+				lists++
+				if tc.wantErr && lists == 2 {
+					return failingWorkBeads{}
+				}
+				return bd
+			}
+			d.knownRigsCache, d.knownRigsCacheValid = []string{"gastown"}, true
+			items, err := (&attentionSources{d: d, now: overrunSlung}).collectOverrunStopped(context.Background())
+			if tc.wantErr != (err != nil) || (err != nil && !strings.Contains(err.Error(), "store unavailable")) {
+				t.Fatalf("err = %v, want an error: %v", err, tc.wantErr)
+			}
+			if err != nil {
+				return
+			}
+			if len(items) != 1 || items[0].Key != tc.wantKey || items[0].Bead != strings.TrimPrefix(tc.wantKey, "overrun:") ||
+				items[0].Kind != attention.KindOverrunStopped || items[0].Severity != attention.SeverityLow || items[0].Rig != "gastown" ||
+				items[0].Summary != tc.wantSummary {
+				t.Fatalf("items = %+v, want one low overrun-stopped item keyed %s with summary %q", items, tc.wantKey, tc.wantSummary)
+			}
+		})
 	}
 }
 
