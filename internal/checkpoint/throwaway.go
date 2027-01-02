@@ -10,11 +10,15 @@ import (
 // live system and does not intend to commit: a diagnostic test run once and
 // deleted, a /tmp copy, an editor backup, a patch leftover.
 //
-// They reach the target through the machine-generated commits rather than
-// through the polecat. checkpoint_dog and gt done's gt-pvx safety net both run
-// `git add -A` over a live worktree, and gt done collapses HEAD's TREE into the
-// submitted commit, so a scratch file snapshotted between two dog cycles is
-// submitted even after the polecat deletes it.
+// They can reach the target through the machine-generated commits. Both
+// checkpoint_dog and gt done's safety net (autoSaveUncommittedWork) run
+// `git add -A` over a live worktree and then unstage the throwaway files it
+// would add, so those files stay untracked. As a backstop, gt done refuses to
+// submit a branch that adds a throwaway file (reportThrowawayPaths) unless
+// --allow-throwaway-paths is given: gt done submits HEAD's tree, so a throwaway
+// file committed on the branch lands even if it is later deleted from the
+// working tree. It can get there when a polecat commits it, from an older
+// checkpoint commit, or when the list does not recognize its shape.
 //
 // The rule is an explicit ignore list rather than a heuristic, and it governs
 // paths being ADDED to the repository: a modification to a file git already
