@@ -88,6 +88,30 @@ func TestGroupByBoxes(t *testing.T) {
 	}
 }
 
+// TestGroupByBoxesGateCommands: a run-less box takes spec.Gate's go test
+// commands, its own Run: is kept, and a Gate with no go test is refused.
+func TestGroupByBoxesGateCommands(t *testing.T) {
+	t.Parallel()
+	const gateCmd = "go test ./internal/config -count=1 && go test ./internal/config -run TestMore -count=1"
+	runless := Box{Text: "The setting is read."}
+	own := Box{Text: "The default is kept. Run: go test ./internal/config -run TestDefault", Run: "go test ./internal/config -run TestDefault"}
+	spec := specWith("- Edit internal/config/env.go.", runless, own, Box{Text: "The guard holds."})
+	spec.Gate = "go vet ./internal/config && " + gateCmd
+	got, err := GroupByBoxes(spec)
+	if err != nil {
+		t.Fatalf("GroupByBoxes() error = %v, want none", err)
+	}
+	want := []Box{{Text: runless.Text, Run: gateCmd}, own, {Text: "The guard holds.", Run: gateCmd}}
+	if boxesGot := append(append([]Box(nil), got[0].Boxes...), got[1].Boxes...); !reflect.DeepEqual(boxesGot, want) {
+		t.Errorf("boxes = %+v, want %+v", boxesGot, want)
+	}
+	noTest := specWith("- Edit internal/config/env.go.", runless, Box{Text: "The guard holds."})
+	noTest.Gate = "make gate"
+	if _, err := GroupByBoxes(noTest); err == nil || !strings.Contains(err.Error(), "no Run command") {
+		t.Errorf("GroupByBoxes() with a non-go-test Gate error = %v, want one naming \"no Run command\"", err)
+	}
+}
+
 // TestGroupByBoxesRefuses: a spec without two boxes, a box without a go test
 // Run command, or bullets naming more than one package (or the root package) is
 // an error naming its cause.

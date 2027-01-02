@@ -79,6 +79,22 @@ One package, three boxes.
 - [ ] The printer works. Run: go test ./internal/alpha -run TestPrint
 `
 
+// splitGatedBoxesDescription names one package and two boxes with no Run:
+// sentence, each taking the go test command its Gate names.
+const splitGatedBoxesDescription = `## Goal
+One package, two run-less boxes.
+
+## Constraints
+- Add the parser to internal/alpha/alpha.go.
+
+## Gate
+go test ./internal/alpha -count=1
+
+## Acceptance
+- [ ] The parser works.
+- [ ] The lexer works.
+`
+
 // splitUnboxedPackageDescription names beta in a bullet but tests only alpha,
 // so beta's file group has no acceptance box for its piece to carry.
 const splitUnboxedPackageDescription = `## Goal
@@ -176,6 +192,22 @@ func TestSpecSplitFallsBackToBoxes(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("output lacks %q:\n%s", want, got)
 		}
+	}
+}
+
+// TestSpecSplitGateCommands: a one-package bead whose boxes have no Run: plans
+// by acceptance boxes, and both pieces' Gate sections hold the Gate's command.
+func TestSpecSplitGateCommands(t *testing.T) {
+	t.Parallel()
+	db := beadsfake.New()
+	mustBead(t, db, beads.CreateOptions{ID: "gt-split", Title: "split", Description: splitGatedBoxesDescription})
+	var out bytes.Buffer
+	if err := runSpecSplitOn(&out, "gt-split", true, db.Show, func(string) *specdispatch.TargetTree { return splitTree() }, splitPassingCheck()); err != nil {
+		t.Fatalf("runSpecSplitOn() error = %v, want none", err)
+	}
+	got := out.String()
+	if !strings.Contains(got, "strategy: by acceptance boxes") || strings.Count(got, "## Gate\n\ngo test ./internal/alpha -count=1\n") != 2 {
+		t.Errorf("output = %s, want the by acceptance boxes strategy and two pieces whose Gate holds the command", got)
 	}
 }
 

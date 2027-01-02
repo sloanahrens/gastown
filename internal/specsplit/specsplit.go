@@ -18,6 +18,9 @@ import (
 type Spec struct {
 	// Constraints is the bead's Constraints section body, bullets included.
 	Constraints string
+	// Gate is the bead's Gate section body: the go test commands a box with no
+	// Run: sentence takes.
+	Gate string
 	// Acceptance is the bead's acceptance text: one boxed item per line, each
 	// naming the Run: command that verifies it.
 	Acceptance string
