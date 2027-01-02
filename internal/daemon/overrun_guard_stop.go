@@ -70,9 +70,9 @@ const (
 //     is on origin and the label is rework, not needs-split: the comment names
 //     the commit and tells the next polecat to reuse the branch and run
 //     gt done. A branch holding nothing beyond the rig's target is handed back
-//     the same way with no label and a note naming the target, so it is slung
-//     fresh. Every other stop (a checkpoint that committed or gave up, a push
-//     that gave up, no branch on origin, an older or undated head) keeps needs-split.
+//     with needs-overseer, held for the overseer rather than slung again. Every
+//     other stop (a checkpoint that committed or gave up, a push that gave up,
+//     no branch on origin, an older or undated head) keeps needs-split.
 //     The molecule the bead carried is ended with the hand-back
 //     (handBackEndingMolecule), so the run leaves none open. The attention
 //     item for the stop is derived from that hand-back

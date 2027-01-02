@@ -427,23 +427,23 @@ func TestHandBackEndingMoleculeRecordsResumeBranch(t *testing.T) {
 }
 
 // A seat that made no commit goes back through HandBackNoWork: open, unassigned,
-// unlabelled, with the no-work comment, and its molecule ended. A seat without
-// NoWork keeps the needs-split hand-back.
+// held with needs-overseer for the overseer, with the no-work comment, and its
+// molecule ended. A seat without NoWork keeps the needs-split hand-back.
 func TestHandBackEndingMoleculeNoWork(t *testing.T) {
 	t.Parallel()
 	noWork := stopSeat
 	noWork.NoWork, noWork.EmptyBranchTarget = true, "main"
 
-	t.Run("no-work seat goes back unlabelled and ends its molecule", func(t *testing.T) {
+	t.Run("no-work seat goes back held for the overseer and ends its molecule", func(t *testing.T) {
 		t.Parallel()
 		s := newMolStore(t)
 		if _, err := s.handBackAs(t, noWork); err != nil {
 			t.Fatalf("hand-back: %v", err)
 		}
-		if work := s.work(t); work.Status != "open" || work.Assignee != "" || len(work.Labels) != 0 {
-			t.Errorf("bead = status %q assignee %q labels %v, want open, unassigned, unlabelled", work.Status, work.Assignee, work.Labels)
+		if work := s.work(t); work.Status != "open" || work.Assignee != "" || !beads.HasLabel(work, polecat.NeedsOverseerLabel) || beads.HasLabel(work, polecat.NeedsSplitLabel) {
+			t.Errorf("bead = status %q assignee %q labels %v, want open, unassigned, %s and not %s", work.Status, work.Assignee, work.Labels, polecat.NeedsOverseerLabel, polecat.NeedsSplitLabel)
 		}
-		if got := commentTexts(t, s, molWorkBead); len(got) != 1 || !strings.Contains(got[0], "not a size finding") {
+		if got := commentTexts(t, s, molWorkBead); len(got) != 1 || !strings.Contains(got[0], "Held for the overseer") {
 			t.Errorf("comments = %q, want the no-work comment", got)
 		}
 		for _, id := range append([]string{molRoot}, molSteps...) {

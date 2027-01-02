@@ -33,9 +33,9 @@ type overrunHandBackStore interface {
 // origin, polecat.HandBackUnchanged when seat.UnchangedSHA names a resumed head
 // the seat added no commit to, polecat.HandBackEmptyBranch when seat.EmptyBranchTarget
 // names a target the branch holds nothing beyond, or polecat.HandBackNoWork when seat.NoWork
-// is set) and then ends the molecule the bead carried, so a stopped run
-// leaves no open molecule beside the one a re-dispatch pours. The bead is
-// closed by neither step, which is why the closeMoleculeOfClosedBead path
+// is set, which holds the bead with needs-overseer) and then ends the molecule the bead
+// carried, so a stopped run leaves no open molecule beside the one a re-dispatch pours.
+// The bead is closed by neither step, which is why the closeMoleculeOfClosedBead path
 // never sees it.
 //
 // The molecule is named from the bead before the hand-back: once the bead is

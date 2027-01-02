@@ -2165,9 +2165,9 @@ func TestStop_ResumedHeadWithNoCommitIsHandedBackAsNeedsOverseer(t *testing.T) {
 // since it was slung has produced no work: the stop is an overrun, and the bead
 // goes back rather than back as finished work, which the next polecat's
 // stand-down would turn into another wasted session. A head the rig's target
-// already contains is no work to resume either: the bead goes back with no
-// label and says it made no commit, so it is slung fresh. A head the seat did
-// commit after its sling and beyond the target still goes back as rework.
+// already contains is no work to resume either: the bead goes back with
+// needs-overseer and says it made no commit, held for the overseer. A head the
+// seat did commit after its sling and beyond the target still goes back as rework.
 func TestOverrunStopIdleReworkSeatIsNotHandedBackAsFinished(t *testing.T) {
 	t.Parallel()
 	// keptText is what a stop with unfinished work writes, reworkText what a
@@ -2198,6 +2198,7 @@ func TestOverrunStopIdleReworkSeatIsNotHandedBackAsFinished(t *testing.T) {
 			name:      "origin's head is one main already contains",
 			committed: overrunSlung.Add(5 * time.Minute),
 			mainHolds: true,
+			wantLabel: polecat.NeedsOverseerLabel,
 		},
 		{
 			// The empty-branch note needs a branch origin really holds.
@@ -2274,7 +2275,7 @@ func TestOverrunStopIdleReworkSeatIsNotHandedBackAsFinished(t *testing.T) {
 			if work.Status != "open" || work.Assignee != "" {
 				t.Errorf("bead = status %q assignee %q, want open and unassigned", work.Status, work.Assignee)
 			}
-			for _, label := range []string{polecat.NeedsSplitLabel, polecat.ReworkLabel} {
+			for _, label := range []string{polecat.NeedsSplitLabel, polecat.ReworkLabel, polecat.NeedsOverseerLabel} {
 				if got := beads.HasLabel(work, label); got != (label == tc.wantLabel) {
 					t.Errorf("bead labels %v: %s present %v, want %v", work.Labels, label, got, label == tc.wantLabel)
 				}
@@ -2283,8 +2284,8 @@ func TestOverrunStopIdleReworkSeatIsNotHandedBackAsFinished(t *testing.T) {
 				t.Errorf("state ReworkSHA = %q, want %q", st.ReworkSHA, tc.wantRework)
 			}
 			switch {
-			case tc.wantLabel == "":
-				for _, part := range []string{"with no commit on its branch", "not a size finding", "starts it fresh"} {
+			case tc.wantLabel == polecat.NeedsOverseerLabel:
+				for _, part := range []string{"with no commit on its branch", "Held for the overseer", "remove needs-overseer"} {
 					if !strings.Contains(comments, part) {
 						t.Errorf("comment %q lacks %q", comments, part)
 					}
