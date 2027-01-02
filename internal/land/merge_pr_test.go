@@ -249,9 +249,9 @@ func TestForgejoMergerLeavesTheCandidateWhenTheMergeDidNotHappen(t *testing.T) {
 }
 
 // TestForgejoMergerDeletesTheSourceBranchOnlyAtTheMergedHead: after a confirmed
-// merge the source polecat/ or crew/ branch is deleted after land/<bead> only
-// while its tip is the merged head; a pushed-again branch keeps
-// commits that did not merge. A failed read or delete deletes nothing.
+// merge the source polecat/, crew/ or off/ branch is deleted after
+// land/<bead> only while its tip is the merged head; a pushed-again branch
+// keeps commits that did not merge. A failed read or delete deletes nothing.
 func TestForgejoMergerDeletesTheSourceBranchOnlyAtTheMergedHead(t *testing.T) {
 	t.Parallel()
 	const crewBranch = "crew/bird/gt-abc"
@@ -266,6 +266,11 @@ func TestForgejoMergerDeletesTheSourceBranchOnlyAtTheMergedHead(t *testing.T) {
 	}{
 		{name: "a crew branch at the merged head is deleted", branch: crewBranch, tip: mergeHead, reads: 1,
 			wantDeleted: []string{"land/gt-abc", crewBranch}, wantLog: "deleted " + crewBranch + " after the merge"},
+		{name: "an off branch at the merged head is deleted", branch: "off/app-20261230T134700", tip: mergeHead, reads: 1,
+			wantDeleted: []string{"land/gt-abc", "off/app-20261230T134700"}, wantLog: "deleted off/app-20261230T134700 after the merge"},
+		{name: "an off branch whose tip is not the merged head is left", branch: "off/app-20261230T134700",
+			tip: "fedcba9876543210fedcba9876543210fedcba98", reads: 1, wantDeleted: []string{"land/gt-abc"},
+			wantLog: "left off/app-20261230T134700: tip fedcba98 is not the merged head 01234567; the branch moved past the merged head"},
 		{name: "a tip newer than the merged head is left", tip: "fedcba9876543210fedcba9876543210fedcba98", reads: 1,
 			wantDeleted: []string{"land/gt-abc"}, wantLog: "left " + fixtureBranch + ": tip fedcba98 is not the merged head 01234567; the branch moved past the merged head"},
 		{name: "a read that fails is left", readErr: failedRead, reads: 1, wantDeleted: []string{"land/gt-abc"}, wantLog: "left " + fixtureBranch + ": could not read the branch tip"},
