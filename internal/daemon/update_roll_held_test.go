@@ -45,6 +45,28 @@ func TestUpdateRollHeldTooLongWakes(t *testing.T) {
 	assert.Empty(t, r.cluster.calls, "a held roll created a Job")
 }
 
+// TestUpdateRollHeldForBudgetCheck: a roll waits while the daily budget check
+// is running, so the check can finish and write its record; once the check
+// ends, the next trigger creates the Job.
+func TestUpdateRollHeldForBudgetCheck(t *testing.T) {
+	t.Parallel()
+
+	r := newUpdateJobRig(t, &config.UpdateConfig{Enabled: true, Window: "03:00"})
+	green := r.commits[2]
+	r.pairFor(t, green, true, true)
+
+	r.d.tierSweepBudgetRunning.Store(true)
+	r.d.triggerUpdate()
+
+	assert.Empty(t, r.cluster.calls, "a roll started while the daily budget check ran")
+	assert.Contains(t, r.logs.String(), "the daily budget check is running; not starting a roll")
+
+	r.d.tierSweepBudgetRunning.Store(false)
+	r.d.triggerUpdate()
+
+	assert.Equal(t, []string{"gt-update-" + green[:12]}, r.cluster.calls, "the next trigger after the check ended did not create the Job")
+}
+
 // TestUpdateRollHeldClears: a free flag clears the held item, and a hold that
 // starts again counts from its own start, not from the first one.
 func TestUpdateRollHeldClears(t *testing.T) {

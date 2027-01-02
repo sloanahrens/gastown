@@ -284,7 +284,8 @@ finds the first and starts nothing.
 - The daemon also holds a roll while a `gt-update-*` Job for any commit is
   still active, while main's tip is red, while main's verdict is unknown, or
   while main's verdict is still pending past the bound in
-  `internal/daemon/update_job.go`. A read that fails holds the roll too.
+  `internal/daemon/update_job.go`. A read that fails holds the roll too. A roll
+  also waits while the daily budget check is running.
 - A Job the cluster already holds for the commit counts as already launched,
   whether it is running, completed or failed. So a commit whose Job failed is
   not rolled again by the daemon. To retry it, delete that Job first:
