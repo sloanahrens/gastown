@@ -40,6 +40,110 @@ import (
 // stub loads) and the clock only moves under __advance, so nothing redraws or
 // reconnects behind a test that only reads.
 const pageStubJS = `
+// __elProto holds an element's methods and accessors once for the whole page,
+// so a boot does not rebuild them for every element it creates; __el below
+// gives each element only its own data fields.
+var __elProto = {
+  // The stub has no layout, so the scroll range is modelled the way a browser
+  // clamps it: a row is 24px tall, the viewport is 200px, and a scrollTop write
+  // lands inside [0, scrollHeight - clientHeight]. A write past the end reads
+  // back at the end, and a write made before the rows are drawn reads back at 0.
+  get scrollHeight() { return __rowCount(this) * 24; },
+  get clientHeight() { return 200; },
+  get scrollTop() { return this._scrollTop; },
+  set scrollTop(v) {
+    var max = Math.max(0, this.scrollHeight - this.clientHeight);
+    this._scrollTop = Math.min(Math.max(0, Math.round(Number(v) || 0)), max);
+  },
+  // children answers what a browser's HTMLCollection does and no more: a length,
+  // an index, item() and iteration. It has no map, forEach, filter or find, so a
+  // page that calls an array method on it throws here as it would in a browser
+  // (gt-bqxpz). A test that wants the array reads children.__arr.
+  get children() {
+    var k = this._kids, o = { length: k.length, item: function (i) { return k[i] || null; } };
+    for (var i = 0; i < k.length; i++) o[i] = k[i];
+    Object.defineProperty(o, "__arr", { value: k.slice() });
+    o[Symbol.iterator] = function () { return k[Symbol.iterator](); };
+    return o;
+  },
+  get childElementCount() { return this._kids.length; },
+  get firstChild() { return this._kids.length ? this._kids[0] : null; },
+  get textContent() {
+    if (this._kids.length) {
+      var s = "";
+      for (var i = 0; i < this._kids.length; i++) s += this._kids[i].textContent;
+      return s;
+    }
+    return this._text;
+  },
+  set textContent(v) { this._kids = []; this._text = v == null ? "" : String(v); },
+  append: function () { for (var i = 0; i < arguments.length; i++) { arguments[i].parentNode = this; this._kids.push(arguments[i]); } },
+  appendChild: function (n) { n.parentNode = this; this._kids.push(n); return n; },
+  prepend: function () { for (var i = arguments.length - 1; i >= 0; i--) { arguments[i].parentNode = this; this._kids.unshift(arguments[i]); } },
+  replaceChildren: function () {
+    this._kids = [];
+    this._text = "";
+    for (var i = 0; i < arguments.length; i++) { arguments[i].parentNode = this; this._kids.push(arguments[i]); }
+  },
+  // remove takes the element out of its parent, as the browser does, so a
+  // redraw that clears a box around one child leaves that child in place.
+  remove: function () {
+    var p = this.parentNode;
+    if (p) p._kids = p._kids.filter(function (k) { return k !== this; }, this);
+    this.parentNode = null;
+  },
+  focus: function () { document.activeElement = this; },
+  setAttribute: function (k, v) { this["attr_" + k] = v; },
+  getAttribute: function (k) { return this["attr_" + k]; },
+  // An attribute the page set, or the markup declared on a section the stub
+  // built; hasAttribute is how a pane opts out of the fold's default list.
+  hasAttribute: function (k) { return Object.prototype.hasOwnProperty.call(this, "attr_" + k); },
+  addEventListener: function (type, fn) {
+    if (!this._listeners) this._listeners = {};
+    (this._listeners[type] = this._listeners[type] || []).push(fn);
+  },
+  removeEventListener: function (type, fn) {
+    if (!this._listeners || !this._listeners[type]) return;
+    this._listeners[type] = this._listeners[type].filter(function (f) { return f !== fn; });
+  },
+  querySelector: function (sel) { return __find(this, sel); },
+  querySelectorAll: function (sel) { return __findAll(this, sel); },
+  // closest answers a comma-separated list of tag names and classes, which is
+  // the shape the fold's "did this click land on a control" question takes.
+  // Any other selector is null, so a test that needs one fails rather than
+  // matching an ancestor it should not.
+  closest: function (sel) {
+    var parts = String(sel).split(",").map(function (s) { return s.trim(); }).filter(Boolean);
+    var n = this;
+    while (n) {
+      for (var i = 0; i < parts.length; i++) {
+        var p = parts[i];
+        if (p.charAt(0) === "." ? __cls(n, p.slice(1)) : n.tagName && n.tagName.toLowerCase() === p.toLowerCase()) return n;
+      }
+      n = n.parentNode || null;
+    }
+    return null;
+  },
+  contains: function () { return false; }
+};
+// classList and style are shared the same way: each element still gets its own
+// classList object (which points back through _e) and its own style object.
+var __classListProto = {
+  toggle: function (c, on) {
+    var e = this._e;
+    var want = on === undefined ? e.className.split(" ").indexOf(c) < 0 : !!on;
+    var parts = e.className.split(" ").filter(function (x) { return x && x !== c; });
+    if (want) parts.push(c);
+    e.className = parts.join(" ");
+    return want;
+  },
+  add: function (c) { if (!this.contains(c)) this._e.className = (this._e.className ? this._e.className + " " : "") + c; },
+  remove: function (c) { var e = this._e; e.className = e.className.split(" ").filter(function (x) { return x && x !== c; }).join(" "); },
+  contains: function (c) { return this._e.className.split(" ").indexOf(c) >= 0; }
+};
+var __styleProto = {
+  setProperty: function (k, v) { this._v[k] = String(v); }
+};
 var __byId = {};
 __ids.forEach(function (id) { __byId[id] = __el("div"); });
 // __sections is the page's own grid, built from the markup: one element per
@@ -114,116 +218,25 @@ function __fireOn(e, type, ev) {
   for (var i = 0; i < ls.length; i++) ls[i](ev || { type: type, target: e });
 }
 function __el(tag) {
-  var e = {
-    tagName: String(tag).toUpperCase(), _kids: [], _text: "",
-    className: "", title: "", hidden: false, tabIndex: 0,
-    dataset: {},
-    // The Deploys block sets its ch-based column widths through style, so the
-    // stub keeps what the page writes there.
-    style: null,
-    // The stub has no layout, so the scroll range is modelled the way a browser
-    // clamps it: a row is 24px tall, the viewport is 200px, and a scrollTop write
-    // lands inside [0, scrollHeight - clientHeight]. A write past the end reads
-    // back at the end, and a write made before the rows are drawn reads back at 0.
-    _scrollTop: 0,
-    get scrollHeight() { return __rowCount(this) * 24; },
-    get clientHeight() { return 200; },
-    get scrollTop() { return this._scrollTop; },
-    set scrollTop(v) {
-      var max = Math.max(0, this.scrollHeight - this.clientHeight);
-      this._scrollTop = Math.min(Math.max(0, Math.round(Number(v) || 0)), max);
-    },
-    // parentNode is what closest walks: the browser fills it in on append, and
-    // the fold is the one handler that asks what a click landed on.
-    parentNode: null,
-    // children answers what a browser's HTMLCollection does and no more: a length,
-    // an index, item() and iteration. It has no map, forEach, filter or find, so a
-    // page that calls an array method on it throws here as it would in a browser
-    // (gt-bqxpz). A test that wants the array reads children.__arr.
-    get children() {
-      var k = this._kids, o = { length: k.length, item: function (i) { return k[i] || null; } };
-      for (var i = 0; i < k.length; i++) o[i] = k[i];
-      Object.defineProperty(o, "__arr", { value: k.slice() });
-      o[Symbol.iterator] = function () { return k[Symbol.iterator](); };
-      return o;
-    },
-    get childElementCount() { return this._kids.length; },
-    get firstChild() { return this._kids.length ? this._kids[0] : null; },
-    get textContent() {
-      if (this._kids.length) {
-        var s = "";
-        for (var i = 0; i < this._kids.length; i++) s += this._kids[i].textContent;
-        return s;
-      }
-      return this._text;
-    },
-    set textContent(v) { this._kids = []; this._text = v == null ? "" : String(v); },
-    append: function () { for (var i = 0; i < arguments.length; i++) { arguments[i].parentNode = this; this._kids.push(arguments[i]); } },
-    appendChild: function (n) { n.parentNode = this; this._kids.push(n); return n; },
-    prepend: function () { for (var i = arguments.length - 1; i >= 0; i--) { arguments[i].parentNode = this; this._kids.unshift(arguments[i]); } },
-    replaceChildren: function () {
-      this._kids = [];
-      this._text = "";
-      for (var i = 0; i < arguments.length; i++) { arguments[i].parentNode = this; this._kids.push(arguments[i]); }
-    },
-    // remove takes the element out of its parent, as the browser does, so a
-    // redraw that clears a box around one child leaves that child in place.
-    remove: function () {
-      var p = this.parentNode;
-      if (p) p._kids = p._kids.filter(function (k) { return k !== this; }, this);
-      this.parentNode = null;
-    },
-    focus: function () { document.activeElement = this; },
-    setAttribute: function (k, v) { this["attr_" + k] = v; },
-    getAttribute: function (k) { return this["attr_" + k]; },
-    // An attribute the page set, or the markup declared on a section the stub
-    // built; hasAttribute is how a pane opts out of the fold's default list.
-    hasAttribute: function (k) { return Object.prototype.hasOwnProperty.call(this, "attr_" + k); },
-    addEventListener: function (type, fn) {
-      if (!this._listeners) this._listeners = {};
-      (this._listeners[type] = this._listeners[type] || []).push(fn);
-    },
-    removeEventListener: function (type, fn) {
-      if (!this._listeners || !this._listeners[type]) return;
-      this._listeners[type] = this._listeners[type].filter(function (f) { return f !== fn; });
-    },
-    querySelector: function (sel) { return __find(this, sel); },
-    querySelectorAll: function (sel) { return __findAll(this, sel); },
-    // closest answers a comma-separated list of tag names and classes, which is
-    // the shape the fold's "did this click land on a control" question takes.
-    // Any other selector is null, so a test that needs one fails rather than
-    // matching an ancestor it should not.
-    closest: function (sel) {
-      var parts = String(sel).split(",").map(function (s) { return s.trim(); }).filter(Boolean);
-      var n = this;
-      while (n) {
-        for (var i = 0; i < parts.length; i++) {
-          var p = parts[i];
-          if (p.charAt(0) === "." ? __cls(n, p.slice(1)) : n.tagName && n.tagName.toLowerCase() === p.toLowerCase()) return n;
-        }
-        n = n.parentNode || null;
-      }
-      return null;
-    },
-    contains: function () { return false; },
-    classList: null
-  };
-  e.style = {
-    _v: {},
-    setProperty: function (k, v) { this._v[k] = String(v); }
-  };
-  e.classList = {
-    toggle: function (c, on) {
-      var want = on === undefined ? e.className.split(" ").indexOf(c) < 0 : !!on;
-      var parts = e.className.split(" ").filter(function (x) { return x && x !== c; });
-      if (want) parts.push(c);
-      e.className = parts.join(" ");
-      return want;
-    },
-    add: function (c) { if (!e.classList.contains(c)) e.className = (e.className ? e.className + " " : "") + c; },
-    remove: function (c) { e.className = e.className.split(" ").filter(function (x) { return x && x !== c; }).join(" "); },
-    contains: function (c) { return e.className.split(" ").indexOf(c) >= 0; }
-  };
+  var e = Object.create(__elProto);
+  e.tagName = String(tag).toUpperCase();
+  e._kids = [];
+  e._text = "";
+  e.className = "";
+  e.title = "";
+  e.hidden = false;
+  e.tabIndex = 0;
+  e.dataset = {};
+  // The Deploys block sets its ch-based column widths through style, so the
+  // stub keeps what the page writes there.
+  e.style = Object.create(__styleProto);
+  e.style._v = {};
+  e._scrollTop = 0;
+  // parentNode is what closest walks: the browser fills it in on append, and
+  // the fold is the one handler that asks what a click landed on.
+  e.parentNode = null;
+  e.classList = Object.create(__classListProto);
+  e.classList._e = e;
   return e;
 }
 // __clickSummary is a click on a details element's summary: the browser flips
