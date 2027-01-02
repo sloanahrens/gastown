@@ -53,9 +53,9 @@ Change: at most N added lines in M files.
 
 N counts every added line, tests included, and M counts the files the diff
 touches. A bead that cannot fit its budget is split by package or by test
-group, one deliverable each. The lint's maximum is the
-`story_points.lint_budget_max_lines` setting; with the key absent or zero, the
-lint has none.
+group, one deliverable each. N is at most the
+`story_points.lint_budget_max_lines` setting; this town sets it to 200 (ruled
+2026-12-31, hq-lmphj). With the key absent or zero, the lint has no maximum.
 
 Count the plan before you state the budget: the rows times the fixtures each
 row needs, plus one row (with its fixture) for every error return the change
