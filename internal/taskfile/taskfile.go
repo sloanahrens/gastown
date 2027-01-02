@@ -166,7 +166,7 @@ func Assemble(in Input) string {
 	if section := assembleComments(newCommentsHeading, in.NewComments); section != "" {
 		chunks = append(chunks, section)
 	}
-	if body := strings.TrimRight(in.Description, "\n"); body != "" {
+	if body := descriptionBody(in.Description); body != "" {
 		chunks = append(chunks, "## Description\n\n"+body)
 	}
 	if section := assembleBoxes(in.Boxes); section != "" {
@@ -197,6 +197,19 @@ func Assemble(in Input) string {
 // ends the result with truncationMarker on its last line. It cuts at a rune
 // boundary, so the result is valid UTF-8 whatever the caller wrote; a trailing
 // partial line is kept, and the marker sits on the line after it.
+// descriptionBody trims trailing newlines and puts one leading space before a
+// line that is exactly the rework heading, so a description cannot make a first
+// pass read as a rework. Every other byte stays as written.
+func descriptionBody(desc string) string {
+	lines := strings.Split(strings.TrimRight(desc, "\n"), "\n")
+	for i, line := range lines {
+		if line == "## Earlier rejections" {
+			lines[i] = " " + line
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
 func capText(text string) string {
 	if len(text) <= maxTextBytes {
 		return text
