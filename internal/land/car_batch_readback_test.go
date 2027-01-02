@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
 )
@@ -152,11 +153,14 @@ func TestLandBatchForgedStatusRejectsTheTop(t *testing.T) {
 func TestLandBatchReadBackSingleLanding(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
-		name    string
-		message string
-		failLog bool
+		name     string
+		message  string
+		mergeMsg string
+		failLog  bool
+		want     []string
 	}{
 		{name: "branch commit carrying Batch-Below", message: "feat: gt-one\n\nBatch-Below: gt-other"},
+		{name: "merge commit with empty Batch-Below", message: "feat: gt-one", mergeMsg: "Batch-Below: \t", want: []string{"gt-one"}},
 		{name: "merge message read fails", message: "feat: gt-one", failLog: true},
 	}
 	for _, tc := range tests {
@@ -177,6 +181,12 @@ func TestLandBatchReadBackSingleLanding(t *testing.T) {
 				t.Fatal("the first pass returned a landing it never recorded")
 			}
 			bw.f.merger.fn = nil
+			if tc.mergeMsg != "" {
+				bw.f.git.SetRef(t, bw.f.origin, "refs/heads/main", bw.f.base)
+				bw.f.git.Commit(t, bw.f.origin, "main",
+					landMergeMarker(w)+shortSHA(w.Head)+")\n\nWork: "+w.BeadID+"\n"+tc.mergeMsg,
+					map[string]string{"g1.txt": "one\n", "g2.txt": "two\n"})
+			}
 			if tc.failLog {
 				open := bw.l.openRepo
 				bw.l.openRepo = func(dir string) Repo { return unreadableRange{Repo: open(dir), err: errors.New("git log failed")} }
@@ -190,15 +200,15 @@ func TestLandBatchReadBackSingleLanding(t *testing.T) {
 				return
 			}
 			lines := bw.f.landingLines()
-			if err != nil || len(res.BatchBeads) != 0 || len(lines) != 1 {
-				t.Fatalf("Land = %+v, %v, landings=%q; want no batch and one recovered record", res, err, lines)
+			if err != nil || !slices.Equal(res.BatchBeads, tc.want) || len(lines) != 1 {
+				t.Fatalf("Land = %+v, %v, landings=%q; want batch %v and one recovered record", res, err, lines, tc.want)
 			}
 			var rec LandingRecord
 			if err := json.Unmarshal([]byte(lines[0]), &rec); err != nil {
 				t.Fatalf("decoding record: %v", err)
 			}
-			if len(rec.BatchBeads) != 0 {
-				t.Errorf("record BatchBeads = %v; want none", rec.BatchBeads)
+			if !slices.Equal(rec.BatchBeads, tc.want) {
+				t.Errorf("record BatchBeads = %v; want %v", rec.BatchBeads, tc.want)
 			}
 		})
 	}

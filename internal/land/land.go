@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/steveyegge/gastown/internal/authorkind"
@@ -1694,7 +1695,7 @@ func landMergeMarker(w Work) string {
 }
 
 // batchBelowPrefix begins mergeWork's line naming a batch's lower members.
-const batchBelowPrefix = "Batch-Below: "
+const batchBelowPrefix = "Batch-Below:"
 
 // finishedUnrecordedLanding is completeUnrecordedLanding consulted at a dead
 // end: handled reports that the pass is over, with res and err the values Land
@@ -1781,27 +1782,6 @@ func (l *Lander) completeUnrecordedLanding(g Repo, issue *beads.Issue, w Work) (
 			Err: fmt.Errorf("the land merge %s on %s/%s has no parent to base it on", shortSHA(merged), remote, w.Target)}
 	}
 	base := parents[0]
-	// Read Batch-Below from merged's own entry: base..merged also holds branch commits.
-	msgs, err := g.CommitMessages(base, merged)
-	if err != nil {
-		return nil, &InfraError{Stage: "read the landing's message", Err: err}
-	}
-	var batchBeads []string
-	for _, m := range msgs {
-		if m.SHA != merged {
-			continue
-		}
-		for _, line := range strings.Split(m.Message, "\n") {
-			rest, ok := strings.CutPrefix(strings.TrimSpace(line), batchBelowPrefix)
-			if !ok {
-				continue
-			}
-			batchBeads = append(batchBeads, strings.FieldsFunc(rest, func(r rune) bool { return r == ',' || r == ' ' })...)
-			batchBeads = append(batchBeads, w.BeadID)
-			break
-		}
-		break
-	}
 	patchID, err := g.PatchID(base, merged)
 	if err != nil {
 		return nil, &InfraError{Stage: "patch-id of the landing", Err: err}
@@ -1851,6 +1831,28 @@ func (l *Lander) completeUnrecordedLanding(g Repo, issue *beads.Issue, w Work) (
 				w.BeadID, shortSHA(merged), shortSHA(w.Head))
 			return nil, nil
 		}
+	}
+	// Read Batch-Below only once the merge is known to be this head's landing,
+	// and only from merged's own entry: base..merged also holds branch commits.
+	msgs, err := g.CommitMessages(base, merged)
+	if err != nil {
+		return nil, &InfraError{Stage: "read the landing's message", Err: err}
+	}
+	var batchBeads []string
+	for _, m := range msgs {
+		if m.SHA != merged {
+			continue
+		}
+		for _, line := range strings.Split(m.Message, "\n") {
+			rest, ok := strings.CutPrefix(strings.TrimSpace(line), batchBelowPrefix)
+			if !ok {
+				continue
+			}
+			batchBeads = append(batchBeads, strings.FieldsFunc(rest, func(r rune) bool { return r == ',' || unicode.IsSpace(r) })...)
+			batchBeads = append(batchBeads, w.BeadID)
+			break
+		}
+		break
 	}
 	// The risk paths are recomputed rather than carried: the label a landed
 	// path puts on the bead is the same read Land does on a live landing.
@@ -2107,7 +2109,7 @@ type mergeOutcome struct {
 func mergeWork(wt Repo, w Work, base string, below ...string) (mergeOutcome, error) {
 	msg := fmt.Sprintf("land: %s (%s) onto %s (%s)\n\nWork: %s", w.Branch, shortSHA(w.Head), w.Target, shortSHA(base), w.BeadID)
 	if len(below) > 0 {
-		msg += "\n" + batchBelowPrefix + strings.Join(below, ",")
+		msg += "\n" + batchBelowPrefix + " " + strings.Join(below, ",")
 	}
 	hasAutoSave, err := hasAutoSaveCommits(wt, base, w.Head)
 	if err != nil {
