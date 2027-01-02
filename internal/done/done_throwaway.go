@@ -13,15 +13,14 @@ import (
 // the target: scratch and diagnostic files a polecat wrote to poke at a live
 // system, /tmp copies, editor backups, patch leftovers.
 //
-// The polecat usually never committed them. checkpoint_dog and gt done's own
-// gt-pvx safety net both run `git add -A` on live worktrees, and gt done
-// collapses the branch into one commit carrying HEAD's tree, so a scratch file
-// snapshotted between two dog cycles is submitted even after the polecat
-// deletes it. Squashing rewrites commit messages, not content: gt-3wf and its
-// siblings fixed the messages, this fixes the content. Both staging sites now
-// skip these paths, so this gate is the backstop for a polecat adding them
-// itself, a branch carrying a checkpoint from before that policy, and a path
-// shape the policy does not recognize.
+// checkpoint_dog and the gt done auto-save leave these files uncommitted, so
+// one is usually on the branch because a commit made by the seat took it
+// (`git add -A` and `git add .` take every untracked file) or because an older
+// commit on a resumed branch holds it. gt done submits HEAD's tree, so a
+// scratch file is submitted even after the polecat deletes it from the working
+// tree. Squashing rewrites commit messages, not content (gt-3wf): both staging
+// sites now skip these paths, so this gate is the backstop for a broad git
+// add, a checkpoint from before that policy, and an unrecognized path shape.
 
 // reportThrowawayPaths refuses the submission when the branch adds a throwaway
 // path to the target, and fails closed when it cannot tell. It runs on both
@@ -54,12 +53,12 @@ func throwawayRefusalError(baseRef string, found []string) error {
 		fmt.Fprintf(&b, "  %s\n", path)
 	}
 	b.WriteString("\nScratch/diagnostic files, /tmp copies, editor backups and patch leftovers are " +
-		"kept off the target whatever put them on the branch. The usual way in is a " +
-		"\"WIP: checkpoint (auto)\" commit: the checkpoint dog runs `git add -A` on live " +
-		"worktrees, so a file that existed between two dog cycles was snapshotted, and " +
-		"deleting it afterwards does not remove it. gt done collapses the branch into one " +
-		"commit carrying HEAD's tree, so the file has to leave the branch itself, not just " +
-		"the working tree.\n\n")
+		"kept off the target whatever put them on the branch. checkpoint_dog and the gt done " +
+		"auto-save leave these files uncommitted, so one is usually on the branch because a " +
+		"commit made by the seat took it (`git add -A` and `git add .` take every untracked " +
+		"file) or because an older commit on a resumed branch holds it. Deleting it from the " +
+		"working tree does not remove it, because gt done submits HEAD's tree, so the file " +
+		"has to leave the branch itself.\n\n")
 	quoted := make([]string, len(found))
 	for i, path := range found {
 		quoted[i] = config.ShellQuote(path)
