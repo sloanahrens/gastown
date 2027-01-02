@@ -135,6 +135,38 @@ func TestRunawayBeadAddedLinesSinceSkipsUntrackedLockFiles(t *testing.T) {
 	s.noUnscripted(t)
 }
 
+// TestRunawayBeadAddedLinesSinceSkipsUntrackedThrowawayFiles: an untracked
+// throwaway path adds no lines and is never passed to git grep; an untracked
+// file that is not throwaway beside it still counts.
+func TestRunawayBeadAddedLinesSinceSkipsUntrackedThrowawayFiles(t *testing.T) {
+	t.Parallel()
+	s := newScripted(map[string]reply{
+		"diff --numstat -z -M --merge-base --end-of-options main": ok(""),
+		"ls-files --others --exclude-standard -z":                 ok("scratch/analyze.py\x00x.tmp\x00notes/new.go\x00"),
+		grepCallKey("notes/new.go"):                               ok("notes/new.go\x005\n"),
+	})
+	got, err := NewGitWithExec(t.TempDir(), s.run).AddedLinesSince("main")
+	if err != nil || got != 5 {
+		t.Fatalf("AddedLinesSince = %d, %v; want 5, nil", got, err)
+	}
+	s.noUnscripted(t)
+}
+
+// TestRunawayBeadAddedLinesSinceCountsTrackedThrowawayPath: a tracked change
+// under scratch/ in the numstat output still counts.
+func TestRunawayBeadAddedLinesSinceCountsTrackedThrowawayPath(t *testing.T) {
+	t.Parallel()
+	s := newScripted(map[string]reply{
+		"diff --numstat -z -M --merge-base --end-of-options main": ok("3\t0\tscratch/analyze.py\x00"),
+		"ls-files --others --exclude-standard -z":                 ok(""),
+	})
+	got, err := NewGitWithExec(t.TempDir(), s.run).AddedLinesSince("main")
+	if err != nil || got != 3 {
+		t.Fatalf("AddedLinesSince = %d, %v; want 3, nil", got, err)
+	}
+	s.noUnscripted(t)
+}
+
 // TestRunawayBeadAddedLinesSinceFailsWithoutCount: a git command that fails
 // returns an error naming the command and no count, for each of the three
 // commands the method runs.
