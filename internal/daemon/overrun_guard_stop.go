@@ -2437,11 +2437,11 @@ func overrunStopReasonSentence(reason string) string {
 	return text + "."
 }
 
-// collectOverrunStopped raises one low item per bead the guard handed back and
-// an operator has not yet split: the bead still carries needs-split. The item
-// names the bead and how long the polecat ran, read from the guard's record,
-// and the reason the guard recorded when it stopped the seat for one of its
-// own; removing the label clears it.
+// collectOverrunStopped raises one low item per open bead the guard handed back
+// and an operator has not split or released: needs-split beads, and needs-overseer
+// beads whose guard state has a StoppedAt (held for the overseer). Each item names
+// the elapsed time, and a needs-split item names a recorded stop reason; both
+// labels raise only needs-split, and removing either label clears its item.
 func (s *attentionSources) collectOverrunStopped(ctx context.Context) ([]attention.Item, error) {
 	var out []attention.Item
 	for _, rigName := range s.d.getKnownRigs() {
@@ -2471,6 +2471,23 @@ func (s *attentionSources) collectOverrunStopped(ctx context.Context) ([]attenti
 				Rig:      rigName,
 				Bead:     is.ID,
 				Summary:  summary,
+			})
+		}
+		held, err := s.d.rigWorkBeads(rigName).List(beads.ListOptions{Status: "open", Label: polecat.NeedsOverseerLabel, Priority: -1, Limit: 0})
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", rigName, err)
+		}
+		for _, is := range held {
+			if is == nil || beads.HasLabel(is, polecat.NeedsSplitLabel) {
+				continue
+			}
+			st, err := readOverrunState(s.d.config.TownRoot, is.ID)
+			if err != nil || st.StoppedAt.IsZero() {
+				continue
+			}
+			out = append(out, attention.Item{
+				Key: "overrun:" + is.ID, Kind: attention.KindOverrunStopped, Severity: attention.SeverityLow, Rig: rigName, Bead: is.ID,
+				Summary: fmt.Sprintf("%s stopped after %s; held for the overseer", is.ID, st.Elapsed.Round(time.Second)),
 			})
 		}
 	}
