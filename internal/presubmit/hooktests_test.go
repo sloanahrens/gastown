@@ -11,6 +11,7 @@ import (
 func TestHookTests(t *testing.T) {
 	t.Parallel()
 	rule := []string{"test", "-tags", "integration", "-count=1", "-run", "^TestIntegrationPrePush", "./internal/makegate"}
+	makegateRule := []string{"test", "-tags", "integration", "-count=1", "-run", "^Test", "./internal/makegate"}
 	wantArgs := []string{"-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "--name-status", "--no-renames", "--end-of-options", "main...HEAD"}
 	for _, tt := range []struct {
 		name, base, diff string
@@ -21,6 +22,9 @@ func TestHookTests(t *testing.T) {
 		{"hook modified", "main", "M\t.githooks/pre-push\n", nil, [][]string{rule}, ""},
 		{"hook added", "main", "A\t.githooks/new\n", nil, [][]string{rule}, ""},
 		{"rename out of .githooks", "main", "D\t.githooks/pre-push\nA\tother/pre-push\n", nil, [][]string{rule}, ""},
+		{"root Makefile modified", "main", "M\tMakefile\n", nil, [][]string{makegateRule}, ""},
+		{"hook and Makefile modified", "main", "M\t.githooks/pre-push\nM\tMakefile\n", nil, [][]string{rule, makegateRule}, ""},
+		{"deploy Makefile modified", "main", "M\tdeploy/Makefile\n", nil, nil, ""},
 		{"only the makegate test changed", "main", "M\tinternal/makegate/prepush_integration_test.go\n", nil, nil, ""},
 		{"empty base", "", "", nil, nil, "empty base"},
 		{"failed diff", "main", "", fmt.Errorf("boom"), nil, "git diff"},
