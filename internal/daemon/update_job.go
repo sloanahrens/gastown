@@ -636,6 +636,8 @@ func (d *Daemon) triggerPodUpdate(now time.Time, settings config.UpdateSettings,
 //     launched inside the suppression window), or a gt-update-* Job is still active;
 //   - the maintenance flag is held (a gc cycle, a squash run, or the archive pass),
 //     so a roll would kill it in flight;
+//   - the daily budget check is running, so a roll would cut it short before it
+//     writes its record;
 //   - a person set the roll hold (roll-hold.json); an unreadable hold record holds too;
 //   - main's verdict: the post-land verdict of main's tip (mainVerdictHold).
 //
@@ -659,6 +661,9 @@ func (d *Daemon) updateRollHold(now time.Time, facts UpdateFacts, rig string) st
 		return "the maintenance flag is held by " + holder + "; not starting a roll"
 	}
 	d.maintenanceFlagHeld.clear()
+	if d.tierSweepBudgetRunning.Load() {
+		return "the daily budget check is running; not starting a roll"
+	}
 	hold, held, err := update.ReadRollHold(d.config.TownRoot)
 	if err != nil {
 		return "the roll hold cannot be read: " + err.Error() + "; not starting a roll"
