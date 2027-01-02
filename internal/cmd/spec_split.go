@@ -228,6 +228,7 @@ func specSplitPlan(beadID string, read specSplitRead, target specSplitTarget) (*
 	}
 	spec := specsplit.Spec{
 		Constraints: specdispatch.Sections(issue.Description)["constraints"],
+		Gate:        specdispatch.Sections(issue.Description)["gate"],
 		Acceptance:  beads.AcceptanceText(issue),
 		Dirs:        specSplitPackageDirs(tree.Files),
 		BaseFiles:   specSplitBaseFiles(tree.Files),

@@ -10,8 +10,9 @@ import (
 // first acceptance box, the second holds the remaining boxes and no bullets,
 // and both name the one package the bullets name, or "." when they name none.
 // It refuses, naming the cause, a spec with fewer than two boxes, a box with no
-// Run command or whose Run names no go test command, bullets naming more than
-// one package (such a spec is for Group), and a bullet naming the root package.
+// Run command (taking the Gate's go test commands when it has them) or whose
+// Run names no go test command, bullets naming more than one package (such a
+// spec is for Group), and a bullet naming the root package.
 //
 // The split answers the beads the package split cannot: a single-package bead
 // whose further boxes test code the first box's piece writes.
@@ -20,7 +21,7 @@ func GroupByBoxes(spec Spec) ([]FileGroup, error) {
 	if err != nil {
 		return nil, err
 	}
-	bs := boxes(spec.Acceptance)
+	bs := specBoxes(spec)
 	if len(bs) < 2 {
 		// Also keeps the first box below in range.
 		return nil, fmt.Errorf("a box-group split needs at least two acceptance boxes, and the spec has %d", len(bs))
@@ -42,6 +43,20 @@ func GroupByBoxes(spec Spec) ([]FileGroup, error) {
 		return nil, err
 	}
 	return groups, nil
+}
+
+// specBoxes gives each box with no Run command the go test commands of
+// spec.Gate joined with " && "; a box's own Run and Text are kept, and a Gate
+// with no go test command leaves the box empty for checkGroups to refuse.
+func specBoxes(spec Spec) []Box {
+	bs := boxes(spec.Acceptance)
+	gate := strings.Join(testCommands(spec.Gate), " && ")
+	for i, box := range bs {
+		if strings.TrimSpace(box.Run) == "" {
+			bs[i].Run = gate
+		}
+	}
+	return bs
 }
 
 // bulletPackageOf returns the one package directory the bullets name, taking

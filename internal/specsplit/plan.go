@@ -66,7 +66,7 @@ func Plan(spec Spec, groups []FileGroup) (SplitPlan, error) {
 // box with no command, or boxes that do not match the spec's exactly once.
 func checkGroups(spec Spec, groups []FileGroup) error {
 	inSpec := map[Box]bool{}
-	for _, box := range boxes(spec.Acceptance) {
+	for _, box := range specBoxes(spec) {
 		inSpec[box] = true
 	}
 	// listed is the group's boxes, seen every group's: a repeat inside one
@@ -100,7 +100,7 @@ func checkGroups(spec Spec, groups []FileGroup) error {
 			seen[box] = true
 		}
 	}
-	for _, box := range boxes(spec.Acceptance) {
+	for _, box := range specBoxes(spec) {
 		if !seen[box] {
 			return fmt.Errorf("the file groups do not hold the spec box %q", box.Text)
 		}
