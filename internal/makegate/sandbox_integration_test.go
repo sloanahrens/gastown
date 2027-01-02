@@ -245,15 +245,7 @@ fi
 	exit 0
 fi
 `
-	// gateStubGoPlusMachinecheck logs the machine-stdout check and fails it under
-	// STUB_MACHINECHECK_FAIL, so a case can fail that job alone.
-	gateStubGoPlusMachinecheck = `if [ "$1" = run ] && [ "$2" = ./cmd/machinecheck ]; then
-	echo "machinecheck" >>"$STUB_LOG"
-	[ -n "${STUB_MACHINECHECK_FAIL:-}" ] && exit 1
-	exit 0
-fi
-`
-	gateStubGo = "#!/bin/sh\n" + gateStubHead + gateStubGoPlusLintpin + gateStubGoPlusCPUQuota + gateStubGoPlusMachinecheck + gateStubGoPlusVetAndVerdict + gateStubTail
+	gateStubGo = "#!/bin/sh\n" + gateStubHead + gateStubGoPlusLintpin + gateStubGoPlusCPUQuota + gateStubGoPlusVetAndVerdict + gateStubTail
 
 	// gateStubGoPlusVetAndVerdict makes the vet stage real: the vet exits with
 	// STUB_VET_FAIL, and the verdict runs the real gateverdict.

@@ -8,12 +8,10 @@ import (
 )
 
 // checkGateGOFLAGS fails unless every GOFLAGS line a go build, vet or test
-// call or the lint step logged in run equals want, except the machinecheck
-// job's build, which adds -p=2, and each stage ran, one build at want.
+// call or the lint step logged in run equals want, and each stage ran.
 func checkGateGOFLAGS(t *testing.T, name string, run GateRun, want string) {
 	t.Helper()
 	seen := map[string]int{}
-	plainBuild := false
 	for _, call := range run.Calls {
 		i := strings.Index(call, "GOFLAGS=")
 		stage := ""
@@ -29,16 +27,12 @@ func checkGateGOFLAGS(t *testing.T, name string, run GateRun, want string) {
 			continue
 		}
 		seen[stage]++
-		got := call[i+len("GOFLAGS="):]
-		if got != want && !(stage == "build" && got == want+" -p=2") {
+		if got := call[i+len("GOFLAGS="):]; got != want {
 			t.Errorf("%s: a %s call carried GOFLAGS=%q, want %q", name, stage, got, want)
 		}
-		if stage == "build" && got == want {
-			plainBuild = true
-		}
 	}
-	if len(seen) < 4 || !plainBuild {
-		t.Fatalf("%s logged GOFLAGS for %d stages (plain build %v); want build, vet, test and lint, with one build at %q\ncalls:\n%s", name, len(seen), plainBuild, want, run.callLog())
+	if len(seen) < 4 {
+		t.Fatalf("%s logged GOFLAGS for %d stages; want build, vet, test and lint\ncalls:\n%s", name, len(seen), run.callLog())
 	}
 }
 

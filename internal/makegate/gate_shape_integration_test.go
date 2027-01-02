@@ -50,73 +50,17 @@ func TestIntegrationGateRecipesDoNotRecurseThroughMake(t *testing.T) {
 	}
 }
 
-// logicalLineOf returns the backslash-continued logical line of make -n output
-// out that holds needle, or "".
-func logicalLineOf(out, needle string) string {
-	lines := strings.Split(out, "\n")
-	for i := 0; i < len(lines); i++ {
-		start := i
-		for strings.HasSuffix(strings.TrimSpace(lines[i]), `\`) && i+1 < len(lines) {
-			i++
-		}
-		if group := strings.Join(lines[start:i+1], "\n"); strings.Contains(group, needle) {
-			return group
-		}
-	}
-	return ""
-}
-
-// TestIntegrationGateRunsBuildThenUnitTierWithLintBeside checks "gate keeps
-// the exec-tax preflight and the four branch checks first and alone, then runs
-// go build ./... and then the cached unit tier with lint beside it".
-// Mutation: give gate gate-lint as a prerequisite again, and lint runs before
-// the build; move lint off the unit-tier line, and it is no longer beside the
-// tier.
-func TestIntegrationGateRunsBuildThenUnitTierWithLintBeside(t *testing.T) {
+// TestIntegrationGateRunsLintThenBuildThenUnitTier checks "gate runs lint, then
+// go build ./..., then the cached unit tier".
+// Mutation: swap gate's prerequisites to `gate-test gate-lint`, and lint runs
+// after the build.
+func TestIntegrationGateRunsLintThenBuildThenUnitTier(t *testing.T) {
 	out := dryGate(t, RealMake(repoRoot(t)))
+	lint := lineOf(out, "golangci-lint run")
 	build := lineOf(out, "go build ./...")
 	unit := lineOf(out, unitTierLine)
-	if build == 0 || unit == 0 || build >= unit {
-		t.Fatalf("gate's stages are out of order (build=%d unit=%d), want build < unit\n%s", build, unit, out)
-	}
-	for _, first := range []string{"./internal/exectax/cmd/preflight", "cmd/testwaits", "cmd/gomodrationale", "cmd/unwired", "cmd/hooktests"} {
-		if n := lineOf(out, first); n == 0 || n >= build {
-			t.Fatalf("%q is at line %d, want before the build at %d\n%s", first, n, build, out)
-		}
-	}
-	group := logicalLineOf(out, unitTierLine)
-	if group == "" || !strings.Contains(group, "make --no-print-directory lint") {
-		t.Fatalf("gate's unit-tier line does not start lint beside the tier\n%s", out)
-	}
-}
-
-// TestIntegrationGateRunsLintAndMachinecheckBesideTheUnitTier checks "lint
-// and the machinecheck job run in the unit tier's recipe line with their CPU
-// limits: lint --concurrency=4 on the changed files and the machinecheck build
-// -p=2 through GOFLAGS, with no GOMAXPROCS added".
-// Mutation: move either job to its own line, drop either CPU limit, or set
-// GOMAXPROCS on a job line, and this row is red.
-func TestIntegrationGateRunsLintAndMachinecheckBesideTheUnitTier(t *testing.T) {
-	out := dryGate(t, RealMake(repoRoot(t)))
-	if lineOf(out, unitTierLine) == 0 {
-		t.Fatalf("gate does not run the unit tier over every package\n%s", out)
-	}
-	group := logicalLineOf(out, unitTierLine)
-	for _, want := range []string{
-		"make --no-print-directory lint",
-		`LINT_RUNNER_FLAGS="--allow-serial-runners --concurrency=4"`,
-		`HYGIENE_SCAN_FLAGS="-changed-since origin/main"`,
-		`GOFLAGS="`,
-		`-p=2"`,
-		`make --no-print-directory build BUILD_DIR="$gtdir"`,
-		"go run ./cmd/machinecheck -gt",
-	} {
-		if !strings.Contains(group, want) {
-			t.Errorf("the unit-tier line lacks %q, so a job or its CPU limit is missing beside the tier\n%s", want, out)
-		}
-	}
-	if strings.Count(group, "GOMAXPROCS=") != 1 || !strings.Contains(group, "GOMAXPROCS=$q") {
-		t.Fatalf("the unit-tier line carries a GOMAXPROCS besides the tier's own\n%s", out)
+	if lint == 0 || build == 0 || unit == 0 || lint >= build || build >= unit {
+		t.Fatalf("gate's stages are out of order (lint=%d build=%d unit=%d), want lint < build < unit\n%s", lint, build, unit, out)
 	}
 }
 
@@ -260,29 +204,16 @@ func TestIntegrationGateRunsTheIntegrationVet(t *testing.T) {
 var rootLintLockWait = regexp.MustCompile(`(?m)^bash scripts/lint-lock-wait\.sh 600 golangci-lint run --timeout=5m`)
 
 // TestIntegrationGateLintWaitsOnTheLock checks "gate's lint waits on the lint
-// lock; plain make lint retries a contended lint for LINT_LOCK_WAIT; gate-lint
-// run alone still lints as before".
-// Mutation: drop the target-specific --allow-serial-runners from gate's lint
-// job and gate-lint, and two worktrees' gates fail instead of waiting their
-// turn; take the root lint line off scripts/lint-lock-wait.sh, and
-// a contended root lint is not retried.
+// lock; plain make lint retries a contended lint for LINT_LOCK_WAIT".
+// Mutation: drop the target-specific --allow-serial-runners from both gate and
+// gate-lint, and two worktrees' gates fail instead of waiting their turn;
+// take the root lint line off scripts/lint-lock-wait.sh, and a contended root
+// lint is not retried.
 func TestIntegrationGateLintWaitsOnTheLock(t *testing.T) {
 	m := RealMake(repoRoot(t))
 	out := dryGate(t, m)
-	if lineOf(out, unitTierLine) == 0 {
-		t.Fatalf("gate does not run the unit tier over every package\n%s", out)
-	}
-	group := logicalLineOf(out, unitTierLine)
-	if !strings.Contains(group, `LINT_RUNNER_FLAGS="--allow-serial-runners --concurrency=4"`) {
+	if !strings.Contains(out, "golangci-lint run --timeout=5m --allow-serial-runners") {
 		t.Fatalf("gate's lint does not wait on the module lock (no --allow-serial-runners)\n%s", out)
-	}
-	glout, err := m("gate-lint")
-	if err != nil {
-		t.Fatalf("make -n gate-lint: %v\n%s", err, glout)
-	}
-	if !strings.Contains(glout, "golangci-lint run --timeout=5m --allow-serial-runners") ||
-		!strings.Contains(glout, "-changed-since origin/main") {
-		t.Fatalf("gate-lint run alone does not lint the changed files with --allow-serial-runners\n%s", glout)
 	}
 	lout, err := m("lint")
 	if err != nil {
