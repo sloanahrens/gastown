@@ -12,8 +12,8 @@ import (
 // pool until a person cuts it smaller and removes the label.
 const NeedsSplitLabel = "needs-split"
 
-// NeedsOverseerLabel is the label HandBackUnchanged puts on a bead whose kept
-// head is unchanged since the rejection; dispatch holds it until the overseer rules.
+// NeedsOverseerLabel is the label HandBackUnchanged and HandBackNoWork put on a
+// bead the overseer must rule on; dispatch holds it until the overseer rules.
 const NeedsOverseerLabel = "needs-overseer"
 
 // ReworkLabel is the label HandBackRework puts on a bead. It is the label the
@@ -93,22 +93,22 @@ func HandBackUnchanged(ctx context.Context, w BeadWriter, beadID, assignee, bran
 }
 
 // HandBackNoWork is HandBackNoted for a stopped polecat that made no commit of its own: the bead
-// goes back open and unassigned with no label, and the comment says the stop is not a size
-// finding, so the dispatcher hands it to the next polecat fresh and nobody splits a bead whose
-// seat never worked on it (an idle seat after a cut model stream). The writes, their
-// order and the checks before them are HandBack's, without the label step.
+// goes back open and unassigned with needs-overseer, held for the overseer; the comment says the
+// stop is not a size finding and asks for a rewrite or split if the bead is too big. The guard
+// cannot tell an oversize bead from an idle seat, so the label is not needs-split. The writes,
+// their order and the checks before them are HandBack's.
 func HandBackNoWork(ctx context.Context, w BeadWriter, beadID, assignee string, elapsed time.Duration, note string) error {
-	text := fmt.Sprintf("polecat stopped after %s with no commit on its branch: this is not a size finding, so do not split the bead; the next polecat starts it fresh.",
-		elapsed.Round(time.Second))
+	text := fmt.Sprintf("polecat stopped after %s with no commit on its branch. Held for the overseer: remove %s to sling it unchanged, or rewrite or split it first.",
+		elapsed.Round(time.Second), NeedsOverseerLabel)
 	if note != "" {
 		text += " " + note
 	}
-	return handBackLabelled(ctx, w, beadID, assignee, "", text)
+	return handBackLabelled(ctx, w, beadID, assignee, NeedsOverseerLabel, text)
 }
 
 // HandBackEmptyBranch is HandBackNoted for a stopped polecat whose kept branch
 // holds no commit beyond target, the rig's landing branch: nothing to resume or
-// split. Like HandBackNoWork, the bead goes back open, unassigned and unlabelled.
+// split. The bead goes back open, unassigned and unlabeled.
 func HandBackEmptyBranch(ctx context.Context, w BeadWriter, beadID, assignee, branch, target string, elapsed time.Duration, note string) error {
 	text := fmt.Sprintf("polecat stopped after %s; branch %s holds no commits beyond %s: nothing to resume, the bead starts clean.",
 		elapsed.Round(time.Second), branch, target)
