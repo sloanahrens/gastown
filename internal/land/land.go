@@ -1501,7 +1501,7 @@ func wrapErr(what string, err error) error {
 // collapsed onto its line, and the marker defusing keeps an excerpt from
 // opening a record another reader splits on.
 func acceptedRiskNote(head string, used []AcceptedRisk) string {
-	lines := []string{fmt.Sprintf("%s: %d accepted-risk comment(s) sent to the review at %s; this does not say the review honoured them", AcceptedRiskUsedMarker, len(used), shortSHA(head))}
+	lines := []string{fmt.Sprintf("%s: %d accepted-risk comment(s) sent to the review at %s; this does not say the review honored them", AcceptedRiskUsedMarker, len(used), shortSHA(head))}
 	for _, u := range used {
 		lines = append(lines, fmt.Sprintf("- comment %s by %s on %s: %s",
 			NoteField(u.CommentID), NoteField(u.Author), NoteField(u.Date), defuseMarkers(NoteField(u.Excerpt))))

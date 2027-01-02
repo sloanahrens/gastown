@@ -613,10 +613,10 @@ func TestLandAcceptedRiskAuditRecordsOneNoteAndOneAlert(t *testing.T) {
 	if n := strings.Count(issue.Notes, AcceptedRiskUsedMarker); n != 1 {
 		t.Fatalf("the bead carries %d %s notes, want one; notes:\n%s", n, AcceptedRiskUsedMarker, issue.Notes)
 	}
-	wantNote := fmt.Sprintf("%s: 1 accepted-risk comment(s) sent to the review at %s; this does not say the review honoured them",
+	wantNote := fmt.Sprintf("%s: 1 accepted-risk comment(s) sent to the review at %s; this does not say the review honored them",
 		AcceptedRiskUsedMarker, shortSHA(f.work.Head))
 	if !strings.Contains(issue.Notes, wantNote) {
-		t.Errorf("the note does not say the comment was sent and that this does not say it was honoured:\n%s", issue.Notes)
+		t.Errorf("the note does not say the comment was sent and that this does not say it was honored:\n%s", issue.Notes)
 	}
 	c := comments[0]
 	for _, want := range []string{c.ID, c.Author, c.CreatedAt, "the cloud key mount is approved by the design"} {
